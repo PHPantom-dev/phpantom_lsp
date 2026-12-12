@@ -6,33 +6,128 @@
 //! it. What makes it win is that these loaders read the declaration out
 //! of the stub file itself rather than out of the shared indexes, where a
 //! project or vendor declaration of the same name may be the one in front.
+//! A stub class is then laid over the declaration it overrides, so it
+//! corrects that declaration rather than replacing it.
 
 use std::sync::Arc;
 
 use super::inflight::InflightGuard;
 use crate::Backend;
+use crate::indexing::stub_paths::ExternalStubIndex;
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo};
 
 impl Backend {
     /// The class `class_name` names in the stub paths, or `None` when no
     /// stub path declares it.
     ///
+    /// Where the class is declared elsewhere too (project or vendor code,
+    /// or PHP's embedded stubs), the stub is laid over that declaration
+    /// (see [`super::class_overrides`]), so a stub need only declare the
+    /// members it corrects.
+    ///
     /// `class_name` is a fully-qualified name without the leading `\`.
     pub(crate) fn load_external_stub_class(&self, class_name: &str) -> Option<Arc<ClassInfo>> {
         if !self.has_external_stubs() {
             return None;
         }
-        let path = self.external_stubs.read().classes.get(class_name)?.clone();
+        let stubs = self.external_stubs();
+        let path = stubs.classes.get(class_name)?;
         // Parsed with its functions and constants, which a project that
         // uses a stub package's classes reaches for too. Caching only the
         // classes here would leave the first function lookup to parse the
         // whole file a second time.
-        let uri = self.parse_external_stub_globals(&path)?;
-        let classes = self.symbols.uri_classes_index.read().get(&uri).cloned()?;
-        classes
-            .iter()
-            .find(|class| class.fqn().eq_ignore_ascii_case(class_name))
-            .map(Arc::clone)
+        let uri = self.parse_external_stub_globals(path)?;
+        let stub = self
+            .shared_classes_for_uri(&uri)?
+            .into_iter()
+            .find(|class| class.fqn().eq_ignore_ascii_case(class_name))?;
+        // A phpstorm-stubs checkout is a whole copy of what the embedded
+        // stubs declare, so there is nothing beneath it worth reading.
+        let beneath =
+            self.load_class_beneath_stub(class_name, &stubs, stubs.is_phpstorm_stubs_uri(&uri));
+        // PHPantom's own overrides correct the declaration: the code's
+        // when there is any, else the stub's, which is then all there is
+        // (a stub package standing in for a framework, as WordPress's does).
+        Some(match beneath {
+            Some(base) => {
+                let base = self.with_bundled_override(base);
+                self.overlay(stub, base, true)
+            }
+            None => self.with_bundled_override(stub),
+        })
+    }
+
+    /// The declaration of `class_name` the class lookup would find if no
+    /// stub path declared it: a parsed or indexed file outside the stub
+    /// paths, then the PSR-4 candidates, then the embedded stubs unless
+    /// `skip_embedded`.
+    fn load_class_beneath_stub(
+        &self,
+        class_name: &str,
+        stubs: &ExternalStubIndex,
+        skip_embedded: bool,
+    ) -> Option<Arc<ClassInfo>> {
+        let scope = super::project_scope::active();
+        let sees = |uri: &str| {
+            !stubs.contains_uri(uri) && scope.as_ref().is_none_or(|scope| scope.sees(uri))
+        };
+        let declares = |classes: Vec<Arc<ClassInfo>>| {
+            classes
+                .into_iter()
+                .find(|class| class.fqn().eq_ignore_ascii_case(class_name))
+        };
+
+        let mut uris: Vec<String> = Vec::new();
+        let indexed = self.symbols.fqn_uri_index.read().get(class_name).cloned();
+        for uri in indexed
+            .into_iter()
+            .chain(self.symbols.alternate_class_uris(class_name))
+        {
+            if sees(&uri) && !uris.contains(&uri) {
+                uris.push(uri);
+            }
+        }
+        // A declaration that yields to the autoloader only stands in for
+        // the name when nothing else declares it.
+        let mut guarded = None;
+        for uri in &uris {
+            let classes = self
+                .shared_classes_for_uri(uri)
+                .or_else(|| self.parse_and_cache_uri(uri));
+            if let Some(class) = classes.and_then(declares) {
+                if !class.yields_to_autoloader {
+                    return Some(class);
+                }
+                guarded.get_or_insert(class);
+            }
+        }
+        if guarded.is_some() {
+            return guarded;
+        }
+
+        if let Some(workspace_root) = self.workspace.workspace_root.read().clone() {
+            let paths: Vec<_> = {
+                let mappings = self.workspace.psr4_mappings.read();
+                crate::composer::psr4_class_files(&mappings, &workspace_root, class_name).collect()
+            };
+            for path in paths {
+                let uri = crate::util::path_to_uri(&path);
+                if !sees(&uri) {
+                    continue;
+                }
+                let classes = self
+                    .shared_classes_for_uri(&uri)
+                    .or_else(|| self.parse_and_cache_file(&path));
+                if let Some(class) = classes.and_then(declares) {
+                    return Some(class);
+                }
+            }
+        }
+
+        if skip_embedded {
+            return None;
+        }
+        self.load_embedded_stub_class(class_name)
     }
 
     /// The function the first of `candidates` a stub path declares names

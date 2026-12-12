@@ -29,13 +29,18 @@ impl Backend {
         if let Some(cls) = self.load_external_stub_class(class_name) {
             return Some(cls);
         }
-        let last_segment = short_name(class_name);
 
         // Fast path: already parsed and cached.
         if let Some(cls) = self.find_class_in_uri_classes_index(class_name) {
             return Some(cls);
         }
+        self.load_embedded_stub_class(class_name)
+    }
 
+    /// The class `class_name` names in the embedded stubs, whatever else
+    /// declares it.
+    pub(super) fn load_embedded_stub_class(&self, class_name: &str) -> Option<Arc<ClassInfo>> {
+        let last_segment = short_name(class_name);
         // Look up in the in-memory stub index: a namespaced name (e.g.
         // "BcMath\\Number") by its FQN, a global one (e.g. "PDO") by its
         // short name, so `Demo\PDO` never matches the global `PDO` stub.
@@ -56,8 +61,11 @@ impl Backend {
             )
         };
 
-        let ver = Some(self.php_version());
-        let classes = self.parse_and_cache_stub(content, &stub_uri, ver)?;
+        // Parsed already when a stub path's declaration holds the name.
+        let classes = match self.shared_classes_for_uri(&stub_uri) {
+            Some(classes) => classes,
+            None => self.parse_and_cache_stub(content, &stub_uri, Some(self.php_version()))?,
+        };
         classes
             .iter()
             .find(|c| c.name.eq_ignore_ascii_case(last_segment))

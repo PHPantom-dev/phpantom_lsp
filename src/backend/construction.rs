@@ -121,6 +121,7 @@ impl BackendState {
             removed_stubs: RwLock::default(),
             external_stubs: Arc::new(RwLock::new(Arc::default())),
             has_external_stubs: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            class_overrides: Arc::default(),
             resolved_class_cache,
             laravel: crate::backend::laravel::LaravelState::new(laravel_aliases),
             blade: blade::state::BladeState::default(),

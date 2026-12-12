@@ -368,6 +368,7 @@ mod narrowing_condition_proofs;
 mod narrowing_enum_cases;
 mod narrowing_flow_tracking;
 mod narrowing_nested_short_circuit;
+mod override_stubs;
 mod param_out;
 mod parser;
 mod pest_test_case;

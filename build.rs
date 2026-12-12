@@ -120,6 +120,10 @@ fn main() {
     println!("cargo:rerun-if-changed=.git/HEAD");
     println!("cargo:rerun-if-changed=.git/refs/tags");
 
+    // Before anything below can return early: the override stubs ship in
+    // every build, with or without phpstorm-stubs.
+    generate_override_stubs();
+
     // ── Git version string ──────────────────────────────────────────
     // Explicit override:  release CI sets PHPANTOM_GIT_VERSION to the
     //                     release tag, since the tag does not exist yet
@@ -661,6 +665,63 @@ fn fetch_stubs(stubs_root: &Path, lock: &StubsLock) -> Result<(), Box<dyn std::e
         lock.repo, short
     );
     Ok(())
+}
+
+// ── Override stubs ──────────────────────────────────────────────────────
+
+/// Directory, relative to the manifest, holding the override stubs that
+/// correct framework declarations (see `src/resolution/class_overrides.rs`).
+const OVERRIDES_DIR: &str = "overrides";
+
+/// Embed every `.php` file under [`OVERRIDES_DIR`] as
+/// `OVERRIDE_STUBS: [(path, content)]`, sorted by path so the list is the
+/// same on every machine.
+fn generate_override_stubs() {
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
+    let root = Path::new(&manifest_dir).join(OVERRIDES_DIR);
+    // A directory is watched whole, so adding a stub reruns the script.
+    println!("cargo:rerun-if-changed={}", root.display());
+
+    let mut files = Vec::new();
+    collect_php_files(&root, &mut files);
+    files.sort();
+
+    let mut content = String::from("pub(crate) static OVERRIDE_STUBS: &[(&str, &str)] = &[\n");
+    for path in &files {
+        let relative = path
+            .strip_prefix(&root)
+            .expect("collected under the root")
+            .to_string_lossy()
+            .replace('\\', "/");
+        content.push_str(&format!(
+            "    (\"{}\", include_str!(\"{}\")),\n",
+            escape(&relative),
+            escape(&path.to_string_lossy())
+        ));
+    }
+    content.push_str("];\n");
+
+    let out_dir = env::var("OUT_DIR").expect("OUT_DIR not set");
+    let dest_path = Path::new(&out_dir).join("override_stubs_generated.rs");
+    if fs::read_to_string(&dest_path).is_ok_and(|existing| existing == content) {
+        return;
+    }
+    fs::write(&dest_path, content).expect("Failed to write generated override stub list");
+}
+
+/// Every `.php` file under `dir`, recursively.
+fn collect_php_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_php_files(&path, files);
+        } else if path.extension().is_some_and(|ext| ext == "php") {
+            files.push(path);
+        }
+    }
 }
 
 // ── Stub map generation ─────────────────────────────────────────────────

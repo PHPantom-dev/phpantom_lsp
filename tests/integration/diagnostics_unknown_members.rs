@@ -13261,6 +13261,39 @@ function quote(string $identifier): string {
     );
 }
 
+/// A member reached through `@mixin` keeps its own return type even when
+/// that type names no class (here a template the interface leaves
+/// unbound), rather than taking the mixin's `__call` return type.  Taking
+/// it made the value the interface, which a `final` class can't be, so the
+/// guard below left `never`.
+#[test]
+fn mixin_member_returning_an_unbound_template_ignores_call() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+class Model {}
+final class Review extends Model { public int $id = 0; }
+/** @template TModel of Model */
+class Builder {
+    /** @return TModel|null */
+    public function first() { return null; }
+    /** @return static */
+    public function __call(string $method, array $parameters) { return $this; }
+}
+/** @mixin Builder */
+interface BuilderContract {}
+function find(BuilderContract $query): int {
+    $review = $query->first();
+    if (!$review instanceof Review) {
+        return 0;
+    }
+    return $review->id;
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
 /// A negated check that contradicts the docblock-declared element type of
 /// an iterated array leaves the value as it was rather than ruling every
 /// alternative out.

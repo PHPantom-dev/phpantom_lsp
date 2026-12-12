@@ -69,10 +69,13 @@
 //!   [`Backend::lookup_global_constant`](crate::Backend::lookup_global_constant).
 //! - [`loaders`]: the loader closures handed to the type engine.
 //! - [`external_stubs`]: loading what the stub paths declare.
+//! - [`class_overrides`]: laying an override stub over the class it
+//!   corrects, and the override stubs PHPantom ships.
 //! - [`global_variables`]: the type `@global` tags give a global variable.
 //! - [`project_scope`]: which Composer project's dependencies a lookup
 //!   sees, in a workspace of several.
 
+mod class_overrides;
 mod classes;
 mod constants;
 mod external_stubs;
@@ -84,6 +87,7 @@ mod lazy_parse;
 mod loaders;
 pub(crate) mod project_scope;
 
+pub(crate) use class_overrides::ClassOverrides;
 pub(crate) use classes::{ClassLoadHooks, needs_linking};
 pub(crate) use constants::{DefineSearch, environment_constant_type};
 pub(crate) use include_paths::include_sites;

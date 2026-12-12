@@ -4,7 +4,9 @@
 //!
 //! What a stub path declares wins over every other declaration of the same
 //! name, PHP's embedded stubs included, which is what sets it apart from an
-//! `[indexing] include` path (that only fills gaps). The paths are scanned
+//! `[indexing] include` path (that only fills gaps). A stub class is laid
+//! over the declaration it overrides, so it need only declare the members
+//! it corrects. The paths are scanned
 //! into an [`ExternalStubIndex`] the class, function and constant lookups
 //! consult before anything else, and registered as library code so that a
 //! stub file is never analysed, renamed into, or searched for references,
@@ -224,6 +226,7 @@ impl Backend {
         self.sync_wordpress_constants(declares_wordpress);
 
         self.clear_not_found_caches();
+        self.class_overrides.clear();
         self.clear_resolved_class_cache();
         self.member_completion_cache.lock().clear();
     }

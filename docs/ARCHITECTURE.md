@@ -585,9 +585,12 @@ find_or_load_class("Iterator")
 │
 ├── Stub paths: ExternalStubIndex (FQN → stub file)
 │   The `[stubs]` paths and the editor's stub directory. A name
-│   one of them declares means that declaration, over every other
-│   (see "Stub Paths" below).
+│   one of them declares means that declaration, laid over the one
+│   the phases below find (see "Stub Paths" below).
 │   ↓ miss
+│
+│   Whatever a phase below finds gets the override stub PHPantom
+│   ships for its name laid over it (see "Override Stubs" below).
 │
 ├── Project scope: another Composer project's dependency
 │   In a workspace of several Composer projects, a name the index
@@ -810,7 +813,9 @@ User-defined functions in `global_functions` always take precedence over stubs b
 
 ### Stub Paths
 
-The `[stubs] paths` of `.phpantom.toml`, the stub packages Composer installed, and the directory an editor extension passes as `initializationOptions.stubs.path` (`indexing/stub_paths.rs`) are the one place a declaration is meant to win over every other: project code, vendor code, and the embedded stubs. A stub package is recognised from `installed.json` by name or package type (`composer/installed.rs`) when its Composer project's paths are registered, which a `composer.lock` change repeats. Discovery scans them into an `ExternalStubIndex` (the `[stubs]` paths in order, then each Composer project's stub packages, then the editor's directory, first declaration wins; a phpstorm-stubs checkout is read from its `PhpStormStubsMap.php`), and the class, function and constant lookups each consult it before any other phase (`resolution/external_stubs.rs`). Embedded-stub loading checks it too, so the embedded copy of an overridden built-in is never read.
+The `[stubs] paths` of `.phpantom.toml`, the stub packages Composer installed, and the directory an editor extension passes as `initializationOptions.stubs.path` (`indexing/stub_paths.rs`) are the one place a declaration is meant to win over every other: project code, vendor code, and the embedded stubs. A stub package is recognised from `installed.json` by name or package type (`composer/installed.rs`) when its Composer project's paths are registered, which a `composer.lock` change repeats. Discovery scans them into an `ExternalStubIndex` (the `[stubs]` paths in order, then each Composer project's stub packages, then the editor's directory, first declaration wins; a phpstorm-stubs checkout is read from its `PhpStormStubsMap.php`), and the class, function and constant lookups each consult it before any other phase (`resolution/external_stubs.rs`). Embedded-stub loading checks it too.
+
+A stub function or constant replaces every other declaration of its name. A stub class is laid over the declaration the rest of the lookup finds outside the stub paths (project or vendor code, else the embedded stubs), as described under "Override Stubs", adding the members only it declares. A phpstorm-stubs checkout is a whole copy of the embedded stubs, so nothing is laid under its classes and the embedded copy of an overridden built-in is never read.
 
 A stub file is an ordinary `file://` file in every other respect: it is parsed and cached like any other, so go-to-definition lands in it and the watcher's re-parse covers it, and its scanned names are merged into the discovery indexes so they complete before anything loads them. What keeps it out of analysis, rename and find-references is its registration as library code, inside the workspace or not. The parse-time skip of a redeclared built-in function, the constant publisher's last-writer-wins, and the third-party class patches all exempt a stub file. A phpstorm-stubs checkout has the gaps the embedded copy has, so it gets the same `stub_patches` corrections.
 
@@ -851,6 +856,14 @@ Class stub patches work the same way but are applied by `apply_class_stub_patche
 ### Runtime Lookup — Constants
 
 The `stub_constant_index` (`HashMap<&'static str, &'static str>`) is built at construction time from `STUB_CONSTANT_MAP`, mapping constant names like `PHP_EOL`, `PHP_INT_MAX`, `SORT_ASC` to their stub file source. It is consulted by the constant-value loader (`Backend::constant_loader`) during variable type resolution: when a variable is assigned from a global constant (e.g. `$eol = PHP_EOL`), the loader extracts the constant's initializer value from the stub source and the type is inferred from the literal (`string`, `int`, `float`, `bool`, `null`, or `array`). The same lookup chain also serves hover, completion of standalone constant names, and go-to-definition.
+
+### Override Stubs
+
+An override stub is a class declaration that corrects another declaration of the same class rather than replacing it (`resolution/class_overrides.rs`). `overlay_class` lays it over the real class: a member both declare takes the override's types (return type, parameter types matched by name, templates, assertions, conditional return) and keeps the real member's parameter list, modifiers and position, so a call is checked against the installed version's signature and go-to-definition lands in the real code. `@method` and `@property` tags overlay the same way. The class keeps the real one's identity and hierarchy, gaining the templates and generic arguments the override declares. This is how PHPStan reads a stub file.
+
+Two sources supply overrides. A stub path's class is one, and may also add members the real class lacks. The other is the set PHPantom ships: every `.php` file under `overrides/` is embedded at build time (`build.rs` generates `OVERRIDE_STUBS`), parsed the first time a lookup needs it, and laid over whatever `find_or_load_class` finds for the name, below a stub path's override. Where only a stub path declares the class, as `php-stubs/wordpress-stubs` declares WordPress, the shipped override is laid over the stub. A shipped override only corrects what the real class declares, so it never adds a member a version of the framework lacks, nor a class a project does not have, which is why no framework detection gates it. Each overlay is kept per class and reused while neither side has been replaced, so a class keeps one `Arc` for the caches keyed on it.
+
+A correction that depends on what the installed version declares, applies to every class that inherits a member, or is metadata only the type engine reads still needs Rust (`virtual_members/laravel/patches.rs`, `stub_patches/`).
 
 ### Go-to-Definition on Built-ins
 
@@ -948,13 +961,13 @@ Among the providers registered in `default_providers()`:
 
 After virtual members and interface members are merged, `resolve_class_fully_inner` calls `apply_laravel_patches(class, fqn)` from `virtual_members/laravel/patches.rs`. Unlike virtual member providers (which *add* new members), patches *modify* existing members' type information to fix framework-specific type inaccuracies that break chain resolution.
 
-The patch system is centralized in a single module with one entry point. Dispatching is based on the fully-qualified class name and trait usage. Current patches:
+A correction a plain declaration can express belongs in an override stub instead (see "Override Stubs" above); the patches are what a declaration cannot say. The patch system is centralized in a single module with one entry point. Dispatching is based on the fully-qualified class name and trait usage. Current patches include:
 
-1. **`Eloquent\Builder::__call` / `__callStatic` return type.** Laravel's `Builder::__call()` is declared as returning `mixed`, but in practice always returns `$this` (scope dispatch, macro dispatch, Query\Builder forwarding). The patch overrides the return type to `static` so that method chains through unknown calls preserve the Builder type.
+1. **`Conditionable::when()` / `unless()` return type.** The trait declares `@return $this|TWhenReturnType` but the unresolved method-level template parameter `TWhenReturnType` prevents `is_self_like_type` from recognizing the return as self-referential, breaking method chain resolution on Builder and Collection. The patch replaces the return type with `$this`. Applied to the `Conditionable` trait itself, to `Eloquent\Builder` (which uses the trait), and to any class whose `used_traits` includes `Conditionable`.
 
-2. **`Conditionable::when()` / `unless()` return type.** The trait declares `@return $this|TWhenReturnType` but the unresolved method-level template parameter `TWhenReturnType` prevents `is_self_like_type` from recognizing the return as self-referential, breaking method chain resolution on Builder and Collection. The patch replaces the return type with `$this`. Applied to the `Conditionable` trait itself, to `Eloquent\Builder` (which uses the trait), and to any class whose `used_traits` includes `Conditionable`.
+2. **Bare `Builder` return types on scope methods.** Handled separately in `scopes.rs` (`is_bare_builder_type`) because it runs at scope-injection time (post-generic-substitution), not during `resolve_class_fully_inner`. Documented in the patch module as part of the inventory but not dispatched from it.
 
-3. **Bare `Builder` return types on scope methods.** Handled separately in `scopes.rs` (`is_bare_builder_type`) because it runs at scope-injection time (post-generic-substitution), not during `resolve_class_fully_inner`. Documented in the patch module as part of the inventory but not dispatched from it.
+The full inventory is in the module documentation.
 
 ### Precedence Rules
 

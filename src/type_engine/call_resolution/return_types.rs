@@ -782,51 +782,35 @@ impl Backend {
                 // the same way we validate a concrete implementation
                 // against an interface: the virtual type can only
                 // *narrow* the native constraint, not contradict it.
-                if let Some(ref virtual_ret) = method.return_type {
-                    if let Some(magic) = magic_method {
-                        if let Some(ref native_ret) = magic.native_return_type {
-                            // The magic method has a native PHP type
-                            // hint.  Check whether the virtual
-                            // method's declared type is a valid
-                            // narrowing of that native constraint.
-                            if is_valid_virtual_narrowing(
+                //
+                // A declared type the validation accepts is the answer
+                // even when it names no class (`int`, or a template the
+                // receiver leaves unbound): the magic method's return
+                // type says nothing about this call.
+                if let Some(ref virtual_ret) = method.return_type
+                    && !virtual_ret.is_mixed()
+                {
+                    let trusted =
+                        match magic_method.and_then(|magic| magic.native_return_type.as_ref()) {
+                            // The magic method has a native PHP type hint:
+                            // the virtual method's declared type has to be a
+                            // valid narrowing of that native constraint.
+                            Some(native_ret) => is_valid_virtual_narrowing(
                                 virtual_ret,
                                 native_ret,
                                 class_info,
                                 all_classes,
                                 class_loader,
-                            ) {
-                                // Valid narrowing — trust the virtual
-                                // method's declared type.
-                                let result = resolve_method(method);
-                                if !result.is_empty() {
-                                    return result;
-                                }
-                            }
-                            // Invalid narrowing (lie) or the virtual
-                            // type failed to resolve.  Fall through
-                            // to the magic-method fallback below,
-                            // which will use __call's own return type.
-                        } else {
-                            // Magic method has no native type hint —
-                            // trust the virtual method's declared type.
-                            let result = resolve_method(method);
-                            if !result.is_empty() {
-                                return result;
-                            }
-                        }
-                    } else {
-                        // No magic method at all — trust the virtual
-                        // method's declared type unconditionally.
-                        let result = resolve_method(method);
-                        if !result.is_empty() {
-                            return result;
-                        }
+                            ),
+                            None => true,
+                        };
+                    if trusted {
+                        return resolve_method(method);
                     }
                 }
-                // Virtual method with no return type (or whose type
-                // was rejected by the validation above).  Fall through
-                // to the magic-method fallback below.
+                // Virtual method with no informative return type (or
+                // whose type was rejected by the validation above).
+                // Fall through to the magic-method fallback below.
             } else {
                 // ── Real method ─────────────────────────────────────
                 // Real methods are invoked directly at runtime, never

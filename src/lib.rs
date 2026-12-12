@@ -684,6 +684,9 @@ pub struct BackendState {
     /// so the class and function lookups, which run millions of times in
     /// a diagnostic pass, pay one atomic load when there are none.
     pub(crate) has_external_stubs: Arc<std::sync::atomic::AtomicBool>,
+    /// The override stubs PHPantom ships, and the classes built by laying
+    /// an override over the class it corrects.
+    pub(crate) class_overrides: Arc<resolution::ClassOverrides>,
     /// Diagnostic debouncing state and the pull-model diagnostic caches.
     pub(crate) diag: crate::diagnostics::state::DiagnosticState,
     /// PHPStan's dedicated background worker state (extremely slow and

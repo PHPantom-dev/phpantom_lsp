@@ -6,10 +6,7 @@ use crate::test_fixtures::make_class;
 use crate::types::MethodInfo;
 use crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN;
 
-use super::{
-    CACHE_FACADE_FQN, CONDITIONABLE_FQN, DB_CONNECTION_FQN, DB_FACADE_FQN,
-    LEGACY_MOCK_INTERFACE_FQN, STORAGE_FACADE_FQN, apply_laravel_patches,
-};
+use super::{CONDITIONABLE_FQN, STORAGE_FACADE_FQN, apply_laravel_patches};
 
 /// Create a method with a parsed `PhpType` return type.
 ///
@@ -20,66 +17,6 @@ fn make_method_typed(name: &str, return_type: Option<PhpType>) -> MethodInfo {
         return_type,
         ..MethodInfo::virtual_method(name, None)
     }
-}
-
-// ─── Eloquent Builder __call patch ──────────────────────────────────────────
-
-#[test]
-fn builder_call_mixed_becomes_static() {
-    let mut class = make_class(ELOQUENT_BUILDER_FQN);
-    class.methods = vec![
-        Arc::new(make_method_typed("__call", Some(PhpType::mixed()))),
-        Arc::new(make_method_typed("__callStatic", Some(PhpType::mixed()))),
-    ]
-    .into();
-
-    apply_laravel_patches(&mut class, ELOQUENT_BUILDER_FQN);
-
-    for method in class.methods.iter() {
-        if method.name == "__call" || method.name == "__callStatic" {
-            assert_eq!(
-                method.return_type.as_ref().unwrap().to_string(),
-                "static",
-                "{} return type should be patched to static",
-                method.name
-            );
-        }
-    }
-}
-
-#[test]
-fn builder_call_non_mixed_is_not_patched() {
-    let mut class = make_class(ELOQUENT_BUILDER_FQN);
-    class.methods = vec![Arc::new(make_method_typed("__call", Some(PhpType::void())))].into();
-
-    apply_laravel_patches(&mut class, ELOQUENT_BUILDER_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "void",
-        "__call with non-mixed return should not be patched"
-    );
-}
-
-#[test]
-fn builder_call_no_return_type_is_not_patched() {
-    let mut class = make_class(ELOQUENT_BUILDER_FQN);
-    class.methods = vec![Arc::new(make_method_typed("__call", None))].into();
-
-    apply_laravel_patches(&mut class, ELOQUENT_BUILDER_FQN);
-
-    assert!(
-        class.methods.iter().next().unwrap().return_type.is_none(),
-        "__call with no return type should remain None"
-    );
 }
 
 // ─── Conditionable when/unless patch ────────────────────────────────────────
@@ -355,13 +292,12 @@ fn class_without_conditionable_is_not_patched() {
     );
 }
 
-// ─── Builder gets both patches ──────────────────────────────────────────────
+// ─── Builder gets the Conditionable patch ───────────────────────────────────
 
 #[test]
-fn builder_gets_both_call_and_when_patches() {
+fn builder_gets_when_patches() {
     let mut class = make_class(ELOQUENT_BUILDER_FQN);
     class.methods = vec![
-        Arc::new(make_method_typed("__call", Some(PhpType::mixed()))),
         Arc::new(make_method_typed(
             "when",
             Some(PhpType::union(vec![
@@ -384,14 +320,10 @@ fn builder_gets_both_call_and_when_patches() {
     let methods: Vec<_> = class.methods.iter().collect();
     assert_eq!(
         methods[0].return_type.as_ref().unwrap().to_string(),
-        "static"
-    );
-    assert_eq!(
-        methods[1].return_type.as_ref().unwrap().to_string(),
         "$this"
     );
     assert_eq!(
-        methods[2].return_type.as_ref().unwrap().to_string(),
+        methods[1].return_type.as_ref().unwrap().to_string(),
         "$this"
     );
 }
@@ -451,217 +383,6 @@ fn union_of_only_self_types_is_not_patched() {
     );
 }
 
-// ─── DB select return type patches ──────────────────────────────────────────
-
-#[test]
-fn db_facade_select_bare_array_becomes_typed() {
-    let mut class = make_class(DB_FACADE_FQN);
-    class.methods = vec![Arc::new(make_method_typed(
-        "select",
-        Some(PhpType::array()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "array<int, stdClass>",
-        "select() bare array should become array<int, stdClass>"
-    );
-}
-
-#[test]
-fn db_facade_select_from_write_connection_becomes_typed() {
-    let mut class = make_class(DB_FACADE_FQN);
-    class.methods = vec![Arc::new(make_method_typed(
-        "selectFromWriteConnection",
-        Some(PhpType::array()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "array<int, stdClass>",
-    );
-}
-
-#[test]
-fn db_facade_select_result_sets_becomes_typed() {
-    let mut class = make_class(DB_FACADE_FQN);
-    class.methods = vec![Arc::new(make_method_typed(
-        "selectResultSets",
-        Some(PhpType::array()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "array<int, stdClass>",
-    );
-}
-
-#[test]
-fn db_facade_select_one_mixed_becomes_nullable_stdclass() {
-    let mut class = make_class(DB_FACADE_FQN);
-    class.methods = vec![Arc::new(make_method_typed(
-        "selectOne",
-        Some(PhpType::mixed()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "?stdClass",
-        "selectOne() mixed should become ?stdClass"
-    );
-}
-
-#[test]
-fn db_connection_select_bare_array_becomes_typed() {
-    let mut class = make_class(DB_CONNECTION_FQN);
-    class.methods = vec![Arc::new(make_method_typed(
-        "select",
-        Some(PhpType::array()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_CONNECTION_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "array<int, stdClass>",
-        "Connection::select() bare array should become array<int, stdClass>"
-    );
-}
-
-#[test]
-fn db_select_non_array_return_is_not_patched() {
-    let mut class = make_class(DB_FACADE_FQN);
-    let original = PhpType::generic("array", vec![PhpType::string(), PhpType::mixed()]);
-    class.methods = vec![Arc::new(make_method_typed(
-        "select",
-        Some(original.clone()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        original.to_string(),
-        "select() with non-bare-array return type should not be patched"
-    );
-}
-
-#[test]
-fn db_select_one_non_mixed_is_not_patched() {
-    let mut class = make_class(DB_FACADE_FQN);
-    let original = PhpType::object();
-    class.methods = vec![Arc::new(make_method_typed(
-        "selectOne",
-        Some(original.clone()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        original.to_string(),
-        "selectOne() with non-mixed return type should not be patched"
-    );
-}
-
-#[test]
-fn db_other_method_is_not_patched() {
-    let mut class = make_class(DB_FACADE_FQN);
-    let original = PhpType::array();
-    class.methods = vec![Arc::new(make_method_typed(
-        "insert",
-        Some(original.clone()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, DB_FACADE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        original.to_string(),
-        "non-select methods should not be patched"
-    );
-}
-
 #[test]
 fn fqn_in_return_type_is_not_treated_as_template() {
     let mut class = make_class(CONDITIONABLE_FQN);
@@ -689,138 +410,6 @@ fn fqn_in_return_type_is_not_treated_as_template() {
             .to_string(),
         return_type.to_string(),
         "FQN types should not trigger the template heuristic"
-    );
-}
-
-// ─── Cache facade generics restoration ──────────────────────────────────────
-
-/// Build the `Cache` facade's generated `remember` shape: a `mixed`
-/// return with a `$ttl` closure and the value-producing `$callback`.
-fn make_cache_remember() -> MethodInfo {
-    MethodInfo {
-        return_type: Some(PhpType::mixed()),
-        parameters: vec![
-            crate::test_fixtures::make_param("$key", Some("string"), true),
-            crate::test_fixtures::make_param("$ttl", Some("\\Closure|int|null"), true),
-            crate::test_fixtures::make_param("$callback", Some("\\Closure"), true),
-        ]
-        .into(),
-        ..MethodInfo::virtual_method("remember", None)
-    }
-}
-
-#[test]
-fn cache_facade_remember_gets_template() {
-    let mut class = make_class(CACHE_FACADE_FQN);
-    class.methods = vec![Arc::new(make_cache_remember())].into();
-
-    apply_laravel_patches(&mut class, CACHE_FACADE_FQN);
-
-    let method = class.methods.iter().next().unwrap();
-    assert_eq!(
-        method.return_type.as_ref().unwrap().to_string(),
-        "TCacheValue",
-        "return type should be the restored template"
-    );
-    assert_eq!(
-        method.template_params(),
-        vec![atom("TCacheValue")],
-        "the method-level template should be added"
-    );
-    assert_eq!(
-        method.template_bindings(),
-        vec![(atom("TCacheValue"), atom("$callback"))],
-        "TCacheValue should bind from the $callback closure"
-    );
-    // The callback param is retyped as a closure returning the template.
-    let callback = method
-        .parameters
-        .iter()
-        .find(|p| p.name.as_str() == "$callback")
-        .unwrap();
-    assert!(
-        callback
-            .type_hint
-            .as_ref()
-            .unwrap()
-            .to_string()
-            .contains("TCacheValue"),
-        "the callback should return TCacheValue, got: {:?}",
-        callback.type_hint
-    );
-}
-
-// ─── Eloquent Builder paginate element type patch ───────────────────────────
-
-#[test]
-fn builder_paginate_gets_parameterised() {
-    let mut class = make_class(ELOQUENT_BUILDER_FQN);
-    class.methods = vec![
-        Arc::new(make_method_typed(
-            "paginate",
-            Some(PhpType::named(atom(
-                "Illuminate\\Pagination\\LengthAwarePaginator",
-            ))),
-        )),
-        Arc::new(make_method_typed(
-            "simplePaginate",
-            Some(PhpType::named(atom(
-                "Illuminate\\Contracts\\Pagination\\Paginator",
-            ))),
-        )),
-        Arc::new(make_method_typed(
-            "cursorPaginate",
-            Some(PhpType::named(atom(
-                "Illuminate\\Contracts\\Pagination\\CursorPaginator",
-            ))),
-        )),
-    ]
-    .into();
-
-    apply_laravel_patches(&mut class, ELOQUENT_BUILDER_FQN);
-
-    let methods: Vec<_> = class.methods.iter().collect();
-    assert_eq!(
-        methods[0].return_type.as_ref().unwrap().to_string(),
-        "Illuminate\\Pagination\\LengthAwarePaginator<int, TModel>",
-    );
-    assert_eq!(
-        methods[1].return_type.as_ref().unwrap().to_string(),
-        "Illuminate\\Contracts\\Pagination\\Paginator<int, TModel>",
-    );
-    assert_eq!(
-        methods[2].return_type.as_ref().unwrap().to_string(),
-        "Illuminate\\Contracts\\Pagination\\CursorPaginator<int, TModel>",
-    );
-}
-
-#[test]
-fn builder_paginate_already_generic_is_not_patched() {
-    let mut class = make_class(ELOQUENT_BUILDER_FQN);
-    let original = PhpType::generic(
-        "Illuminate\\Pagination\\LengthAwarePaginator",
-        vec![PhpType::int(), PhpType::named(atom("App\\Models\\User"))],
-    );
-    class.methods = vec![Arc::new(make_method_typed(
-        "paginate",
-        Some(original.clone()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, ELOQUENT_BUILDER_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        original.to_string(),
-        "an already-parameterised paginator should be left untouched",
     );
 }
 
@@ -903,33 +492,6 @@ fn storage_other_method_is_not_patched() {
         original.to_string(),
         "disk() honestly returns the contract and must not be patched",
     );
-}
-
-#[test]
-fn cache_facade_non_callback_method_untouched() {
-    let mut class = make_class(CACHE_FACADE_FQN);
-    // `get` returns `mixed` but has no `$callback` closure.
-    class.methods = vec![Arc::new(MethodInfo {
-        return_type: Some(PhpType::mixed()),
-        parameters: vec![crate::test_fixtures::make_param(
-            "$key",
-            Some("string"),
-            true,
-        )]
-        .into(),
-        ..MethodInfo::virtual_method("get", None)
-    })]
-    .into();
-
-    apply_laravel_patches(&mut class, CACHE_FACADE_FQN);
-
-    let method = class.methods.iter().next().unwrap();
-    assert_eq!(
-        method.return_type.as_ref().unwrap().to_string(),
-        "mixed",
-        "methods without a $callback closure should be left as-is"
-    );
-    assert!(method.template_params().is_empty());
 }
 
 // ─── Testing mock() / partialMock() / spy() generics ────────────────────────
@@ -1030,107 +592,4 @@ fn testing_mock_helper_with_concrete_return_is_untouched() {
         "a method that already returns the intersection is left as-is"
     );
     assert!(method.template_params().is_empty());
-}
-
-// ─── Mockery verification return types ─────────────────────────────────────
-
-#[test]
-fn mockery_verification_methods_lose_the_self_return() {
-    let mut class = make_class(LEGACY_MOCK_INTERFACE_FQN);
-    class.methods = vec![
-        Arc::new(make_method_typed(
-            "shouldHaveReceived",
-            Some(PhpType::self_()),
-        )),
-        Arc::new(make_method_typed(
-            "shouldHaveBeenCalled",
-            Some(PhpType::self_()),
-        )),
-    ]
-    .into();
-
-    apply_laravel_patches(&mut class, LEGACY_MOCK_INTERFACE_FQN);
-
-    let should_have_received = class
-        .methods
-        .iter()
-        .find(|m| m.name == "shouldHaveReceived")
-        .unwrap();
-    assert_eq!(
-        should_have_received
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "Mockery\\VerificationDirector|Mockery\\HigherOrderMessage",
-        "shouldHaveReceived() should resolve to the director/higher-order-message union"
-    );
-
-    let should_have_been_called = class
-        .methods
-        .iter()
-        .find(|m| m.name == "shouldHaveBeenCalled")
-        .unwrap();
-    assert_eq!(
-        should_have_been_called
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "Mockery\\VerificationDirector",
-        "shouldHaveBeenCalled() should resolve to the director"
-    );
-}
-
-#[test]
-fn mockery_verification_method_with_concrete_return_is_untouched() {
-    let mut class = make_class(LEGACY_MOCK_INTERFACE_FQN);
-    let concrete = PhpType::named(atom("Mockery\\VerificationDirector"));
-    class.methods = vec![Arc::new(make_method_typed(
-        "shouldHaveReceived",
-        Some(concrete.clone()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, LEGACY_MOCK_INTERFACE_FQN);
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        concrete.to_string(),
-        "a method that already returns a concrete type is left as-is"
-    );
-}
-
-#[test]
-fn mockery_verification_patch_only_applies_to_legacy_mock_interface() {
-    let mut class = make_class("App\\Services\\Pipeline");
-    class.methods = vec![Arc::new(make_method_typed(
-        "shouldHaveReceived",
-        Some(PhpType::self_()),
-    ))]
-    .into();
-
-    apply_laravel_patches(&mut class, "App\\Services\\Pipeline");
-
-    assert_eq!(
-        class
-            .methods
-            .iter()
-            .next()
-            .unwrap()
-            .return_type
-            .as_ref()
-            .unwrap()
-            .to_string(),
-        "self",
-        "an unrelated class's shouldHaveReceived() must not be rewritten"
-    );
 }

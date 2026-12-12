@@ -126,7 +126,6 @@ ships, remove every row that names it.
 | WP3 | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own) | Medium-High | Medium      |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | WP6 | [Template parts](todo/wordpress.md#wp6-template-parts) | Medium      | Medium      |
-| E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 | WP5 | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types) | Medium-High | Medium-High |
 | WP8 | [Sage view composers](todo/wordpress.md#wp8-sage-view-composers) | Medium      | Medium      |
 | WP10 | [Hook docblocks that do not match the call](todo/wordpress.md#wp10-hook-docblocks-that-do-not-match-the-call) (depends on WP5) | Low-Medium  | Medium      |
@@ -160,6 +159,7 @@ ships, remove every row that names it.
 | DR34 | [Callback parameter checks](todo/drupal.md#dr34-callback-parameter-checks) | Low | Low-Medium |
 | DR35 | [Invokable classes and services as callbacks](todo/drupal.md#dr35-invokable-classes-and-services-as-callbacks) | Low | Low-Medium |
 | DR37 | [Listener methods in subscriber maps](todo/drupal.md#dr37-listener-methods-in-subscriber-maps) | Low-Medium | Low-Medium |
+| E10 | [Move the phpstorm-stubs and third-party patches to override stubs](todo/external-stubs.md#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs) | Low | Medium |
 
 ## Yii
 
@@ -207,7 +207,6 @@ ships, remove every row that names it.
 | L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
 | L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
 | BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
-| E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
 | L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
@@ -263,7 +262,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X28 | [A scanned `class_alias()` alias written with an imported name](todo/indexing.md#x28-a-scanned-class_alias-alias-written-with-an-imported-name) | Low | Low-Medium |
 | C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
-| E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 
 ## Type Inference
 

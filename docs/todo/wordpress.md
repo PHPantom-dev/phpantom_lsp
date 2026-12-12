@@ -261,9 +261,8 @@ WordPress extension narrows through both
 (`AssertWpErrorTypeSpecifyingExtension`, tested in
 `tests/data/assert_wp_error.php` and `assert_not_wp_error.php`). Declare
 them with `@phpstan-assert WP_Error $actual` and
-`@phpstan-assert !WP_Error $actual` in an override stub
-([E7](external-stubs.md#e7-stub-based-framework-patches)) rather than in
-Rust.
+`@phpstan-assert !WP_Error $actual` in an override stub under
+`overrides/wordpress/` rather than in Rust.
 
 ---
 

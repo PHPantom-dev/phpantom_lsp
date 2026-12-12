@@ -48,8 +48,11 @@ declaration wins, with a directory holding `PhpStormStubsMap.php` read
 from the map instead of scanned. The
 class, function and constant lookups consult that index before anything
 else (`src/resolution/external_stubs.rs`), so a stub declaration wins
-over project code, vendor code, and the embedded stubs alike, and the
-embedded copy of an overridden built-in is never read. A stub file is
+over project code, vendor code, and the embedded stubs alike. A stub
+function or constant replaces the other declarations; a stub class is
+laid over the one found elsewhere, correcting the members it declares
+and keeping the rest (`src/resolution/class_overrides.rs`). The embedded
+copy of a built-in a phpstorm-stubs checkout overrides is never read. A stub file is
 parsed under its own `file://` URI (so go-to-definition lands in it and
 the watcher's re-parse covers it), is registered as library code (so it
 is never analysed, renamed into, or searched for references), and gets
@@ -120,14 +123,19 @@ wins:
    Composer project, in `installed.json` order.
 3. **The editor's stub directory** (`initializationOptions.stubs.path`).
    An extension's bundled stubs, below the project's own choices.
-4. **Embedded stubs.** The final fallback, not in the stub index; every
+4. **PHPantom's override stubs** (`overrides/`, embedded at build time).
+   Corrections of framework declarations, laid over a class wherever a
+   project has it, including a class only a stub package declares. They
+   only correct members the class declares.
+5. **Embedded stubs.** The final fallback, not in the stub index; every
    other source overrides them. When PHPantom is built without embedded
    stubs, this source is empty.
 
-Sources 1 to 3 win over project and vendor code too. A stub declaration
-replaces the whole declaration of its name: a stub class does not merge
-its members into the real class (E7 needs that merge and does not have
-it).
+Sources 1 to 3 win over project and vendor code too. A stub function or
+constant replaces every other declaration of its name. A stub class is
+laid over the declaration found outside the stub paths: the members it
+declares take its types and keep the real signature and location, the
+members it leaves out stay, and a member only it declares is added.
 
 ---
 
@@ -189,9 +197,10 @@ embedded stubs, built-in symbols would be invisible.
 
 | #   | Goal                                                      | Complexity  | Dependencies                                       |
 | --- | --------------------------------------------------------- | ----------- | -------------------------------------------------- |
-| E7  | Stub-based framework patches (replace Rust patch system)  | Medium-High | None                                               |
+| E10 | Move the phpstorm-stubs and third-party patches to override stubs | Medium | None                                         |
 
-The priority order (`.phpantom.toml` > Composer > editor > embedded)
+The priority order (`.phpantom.toml` > Composer > editor > PHPantom's
+overrides > embedded)
 ensures the user's explicit choices always win. Most users never
 touch `.phpantom.toml` and will get stubs through Composer (automatic)
 or their editor extension (transparent). The toml paths exist for
@@ -199,154 +208,35 @@ overrides, non-Composer projects, and edge cases.
 
 ---
 
-## E7. Stub-based framework patches
+## E10. Move the phpstorm-stubs and third-party patches to override stubs
 
-**Impact: Medium · Complexity: Medium-High**
+**Impact: Low · Complexity: Medium**
 
-Replace the Rust-coded Laravel class patch system
-(`virtual_members/laravel/patches.rs`) with plain PHP stub files that
-override specific declarations. Instead of patching return types in
-Rust after resolution, ship corrected stubs that the normal stub
-loading pipeline picks up at a higher priority than the framework's
-own declarations.
+Override stubs (`overrides/`, `src/resolution/class_overrides.rs`)
+replaced the Laravel and Mockery corrections a declaration can express.
+The patches in `src/stub_patches/` are the next candidates:
 
-### Motivation
+- **Third-party classes.** Drupal's URL methods (`Url::toString()`,
+  `generateFromRoute()`, `assemble()`), whose conditional return keys on
+  `$collect_bubbleable_metadata`, and the method template on a query's
+  `extend()` (`src/stub_patches/drupal.rs`), and the closures Laravel's
+  query builder hands a builder to (`src/stub_patches/laravel.rs`), are
+  plain declarations. They are applied at parse time today, so the
+  override has to give the same answer on every path that reads the
+  class, including the file's own classes when the file is open.
+- **phpstorm-stubs corrections.** The templates on the SPL iterator
+  wrappers and the return types of `ReflectionClass`, `SimpleXMLElement`
+  and the DOM classes. An override of a built-in has to reach
+  `load_stub_class`'s callers too, which read the embedded class without
+  going through `find_or_load_class`, and a phpstorm-stubs checkout under
+  a stub path has to keep getting the same corrections.
+- **Functions.** Most function patches are return types and templates.
+  Overrides only cover classes; a function override replaces the
+  declaration, so it has to repeat the parameter list or the overlay has
+  to be extended to functions.
 
-The current patch system (`apply_laravel_patches`) fixes framework
-type inaccuracies by mutating resolved `ClassInfo` in Rust code.
-This works but has drawbacks:
-
-- **Contributor barrier.** Adding a patch for a new framework (Symfony,
-  WordPress, Drupal) or fixing a Laravel type requires Rust knowledge.
-- **Maintenance burden.** Framework updates may change signatures;
-  keeping Rust code in sync is harder than updating a PHP stub file.
-- **Not user-extensible.** Users cannot add their own patches for
-  project-specific quirks without forking PHPantom.
-
-Stub overrides solve all three. A PHP developer who understands the
-framework can write a corrected stub, submit a PR, and never touch
-Rust. Users can drop override stubs into their `.phpantom.toml`
-`[stubs] paths` to fix types locally.
-
-### What the stubs would look like
-
-For the Conditionable `when()`/`unless()` patch, the override stub
-would be:
-
-```php
-namespace Illuminate\Support\Traits;
-
-trait Conditionable {
-    /** @return $this */
-    public function when(mixed $value = null, ?callable $callback = null, ?callable $default = null): mixed {}
-
-    /** @return $this */
-    public function unless(mixed $value = null, ?callable $callback = null, ?callable $default = null): mixed {}
-}
-```
-
-For the Eloquent Builder `__call` patch:
-
-```php
-namespace Illuminate\Database\Eloquent;
-
-class Builder {
-    /** @return static */
-    public function __call(string $method, array $parameters): mixed {}
-
-    /** @return static */
-    public static function __callStatic(string $method, array $parameters): mixed {}
-}
-```
-
-These are standard PHP stub files. They declare only the members that
-need overriding. The stub loading pipeline merges them at a higher
-priority than the framework's own declarations, so the corrected
-`@return` types win.
-
-### Bundled override stubs
-
-PHPantom would ship a set of override stubs for common frameworks,
-organized by framework:
-
-```
-stubs/overrides/
-├── laravel/
-│   ├── Conditionable.stub.php
-│   ├── EloquentBuilder.stub.php
-│   └── ...
-├── symfony/
-│   └── ...
-└── wordpress/
-    └── ...
-```
-
-These would be embedded at build time (like phpstorm-stubs today) and
-loaded into the stub index at a priority above vendor stubs but below
-user `.phpantom.toml` paths. Framework detection (already done for
-Laravel via `composer.json` inspection) controls which set is loaded.
-
-WordPress has a narrower form of this already: `src/wordpress/overrides.php`
-declares return types for functions of `php-stubs/wordpress-stubs`, and
-they replace the return type of the stubs' own declaration, which keeps
-everything else. It applies only to the stub file that declares `wpdb`,
-so any other stub file the user lists keeps its own declarations.
-
-### User-provided override stubs
-
-Users can already place their own stubs in a `.phpantom.toml`
-`[stubs] paths` directory. Since user paths have the highest priority,
-they will override both bundled overrides and vendor stubs, which makes
-the system fully extensible without code changes once step 1 of the
-migration below lets a stub declare only the members it overrides.
-
-This is also how a project can teach the analyser rules of its own
-without PHPantom knowing its framework. Legacy code returns `stdClass`
-from its data layer (Moodle's `$DB->get_record('user', ...)`), and a
-generated stub that declares just that method, with a conditional
-return type keyed on the table name, gives each row its columns:
-
-```php
-class moodle_database {
-    /** @return ($table is 'user' ? object{id: int, username: string, ...}|false : \stdClass|false) */
-    public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {}
-}
-```
-
-### Migration path
-
-1. Add a partial-class merge: an override stub declares only some
-   members, so loading it has to replace those members on the real
-   class and keep the rest. Today a stub path's class replaces the
-   real class whole (`load_external_stub_class`).
-2. Write override stubs for the patches in `patches.rs` that a plain
-   declaration can express (return-type and generic fixes such as
-   Builder `__call`, Conditionable `when`/`unless`, the paginate
-   element type, the Cache facade generics).
-3. Add a bundled-overrides source to the stub index, between vendor
-   stubs and user stubs.
-4. Remove the Rust patch functions those stubs replace. Several
-   patches are not expressible as a stub and stay in Rust: metadata
-   such as higher-order-proxy property tagging, mock return types that
-   dispatch on a signature scan, and Conditionable applied to any class
-   that uses it.
-5. Document how to contribute framework override stubs (just PHP,
-   no Rust needed).
-
-The phpstorm-stubs patch system (`src/stub_patches/`) is an equally
-good candidate for the same treatment once the mechanism exists. So
-are its third-party corrections, which a stub can express as plain
-declarations: Drupal's URL methods (`Url::toString()`,
-`generateFromRoute()`, `assemble()`), whose conditional return keys on
-`$collect_bubbleable_metadata`, and the method template on a query's
-`extend()` (`src/stub_patches/drupal.rs`).
-
-### Scope of the Rust patch system until then
-
-The current `patches.rs` module handles the known cases correctly
-and is well-tested. It stays in place until the partial-class merge
-above is ready. New patches can still be added
-in Rust in the interim.
+Move each one only where the stub reads as clearly as the Rust, and keep
+the ones that dispatch on a signature scan or on call-site values.
 
 ---
 

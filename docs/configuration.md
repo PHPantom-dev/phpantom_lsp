@@ -283,6 +283,24 @@ hand-written stubs of a PHP extension, type information for code that
 only exists at runtime, or a corrected signature for a function whose
 built-in declaration you disagree with.
 
+A stub class corrects the class it overrides rather than replacing it,
+so it only has to declare what it changes. Each method, property,
+constant, `@method` or `@property` it declares takes the types the stub
+gives it, while the parameters, modifiers, and location stay those of
+the real declaration, and every member the stub leaves out is the real
+one. A member only the stub declares is added. To fix one return type
+of a vendor class, declare that one method:
+
+```php
+namespace Vendor\Package;
+
+class Client
+{
+    /** @return array<int, \Vendor\Package\Order> */
+    public function orders() {}
+}
+```
+
 Paths are read the way `include` paths are: a named file directly, a
 named directory recursively with hidden and gitignored entries included,
 and `exclude` patterns still pruning what is below it. Entries that do
@@ -304,7 +322,7 @@ functions are more precise, so it stays ordinary vendor code.
 
 A stub file is never analysed, renamed into, or searched for references,
 whether it sits inside the workspace or not, and go-to-definition lands
-in it. Editing, adding, or removing a stub path takes effect straight
+in it, unless the stub only corrects a declaration found elsewhere. Editing, adding, or removing a stub path takes effect straight
 away, as does a change to a stub file inside the workspace. A stub
 directory outside the workspace is not watched, so an edit inside it is
 seen after a restart.

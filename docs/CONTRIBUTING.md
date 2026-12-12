@@ -149,6 +149,28 @@ fork and Dependabot PRs use the summaries.
 
 See [BUILDING.md](BUILDING.md) for more on running tests and manual LSP testing.
 
+## Correcting a framework's types
+
+When a framework or library declares a type less precisely than its code behaves (a `mixed` that is always the builder, an `array` that is always a list of rows), the fix is usually a few lines of PHP, not Rust. Add an override stub under `overrides/<package>/`, named after the class it corrects. It declares the class in its real namespace, with only the members it corrects:
+
+```php
+<?php
+
+namespace Illuminate\Database;
+
+class Connection
+{
+    /**
+     * @return array<int, \stdClass>
+     */
+    public function select($query) {}
+}
+```
+
+Every `.php` file under `overrides/` is embedded at build time and laid over the real declaration whenever a project has the class. A member the override declares takes its types: the return type, the type of each parameter it names, templates, assertions. Its parameter list, modifiers, and location stay the real ones, so you only need to name the parameters whose type you change, and the override keeps fitting versions that add or drop a parameter. A member, `@method`, or `@property` the real class does not declare is ignored, so an override never adds anything a version of the framework lacks. Write class names fully qualified, and declare the class's `@template` tags when a type uses them.
+
+Add a test that loads a minimal copy of the real class and checks the corrected type, as the tests for the shipped overrides do. Some corrections cannot be a declaration: one that depends on what the installed version declares, one applied to every class that inherits a member, or one that adds metadata the type engine reads. Those stay in Rust (`src/virtual_members/laravel/patches.rs`, `src/stub_patches/`).
+
 ## Changelog
 
 Update [CHANGELOG.md](CHANGELOG.md) when your PR adds, changes, or fixes something a user would notice. Add entries under `## [Unreleased]` in the appropriate subsection (`### Added`, `### Fixed`, `### Changed`, or `### Removed`). Write for end users, not developers: describe what changed in the editor, not which internal modules were touched. Contributions users never see, such as CI or tooling work, go under `### Internal` so they are still credited.

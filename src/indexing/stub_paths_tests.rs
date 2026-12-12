@@ -40,7 +40,7 @@ const PROJECT_FOO: &str =
 const STUB_FOO: &str = "<?php\nnamespace App;\nclass Foo { public function fromStub(): void {} }\n";
 
 #[test]
-fn a_stub_class_wins_over_the_project_class_of_the_same_name() {
+fn a_stub_class_is_laid_over_the_project_class_of_the_same_name() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let project = write_file_at(root, "src/Foo.php", PROJECT_FOO);
@@ -52,7 +52,48 @@ fn a_stub_class_wins_over_the_project_class_of_the_same_name() {
     parse_project_file(&backend, &project);
     backend.refresh_stub_paths();
 
-    assert_eq!(method_names(&backend, "App\\Foo"), ["fromStub"]);
+    assert_eq!(
+        method_names(&backend, "App\\Foo"),
+        ["fromProject", "fromStub"]
+    );
+}
+
+#[test]
+fn a_stub_corrects_the_types_of_a_project_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = write_file_at(
+        root,
+        "src/Repo.php",
+        "<?php\nnamespace App;\nclass Repo {\n    /** @return mixed */\n    public function find(int $id, bool $lock = false) {}\n    public function count(): int { return 0; }\n}\n",
+    );
+    write_file_at(
+        root,
+        "stubs/Repo.php",
+        "<?php\nnamespace App;\nclass Repo {\n    /** @return \\stdClass|null */\n    public function find($id) {}\n}\n",
+    );
+    let backend = backend_with_stub_paths(root, &["stubs"]);
+    parse_project_file(&backend, &project);
+    backend.refresh_stub_paths();
+
+    let class = backend.find_or_load_class("App\\Repo").unwrap();
+    let find = class.get_method("find").unwrap();
+    assert_eq!(
+        find.return_type
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("stdClass|null")
+    );
+    // The project's signature and position are kept.
+    assert_eq!(find.parameters.len(), 2);
+    let source = fs::read_to_string(&project).unwrap();
+    assert_eq!(
+        &source[find.name_offset as usize..][..4],
+        "find",
+        "go-to-definition lands on the project's declaration"
+    );
+    assert!(class.get_method("count").is_some());
 }
 
 #[test]
@@ -64,7 +105,10 @@ fn removing_the_stub_path_brings_the_project_class_back() {
     let backend = backend_with_stub_paths(root, &["stubs"]);
     parse_project_file(&backend, &project);
     backend.refresh_stub_paths();
-    assert_eq!(method_names(&backend, "App\\Foo"), ["fromStub"]);
+    assert_eq!(
+        method_names(&backend, "App\\Foo"),
+        ["fromProject", "fromStub"]
+    );
 
     set_stub_paths(&backend, &[]);
     backend.refresh_stub_paths();
@@ -103,14 +147,18 @@ fn a_stub_function_and_class_win_over_the_embedded_builtins() {
 
     let function = backend.find_or_load_function(&["strlen"]).unwrap();
     assert_eq!(function.return_type_str().as_deref(), Some("string"));
-    assert_eq!(method_names(&backend, "ArrayObject"), ["fromStub"]);
+    // Laid over the embedded declaration, which the stub only adds to.
+    assert_eq!(
+        method_names(&backend, "ArrayObject"),
+        ["fromEmbedded", "fromStub"]
+    );
     assert_eq!(
         backend.load_stub_class("ArrayObject").map(|c| c
             .methods
             .iter()
             .map(|m| m.name.to_string())
             .collect::<Vec<_>>()),
-        Some(vec!["fromStub".to_string()])
+        Some(vec!["fromEmbedded".to_string(), "fromStub".to_string()])
     );
 }
 

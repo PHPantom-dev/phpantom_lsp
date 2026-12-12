@@ -266,6 +266,20 @@ impl Backend {
             return Some(cls);
         }
 
+        // ── Then the override stubs PHPantom ships, over the code ──
+        let found = self.find_declared_class(class_name, last_segment, expected_ns)?;
+        Some(self.with_bundled_override(found))
+    }
+
+    /// The declaration of `class_name` in the project, its dependencies, or
+    /// the embedded stubs, as [`find_or_load_class_inner`] searches them
+    /// once the stub paths have nothing.
+    fn find_declared_class(
+        &self,
+        class_name: &str,
+        last_segment: &str,
+        expected_ns: Option<&str>,
+    ) -> Option<Arc<ClassInfo>> {
         // ── Another Composer project's dependency ───────────────────
         // The index holds one declaration per name for the whole
         // workspace.  When that one lives in the vendor directory of a

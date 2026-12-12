@@ -340,3 +340,47 @@ is skipped without a word. On Moodle, `analyze public admin lib` reports on
 33 files instead of the 13,886 a full walk finds diagnostics in. Only a filter inside a root should crop
 that root's walk; one that contains a root should be walked whole, still
 skipping `vendor/`.
+
+### B1100. An unknown property on an object shape names the internal `__object_shape` class
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param object{id: string, email: string|null} $u */
+function f(object $u): void {
+    echo $u->emial;   // Property __object_shape::$emial not found
+}
+```
+
+An object shape resolves to a synthetic `__object_shape` class
+(`src/types/resolved_type.rs`), and the unknown-member diagnostic prints
+that class name as the owner. The user never wrote it and cannot look it
+up. Name the shape as written, the way PHPStan does
+(`object{id: string, email: string|null}::$emial`).
+
+### B1101. Inside the file that declares a class, an override stub laid over it is half read
+
+**Impact: Low · Complexity: Medium**
+
+```php
+namespace Illuminate\Database {
+    class Connection {
+        /** @return mixed */
+        public function selectOne($query) {}
+    }
+}
+namespace App {
+    function run(\Illuminate\Database\Connection $db): void {
+        $row = $db->selectOne('select 1');   // stdClass, expected stdClass|null
+    }
+}
+```
+
+An override stub, PHPantom's own under `overrides/` or a `[stubs]` path's
+class, is laid over a class when `find_or_load_class` loads it
+(`src/resolution/class_overrides.rs`). A call written in the file that
+declares the class also reads that file's own parse of it, which has no
+override, and the two answers mix: here the overlay's `stdClass|null`
+loses its `null`. With the class in its own file, as vendor code is, the
+call resolves to `stdClass|null`. Find the path that reads the file's own
+class for a call's return type and have it take the loaded class.

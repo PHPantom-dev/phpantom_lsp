@@ -10,14 +10,17 @@
 //! class name.  All Laravel-specific class mutations live here, making it
 //! easy to audit and extend the patch inventory.
 //!
+//! A correction a plain declaration can express (a return type, a
+//! parameter type, a template) does not belong here: it is an override
+//! stub under `overrides/`, which the class loader lays over the
+//! framework's declaration (see `resolution/class_overrides.rs`).  What
+//! stays here is what a declaration cannot say: a correction that depends
+//! on what the installed version declares, one applied to every class
+//! that inherits a member, or metadata only the type engine reads.
+//!
 //! ## Patch inventory
 //!
-//! 1. **`Eloquent\Builder::__call` / `__callStatic` return type.**
-//!    Overrides the `mixed` return type to `static` so that method chains
-//!    through unknown calls (scope dispatch, macro dispatch, Query\Builder
-//!    forwarding) preserve the Builder type.
-//!
-//! 2. **`Conditionable::when()` / `unless()` return type.**
+//! 1. **`Conditionable::when()` / `unless()` return type.**
 //!    The trait declares `@return $this|TWhenReturnType` (or a conditional
 //!    form in the Laravel PHPStan extensions' stubs).  The unresolved
 //!    `TWhenReturnType` template
@@ -26,14 +29,17 @@
 //!    `when()` / `unless()` calls preserve the receiver type.  It also gives
 //!    the `$default` callback a value template of its own, so each callback
 //!    is bound to the half of the value (truthy or falsy) it is called with.
+//!    Applied whatever form the declaration has, which a stub path may
+//!    have replaced, and the value templates are names the type engine
+//!    reads (`narrow_conditionable_value_binding`).
 //!
-//! 3. **Bare `Builder` return types on scope methods** are handled
+//! 2. **Bare `Builder` return types on scope methods** are handled
 //!    separately in `scopes.rs` (`is_bare_builder_type`) because that
 //!    patch runs at scope-injection time (post-generic-substitution),
 //!    not during `resolve_class_fully_inner`.  It is documented here
 //!    as part of the patch inventory but not dispatched from this module.
 //!
-//! 4. **`Redis\Connections\Connection` mixin.**
+//! 3. **`Redis\Connections\Connection` mixin.**
 //!    The base `Connection` class delegates all Redis commands to the
 //!    underlying `\Redis` client via `__call`, but lacks a `@mixin`
 //!    annotation.  The patch injects `@mixin \Redis` **pre-resolution**
@@ -43,30 +49,14 @@
 //!    not dispatched from `apply_laravel_patches` because that runs
 //!    post-resolution, after mixin collection has already completed.
 //!
-//! 5. **`DB` facade / `Connection` select method return types.**
-//!    The facade's `@method` annotations and the underlying
-//!    `Connection` class both declare `select()`,
-//!    `selectFromWriteConnection()`, and `selectResultSets()` as
-//!    returning bare `array`.  The actual return type is
-//!    `array<int, stdClass>`.  Similarly, `selectOne()` is declared as
-//!    `mixed` but actually returns `stdClass|null`.  The patch
-//!    overrides these return types so that downstream property access
-//!    on query results resolves correctly.
-//!
-//! 6. **Eloquent Builder paginator element types.**
-//!    `paginate()`, `simplePaginate()`, and `cursorPaginate()` declare
-//!    an unparameterised paginator return type, so iterating the result
-//!    yields no element type.  The patch parameterises them with
-//!    `<int, TModel>` so `foreach (Model::paginate() as $row)` resolves
-//!    `$row` to the concrete model.
-//!
-//! 7. **`Storage::fake()` / `persistentFake()` return types.**
-//!    Both declare the `Filesystem` contract but always build a
-//!    concrete `FilesystemAdapter`.  The patch corrects the return type
+//! 4. **`Storage::fake()` / `persistentFake()` return types.**
+//!    Older versions declare the `Filesystem` contract but always build a
+//!    concrete `FilesystemAdapter`.  The patch corrects only that form,
+//!    since newer versions declare the narrower `LocalFilesystemAdapter`,
 //!    so that adapter-only assertion helpers (`assertExists()`,
 //!    `assertMissing()`, …) resolve on the faked disk.
 //!
-//! 8. **Testing `mock()` / `partialMock()` / `spy()` return types.**
+//! 5. **Testing `mock()` / `partialMock()` / `spy()` return types.**
 //!    The framework's `InteractsWithContainer` trait declares these as
 //!    returning a bare `Mockery\MockInterface`, discarding the mocked
 //!    class.  The patch makes them generic (`@template TMock` bound from
@@ -78,35 +68,25 @@
 //!    helpers are inherited into every test class rather than living on
 //!    a fixed FQN.
 //!
-//! 9. **`Mockery\LegacyMockInterface::shouldHaveReceived()` /
-//!    `shouldHaveBeenCalled()` return types.**  Both are declared
-//!    `@return self`, but Mockery's concrete `Mock` implementation
-//!    always builds a `Mockery\VerificationDirector` (or, for
-//!    `shouldHaveReceived()` called with no method name, a
-//!    `Mockery\HigherOrderMessage` to support the fluent
-//!    `shouldHaveReceived()->methodName()` shorthand). Honouring the
-//!    declared `self` sends chained calls like `->with()` back to the
-//!    mock interface, which does not declare `with()`, breaking
-//!    verification chains such as
-//!    `$mock->shouldHaveReceived('store')->with(...)->once()`.
+//! 6. **Higher-order collection proxy properties.**  The magic
+//!    `map` / `filter` / `sum` / … properties every `Enumerable`
+//!    inherits are all annotated
+//!    `@property-read HigherOrderCollectionProxy<TKey, TValue>`, which
+//!    records neither the proxied method nor the collection it came
+//!    from.  The patch appends both as extra generic arguments so that
+//!    member access on the proxy can be resolved.  See
+//!    [`super::higher_order_proxy`].
 //!
-//! 10. **Higher-order collection proxy properties.**  The magic
-//!     `map` / `filter` / `sum` / … properties every `Enumerable`
-//!     inherits are all annotated
-//!     `@property-read HigherOrderCollectionProxy<TKey, TValue>`, which
-//!     records neither the proxied method nor the collection it came
-//!     from.  The patch appends both as extra generic arguments so that
-//!     member access on the proxy can be resolved.  See
-//!     [`super::higher_order_proxy`].
-//!
-//! 11. **Eloquent Builder `chunk*()` callback parameter.**  The shared
-//!     `BuildsQueries` trait types the callback of `chunk()`,
-//!     `chunkById()`, `chunkByIdDesc()` and `orderedChunkById()` as
-//!     `callable(Support\Collection<int, TValue>, int)`, but each hands the
-//!     callback what `get()` returns on the builder using the trait.  On
-//!     the Eloquent builder that is the model's collection, so the patch
-//!     names `Eloquent\Collection` there, which the call site then
-//!     narrows to the model's custom collection like any other.
+//! 7. **Eloquent Builder `chunk*()` callback parameter.**  The shared
+//!    `BuildsQueries` trait types the callback of `chunk()`,
+//!    `chunkById()`, `chunkByIdDesc()` and `orderedChunkById()` as
+//!    `callable(Support\Collection<int, TValue>, int)`, but each hands the
+//!    callback what `get()` returns on the builder using the trait.  On
+//!    the Eloquent builder that is the model's collection, so the patch
+//!    names `Eloquent\Collection` there, which the call site then
+//!    narrows to the model's custom collection like any other.  An
+//!    override declaring the methods on the builder would make the
+//!    builder their declaring class, sending go-to-definition nowhere.
 
 use crate::atom::atom;
 use std::sync::Arc;
@@ -119,21 +99,12 @@ use super::ELOQUENT_BUILDER_FQN;
 /// FQN of the `Conditionable` trait from `illuminate/support`.
 const CONDITIONABLE_FQN: &str = "Illuminate\\Support\\Traits\\Conditionable";
 
-/// FQN of the `DB` facade from `illuminate/support`.
-const DB_FACADE_FQN: &str = "Illuminate\\Support\\Facades\\DB";
-
-/// FQN of the `Cache` facade from `illuminate/support`.
-const CACHE_FACADE_FQN: &str = "Illuminate\\Support\\Facades\\Cache";
-
 /// FQN of the `Storage` facade from `illuminate/support`.
 ///
 /// `pub(crate)` because [`super::storage`] also patches this class's
 /// `@method` tags (`drive()`/`disk()`/`cloud()`/`build()`) once
 /// `config/filesystems.php` proves it safe.
 pub(crate) const STORAGE_FACADE_FQN: &str = "Illuminate\\Support\\Facades\\Storage";
-
-/// FQN of the base `Connection` class from `illuminate/database`.
-const DB_CONNECTION_FQN: &str = "Illuminate\\Database\\Connection";
 
 /// FQN of the `Filesystem` contract that `Storage::fake()` declares but
 /// never actually returns.
@@ -151,20 +122,6 @@ pub(crate) const FILESYSTEM_ADAPTER_FQN: &str = "Illuminate\\Filesystem\\Filesys
 /// FQN of the Mockery mock contract that Laravel's testing helpers
 /// (`mock()`, `partialMock()`, `spy()`) declare as their return type.
 const MOCK_INTERFACE_FQN: &str = "Mockery\\MockInterface";
-
-/// FQN of the Mockery interface that declares the mock's verification
-/// entry-point methods (`shouldHaveReceived()`, `shouldHaveBeenCalled()`).
-const LEGACY_MOCK_INTERFACE_FQN: &str = "Mockery\\LegacyMockInterface";
-
-/// FQN of the object Mockery's `Mock::shouldHaveReceived()` /
-/// `shouldHaveBeenCalled()` construct to carry the verification chain
-/// (`->with()`, `->once()`, …).
-const VERIFICATION_DIRECTOR_FQN: &str = "Mockery\\VerificationDirector";
-
-/// FQN of the shorthand chain-starter `Mock::shouldHaveReceived()`
-/// returns when called with no method name, supporting
-/// `shouldHaveReceived()->methodName()`.
-const HIGHER_ORDER_MESSAGE_FQN: &str = "Mockery\\HigherOrderMessage";
 
 /// Map a core Illuminate contract to the framework's default concrete class.
 ///
@@ -208,21 +165,11 @@ pub(crate) fn contract_concrete_mixin(fqn: &str) -> Option<&'static str> {
 /// was inherited from the trait directly or through a parent class.
 pub fn apply_laravel_patches(class: &mut ClassInfo, fqn: &str) {
     if fqn == ELOQUENT_BUILDER_FQN {
-        patch_eloquent_builder_call_return_type(class);
         // Builder uses Conditionable, so patch when/unless too.
         patch_conditionable_when_unless(class);
-        patch_eloquent_builder_paginate_element_type(class);
         patch_eloquent_builder_chunk_callbacks(class);
     } else if fqn == CONDITIONABLE_FQN || class_uses_conditionable(class) {
         patch_conditionable_when_unless(class);
-    }
-
-    if fqn == DB_FACADE_FQN || fqn == DB_CONNECTION_FQN {
-        patch_db_select_return_types(class);
-    }
-
-    if fqn == CACHE_FACADE_FQN {
-        patch_cache_facade_generics(class);
     }
 
     if fqn == STORAGE_FACADE_FQN {
@@ -237,10 +184,6 @@ pub fn apply_laravel_patches(class: &mut ClassInfo, fqn: &str) {
     // no-op for classes that do not carry them.
     patch_testcase_mock_return_types(class);
 
-    if fqn == LEGACY_MOCK_INTERFACE_FQN || class_extends_legacy_mock_interface(class) {
-        patch_mockery_verification_return_types(class);
-    }
-
     // Collections carry one `HigherOrderCollectionProxy` property per
     // proxyable method.  Tagging them with the method name and the owning
     // collection class is what lets `$users->map->name` resolve later; see
@@ -248,27 +191,6 @@ pub fn apply_laravel_patches(class: &mut ClassInfo, fqn: &str) {
     // `Enumerable` implementation inherits the properties, including
     // application-defined collections.
     super::higher_order_proxy::tag_higher_order_proxy_properties(class, fqn);
-}
-
-/// Override `__call` and `__callStatic` return types on Eloquent Builder
-/// from `mixed` to `static`.
-///
-/// Builder's `__call` dispatches to scope methods (`callNamedScope`),
-/// macros, and `Query\Builder` forwarding — all of which return `$this`.
-/// The `@return mixed` docblock is a PHP limitation; the actual return
-/// type is always the Builder instance.  Patching this here means every
-/// consumer of the resolved Builder (completion, diagnostics, hover)
-/// automatically gets correct chain continuation through unknown methods.
-fn patch_eloquent_builder_call_return_type(class: &mut ClassInfo) {
-    let static_type = PhpType::static_();
-    for method in class.methods.make_mut().iter_mut() {
-        let method = Arc::make_mut(method);
-        if (method.name == "__call" || method.name == "__callStatic")
-            && method.return_type.as_ref().is_some_and(|rt| rt.is_mixed())
-        {
-            method.return_type = Some(static_type.clone());
-        }
-    }
 }
 
 /// Patch `when()` and `unless()` return types to `$this`.
@@ -501,146 +423,6 @@ fn is_likely_template_param(ty: &PhpType) -> bool {
     false
 }
 
-/// Patch `select()`, `selectFromWriteConnection()`, `selectResultSets()`
-/// return types from bare `array` to `array<int, stdClass>`, and
-/// `selectOne()` from `mixed` to `stdClass|null`.
-///
-/// Both the `DB` facade (`@method` annotations) and the underlying
-/// `Illuminate\Database\Connection` class declare these methods with
-/// imprecise return types.  The actual runtime return is always an
-/// array of `stdClass` rows (or a single `stdClass|null` for
-/// `selectOne`).  Patching this here lets property access on query
-/// results resolve correctly across the codebase.
-fn patch_db_select_return_types(class: &mut ClassInfo) {
-    let std_class = PhpType::named(atom("stdClass"));
-    let array_of_std = PhpType::generic_array(PhpType::int(), std_class.clone());
-    let std_or_null = PhpType::nullable(std_class);
-
-    for method in class.methods.make_mut().iter_mut() {
-        let method = Arc::make_mut(method);
-        match method.name.as_str() {
-            "select" | "selectFromWriteConnection" | "selectResultSets"
-                if method
-                    .return_type
-                    .as_ref()
-                    .is_some_and(|rt| rt.is_bare_array()) =>
-            {
-                method.return_type = Some(array_of_std.clone());
-            }
-            "selectOne" if method.return_type.as_ref().is_some_and(|rt| rt.is_mixed()) => {
-                method.return_type = Some(std_or_null.clone());
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Restore the `@template TCacheValue` generics that Laravel strips from
-/// the `Cache` facade's `@method` tags.
-///
-/// The facade's generated docblock declares closure-caching methods like
-/// `remember()` as `@method static mixed remember(…, \Closure $callback)`,
-/// erasing the `@template TCacheValue` / `\Closure(): TCacheValue` /
-/// `@return TCacheValue` that the underlying `Illuminate\Cache\Repository`
-/// method carries.  This patch re-types the callback parameter and adds
-/// the method-level template so `Cache::remember($k, $ttl, fn() => new
-/// Foo())` resolves to the closure's return type instead of `mixed`.
-///
-/// Binding is keyed on the parameter named `$callback`, which is the
-/// value-producing closure across all of these methods (the `$ttl`
-/// parameter of `remember()` also accepts a `\Closure`, so matching by
-/// name rather than by type is required).
-fn patch_cache_facade_generics(class: &mut ClassInfo) {
-    use crate::atom::atom;
-
-    const TEMPLATE: &str = "TCacheValue";
-    // Methods whose `$callback` closure produces the cached value.
-    const CALLBACK_METHODS: &[&str] = &[
-        "remember",
-        "rememberForever",
-        "sear",
-        "flexible",
-        "withoutOverlapping",
-    ];
-
-    let callback_hint = PhpType::parse("Closure(): TCacheValue");
-    let template_return = PhpType::named(atom(TEMPLATE));
-
-    for method in class.methods.make_mut().iter_mut() {
-        if !CALLBACK_METHODS.contains(&method.name.as_str()) {
-            continue;
-        }
-        // Only patch the generated `mixed` form; leave a hand-written
-        // override with a real return type untouched.
-        if !method.return_type.as_ref().is_some_and(|rt| rt.is_mixed()) {
-            continue;
-        }
-        // Locate the value-producing closure parameter by name.
-        let callback_name = match method
-            .parameters
-            .iter()
-            .find(|p| p.name.as_str() == "$callback")
-        {
-            Some(param) => param.name,
-            None => continue,
-        };
-
-        let method = Arc::make_mut(method);
-        // Re-type the callback as `Closure(): TCacheValue` so the template
-        // binder classifies it as a callable-return binding.
-        for param in method.parameters.make_mut().iter_mut() {
-            if param.name == callback_name {
-                param.type_hint = Some(callback_hint.clone());
-                param.native_type_hint = Some(callback_hint.clone());
-                break;
-            }
-        }
-        let extras = method.extras_mut();
-        extras.template_params = vec![atom(TEMPLATE)];
-        extras.template_param_bounds = Default::default();
-        extras.template_bindings = vec![(atom(TEMPLATE), callback_name)];
-        method.return_type = Some(template_return.clone());
-    }
-}
-
-/// Parameterise the `paginate()`, `simplePaginate()`, and
-/// `cursorPaginate()` return types on the Eloquent Builder with the
-/// element type `<int, TModel>`.
-///
-/// The framework declares these methods as returning an unparameterised
-/// paginator (`\Illuminate\Pagination\LengthAwarePaginator`,
-/// `\Illuminate\Contracts\Pagination\Paginator`, and
-/// `\Illuminate\Contracts\Pagination\CursorPaginator`), so
-/// `foreach (Model::paginate() as $row)` has no declared element type.
-/// Every paginator class and contract carries `@template TKey` /
-/// `@template TValue` and exposes its values via
-/// `IteratorAggregate<TKey, TValue>`, so binding `TValue` to the
-/// Builder's `TModel` recovers the element type.  `TModel` is
-/// substituted to the concrete model during Builder resolution, exactly
-/// as it is for `get()`'s `Collection<int, TModel>` return type.
-fn patch_eloquent_builder_paginate_element_type(class: &mut ClassInfo) {
-    for method in class.methods.make_mut().iter_mut() {
-        if !matches!(
-            method.name.as_str(),
-            "paginate" | "simplePaginate" | "cursorPaginate"
-        ) {
-            continue;
-        }
-        // Only patch the bare, unparameterised paginator declaration.  A
-        // hand-written override that already carries generics (a
-        // `TypeKind::Generic`) is left untouched.
-        let paginator_name = match method.return_type.as_deref() {
-            Some(TypeKind::Named(name)) if name.contains("Paginator") => name.to_string(),
-            _ => continue,
-        };
-        let element_type = PhpType::generic(
-            paginator_name,
-            vec![PhpType::int(), PhpType::named(atom("TModel"))],
-        );
-        Arc::make_mut(method).return_type = Some(element_type);
-    }
-}
-
 /// FQN of the collection `Query\Builder::get()` returns, which the
 /// `BuildsQueries` trait names for every builder using it.
 const SUPPORT_COLLECTION_FQN: &str = "Illuminate\\Support\\Collection";
@@ -821,57 +603,6 @@ fn patch_testcase_mock_return_types(class: &mut ClassInfo) {
     }
 }
 
-/// Correct `shouldHaveReceived()` and `shouldHaveBeenCalled()` return
-/// types from the declared `self` to the object Mockery's concrete
-/// `Mock` implementation actually builds.
-///
-/// Both are annotated `@return self` on `LegacyMockInterface`, but
-/// `shouldHaveReceived()` always constructs a `VerificationDirector`
-/// (or, when called with no method name, a `HigherOrderMessage` for the
-/// `shouldHaveReceived()->methodName()` shorthand), and
-/// `shouldHaveBeenCalled()` always delegates to `shouldHaveReceived()`
-/// with a method name, so it always yields a `VerificationDirector`.
-/// Honouring the declared `self` sends chained calls like `->with()`
-/// back to the mock interface, which does not declare `with()`,
-/// breaking verification chains.
-///
-/// By the time this patch runs on an implementing interface (e.g.
-/// `MockInterface`), the base inheritance merge has already replaced
-/// the bare `self` with the *declaring* class name
-/// (`Mockery\LegacyMockInterface`) — see the "declaring class, not the
-/// inheriting child" rule in `resolve_class_with_inheritance`. So a
-/// method is still eligible for the fix whether its return type is the
-/// literal `self` keyword (patching `LegacyMockInterface` directly) or
-/// the already-resolved `Mockery\LegacyMockInterface` name (patching an
-/// implementing interface/class).
-fn patch_mockery_verification_return_types(class: &mut ClassInfo) {
-    let director = PhpType::named(atom(VERIFICATION_DIRECTOR_FQN));
-    let higher_order_message = PhpType::named(atom(HIGHER_ORDER_MESSAGE_FQN));
-
-    for method in class.methods.make_mut().iter_mut() {
-        let new_return = match method.name.as_str() {
-            "shouldHaveReceived" => {
-                PhpType::union(vec![director.clone(), higher_order_message.clone()])
-            }
-            "shouldHaveBeenCalled" => director.clone(),
-            _ => continue,
-        };
-        // Only correct the honestly-declared `self` form (literal or
-        // already resolved to the declaring interface). A hand-written
-        // override with a different type is left untouched.
-        let is_unpatched_self = method.return_type.as_ref().is_some_and(|rt| {
-            rt.is_self_ref()
-                || rt
-                    .class_name()
-                    .is_some_and(|n| n.trim_start_matches('\\') == LEGACY_MOCK_INTERFACE_FQN)
-        });
-        if !is_unpatched_self {
-            continue;
-        }
-        Arc::make_mut(method).return_type = Some(new_return);
-    }
-}
-
 /// Check whether a class uses the `Conditionable` trait (directly or
 /// through its trait list / parent chain markers).
 ///
@@ -883,21 +614,6 @@ fn class_uses_conditionable(class: &ClassInfo) -> bool {
         .used_traits
         .iter()
         .any(|t| t == CONDITIONABLE_FQN || t == "Conditionable" || t.ends_with("\\Conditionable"))
-}
-
-/// Check whether an interface extends (or a class implements)
-/// `Mockery\LegacyMockInterface`, directly or transitively.
-///
-/// `MockInterface extends LegacyMockInterface` merges the verification
-/// methods into `MockInterface`'s own resolved class before this patch
-/// runs, so the patch must also fire when resolving `MockInterface`
-/// itself, not just when resolving `LegacyMockInterface` directly.
-fn class_extends_legacy_mock_interface(class: &ClassInfo) -> bool {
-    class.interfaces.iter().any(|i| {
-        i == LEGACY_MOCK_INTERFACE_FQN
-            || i == "LegacyMockInterface"
-            || i.ends_with("\\LegacyMockInterface")
-    })
 }
 
 #[cfg(test)]
