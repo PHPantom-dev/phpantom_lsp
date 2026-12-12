@@ -1583,17 +1583,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -2080,17 +2069,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T87. <code>value()</code> and <code>transform()</code> are not typed through a closure or a union argument
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it
       </span>
     </span>
   </a>
@@ -3081,33 +3059,6 @@ from a union argument that is part closure and part value, from an array
 or a callable that is not a closure, and from a default that is itself a
 callable, each gives the wrong type. The ported
 Larastan fixtures mark it with this item's title.</p>
-<hr />
-<h2 id="t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it">T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it<a class="headerlink" href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="x">// config.php</span>
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="x">$CFG = new stdClass();</span>
-<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>
-<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="x">// lib/dmllib.php</span>
-<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="x">function setup_DB() {</span>
-<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="x">    global $DB;</span>
-<a id="__codelineno-31-7" name="__codelineno-31-7" href="#__codelineno-31-7"></a><span class="x">    $DB = moodle_database::get_driver_instance($dbtype, $library);</span>
-<a id="__codelineno-31-8" name="__codelineno-31-8" href="#__codelineno-31-8"></a><span class="x">}</span>
-<a id="__codelineno-31-9" name="__codelineno-31-9" href="#__codelineno-31-9"></a>
-<a id="__codelineno-31-10" name="__codelineno-31-10" href="#__codelineno-31-10"></a><span class="x">function anywhere() {</span>
-<a id="__codelineno-31-11" name="__codelineno-31-11" href="#__codelineno-31-11"></a><span class="x">    global $CFG, $DB;   // nothing for either without an `@global` tag</span>
-<a id="__codelineno-31-12" name="__codelineno-31-12" href="#__codelineno-31-12"></a><span class="x">}</span>
-</code></pre></div>
-<p>What a global holds is decided where it is assigned in global scope: a
-file's top level, or a function that declares it with <code>global $x;</code>. When
-no <code>@global</code> tag documents a global, its type should be the join of those
-assignments, read lazily and cached the way the tag types are
-(<code>global_tags</code> in the symbol index). A tag wins when there is one, since
-it is a declaration and an assignment is only evidence, and some
-assignments are less precise than the tags (Moodle's <code>$OUTPUT</code> is
-assigned the <code>renderer_base</code> its <code>get_renderer()</code> declares). Only names
-that a <code>global $x;</code> statement somewhere imports are tracked, so a file's
-ordinary top-level variables are not, and a project without globals
-indexes nothing. A read at a file's top level uses the same type.</p>
 
 
 

@@ -1653,14 +1653,38 @@ function's declared signature. Passing the result to an
 Laravel migrations, which are anonymous classes, are where this shows up.
 Find where the argument-dependent return types resolve <code>self</code> and route it
 through the enclosing class the forward walker already knows.</p>
+<h3 id="b1106-a-file-nothing-has-fully-parsed-is-read-without-its-namespace-and-imports">B1106. A file nothing has fully parsed is read without its namespace and imports<a class="headerlink" href="#b1106-a-file-nothing-has-fully-parsed-is-read-without-its-namespace-and-imports" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">// main.php</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">require_once __DIR__ . '/boot.php';</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">echo $thing;                  // Thing, expected Other\Thing</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">// boot.php, not open and not yet indexed</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">namespace Lib;</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">use Other\Thing;</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">$thing = new Thing();</span>
+</code></pre></div>
+<p>Reading another file's code to type something here (the variables an
+include leaves in <code>includes.rs</code>, what a file assigns a global in
+<code>global_assignments.rs</code>) builds its loaders from <code>Backend::file_context</code>.
+The namespace and imports in that context come from the file's
+<code>FileState</code>, which only <code>update_ast</code> stores: a lazy
+<code>parse_and_cache_file</code> publishes the file's classes but no state, so the
+names in its code resolve as global ones. Once the workspace index has
+parsed the file the answer is right, so this shows up before indexing
+finishes and for library files outside it. <code>update_ast</code> cannot simply be
+called there, since a file the class loader already parsed takes its
+re-parse branch and evicts the resolved classes that depend on it in the
+middle of a pass. Have the lazy parse keep the state <code>file_context</code> reads,
+or build it from the content for these readers.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on">B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on<a class="headerlink" href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
 </code></pre></div>
 <p><code>Mockery::mock()</code>, <code>spy()</code> and <code>namedMock()</code>, and the <code>mock()</code> helpers,
 keep the mocked class only through the <code>@template TMock</code> docblock Mockery
@@ -1680,8 +1704,8 @@ the spellings the template never did. The ported Mockery fixtures in
 causes as a false positive.</p>
 <h3 id="b1098-covers-naming-a-namespaced-function-is-read-as-a-class">B1098. <code>@covers</code> naming a namespaced function is read as a class<a class="headerlink" href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @covers \App\formatPrice */</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/** @covers \App\formatPrice */</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
 </code></pre></div>
 <p>Up to PHPUnit 9, <code>@covers</code> without <code>::</code> names a function as well as a
 class, and PHPUnit tries both. PHPantom emits the name as a class
@@ -1690,10 +1714,10 @@ not navigate to the function. The ported <code>class_covers_exists</code> fixtur
 marks it as a false positive.</p>
 <h3 id="b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents">B1099. A <code>setUp()</code> that always ends the test is told to call the parent's<a class="headerlink" href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">protected function setUp(): void</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">{</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">protected function setUp(): void</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">{</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>A hook whose every path ends the test, through <code>markTestSkipped()</code>,
 <code>markTestIncomplete()</code>, <code>fail()</code> or a <code>throw</code>, never lets the parent's
@@ -1705,10 +1729,10 @@ hook matter, and PHPStan does not report it. <code>missing_parent_calls()</code>
 positives.</p>
 <h3 id="b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class">B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class<a class="headerlink" href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">function f(object $u): void {</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">function f(object $u): void {</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>An object shape resolves to a synthetic <code>__object_shape</code> class
 (<code>src/types/resolved_type.rs</code>), and the unknown-member diagnostic prints
@@ -1717,17 +1741,17 @@ up. Name the shape as written, the way PHPStan does
 (<code>object{id: string, email: string|null}::$emial</code>).</p>
 <h3 id="b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read">B1101. Inside the file that declares a class, an override stub laid over it is half read<a class="headerlink" href="#b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">namespace Illuminate\Database {</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    class Connection {</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">        /** @return mixed */</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">        public function selectOne($query) {}</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">    }</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">}</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">namespace App {</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">    function run(\Illuminate\Database\Connection $db): void {</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">        $row = $db-&gt;selectOne('select 1');   // stdClass, expected stdClass|null</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">    }</span>
-<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">namespace Illuminate\Database {</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">    class Connection {</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">        /** @return mixed */</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">        public function selectOne($query) {}</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    }</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">}</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">namespace App {</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">    function run(\Illuminate\Database\Connection $db): void {</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">        $row = $db-&gt;selectOne('select 1');   // stdClass, expected stdClass|null</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="x">    }</span>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>An override stub, PHPantom's own under <code>overrides/</code> or a <code>[stubs]</code> path's
 class, is laid over a class when <code>find_or_load_class</code> loads it
@@ -1739,7 +1763,7 @@ call resolves to <code>stdClass|null</code>. Find the path that reads the file's
 class for a call's return type and have it take the loaded class.</p>
 <h3 id="b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes">B1105. Looking up a built-in constant re-declares its stub file's classes<a class="headerlink" href="#b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">json_encode($model, JSON_THROW_ON_ERROR);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">json_encode($model, JSON_THROW_ON_ERROR);</span>
 </code></pre></div>
 <p>The first lookup of a built-in constant parses the stub file that declares
 it with <code>update_ast</code>, the editor's path, under a
