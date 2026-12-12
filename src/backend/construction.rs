@@ -139,7 +139,8 @@ impl BackendState {
             twig: crate::twig::TwigState::default(),
             yii: crate::yii::YiiState::default(),
             stylesheets: crate::stylesheets::StylesheetState::default(),
-            wordpress_hooks: crate::wordpress::hooks::HookFiles::default(),
+            #[cfg(feature = "wordpress")]
+            wordpress_hooks: crate::wordpress::HookFiles::default(),
             drupal,
             magento: crate::magento::MagentoState::default(),
             pest_configs: Arc::new(RwLock::new(None)),

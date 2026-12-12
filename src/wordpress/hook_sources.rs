@@ -176,7 +176,7 @@ fn read_vendor_dir(vendor: &Path, found: &mut DependencyHooks, paths: &mut Vec<P
 
 impl Backend {
     /// The hooks the installed WordPress packages fire.
-    pub(crate) fn wordpress_dependency_hooks(&self) -> Arc<DependencyHooks> {
+    pub(super) fn wordpress_dependency_hooks(&self) -> Arc<DependencyHooks> {
         let mut known = self.wordpress_hooks.dependencies.lock();
         if let Some(known) = known.as_ref() {
             return Arc::clone(known);

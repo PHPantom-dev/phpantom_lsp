@@ -31,7 +31,7 @@ mod splice;
 pub(in crate::type_engine) use splice::{SpliceLength, array_splice_leaves};
 
 /// Argument access needed by the array-function return-type rules.
-pub(in crate::type_engine) trait ArrayFuncArgs {
+pub(crate) trait ArrayFuncArgs {
     /// The unflattened type of the argument at `index` (e.g.
     /// `list<User>`), or `None` when it cannot be resolved.
     fn arg_raw_type(&self, index: usize) -> Option<PhpType>;
@@ -181,7 +181,7 @@ pub(in crate::type_engine) trait ArrayFuncArgs {
 
 /// What [`ArrayFuncArgs::object_property`] finds, the way PHPStan's
 /// `ArrayColumnHelper` reads an object row.
-pub(in crate::type_engine) enum ObjectProperty {
+pub(crate) enum ObjectProperty {
     /// The property is there and readable, holding this.
     Readable(PhpType),
     /// No object of the class has a property the caller can read under
@@ -282,10 +282,7 @@ impl ArrayFuncArgs for SwappedArg<'_> {
 ///
 /// Element-extracting functions are handled by
 /// [`array_func_element_type`], which the caller consults first.
-pub(in crate::type_engine) fn array_func_raw_type(
-    func_name: &str,
-    args: &dyn ArrayFuncArgs,
-) -> Option<PhpType> {
+pub(crate) fn array_func_raw_type(func_name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     // A fully-qualified call (`\array_filter($a)`) carries the leading
     // separator in its identifier text, while every table below is keyed on
     // the bare name.  Normalising here covers both the AST and the

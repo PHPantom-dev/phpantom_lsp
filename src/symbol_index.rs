@@ -1546,57 +1546,63 @@ mod tests {
         assert_eq!(indexed.get("foo"), Some(&PathBuf::from("/b.php")));
     }
 
-    const NOOPS: &str = "/wp/wp-admin/includes/noop.php";
-    const L10N: &str = "/wp/wp-includes/l10n.php";
+    /// The script-loader no-ops are WordPress support.
+    #[cfg(feature = "wordpress")]
+    mod wordpress_script_loader {
+        use super::*;
 
-    fn function_scan(functions: &[(&str, &str)]) -> WorkspaceScanResult {
-        let mut scan = WorkspaceScanResult::default();
-        for &(name, path) in functions {
-            scan.function_index
-                .insert(name.to_string(), PathBuf::from(path));
-        }
-        scan
-    }
+        const NOOPS: &str = "/wp/wp-admin/includes/noop.php";
+        const L10N: &str = "/wp/wp-includes/l10n.php";
 
-    fn indexed_function(index: &SymbolIndex, name: &str) -> Option<PathBuf> {
-        index.autoload_function_index.read().get(name).cloned()
-    }
-
-    #[test]
-    fn wordpress_script_loader_noops_give_way_in_either_merge_order() {
-        for noops_first in [true, false] {
-            let index = SymbolIndex::new();
-            let noops = function_scan(&[("__", NOOPS), ("get_file", NOOPS)]);
-            let l10n = function_scan(&[("__", L10N)]);
-            if noops_first {
-                index.merge_scan(noops);
-                index.merge_scan(l10n);
-            } else {
-                index.merge_scan(l10n);
-                index.merge_scan(noops);
+        fn function_scan(functions: &[(&str, &str)]) -> WorkspaceScanResult {
+            let mut scan = WorkspaceScanResult::default();
+            for &(name, path) in functions {
+                scan.function_index
+                    .insert(name.to_string(), PathBuf::from(path));
             }
+            scan
+        }
+
+        fn indexed_function(index: &SymbolIndex, name: &str) -> Option<PathBuf> {
+            index.autoload_function_index.read().get(name).cloned()
+        }
+
+        #[test]
+        fn wordpress_script_loader_noops_give_way_in_either_merge_order() {
+            for noops_first in [true, false] {
+                let index = SymbolIndex::new();
+                let noops = function_scan(&[("__", NOOPS), ("get_file", NOOPS)]);
+                let l10n = function_scan(&[("__", L10N)]);
+                if noops_first {
+                    index.merge_scan(noops);
+                    index.merge_scan(l10n);
+                } else {
+                    index.merge_scan(l10n);
+                    index.merge_scan(noops);
+                }
+                assert_eq!(indexed_function(&index, "__"), Some(PathBuf::from(L10N)));
+                assert_eq!(
+                    indexed_function(&index, "get_file"),
+                    Some(PathBuf::from(NOOPS)),
+                    "a name only the no-ops declare stays theirs"
+                );
+            }
+        }
+
+        #[test]
+        fn rescanning_wordpress_script_loader_noops_keeps_the_real_declaration() {
+            let index = SymbolIndex::new();
+            index.merge_scan(function_scan(&[("__", L10N)]));
+            index.replace_tree(
+                &[PathBuf::from(NOOPS)],
+                function_scan(&[("__", NOOPS), ("get_file", NOOPS)]),
+            );
+
             assert_eq!(indexed_function(&index, "__"), Some(PathBuf::from(L10N)));
             assert_eq!(
                 indexed_function(&index, "get_file"),
-                Some(PathBuf::from(NOOPS)),
-                "a name only the no-ops declare stays theirs"
+                Some(PathBuf::from(NOOPS))
             );
         }
-    }
-
-    #[test]
-    fn rescanning_wordpress_script_loader_noops_keeps_the_real_declaration() {
-        let index = SymbolIndex::new();
-        index.merge_scan(function_scan(&[("__", L10N)]));
-        index.replace_tree(
-            &[PathBuf::from(NOOPS)],
-            function_scan(&[("__", NOOPS), ("get_file", NOOPS)]),
-        );
-
-        assert_eq!(indexed_function(&index, "__"), Some(PathBuf::from(L10N)));
-        assert_eq!(
-            indexed_function(&index, "get_file"),
-            Some(PathBuf::from(NOOPS))
-        );
     }
 }

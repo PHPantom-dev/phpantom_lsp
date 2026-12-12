@@ -89,8 +89,13 @@ memchr = "2"
 # mimalloc is the default allocator on every shipped platform (see the
 # note on the target-specific dependency above). It is a feature so it
 # can be toggled off for benchmarking or debugging without editing code.
-default = ["mimalloc"]
+default = ["mimalloc", "wordpress"]
 mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys", "dep:libc"]
+# Framework support. Each one can be left out of a build that does not need
+# it (the wasm module), and the core reaches it only through its facade
+# module, which finds nothing when the feature is off. See "Framework
+# Features" in docs/ARCHITECTURE.md.
+wordpress = []
 # Deep-size accounting of the long-lived symbol stores, printed at the
 # end of `analyze` when PHPANTOM_MEM_AUDIT is set. Off by default: it
 # installs a counting global allocator that adds two atomics to every
@@ -168,6 +173,7 @@ harness = false
 [[bench]]
 name = "wordpress_completion"
 harness = false
+required-features = ["wordpress"]
 
 [[bench]]
 name = "drupal_completion"

@@ -533,6 +533,7 @@ async fn laravel_config_keys_keep_working_beside_a_drupal_site() {
 }
 
 #[tokio::test]
+#[cfg(feature = "wordpress")]
 async fn wordpress_hooks_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
     let found = definitions(
@@ -716,6 +717,7 @@ async fn drupal_templates_work_in_the_drupal_site() {
 /// The plugin's hook reaches the plugin's calls only, though a Drupal
 /// module documents a hook of the same name.
 #[tokio::test]
+#[cfg(feature = "wordpress")]
 async fn wordpress_hooks_stay_wordpress_beside_drupal_hooks() {
     let (backend, dir) = workspace(&mixed_files()).await;
     let fires = uri_for(&dir, WORDPRESS_FIRES_PATH);

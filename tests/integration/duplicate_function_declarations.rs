@@ -133,7 +133,9 @@ async fn reparsing_losing_file_does_not_steal_ownership() {
     );
 }
 
+#[cfg(feature = "wordpress")]
 const WP_NOOPS: &str = "file:///wp/wp-admin/includes/noop.php";
+#[cfg(feature = "wordpress")]
 const WP_L10N: &str = "file:///wp/wp-includes/l10n.php";
 
 /// WordPress core declares some of its functions again as no-ops for its
@@ -141,6 +143,7 @@ const WP_L10N: &str = "file:///wp/wp-includes/l10n.php";
 /// declaration wins although the no-ops' file sorts first, and a name only
 /// the no-ops declare stays theirs.
 #[tokio::test]
+#[cfg(feature = "wordpress")]
 async fn wordpress_script_loader_noops_give_way_to_the_real_declaration() {
     for noops_first in [true, false] {
         let backend = create_test_backend();
@@ -165,6 +168,7 @@ async fn wordpress_script_loader_noops_give_way_to_the_real_declaration() {
 
 /// The no-ops take the name back only once the real declaration is gone.
 #[tokio::test]
+#[cfg(feature = "wordpress")]
 async fn wordpress_script_loader_noops_take_over_when_the_real_declaration_goes() {
     let backend = create_test_backend();
     backend.update_ast(WP_NOOPS, "<?php\nfunction __() {}\n");

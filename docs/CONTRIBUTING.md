@@ -67,6 +67,16 @@ Windows builds the suite once and runs it across four Nextest archive
 partitions. The `Test (Windows)` check passes only when every partition passed
 for the tested revision, and it does not block merging.
 
+Framework support sits behind Cargo features that are on by default (see
+[Framework Features](ARCHITECTURE.md#framework-features)). The
+`Test (without frameworks)` check builds and tests the crate with all of them
+off, so code that reaches a framework around its facade fails there:
+
+```bash
+cargo clippy --all-targets --no-default-features --features mimalloc -- -D warnings
+cargo nextest run --no-default-features --features mimalloc
+```
+
 The optional semantic-export feature has its own integration test target, so
 its check does not compile the default integration suite again:
 

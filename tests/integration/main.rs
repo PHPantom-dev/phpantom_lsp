@@ -430,6 +430,7 @@ mod twig_variables;
 mod type_definition;
 mod type_hierarchy;
 mod watched_files;
+#[cfg(feature = "wordpress")]
 mod wordpress_hooks;
 mod workspace_symbols;
 mod yii_active_record;

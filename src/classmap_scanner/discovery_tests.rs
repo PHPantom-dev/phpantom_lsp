@@ -546,6 +546,7 @@ fn workspace_scan_honors_extra_extensions() {
 }
 
 #[test]
+#[cfg(feature = "wordpress")]
 fn wordpress_script_loader_noops_give_way_to_the_real_declarations() {
     let dir = tempfile::tempdir().unwrap();
     let includes = dir.path().join("wp-admin").join("includes");

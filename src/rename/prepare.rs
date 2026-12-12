@@ -972,7 +972,7 @@ impl Backend {
                 kind: crate::symbol_map::StringKeyKind::WordPressHook,
                 key,
                 ..
-            } if !crate::wordpress::hooks::is_pattern(key)
+            } if !crate::wordpress::is_hook_pattern(key)
                 && !self.wordpress_hook_is_external(key) =>
             {
                 Some((key.clone(), range))

@@ -43,10 +43,10 @@ framework knowledge is reached into from everywhere.
 
 The work is split so two people can carry it in parallel:
 
-1. P102 alone: settle the seam and prove it on one framework.
-2. P105 and P106 in parallel: move the remaining frameworks behind the
-   seam.
-3. P107: build the wasm module without them and measure.
+1. P105 and P106 in parallel: move the remaining frameworks behind the
+   seam WordPress already uses (see
+   [Framework Features](../ARCHITECTURE.md#framework-features)).
+2. P107: build the wasm module without them and measure.
 
 P105 and P106 both edit the core call sites in `completion/`,
 `diagnostics/`, `type_engine/` and `symbol_map/`, at different places.
@@ -55,50 +55,24 @@ long-lived branches.
 
 ---
 
-## P102. Put WordPress behind a Cargo feature and settle the framework seam
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-P105 and P106 follow the pattern it sets.
-
-Decide how the core reaches a framework that may be compiled out, and
-prove it on WordPress, which has the fewest call sites outside its own
-module. The suggested shape is a facade module per framework that the
-core calls, with a stub of the same signatures returning nothing when
-the feature is off. That keeps each framework's migration independent.
-A shared hooks trait that every framework implements would make P105
-and P106 contend over one interface.
-
-Deliverables:
-
-- A `wordpress` Cargo feature in the default set, with WordPress code
-  reachable from the core only through its facade.
-- WordPress integration tests gated on the feature.
-- A CI job that builds and runs the tests with
-  `--no-default-features` (plus whichever non-framework features the
-  build needs), so a missing gate fails in CI and not in the wasm build.
-- A short note in `docs/ARCHITECTURE.md` describing the seam, for P105
-  and P106 to follow.
-
----
-
 ## P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features
 
 **Impact: Medium-High · Complexity: High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P102. Can be done in parallel with P106.
+Can be done in parallel with P106.
 
 Move Laravel (`backend/laravel`, `virtual_members/laravel`), Blade
 (`blade`, `formatting/blade`), Livewire and Inertia behind features using
-the seam from P102. These are the most widely reached framework modules:
+the seam WordPress uses. These are the most widely reached framework modules:
 Laravel is referenced from about 190 files outside its own modules and
 Blade from about 70. Laravel and Blade depend on each other, so decide
 whether they are one feature or `laravel` implies `blade`. Make `oxc_*`
 optional under the Inertia feature and `sqlparser` under the feature that
 reads schema dumps. Gate the matching integration tests. One PR per
-framework where the dependencies allow it.
+framework where the dependencies allow it. `completion/laravel_string_keys/`
+also holds the string-key completion every framework shares (WordPress hook
+completion calls its `scalar_argument_at`), so that part stays in the core.
 
 ---
 
@@ -107,10 +81,10 @@ framework where the dependencies allow it.
 **Impact: Medium-High · Complexity: High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P102. Can be done in parallel with P105.
+Can be done in parallel with P105.
 
-Move each remaining framework behind its own feature using the seam from
-P102, with feature dependencies for the genuine links between them:
+Move each remaining framework behind its own feature using the seam
+WordPress uses, with feature dependencies for the genuine links between them:
 Symfony on Twig (its translation and configuration readers read
 templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
 matching integration tests. Land one framework per PR, starting with the

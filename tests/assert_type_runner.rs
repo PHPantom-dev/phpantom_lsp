@@ -1801,16 +1801,37 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
     Ok(())
 }
 
-datatest_stable::harness! {
-{ test = run_assert_type, root = "tests/phpstan_nsrt", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/psalm_assertions", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phpstan_data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phpstan_symfony/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phpstan_doctrine/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phpstan_phpunit/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/larastan/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/larastan/app/Console", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phoxite", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/mago", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/pun", pattern = r"\.php$" },}
+/// The corpora, each run as `datatest_stable::harness!` would. The harness
+/// macro cannot leave an entry out, so `main` is written out to leave out a
+/// corpus whose framework support the build does not compile.
+fn main() -> std::process::ExitCode {
+    use datatest_stable::data_source_kinds::*;
+    use datatest_stable::test_kinds::*;
+
+    let corpus = |root: &str| {
+        datatest_stable::Requirements::new(
+            run_assert_type.kind().resolve(run_assert_type),
+            "run_assert_type".to_string(),
+            root.resolve_data_source(),
+            r"\.php$".to_string(),
+        )
+    };
+    let mut roots = vec![
+        "tests/phpstan_nsrt",
+        "tests/psalm_assertions",
+        "tests/phpstan_data",
+        "tests/phpstan_symfony/data",
+        "tests/phpstan_doctrine/data",
+        "tests/phpstan_phpunit/data",
+        "tests/larastan/data",
+        "tests/larastan/app/Console",
+        "tests/phoxite",
+        "tests/mago",
+        "tests/pun",
+    ];
+    if cfg!(feature = "wordpress") {
+        roots.push("tests/wordpress_stubs/data");
+    }
+    let requirements: Vec<_> = roots.into_iter().map(corpus).collect();
+    datatest_stable::runner(&requirements)
+}

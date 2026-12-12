@@ -1,6 +1,6 @@
 //! The hook names WordPress's hook functions take: the first argument of
 //! `do_action()`, `apply_filters()`, `add_action()`, `add_filter()`, and the
-//! rest of the family (see [`crate::wordpress::hooks`]).
+//! rest of the family (see [`super::hooks`]).
 //!
 //! A name built at runtime, interpolated (`"save_post_{$post->post_type}"`)
 //! or concatenated (`'save_post_' . $post->post_type`), is recorded as a
@@ -9,35 +9,33 @@
 //! (`"{$new_status}_{$post->post_type}"`) names no hook in particular: it
 //! matches nearly every name. It is left out.
 
-use super::*;
-use crate::parser::resolved_string_literal;
-use crate::symbol_map::StringKeyKind;
-use crate::wordpress::hooks::{HOOK_PARAMETER, HookRole, hook_function_role};
+use mago_span::HasSpan;
+use mago_syntax::cst::{ArgumentList, CompositeString, Expression, StringPart};
 
-/// Emit the hook span of a call to the function written `written`, when it
-/// is one of WordPress's hook functions.
+use super::hooks::{HOOK_PARAMETER, HookRole, hook_function_role};
+use crate::atom::literal_bytes_to_str;
+use crate::call_args::argument_at;
+use crate::parser::resolved_string_literal;
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+
+/// The hook span of a call to the function written `written`, in the file
+/// `content`, when it is one of WordPress's hook functions.
 ///
 /// A name qualified with a namespace of its own names some other function;
 /// an unqualified one falls back to WordPress's global one.
-pub(in crate::symbol_map::extraction) fn emit_wordpress_hook_span(
+pub(crate) fn hook_span(
     written: &str,
     argument_list: &ArgumentList<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+    content: &str,
+) -> Option<SymbolSpan> {
     let name = written.strip_prefix('\\').unwrap_or(written);
     if name.contains('\\') {
-        return;
+        return None;
     }
-    let Some(role) = hook_function_role(name) else {
-        return;
-    };
-    let Some(argument) = argument_expr_for_parameter(argument_list, HOOK_PARAMETER) else {
-        return;
-    };
-    let Some((key, start, end)) = hook_name(argument, ctx.content) else {
-        return;
-    };
-    ctx.spans.push(SymbolSpan {
+    let role = hook_function_role(name)?;
+    let argument = argument_at(argument_list, 0, HOOK_PARAMETER.as_bytes())?;
+    let (key, start, end) = hook_name(argument, content)?;
+    Some(SymbolSpan {
         start,
         end,
         kind: SymbolKind::StringKey {
@@ -46,7 +44,7 @@ pub(in crate::symbol_map::extraction) fn emit_wordpress_hook_span(
             is_write: role == HookRole::Fires,
             is_optional: false,
         },
-    });
+    })
 }
 
 /// The hook name `expr` spells, and the byte range of the literal that

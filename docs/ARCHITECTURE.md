@@ -356,6 +356,46 @@ of one template share no key. Its references are found by resolving each
 view key in the workspace to a file and comparing files, and the template
 itself declares nothing: the CodeLens at its top runs the same search.
 
+## Framework Features
+
+Framework support can be compiled out, so a host that only needs plain PHP
+(the wasm module) does not carry it. Each framework is a Cargo feature, on
+by default, and its module is the only way the core reaches it. WordPress
+(`src/wordpress/`) is the first to follow the pattern:
+
+- **The module root is a facade.** `wordpress/mod.rs` declares its
+  submodules under `#[cfg(feature = "wordpress")]` and re-exports the
+  handful of items the core calls (`hook_span`, `call_site_return_type`,
+  `function_file_outranks`, `WordPressStubs`, …). The core calls those and
+  the `Backend` methods named `wordpress_*`, never a submodule, and the
+  facade's own module doc lists what it covers.
+- **A disabled twin keeps every call site free of `#[cfg]`.** With the
+  feature off, the facade re-exports `wordpress/disabled.rs` instead: the
+  same functions, types and `Backend` methods with the same signatures,
+  each finding nothing (`None`, `false`, an empty `Vec`). A type the core
+  only holds and passes back, like the `WordPressFunction` a call-site
+  return dispatches on, is an empty enum there, so a `match` on it needs
+  no arm. Code that would only exist to produce a framework's results, like
+  the extraction of hook spans, moves into the framework's module and hands
+  back what the core records (a `SymbolSpan`), so nothing framework-shaped
+  is left in the core.
+- **Framework state on the `Backend` is the one exception.** A field that
+  only the framework reads (`wordpress_hooks`) is declared, and
+  initialised, under the feature's `#[cfg]`; the disabled twin never
+  touches it.
+- **Tests are gated on the feature.** A test of the framework's behaviour
+  carries `#[cfg(feature = "…")]` (or its module does), and an
+  `assertType()` corpus that needs the framework is left out of
+  `assert_type_runner.rs`'s `main` without it.
+
+The facade is per framework rather than one hooks trait every framework
+implements, so moving one framework behind its feature never changes
+another's interface. `StringKeyKind` keeps its framework variants in every
+build: with the framework compiled out, no span of that kind is ever
+emitted. CI builds and tests the crate with `--no-default-features` (plus
+the non-framework features the shipped build uses), so a call that goes
+around a facade fails there.
+
 ## Go-to-Type-Definition Architecture
 
 "Go to Type Definition" (`textDocument/typeDefinition`) jumps from a symbol to the class declaration of its **resolved type**, rather than to the definition site. For example, if `$user` is typed as `User`, go-to-definition jumps to the `$user = ...` assignment, while go-to-type-definition jumps to `class User { … }`.

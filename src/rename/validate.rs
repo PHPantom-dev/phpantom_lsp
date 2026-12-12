@@ -309,7 +309,7 @@ pub(super) fn is_valid_new_name(kind: &SymbolKind, new_name: &str) -> bool {
         SymbolKind::StringKey {
             kind: crate::symbol_map::StringKeyKind::WordPressHook,
             ..
-        } => crate::wordpress::hooks::is_valid_hook_name(new_name),
+        } => crate::wordpress::is_valid_hook_name(new_name),
         SymbolKind::StringKey { kind, .. } => {
             crate::magento::rename::is_valid_new_name(*kind, new_name).unwrap_or(true)
         }

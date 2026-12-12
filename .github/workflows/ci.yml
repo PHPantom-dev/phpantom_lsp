@@ -313,6 +313,38 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  # Framework support sits behind Cargo features that are all on by default,
+  # so nothing above builds the core without it. This job does, so a call
+  # that reaches a framework around its facade fails here and not first in
+  # a build that leaves the framework out (the wasm module).
+  test-without-frameworks:
+    name: Test (without frameworks)
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_BUILD_TARGET: x86_64-unknown-linux-musl
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+          components: clippy
+          targets: ${{ env.CARGO_BUILD_TARGET }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: without-frameworks
+      - name: Set up musl build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools mold
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.151
+      # Only the framework features are left out: the allocator is the one
+      # every shipped build uses.
+      - run: cargo clippy --locked --all-targets --no-default-features --features mimalloc -- -D warnings
+      - run: cargo nextest run --locked --no-default-features --features mimalloc
+
   wasm:
     name: WebAssembly
     runs-on: ubuntu-24.04

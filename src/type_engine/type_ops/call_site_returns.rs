@@ -38,7 +38,7 @@
 //!   shape decide whether the key is there.
 //!
 //! WordPress functions whose arguments decide their result the same way are
-//! in [`wordpress`].
+//! in [`crate::wordpress`].
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
@@ -57,7 +57,6 @@ mod parent_class;
 mod parse_url;
 mod preg_split;
 mod scanf;
-mod wordpress;
 
 /// `JSON_THROW_ON_ERROR`, as defined by PHP's `ext/json/php_json.h`.
 ///
@@ -170,7 +169,7 @@ enum CallSiteFunction {
     DateFormat,
     DateCreate { from_format: bool },
     Strtotime,
-    WordPress(wordpress::WordPressFunction),
+    WordPress(crate::wordpress::WordPressFunction),
 }
 
 fn classify(func_name: &str) -> Option<CallSiteFunction> {
@@ -241,7 +240,7 @@ fn classify(func_name: &str) -> Option<CallSiteFunction> {
     } else if name.eq_ignore_ascii_case("rand") || name.eq_ignore_ascii_case("mt_rand") {
         Some(CallSiteFunction::Random { swaps_bounds: true })
     } else {
-        wordpress::classify(name).map(CallSiteFunction::WordPress)
+        crate::wordpress::classify_call_site_function(name).map(CallSiteFunction::WordPress)
     }
 }
 
@@ -351,7 +350,9 @@ pub(crate) fn call_site_return_type(
         CallSiteFunction::MbSubstituteCharacter => mb_substitute_character_return(&args),
         CallSiteFunction::MbConvertEncoding => mb_convert_encoding::return_type(&args),
         CallSiteFunction::ArrayRand => array_rand_return(&args),
-        CallSiteFunction::WordPress(function) => wordpress::return_type(function, &args),
+        CallSiteFunction::WordPress(function) => {
+            crate::wordpress::call_site_return_type(function, &args)
+        }
     }
 }
 
@@ -488,7 +489,8 @@ fn mb_substitute_character_return(args: &CallArgs<'_>) -> Option<PhpType> {
 /// `'foo'` that `$arr[17] === 'foo'` left for `$arr[17]`).
 pub(crate) type ElementReads<'a> = Option<&'a dyn Fn(&str) -> Vec<PhpType>>;
 
-struct CallArgs<'a> {
+/// The arguments of one call, as call-site return types read them.
+pub(crate) struct CallArgs<'a> {
     params: &'a [ParameterInfo],
     args: Vec<&'a str>,
     resolver: ArgTypeResolver<'a>,
@@ -499,7 +501,7 @@ impl CallArgs<'_> {
     /// The source text bound to `param_name` at this call site, following
     /// PHP's argument-binding rules so a named argument is found in whichever
     /// position it was written.
-    fn text(&self, param_name: &str) -> Option<String> {
+    pub(crate) fn text(&self, param_name: &str) -> Option<String> {
         let idx = self.params.iter().position(|p| p.name == param_name)?;
         crate::call_args::bind_text_args_to_params(self.params, &self.args)
             .get(idx)
@@ -507,7 +509,8 @@ impl CallArgs<'_> {
             .flatten()
     }
 
-    fn resolve(&self, text: &str) -> Option<PhpType> {
+    /// The type of the source text `text` at the call site.
+    pub(crate) fn resolve(&self, text: &str) -> Option<PhpType> {
         (self.resolver?)(text.trim())
     }
 }

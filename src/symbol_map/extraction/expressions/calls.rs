@@ -488,7 +488,11 @@ fn extract_function_call<'a>(
                 &func_call.argument_list,
                 ctx,
             );
-            emit_wordpress_hook_span(raw, &func_call.argument_list, ctx);
+            if let Some(span) =
+                crate::wordpress::hook_span(raw, &func_call.argument_list, ctx.content)
+            {
+                ctx.spans.push(span);
+            }
             emit_drupal_function_permission_spans(raw, &func_call.argument_list, ctx);
             if let Some(trigger) = crate::symbol_map::laravel_resources::auth_helper_trigger(
                 ctx.content,

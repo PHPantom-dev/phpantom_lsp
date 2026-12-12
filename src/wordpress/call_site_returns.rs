@@ -1,7 +1,7 @@
 //! WordPress functions whose arguments decide a return type no PHPDoc type
 //! can spell.
 //!
-//! `src/wordpress/overrides.php` gives the WordPress stubs the conditional
+//! `overrides.php` gives the WordPress stubs the conditional
 //! return types an argument decides. What is left here needs the arguments
 //! themselves, the way PHPStan's WordPress extension reads them:
 //!
@@ -21,11 +21,12 @@ use std::borrow::Cow;
 use crate::php_type::{PhpType, ShapeEntry, TypeKind, is_array_like_name};
 use crate::type_engine::variable::array_func_rules::{ArrayFuncArgs, array_func_raw_type};
 
-use super::CallArgs;
+use crate::type_engine::type_ops::call_site_returns::CallArgs;
+use crate::type_engine::type_ops::const_fold::literal_int_value;
 
 /// The WordPress functions [`return_type`] knows.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum WordPressFunction {
+pub(crate) enum WordPressFunction {
     ParseArgs,
     ShortcodeAtts,
     EscSql,
@@ -57,7 +58,7 @@ const FUNCTIONS: &[(&str, WordPressFunction)] = &[
     ("wp_parse_url", WordPressFunction::ParseUrl),
 ];
 
-pub(super) fn classify(name: &str) -> Option<WordPressFunction> {
+pub(crate) fn classify(name: &str) -> Option<WordPressFunction> {
     FUNCTIONS
         .iter()
         .find(|(function, _)| name.eq_ignore_ascii_case(function))
@@ -70,7 +71,7 @@ const MAX_ALTERNATIVES: usize = 32;
 
 /// The return type this call's arguments decide, or `None` to leave the
 /// call to the declared return type.
-pub(super) fn return_type(function: WordPressFunction, args: &CallArgs<'_>) -> Option<PhpType> {
+pub(crate) fn return_type(function: WordPressFunction, args: &CallArgs<'_>) -> Option<PhpType> {
     let arg = |param: &str| args.resolve(&args.text(param)?);
     match function {
         WordPressFunction::ParseArgs => parse_args(args),
@@ -517,7 +518,7 @@ const URL_COMPONENTS: [&str; 8] = [
 fn parse_url(args: &CallArgs<'_>) -> Option<PhpType> {
     let url = args.resolve(&args.text("$url")?)?;
     let component = match args.text("$component") {
-        Some(text) => super::literal_int(&args.resolve(&text)?)?,
+        Some(text) => literal_int_value(&args.resolve(&text)?)?,
         None => -1,
     };
     let members = alternatives(&url);
@@ -679,5 +680,5 @@ fn union_of(members: Vec<PhpType>) -> PhpType {
 }
 
 #[cfg(test)]
-#[path = "wordpress_tests.rs"]
+#[path = "call_site_returns_tests.rs"]
 mod tests;

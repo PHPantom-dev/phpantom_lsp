@@ -642,7 +642,8 @@ pub struct BackendState {
     /// The CSS class names the project's stylesheets declare.
     pub(crate) stylesheets: stylesheets::StylesheetState,
     /// The files that fire or use a WordPress hook.
-    pub(crate) wordpress_hooks: wordpress::hooks::HookFiles,
+    #[cfg(feature = "wordpress")]
+    pub(crate) wordpress_hooks: wordpress::HookFiles,
     /// The web roots of the workspace's Drupal projects.
     pub(crate) drupal: drupal::DrupalState,
     /// The modules and themes of the workspace's Magento projects.
