@@ -1369,10 +1369,13 @@ native language server can run inside a web editor with no server round-trip.
 This is how the <a href="https://phpstan.org/try">PHPStan playground</a> gets completion,
 hover, go-to-definition, symbol highlighting and rename.</p>
 <h2 id="prebuilt-module">Prebuilt module<a class="headerlink" href="#prebuilt-module" title="Permanent link">&para;</a></h2>
-<p>Every release has a <code>phpantom_lsp-wasm32-wasip1.tar.gz</code> asset containing the
-<code>phpantom_lsp.wasm</code> module, built and smoke-tested by CI, so a host can pin a
-released version instead of building its own. Build it yourself if you want to
-run against unreleased changes.</p>
+<p>Every release has a <code>phpantom_lsp-wasm32-wasip1.wasm.br</code> asset: the
+<code>phpantom_lsp.wasm</code> module, built and smoke-tested by CI and compressed with
+Brotli, so a host can pin a released version instead of building its own. A web
+server can send the file as it is with <code>Content-Encoding: br</code> and
+<code>Content-Type: application/wasm</code>, and the browser decompresses it. Otherwise,
+<code>brotli -d phpantom_lsp-wasm32-wasip1.wasm.br -o phpantom_lsp.wasm</code> unpacks it.
+Build it yourself if you want to run against unreleased changes.</p>
 <h2 id="build">Build<a class="headerlink" href="#build" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>rustup<span class="w"> </span>target<span class="w"> </span>add<span class="w"> </span>wasm32-wasip1
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -1380,9 +1383,8 @@ run against unreleased changes.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span>--profile<span class="w"> </span>wasm-release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip1
 </code></pre></div>
 <p>The module lands in <code>target/wasm32-wasip1/wasm-release/phpantom_lsp.wasm</code>. It is
-around 15 MiB raw and 3 MiB gzipped, most of which is the embedded
-phpstorm-stubs; compressing with Brotli instead gets it appreciably smaller
-still.</p>
+around 25 MiB raw, 4.2 MiB compressed with Brotli. The embedded phpstorm-stubs
+account for about 1.1 MiB of the Brotli size.</p>
 <p>Two things about that command are deliberate:</p>
 <ul>
 <li><strong><code>--crate-type cdylib</code> on the command line</strong> rather than a <code>crate-type</code>

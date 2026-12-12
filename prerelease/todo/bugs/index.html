@@ -1722,6 +1722,28 @@ override, and the two answers mix: here the overlay's <code>stdClass|null</code>
 loses its <code>null</code>. With the class in its own file, as vendor code is, the
 call resolves to <code>stdClass|null</code>. Find the path that reads the file's own
 class for a call's return type and have it take the loaded class.</p>
+<h3 id="b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes">B1105. Looking up a built-in constant re-declares its stub file's classes<a class="headerlink" href="#b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">json_encode($model, JSON_THROW_ON_ERROR);</span>
+</code></pre></div>
+<p>The first lookup of a built-in constant parses the stub file that declares
+it with <code>update_ast</code>, the editor's path, under a
+<code>phpantom-stub://const/&lt;NAME&gt;</code> URI (<code>lookup_constant_candidates</code> in
+<code>src/resolution/constants.rs</code>). Every class that file declares is published
+again under that URI, and when a class lookup already loaded the same file
+under its <code>phpantom-stub://&lt;Class&gt;</code> URI, publishing reports the
+classes as changed: <code>apply_ast_index_updates_batch</code> evicts every resolved
+class that depends on them and resolves them again on the spot. For
+<code>JSON_THROW_ON_ERROR</code>, <code>json.php</code> declares <code>JsonSerializable</code>, which every
+Eloquent model implements, and the lookup takes 400 ms in <code>analyze</code> on a
+6,000-file Laravel project, every run, against 0.07 s for parsing every
+other stub that run needs. In the editor, it also marks every open file's
+diagnostics stale. The constant path also has no claim on
+<code>parse_inflight</code>, so two threads that miss the same constant both parse
+its file (<code>PHP_INT_MAX</code> and <code>FILTER_VALIDATE_BOOLEAN</code> were parsed twice in
+that run). Load a constant's stub through the same claimed, cached parse
+as a class or function from that file, so a stub file is published once
+under one URI.</p>
 
 
 

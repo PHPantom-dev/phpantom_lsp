@@ -1102,10 +1102,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" class="md-nav__link">
+  <a href="#p102-put-framework-support-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P96. Embed the stubs pre-parsed instead of as PHP source
+        P102. Put framework support behind Cargo features
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#p101-build-the-wasm-module-for-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P101. Build the wasm module for size
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P103. Read the stubs' version tags and class headers at build time
       </span>
     </span>
   </a>
@@ -1444,10 +1466,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" class="md-nav__link">
+  <a href="#p102-put-framework-support-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P96. Embed the stubs pre-parsed instead of as PHP source
+        P102. Put framework support behind Cargo features
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#p101-build-the-wasm-module-for-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P101. Build the wasm module for size
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P103. Read the stubs' version tags and class headers at build time
       </span>
     </span>
   </a>
@@ -1614,66 +1658,74 @@ against that bar.</p>
 </tbody>
 </table>
 <hr />
-<h2 id="p96-embed-the-stubs-pre-parsed-instead-of-as-php-source">P96. Embed the stubs pre-parsed instead of as PHP source<a class="headerlink" href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: High · Complexity: Very High</strong></p>
-<p><code>build.rs</code> embeds the 540 phpstorm-stubs files the map references as raw
-source via <code>include_str!</code> (8.9 MB). That costs three ways:</p>
-<ol>
-<li><strong>Fixed memory.</strong> The source stays mapped for the life of the process,
-   whether or not a stub is ever used, and once a stub is parsed its
-   <code>ClassInfo</code>/<code>FunctionInfo</code> sit next to the source it came from.</li>
-<li><strong>Parse cost on first use.</strong> Each stub file goes through the full mago
-   parse and extraction the first time any symbol in it is looked up
-   (<code>parse_and_cache_content_versioned</code>). Opening a file whose classes
-   extend or implement built-in types (<code>ArrayAccess</code>, <code>IteratorAggregate</code>,
-   <code>JsonSerializable</code>, <code>Countable</code>, <code>Stringable</code>, …) cascades into tens of
-   stub parses on the critical path, and a large file such as <code>intl.php</code>
-   costs milliseconds on its own.</li>
-<li><strong>Text scans at startup and on version change.</strong> <code>removed_stub_names</code>
-   and <code>newer_stub_names</code> scan every stub's text for <code>@removed</code>/<code>@since</code>
-   tags and version attributes to build the per-version name sets.</li>
-</ol>
-<p><strong>Fix:</strong> parse the stubs at build time and embed the extracted symbols as
-one compact binary blob (<code>include_bytes!</code>), deserialized into the class,
-function and constant indexes on startup, so a stub lookup is a map hit
-instead of a parse.</p>
-<ul>
-<li><strong>Version ranges on the data.</strong> Record each element's <code>since</code>/<code>removed</code>
-  version (class, member, parameter, function, constant) in the blob and
-  filter by the configured PHP version after loading, replacing both the
-  text scans above and <code>is_available_for_version</code> at parse time. Switching
-  PHP version re-filters instead of re-parsing.</li>
-<li><strong>Serde on the data model.</strong> The core structs (<code>ClassInfo</code>,
-  <code>MethodInfo</code>, <code>PropertyInfo</code>, <code>ConstantInfo</code>, <code>FunctionInfo</code>,
-  <code>ParameterInfo</code>, <code>PhpType</code> and their enums) need serialization;
-  <code>SharedVec</code> and the interned/<code>Arc</code> fields need impls that rebuild the
-  shared forms on load.</li>
-<li><strong>Build-time extraction must be the same extraction.</strong> <code>build.rs</code> cannot
-  call into the crate, so the parse-and-extract step needs to live where
-  both can use it (a small workspace crate, or a generator binary whose
-  output is checked against the stub lock), not a second, simplified
-  extractor.</li>
-<li><strong>Stub patches.</strong> <code>stub_patches/</code> edits freshly parsed stub symbols.
-  Either apply them at build time (so the blob is final) or right after
-  deserialization; whichever is chosen, the patched result must match
-  what the lazy path produces today.</li>
-<li><strong>Everything else that reads stub text.</strong> Constant resolution, the
-  WordPress constants, the newer/removed built-in diagnostics, the
-  bundled-extension check and reindexing all key off <code>STUB_FILES</code> or
-  <code>phpantom-stub://</code> URIs. Each needs to read the deserialized data
-  instead, and the stub URI scheme goes away if nothing still needs it.</li>
-<li><strong>Builds without the network.</strong> <code>PHPANTOM_STUBS_DIR</code> and the
-  <code>offline-stubs</code> feature must keep working, and an incremental build
-  must not redo the extraction when the stubs did not change.</li>
-</ul>
-<p>Stub packages a project installs with Composer and user-configured stub
-paths are unaffected: they are project files and keep the normal parse
-path.</p>
-<p><strong>Measure before and after:</strong> RSS after startup on an idle project, the
-first hover/completion in a file whose classes extend built-in types,
-<code>analyze</code> wall time on a large Laravel and a large Symfony project, release binary size, and
-clean build time. Go-to-definition already refuses to open embedded stubs
-and hover reads the extracted docblock fields, so neither should change.</p>
+<h2 id="p102-put-framework-support-behind-cargo-features">P102. Put framework support behind Cargo features<a class="headerlink" href="#p102-put-framework-support-behind-cargo-features" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: High</strong></p>
+<p>The wasm module (<code>docs/wasm.md</code>) is 4.22 MiB with Brotli, against 1.92 MiB
+for the first wasm build in May 2026. The embedded stubs barely changed
+in between; the code section grew from 3.56 MiB to 14.3 MiB. At least
+4.95 MiB of that code belongs to framework support a plain-PHP host such
+as the PHPStan playground never uses: Laravel (with Blade, Livewire and
+Inertia), Symfony (with Twig and Doctrine), Drupal, Magento, Tempest, Yii
+and WordPress, plus the dependencies only they need (<code>oxc_*</code> for Inertia
+pages, <code>sqlparser</code> for schema dumps). Leaving them out should
+take roughly 1 MiB off the Brotli size.</p>
+<p>Give each framework a Cargo feature, all of them on by default so native
+builds do not change, and build the wasm module without them. Framework
+code is called from the core (the parser, the type engine, virtual
+members, completion, hover), so a feature should switch off a module
+behind one seam, not a <code>#[cfg]</code> at every call site: the core asks a
+framework hook and gets nothing back when the framework is compiled out.
+That is also a clearer layout for the code than today's, where framework
+knowledge is reached into from everywhere.</p>
+<p>The figure above comes from an unstripped <code>wasm-release</code> build
+(<code>CARGO_PROFILE_WASM_RELEASE_STRIP=false</code>), summing the code-section bodies
+of functions whose demangled names (from the <code>name</code> section) mention a
+framework module or one of those dependencies. It is a lower bound:
+framework logic inside shared <code>Backend</code> methods is not counted. Measure
+the module raw, gzipped and with Brotli before and after, and run
+<code>scripts/wasm-smoke-test.mjs</code>.</p>
+<hr />
+<h2 id="p101-build-the-wasm-module-for-size">P101. Build the wasm module for size<a class="headerlink" href="#p101-build-the-wasm-module-for-size" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<p><code>[profile.wasm-release]</code> uses <code>opt-level = "s"</code> and thin LTO. With
+<code>opt-level = "z"</code>, <code>lto = "fat"</code> and <code>codegen-units = 1</code> the module goes
+from 24.65 MiB raw, 6.11 MiB gzipped and 4.22 MiB with Brotli to
+20.21 MiB, 5.03 MiB and 3.65 MiB (13.5% off the Brotli size), and still
+passes <code>scripts/wasm-smoke-test.mjs</code>. <code>opt-level = "s"</code> with fat LTO
+alone saves almost nothing, and <code>wasm-opt -Oz</code> on today's module saves
+2 MiB raw but grows the gzipped size, so neither is worth adding.</p>
+<p>Two things to check before switching: request latency in the browser
+(the smoke test only shows the module still works, and <code>"z"</code> trades
+speed for size), and the release workflow's wasm build time, which went
+from about 2 to 7 or 8 minutes on a loaded machine.</p>
+<hr />
+<h2 id="p103-read-the-stubs-version-tags-and-class-headers-at-build-time">P103. Read the stubs' version tags and class headers at build time<a class="headerlink" href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<p>An idle server on an empty project has 43.0 MB RSS, against 30.2 MB for a
+build without stubs. 8.8 MB of the difference is the embedded stub
+source, all of it paged in at startup by two text scans:
+<code>set_php_version</code> (<code>src/backend/settings.rs</code>) runs <code>removed_stub_names</code>
+and <code>newer_stub_names</code> over every stub file for the
+<code>@removed</code>/<code>@since</code> name sets, and <code>scan_header_subtypes</code>
+(<code>src/subtype_index.rs</code>) reads the class headers of every stub file.
+Each alone touches more than 90% of the source. On a 200-file Symfony
+application the stubs are about 10% of RSS, most of it this source.
+Those pages are file-backed and clean, so the kernel can drop them under
+pressure, but they count in RSS.</p>
+<p>Have <code>build.rs</code> run both scans and write what they find into <code>OUT_DIR</code>:
+for each stub file, the names it declares with their <code>@since</code> and
+<code>@removed</code> versions and the newer member names, and its class headers.
+Both are version-independent; <code>set_php_version</code> then filters the
+generated tables for the target version, and the header scan reads the
+generated headers. <code>build.rs</code> cannot call into the crate, so keep the
+scanning functions in a dependency-free source file that both include
+(<code>#[path = …] mod …;</code> in <code>build.rs</code>) rather than writing a second copy
+that drifts. Stub paths and Composer stub packages keep their runtime
+scans.</p>
+<p>Measure the idle RSS before and after, and which stub pages are resident
+(the present bit in <code>/proc/&lt;pid&gt;/pagemap</code>, readable without privileges,
+over the file ranges of the embedded stubs): afterwards only the stub
+files something parsed should be.</p>
 <hr />
 <h2 id="p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment">P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment<a class="headerlink" href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low (upstream mago)</strong></p>
