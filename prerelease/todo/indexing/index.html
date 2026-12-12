@@ -1077,17 +1077,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X28. A scanned <code>class_alias()</code> alias written with an imported name
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x2-parallel-file-processing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1643,17 +1632,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X28. A scanned <code>class_alias()</code> alias written with an imported name
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x2-parallel-file-processing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1975,21 +1953,6 @@ projects then also get <code>config/</code>, <code>routes/</code>, <code>databas
 checked; measure the extra time on the sample projects before deciding
 whether any of those need a default exclude.</p>
 <p><strong>Where to look:</strong> <code>discover_user_files</code> in <code>src/analyse/run.rs</code>.</p>
-<hr />
-<h2 id="x28-a-scanned-class_alias-alias-written-with-an-imported-name">X28. A scanned <code>class_alias()</code> alias written with an imported name<a class="headerlink" href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">use Vendor\Legacy\OldName;</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">class_alias(NewName::class, OldName::class);</span>
-</code></pre></div>
-<p>The byte scan that finds the aliases a file declares without parsing it
-does not read <code>use</code> imports, so it takes <code>OldName::class</code> to be
-<code>App\OldName</code> rather than <code>Vendor\Legacy\OldName</code>. A lookup of the real
-name finds nothing to parse, so the alias resolves only once something
-else has parsed the file. An alias written as a string or a qualified
-<code>::class</code> is read correctly.</p>
-<p><strong>Where to look:</strong> <code>read_class_alias</code> in <code>src/classmap_scanner/lexer.rs</code>,
-and the import reading the header scan (<code>HEADERS</code>) already does there.</p>
 <hr />
 <h2 id="x2-parallel-file-processing">X2. Parallel file processing<a class="headerlink" href="#x2-parallel-file-processing" title="Permanent link">&para;</a></h2>
 <p><strong>Goal:</strong> Speed up workspace-wide operations (find references,
