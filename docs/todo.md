@@ -35,7 +35,12 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
-| P102 | [Put framework support behind Cargo features](todo/performance.md#p102-put-framework-support-behind-cargo-features) | Medium-High | High |
+| P103 | [Move the helpers Laravel and Blade share with other frameworks into core](todo/performance.md#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core) (parallel with P104) | Medium-High | Medium |
+| P104 | [Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core](todo/performance.md#p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core) (parallel with P103) | Medium-High | Medium |
+| P102 | [Put WordPress behind a Cargo feature and settle the framework seam](todo/performance.md#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam) (needs P103, P104) | Medium-High | Medium-High |
+| P105 | [Put Laravel, Blade, Livewire and Inertia behind Cargo features](todo/performance.md#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features) (needs P102; parallel with P106) | Medium-High | High |
+| P106 | [Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features](todo/performance.md#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features) (needs P102; parallel with P105) | Medium-High | High |
+| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) (needs P105, P106) | Medium-High | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
