@@ -61,7 +61,26 @@ is pinned. Lowering `OPERANDS` in the tests or raising
 
 ## Type comparison
 
-No outstanding items.
+### B1105. A class that implements a `class_alias()` name is not a subtype of the aliased class
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+namespace core\output;
+interface renderable {}
+class_alias(renderable::class, \renderable::class);
+class renderer_base { public function render(renderable $widget) {} }
+
+// elsewhere
+class widget implements \renderable {}
+$renderer->render(new widget());   // expects core\output\renderable, got widget
+```
+
+The alias name reads as the class it aliases wherever it is written as a
+type, but a class that lists the alias in `implements` or `extends` is not
+accepted where the aliased class is expected. Moodle's output classes
+implement the legacy `\renderable` and `\templatable` names, so every
+`render()` of one is reported (about 275 times across Moodle's code).
 
 ## Conditional return types
 

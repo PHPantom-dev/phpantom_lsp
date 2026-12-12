@@ -315,10 +315,7 @@ ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
 **Impact: Medium · Complexity: Medium**
 
 - `$GLOBALS['wpdb']->prepare()` has no type and no definition, though
-  `global $wpdb;` does. A bare `$post->` at the top level of a theme
-  template has no type either, though `load_template()` declares `$post`
-  (and `$wp_query`, `$wpdb`, …) global there. The top-level read is
-  T88.
+  `global $wpdb;` does.
 - A name given to `register_post_type('book')`, `register_taxonomy()`,
   `add_shortcode()`, `wp_register_script()`/`wp_enqueue_style()`,
   `register_setting()`/`add_option()`, `add_image_size()` and

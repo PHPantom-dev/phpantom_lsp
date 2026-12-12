@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`@var` in a plain comment.** An inline `@var` written in a `/* */` comment, such as `/* @var $item \Magento\Wishlist\Model\Item */` in a Magento template or `/* @var $this yii\web\View */` in a Yii view, now types its variable as a `/** */` docblock does, and the class it names navigates and keeps its import in use. Only a comment that is that one tag counts, so one that mentions `@var` in its text is left alone.
 - **`class_alias()` names.** A name that `class_alias()` gives a class now reads as that class: the name itself completes where a class name of that kind is expected, its members complete, hover and go-to-definition show the class, it is accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.
+- **Globals at the top level of a file.** A file's top level now reads a global the project's `@global` tags document, such as `$OUTPUT` after a Moodle script includes `config.php`, with the type the tags give it until the file assigns it. A `@var` above the read still wins.
 
 #### Configuration and indexing
 
@@ -135,6 +136,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Classes declared inside an `if`.** The methods of a class declared under a guard such as `if (!class_exists('Foo'))` are now checked like any other class's, and no longer see the variables of the file's top level.
 - **An `analyze` path that holds a PSR-4 directory is checked in full.** `phpantom_lsp analyze public` checks every file under `public/`, not only the PSR-4 directory inside it, and a path inside `vendor/` is checked too. `fix` and `format` take paths the same way.
 - **`Phar::setStub()` with one argument.** The stub's length is optional, as in PHP, so the usual call is no longer reported as missing an argument.
 - **Methods reached through `@mixin` keep their own return type.** A mixin method whose return type names no class, such as `int` or a template the class leaves open, no longer takes the return type of the class's `__call()` instead.

@@ -518,12 +518,12 @@ fn try_resolve_in_function(
     )
 }
 
-/// Recursively search a statement for a nested `Function` declaration
-/// whose body contains the cursor.
+/// Recursively search a statement for a nested function or class
+/// declaration whose body contains the cursor.
 ///
-/// This handles the common PHP pattern where functions are wrapped in
+/// This handles the common PHP pattern where declarations are wrapped in
 /// `if (! function_exists('name')) { function name(…) { … } }` guards.
-/// The function may be nested inside `Block`, `If`, or other compound
+/// The declaration may be nested inside `Block`, `If`, or other compound
 /// statements.
 fn try_resolve_in_nested_function(
     stmt: &Statement<'_>,
@@ -536,6 +536,11 @@ fn try_resolve_in_nested_function(
     }
     match stmt {
         Statement::Function(func) => try_resolve_in_function(func, ctx),
+        // A class declared under a guard (`if (!class_exists(…))`) has
+        // methods as isolated from the top level as any other class.
+        _ if let Some(body) = crate::parser::class_like_body(stmt) => body
+            .contains(ctx.cursor_offset)
+            .then(|| resolve_variable_in_members(body.members.iter(), ctx)),
         _ => crate::parser::find_map_nested_statement(stmt, |inner| {
             try_resolve_in_nested_function(inner, ctx)
         }),

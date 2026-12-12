@@ -316,7 +316,7 @@ fn walk_top_level_block<'b>(
                     record_scope_snapshot(stmt.span().end.offset, top_level_scope);
                 }
                 if diag_ctx.wants(stmt.span()) {
-                    walk_functions_in_if(stmt, default_class, diag_ctx);
+                    walk_declarations_in_if(stmt, default_class, diag_ctx);
                 }
             }
             // Top-level code: walk it with the shared scope so that
@@ -342,11 +342,11 @@ fn walk_top_level_block<'b>(
     }
 }
 
-/// Analyze each function declared inside an `if` statement, in any branch
-/// and at any depth of nested blocks, the same way as a top-level
-/// function.  Handles the common PHP pattern:
+/// Analyze each function and class declared inside an `if` statement, in
+/// any branch and at any depth of nested blocks, the same way as a
+/// top-level one.  Handles the common PHP pattern:
 /// `if (!function_exists('name')) { function name(...) { ... } }`
-pub(crate) fn walk_functions_in_if<'b>(
+pub(crate) fn walk_declarations_in_if<'b>(
     if_stmt: &'b Statement<'b>,
     default_class: &ClassInfo,
     diag_ctx: &DiagnosticWalkCtx<'_>,
@@ -364,6 +364,14 @@ pub(crate) fn walk_functions_in_if<'b>(
             BodyOwner::function(func),
             diag_ctx,
         );
+    });
+    crate::parser::for_each_nested_class_like(if_stmt, &mut |body| {
+        let enclosing =
+            find_enclosing_class_for_offset(diag_ctx.local_classes, body.left_brace.start.offset)
+                .unwrap_or(default_class);
+        for member in body.members {
+            walk_class_member_body(member, enclosing, diag_ctx);
+        }
     });
 }
 

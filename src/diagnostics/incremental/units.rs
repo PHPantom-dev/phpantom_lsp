@@ -42,7 +42,8 @@ impl DiagnosticUnit {
 /// Mirrors the bodies the diagnostic walk visits on its own: the methods
 /// of each class-like and the functions at the top of the file, of a
 /// `namespace` block, or of the body of a top-level `if` (the
-/// `if (!function_exists(...))` guard).  Anything else (top-level code,
+/// `if (!function_exists(...))` guard), and the methods of a class-like
+/// declared in such an `if`.  Anything else (top-level code,
 /// property hooks, a function in an `else` branch) is left to the text
 /// around the units, where an edit forces a full pass.
 pub(crate) fn collect(program: &Program<'_>) -> Vec<DiagnosticUnit> {
@@ -65,9 +66,16 @@ fn collect_from_statements<'a>(
             }
             Statement::Function(function) => units.push(function_unit(function)),
             Statement::If(_) => {
+                let first = units.len();
                 crate::parser::for_each_nested_function(statement, &mut |function| {
                     units.push(function_unit(function))
-                })
+                });
+                crate::parser::for_each_nested_class_like(statement, &mut |body| {
+                    collect_from_members(body.members.iter(), units)
+                });
+                // The two walks each go in source order, but either can
+                // come first in the `if`.
+                units[first..].sort_unstable_by_key(|unit| unit.span.0);
             }
             _ => {}
         }

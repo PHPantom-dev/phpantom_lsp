@@ -34,7 +34,6 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
-| T88 | [A global read at a file's top level is not typed](todo/type-inference.md#t88-a-global-read-at-a-files-top-level-is-not-typed) | Medium | Medium |
 | T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 | P101 | [Build the wasm module for size](todo/performance.md#p101-build-the-wasm-module-for-size) | Medium | Low |
 | P103 | [Read the stubs' version tags and class headers at build time](todo/performance.md#p103-read-the-stubs-version-tags-and-class-headers-at-build-time) | Medium | Low-Medium |
@@ -261,7 +260,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| T88 | [A global read at a file's top level is not typed](todo/type-inference.md#t88-a-global-read-at-a-files-top-level-is-not-typed) | Medium | Medium |
 | T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 
 ## Type Inference

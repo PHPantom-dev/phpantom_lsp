@@ -789,6 +789,7 @@ namespace App;
 function top(): void {}
 
 if (!function_exists('guarded')) {
+    class Polyfill { public function fill(): void {} }
     function guarded(): void {}
 }
 
@@ -808,7 +809,10 @@ abstract class Base
             .iter()
             .map(|unit| unit.name(content))
             .collect();
-        assert_eq!(names, vec!["top", "guarded", "help", "label", "done"]);
+        assert_eq!(
+            names,
+            vec!["top", "fill", "guarded", "help", "label", "done"]
+        );
     }
 
     #[test]

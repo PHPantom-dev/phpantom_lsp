@@ -391,6 +391,43 @@ if (PHP_VERSION_ID > 80000) {
     }
 }
 
+/// A class declared inside a top-level `if` (the `class_exists` guard) is
+/// checked like any other, and its methods do not see the file's
+/// top-level variables.
+#[test]
+fn a_class_declared_in_an_if_is_checked_in_its_own_scope() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+class Foo {
+    public function bar(): void {}
+}
+
+$page = new Foo();
+
+if (!class_exists('Walker')) {
+    class Walker {
+        public function typed(Foo $f): void {
+            $f->inGuardedClass();
+        }
+        public function untyped($page): void {
+            $page->notTheTopLevelOne();
+        }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics_with_scope_cache(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert!(
+        messages.iter().any(|m| m.contains("inGuardedClass")),
+        "{messages:?}"
+    );
+    assert!(
+        !messages.iter().any(|m| m.contains("notTheTopLevelOne")),
+        "{messages:?}"
+    );
+}
+
 #[test]
 fn no_diagnostic_for_existing_instance_method() {
     let backend = create_test_backend();

@@ -128,6 +128,9 @@ pub(crate) struct SymbolIndex {
     /// The files that document each global variable with an `@global`
     /// tag, and the type each one looked up so far was found to have.
     pub(crate) global_tags: Arc<RwLock<GlobalTags>>,
+    /// Held while the files of `@global` tags are read, so that workers
+    /// missing the cache together read each file once between them.
+    pub(crate) global_tags_load: Arc<Mutex<()>>,
     /// Identity of this set of indexes, unique for the life of the process
     /// and shared by every clone (a cloned `Backend` shares the indexes
     /// themselves).  Per-thread caches key on it so that a worker thread
@@ -178,6 +181,7 @@ impl SymbolIndex {
             subtype_cache: Arc::new(Mutex::new(SubtypeCache::default())),
             parsed_method_names: Arc::new(RwLock::new(HashSet::new())),
             global_tags: Arc::new(RwLock::new(GlobalTags::default())),
+            global_tags_load: Arc::new(Mutex::new(())),
         }
     }
 
@@ -631,6 +635,9 @@ pub(crate) struct GlobalTags {
     /// The type each global looked up so far was found to have, `None`
     /// when its tags declare none.
     types: HashMap<String, Option<PhpType>>,
+    /// Every `@global` tag of each file read so far, by the global's name
+    /// with its `$`, with the type read with the file's own names.
+    file_tags: HashMap<PathBuf, Arc<[(String, PhpType)]>>,
     /// Bumped whenever `types` is dropped, so a lookup that read the files
     /// before a change does not cache what it found after it.
     generation: u64,
@@ -640,6 +647,11 @@ impl GlobalTags {
     /// The files that document `name` with an `@global` tag.
     pub(crate) fn files(&self, name: &str) -> Option<&BTreeSet<PathBuf>> {
         self.files.get(name)
+    }
+
+    /// Whether no file documents any global.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.files.is_empty()
     }
 
     /// Whether the file at `path` documents any global.
@@ -697,8 +709,28 @@ impl GlobalTags {
         }
     }
 
+    /// The tags an earlier lookup read from the file at `path`, if one did
+    /// since the tags last changed.
+    pub(crate) fn cached_file_tags(&self, path: &Path) -> Option<&Arc<[(String, PhpType)]>> {
+        self.file_tags.get(path)
+    }
+
+    /// Record the tags a lookup that began at `generation` read from the
+    /// file at `path`, unless the tags changed since.
+    pub(crate) fn cache_file_tags(
+        &mut self,
+        path: &Path,
+        tags: Arc<[(String, PhpType)]>,
+        generation: u64,
+    ) {
+        if generation == self.generation {
+            self.file_tags.insert(path.to_path_buf(), tags);
+        }
+    }
+
     fn forget_types(&mut self) {
         self.types.clear();
+        self.file_tags.clear();
         self.generation += 1;
     }
 }

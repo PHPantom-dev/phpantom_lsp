@@ -361,6 +361,23 @@ pub(crate) fn for_each_nested_function<'s, 'ast>(
     });
 }
 
+/// Call `visit` with the body of each class-like declared inside `stmt`'s
+/// nested statement lists, the way [`for_each_nested_function`] finds
+/// functions (the `if (!class_exists('C')) { class C {} }` guard).
+pub(crate) fn for_each_nested_class_like<'s, 'ast>(
+    stmt: &'s mago_syntax::cst::Statement<'ast>,
+    visit: &mut impl FnMut(ClassLikeBody<'s, 'ast>),
+) {
+    for_each_nested_statement_list(stmt, |statements| {
+        for inner in statements {
+            match class_like_body(inner) {
+                Some(body) => visit(body),
+                None => for_each_nested_class_like(inner, visit),
+            }
+        }
+    });
+}
+
 /// The walker behind [`for_each_own_yield`]: visits each `yield` without
 /// entering the closures, arrow functions, functions and classes nested in
 /// what it walks.

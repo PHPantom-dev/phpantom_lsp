@@ -2098,10 +2098,20 @@ pub(crate) fn seed_superglobals(scope: &mut ScopeState) {
     }
 }
 
-/// Seed what a file's top level starts with: the superglobals, and the
-/// variables whatever runs the file hands it (see
-/// [`handed_variable_type`]).
+/// Seed what a file's top level starts with: the globals the project's
+/// `@global` tags document, the superglobals, and the variables whatever
+/// runs the file hands it (see [`handed_variable_type`]).
+///
+/// A file's top level is global scope, so a global it reads before
+/// assigning holds what the bootstrap it included left there.  A file
+/// included from inside a function shares that function's scope instead,
+/// which makes the tag's type a best guess for it rather than a fact.
 pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+    if let Some(backend) = ctx.file.backend {
+        for (name, php_type) in backend.top_level_global_tag_types(ctx.file.content) {
+            scope.set(&name, ctx.resolved_types_for(php_type));
+        }
+    }
     seed_superglobals(scope);
     if let Some(ty) = handed_variable_type(YII_PARAMS, ctx) {
         scope.set(YII_PARAMS, vec![ResolvedType::from_type_string(ty)]);

@@ -1,7 +1,7 @@
 //! `global $x;` with no type of its own takes the type the `@global` tags of
 //! library and project code give `$x`.
 
-use crate::common::{line_char_of, markup_hover_at, open_php, write_file};
+use crate::common::{line_char_of, markup_hover_at, message_text, open_php, write_file};
 use std::path::Path;
 
 use phpantom_lsp::Backend;
@@ -216,4 +216,40 @@ async fn a_tag_saved_in_an_open_file_counts() {
 
     let hover = hover_on(&backend, &uri, MAIN, "    $wpdb;").await;
     assert!(hover.contains("$wpdb = wpdb\n"), "{hover}");
+}
+
+/// An entry script's top level is global scope, so a global it reads
+/// before assigning holds what the tags say the bootstrap left there.
+#[tokio::test]
+async fn a_top_level_read_takes_the_tag_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = "<?php\nrequire_once __DIR__ . '/wp-load.php';\n\n$wpdb;\n$wpdb->get_var();\n$wpdb->nope();\n";
+    let files = [
+        ("classes.php", WPDB_CLASS),
+        ("option.php", OPTION_FUNCTIONS),
+    ];
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "$wpdb;").await;
+    assert!(hover.contains("$wpdb = wpdb\n"), "{hover}");
+
+    let mut out = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri.as_str(), main, &mut out);
+    let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("nope"), "{messages:?}");
+}
+
+/// What the file assigns, and a `@var` above the read, win over the tag.
+#[tokio::test]
+async fn a_top_level_assignment_or_var_tag_wins_over_the_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let classes = "<?php\nclass wpdb {}\nclass OtherDb {}\n";
+    let main = "<?php\n$wpdb = new OtherDb();\n$wpdb;\n/** @var OtherDb $wp_db */\n$wp_db;\n";
+    let tags = "<?php\n/**\n * @global wpdb $wpdb\n * @global wpdb $wp_db\n */\nfunction get_option($option) {}\n";
+    let files = [("classes.php", classes), ("option.php", tags)];
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let assigned = hover_on(&backend, &uri, main, "$wpdb;").await;
+    assert!(assigned.contains("$wpdb = OtherDb\n"), "{assigned}");
+    let documented = hover_on(&backend, &uri, main, "$wp_db;").await;
+    assert!(documented.contains("$wp_db = OtherDb\n"), "{documented}");
 }
