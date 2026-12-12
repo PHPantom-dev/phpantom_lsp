@@ -1113,17 +1113,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P103. Move the helpers Laravel and Blade share with other frameworks into core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1510,17 +1499,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P103. Move the helpers Laravel and Blade share with other frameworks into core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1744,8 +1722,6 @@ out. That is also a clearer layout for the code than today's, where
 framework knowledge is reached into from everywhere.</p>
 <p>The work is split so two people can carry it in parallel:</p>
 <ol>
-<li>P103: move shared helpers out of the framework modules, so no
-   framework needs another one compiled in just to reuse a utility.</li>
 <li>P102 alone: settle the seam and prove it on one framework.</li>
 <li>P105 and P106 in parallel: move the remaining frameworks behind the
    seam.</li>
@@ -1756,28 +1732,10 @@ framework knowledge is reached into from everywhere.</p>
 Land them one framework per PR and rebase often rather than keeping two
 long-lived branches.</p>
 <hr />
-<h2 id="p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core">P103. Move the helpers Laravel and Blade share with other frameworks into core<a class="headerlink" href="#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
-<p>Other frameworks call general-purpose code that happens to live in the
-Laravel and Blade modules. Magento uses <code>laravel::find_string_key_usages</code>
-and <code>find_laravel_string_key_references</code>; Yii uses <code>laravel::array_file</code>
-and <code>laravel::config_values</code>; Drupal and Symfony use <code>laravel::helpers</code>
-and the <code>walk_*_expressions</code> walkers; Tempest uses
-<code>blade::call_site_inference</code>, <code>blade::component_tags</code> and
-<code>blade::signature</code>; Twig uses <code>blade::call_site_inference</code>; Symfony uses
-<code>blade::typed_receiver</code>; Doctrine uses <code>blade::state</code>; and the core
-<code>dotenv</code> module uses <code>laravel::declared_env_value</code>, which belongs in it.</p>
-<p>Move each of these into a framework-neutral core module (renaming any
-that carry a framework name but are not framework-specific) and update
-the callers. No behaviour change. Leave calls that express a real
-framework dependency, such as Blade asking Laravel for view data, for
-P105.</p>
-<hr />
 <h2 id="p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam">P102. Put WordPress behind a Cargo feature and settle the framework seam<a class="headerlink" href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Needs P103 first. P105 and P106 follow the pattern it sets.</p>
+P105 and P106 follow the pattern it sets.</p>
 <p>Decide how the core reaches a framework that may be compiled out, and
 prove it on WordPress, which has the fewest call sites outside its own
 module. The suggested shape is a facade module per framework that the

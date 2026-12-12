@@ -2148,7 +2148,7 @@ feeding to the framework index the YAML occurrences are kept in. Sidux's</p>
 <h1 id="398-did-this-by-scanning-the-php-text">398 did this by scanning the PHP text.<a class="headerlink" href="#398-did-this-by-scanning-the-php-text" title="Permanent link">&para;</a></h1>
 <p><strong>Where to look:</strong> <code>src/framework.rs</code> (<code>FrameworkReference</code>,
 <code>collect_framework_name_edits</code>), <code>src/symbol_map/extraction/symfony.rs</code>,
-<code>src/blade/typed_receiver.rs</code>.</p>
+<code>src/symbol_map/typed_receiver.rs</code>.</p>
 <hr />
 <h2 id="f27-symfony-route-parameters">F27. Symfony route parameters<a class="headerlink" href="#f27-symfony-route-parameters" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
@@ -2188,7 +2188,7 @@ of the same design: <code>src/symbol_map/extraction/yii_routes.rs</code>, <code>
 <li>PHP catalogues (<code>translations/messages.en.php</code> returning an array). They
   are PHP, so they have to be read from the AST during symbol-map
   extraction, which does not know the file's path today. The array walk
-  can share <code>virtual_members/laravel/array_file.rs</code> (<code>for_each_entry</code>,
+  can share <code>array_file/mod.rs</code> (<code>for_each_entry</code>,
   <code>dotted_key</code>) with Laravel's <code>trans_keys.rs</code>.</li>
 <li>JSON, CSV, INI, and the other formats Symfony loads, and catalogue
   directories configured under <code>framework.translator.paths</code>.</li>
