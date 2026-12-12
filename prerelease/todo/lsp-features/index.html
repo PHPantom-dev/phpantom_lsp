@@ -2336,6 +2336,13 @@ up to that point.</p>
 <p>TwigStan's ported fixtures (<code>tests/fixtures/twigstan/</code>) assert the types
 of filters, functions, attributes, and subscripts throughout; their SKIPs
 say "an expression other than a variable has no type to hover".</p>
+<p>The parameters of an arrow function passed to a filter are not typed
+either: in <code>users|filter(u =&gt; u.active)</code>, <code>u</code> should be the element type
+of <code>users</code>, and the same goes for <code>|map</code>, <code>|reduce</code>, <code>|sort</code> and <code>|find</code>
+(and the key, when the arrow takes two parameters). TwigStan gives these
+filters generic signatures in its <code>stubs/Twig/CoreExtension.stub</code>
+(commit c0b3aed). Its fixture for them, <code>tests/EndToEnd/LevelMax/arrow.twig</code>,
+asserts no types, so nothing ported carries this gap.</p>
 <p><strong>Where to look:</strong> <code>src/twig/types.rs</code>, <code>src/twig/variables.rs</code>, and
 TwigStan's <code>src/Twig/</code> (how it compiles an expression to the PHP it types).</p>
 <hr />
@@ -3064,6 +3071,11 @@ the way PHP files get Pint or php-cs-fixer.</p>
 <p>Phoxite's <code>crates/phoxite/src/twig/format.rs</code> is the reference for the
 rules, and mago's <code>mago-twig-syntax</code> crate (which Phoxite uses) could
 replace hand-written tag scanning here and in <code>src/twig/</code>.</p>
+<p>The mago version PHPantom pins (1.64.0) also ships <code>mago-twig-formatter</code>
+("formats Twig tags and expressions while preserving template text"),
+which is not a dependency yet. It could take the spacing inside tags off
+our hands, leaving only the indentation to write, or replace a
+hand-written reindenter outright if its output fits.</p>
 <p><strong>Where to look:</strong> <code>src/formatting/blade/</code> (the reindenter to share or
 mirror), <code>src/formatting/mod.rs</code> (strategy resolution),
 <code>src/formatting/external.rs</code>.</p>
@@ -3124,6 +3136,86 @@ fully qualified, so the span names the function exactly, and rename
 writes the new name back in the string's own spelling, as F82 describes
 for class names. <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
 is ignored for this.</p>
+<hr />
+<h2 id="f94-hover-prints-a-long-constant-initializer-in-full">F94. Hover prints a long constant initializer in full<a class="headerlink" href="#f94-hover-prints-a-long-constant-initializer-in-full" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p>Hovering a class constant shows its declaration with the whole
+initializer, however long. Symfony's <code>MimeTypes::MAP</code> puts about 70 KB
+into one tooltip, which editors render slowly or cut off at an
+arbitrary point. <code>constant_declaration()</code> (<code>src/hover/formatting.rs</code>)
+appends <code>ConstantInfo::value</code> as it is stored.</p>
+<p>Tusk PHP (commit 0a3b48c, <code>internal/hover/value_preview.go</code>) shows at
+most 160 bytes, cut at a token boundary read with the lexer (after the
+last comma when there is one), then <code>…</code> and the brackets still open at
+the cut, so a long array reads as <code>['a' =&gt; 1, 'b' =&gt; 2, …]</code>. Brackets
+inside strings and heredocs don't count. Do the same at hover time
+only: the stored value stays whole, since <code>key-of</code> and <code>value-of</code> read
+it.</p>
+<hr />
+<h2 id="f95-twig-macro-arguments-are-not-typed-from-the-calls-that-pass-them">F95. Twig macro arguments are not typed from the calls that pass them<a class="headerlink" href="#f95-twig-macro-arguments-are-not-typed-from-the-calls-that-pass-them" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="cp">{%</span> <span class="k">macro</span> <span class="nv">minutes</span><span class="o">(</span><span class="nv">seconds</span><span class="o">)</span> <span class="cp">%}{{</span> <span class="o">(</span><span class="nv">seconds</span> <span class="o">/</span> <span class="m">60</span><span class="o">)|</span><span class="nf">round</span> <span class="cp">}}</span><span class="x"> min</span><span class="cp">{%</span> <span class="k">endmacro</span> <span class="cp">%}</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="cp">{{</span> <span class="nv">_self.minutes</span><span class="o">(</span><span class="nv">duration</span><span class="o">)</span> <span class="cp">}}</span><span class="x">   </span><span class="c">{# duration is int #}</span>
+</code></pre></div>
+<p>Inside a macro body, <code>seconds</code> has no type, so it neither hovers nor
+completes members. F84 covers navigating macros; this is their
+parameters. TwigStan (commit b0e8c7c) types each parameter with the
+union of the arguments every call passes it, or its default when a call
+leaves it out, named arguments included.</p>
+<p>A template variable is already typed by joining what every render or
+include passes it (<code>src/twig/types.rs</code>, through <code>join_call_site_types()</code>
+in <code>src/blade/call_site_inference.rs</code>). Macro calls (<code>_self.x()</code>,
+<code>alias.x()</code>, imported <code>field()</code>) can feed the same join, matched to the
+macro's parameters by position or name.</p>
+<p>The ported <code>tests/fixtures/twigstan/macros_errors.fixture</code> (from
+upstream's <code>tests/EndToEnd/Macros/</code>) asserts no argument types. The spec
+is upstream's <code>tests/EndToEnd/LevelMax/macro.twig</code> and <code>macros.twig</code>,
+which are not ported; they assert by reporting no <code>mixed</code> at level max,
+so a port needs explicit type assertions.</p>
+<hr />
+<h2 id="f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape">F96. Twig hash and named arguments do not complete from the PHP parameter's array shape<a class="headerlink" href="#f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="x">/** @param array{size?: 'sm'|'md'|'lg', icon?: IconOptions} $options */</span>
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="x">public function button(array $options): string</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="cp">{{</span> <span class="nv">button</span><span class="o">({</span> <span class="nv">size</span><span class="o">:</span> <span class="s1">'|'</span> <span class="o">})</span> <span class="cp">}}</span>
+</code></pre></div>
+<p>In a template, the keys of a hash argument do not complete, nor do the
+literal string values inside the quotes (<code>sm</code>, <code>md</code>, <code>lg</code> above), nor the
+named arguments of a filter or function. PHPantom resolves a Twig
+callable to its PHP method for definition and hover
+(<code>src/twig/callables.rs</code>) but completes nothing inside its arguments.</p>
+<p>Symfony's language server (<code>docs/features/twig-callables.rst</code>, commits
+3d8f1a5f, a98502a7, 46dcce80) completes all three. The shape is read
+from <code>@param</code>, <code>@phpstan-param</code> or <code>@psalm-param</code>, directly or through a
+type alias (imported ones too), and a nested hash completes its own
+shape. In a <code>css()</code> hash from <code>symfony/ux-css</code> each token shows its
+value from <code>CssReference::TOKENS</code> as the detail (<code>1rem</code> for <code>md</code> under
+<code>p</code>).</p>
+<p>A fix needs a cursor-in-hash context in <code>src/twig/</code> (which argument, and
+which key path within nested hashes) mapped to the callable's parameter,
+whose resolved type then feeds the array-shape key completion PHP
+already has. Upstream's <code>tests/Feature/Twig/TwigCallableShapeCompletionTest.php</code>
+is the spec; it needs a hand port.</p>
+<hr />
+<h2 id="f97-inlay-hints-show-no-type-after-a-variables-assignment">F97. Inlay hints show no type after a variable's assignment<a class="headerlink" href="#f97-inlay-hints-show-no-type-after-a-variables-assignment" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">$c = Circle::make();   // no hint; could show `: Circle`</span>
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">$d = $c-&gt;copy();</span>
+</code></pre></div>
+<p>Inlay hints cover parameter names and the types of untyped closures,
+the only two kinds <code>InlayHintsConfig</code> (<code>src/config/inlay_hints.rs</code>)
+has. Nothing shows what a variable was inferred to be where it is
+assigned, which is the most common use of type hints in other editors.</p>
+<p>Add a kind to <code>[inlay-hints]</code> (say <code>variable-types</code>, probably off by
+default since it is noisy) that places the forward walker's type for the
+variable after the assigned name, the same type hover shows, with
+<code>static</code> and <code>self</code> written as the class name. Skip assignments whose
+type is obvious from the right-hand side (<code>new Foo()</code>, a literal), as
+parameter-name hints skip obvious arguments. Emission goes beside the
+closure hints in <code>src/inlay_hints.rs</code>. The example above, with <code>make()</code>
+returning <code>static</code> and <code>copy()</code> returning <code>self</code>, is a test case another
+PHP language server has for this hint, worth porting as a fixture.</p>
 
 
 

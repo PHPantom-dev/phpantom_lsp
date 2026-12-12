@@ -1517,6 +1517,12 @@ reason:</p>
   narrow.</li>
 <li><code>assertObjectHasProperty()</code> does not narrow; PHPStan gives the object a
   <code>hasProperty()</code> type.</li>
+<li><code>assertContainsOnlyInstancesOf()</code> does not narrow on PHPUnit 9. The
+  ported <code>assert-function.php</code> passes only because the port installs
+  PHPUnit ^12.5, which declares it with <code>@phpstan-assert iterable&lt;T&gt;</code>.
+  Add it to the name-matched set in <code>phpunit_assertion()</code>, or patch
+  PHPUnit 9's <code>Assert</code> declaratively; either way the function form needs
+  the namespaced-function recognition above as well.</li>
 </ul>
 <p>Remove each <code>// SKIP</code> as its case is fixed.</p>
 <hr />

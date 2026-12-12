@@ -1491,14 +1491,30 @@ mark it with this entry's title.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1111-a-loose-or-non-string-comparison-of-x-fallback-does-not-narrow-x">B1111. A loose or non-string comparison of <code>$x ?? &lt;fallback&gt;</code> does not narrow <code>$x</code><a class="headerlink" href="#b1111-a-loose-or-non-string-comparison-of-x-fallback-does-not-narrow-x" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">function foo(?string $x) {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    if (($x ?? '') == '') { return null; }</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    $x;   // string|null, should be non-empty-string</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">function bar(?int $i) {</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    if (($i ?? 0) &gt; 0) { $i; }   // int|null, should be int&lt;1, max&gt;</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">}</span>
+</code></pre></div>
+<p>A strict <code>===</code> or <code>!==</code> between <code>$x ?? ''</code> and a string rules out the
+fallback and so <code>null</code>, but the same comparison written with <code>==</code>, <code>!=</code>, a
+relational operator, or against an <code>int</code>, <code>bool</code> or object fallback (or an
+offset or nullsafe read on the left) leaves <code>$x</code> as it was. Apply the
+narrowing for every comparison whose outcome the fallback cannot satisfy.
+PHPStan's <code>bug-15748.php</code> (<code>tests/PHPStan/Analyser/nsrt/</code>) is the spec and
+ports once this is fixed.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis">B1102. An array appended to itself under a condition hangs analysis<a class="headerlink" href="#b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$row = [1];</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">if (rand()) { $row[] = $row; }</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">if (rand()) { $row[] = $row; }</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">// … repeated</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$row = [1];</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">if (rand()) { $row[] = $row; }</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">if (rand()) { $row[] = $row; }</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">// … repeated</span>
 </code></pre></div>
 <p>Each conditional self-append nests the previous type inside the new one
 and unions it with the old, so the type grows exponentially, and something
@@ -1523,9 +1539,9 @@ incremental.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <h3 id="b1087-a-higher-order-proxy-binds-the-method-name-as-the-collections-key">B1087. A higher-order proxy binds the method name as the collection's key<a class="headerlink" href="#b1087-a-higher-order-proxy-binds-the-method-name-as-the-collections-key" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @property-read HigherOrderCollectionProxy&lt;'each', TValue, static&gt; $each */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">$users-&gt;each-&gt;delete();   // Collection&lt;'each', User&gt;, should be Collection&lt;int, User&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @property-read HigherOrderCollectionProxy&lt;'each', TValue, static&gt; $each */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">$users-&gt;each-&gt;delete();   // Collection&lt;'each', User&gt;, should be Collection&lt;int, User&gt;</span>
 </code></pre></div>
 <p><code>EnumeratesValues</code> declares each higher-order property as
 <code>HigherOrderCollectionProxy&lt;'method', TValue, static&gt;</code>, and the proxy
@@ -1538,8 +1554,8 @@ bound. Marked <code>// SKIP: a higher-order proxy binds the method name as the
 collection's key</code> in <code>tests/larastan/</code>.</p>
 <h3 id="b1088-a-relation-propertys-collection-drops-its-key-type">B1088. A relation property's collection drops its key type<a class="headerlink" href="#b1088-a-relation-propertys-collection-drops-its-key-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$user-&gt;accounts;   // AccountCollection&lt;Account&gt;, should be AccountCollection&lt;int, Account&gt;</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$user-&gt;children;   // Collection&lt;User&gt;, should be Collection&lt;int, User&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$user-&gt;accounts;   // AccountCollection&lt;Account&gt;, should be AccountCollection&lt;int, Account&gt;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$user-&gt;children;   // Collection&lt;User&gt;, should be Collection&lt;int, User&gt;</span>
 </code></pre></div>
 <p>The property a to-many relation adds is typed with the related model's
 collection and only the model as argument, so the model lands on the
@@ -1548,11 +1564,11 @@ too, as the relation's <code>get()</code> does. Marked <code>// SKIP: a relation
 property's collection drops its key type</code>.</p>
 <h3 id="b1089-a-static-call-on-a-class-string-variable-or-union-is-not-resolved">B1089. A static call on a class-string variable or union is not resolved<a class="headerlink" href="#b1089-a-static-call-on-a-class-string-variable-or-union-is-not-resolved" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/** @param class-string&lt;Model&gt; $modelClass */</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$modelClass::find(1);         // mixed, should be Model|null</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">/** @param class-string&lt;User&gt;|class-string&lt;Post&gt; $userOrPostClass */</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$userOrPostClass::find(1);    // stdClass|null, should be Post|User|null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @param class-string&lt;Model&gt; $modelClass */</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$modelClass::find(1);         // mixed, should be Model|null</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">/** @param class-string&lt;User&gt;|class-string&lt;Post&gt; $userOrPostClass */</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">$userOrPostClass::find(1);    // stdClass|null, should be Post|User|null</span>
 </code></pre></div>
 <p>A static call on a variable holding a <code>class-string&lt;T&gt;</code> should resolve
 against <code>T</code>, and on a union of class-strings against each member. A
@@ -1562,8 +1578,8 @@ lands on the query builder's <code>find()</code>. Marked <code>// SKIP: a static
 class-string variable or union is not resolved</code>.</p>
 <h3 id="b1090-a-closure-a-relation-forwards-to-its-builder-keeps-tmodel">B1090. A closure a relation forwards to its builder keeps <code>TModel</code><a class="headerlink" href="#b1090-a-closure-a-relation-forwards-to-its-builder-keeps-tmodel" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$user-&gt;roles()-&gt;each(function ($role) {});         // $role: TModel, should be Role&amp;object{pivot: Pivot}</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$user-&gt;parts()-&gt;chunk(10, function ($parts) {});   // $parts: Collection&lt;int, TModel&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$user-&gt;roles()-&gt;each(function ($role) {});         // $role: TModel, should be Role&amp;object{pivot: Pivot}</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">$user-&gt;parts()-&gt;chunk(10, function ($parts) {});   // $parts: Collection&lt;int, TModel&gt;</span>
 </code></pre></div>
 <p><code>each()</code>, <code>chunk()</code>, <code>chunkById()</code> and their kin are the builder's,
 reached from a relation through <code>@mixin Builder&lt;TRelatedModel&gt;</code>. The
@@ -1572,11 +1588,11 @@ from the builder's declaration unsubstituted. The ported Larastan
 fixtures mark it with this entry's title.</p>
 <h3 id="b1092-a-call-on-a-union-or-intersection-of-models-uses-one-member">B1092. A call on a union or intersection of models uses one member<a class="headerlink" href="#b1092-a-call-on-a-union-or-intersection-of-models-uses-one-member" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @var User|Account $union */</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">$union-&gt;group();           // BelongsTo&lt;Group, User&gt;, should be one BelongsTo per model</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">/** @var User&amp;OnlyUsers $userAndAuth */</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">$userAndAuth-&gt;newQuery();  // Builder&lt;User&gt;, should be Builder&lt;User&amp;OnlyUsers&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/** @var User|Account $union */</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$union-&gt;group();           // BelongsTo&lt;Group, User&gt;, should be one BelongsTo per model</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">/** @var User&amp;OnlyUsers $userAndAuth */</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">$userAndAuth-&gt;newQuery();  // Builder&lt;User&gt;, should be Builder&lt;User&amp;OnlyUsers&gt;</span>
 </code></pre></div>
 <p>A method whose return type depends on <code>$this</code> (<code>static</code>, a relation's
 declaring model) is resolved once, against one member, instead of per
@@ -1585,7 +1601,7 @@ call on a union of models uses one member</code> and <code>// SKIP: a call on an
 intersection with a model keeps only the model</code>.</p>
 <h3 id="b1093-array-access-on-a-paginator-drops-null">B1093. Array access on a paginator drops <code>null</code><a class="headerlink" href="#b1093-array-access-on-a-paginator-drops-null" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">User::paginate()[0];   // User, should be User|null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">User::paginate()[0];   // User, should be User|null</span>
 </code></pre></div>
 <p><code>AbstractPaginator::offsetGet()</code> is declared <code>@return TValue|null</code>, and
 array access on an <code>ArrayAccess</code> object should take that return type.
@@ -1593,11 +1609,11 @@ The <code>null</code> is dropped. The ported Larastan fixtures mark it with this
 entry's title.</p>
 <h3 id="b1094-useeloquentbuilder-naming-a-non-builder-breaks-query">B1094. <code>#[UseEloquentBuilder]</code> naming a non-builder breaks <code>query()</code><a class="headerlink" href="#b1094-useeloquentbuilder-naming-a-non-builder-breaks-query" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">#[UseEloquentBuilder(Model::class)]   // Laravel ignores it: not a builder</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">abstract class InvalidBuilderParent extends Model {}</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">class InvalidBuilderChild extends InvalidBuilderParent {}</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">InvalidBuilderChild::query();   // Model&lt;InvalidBuilderChild&gt;, should be Builder&lt;InvalidBuilderChild&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">#[UseEloquentBuilder(Model::class)]   // Laravel ignores it: not a builder</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">abstract class InvalidBuilderParent extends Model {}</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">class InvalidBuilderChild extends InvalidBuilderParent {}</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">InvalidBuilderChild::query();   // Model&lt;InvalidBuilderChild&gt;, should be Builder&lt;InvalidBuilderChild&gt;</span>
 </code></pre></div>
 <p>Laravel uses the attribute's class only when it is an Eloquent builder.
 PHPantom takes any class it names (<code>extract_customisation</code> in
@@ -1607,8 +1623,8 @@ load classes.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <h3 id="b1095-a-multi-file-livewire-components-view-does-not-read-its-class">B1095. A multi-file Livewire component's view does not read its class<a class="headerlink" href="#b1095-a-multi-file-livewire-components-view-does-not-read-its-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium (Livewire 4 projects) · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>resources/views/components/⚡counter/counter.php
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>resources/views/components/⚡counter/counter.blade.php
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>resources/views/components/⚡counter/counter.php
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>resources/views/components/⚡counter/counter.blade.php
 </code></pre></div>
 <p>A Livewire 4 multi-file component writes its class as <code>new class extends
 Component { … };</code> in <code>name.php</code> beside its view <code>name.blade.php</code>, and
@@ -1633,16 +1649,16 @@ PHP file. Naming the anonymous class where the parser extracts it
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <h3 id="b1104-array_flipselfconst-in-an-anonymous-class-loses-the-constants-type">B1104. <code>array_flip(self::CONST)</code> in an anonymous class loses the constant's type<a class="headerlink" href="#b1104-array_flipselfconst-in-an-anonymous-class-loses-the-constants-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">return new class extends Migration {</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    /** @var array&lt;string, string&gt; */</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">    private const array PREFIXES = ['App\A\\' =&gt; 'App\B\\'];</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">    public function down(): void</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">    {</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">        self::PREFIXES;              // array{'App\\A\\\\': 'App\B\\'}</span>
-<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="x">        array_flip(self::PREFIXES);  // array&lt;int|string, int|string&gt;</span>
-<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="x">    }</span>
-<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="x">};</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">return new class extends Migration {</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    /** @var array&lt;string, string&gt; */</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    private const array PREFIXES = ['App\A\\' =&gt; 'App\B\\'];</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">    public function down(): void</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">    {</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">        self::PREFIXES;              // array{'App\\A\\\\': 'App\B\\'}</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">        array_flip(self::PREFIXES);  // array&lt;int|string, int|string&gt;</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">    }</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">};</span>
 </code></pre></div>
 <p>In a named class the same call gives <code>array&lt;'App\B\\', 'App\\A\\\\'&gt;</code>,
 and <code>self::PREFIXES</code> on its own resolves in both. So the path that reads
@@ -1655,14 +1671,14 @@ Find where the argument-dependent return types resolve <code>self</code> and rou
 through the enclosing class the forward walker already knows.</p>
 <h3 id="b1106-a-file-nothing-has-fully-parsed-is-read-without-its-namespace-and-imports">B1106. A file nothing has fully parsed is read without its namespace and imports<a class="headerlink" href="#b1106-a-file-nothing-has-fully-parsed-is-read-without-its-namespace-and-imports" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">// main.php</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">require_once __DIR__ . '/boot.php';</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">echo $thing;                  // Thing, expected Other\Thing</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">// boot.php, not open and not yet indexed</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">namespace Lib;</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">use Other\Thing;</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">$thing = new Thing();</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">// main.php</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">require_once __DIR__ . '/boot.php';</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">echo $thing;                  // Thing, expected Other\Thing</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">// boot.php, not open and not yet indexed</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">namespace Lib;</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">use Other\Thing;</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="x">$thing = new Thing();</span>
 </code></pre></div>
 <p>Reading another file's code to type something here (the variables an
 include leaves in <code>includes.rs</code>, what a file assigns a global in
@@ -1682,9 +1698,9 @@ or build it from the content for these readers.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on">B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on<a class="headerlink" href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
 </code></pre></div>
 <p><code>Mockery::mock()</code>, <code>spy()</code> and <code>namedMock()</code>, and the <code>mock()</code> helpers,
 keep the mocked class only through the <code>@template TMock</code> docblock Mockery
@@ -1704,8 +1720,8 @@ the spellings the template never did. The ported Mockery fixtures in
 causes as a false positive.</p>
 <h3 id="b1098-covers-naming-a-namespaced-function-is-read-as-a-class">B1098. <code>@covers</code> naming a namespaced function is read as a class<a class="headerlink" href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/** @covers \App\formatPrice */</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/** @covers \App\formatPrice */</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
 </code></pre></div>
 <p>Up to PHPUnit 9, <code>@covers</code> without <code>::</code> names a function as well as a
 class, and PHPUnit tries both. PHPantom emits the name as a class
@@ -1714,10 +1730,10 @@ not navigate to the function. The ported <code>class_covers_exists</code> fixtur
 marks it as a false positive.</p>
 <h3 id="b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents">B1099. A <code>setUp()</code> that always ends the test is told to call the parent's<a class="headerlink" href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">protected function setUp(): void</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">{</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">protected function setUp(): void</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">{</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>A hook whose every path ends the test, through <code>markTestSkipped()</code>,
 <code>markTestIncomplete()</code>, <code>fail()</code> or a <code>throw</code>, never lets the parent's
@@ -1729,10 +1745,10 @@ hook matter, and PHPStan does not report it. <code>missing_parent_calls()</code>
 positives.</p>
 <h3 id="b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class">B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class<a class="headerlink" href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">function f(object $u): void {</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">function f(object $u): void {</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>An object shape resolves to a synthetic <code>__object_shape</code> class
 (<code>src/types/resolved_type.rs</code>), and the unknown-member diagnostic prints
@@ -1741,17 +1757,17 @@ up. Name the shape as written, the way PHPStan does
 (<code>object{id: string, email: string|null}::$emial</code>).</p>
 <h3 id="b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read">B1101. Inside the file that declares a class, an override stub laid over it is half read<a class="headerlink" href="#b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">namespace Illuminate\Database {</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">    class Connection {</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">        /** @return mixed */</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">        public function selectOne($query) {}</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    }</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">}</span>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">namespace App {</span>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">    function run(\Illuminate\Database\Connection $db): void {</span>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">        $row = $db-&gt;selectOne('select 1');   // stdClass, expected stdClass|null</span>
-<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="x">    }</span>
-<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">namespace Illuminate\Database {</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">    class Connection {</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x">        /** @return mixed */</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x">        public function selectOne($query) {}</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">    }</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">}</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="x">namespace App {</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x">    function run(\Illuminate\Database\Connection $db): void {</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x">        $row = $db-&gt;selectOne('select 1');   // stdClass, expected stdClass|null</span>
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="x">    }</span>
+<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>An override stub, PHPantom's own under <code>overrides/</code> or a <code>[stubs]</code> path's
 class, is laid over a class when <code>find_or_load_class</code> loads it
@@ -1761,9 +1777,9 @@ override, and the two answers mix: here the overlay's <code>stdClass|null</code>
 loses its <code>null</code>. With the class in its own file, as vendor code is, the
 call resolves to <code>stdClass|null</code>. Find the path that reads the file's own
 class for a call's return type and have it take the loaded class.</p>
-<h3 id="b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes">B1105. Looking up a built-in constant re-declares its stub file's classes<a class="headerlink" href="#b1105-looking-up-a-built-in-constant-re-declares-its-stub-files-classes" title="Permanent link">&para;</a></h3>
+<h3 id="b1107-looking-up-a-built-in-constant-re-declares-its-stub-files-classes">B1107. Looking up a built-in constant re-declares its stub file's classes<a class="headerlink" href="#b1107-looking-up-a-built-in-constant-re-declares-its-stub-files-classes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">json_encode($model, JSON_THROW_ON_ERROR);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">json_encode($model, JSON_THROW_ON_ERROR);</span>
 </code></pre></div>
 <p>The first lookup of a built-in constant parses the stub file that declares
 it with <code>update_ast</code>, the editor's path, under a
@@ -1783,6 +1799,46 @@ its file (<code>PHP_INT_MAX</code> and <code>FILTER_VALIDATE_BOOLEAN</code> were
 that run). Load a constant's stub through the same claimed, cached parse
 as a class or function from that file, so a stub file is published once
 under one URI.</p>
+<h3 id="b1108-class-constants-are-offered-through-mixin">B1108. Class constants are offered through <code>@mixin</code><a class="headerlink" href="#b1108-class-constants-are-offered-through-mixin" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">/** @mixin ShoppingCart */</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">class CurrentCart {}</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="x">CurrentCart::MAX_ITEMS;   // completes, but PHP has no way to reach it</span>
+</code></pre></div>
+<p>A <code>@mixin</code> stands for members forwarded at runtime by <code>__call</code>,
+<code>__callStatic</code> and <code>__get</code>, and none of those can forward a class
+constant, so PHPStan merges only a mixin's methods and properties. PHPantom
+merges its constants too: completion offers them after <code>::</code>, and hover and
+definition follow them. <code>test_completion_mixin_constants_available_via_double_colon</code>
+in <code>tests/integration/completion_mixins.rs</code> asserts the wrong behaviour and
+flips with the fix.</p>
+<h3 id="b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one">B1109. With two traits, one's abstract method hides the other's concrete one<a class="headerlink" href="#b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="x">trait NeedsName { abstract public function name(): string; }</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="x">trait HasName { public function name(): string { return 'x'; } }</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="x">class User { use NeedsName, HasName; }</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="x">(new User)-&gt;name();   // resolved to the abstract declaration</span>
+</code></pre></div>
+<p>When two used traits declare the same method and one is abstract, PHP takes
+the concrete one whatever the order of the <code>use</code> list. Trait merging
+(<code>src/inheritance/traits.rs</code>) keeps whichever method it inserts first, so
+<code>use NeedsName, HasName</code> resolves to the abstract method: hover shows its
+docblock, definition goes to it, and a body-inferred return type is lost.
+Let a concrete trait method replace an abstract one already merged; an
+explicit <code>insteadof</code> still decides on its own.</p>
+<h3 id="b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running">B1110. A timed-out or cancelled external tool leaves its child processes running<a class="headerlink" href="#b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<p><code>run_command_with_timeout</code> in <code>src/process.rs</code> stops an external tool
+(PHPStan, PHPCS, PHPMD, Mago, a formatter) that runs past its timeout or
+is cancelled with <code>child.kill()</code>, which ends only the process PHPantom
+started. Anything that process started survives it: the PHP process behind
+a shell-script wrapper, or the workers of PHPStan's parallel analysis. They
+keep using CPU and memory after the editor has given up on the result. Start each tool in its
+own process group (<code>process_group(0)</code> on Unix) and kill the group
+(<code>killpg</code>); on Windows, put the child in a job object that kills its
+members when closed.</p>
 
 
 

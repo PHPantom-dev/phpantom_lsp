@@ -1209,6 +1209,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#l91-migration-column-helpers-and-spellings-the-reader-misses" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L91. Migration column helpers and spellings the reader misses
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l92-tables-key-keytype-and-incrementing-arguments-are-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L92. <code>#[Table]</code>'s <code>key</code>, <code>keyType</code> and <code>incrementing</code> arguments are not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1347,6 +1369,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L73. Route registrations and route strings the route index misses
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L93. <code>assertViewIs()</code> and a test's <code>$this-&gt;view()</code> are not view-name sites
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L94. Module directories are not read for config, providers and Livewire namespaces
       </span>
     </span>
   </a>
@@ -2026,6 +2070,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#l91-migration-column-helpers-and-spellings-the-reader-misses" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L91. Migration column helpers and spellings the reader misses
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l92-tables-key-keytype-and-incrementing-arguments-are-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L92. <code>#[Table]</code>'s <code>key</code>, <code>keyType</code> and <code>incrementing</code> arguments are not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2164,6 +2230,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L73. Route registrations and route strings the route index misses
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L93. <code>assertViewIs()</code> and a test's <code>$this-&gt;view()</code> are not view-name sites
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L94. Module directories are not read for config, providers and Livewire namespaces
       </span>
     </span>
   </a>
@@ -2816,6 +2904,69 @@ small virtual member provider for the one class.</p>
 contract rather than become the concrete <code>View</code>. The ported Larastan
 fixtures mark these with the reason "dynamic <code>withX()</code> calls on views
 and mailables are not typed".</p>
+<h4 id="l91-migration-column-helpers-and-spellings-the-reader-misses">L91. Migration column helpers and spellings the reader misses<a class="headerlink" href="#l91-migration-column-helpers-and-spellings-the-reader-misses" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">Schema::create('posts', fn (Blueprint $table) =&gt; $table-&gt;id());   // table left incomplete</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">Schema::create(self::TABLE, function (Blueprint $table) {         // every table left uncertain</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    $table-&gt;foreignUuidFor(User::class);                          // no column</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    $table-&gt;datetimes();                                          // no created_at / updated_at</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    $table-&gt;string(self::SLUG);                                   // no column</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">});</span>
+</code></pre></div>
+<p>The migration reader (<code>virtual_members/laravel/database_schema/migrations.rs</code>)
+leaves a table incomplete, so its model falls back to <code>mixed</code> columns,
+for each of these:</p>
+<ul>
+<li><code>foreignUuidFor()</code> and <code>foreignUlidFor()</code> are not in
+  <code>migration_database_type()</code>, which knows <code>foreignUuid</code> and <code>foreignUlid</code>.
+  Their column name comes from the related model's key, like
+  <code>foreignIdFor()</code>'s (the <code>foreignIdFor()</code> bullet in L75); read all three
+  together.</li>
+<li><code>datetimes()</code> (nullable <code>created_at</code> and <code>updated_at</code>, <code>DATETIME</code>) has no
+  case next to <code>timestamps()</code> in <code>apply_blueprint_statement()</code>.</li>
+<li><code>apply_schema_call()</code> only walks a <code>Closure</code> second argument, so an
+  arrow function <code>Schema::create('t', fn (Blueprint $t) =&gt; …)</code> marks the
+  table incomplete. Its body is the one expression to walk.</li>
+<li>A table name is read by <code>table_name_value()</code>, which takes a literal or a
+  literal <code>foreach</code> binding. A class constant there leaves the whole index
+  uncertain. Column names go through <code>string_args()</code>, which scans the
+  argument text for quoted strings, so <code>$table-&gt;string(self::SLUG)</code> adds no
+  column. <code>const_eval::const_string()</code> with a <code>ClassContext</code> already folds
+  the scanned class's own literal constants (<code>self::X</code>, <code>static::X</code>) for
+  provider binding keys; feed migration arguments through it, and look up
+  another class's constant (<code>Post::TABLE</code>) by its resolved FQN.</li>
+</ul>
+<p>Larastan fixed the same gaps in <code>eca04bfd</code> (<code>foreignUuidFor()</code>,
+<code>foreignUlidFor()</code>), <code>3b2e33e8</code> (<code>datetimes()</code>), <code>1aea951f</code> (arrow
+functions), <code>84bb905e</code> and <code>8f878f21</code> (constants as column and table
+names).</p>
+<h4 id="l92-tables-key-keytype-and-incrementing-arguments-are-not-read">L92. <code>#[Table]</code>'s <code>key</code>, <code>keyType</code> and <code>incrementing</code> arguments are not read<a class="headerlink" href="#l92-tables-key-keytype-and-incrementing-arguments-are-not-read" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">#[Table(name: 'users', key: 'uuid', keyType: 'string')]</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">class Member extends Model {}</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$member-&gt;uuid;   // unknown; should be string</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">$member-&gt;id;     // int; Member has no id key</span>
+</code></pre></div>
+<p>Laravel 13's <code>#[Table]</code> takes <code>key</code>, <code>keyType</code>, <code>incrementing</code>,
+<code>timestamps</code> and <code>dateFormat</code> besides <code>name</code>, and
+<code>Model::initializeModelAttributes()</code> copies each onto the model when the
+property still has its default (<code>$primaryKey === 'id'</code>,
+<code>$keyType === 'int'</code>). PHPantom reads only <code>name</code>
+(<code>extract_laravel_model_string_attribute()</code> in
+<code>virtual_members/laravel/model_extraction/attributes.rs</code> takes the first
+positional or the <code>name:</code> argument). The primary-key property the model
+provider synthesizes reads <code>$primaryKey</code> and <code>$keyType</code>
+(<code>model_extraction/mod.rs</code>) but not the attribute, so a model keyed by
+attribute gets an <code>int $id</code> instead of a <code>string $uuid</code>. <code>incrementing</code>
+is read nowhere, from the attribute, <code>$incrementing</code> or
+<code>#[WithoutIncrementing]</code>; it decides nothing PHPantom types today, so
+read it with the rest only if a consumer needs it. <code>timestamps: false</code>
+and <code>#[WithoutTimestamps]</code> belong to the timestamps bullet in L75.</p>
+<p>The Larastan fixture models <code>tests/larastan/app/MemberWithCustomKey.php</code>
+and <code>MemberWithNonIncrementingStringKey.php</code> exist, but no assertion uses
+them; add ones for the key name and type. Larastan picked the attribute
+up in <code>3bb4dcd0</code> by calling <code>initializeModelAttributes()</code>.</p>
 <hr />
 <h2 id="laravel-string-context-intelligence-completion-hover-diagnostics">Laravel string-context intelligence (completion, hover, diagnostics)<a class="headerlink" href="#laravel-string-context-intelligence-completion-hover-diagnostics" title="Permanent link">&para;</a></h2>
 <p>This is the set of features that live <em>inside string literals</em> passed to
@@ -2984,6 +3135,12 @@ including grouped imports, without treating unrelated classes named
   navigated, while <code>Vite::asset()</code> and <code>Vite::content()</code> are.</li>
 <li><code>'debug' =&gt; (bool) env('APP_DEBUG', true)</code> leaves <code>config('app.debug')</code>
   untyped; the cast decides the type (<code>bool</code>, <code>int</code>, …).</li>
+<li><code>Lang::string('messages.nope')</code> and <code>$translator-&gt;string(…)</code> are not
+  translation sites. <code>Translator::string()</code> (a <code>string</code>-typed <code>get()</code>) is
+  on the concrete class and the <code>Lang</code> facade's <code>@method</code>, not the
+  contract; <code>is_lang_key_call()</code> in
+  <code>symbol_map/extraction/laravel/facade_calls.rs</code> lists only <code>get</code>, <code>has</code>,
+  <code>hasForLocale</code> and <code>choice</code>. The Laravel LSP added it in <code>eeade57</code>.</li>
 </ul>
 <p>Found by Phoxite's <code>refs/tests.rs</code> and <code>data_tests.rs</code>.</p>
 <hr />
@@ -3000,6 +3157,12 @@ including grouped imports, without treating unrelated classes named
   the component's <code>mount()</code> parameters and public properties.</li>
 <li>A tag attribute (<code>&lt;livewire:c label="x"&gt;</code>, <code>:start</code>) doesn't go to its
   property or <code>mount()</code> parameter, and the tag has no hover.</li>
+<li>A Livewire view's name (<code>view('livewire.counter')</code>) goes only to the
+  template, not to the component class that renders it.
+  <code>livewire_component_location()</code> in <code>definition/blade_component.rs</code>
+  already finds the class for a component name; offer it as a second
+  location for a view under the Livewire view path. The Laravel LSP added
+  this in <code>495cb6e</code>.</li>
 </ul>
 <p>Found by Phoxite's <code>livewire_tests.rs</code>.</p>
 <hr />
@@ -3024,6 +3187,56 @@ including grouped imports, without treating unrelated classes named
 </ul>
 <p>Found by Phoxite's <code>route_tests.rs</code>, <code>controller_tests.rs</code> and
 <code>refs/tests.rs</code>.</p>
+<hr />
+<h4 id="l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites">L93. <code>assertViewIs()</code> and a test's <code>$this-&gt;view()</code> are not view-name sites<a class="headerlink" href="#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$this-&gt;get('/')-&gt;assertViewIs('home');   // no completion, navigation or check</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$this-&gt;view('welcome', ['name' =&gt; 'Ada']);</span>
+</code></pre></div>
+<p>A view name is read where <code>view_receiver_method()</code>
+(<code>symbol_map/extraction/laravel/views.rs</code>) pairs the method with a
+receiver class in <code>ReceiverClass::targets()</code>
+(<code>symbol_map/string_keys.rs</code>): the view factory contract, <code>Mailable</code>, and
+<code>MailMessage</code> for <code>view()</code> and <code>markdown()</code>. Not covered:</p>
+<ul>
+<li><code>Illuminate\Testing\TestResponse::assertViewIs()</code>;</li>
+<li><code>InteractsWithViews::view()</code>, which a feature test calls as
+  <code>$this-&gt;view()</code> to render a template (the call site should also be
+  checked against the view's signature, as <code>view()</code> is);</li>
+<li><code>MailMessage::text()</code>, which is read on a <code>Mailable</code> only;</li>
+<li><code>view()</code> on an injected <code>Illuminate\Routing\Router</code> (its second
+  argument), where only the <code>Route::view()</code> facade form is read.</li>
+</ul>
+<p>Larastan types each of these as <code>view-string</code> since <code>3b73cd5a</code>, whose
+<code>tests/Integration/data/view-string-signatures.php</code> lists them.</p>
+<hr />
+<h4 id="l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces">L94. Module directories are not read for config, providers and Livewire namespaces<a class="headerlink" href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>Modular monoliths (<code>nwidart/laravel-modules</code>, or hand-rolled
+<code>app/Modules/*</code> layouts) keep a service provider, a <code>config/</code> folder,
+views and Livewire components per module, and register the providers at
+run time: nwidart lists them in each module's <code>module.json</code>, other setups
+in a per-module <code>composer.json</code> merged by <code>composer-merge-plugin</code>.
+PHPantom reads the providers <code>bootstrap/providers.php</code> and
+<code>config/app.php</code> list, the root package's own <code>extra.laravel.providers</code>
+(<code>e1ba6655b</code>) and those vendor packages auto-discover. A module's provider
+is none of these, so its <code>mergeConfigFrom()</code>, <code>loadViewsFrom()</code>,
+<code>loadTranslationsFrom()</code>, Blade component namespaces and
+<code>Livewire::component()</code> registrations are never scanned: every
+<code>config('module.key')</code>, <code>view('module::page')</code> and component from a
+module is unknown. <code>Livewire::addNamespace()</code> is not read even from a
+listed provider.</p>
+<p>Booting the app or reading the module activator's state is out (see
+the philosophy above). A <code>[laravel.modules]</code> <code>paths</code> setting in
+<code>.phpantom.toml</code> (globs naming module directories, like
+<code>[laravel.migrations]</code>) could feed each directory's providers (from
+<code>module.json</code>, its <code>composer.json</code> <code>extra.laravel.providers</code>, or
+<code>*ServiceProvider.php</code> files) into the provider scan, and its
+<code>config/*.php</code> into the config reader for a module whose provider does
+not merge it. (Module migrations are already found: the migration walk
+takes every <code>database/migrations</code> folder in the workspace.) nwidart's default <code>Modules/*</code> could be the fallback when the
+package is installed. zed-laravel added the same as an opt-in setting in
+<code>e8b3c818</code>, with precedence and containment fixes in <code>4c831276</code>.</p>
 <hr />
 <h2 id="navigation-and-code-actions">Navigation and code actions<a class="headerlink" href="#navigation-and-code-actions" title="Permanent link">&para;</a></h2>
 <p>Editor features Laravel Idea has that do not live inside a string.</p>
@@ -3094,7 +3307,7 @@ tests. The column types are from Larastan's type tests
 <hr />
 <h4 id="l78-a-config-key-that-names-a-whole-file">L78. A config key that names a whole file<a class="headerlink" href="#l78-a-config-key-that-names-a-whole-file" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$connections = config('database');   // config/database.php</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$connections = config('database');   // config/database.php</span>
 </code></pre></div>
 <p>A key without a dot names a whole config file, and the read returns the
 array the file returns. The key is accepted, but it has no hover, does
@@ -3113,11 +3326,11 @@ assertion or expected error marked <code>// SKIP:</code> with the reason a bulle
 here names.</p>
 <h4 id="l79-larastans-model-property-builder-of-collection-of-and-relation-of-types-are-not-read">L79. Larastan's <code>model-property</code>, <code>builder-of</code>, <code>collection-of</code> and <code>relation-of</code> types are not read<a class="headerlink" href="#l79-larastans-model-property-builder-of-collection-of-and-relation-of-types-are-not-read" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @param model-property&lt;User&gt; $column */</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">function sortBy(string $column) {}</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">/** @return builder-of&lt;User&gt; */</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">function query() {}          // Builder&lt;User&gt;, or the model's custom builder</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @param model-property&lt;User&gt; $column */</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">function sortBy(string $column) {}</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">/** @return builder-of&lt;User&gt; */</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">function query() {}          // Builder&lt;User&gt;, or the model's custom builder</span>
 </code></pre></div>
 <p>Larastan adds four types of its own: <code>model-property&lt;M&gt;</code> (a string naming
 one of the model's attributes), and <code>builder-of&lt;M&gt;</code>, <code>collection-of&lt;M&gt;</code>
@@ -3131,12 +3344,12 @@ where it is a parameter. Each fixture that uses them is marked with the
 <code>// SKIP:</code> reason that names the four types.</p>
 <h4 id="l80-a-models-custom-collection-and-builder-where-the-framework-returns-the-base-class">L80. A model's custom collection and builder where the framework returns the base class<a class="headerlink" href="#l80-a-models-custom-collection-and-builder-where-the-framework-returns-the-base-class" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">#[CollectedBy(AccountCollection::class)]</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">class Account extends Model {}</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">Account::find([1, 2]);                        // Collection&lt;int, Account&gt;, should be AccountCollection</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">Account::query()-&gt;paginate()-&gt;getCollection(); // same</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">$posts-&gt;toQuery();                            // Builder&lt;Post&gt;, should be PostBuilder&lt;Post&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">#[CollectedBy(AccountCollection::class)]</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">class Account extends Model {}</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">Account::find([1, 2]);                        // Collection&lt;int, Account&gt;, should be AccountCollection</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">Account::query()-&gt;paginate()-&gt;getCollection(); // same</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">$posts-&gt;toQuery();                            // Builder&lt;Post&gt;, should be PostBuilder&lt;Post&gt;</span>
 </code></pre></div>
 <p>The framework declares <code>find()</code>, <code>findMany()</code>, <code>paginate()</code>'s
 collection, a relation's <code>get()</code> and friends as returning
@@ -3162,13 +3375,13 @@ that model's rows, through relations, paginators, <code>toQuery()</code> and
 </ul>
 <h4 id="l81-macros-phpantom-types-wrongly-or-not-at-all">L81. Macros PHPantom types wrongly or not at all<a class="headerlink" href="#l81-macros-phpantom-types-wrongly-or-not-at-all" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">Collection::macro('firstActive', fn () =&gt; $this-&gt;first());</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">Mailable::macro('withTag', function () { return $this; });</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">Str::macro('trimmed', 'trim');</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">$users-&gt;firstActive();   // mixed, should be User|null</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">$mail-&gt;withTag();        // Mailable, should be the receiver (WelcomeMail)</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">Str::trimmed(' a ');     // mixed, should be string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">Collection::macro('firstActive', fn () =&gt; $this-&gt;first());</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">Mailable::macro('withTag', function () { return $this; });</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">Str::macro('trimmed', 'trim');</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">$users-&gt;firstActive();   // mixed, should be User|null</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">$mail-&gt;withTag();        // Mailable, should be the receiver (WelcomeMail)</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">Str::trimmed(' a ');     // mixed, should be string</span>
 </code></pre></div>
 <p>Macros registered with a closure are found, and the closure's declared
 return type is used. What is missing:</p>
@@ -3188,8 +3401,8 @@ return type is used. What is missing:</p>
 </ul>
 <h4 id="l82-toarray-attributestoarray-and-only-are-not-typed-from-the-models-attributes">L82. <code>toArray()</code>, <code>attributesToArray()</code> and <code>only()</code> are not typed from the model's attributes<a class="headerlink" href="#l82-toarray-attributestoarray-and-only-are-not-typed-from-the-models-attributes" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$user-&gt;only('name', 'email');   // array&lt;string, mixed&gt;, should be array{name: string, email: string}</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">$user-&gt;toArray()['name'];       // mixed, should be string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$user-&gt;only('name', 'email');   // array&lt;string, mixed&gt;, should be array{name: string, email: string}</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">$user-&gt;toArray()['name'];       // mixed, should be string</span>
 </code></pre></div>
 <p>The attributes a model serializes are known: its columns and casts, with
 <code>$hidden</code> and <code>$visible</code> applied and <code>$appends</code> added, each cast written
@@ -3199,10 +3412,10 @@ that shape, open (<code>...&lt;string, mixed&gt;</code>), and <code>only()</code
 names it is given, unless the model overrides the method.</p>
 <h4 id="l83-console-command-arguments-and-options-are-not-read-from-the-signature">L83. Console command arguments and options are not read from the signature<a class="headerlink" href="#l83-console-command-arguments-and-options-are-not-read-from-the-signature" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">protected $signature = 'mail:send {user} {--queue=}';</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">$this-&gt;argument();          // array&lt;string, mixed&gt;, should be array{user: string}</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">$this-&gt;option('queue');     // string|null already; option('help') should be bool</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">protected $signature = 'mail:send {user} {--queue=}';</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">$this-&gt;argument();          // array&lt;string, mixed&gt;, should be array{user: string}</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">$this-&gt;option('queue');     // string|null already; option('help') should be bool</span>
 </code></pre></div>
 <p><code>argument($name)</code> and <code>option($name)</code> are typed from the signature; the
 argument-less forms, which return every argument or option, and the
@@ -3212,9 +3425,9 @@ options Artisan gives every command (<code>help</code>, <code>verbose</code>, �
 are not read from the command signature</code>.</p>
 <h4 id="l84-guards-and-the-authenticated-user-are-not-read-from-configauthphp">L84. Guards and the authenticated user are not read from <code>config/auth.php</code><a class="headerlink" href="#l84-guards-and-the-authenticated-user-are-not-read-from-configauthphp" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">Auth::user();               // User|null, should be every provider model: Admin|User|null</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">Auth::guard('admin')-&gt;user(); // User|null, should be Admin|null</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">Auth::guard('web');         // Guard|StatefulGuard, should be SessionGuard</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">Auth::user();               // User|null, should be every provider model: Admin|User|null</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">Auth::guard('admin')-&gt;user(); // User|null, should be Admin|null</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">Auth::guard('web');         // Guard|StatefulGuard, should be SessionGuard</span>
 </code></pre></div>
 <p><code>config/auth.php</code> names each guard's driver and provider, and each
 provider's model. Type <code>auth()</code>, <code>Auth::guard($name)</code>,
@@ -3263,9 +3476,9 @@ patch on the vendor class (<code>virtual_members/laravel/patches.rs</code>) rath
 than as code.</p>
 <h4 id="l86-config-values-the-file-computes">L86. Config values the file computes<a class="headerlink" href="#l86-config-values-the-file-computes" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">// config/scopevars.php</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">$hosts = explode(',', 'a,b');</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">return ['hosts' =&gt; $hosts];</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">// config/scopevars.php</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$hosts = explode(',', 'a,b');</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">return ['hosts' =&gt; $hosts];</span>
 </code></pre></div>
 <p>A config value is typed from the literal the file returns. A value built
 from the file's own variables, closures, conditions or other config reads
@@ -3353,9 +3566,9 @@ directories deep is not read</code>.</p>
 </ul>
 <h4 id="l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor">L90. <code>dispatch()</code> arguments are not checked against the job's or event's constructor<a class="headerlink" href="#l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">class SendMail { use Dispatchable; public function __construct(string $to, int $tries) {} }</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">SendMail::dispatch(5);   // no diagnostic: too few arguments, wrong type</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">class SendMail { use Dispatchable; public function __construct(string $to, int $tries) {} }</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">SendMail::dispatch(5);   // no diagnostic: too few arguments, wrong type</span>
 </code></pre></div>
 <p><code>Dispatchable::dispatch(...$arguments)</code> and its <code>dispatchIf()</code>,
 <code>dispatchSync()</code> and kin, and an event's <code>dispatch()</code>, pass their

@@ -865,6 +865,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL33. A Filament page's <code>$view</code> property does not make it the view's backing class
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bl30-mailable-content-renders" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -898,6 +909,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL34. <code>wire:show</code>, <code>wire:text</code>, <code>wire:target</code>, dotted <code>wire:model</code> paths and functional Volt state are not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bl31-a-signature-type-that-does-not-parse" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -913,6 +935,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         BL32. A child that widens its layout's type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL35. A component tag written in a PHP string is not a reference to the component
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl36-livewires-reserved-tag-parameters-are-passed-to-mount" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL36. Livewire's reserved tag parameters are passed to <code>mount()</code>
       </span>
     </span>
   </a>
@@ -1449,6 +1493,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL33. A Filament page's <code>$view</code> property does not make it the view's backing class
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bl30-mailable-content-renders" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1482,6 +1537,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL34. <code>wire:show</code>, <code>wire:text</code>, <code>wire:target</code>, dotted <code>wire:model</code> paths and functional Volt state are not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bl31-a-signature-type-that-does-not-parse" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1497,6 +1563,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         BL32. A child that widens its layout's type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL35. A component tag written in a PHP string is not a reference to the component
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl36-livewires-reserved-tag-parameters-are-passed-to-mount" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL36. Livewire's reserved tag parameters are passed to <code>mount()</code>
       </span>
     </span>
   </a>
@@ -1630,6 +1718,29 @@ does not read the tag, so every one of those reads is an undefined
 variable. A tag naming a class that is neither kind of component is an
 error. <code>tests/fixtures/bladestan/</code> marks the cases this covers with
 <code>// SKIP: @bladestan-component is not read</code>.</p>
+<h2 id="bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class">BL33. A Filament page's <code>$view</code> property does not make it the view's backing class<a class="headerlink" href="#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Settings extends \Filament\Pages\Page</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">{</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    protected string $view = 'filament.pages.settings';</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    public string $siteName = '';</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
+</code></pre></div>
+<p>A Filament page is a Livewire component, but it does not write its own
+<code>render()</code>: <code>BasePage::render()</code> renders <code>view($this-&gt;getView(),
+$this-&gt;getViewData())</code>, and <code>getView()</code> returns the <code>$view</code> property.
+Filament widgets do the same with <code>Widget::$view</code>. <code>src/blade/backing_class.rs</code>
+finds a backing class by the component naming conventions or by the
+class whose own <code>render()</code> returns the view, so neither matches: in
+<code>filament/pages/settings.blade.php</code> <code>$this</code> is untyped and <code>$siteName</code> is
+an undefined variable. The <code>'filament.pages.settings'</code> literal in the
+property default is not a view-name site either, so it has no
+completion, go-to-definition or unknown-view check.</p>
+<p>Treat a string default of a <code>$view</code> property on a subclass of a class
+whose <code>render()</code> reads it as a view-name site and as a <code>render()</code> site
+for the backing-class lookup, with the Livewire scope for a Livewire
+component. Variables an overridden <code>getViewData()</code> returns are a
+follow-up. zed-laravel added this in <code>8e7d7b6c</code>.</p>
 <h2 id="bl30-mailable-content-renders">BL30. Mailable <code>Content</code> renders<a class="headerlink" href="#bl30-mailable-content-renders" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
 <p><code>new Content('emails.welcome', with: [...])</code> and
@@ -1653,6 +1764,25 @@ the <code>&lt;livewire:cart.preview&gt;</code> tag, but the view <code>livewire.
 does not get <code>AliasedWidget</code>'s scope: <code>$this</code> is untyped and the public
 properties are undefined variables. A view found by the class-namespace
 convention gets its scope already.</p>
+<h2 id="bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read">BL34. <code>wire:show</code>, <code>wire:text</code>, <code>wire:target</code>, dotted <code>wire:model</code> paths and functional Volt state are not read<a class="headerlink" href="#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p><code>src/blade/wire_attributes.rs</code> reads a component member out of
+<code>wire:model</code> and the action directives (<code>wire:click</code>, <code>wire:submit</code>,
+<code>wire:poll</code>, …) for completion, go-to-definition and the unknown-member
+check. It misses:</p>
+<ul>
+<li><code>wire:show="open"</code> and <code>wire:text="count"</code>, whose values are
+  expressions over the component's properties, and <code>wire:target="save"</code>,
+  which names the action or property a <code>wire:loading</code> waits on;</li>
+<li>the rest of a dotted <code>wire:model</code> path: <code>member_in_value()</code> takes only
+  the first segment, so in <code>wire:model="form.title"</code> the <code>title</code> property
+  of the <code>Form</code> object is neither completed nor checked;</li>
+<li>a functional Volt component's members: <code>state([...])</code>, <code>computed()</code> and
+  <code>action()</code> declare what <code>wire:</code> attributes and the template read, but
+  only class-based components are looked at.</li>
+</ul>
+<p>zed-laravel built this in <code>c255c2c9</code>, with follow-ups in <code>d8becbec</code> and
+<code>36da1839</code>; their test suites are the spec to port with it.</p>
 <h2 id="bl31-a-signature-type-that-does-not-parse">BL31. A signature type that does not parse<a class="headerlink" href="#bl31-a-signature-type-that-does-not-parse" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <p>A <code>@var</code> in a <code>@bladestan-signature</code> whose type does not parse (a type
@@ -1668,6 +1798,34 @@ merged contract keeps the child's <code>string|int</code>, so call sites may pas
 <code>int</code> the layout cannot take and the child's body reads <code>string|int</code>.
 Bladestan keeps the layout's narrower type, which is what the template
 can actually be rendered with.</p>
+<h2 id="bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component">BL35. A component tag written in a PHP string is not a reference to the component<a class="headerlink" href="#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$html = Blade::render('&lt;x-mail::button :url="$url"&gt;Open&lt;/x-mail::button&gt;');</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$verse = "&lt;x-reader.cross-reference :id=\"{$id}\" /&gt;";</span>
+</code></pre></div>
+<p>Find References and rename on a component reach the tags in Blade
+templates, through the class the preprocessed tag names, but not a tag
+assembled in a PHP string, which <code>Blade::render()</code> or a later
+<code>{!! !!}</code> echo renders all the same. A component used only that way
+shows no references, and renaming it leaves the string behind. Scan
+string literals in PHP files for <code>&lt;x-…</code>, <code>&lt;livewire:…</code> and <code>&lt;flux:…</code>
+tags and record the name span when it is literal; skip an interpolated
+name rather than guess. zed-laravel added this in <code>472d57b7</code>.</p>
+<h2 id="bl36-livewires-reserved-tag-parameters-are-passed-to-mount">BL36. Livewire's reserved tag parameters are passed to <code>mount()</code><a class="headerlink" href="#bl36-livewires-reserved-tag-parameters-are-passed-to-mount" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>&lt;livewire:feed lazy /&gt;
+</code></pre></div>
+<p>Livewire takes <code>lazy</code>, <code>defer</code>, <code>lazy.bundle</code>, <code>defer.bundle</code>, <code>wire:ref</code>
+and any <code>@…</code> attribute on a <code>&lt;livewire:…&gt;</code> tag for itself before it
+looks for a matching public property or <code>mount()</code> parameter
+(<code>HandleComponents::separateParamsAndAttributes()</code> and
+<code>isReservedParam()</code>). Neither <code>src/blade/component_tags/</code> nor the
+preprocessor that turns the tag into a <code>mount()</code> call
+(<code>src/blade/preprocessor/component_call.rs</code>) has such a filter, so on a
+component whose <code>mount()</code> declares a <code>$lazy</code> or <code>$defer</code> parameter the
+attribute is passed to it in the virtual PHP and type-checked against it.
+Skip the reserved names before matching, here and in whatever L72 in
+<code>laravel.md</code> adds for tag attributes.</p>
 
 
 
