@@ -78,7 +78,7 @@ pub(crate) fn libraries_file_spans(extension: &str, content: &str) -> Vec<Symbol
     // The indentation of the `dependencies:` key whose list the scan is in.
     let mut dependencies: Option<usize> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         if semantic.trim().is_empty() {
             continue;
         }
@@ -132,7 +132,7 @@ pub(crate) fn info_file_spans(content: &str) -> Vec<SymbolSpan> {
     }
     let mut in_list = false;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         if semantic.trim().is_empty() {
             continue;
         }
@@ -166,7 +166,7 @@ fn is_theme_info(content: &str) -> bool {
         .iter()
         .any(|(_, line)| {
             line.strip_prefix("type:").is_some_and(|value| {
-                let value = crate::symfony::resources::yaml_content_before_comment(value).trim();
+                let value = crate::yaml::content_before_comment(value).trim();
                 crate::framework::strip_yaml_quotes(value).0 == "theme"
             })
         })
@@ -227,7 +227,7 @@ fn list_key_above(above: &str, indent: usize) -> Option<(usize, &str)> {
     let line = above
         .lines()
         .rev()
-        .map(crate::symfony::resources::yaml_content_before_comment)
+        .map(crate::yaml::content_before_comment)
         .filter(|line| !line.trim().is_empty())
         .find(|line| {
             let line_indent = crate::framework::leading_spaces(line);
@@ -288,7 +288,7 @@ pub(crate) fn twig_library_spans(content: &str) -> Vec<SymbolSpan> {
         return spans;
     }
     let mut raw_until: Option<&'static str> = None;
-    crate::symfony::translations::for_each_twig_block(content, |body, end| {
+    crate::twig::syntax::for_each_twig_block(content, |body, end| {
         let tag = (bytes[body - 1] == b'%')
             .then(|| crate::twig::callables::tag_at(content, body, end))
             .flatten();

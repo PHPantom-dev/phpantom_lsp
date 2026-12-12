@@ -317,7 +317,7 @@ fn scan_yaml(content: &str, found: &mut Scan) {
     // The sections a line is nested in, innermost last.
     let mut places: Vec<YamlPlace> = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             continue;

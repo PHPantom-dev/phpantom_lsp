@@ -76,7 +76,7 @@ impl Backend {
             .iter()
             .filter(|(uri, _)| {
                 (is_symfony || !crate::symfony::translations::is_xliff_uri(uri))
-                    && (is_twig || !crate::symfony::routes::is_twig_uri(uri))
+                    && (is_twig || !crate::twig::syntax::is_twig_uri(uri))
             })
             .partition(|(uri, _)| crate::twig::roots::is_candidate_uri(uri));
         // An open file is read from its buffer.

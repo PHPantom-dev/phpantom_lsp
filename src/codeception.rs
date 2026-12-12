@@ -81,7 +81,7 @@ impl Config {
         // The indentation of the keys under `paths:`, from its first one.
         let mut paths_indent = None;
         for (_, line) in crate::framework::line_offsets(content) {
-            let line = crate::symfony::resources::yaml_content_before_comment(line);
+            let line = crate::yaml::content_before_comment(line);
             let text = line.trim();
             if text.is_empty() || text == "---" {
                 continue;

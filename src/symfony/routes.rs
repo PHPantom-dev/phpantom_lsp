@@ -9,7 +9,7 @@
 //! map.  A key with a `resource:`, or an `<import>`, loads routes from
 //! elsewhere, and becomes a [`RouteImport`] (see [`super::route_world`]).
 
-use super::resources::{yaml_content_before_comment, yaml_mapping_key};
+use super::resources::yaml_mapping_key;
 use crate::symbol_map::{RouteImport, StringKeyKind, SymbolKind, SymbolSpan};
 
 /// Whether `uri` is a file Symfony loads routes from: `config/routes.yaml`,
@@ -36,15 +36,6 @@ pub(crate) fn is_routing_config_uri(uri: &str) -> bool {
         }
     }
     false
-}
-
-/// Whether `uri` is a Twig template.
-pub(crate) fn is_twig_uri(uri: &str) -> bool {
-    uri.split(['?', '#'])
-        .next()
-        .unwrap_or(uri)
-        .to_ascii_lowercase()
-        .ends_with(".twig")
 }
 
 /// What one routing YAML or XML file declares: its route-name spans,
@@ -151,7 +142,7 @@ struct YamlLine<'a> {
 fn yaml_lines(content: &str) -> Vec<YamlLine<'_>> {
     let mut lines = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         if semantic.trim().is_empty() || semantic.trim_start().starts_with('-') {
             continue;
         }

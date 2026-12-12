@@ -202,7 +202,7 @@ fn read_package_definition_files(paths: &[PathBuf]) -> Vec<PackageDefinitionFile
         let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
         let resolver = mago_names::resolver::NameResolver::new(&arena);
         let names = crate::names::OwnedResolvedNames::from_resolved(&resolver.resolve(program));
-        let sites = crate::symbol_map::extraction::extract_symbol_map_for_file(
+        let sites = crate::symbol_map::extraction::extract_symbol_map_for_index(
             program,
             &content,
             &names,
@@ -218,7 +218,6 @@ fn read_package_definition_files(paths: &[PathBuf]) -> Vec<PackageDefinitionFile
                 magento: false,
             },
             path.parent(),
-            crate::drupal::hooks::DrupalFile::Other,
         )
         .yii_definitions;
         if !sites.is_empty() {

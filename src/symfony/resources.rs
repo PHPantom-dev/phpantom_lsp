@@ -144,7 +144,7 @@ fn scan_yaml(content: &str, out: &mut ContainerDeclarations) {
     let mut section: Option<OpenSection> = None;
     let mut declaration: Option<OpenDeclaration> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             continue;
@@ -433,22 +433,6 @@ pub(super) fn yaml_mapping_key(line: &str, line_start: usize) -> Option<(&str, u
     let colon = rest.find(':')?;
     let raw_key = rest[..colon].trim_end();
     (!raw_key.is_empty()).then_some((raw_key, line_start + indent))
-}
-
-/// `line` without a trailing `# comment`, leaving a `#` inside quotes.
-pub(crate) fn yaml_content_before_comment(line: &str) -> &str {
-    let mut quote = None;
-    for (index, byte) in line.bytes().enumerate() {
-        match (quote, byte) {
-            (None, b'\'' | b'"') => quote = Some(byte),
-            (Some(open), _) if byte == open => quote = None,
-            (None, b'#') if index == 0 || line.as_bytes()[index - 1].is_ascii_whitespace() => {
-                return &line[..index];
-            }
-            _ => {}
-        }
-    }
-    line
 }
 
 /// Each `@id` service reference in a line of the `services:` section.

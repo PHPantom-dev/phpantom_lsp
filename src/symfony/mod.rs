@@ -556,7 +556,12 @@ impl Backend {
         }
         // The layouts of every module declare a layout's names, and a
         // handle is declared by a file.
-        if crate::magento::layout_names::LayoutNameKind::of(kind).is_some() {
+        if matches!(
+            kind,
+            StringKeyKind::MagentoBlock
+                | StringKeyKind::MagentoBlockAlias
+                | StringKeyKind::MagentoLayoutHandle
+        ) {
             return self.magento_layout_declared_names(kind);
         }
         // A module is declared by the `registration.php` the component map

@@ -32,7 +32,7 @@ use super::callables::{
 use crate::Backend;
 use crate::php_type::PhpType;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan, TwigContextValue};
-use crate::symfony::translations::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The words of Twig's expression language that are never a variable.
 pub(super) const KEYWORDS: [&str; 24] = [

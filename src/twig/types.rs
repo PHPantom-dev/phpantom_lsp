@@ -33,7 +33,7 @@ use crate::blade::call_site_inference::{
 };
 use crate::php_type::PhpType;
 use crate::symbol_map::TwigContextValue;
-use crate::symfony::translations::string_end;
+use crate::twig::syntax::string_end;
 use crate::types::{ClassInfo, MethodInfo, PropertyInfo, Visibility};
 
 /// The class Symfony hands every template as `app`.

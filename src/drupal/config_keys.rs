@@ -55,7 +55,7 @@ impl YamlNode {
 pub(crate) fn yaml_tree(content: &str) -> Vec<YamlNode> {
     let mut lines = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let indent = crate::framework::leading_spaces(semantic);
         let text = &semantic[indent..];
         if text.trim().is_empty() || text.starts_with('-') {

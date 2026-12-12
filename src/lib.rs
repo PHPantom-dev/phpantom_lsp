@@ -303,6 +303,7 @@ pub mod docblock;
 mod doctrine;
 mod document_links;
 mod document_symbols;
+mod dotenv;
 mod drupal;
 mod file_state;
 pub mod fix;
@@ -361,6 +362,7 @@ pub mod semantic_export;
 pub(crate) mod semantic_export;
 mod semantic_tokens;
 mod server;
+mod service_arguments;
 mod signature_help;
 mod signature_render;
 pub mod stub_map;
@@ -392,6 +394,7 @@ mod workspace_env;
 mod workspace_symbols;
 pub mod workspace_trust;
 pub(crate) mod xml;
+pub(crate) mod yaml;
 mod yii;
 
 #[cfg(test)]

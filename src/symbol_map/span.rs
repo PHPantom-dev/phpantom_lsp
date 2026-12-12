@@ -583,7 +583,7 @@ pub(crate) enum SymbolKind {
     ServiceArgument {
         name: Atom,
         native_type: Option<Atom>,
-        targets: crate::symfony::service_arguments::Targets,
+        targets: crate::service_arguments::Targets,
     },
 
     /// A namespace name at its declaration site (`namespace App\Models;`).

@@ -43,7 +43,7 @@ fn scan_yaml(content: &str, slots: &mut Vec<NameSlot>) {
     // The mapping keys the line being read is nested under, by indentation.
     let mut path: Vec<(usize, &str)> = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = super::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() || trimmed.starts_with('-') {
             continue;

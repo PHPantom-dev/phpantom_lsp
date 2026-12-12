@@ -394,7 +394,7 @@ impl KeyPath {
     /// Read one line, and return the content range of the key it sets,
     /// which [`Self::path`] then names.
     fn feed(&mut self, line: &str, line_start: usize) -> Option<(usize, usize)> {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             return None;
@@ -535,8 +535,7 @@ pub(crate) fn configures_foreign_router_resource(uri: &str, content: &str) -> bo
                     if walk.path().as_deref() != Some("framework.router.resource") {
                         return false;
                     }
-                    let semantic =
-                        crate::symfony::resources::yaml_content_before_comment(&content[end..]);
+                    let semantic = crate::yaml::content_before_comment(&content[end..]);
                     let value = semantic.lines().next().unwrap_or("");
                     value.trim_start().strip_prefix(':').is_some_and(is_foreign)
                 })

@@ -19,8 +19,9 @@
 //! symbol map, which go-to-definition and Find References already read,
 //! and the position of one is where completion offers the class's methods.
 
-use super::service_arguments::{Bindings, Target, argument_key, argument_spans};
+use super::service_arguments::{Bindings, argument_key, argument_spans};
 use crate::atom::{Atom, atom};
+use crate::service_arguments::Target;
 use crate::symbol_map::{DocblockMemberRef, SubjectText, SymbolKind, SymbolSpan};
 use std::ops::Range;
 use std::sync::Arc;
@@ -454,7 +455,7 @@ fn yaml_call_sites(content: &str, spans: &mut Vec<SymbolSpan>) -> Vec<CallSite> 
     let mut service: Option<Service> = None;
 
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let text = super::resources::yaml_content_before_comment(line);
+        let text = crate::yaml::content_before_comment(line);
         let trimmed = text.trim();
         if trimmed.is_empty() {
             continue;

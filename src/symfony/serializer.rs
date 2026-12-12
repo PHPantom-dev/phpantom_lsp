@@ -336,7 +336,7 @@ fn scan_yaml(content: &str, spans: &mut Vec<SymbolSpan>) {
     // The indentation of a `groups:` whose list follows on the next lines.
     let mut open_list: Option<usize> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = super::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             continue;

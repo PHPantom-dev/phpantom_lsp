@@ -13,6 +13,7 @@ pub(crate) mod block_navigation;
 pub(crate) mod blocks;
 pub(crate) mod callables;
 pub(crate) mod roots;
+pub(crate) mod syntax;
 pub(crate) mod templates;
 pub(crate) mod types;
 pub(crate) mod variables;
@@ -61,7 +62,7 @@ impl Backend {
     /// file of another extension the project's templates use under one of
     /// their roots.
     pub(crate) fn is_twig_template_uri(&self, uri: &str) -> bool {
-        if crate::symfony::routes::is_twig_uri(uri) {
+        if crate::twig::syntax::is_twig_uri(uri) {
             return true;
         }
         if !roots::is_candidate_uri(uri) || !self.is_twig_project() {

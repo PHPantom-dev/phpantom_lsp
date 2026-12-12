@@ -43,9 +43,8 @@ framework knowledge is reached into from everywhere.
 
 The work is split so two people can carry it in parallel:
 
-1. P103 and P104 in parallel: move shared helpers out of the framework
-   modules, so no framework needs another one compiled in just to reuse
-   a utility.
+1. P103: move shared helpers out of the framework modules, so no
+   framework needs another one compiled in just to reuse a utility.
 2. P102 alone: settle the seam and prove it on one framework.
 3. P105 and P106 in parallel: move the remaining frameworks behind the
    seam.
@@ -63,7 +62,6 @@ long-lived branches.
 **Impact: Medium-High · Complexity: Medium**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Can be done in parallel with P104.
 
 Other frameworks call general-purpose code that happens to live in the
 Laravel and Blade modules. Magento uses `laravel::find_string_key_usages`
@@ -72,8 +70,8 @@ and `laravel::config_values`; Drupal and Symfony use `laravel::helpers`
 and the `walk_*_expressions` walkers; Tempest uses
 `blade::call_site_inference`, `blade::component_tags` and
 `blade::signature`; Twig uses `blade::call_site_inference`; Symfony uses
-`blade::typed_receiver`; Doctrine uses `blade::state` and
-`laravel::declared_env_value`.
+`blade::typed_receiver`; Doctrine uses `blade::state`; and the core
+`dotenv` module uses `laravel::declared_env_value`, which belongs in it.
 
 Move each of these into a framework-neutral core module (renaming any
 that carry a framework name but are not framework-specific) and update
@@ -83,37 +81,12 @@ P105.
 
 ---
 
-## P104. Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core
-
-**Impact: Medium-High · Complexity: Medium**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Can be done in parallel with P103.
-
-The same problem as P103, for helpers owned by the other frameworks.
-`symfony::resources` (mostly `yaml_content_before_comment`) is used by
-Drupal and Doctrine; `symfony::translations` and `symfony::routes` by
-Twig and Drupal; `symfony::bundles` by WordPress;
-`symfony::service_arguments` by Magento; `drupal::hooks` by WordPress,
-Yii, Twig and Symfony; `twig::callables` and `twig::variables` by
-Symfony and Drupal; `magento::declaration_names` and
-`magento::layout_names` by Laravel and Symfony; `doctrine::connection`
-by Laravel.
-
-Move the parts that are general-purpose into a framework-neutral core
-module and update the callers. No behaviour change. Some of these are
-genuine dependencies (Drupal really does use Symfony's container and
-routes, and Twig); keep those, and record them as feature dependencies
-in P106 instead (for example `drupal = ["symfony", "twig"]`).
-
----
-
 ## P102. Put WordPress behind a Cargo feature and settle the framework seam
 
 **Impact: Medium-High · Complexity: Medium-High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P103 and P104 first. P105 and P106 follow the pattern it sets.
+Needs P103 first. P105 and P106 follow the pattern it sets.
 
 Decide how the core reaches a framework that may be compiled out, and
 prove it on WordPress, which has the fewest call sites outside its own
@@ -163,8 +136,9 @@ Part of [framework support behind Cargo features](#framework-support-behind-carg
 Needs P102. Can be done in parallel with P105.
 
 Move each remaining framework behind its own feature using the seam from
-P102, with feature dependencies for the genuine links P104 kept (Twig
-and Doctrine under Symfony, Drupal on Symfony and Twig). Gate the
+P102, with feature dependencies for the genuine links between them:
+Symfony on Twig (its translation and configuration readers read
+templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
 matching integration tests. Land one framework per PR, starting with the
 ones with the fewest core call sites (Tempest, Yii, Magento) and leaving
 Symfony, which the others build on, for when its dependents are done.

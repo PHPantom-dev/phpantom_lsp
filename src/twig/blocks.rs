@@ -15,7 +15,7 @@
 use std::ops::Range;
 
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
-use crate::symfony::translations::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// What a template does with a block name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -99,8 +99,7 @@ pub(crate) fn env_declaration(backend: &Backend, key: &str) -> Option<EnvDeclara
     let root = backend.laravel_root()?;
     if backend.is_symfony_project()
         && !backend.resolved_class_cache.read().laravel().is_enabled()
-        && let Some((file, value)) =
-            crate::doctrine::connection::symfony_env_declaration(&root, key)
+        && let Some((file, value)) = crate::dotenv::symfony_declaration(&root, key)
     {
         return Some(EnvDeclaration {
             file: file.to_string(),

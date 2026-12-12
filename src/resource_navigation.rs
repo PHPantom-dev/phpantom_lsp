@@ -65,7 +65,7 @@ pub(crate) fn is_resource_document(uri: &str) -> bool {
 /// Whether `uri` is a resource document that holds no PHP class names: a
 /// Twig template or an XLIFF catalogue.
 pub(crate) fn is_symfony_only_document(uri: &str) -> bool {
-    crate::symfony::routes::is_twig_uri(uri) || crate::symfony::translations::is_xliff_uri(uri)
+    crate::twig::syntax::is_twig_uri(uri) || crate::symfony::translations::is_xliff_uri(uri)
 }
 
 /// Whether a filesystem path is a resource document.

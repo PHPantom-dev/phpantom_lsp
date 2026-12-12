@@ -22,7 +22,7 @@ pub(crate) fn links_route_spans(content: &str) -> Vec<SymbolSpan> {
     // The indentation of the `appears_on:` key whose list the scan is in.
     let mut appears_on: Option<usize> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         if semantic.trim().is_empty() {
             continue;
         }
@@ -187,7 +187,7 @@ fn in_appears_on(above: &str, indent: usize) -> bool {
     above
         .lines()
         .rev()
-        .map(crate::symfony::resources::yaml_content_before_comment)
+        .map(crate::yaml::content_before_comment)
         .filter(|line| !line.trim().is_empty())
         .find(|line| {
             let line_indent = crate::framework::leading_spaces(line);

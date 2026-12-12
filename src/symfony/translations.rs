@@ -20,9 +20,10 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 
-use super::resources::{yaml_content_before_comment, yaml_mapping_key};
+use super::resources::yaml_mapping_key;
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The domain a message is looked up in when the call names none.
 pub(crate) const DEFAULT_DOMAIN: &str = "messages";
@@ -316,7 +317,7 @@ fn scan_translator_yaml(content: &str, default_paths: &mut Vec<String>, paths: &
     // The mapping keys the line being read is nested under, by indentation.
     let mut path: Vec<(usize, &str)> = Vec::new();
     for (_, line) in crate::framework::line_offsets(content) {
-        let semantic = yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             continue;
@@ -442,7 +443,7 @@ fn scan_yaml(content: &str, domain: &str, spans: &mut Vec<SymbolSpan>) {
     // Lines indented deeper than this belong to a block scalar.
     let mut block_scalar: Option<usize> = None;
     for (index, &(line_start, line)) in lines.iter().enumerate() {
-        let semantic = yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         if semantic.trim().is_empty() {
             continue;
         }
@@ -471,7 +472,7 @@ fn scan_yaml(content: &str, domain: &str, spans: &mut Vec<SymbolSpan>) {
         if value.is_empty() {
             let has_children = lines[index + 1..]
                 .iter()
-                .map(|(_, next)| yaml_content_before_comment(next))
+                .map(|(_, next)| crate::yaml::content_before_comment(next))
                 .find(|next| !next.trim().is_empty())
                 .is_some_and(|next| crate::framework::leading_spaces(next) > indent);
             if has_children {
@@ -591,70 +592,6 @@ fn scan_xliff(content: &str, domain: &str, spans: &mut Vec<SymbolSpan>) {
 struct TwigString {
     start: usize,
     end: usize,
-}
-
-/// Visit every `{{ … }}` and `{% … %}` block of a template, in order, with
-/// its byte range.  Comments are skipped, and so is everything outside a
-/// block, where a quote is only HTML.
-pub(crate) fn for_each_twig_block(content: &str, mut visit: impl FnMut(usize, usize)) {
-    let bytes = content.as_bytes();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'{', &bytes[cursor..]) {
-        let open = cursor + relative;
-        let close = match bytes.get(open + 1) {
-            Some(b'#') => "#}",
-            Some(b'{') => "}}",
-            Some(b'%') => "%}",
-            _ => {
-                cursor = open + 1;
-                continue;
-            }
-        };
-        let body = open + 2;
-        let end = twig_block_end(content, body, close).unwrap_or(bytes.len());
-        if close != "#}" {
-            visit(body, end);
-        }
-        cursor = (end + 2).min(bytes.len());
-    }
-}
-
-/// Where the block whose body starts at `body` closes with `close`, past
-/// any string literal that holds the closing characters.
-fn twig_block_end(content: &str, body: usize, close: &str) -> Option<usize> {
-    let bytes = content.as_bytes();
-    let mut cursor = body;
-    while cursor < bytes.len() {
-        match bytes[cursor] {
-            quote @ (b'\'' | b'"') if close != "#}" => {
-                cursor = string_end(bytes, cursor + 1, quote)? + 1;
-            }
-            _ if bytes[cursor..].starts_with(close.as_bytes()) => return Some(cursor),
-            _ => cursor += 1,
-        }
-    }
-    None
-}
-
-/// The offset of the quote closing a string whose contents start at
-/// `start`.
-pub(crate) fn string_end(bytes: &[u8], start: usize, quote: u8) -> Option<usize> {
-    let mut cursor = start;
-    while cursor < bytes.len() {
-        match bytes[cursor] {
-            b'\\' => cursor += 2,
-            byte if byte == quote => return Some(cursor),
-            _ => cursor += 1,
-        }
-    }
-    None
-}
-
-pub(crate) fn skip_whitespace(bytes: &[u8], mut cursor: usize, end: usize) -> usize {
-    while cursor < end && bytes[cursor].is_ascii_whitespace() {
-        cursor += 1;
-    }
-    cursor
 }
 
 /// Whether `trans` is the filter name at `cursor`, and where it ends.

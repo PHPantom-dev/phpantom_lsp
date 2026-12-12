@@ -178,9 +178,13 @@ impl Backend {
         }
     }
 
-    /// Where the name `key` of `kind` is declared, in load order: every
-    /// declaration of it on its type or event.
-    pub(crate) fn magento_name_locations(&self, kind: NamedKind, key: &str) -> Vec<Location> {
+    /// Where the name `key` of `kind` (a plugin's or an observer's) is
+    /// declared, in load order: every declaration of it on its type or
+    /// event.
+    pub(crate) fn magento_name_locations(&self, kind: StringKeyKind, key: &str) -> Vec<Location> {
+        let Some(kind) = NamedKind::of_string_key(kind) else {
+            return Vec::new();
+        };
         let Some((owner, name)) = split_name_key(key) else {
             return Vec::new();
         };
@@ -197,11 +201,11 @@ impl Backend {
 
     /// The places that name `key`: every declaration of it, those the
     /// workspace index holds first.
-    pub(crate) fn magento_name_references(&self, kind: NamedKind, key: &str) -> Vec<Location> {
-        let string_key_kind = match kind {
-            NamedKind::Plugin => StringKeyKind::MagentoPlugin,
-            NamedKind::Observer => StringKeyKind::MagentoObserver,
-        };
+    pub(crate) fn magento_name_references(
+        &self,
+        string_key_kind: StringKeyKind,
+        key: &str,
+    ) -> Vec<Location> {
         let reference_key = crate::reference_index::string_key_reference_key(string_key_kind, key);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
         let mut locations = crate::virtual_members::laravel::find_string_key_usages(
@@ -213,7 +217,7 @@ impl Backend {
         );
         // An open file's URI is the client's spelling of the path, which on
         // Windows can differ from the canonical one the configuration holds.
-        for location in self.magento_name_locations(kind, key) {
+        for location in self.magento_name_locations(string_key_kind, key) {
             let canonical = crate::util::canonical_uri(location.uri.as_str());
             if !locations.iter().any(|found| {
                 found.range == location.range

@@ -198,7 +198,7 @@ impl Backend {
         };
         let root = crate::doctrine::connection::symfony_root(&path);
         crate::doctrine::connection::yaml_connections(&path, content, &|name| {
-            crate::doctrine::connection::symfony_env(root?, name)
+            crate::dotenv::symfony_value(root?, name)
         })
     }
 

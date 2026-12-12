@@ -147,10 +147,9 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::MagentoEmailTemplate => backend.magento_email_template_locations(key),
         StringKeyKind::MagentoDataFixture => backend.magento_data_fixture_locations(key),
         StringKeyKind::MagentoObjectType => backend.magento_object_type_locations(key),
-        StringKeyKind::MagentoPlugin => backend
-            .magento_name_locations(crate::magento::declaration_names::NamedKind::Plugin, key),
-        StringKeyKind::MagentoObserver => backend
-            .magento_name_locations(crate::magento::declaration_names::NamedKind::Observer, key),
+        StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+            backend.magento_name_locations(*kind, key)
+        }
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -557,9 +556,7 @@ pub(crate) fn find_laravel_string_key_references(
         // Every declaration of a plugin's or an observer's name is one,
         // those in `vendor/` included.
         StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
-            let kind = crate::magento::declaration_names::NamedKind::of_string_key(*kind)
-                .expect("a plugin or an observer");
-            return backend.magento_name_references(kind, key);
+            return backend.magento_name_references(*kind, key);
         }
         // A class or a virtual type is referred to as a class is, by name.
         StringKeyKind::MagentoObjectType => {

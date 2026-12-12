@@ -611,7 +611,6 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
 ///
 /// `frameworks` says which frameworks' names to record, and `yii_dir` is the
 /// file's directory when the project is a Yii application.
-#[cfg(test)]
 pub(crate) fn extract_symbol_map_for_index(
     program: &Program<'_>,
     content: &str,

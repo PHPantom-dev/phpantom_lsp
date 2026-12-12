@@ -402,7 +402,7 @@ scenarios before and after. Files: `Cargo.toml`, `src/yaml.rs` (new),
 
 Move them one file per change, each against its existing tests, and
 delete the helpers the last one leaves unused (`yaml_mapping_key`,
-`yaml_content_before_comment`, `strip_yaml_quotes`). What a file
+`yaml::content_before_comment`, `strip_yaml_quotes`). What a file
 declares is read from the tree; what the cursor is typing still comes
 from the tolerant scan, since a file being edited often does not parse.
 [T55](type-inference.md#t55-symfony-array-parameters-are-typed-as-plain-array)

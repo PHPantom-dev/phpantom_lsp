@@ -12,7 +12,7 @@
 //! extraction.
 
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
-use crate::symfony::translations::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The tags whose expression is a template name.
 const TEMPLATE_TAGS: [&str; 7] = [

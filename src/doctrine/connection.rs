@@ -418,7 +418,7 @@ struct YamlLine<'a> {
 fn yaml_lines(content: &str) -> Vec<YamlLine<'_>> {
     let mut lines = Vec::new();
     for (_, line) in crate::framework::line_offsets(content) {
-        let line = crate::symfony::resources::yaml_content_before_comment(line).trim_end();
+        let line = crate::yaml::content_before_comment(line).trim_end();
         let indent = crate::framework::leading_spaces(line);
         let rest = &line[indent..];
         if rest.is_empty() || rest.starts_with('-') {
@@ -592,24 +592,6 @@ fn resolve_parameters(value: &str, env: &dyn Fn(&str) -> Option<String>) -> Stri
     }
     out.push_str(rest);
     out
-}
-
-/// The value the dotenv files of the Symfony project at `root` give `name`
-/// in its default environment: `.env`, overridden by `.env.local`, then
-/// `.env.dev` and `.env.dev.local`.
-pub(crate) fn symfony_env(root: &Path, name: &str) -> Option<String> {
-    symfony_env_declaration(root, name).map(|(_, value)| value)
-}
-
-/// [`symfony_env`], with the dotenv file whose value wins.
-pub(crate) fn symfony_env_declaration(root: &Path, name: &str) -> Option<(&'static str, String)> {
-    [".env.dev.local", ".env.dev", ".env.local", ".env"]
-        .into_iter()
-        .find_map(|file| {
-            let content = crate::util::read_file_to_string(root.join(file)).ok()?;
-            crate::virtual_members::laravel::declared_env_value(&content, name)
-                .map(|value| (file, value))
-        })
 }
 
 /// The root of the Symfony project the configuration file `path` belongs

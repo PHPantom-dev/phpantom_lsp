@@ -24,7 +24,7 @@ use tower_lsp_server::gen_lsp_types::Location;
 use crate::Backend;
 use crate::atom::Atom;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan, TwigCallableTarget};
-use crate::symfony::translations::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The class Twig's own filters and functions are declared by.  Until it is
 /// read, a name nothing declares may be one of Twig's.
@@ -140,7 +140,7 @@ fn read_extension_file(uri: &str, content: &str) -> Vec<TwigCallable> {
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
     let resolver = mago_names::resolver::NameResolver::new(&arena);
     let names = crate::names::OwnedResolvedNames::from_resolved(&resolver.resolve(program));
-    let map = crate::symbol_map::extraction::extract_symbol_map_for_file(
+    let map = crate::symbol_map::extraction::extract_symbol_map_for_index(
         program,
         content,
         &names,
@@ -156,7 +156,6 @@ fn read_extension_file(uri: &str, content: &str) -> Vec<TwigCallable> {
             magento: false,
         },
         None,
-        crate::drupal::hooks::DrupalFile::Other,
     );
     map.twig_callables
         .into_iter()

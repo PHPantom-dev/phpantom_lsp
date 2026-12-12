@@ -205,7 +205,7 @@ pub(super) struct Line<'a> {
 pub(super) fn lines(content: &str) -> Vec<Line<'_>> {
     let mut lines = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let indent = crate::framework::leading_spaces(semantic);
         let text = &semantic[indent..];
         if text.is_empty() || text.starts_with('-') {
@@ -386,7 +386,7 @@ pub(crate) fn entity_type_of(value: &str) -> Option<String> {
 pub(crate) fn routing_value_spans(content: &str) -> Vec<SymbolSpan> {
     let mut spans = Vec::new();
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let indent = crate::framework::leading_spaces(semantic);
         if indent == 0 {
             continue;

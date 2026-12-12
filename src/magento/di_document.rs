@@ -38,8 +38,8 @@ use crate::Backend;
 use crate::atom::atom;
 use crate::class_lookup::Fqn;
 use crate::hover::MemberKindForOrigin;
+use crate::service_arguments::Target;
 use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SubjectText, SymbolKind, SymbolSpan};
-use crate::symfony::service_arguments::Target;
 use crate::types::{ClassInfo, ClassLikeKind, Visibility};
 use crate::xml::{Element, XmlEvent, read};
 

@@ -149,7 +149,7 @@ pub(super) fn listener_methods(content: &str, start: usize, names: &mut Vec<(usi
 fn scan_yaml(content: &str, visit: &mut impl FnMut(Tag<'_>)) {
     let mut open: Option<BlockTag<'_>> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = super::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let trimmed = semantic.trim();
         if trimmed.is_empty() {
             continue;

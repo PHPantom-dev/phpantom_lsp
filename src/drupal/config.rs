@@ -316,7 +316,7 @@ fn schema_entries(uri: &Arc<str>, content: &str) -> Vec<(String, SchemaEntry)> {
     // The indentation of the current entry's settings, once seen.
     let mut child_indent: Option<usize> = None;
     for (line_start, line) in crate::framework::line_offsets(content) {
-        let semantic = crate::symfony::resources::yaml_content_before_comment(line);
+        let semantic = crate::yaml::content_before_comment(line);
         let indent = crate::framework::leading_spaces(semantic);
         let text = &semantic[indent..];
         if text.trim().is_empty() || text.starts_with('-') {
