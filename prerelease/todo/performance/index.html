@@ -1113,28 +1113,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p101-build-the-wasm-module-for-size" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P101. Build the wasm module for size
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P103. Read the stubs' version tags and class headers at build time
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1477,28 +1455,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p101-build-the-wasm-module-for-size" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P101. Build the wasm module for size
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P103. Read the stubs' version tags and class headers at build time
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1684,48 +1640,6 @@ framework module or one of those dependencies. It is a lower bound:
 framework logic inside shared <code>Backend</code> methods is not counted. Measure
 the module raw, gzipped and with Brotli before and after, and run
 <code>scripts/wasm-smoke-test.mjs</code>.</p>
-<hr />
-<h2 id="p101-build-the-wasm-module-for-size">P101. Build the wasm module for size<a class="headerlink" href="#p101-build-the-wasm-module-for-size" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<p><code>[profile.wasm-release]</code> uses <code>opt-level = "s"</code> and thin LTO. With
-<code>opt-level = "z"</code>, <code>lto = "fat"</code> and <code>codegen-units = 1</code> the module goes
-from 24.65 MiB raw, 6.11 MiB gzipped and 4.22 MiB with Brotli to
-20.21 MiB, 5.03 MiB and 3.65 MiB (13.5% off the Brotli size), and still
-passes <code>scripts/wasm-smoke-test.mjs</code>. <code>opt-level = "s"</code> with fat LTO
-alone saves almost nothing, and <code>wasm-opt -Oz</code> on today's module saves
-2 MiB raw but grows the gzipped size, so neither is worth adding.</p>
-<p>Two things to check before switching: request latency in the browser
-(the smoke test only shows the module still works, and <code>"z"</code> trades
-speed for size), and the release workflow's wasm build time, which went
-from about 2 to 7 or 8 minutes on a loaded machine.</p>
-<hr />
-<h2 id="p103-read-the-stubs-version-tags-and-class-headers-at-build-time">P103. Read the stubs' version tags and class headers at build time<a class="headerlink" href="#p103-read-the-stubs-version-tags-and-class-headers-at-build-time" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>An idle server on an empty project has 43.0 MB RSS, against 30.2 MB for a
-build without stubs. 8.8 MB of the difference is the embedded stub
-source, all of it paged in at startup by two text scans:
-<code>set_php_version</code> (<code>src/backend/settings.rs</code>) runs <code>removed_stub_names</code>
-and <code>newer_stub_names</code> over every stub file for the
-<code>@removed</code>/<code>@since</code> name sets, and <code>scan_header_subtypes</code>
-(<code>src/subtype_index.rs</code>) reads the class headers of every stub file.
-Each alone touches more than 90% of the source. On a 200-file Symfony
-application the stubs are about 10% of RSS, most of it this source.
-Those pages are file-backed and clean, so the kernel can drop them under
-pressure, but they count in RSS.</p>
-<p>Have <code>build.rs</code> run both scans and write what they find into <code>OUT_DIR</code>:
-for each stub file, the names it declares with their <code>@since</code> and
-<code>@removed</code> versions and the newer member names, and its class headers.
-Both are version-independent; <code>set_php_version</code> then filters the
-generated tables for the target version, and the header scan reads the
-generated headers. <code>build.rs</code> cannot call into the crate, so keep the
-scanning functions in a dependency-free source file that both include
-(<code>#[path = …] mod …;</code> in <code>build.rs</code>) rather than writing a second copy
-that drifts. Stub paths and Composer stub packages keep their runtime
-scans.</p>
-<p>Measure the idle RSS before and after, and which stub pages are resident
-(the present bit in <code>/proc/&lt;pid&gt;/pagemap</code>, readable without privileges,
-over the file ranges of the embedded stubs): afterwards only the stub
-files something parsed should be.</p>
 <hr />
 <h2 id="p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment">P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment<a class="headerlink" href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low (upstream mago)</strong></p>

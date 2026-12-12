@@ -4293,6 +4293,7 @@ classes the current parse produced.</p>
 <li><code>STUB_CLASS_MAP</code>: maps class/interface/trait names → index into <code>STUB_FILES</code>.</li>
 <li><code>STUB_FUNCTION_MAP</code>: maps function names → index into <code>STUB_FILES</code>.</li>
 <li><code>STUB_CONSTANT_MAP</code>: maps constant names → index into <code>STUB_FILES</code>.</li>
+<li><code>STUB_FILE_TAGS</code> and <code>STUB_FILE_HEADERS</code>, parallel to <code>STUB_FILES</code>: each file's <code>@removed</code>/<code>@since</code> version tags and its class headers (the parents each class names, and the method names). Setting the PHP version and building the subtype index read these instead of the source, so an embedded file's pages stay out of memory until something parses it. <code>build.rs</code> reads them with the server's own scanners (<code>stub_tags.rs</code>, <code>classmap_scanner/lexer.rs</code>, and <code>types/php_version.rs</code>, pulled in with <code>#[path]</code>), so those files must depend on nothing but <code>std</code> and <code>memchr</code>.</li>
 </ol>
 <p>The stubs are cached in the <code>stubs/</code> directory (gitignored). To update to the latest version, delete <code>stubs/</code> and rebuild.</p>
 <h3 id="runtime-lookup-classes">Runtime Lookup — Classes<a class="headerlink" href="#runtime-lookup-classes" title="Permanent link">&para;</a></h3>
