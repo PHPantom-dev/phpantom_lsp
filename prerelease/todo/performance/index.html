@@ -1113,10 +1113,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" class="md-nav__link">
+  <a href="#p105-put-laravel-blade-and-livewire-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features
+        P105. Put Laravel, Blade and Livewire behind Cargo features
       </span>
     </span>
   </a>
@@ -1477,10 +1477,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" class="md-nav__link">
+  <a href="#p105-put-laravel-blade-and-livewire-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features
+        P105. Put Laravel, Blade and Livewire behind Cargo features
       </span>
     </span>
   </a>
@@ -1688,21 +1688,23 @@ framework knowledge is reached into from everywhere.</p>
 Land them one framework per PR and rebase often rather than keeping two
 long-lived branches.</p>
 <hr />
-<h2 id="p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features">P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features<a class="headerlink" href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" title="Permanent link">&para;</a></h2>
+<h2 id="p105-put-laravel-blade-and-livewire-behind-cargo-features">P105. Put Laravel, Blade and Livewire behind Cargo features<a class="headerlink" href="#p105-put-laravel-blade-and-livewire-behind-cargo-features" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
 Can be done in parallel with P106.</p>
 <p>Move Laravel (<code>backend/laravel</code>, <code>virtual_members/laravel</code>), Blade
-(<code>blade</code>, <code>formatting/blade</code>), Livewire and Inertia behind features using
-the seam WordPress uses. These are the most widely reached framework modules:
-Laravel is referenced from about 190 files outside its own modules and
-Blade from about 70. Laravel and Blade depend on each other, so decide
-whether they are one feature or <code>laravel</code> implies <code>blade</code>. Make <code>oxc_*</code>
-optional under the Inertia feature and <code>sqlparser</code> under the feature that
-reads schema dumps. Gate the matching integration tests. One PR per
-framework where the dependencies allow it. <code>completion/laravel_string_keys/</code>
+(<code>blade</code>, <code>formatting/blade</code>) and Livewire behind features using the seam
+WordPress and Inertia use. These are the most widely reached framework
+modules: Laravel is referenced from about 190 files outside its own modules
+and Blade from about 70. Laravel and Blade depend on each other, so decide
+whether they are one feature or <code>laravel</code> implies <code>blade</code>. The <code>inertia</code>
+feature builds on Laravel's string keys and config reading, so it should
+imply <code>laravel</code> once that is a feature. Make <code>sqlparser</code> optional under the
+feature that reads schema dumps. Gate the matching integration tests. One PR
+per framework where the dependencies allow it. <code>completion/laravel_string_keys/</code>
 also holds the string-key completion every framework shares (WordPress hook
-completion calls its <code>scalar_argument_at</code>), so that part stays in the core.</p>
+completion calls its <code>scalar_argument_at</code>, Inertia prop completion its
+<code>context</code> helpers), so that part stays in the core.</p>
 <hr />
 <h2 id="p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features">P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features<a class="headerlink" href="#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: High</strong></p>

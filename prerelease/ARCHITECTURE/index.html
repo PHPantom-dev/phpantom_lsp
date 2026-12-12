@@ -3930,7 +3930,8 @@ itself declares nothing: the CodeLens at its top runs the same search.</p>
 <p>Framework support can be compiled out, so a host that only needs plain PHP
 (the wasm module) does not carry it. Each framework is a Cargo feature, on
 by default, and its module is the only way the core reaches it. WordPress
-(<code>src/wordpress/</code>) is the first to follow the pattern:</p>
+(<code>src/wordpress/</code>) and Inertia (<code>src/inertia/</code>) follow the pattern, described
+here for WordPress:</p>
 <ul>
 <li><strong>The module root is a facade.</strong> <code>wordpress/mod.rs</code> declares its
   submodules under <code>#[cfg(feature = "wordpress")]</code> and re-exports the
@@ -3952,6 +3953,9 @@ by default, and its module is the only way the core reaches it. WordPress
   only the framework reads (<code>wordpress_hooks</code>) is declared, and
   initialised, under the feature's <code>#[cfg]</code>; the disabled twin never
   touches it.</li>
+<li><strong>A dependency only the framework needs is optional.</strong> The feature
+  enables it (<code>inertia</code> turns on the <code>oxc_*</code> crates it reads page
+  components with), so a build without the framework does not compile it.</li>
 <li><strong>Tests are gated on the feature.</strong> A test of the framework's behaviour
   carries <code>#[cfg(feature = "…")]</code> (or its module does), and an
   <code>assertType()</code> corpus that needs the framework is left out of
