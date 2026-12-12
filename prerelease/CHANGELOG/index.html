@@ -6572,6 +6572,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <ul>
 <li><strong><code>@var</code> in a plain comment.</strong> An inline <code>@var</code> written in a <code>/* */</code> comment, such as <code>/* @var $item \Magento\Wishlist\Model\Item */</code> in a Magento template or <code>/* @var $this yii\web\View */</code> in a Yii view, now types its variable as a <code>/** */</code> docblock does, and the class it names navigates and keeps its import in use. Only a comment that is that one tag counts, so one that mentions <code>@var</code> in its text is left alone.</li>
 <li><strong><code>class_alias()</code> names.</strong> A name that <code>class_alias()</code> gives a class now reads as that class: the name itself completes where a class name of that kind is expected, its members complete, hover and go-to-definition show the class, it is accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.</li>
+<li><strong>Globals at the top level of a file.</strong> A file's top level now reads a global the project's <code>@global</code> tags document, such as <code>$OUTPUT</code> after a Moodle script includes <code>config.php</code>, with the type the tags give it until the file assigns it. A <code>@var</code> above the read still wins.</li>
 </ul>
 <h4 id="configuration-and-indexing">Configuration and indexing<a class="headerlink" href="#configuration-and-indexing" title="Permanent link">&para;</a></h4>
 <ul>
@@ -6687,6 +6688,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Classes declared inside an <code>if</code>.</strong> The methods of a class declared under a guard such as <code>if (!class_exists('Foo'))</code> are now checked like any other class's, and no longer see the variables of the file's top level.</li>
 <li><strong>An <code>analyze</code> path that holds a PSR-4 directory is checked in full.</strong> <code>phpantom_lsp analyze public</code> checks every file under <code>public/</code>, not only the PSR-4 directory inside it, and a path inside <code>vendor/</code> is checked too. <code>fix</code> and <code>format</code> take paths the same way.</li>
 <li><strong><code>Phar::setStub()</code> with one argument.</strong> The stub's length is optional, as in PHP, so the usual call is no longer reported as missing an argument.</li>
 <li><strong>Methods reached through <code>@mixin</code> keep their own return type.</strong> A mixin method whose return type names no class, such as <code>int</code> or a template the class leaves open, no longer takes the return type of the class's <code>__call()</code> instead.</li>
