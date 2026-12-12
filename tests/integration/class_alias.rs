@@ -2,8 +2,8 @@
 //! feature: completion, hover, go-to-definition and diagnostics.
 
 use crate::common::{
-    complete_labels_at, create_test_backend, goto_definition_at, hover_text_at, open_php,
-    write_file_at,
+    complete_at, complete_labels_at, create_test_backend, goto_definition_at, hover_text_at,
+    open_php, write_file_at,
 };
 use std::path::Path;
 use tower_lsp_server::gen_lsp_types::*;
@@ -38,6 +38,83 @@ async fn members_complete_through_an_alias_declared_in_another_file() {
     );
     let labels = complete_labels_at(&backend, &uri, text, 2, 6).await;
     assert!(labels.iter().any(|l| l.starts_with("out")), "{labels:?}");
+}
+
+#[tokio::test]
+async fn class_name_completion_offers_an_alias() {
+    let backend = create_test_backend();
+    let url_uri = Uri::parse("file:///url.php").unwrap();
+    open_php(&backend, &url_uri, URL_FILE).await;
+
+    let uri = Uri::parse("file:///index.php").unwrap();
+    let text = concat!(
+        "<?php\n",              // 0
+        "namespace App;\n",     // 1
+        "$url = new moodle_\n", // 2
+    );
+    let items = complete_at(&backend, &uri, text, 2, 18).await;
+    let item = items
+        .iter()
+        .find(|i| i.label == "moodle_url")
+        .unwrap_or_else(|| panic!("{:?}", items.iter().map(|i| &i.label).collect::<Vec<_>>()));
+    let edits = item.additional_text_edits.as_deref().unwrap_or_default();
+    assert!(
+        edits.iter().any(|e| e.new_text.contains("use moodle_url;")),
+        "{edits:?}"
+    );
+}
+
+#[tokio::test]
+async fn class_name_completion_filters_an_alias_by_the_class_it_names() {
+    let backend = create_test_backend();
+    let lib_uri = Uri::parse("file:///lib.php").unwrap();
+    let lib = concat!(
+        "<?php\n",
+        "namespace Lib;\n",
+        "interface Renderer {}\n",
+        "class Page {}\n",
+        "class_alias(Renderer::class, 'Legacy\\\\OldRenderer');\n",
+        "class_alias(Page::class, 'Legacy\\\\OldPage');\n",
+    );
+    open_php(&backend, &lib_uri, lib).await;
+
+    let uri = Uri::parse("file:///index.php").unwrap();
+    let text = concat!(
+        "<?php\n",                  // 0
+        "new Old\n",                // 1
+        "class X implements Old\n", // 2
+        "new Legacy\\Old\n",        // 3
+    );
+    let after_new = complete_labels_at(&backend, &uri, text, 1, 7).await;
+    assert!(after_new.iter().any(|l| l == "OldPage"), "{after_new:?}");
+    assert!(
+        !after_new.iter().any(|l| l == "OldRenderer"),
+        "{after_new:?}"
+    );
+
+    let qualified = complete_labels_at(&backend, &uri, text, 3, 14).await;
+    assert!(
+        qualified.iter().any(|l| l == "Legacy\\OldPage"),
+        "{qualified:?}"
+    );
+
+    let items = complete_at(&backend, &uri, text, 2, 22).await;
+    let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+    assert!(!labels.contains(&"OldPage"), "{labels:?}");
+    let renderer = items
+        .iter()
+        .find(|i| i.label == "OldRenderer")
+        .unwrap_or_else(|| panic!("{labels:?}"));
+    let edits = renderer
+        .additional_text_edits
+        .as_deref()
+        .unwrap_or_default();
+    assert!(
+        edits
+            .iter()
+            .any(|e| e.new_text.contains("use Legacy\\OldRenderer;")),
+        "{edits:?}"
+    );
 }
 
 #[tokio::test]

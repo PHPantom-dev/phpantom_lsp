@@ -4715,6 +4715,7 @@ class ClassAliasCallDemo
         Scaffolding\refillLegacyPen(new Scaffolding\Pen());
 
         // Try: go-to-definition on LegacyPen lands on class Pen.
+        // Try: type `new Scaffolding\Legacy` and LegacyPen is offered.
     }
 }
 

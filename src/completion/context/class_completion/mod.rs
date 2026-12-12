@@ -174,12 +174,13 @@ impl Backend {
     /// Build completion items for class, interface, trait, and enum
     /// names.
     ///
-    /// Searches five sources in priority order:
+    /// Searches six sources in priority order:
     ///   1. File's `use` imports (already imported)
     ///   2. Same-namespace classes (from `uri_classes_index`)
     ///   3. `fqn_uri_index` (discovered / interacted-with classes)
     ///   4. Class index (all autoloaded classes)
-    ///   5. Built-in PHP stubs
+    ///   5. Names `class_alias()` gives classes
+    ///   6. Built-in PHP stubs
     ///
     /// Returns `(items, is_incomplete)`.
     pub(crate) fn build_class_name_completions(
@@ -307,15 +308,18 @@ impl Backend {
 
         // ── Helper: classify a FQN into source tier and demotion ─────
         //
+        // `class` is the class the name stands for, which differs from
+        // `fqn` only for a `class_alias()` name.
+        //
         // Returns `None` to exclude, or
         // `Some((tier, origin_tier, demoted, deprecated))`.
         //   '0' = use-imported (already in file's use-map)
         //   '1' = same/sub namespace
         //   '2' = everything else
-        let classify = |fqn: &str, sn: &str| -> Option<(char, char, bool, bool)> {
+        let classify = |fqn: &str, sn: &str, class: &str| -> Option<(char, char, bool, bool)> {
             // Context-aware kind filtering (instantiability, Throwable, etc.)
             if context.is_class_only() {
-                match self.check_context_match(fqn, context) {
+                match self.check_context_match(class, context) {
                     Some(false) => return None,
                     Some(true) => { /* passed */ }
                     None => {
@@ -352,12 +356,12 @@ impl Backend {
             // Demotion: only for unloaded classes where context-match
             // was unknown.
             let demoted = context.is_class_only()
-                && self.check_context_match(fqn, context).is_none()
+                && self.check_context_match(class, context).is_none()
                 && context.likely_mismatch(sn);
 
             // Deprecation flag from ClassInfo if available.
             let deprecated = self
-                .find_class_in_uri_classes_index(fqn)
+                .find_class_in_uri_classes_index(class)
                 .as_ref()
                 .is_some_and(|c| c.deprecation_message.is_some());
 
@@ -398,7 +402,7 @@ impl Backend {
             if !seen_fqns.insert(fqn.clone()) {
                 continue;
             }
-            let Some((tier, origin_tier, demoted, deprecated)) = classify(fqn, sn) else {
+            let Some((tier, origin_tier, demoted, deprecated)) = classify(fqn, sn, fqn) else {
                 continue;
             };
             // Skip namespace aliases.
@@ -421,7 +425,55 @@ impl Backend {
             ));
         }
 
-        // ── Pass 2: stub_index (built-in PHP classes) ───────────────
+        // ── Pass 2: names `class_alias()` gives classes ─────────────
+        // An alias is filtered and constructed as the class it names, once
+        // a parse of its file has said which; until then it passes like a
+        // class that is not loaded.  A class declaring the same name came
+        // first above, as PHP refuses such an alias.
+        let aliases: Vec<(String, String, Option<String>)> = self
+            .symbols
+            .class_aliases
+            .read()
+            .iter()
+            .filter(|(alias, _)| {
+                matches_class_prefix(
+                    short_name(alias),
+                    alias,
+                    &prefix_lower,
+                    is_fqn_prefix,
+                    expanded_prefix_lower,
+                )
+            })
+            .filter(|(_, site)| scope.as_ref().is_none_or(|scope| scope.sees(&site.uri)))
+            .map(|(alias, site)| (alias.to_owned(), site.uri.clone(), site.class.clone()))
+            .collect();
+        for (alias, alias_uri, class) in &aliases {
+            if !seen_fqns.insert(alias.clone()) {
+                continue;
+            }
+            let class = class.as_deref().unwrap_or(alias);
+            let Some((tier, _origin_tier, demoted, deprecated)) =
+                classify(alias, short_name(alias), class)
+            else {
+                continue;
+            };
+            let ctor = if needs_ctor {
+                self.ctor_params_for(class)
+            } else {
+                None
+            };
+            items.push(ctx.build_item(
+                ctx.item_texts(alias, tier),
+                alias,
+                tier,
+                self.completion_origin_for_uri(alias_uri).sort_tier(),
+                demoted,
+                ctor.as_deref(),
+                deprecated,
+            ));
+        }
+
+        // ── Pass 3: stub_index (built-in PHP classes) ───────────────
         // Collect keys first to avoid deadlock (same reason as pass 1).
         let stub_keys: Vec<String> = self.stub_index.read().keys().map(str::to_owned).collect();
         for fqn in &stub_keys {
@@ -438,7 +490,7 @@ impl Backend {
             if !seen_fqns.insert(fqn.to_string()) {
                 continue;
             }
-            let Some((tier, _origin_tier, demoted, deprecated)) = classify(fqn, sn) else {
+            let Some((tier, _origin_tier, demoted, deprecated)) = classify(fqn, sn, fqn) else {
                 continue;
             };
             let ctor = if needs_ctor {

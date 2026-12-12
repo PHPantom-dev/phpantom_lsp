@@ -267,21 +267,3 @@ cases are skipped in `tests/psalm_assertions/function_call.php`,
 `date-format.php`, `pg-result-status.php`, `bug-15347.php`,
 `array-shape-key-order.php` and `rand-swapped-arguments.php`, and in Pun's `coverage/date-format-array-fill/types.php`.
 
----
-
-## C15. Class-name completion does not offer `class_alias()` names
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-A name `class_alias()` gives a class resolves like the class it names,
-but typing it is no help: `new moodle_` offers nothing, because
-class-name completion lists the declarations the class indexes hold and
-an alias is not one. In Moodle the aliases are the names most of its
-code is written with.
-
-Offer the names in `SymbolIndex::class_aliases` alongside the indexed
-classes, with the kind of the class each one names, and import one the
-way a class is imported.
-
-**Where to look:** the class-name sources in
-`src/completion/context/class_completion/`.

@@ -260,7 +260,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
-| C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
 
 ## Type Inference
 
@@ -360,7 +359,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | C3  | Go-to-definition for array shape keys via bracket access                                                                                                                    | Low-Medium  | Medium      |
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
-| C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
 | F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
 | F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
 | S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |

@@ -66,6 +66,11 @@ impl ClassAliasIndex {
         self.sites.get(alias)
     }
 
+    /// Every alias, with where it is declared.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &AliasSite)> {
+        self.sites.iter()
+    }
+
     /// Whether `uri` holds any alias.
     pub(crate) fn declares_any(&self, uri: &str) -> bool {
         self.by_uri.contains_key(uri)
