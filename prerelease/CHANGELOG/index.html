@@ -6576,6 +6576,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h4 id="configuration-and-indexing">Configuration and indexing<a class="headerlink" href="#configuration-and-indexing" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>PHP version and include paths from the editor.</strong> An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see <a href="../configuration/#editor-supplied-php-version">Editor-supplied PHP version</a>). <code>.phpantom.toml</code> still decides the version when it sets one, and include paths from both apply.</li>
+<li><strong>Bundled libraries can be left unchecked.</strong> Paths listed under <code>[diagnostics] exclude</code> stay indexed, so the classes and functions in them still resolve, but <code>analyze</code>, workspace diagnostics and the editor report nothing in their files. This suits projects that keep third-party libraries inside the source tree instead of in <code>vendor/</code>.</li>
 <li><strong>A new PHP version applies without a restart.</strong> Changing <code>[php] version</code> in <code>.phpantom.toml</code>, or the version the editor sends, updates the built-in functions, classes and diagnostics in open files straight away.</li>
 </ul>
 <h4 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h4>

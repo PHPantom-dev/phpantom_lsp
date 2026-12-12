@@ -1077,17 +1077,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x26-paths-that-are-indexed-but-not-analysed" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X26. Paths that are indexed but not analysed
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1654,17 +1643,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x26-paths-that-are-indexed-but-not-analysed" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X26. Paths that are indexed but not analysed
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1997,27 +1975,6 @@ projects then also get <code>config/</code>, <code>routes/</code>, <code>databas
 checked; measure the extra time on the sample projects before deciding
 whether any of those need a default exclude.</p>
 <p><strong>Where to look:</strong> <code>discover_user_files</code> in <code>src/analyse/run.rs</code>.</p>
-<hr />
-<h2 id="x26-paths-that-are-indexed-but-not-analysed">X26. Paths that are indexed but not analysed<a class="headerlink" href="#x26-paths-that-are-indexed-but-not-analysed" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>Older projects bundle their libraries inside the source tree instead of
-installing them into <code>vendor/</code>. Moodle keeps 115 of them under
-<code>public/</code> (listed in its <code>thirdpartylibs.xml</code> files): 43,131 of its
-56,352 PHP files, and 14,572 of the 96,251 diagnostics <code>analyze</code>
-reports. The code needs those declarations, so <code>[indexing] exclude</code> is
-no answer: it takes them out of the index too.</p>
-<p>Copy PHPStan's split. Its <code>excludePaths</code> takes either a plain list or
-<code>analyse</code> and <code>analyseAndScan</code> lists (<code>conf/config.neon</code>,
-<code>NeonAdapter.php</code>): <code>analyseAndScan</code> is what <code>[indexing] exclude</code> does,
-and <code>analyse</code> keeps a path's declarations while never checking its
-files. Add the second as a list of its own in gitignore syntax, read
-the way <code>exclude</code> is, that <code>analyze</code> and the editor's workspace
-diagnostics skip. A file opened from such a path gets no native
-diagnostics either, the way an open <code>vendor/</code> file does. Projects that
-do not set it keep exactly today's behaviour and cost.</p>
-<p><strong>Where to look:</strong> <code>discover_user_files</code> in <code>src/analyse/run.rs</code>,
-<code>IndexFilters</code> for the pattern matching, and the workspace diagnostic
-pass for the editor side.</p>
 <hr />
 <h2 id="x28-a-scanned-class_alias-alias-written-with-an-imported-name">X28. A scanned <code>class_alias()</code> alias written with an imported name<a class="headerlink" href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
