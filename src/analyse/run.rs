@@ -108,12 +108,18 @@ pub async fn run(options: AnalyseOptions) -> i32 {
         );
     }
 
-    report(
+    let code = report(
         &all_file_diagnostics,
         file_count,
         options.output_format,
         options.use_colour,
-    )
+    );
+    // Freeing the index takes a noticeable share of a run on a large
+    // project.  The CLI exits as soon as this returns, so the drop is
+    // handed to a thread the exit cuts short; a caller that keeps running
+    // still gets everything freed.
+    std::thread::spawn(move || drop((backend, indexed, all_file_diagnostics)));
+    code
 }
 
 // ── File discovery ──────────────────────────────────────────────────────────

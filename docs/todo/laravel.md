@@ -316,6 +316,80 @@ contract rather than become the concrete `View`. The ported Larastan
 fixtures mark these with the reason "dynamic `withX()` calls on views
 and mailables are not typed".
 
+#### L91. Migration column helpers and spellings the reader misses
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+Schema::create('posts', fn (Blueprint $table) => $table->id());   // table left incomplete
+Schema::create(self::TABLE, function (Blueprint $table) {         // every table left uncertain
+    $table->foreignUuidFor(User::class);                          // no column
+    $table->datetimes();                                          // no created_at / updated_at
+    $table->string(self::SLUG);                                   // no column
+});
+```
+
+The migration reader (`virtual_members/laravel/database_schema/migrations.rs`)
+leaves a table incomplete, so its model falls back to `mixed` columns,
+for each of these:
+
+- `foreignUuidFor()` and `foreignUlidFor()` are not in
+  `migration_database_type()`, which knows `foreignUuid` and `foreignUlid`.
+  Their column name comes from the related model's key, like
+  `foreignIdFor()`'s (the `foreignIdFor()` bullet in L75); read all three
+  together.
+- `datetimes()` (nullable `created_at` and `updated_at`, `DATETIME`) has no
+  case next to `timestamps()` in `apply_blueprint_statement()`.
+- `apply_schema_call()` only walks a `Closure` second argument, so an
+  arrow function `Schema::create('t', fn (Blueprint $t) => …)` marks the
+  table incomplete. Its body is the one expression to walk.
+- A table name is read by `table_name_value()`, which takes a literal or a
+  literal `foreach` binding. A class constant there leaves the whole index
+  uncertain. Column names go through `string_args()`, which scans the
+  argument text for quoted strings, so `$table->string(self::SLUG)` adds no
+  column. `const_eval::const_string()` with a `ClassContext` already folds
+  the scanned class's own literal constants (`self::X`, `static::X`) for
+  provider binding keys; feed migration arguments through it, and look up
+  another class's constant (`Post::TABLE`) by its resolved FQN.
+
+Larastan fixed the same gaps in `eca04bfd` (`foreignUuidFor()`,
+`foreignUlidFor()`), `3b2e33e8` (`datetimes()`), `1aea951f` (arrow
+functions), `84bb905e` and `8f878f21` (constants as column and table
+names).
+
+#### L92. `#[Table]`'s `key`, `keyType` and `incrementing` arguments are not read
+
+**Impact: Low · Complexity: Low**
+
+```php
+#[Table(name: 'users', key: 'uuid', keyType: 'string')]
+class Member extends Model {}
+
+$member->uuid;   // unknown; should be string
+$member->id;     // int; Member has no id key
+```
+
+Laravel 13's `#[Table]` takes `key`, `keyType`, `incrementing`,
+`timestamps` and `dateFormat` besides `name`, and
+`Model::initializeModelAttributes()` copies each onto the model when the
+property still has its default (`$primaryKey === 'id'`,
+`$keyType === 'int'`). PHPantom reads only `name`
+(`extract_laravel_model_string_attribute()` in
+`virtual_members/laravel/model_extraction/attributes.rs` takes the first
+positional or the `name:` argument). The primary-key property the model
+provider synthesizes reads `$primaryKey` and `$keyType`
+(`model_extraction/mod.rs`) but not the attribute, so a model keyed by
+attribute gets an `int $id` instead of a `string $uuid`. `incrementing`
+is read nowhere, from the attribute, `$incrementing` or
+`#[WithoutIncrementing]`; it decides nothing PHPantom types today, so
+read it with the rest only if a consumer needs it. `timestamps: false`
+and `#[WithoutTimestamps]` belong to the timestamps bullet in L75.
+
+The Larastan fixture models `tests/larastan/app/MemberWithCustomKey.php`
+and `MemberWithNonIncrementingStringKey.php` exist, but no assertion uses
+them; add ones for the key name and type. Larastan picked the attribute
+up in `3bb4dcd0` by calling `initializeModelAttributes()`.
+
 ---
 
 ## Laravel string-context intelligence (completion, hover, diagnostics)
@@ -515,6 +589,12 @@ Found by Phoxite's `artisan_tests.rs`.
   navigated, while `Vite::asset()` and `Vite::content()` are.
 - `'debug' => (bool) env('APP_DEBUG', true)` leaves `config('app.debug')`
   untyped; the cast decides the type (`bool`, `int`, …).
+- `Lang::string('messages.nope')` and `$translator->string(…)` are not
+  translation sites. `Translator::string()` (a `string`-typed `get()`) is
+  on the concrete class and the `Lang` facade's `@method`, not the
+  contract; `is_lang_key_call()` in
+  `symbol_map/extraction/laravel/facade_calls.rs` lists only `get`, `has`,
+  `hasForLocale` and `choice`. The Laravel LSP added it in `eeade57`.
 
 Found by Phoxite's `refs/tests.rs` and `data_tests.rs`.
 
@@ -535,6 +615,12 @@ The component name itself is read only in `<livewire:name>`,
   the component's `mount()` parameters and public properties.
 - A tag attribute (`<livewire:c label="x">`, `:start`) doesn't go to its
   property or `mount()` parameter, and the tag has no hover.
+- A Livewire view's name (`view('livewire.counter')`) goes only to the
+  template, not to the component class that renders it.
+  `livewire_component_location()` in `definition/blade_component.rs`
+  already finds the class for a component name; offer it as a second
+  location for a view under the Livewire view path. The Laravel LSP added
+  this in `495cb6e`.
 
 Found by Phoxite's `livewire_tests.rs`.
 
@@ -562,6 +648,67 @@ Found by Phoxite's `livewire_tests.rs`.
 
 Found by Phoxite's `route_tests.rs`, `controller_tests.rs` and
 `refs/tests.rs`.
+
+---
+
+#### L93. `assertViewIs()` and a test's `$this->view()` are not view-name sites
+
+**Impact: Low · Complexity: Low**
+
+```php
+$this->get('/')->assertViewIs('home');   // no completion, navigation or check
+$this->view('welcome', ['name' => 'Ada']);
+```
+
+A view name is read where `view_receiver_method()`
+(`symbol_map/extraction/laravel/views.rs`) pairs the method with a
+receiver class in `ReceiverClass::targets()`
+(`symbol_map/string_keys.rs`): the view factory contract, `Mailable`, and
+`MailMessage` for `view()` and `markdown()`. Not covered:
+
+- `Illuminate\Testing\TestResponse::assertViewIs()`;
+- `InteractsWithViews::view()`, which a feature test calls as
+  `$this->view()` to render a template (the call site should also be
+  checked against the view's signature, as `view()` is);
+- `MailMessage::text()`, which is read on a `Mailable` only;
+- `view()` on an injected `Illuminate\Routing\Router` (its second
+  argument), where only the `Route::view()` facade form is read.
+
+Larastan types each of these as `view-string` since `3b73cd5a`, whose
+`tests/Integration/data/view-string-signatures.php` lists them.
+
+---
+
+#### L94. Module directories are not read for config, providers and Livewire namespaces
+
+**Impact: Low-Medium · Complexity: Medium**
+
+Modular monoliths (`nwidart/laravel-modules`, or hand-rolled
+`app/Modules/*` layouts) keep a service provider, a `config/` folder,
+views and Livewire components per module, and register the providers at
+run time: nwidart lists them in each module's `module.json`, other setups
+in a per-module `composer.json` merged by `composer-merge-plugin`.
+PHPantom reads the providers `bootstrap/providers.php` and
+`config/app.php` list, the root package's own `extra.laravel.providers`
+(`e1ba6655b`) and those vendor packages auto-discover. A module's provider
+is none of these, so its `mergeConfigFrom()`, `loadViewsFrom()`,
+`loadTranslationsFrom()`, Blade component namespaces and
+`Livewire::component()` registrations are never scanned: every
+`config('module.key')`, `view('module::page')` and component from a
+module is unknown. `Livewire::addNamespace()` is not read even from a
+listed provider.
+
+Booting the app or reading the module activator's state is out (see
+the philosophy above). A `[laravel.modules]` `paths` setting in
+`.phpantom.toml` (globs naming module directories, like
+`[laravel.migrations]`) could feed each directory's providers (from
+`module.json`, its `composer.json` `extra.laravel.providers`, or
+`*ServiceProvider.php` files) into the provider scan, and its
+`config/*.php` into the config reader for a module whose provider does
+not merge it. (Module migrations are already found: the migration walk
+takes every `database/migrations` folder in the workspace.) nwidart's default `Modules/*` could be the fallback when the
+package is installed. zed-laravel added the same as an opt-in setting in
+`e8b3c818`, with precedence and containment fixes in `4c831276`.
 
 ---
 

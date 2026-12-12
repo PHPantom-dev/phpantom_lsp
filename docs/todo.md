@@ -84,6 +84,7 @@ ships, remove every row that names it.
 | T54 | [Messenger handlers a service tag registers](todo/type-inference.md#t54-messenger-handlers-a-service-tag-registers) | Low-Medium  | Medium      |
 | F90 | [Types of Twig expressions](todo/lsp-features.md#f90-types-of-twig-expressions) | Low-Medium | Medium-High |
 | F91 | [Twig variable types that follow the template](todo/lsp-features.md#f91-twig-variable-types-that-follow-the-template) | Low-Medium | Medium |
+| F95 | [Twig macro arguments are not typed from the calls that pass them](todo/lsp-features.md#f95-twig-macro-arguments-are-not-typed-from-the-calls-that-pass-them) | Low-Medium | Medium |
 | F92 | [Symfony's own context in templates](todo/lsp-features.md#f92-symfonys-own-context-in-templates) | Low-Medium | Medium |
 | F93 | [Report the errors TwigStan finds in templates](todo/lsp-features.md#f93-report-the-errors-twigstan-finds-in-templates) | Low-Medium | Medium-High |
 | T55 | [Symfony array parameters are typed as plain `array`](todo/type-inference.md#t55-symfony-array-parameters-are-typed-as-plain-array) | Low         | Medium      |
@@ -119,6 +120,7 @@ ships, remove every row that names it.
 | F55 | [Symfony ExpressionLanguage strings](todo/lsp-features.md#f55-symfony-expressionlanguage-strings) | Low         | Medium-High |
 | F85 | [Symfony configuration the container index does not read](todo/lsp-features.md#f85-symfony-configuration-the-container-index-does-not-read) | Medium | Medium |
 | F84 | [Twig tags, tests and macros](todo/lsp-features.md#f84-twig-tags-tests-and-macros) | Medium | Medium |
+| F96 | [Twig hash and named arguments do not complete from the PHP parameter's array shape](todo/lsp-features.md#f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape) | Medium | Medium |
 | F86 | [Format Twig templates](todo/lsp-features.md#f86-format-twig-templates) | Medium | Medium |
 | F87 | [Rename a Twig template](todo/lsp-features.md#f87-rename-a-twig-template) | Medium | Medium |
 
@@ -214,6 +216,7 @@ ships, remove every row that names it.
 | L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
 | BL30 | [Mailable `Content` renders](todo/blade.md#bl30-mailable-content-renders) | Low-Medium | Low |
+| L91 | [Migration column helpers and spellings the reader misses](todo/laravel.md#l91-migration-column-helpers-and-spellings-the-reader-misses) | Low-Medium | Low |
 | BL28 | [A `$this` declared in a signature](todo/blade.md#bl28-a-this-declared-in-a-signature) | Low-Medium | Low-Medium |
 | BL29 | [A Livewire component registered under an alias](todo/blade.md#bl29-a-livewire-component-registered-under-an-alias) | Low-Medium | Low-Medium |
 | L8  | [`withSum`/`withAvg`/`withMin`/`withMax` aggregate properties](todo/laravel.md#l8-withsum-withavg-withmin-withmax-aggregate-properties)                                  | Low-Medium  | High        |
@@ -222,6 +225,10 @@ ships, remove every row that names it.
 | BL32 | [A child that widens its layout's type](todo/blade.md#bl32-a-child-that-widens-its-layouts-type) | Low | Low |
 | L78 | [A config key that names a whole file](todo/laravel.md#l78-a-config-key-that-names-a-whole-file) | Low | Low-Medium |
 | L27 | [Legacy `Controller@method` action strings](todo/laravel.md#l27-legacy-controllermethod-action-strings)                                                                     | Low         | Low         |
+| L92 | [`#[Table]`'s `key`, `keyType` and `incrementing` arguments are not read](todo/laravel.md#l92-tables-key-keytype-and-incrementing-arguments-are-not-read) | Low | Low |
+| L93 | [`assertViewIs()` and a test's `$this->view()` are not view-name sites](todo/laravel.md#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites) | Low | Low |
+| BL35 | [A component tag written in a PHP string is not a reference to the component](todo/blade.md#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component) | Low | Low |
+| BL36 | [Livewire's reserved tag parameters are passed to `mount()`](todo/blade.md#bl36-livewires-reserved-tag-parameters-are-passed-to-mount) | Low | Low |
 | L60 | [Read relation callback overrides and fallbacks from the declared signature](todo/laravel.md#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature) | Low         | Low-Medium  |
 | L10 | [`RedirectResponse::withX()` dynamic methods](todo/laravel.md#l10-redirectresponsewithx-dynamic-methods)                                                                  | Low         | Medium      |
 | L39 | [Unused view and translation key detection](todo/laravel.md#l39-unused-view-and-translation-key-detection)                                                                  | Low         | Medium      |
@@ -243,6 +250,9 @@ ships, remove every row that names it.
 | L88 | [Collection types](todo/laravel.md#l88-collection-types) | Medium | Medium |
 | L89 | [Relation names the relation check misses](todo/laravel.md#l89-relation-names-the-relation-check-misses) | Low-Medium | Low-Medium |
 | L90 | [`dispatch()` arguments are not checked against the job's or event's constructor](todo/laravel.md#l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor) | Medium | Low-Medium |
+| BL33 | [A Filament page's `$view` property does not make it the view's backing class](todo/blade.md#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class) | Medium | Medium |
+| L94 | [Module directories are not read for config, providers and Livewire namespaces](todo/laravel.md#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces) | Low-Medium | Medium |
+| BL34 | [`wire:show`, `wire:text`, `wire:target`, dotted `wire:model` paths and functional Volt state are not read](todo/blade.md#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read) | Low-Medium | Medium |
 
 ## laravel-ide-helper
 
@@ -267,6 +277,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| T92 | [A closure in a ternary, `match` or `??` argument gets no parameter types from the callee](todo/type-inference.md#t92-a-closure-in-a-ternary-match-or--argument-gets-no-parameter-types-from-the-callee) | Medium | Low |
 | E8  | [The embedded stubs lack PHP 8.6 additions](todo/external-stubs.md#e8-the-embedded-stubs-lack-php-86-additions) | Low-Medium | Low |
 | T41 | [A reading of the callee's body overrides a declared `@param-out`](todo/type-inference.md#t41-a-reading-of-the-callees-body-overrides-a-declared-param-out)            | Low-Medium  | Low         |
 | C14 | [Built-in return types decided by an argument](todo/completion.md#c14-built-in-return-types-decided-by-an-argument) | Low-Medium | Low |
@@ -287,9 +298,22 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T77 | [Templates in an object-shape parameter are not bound from the argument's properties](todo/type-inference.md#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties) | Low | Medium |
 | T84 | [A template in an object-shape key is not substituted](todo/type-inference.md#t84-a-template-in-an-object-shape-key-is-not-substituted) | Medium | Low-Medium |
 | T85 | [A template's default is not applied when a generic type omits it](todo/type-inference.md#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it) | Low-Medium | Low |
+| T98 | [A pipe into a type check does not narrow](todo/type-inference.md#t98-a-pipe-into-a-type-check-does-not-narrow) | Low | Low |
+| T90 | [Recursive `@phpstan-type` aliases](todo/type-inference.md#t90-recursive-phpstan-type-aliases) | Medium | Low-Medium |
+| T99 | [`instanceof` a subclass drops the generic parent's type arguments](todo/type-inference.md#t99-instanceof-a-subclass-drops-the-generic-parents-type-arguments) | Medium | Low-Medium |
 | T86 | [A method template bound through `class-string<T>` resolves to its bound](todo/type-inference.md#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound) | Low | Medium |
 | T87 | [`value()` and `transform()` are not typed through a closure or a union argument](todo/type-inference.md#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument) | Low | Low-Medium |
+| T93 | [A constant's `@var` naming `static` is not used](todo/type-inference.md#t93-a-constants-var-naming-static-is-not-used) | Low | Low-Medium |
+| T88 | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases) | Medium | Medium |
+| T89 | [`@phpstan-type` and `@phpstan-import-type` above a function or method](todo/type-inference.md#t89-phpstan-type-and-phpstan-import-type-above-a-function-or-method) | Low-Medium | Medium |
+| T94 | [A template is not inferred from what the rest of a union parameter leaves, nor pinned by invariance](todo/type-inference.md#t94-a-template-is-not-inferred-from-what-the-rest-of-a-union-parameter-leaves-nor-pinned-by-invariance) | Low-Medium | Medium |
+| T95 | [A variable assigned from a ternary does not narrow when its condition is checked later](todo/type-inference.md#t95-a-variable-assigned-from-a-ternary-does-not-narrow-when-its-condition-is-checked-later) | Low-Medium | Medium |
+| T100 | [Overloaded signatures from `@psalm-overload` and repeated `@method` tags](todo/type-inference.md#t100-overloaded-signatures-from-psalm-overload-and-repeated-method-tags) | Low-Medium | Medium |
+| T101 | [A function whose body is a single type check does not narrow its argument](todo/type-inference.md#t101-a-function-whose-body-is-a-single-type-check-does-not-narrow-its-argument) | Low-Medium | Medium |
+| T97 | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook) | Low | Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
+| T91 | [A closure held in a variable and bound later does not get that `$this`](todo/type-inference.md#t91-a-closure-held-in-a-variable-and-bound-later-does-not-get-that-this) | Medium | Medium-High |
+| T96 | [`class-string-map` and templates declared by array keys](todo/type-inference.md#t96-class-string-map-and-templates-declared-by-array-keys) | Low-Medium | Medium-High |
 | T29 | [Definite vs possible variable existence tracking](todo/type-inference.md#t29-definite-vs-possible-variable-existence-tracking)                                             | Medium      | High        |
 | T46 | [Template arguments are not inferred from how the object is used later](todo/type-inference.md#t46-template-arguments-are-not-inferred-from-how-the-object-is-used-later) | Medium      | High        |
 | T47 | [A closure assigned to a variable gets no parameter types from where it is used](todo/type-inference.md#t47-a-closure-assigned-to-a-variable-gets-no-parameter-types-from-where-it-is-used) | Medium      | High        |
@@ -354,6 +378,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F7  | [Evaluatable expression support (DAP integration)](todo/lsp-features.md#f7-evaluatable-expression-support-dap-integration)                                                  | Low-Medium  | Low         |
+| F94 | [Hover prints a long constant initializer in full](todo/lsp-features.md#f94-hover-prints-a-long-constant-initializer-in-full) | Low-Medium | Low |
 | F16 | [On-type `}` brace de-indent](todo/lsp-features.md#f16-on-type-brace-de-indent)                                                                                            | Low         | Low         |
 | S2  | [Closure / arrow function parameter signature help](todo/signature-help.md#s2-closure-arrow-function-parameter-signature-help)                                             | Medium      | Medium      |
 | N1  | Template engine (type-aware snippets)                                                                                                                                       | Medium      | Medium      |
@@ -367,6 +392,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing) | Low         | Medium      |
 | F71 | [Hover on a parameter at its declaration](todo/lsp-features.md#f71-hover-on-a-parameter-at-its-declaration) | Low         | Low         |
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
+| F97 | [Inlay hints show no type after a variable's assignment](todo/lsp-features.md#f97-inlay-hints-show-no-type-after-a-variables-assignment) | Medium | Low-Medium |
 | F75 | [Hover leaves out asymmetric visibility](todo/lsp-features.md#f75-hover-leaves-out-asymmetric-visibility) | Low | Low-Medium |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read) | Low | Low-Medium |
 | F79 | [Curly-brace string offsets (`$s{0}`) are a syntax error](todo/lsp-features.md#f79-curly-brace-string-offsets-s0-are-a-syntax-error) (upstream mago) | Low | Medium |

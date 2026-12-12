@@ -85,6 +85,35 @@ variable. A tag naming a class that is neither kind of component is an
 error. `tests/fixtures/bladestan/` marks the cases this covers with
 `// SKIP: @bladestan-component is not read`.
 
+## BL33. A Filament page's `$view` property does not make it the view's backing class
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+class Settings extends \Filament\Pages\Page
+{
+    protected string $view = 'filament.pages.settings';
+    public string $siteName = '';
+}
+```
+
+A Filament page is a Livewire component, but it does not write its own
+`render()`: `BasePage::render()` renders `view($this->getView(),
+$this->getViewData())`, and `getView()` returns the `$view` property.
+Filament widgets do the same with `Widget::$view`. `src/blade/backing_class.rs`
+finds a backing class by the component naming conventions or by the
+class whose own `render()` returns the view, so neither matches: in
+`filament/pages/settings.blade.php` `$this` is untyped and `$siteName` is
+an undefined variable. The `'filament.pages.settings'` literal in the
+property default is not a view-name site either, so it has no
+completion, go-to-definition or unknown-view check.
+
+Treat a string default of a `$view` property on a subclass of a class
+whose `render()` reads it as a view-name site and as a `render()` site
+for the backing-class lookup, with the Livewire scope for a Livewire
+component. Variables an overridden `getViewData()` returns are a
+follow-up. zed-laravel added this in `8e7d7b6c`.
+
 ## BL30. Mailable `Content` renders
 
 **Impact: Low-Medium · Complexity: Low**
@@ -117,6 +146,28 @@ does not get `AliasedWidget`'s scope: `$this` is untyped and the public
 properties are undefined variables. A view found by the class-namespace
 convention gets its scope already.
 
+## BL34. `wire:show`, `wire:text`, `wire:target`, dotted `wire:model` paths and functional Volt state are not read
+
+**Impact: Low-Medium · Complexity: Medium**
+
+`src/blade/wire_attributes.rs` reads a component member out of
+`wire:model` and the action directives (`wire:click`, `wire:submit`,
+`wire:poll`, …) for completion, go-to-definition and the unknown-member
+check. It misses:
+
+- `wire:show="open"` and `wire:text="count"`, whose values are
+  expressions over the component's properties, and `wire:target="save"`,
+  which names the action or property a `wire:loading` waits on;
+- the rest of a dotted `wire:model` path: `member_in_value()` takes only
+  the first segment, so in `wire:model="form.title"` the `title` property
+  of the `Form` object is neither completed nor checked;
+- a functional Volt component's members: `state([...])`, `computed()` and
+  `action()` declare what `wire:` attributes and the template read, but
+  only class-based components are looked at.
+
+zed-laravel built this in `c255c2c9`, with follow-ups in `d8becbec` and
+`36da1839`; their test suites are the spec to port with it.
+
 ## BL31. A signature type that does not parse
 
 **Impact: Low · Complexity: Low**
@@ -137,3 +188,41 @@ merged contract keeps the child's `string|int`, so call sites may pass an
 `int` the layout cannot take and the child's body reads `string|int`.
 Bladestan keeps the layout's narrower type, which is what the template
 can actually be rendered with.
+
+## BL35. A component tag written in a PHP string is not a reference to the component
+
+**Impact: Low · Complexity: Low**
+
+```php
+$html = Blade::render('<x-mail::button :url="$url">Open</x-mail::button>');
+$verse = "<x-reader.cross-reference :id=\"{$id}\" />";
+```
+
+Find References and rename on a component reach the tags in Blade
+templates, through the class the preprocessed tag names, but not a tag
+assembled in a PHP string, which `Blade::render()` or a later
+`{!! !!}` echo renders all the same. A component used only that way
+shows no references, and renaming it leaves the string behind. Scan
+string literals in PHP files for `<x-…`, `<livewire:…` and `<flux:…`
+tags and record the name span when it is literal; skip an interpolated
+name rather than guess. zed-laravel added this in `472d57b7`.
+
+## BL36. Livewire's reserved tag parameters are passed to `mount()`
+
+**Impact: Low · Complexity: Low**
+
+```blade
+<livewire:feed lazy />
+```
+
+Livewire takes `lazy`, `defer`, `lazy.bundle`, `defer.bundle`, `wire:ref`
+and any `@…` attribute on a `<livewire:…>` tag for itself before it
+looks for a matching public property or `mount()` parameter
+(`HandleComponents::separateParamsAndAttributes()` and
+`isReservedParam()`). Neither `src/blade/component_tags/` nor the
+preprocessor that turns the tag into a `mount()` call
+(`src/blade/preprocessor/component_call.rs`) has such a filter, so on a
+component whose `mount()` declares a `$lazy` or `$defer` parameter the
+attribute is passed to it in the virtual PHP and type-checked against it.
+Skip the reserved names before matching, here and in whatever L72 in
+`laravel.md` adds for tag attributes.

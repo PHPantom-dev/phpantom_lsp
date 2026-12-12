@@ -72,11 +72,21 @@ pub(super) fn collect_diagnostics(pass: DiagnosticPass<'_>) -> Vec<(String, Vec<
 
     let done_count = AtomicUsize::new(0);
 
+    // Largest files first, so a slow file does not start last and run
+    // alone while every other worker sits idle.  The output is sorted by
+    // path afterwards, so the order only changes how the work is shared.
+    let sizes: Vec<u64> = file_data
+        .iter()
+        .map(|data| data.as_ref().map_or(0, |(_, content)| content.len() as u64))
+        .collect();
+    let work_order = crate::indexing::parse_batch::largest_first_work_order(&sizes);
+
     crate::parallel::map_indexed_with_threads(
         "diag-worker",
         file_count,
         Some(n_threads),
-        |worker, i| {
+        |worker, slot| {
+                        let i = work_order[slot];
                         let (uri, original_content) = match &file_data[i] {
                             Some(pair) => (&pair.0, &pair.1),
                             None => return None, // file that failed to read

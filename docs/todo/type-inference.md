@@ -1141,8 +1141,11 @@ A generic type written with fewer arguments than the class has templates
 leaves the rest unbound, where each should take its `= default`
 (`@template TPivotModel of Pivot = Pivot`). Fill the missing trailing
 arguments from the defaults when the type is resolved, and from the bound
-when there is none. Marked `// SKIP: a template's default is not applied
-when a generic type omits it`.
+when there is none. A default that names an earlier template
+(`@template T`, `@template U = T`) is part of this: it takes whatever `T`
+was given. Marked `// SKIP: a template's default is not applied
+when a generic type omits it`. PHPStan's `template-default-substitution.php`
+(4 of 13 lines pass) is the fixture to port with it.
 
 ---
 
@@ -1183,3 +1186,392 @@ from a union argument that is part closure and part value, from an array
 or a callable that is not a closure, and from a default that is itself a
 callable, each gives the wrong type. The ported
 Larastan fixtures mark it with this item's title.
+
+---
+
+## T88. Generic `@phpstan-type` aliases
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/**
+ * @phpstan-type Pair<TFirst, TSecond> array{first: TFirst, second: TSecond}
+ * @phpstan-type WithDefault<T = string> array{value: T}
+ */
+class Holder
+{
+    /** @param Pair<string, int> $pair */
+    public function doFoo(array $pair): void {}   // should be array{first: string, second: int}
+}
+```
+
+An alias cannot take parameters: `TypeAliasDef::Local` holds a single
+`PhpType` (`src/types/class_info.rs:39`), so `Pair<string, int>` is not
+read as the alias applied to two arguments. PHPStan (575f03894) lets an
+alias declare parameters with bounds and defaults, and substitutes the
+arguments where it is used, including through a template of the method
+(`@param MyType<U> $case`). Store the parameter list with the local alias
+and substitute the arguments in the expansion
+(`src/type_engine/type_ops/aliases.rs`), filling omitted ones from their
+defaults as T85 does for class templates. PHPStan's
+`generic-type-aliases.php` (5 of 59 lines pass) is the fixture to port.
+
+---
+
+## T89. `@phpstan-type` and `@phpstan-import-type` above a function or method
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/**
+ * @phpstan-type BlockAttributes array{language: string, wrapLines: bool}
+ * @param BlockAttributes $attributes
+ */
+function render_block(array $attributes): void
+{
+    /** @var BlockAttributes $value */
+    $value = get();   // should be array{language: string, wrapLines: bool}
+}
+```
+
+Aliases are read only from a class docblock and live on `ClassInfo`, so
+one declared or imported above a function or method is an unknown class
+name. PHPStan (33f5f548a) scopes such an alias to that function: its own
+PHPDoc tags and every inline `@var` in its body, closures and anonymous
+classes included, with the function's alias shadowing a class alias of the
+same name. Another function does not see it. PHPStan's
+`function-type-aliases.php` (6 of 24 lines pass) is the fixture to port.
+
+---
+
+## T90. Recursive `@phpstan-type` aliases
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+/**
+ * @phpstan-type Json null|bool|int|float|string|array<Json>
+ * @phpstan-type Node array{value: int, children: list<Node>}
+ */
+class Foo
+{
+    /** @param Node $node */
+    public function doFoo(array $node): void
+    {
+        $node['children'][0]['value'];   // mixed, should be int
+    }
+}
+```
+
+An alias that names itself, directly or through other aliases of the
+class, expands to `mixed` (`local_alias_is_cyclic` in
+`src/type_engine/type_ops/aliases.rs:593`), which was right while PHPStan
+rejected such aliases. PHPStan now supports them (62e5c3b81 adds recursive
+types, 1f42eaba5 lets aliases refer to themselves), so JSON values, trees
+and nested selections are typed at any depth. The engine has a recursive
+type node of its own since 95f2662c0 (`src/php_type/recursive.rs`), so
+the expander can emit that at the point of recursion instead of `mixed`.
+The changelog entry "A recursive `@phpstan-type` alias is `mixed`" should
+be revised when this lands. PHPStan's `recursive-type-aliases.php` (0 of 14
+lines pass) is the fixture to port.
+
+---
+
+## T91. A closure held in a variable and bound later does not get that `$this`
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+function boundWithoutScope(Foo $foo): void
+{
+    $closure = function () {
+        return $this->x;   // PHPantom: the enclosing $this; should be Foo
+    };
+    Closure::bind($closure, $foo)();
+}
+```
+
+A closure literal written as the argument of `Closure::bind()`,
+`bindTo()`, `call()` or a `@param-closure-this` parameter gets the bound
+`$this`. One assigned to a variable first and bound or passed later keeps
+the lexical one: `walk_expr_for_closure_this`
+(`src/type_engine/variable/closure_resolution.rs:412-420`) does not rebind
+a closure it meets outside a call argument. PHPStan (ed8f520d4) collects
+every place the variable is bound or passed to such a parameter and walks
+the body with the union of those `$this` types. This is the same "where it
+is used later" shape as T47, and D23 (which only covers visibility) reads
+the same binding. PHPStan's `closure-this-where-bound.php` (9 of 25 lines
+pass) is the fixture to port.
+
+---
+
+## T92. A closure in a ternary, `match` or `??` argument gets no parameter types from the callee
+
+**Impact: Medium · Complexity: Low**
+
+```php
+/** @param callable(int): mixed $cb */
+function takesCb(callable $cb): void {}
+
+takesCb($c ? fn ($x) => $x : fn ($y) => $y);   // $x and $y: nothing, should be int
+takesClosure($maybe ?? fn ($x) => $x);         // same
+```
+
+A closure written as a branch of a ternary or a `match` arm is entered
+with the branch's narrowing (05f5ddf00), but `try_enter_closure_in_branch`
+passes `None` for the parameter types
+(`src/type_engine/variable/forward_walk/closures.rs:1309`), so the
+callable type of the parameter the whole expression is passed to is lost.
+The right operand of `??` and `?:` takes the same path without any
+branch handling. Carry the inferred parameter types through into each
+branch, as PHPStan does (89e8a3fb1); a ternary that is not an argument
+still gets nothing. PHPStan's `closure-argument-in-ternary-match-coalesce.php`
+is the fixture to port.
+
+---
+
+## T93. A constant's `@var` naming `static` is not used
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class Base
+{
+    /** @var class-string<static> */
+    const IMPL = Base::class;
+}
+
+class Child extends Base
+{
+    public function inChild(): void
+    {
+        static::IMPL;   // 'Base', should be class-string<static(Child)>
+    }
+}
+```
+
+A class constant is typed from its literal initializer even when its
+`@var` names `static`, so access through `static::` or `$this::` gives the
+literal instead of a class-string of the late-bound class. PHPStan
+(a5b2cc867) types such a constant from the tag, resolving `static` against
+the class it is fetched on, while `self::IMPL` still gives the literal.
+Properties typed with `static` already work this way (PHPStan's f05e6cee0).
+PHPStan's `class-constant-static-type.php` (10 of 11 lines fail) is the
+fixture to port.
+
+---
+
+## T94. A template is not inferred from what the rest of a union parameter leaves, nor pinned by invariance
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/**
+ * @template T
+ * @param array<T|array<T>> $a
+ * @return T
+ */
+function flattenOne(array $a) {}
+
+flattenOne([1, [2]]);   // 2, should be 1|2
+
+/** @param Inv<int> $int */
+put($int, 'a');         // int|'a', should be int (Inv<T> is invariant)
+```
+
+Three inference rules are missing. A naked `T` in a union parameter should
+take the parts of the argument the union's other members take nothing from
+(PHPStan b27c95e14, and 9009ca679 for a union bound). A template in a
+contravariant position, such as `Consumer<T>` with
+`@template-contravariant`, should be bounded from above by the argument
+rather than joined with the other arguments (368e3af36). And an argument
+in an invariant position should fix the template exactly, so a later
+argument cannot widen it (d69b963af). PHPStan's
+`template-union-naked-and-nested.php` (5 of 8 lines fail) and
+`template-bounds-variance.php` (0 of 5 pass) are the fixtures to port. The
+two SKIPs in the ported `tests/phpstan_nsrt/template-invariant-pin.php`
+are this item.
+
+---
+
+## T95. A variable assigned from a ternary does not narrow when its condition is checked later
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$lines = $withImages ? 5 : 4;
+if ($withImages) {
+    $lines;   // 4|5, should be 5
+} else {
+    $lines;   // 4|5, should be 4
+}
+```
+
+Assigning from a ternary forgets which branch gave which value. PHPStan
+(549e80623) records, with the assignment, that the condition being true
+means the variable holds the then-branch's type and false means the
+else-branch's, so a later check of the same condition narrows the
+variable too (and, through it, anything compared with it, such as an
+`explode()` limit). The fact must be dropped when the variable or anything
+the condition reads is reassigned. PHPStan's
+`ternary-assign-condition-narrows-variable.php` (1 of 10 lines pass) is
+the fixture to port.
+
+---
+
+## T96. `class-string-map` and templates declared by array keys
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```php
+/**
+ * @param class-string-map<T of Foo, list<T>> $m
+ * @param array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]> $c
+ */
+function f(array $m, array $c): void
+{
+    $m[Bar::class];   // should be list<Bar>
+    $c['a'];          // should be int
+}
+```
+
+A key type can declare a template (`K of …`) that the value type then
+depends on, so each key is paired with the value of its own type.
+`class-string-map<T of Foo, V>` is the best-known form of this, used by
+Psalm-annotated service locators and registries. Nothing in `src/`
+handles either form: the docblock type parser does not accept a template
+declaration in a key position. PHPStan supports both (90b17f01c). The
+ported `tests/psalm_assertions/template_class_string_map.php` covers only
+the method returns around such a map, not the map itself. PHPStan's
+`class-string-map-outer-templates.php` (0 of 4 lines pass) and
+`array-shape-template-key.php` (1 of 34 pass) are the fixtures to port.
+
+---
+
+## T97. `@phpstan-assert` on a property hook
+
+**Impact: Low · Complexity: Medium**
+
+```php
+public bool $sponsored {
+    /** @phpstan-assert-if-true !null $this->sponsorName */
+    get => $this->sponsorName !== null;
+}
+
+if ($sponsor->sponsored) {
+    $sponsor->sponsorName;   // ?string, should be string
+}
+```
+
+A `get` hook can carry `@phpstan-assert-if-true` and friends (above the
+hook or above the property), so reading the property in a condition
+narrows what the tag names, the way a call to an asserting method does.
+The tags are not read there. PHPStan supports it, including tags on an
+interface's hook declaration (61027562a). The value is low until hooks are
+common. PHPStan's `property-hook-asserts.php` (5 of 19 lines pass) is the
+fixture to port.
+
+---
+
+## T98. A pipe into a type check does not narrow
+
+**Impact: Low · Complexity: Low**
+
+```php
+if ($a |> is_int(...)) {
+    $a;   // mixed, should be int
+}
+```
+
+PHP 8.5's pipe operator passes its left side as the argument of the
+callable on its right, so `$a |> is_int(...)` is `is_int($a)` and should
+narrow the same way, as should a pipe into a user function or method with
+`@phpstan-assert-if-true`. The condition is not recognised as a call.
+PHPStan (07b8ca32a) narrows by the call the pipe is analysed as. Rewrite
+the pipe to that call where condition facts are extracted. PHPStan's
+`pipe-operator-narrowing.php` (0 of 5 lines pass) is the fixture to port.
+
+---
+
+## T99. `instanceof` a subclass drops the generic parent's type arguments
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+/** @param Collection<int, User> $users */
+function f(Collection $users): void
+{
+    if ($users instanceof ArrayCollection) {
+        $users;   // ArrayCollection, should be ArrayCollection<int, User>
+    }
+}
+```
+
+When the checked class is a subtype of the variable's class,
+`instanceof_member` returns the bare checked class
+(`src/type_engine/type_ops/condition_facts/class_checks.rs:940-942`), so
+the template arguments the variable carried are lost. Psalm (91e9ccdd2d,
+`AssertionReconciler::inferTemplateParamsFromParent`) maps the parent's
+arguments back through the child's `@extends`/`@implements` when the
+child passes its own templates straight through to the parent, giving
+`ArrayCollection<int, User>`. A child that fixes or reorders them in a
+way that cannot be inverted keeps the bare type.
+
+---
+
+## T100. Overloaded signatures from `@psalm-overload` and repeated `@method` tags
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/**
+ * @method PagedResult search(LimitedQuery $query)
+ * @method PlainResult search(UnlimitedQuery $query)
+ */
+final class Searcher {}
+
+$searcher->search(new UnlimitedQuery());   // PagedResult, should be PlainResult
+```
+
+A function or magic method can declare several signatures and return
+different types depending on the arguments. `@psalm-overload` is not read
+anywhere, and `add_own` (`src/virtual_members/phpdoc.rs:321-325`) keeps
+every repeated `@method` tag, but the first one wins. `FunctionInfo::overloads`
+(`src/types/function.rs:248`, and the call target's copy at line 57) holds
+parameter lists only, for the argument checks of stub functions, not a
+return type per signature. Psalm (36339e41b3, 53aeac6161) picks the first
+overload whose parameters accept the arguments, and otherwise the last.
+Pick the first overload the arguments fit, else the declared signature,
+else the last overload, and let signature help show one signature per
+overload. The ported `tests/psalm_assertions/magic_method_annotation.php`
+has a SKIP for this ("PHPantom gives `PagedResult`").
+
+---
+
+## T101. A function whose body is a single type check does not narrow its argument
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+function is_a_instance(A|B $ab): bool
+{
+    return $ab instanceof A;
+}
+
+if (is_a_instance($x)) {
+    $x;   // A|B, should be A
+}
+array_filter($abs, is_a_instance(...));   // array<int, A|B>, should be array<int, A>
+```
+
+A function, method or closure whose whole body is one `return` of an
+`instanceof`, an `is_*()` call, a `=== null` / `!== null` comparison or a
+negation of one of these, and that has no assert tags of its own, acts as
+a type guard on that parameter. Mago (14269d619,
+`crates/codex/src/scanner/assertion_inference.rs`) derives if-true and
+if-false assertions from such bodies at scan time. PHPantom reads a body
+only for an inline filter callback (`src/type_engine/variable/callback_narrowing.rs`),
+so a named function or a first-class callable passed to `array_filter()`
+gives nothing; the SKIPs in `tests/mago/array_filter_predicates.php` are
+this item. PHPStan does not do this, so it is a convenience beyond the
+reference checkers rather than a gap against them.

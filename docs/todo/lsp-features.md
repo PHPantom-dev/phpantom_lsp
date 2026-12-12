@@ -578,6 +578,14 @@ TwigStan's ported fixtures (`tests/fixtures/twigstan/`) assert the types
 of filters, functions, attributes, and subscripts throughout; their SKIPs
 say "an expression other than a variable has no type to hover".
 
+The parameters of an arrow function passed to a filter are not typed
+either: in `users|filter(u => u.active)`, `u` should be the element type
+of `users`, and the same goes for `|map`, `|reduce`, `|sort` and `|find`
+(and the key, when the arrow takes two parameters). TwigStan gives these
+filters generic signatures in its `stubs/Twig/CoreExtension.stub`
+(commit c0b3aed). Its fixture for them, `tests/EndToEnd/LevelMax/arrow.twig`,
+asserts no types, so nothing ported carries this gap.
+
 **Where to look:** `src/twig/types.rs`, `src/twig/variables.rs`, and
 TwigStan's `src/Twig/` (how it compiles an expression to the PHP it types).
 
@@ -1541,6 +1549,12 @@ Phoxite's `crates/phoxite/src/twig/format.rs` is the reference for the
 rules, and mago's `mago-twig-syntax` crate (which Phoxite uses) could
 replace hand-written tag scanning here and in `src/twig/`.
 
+The mago version PHPantom pins (1.64.0) also ships `mago-twig-formatter`
+("formats Twig tags and expressions while preserving template text"),
+which is not a dependency yet. It could take the spacing inside tags off
+our hands, leaving only the indentation to write, or replace a
+hand-written reindenter outright if its output fits.
+
 **Where to look:** `src/formatting/blade/` (the reindenter to share or
 mirror), `src/formatting/mod.rs` (strategy resolution),
 `src/formatting/external.rs`.
@@ -1620,3 +1634,113 @@ fully qualified, so the span names the function exactly, and rename
 writes the new name back in the string's own spelling, as F82 describes
 for class names. `tests/fixtures/references/function_name_in_string_literal.fixture`
 is ignored for this.
+
+---
+
+## F94. Hover prints a long constant initializer in full
+
+**Impact: Low-Medium · Complexity: Low**
+
+Hovering a class constant shows its declaration with the whole
+initializer, however long. Symfony's `MimeTypes::MAP` puts about 70 KB
+into one tooltip, which editors render slowly or cut off at an
+arbitrary point. `constant_declaration()` (`src/hover/formatting.rs`)
+appends `ConstantInfo::value` as it is stored.
+
+Tusk PHP (commit 0a3b48c, `internal/hover/value_preview.go`) shows at
+most 160 bytes, cut at a token boundary read with the lexer (after the
+last comma when there is one), then `…` and the brackets still open at
+the cut, so a long array reads as `['a' => 1, 'b' => 2, …]`. Brackets
+inside strings and heredocs don't count. Do the same at hover time
+only: the stored value stays whole, since `key-of` and `value-of` read
+it.
+
+---
+
+## F95. Twig macro arguments are not typed from the calls that pass them
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```twig
+{% macro minutes(seconds) %}{{ (seconds / 60)|round }} min{% endmacro %}
+{{ _self.minutes(duration) }}   {# duration is int #}
+```
+
+Inside a macro body, `seconds` has no type, so it neither hovers nor
+completes members. F84 covers navigating macros; this is their
+parameters. TwigStan (commit b0e8c7c) types each parameter with the
+union of the arguments every call passes it, or its default when a call
+leaves it out, named arguments included.
+
+A template variable is already typed by joining what every render or
+include passes it (`src/twig/types.rs`, through `join_call_site_types()`
+in `src/blade/call_site_inference.rs`). Macro calls (`_self.x()`,
+`alias.x()`, imported `field()`) can feed the same join, matched to the
+macro's parameters by position or name.
+
+The ported `tests/fixtures/twigstan/macros_errors.fixture` (from
+upstream's `tests/EndToEnd/Macros/`) asserts no argument types. The spec
+is upstream's `tests/EndToEnd/LevelMax/macro.twig` and `macros.twig`,
+which are not ported; they assert by reporting no `mixed` at level max,
+so a port needs explicit type assertions.
+
+---
+
+## F96. Twig hash and named arguments do not complete from the PHP parameter's array shape
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param array{size?: 'sm'|'md'|'lg', icon?: IconOptions} $options */
+public function button(array $options): string
+```
+
+```twig
+{{ button({ size: '|' }) }}
+```
+
+In a template, the keys of a hash argument do not complete, nor do the
+literal string values inside the quotes (`sm`, `md`, `lg` above), nor the
+named arguments of a filter or function. PHPantom resolves a Twig
+callable to its PHP method for definition and hover
+(`src/twig/callables.rs`) but completes nothing inside its arguments.
+
+Symfony's language server (`docs/features/twig-callables.rst`, commits
+3d8f1a5f, a98502a7, 46dcce80) completes all three. The shape is read
+from `@param`, `@phpstan-param` or `@psalm-param`, directly or through a
+type alias (imported ones too), and a nested hash completes its own
+shape. In a `css()` hash from `symfony/ux-css` each token shows its
+value from `CssReference::TOKENS` as the detail (`1rem` for `md` under
+`p`).
+
+A fix needs a cursor-in-hash context in `src/twig/` (which argument, and
+which key path within nested hashes) mapped to the callable's parameter,
+whose resolved type then feeds the array-shape key completion PHP
+already has. Upstream's `tests/Feature/Twig/TwigCallableShapeCompletionTest.php`
+is the spec; it needs a hand port.
+
+---
+
+## F97. Inlay hints show no type after a variable's assignment
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+$c = Circle::make();   // no hint; could show `: Circle`
+$d = $c->copy();
+```
+
+Inlay hints cover parameter names and the types of untyped closures,
+the only two kinds `InlayHintsConfig` (`src/config/inlay_hints.rs`)
+has. Nothing shows what a variable was inferred to be where it is
+assigned, which is the most common use of type hints in other editors.
+
+Add a kind to `[inlay-hints]` (say `variable-types`, probably off by
+default since it is noisy) that places the forward walker's type for the
+variable after the assigned name, the same type hover shows, with
+`static` and `self` written as the class name. Skip assignments whose
+type is obvious from the right-hand side (`new Foo()`, a literal), as
+parameter-name hints skip obvious arguments. Emission goes beside the
+closure hints in `src/inlay_hints.rs`. The example above, with `make()`
+returning `static` and `copy()` returning `self`, is a test case another
+PHP language server has for this hint, worth porting as a fixture.

@@ -108,7 +108,27 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1111. A loose or non-string comparison of `$x ?? <fallback>` does not narrow `$x`
+
+**Impact: Low · Complexity: Low**
+
+```php
+function foo(?string $x) {
+    if (($x ?? '') == '') { return null; }
+    $x;   // string|null, should be non-empty-string
+}
+function bar(?int $i) {
+    if (($i ?? 0) > 0) { $i; }   // int|null, should be int<1, max>
+}
+```
+
+A strict `===` or `!==` between `$x ?? ''` and a string rules out the
+fallback and so `null`, but the same comparison written with `==`, `!=`, a
+relational operator, or against an `int`, `bool` or object fallback (or an
+offset or nullsafe read on the left) leaves `$x` as it was. Apply the
+narrowing for every comparison whose outcome the fallback cannot satisfy.
+PHPStan's `bug-15748.php` (`tests/PHPStan/Analyser/nsrt/`) is the spec and
+ports once this is fixed.
 
 ## Array types
 
@@ -474,7 +494,7 @@ loses its `null`. With the class in its own file, as vendor code is, the
 call resolves to `stdClass|null`. Find the path that reads the file's own
 class for a call's return type and have it take the loaded class.
 
-### B1105. Looking up a built-in constant re-declares its stub file's classes
+### B1107. Looking up a built-in constant re-declares its stub file's classes
 
 **Impact: Medium · Complexity: Medium**
 
@@ -500,3 +520,56 @@ its file (`PHP_INT_MAX` and `FILTER_VALIDATE_BOOLEAN` were parsed twice in
 that run). Load a constant's stub through the same claimed, cached parse
 as a class or function from that file, so a stub file is published once
 under one URI.
+
+### B1108. Class constants are offered through `@mixin`
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @mixin ShoppingCart */
+class CurrentCart {}
+
+CurrentCart::MAX_ITEMS;   // completes, but PHP has no way to reach it
+```
+
+A `@mixin` stands for members forwarded at runtime by `__call`,
+`__callStatic` and `__get`, and none of those can forward a class
+constant, so PHPStan merges only a mixin's methods and properties. PHPantom
+merges its constants too: completion offers them after `::`, and hover and
+definition follow them. `test_completion_mixin_constants_available_via_double_colon`
+in `tests/integration/completion_mixins.rs` asserts the wrong behaviour and
+flips with the fix.
+
+### B1109. With two traits, one's abstract method hides the other's concrete one
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+trait NeedsName { abstract public function name(): string; }
+trait HasName { public function name(): string { return 'x'; } }
+
+class User { use NeedsName, HasName; }
+(new User)->name();   // resolved to the abstract declaration
+```
+
+When two used traits declare the same method and one is abstract, PHP takes
+the concrete one whatever the order of the `use` list. Trait merging
+(`src/inheritance/traits.rs`) keeps whichever method it inserts first, so
+`use NeedsName, HasName` resolves to the abstract method: hover shows its
+docblock, definition goes to it, and a body-inferred return type is lost.
+Let a concrete trait method replace an abstract one already merged; an
+explicit `insteadof` still decides on its own.
+
+### B1110. A timed-out or cancelled external tool leaves its child processes running
+
+**Impact: Medium · Complexity: Low-Medium**
+
+`run_command_with_timeout` in `src/process.rs` stops an external tool
+(PHPStan, PHPCS, PHPMD, Mago, a formatter) that runs past its timeout or
+is cancelled with `child.kill()`, which ends only the process PHPantom
+started. Anything that process started survives it: the PHP process behind
+a shell-script wrapper, or the workers of PHPStan's parallel analysis. They
+keep using CPU and memory after the editor has given up on the result. Start each tool in its
+own process group (`process_group(0)` on Unix) and kill the group
+(`killpg`); on Windows, put the child in a job object that kills its
+members when closed.
