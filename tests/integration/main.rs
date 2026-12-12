@@ -268,6 +268,8 @@ mod include_variables;
 mod indexing_include;
 mod indexing_phar;
 mod indexing_workspace_folders;
+#[cfg(feature = "inertia")]
+mod inertia;
 mod inlay_hints;
 mod laravel_app_facade_container;
 mod laravel_assets;

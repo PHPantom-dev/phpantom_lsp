@@ -7,11 +7,7 @@ use super::*;
 
 /// Whether a semantically resolved class is either Laravel's global runtime
 /// alias or the exact class inside `namespace`.
-pub(in crate::symbol_map::extraction) fn matches_laravel_class(
-    class_name: &str,
-    namespace: &str,
-    short: &str,
-) -> bool {
+pub(crate) fn matches_laravel_class(class_name: &str, namespace: &str, short: &str) -> bool {
     let class_name = class_name.trim_start_matches('\\');
     if class_name.eq_ignore_ascii_case(short) {
         return true;
@@ -25,10 +21,7 @@ pub(in crate::symbol_map::extraction) fn matches_laravel_class(
 }
 
 /// Whether a semantically resolved class names one Laravel facade.
-pub(in crate::symbol_map::extraction) fn matches_laravel_facade(
-    class_name: &str,
-    short: &str,
-) -> bool {
+pub(crate) fn matches_laravel_facade(class_name: &str, short: &str) -> bool {
     matches_laravel_class(class_name, "Illuminate\\Support\\Facades", short)
 }
 

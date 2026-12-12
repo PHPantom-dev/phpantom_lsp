@@ -117,7 +117,7 @@ pub(crate) fn scalar_argument_at<'a>(
 /// The callable an array literal is passed to, and where among its
 /// arguments it sits, when `open` is the bracket that opens the array:
 /// a `[`, or the `(` of the legacy `array(...)` spelling.
-pub(super) fn array_argument_at<'a>(
+pub(crate) fn array_argument_at<'a>(
     content: &'a str,
     open: &OpenBracket,
     paren: &OpenBracket,
@@ -250,13 +250,13 @@ pub(super) fn imported_item_target(
 /// spelling and an explicit import of an unrelated class under the same local
 /// name, which is important for rejecting namespace-local facade homonyms.
 #[derive(Clone, Copy)]
-pub(super) struct ResolvedClassReference<'a> {
+pub(crate) struct ResolvedClassReference<'a> {
     pub(super) written: &'a str,
     pub(super) semantic: &'a str,
     pub(super) semantic_is_authoritative: bool,
 }
 
-pub(super) fn resolve_known_class_reference(
+pub(crate) fn resolve_known_class_reference(
     content: &str,
     reference: ResolvedClassReference<'_>,
     expected_namespace: &str,
@@ -405,7 +405,7 @@ pub(super) fn is_laravel_facade_reference(
 }
 
 #[inline]
-pub(super) fn semantic_class_reference<'a>(
+pub(crate) fn semantic_class_reference<'a>(
     written: &'a str,
     offset: usize,
     resolved_names: Option<&'a crate::names::OwnedResolvedNames>,

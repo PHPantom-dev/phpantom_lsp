@@ -22,9 +22,8 @@ use crate::symbol_map::{LaravelConfigResource, StringKeyKind};
 use crate::types::FileContext;
 
 mod connections;
-mod context;
+pub(crate) mod context;
 mod enumerate;
-mod inertia;
 #[cfg(test)]
 mod tests;
 

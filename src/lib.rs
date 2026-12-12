@@ -316,6 +316,7 @@ mod framework;
 mod highlight;
 mod hover;
 mod indexing;
+pub(crate) mod inertia;
 pub(crate) mod inheritance;
 pub mod init_wizard;
 mod inlay_hints;

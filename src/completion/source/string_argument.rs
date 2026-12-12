@@ -53,7 +53,7 @@ fn literal<'a>(expression: &'a Expression<'_>) -> Option<&'a str> {
     }
 }
 
-type InspectedArgument = (StringArgument, Option<String>);
+pub(crate) type InspectedArgument = (StringArgument, Option<String>);
 
 impl<'a> Walker<'a, 'a, Option<InspectedArgument>> for ArgumentVisitor<'_> {
     crate::ast_walk::iterative_binary_walk!('a, 'a, Option<InspectedArgument>);
@@ -157,21 +157,10 @@ pub(crate) fn string_argument(
     inspect_string_argument(content, cursor, code, paren, None).map(|(argument, _)| argument)
 }
 
-/// Also read a literal companion parameter from the same parse. It can be
+/// [`string_argument`], also reading the literal value of the companion
+/// `parameter` from the same parse, when one is given. The companion can be
 /// passed first by position or anywhere by name.
-pub(crate) fn string_argument_with_literal(
-    content: &str,
-    cursor: usize,
-    code: &CodeContext<'_>,
-    paren: &OpenBracket,
-    parameter: &str,
-) -> Option<(StringArgument, String)> {
-    let (argument, literal) =
-        inspect_string_argument(content, cursor, code, paren, Some(parameter))?;
-    Some((argument, literal?))
-}
-
-fn inspect_string_argument(
+pub(crate) fn inspect_string_argument(
     content: &str,
     cursor: usize,
     code: &CodeContext<'_>,

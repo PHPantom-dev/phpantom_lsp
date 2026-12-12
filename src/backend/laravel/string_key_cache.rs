@@ -63,7 +63,8 @@ pub(crate) struct LaravelStringKeyCache {
     pub discovered_listeners: Option<Arc<[super::related::DiscoveredListener]>>,
     /// Where Inertia looks for the pages a render names, read from
     /// `config/inertia.php`.
-    pub inertia_pages: Option<Arc<crate::virtual_members::laravel::InertiaPages>>,
+    #[cfg(feature = "inertia")]
+    pub inertia_pages: Option<Arc<crate::inertia::InertiaPages>>,
 }
 
 /// Compute-once guards for the entries of [`LaravelStringKeyCache`].
@@ -97,6 +98,7 @@ pub(crate) struct LaravelStringKeyBuildLocks {
     pub shared_view_vars: parking_lot::Mutex<()>,
     pub gate_abilities: parking_lot::Mutex<()>,
     pub discovered_listeners: parking_lot::Mutex<()>,
+    #[cfg(feature = "inertia")]
     pub inertia_pages: parking_lot::Mutex<()>,
 }
 
@@ -182,6 +184,7 @@ impl LaravelStringKeyCache {
             self.config_keys = None;
             self.config_trees = None;
         }
+        #[cfg(feature = "inertia")]
         if uri.ends_with("/config/inertia.php") {
             self.inertia_pages = None;
         }

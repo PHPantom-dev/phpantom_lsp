@@ -16,10 +16,10 @@ tower-lsp-server = { version = "=0.24.0-rc.1", features = ["url-url"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_ignored = "0.1"
-oxc_allocator = "0.161"
-oxc_ast = "0.161"
-oxc_parser = { version = "0.161", default-features = false }
-oxc_span = "0.161"
+oxc_allocator = { version = "0.161", optional = true }
+oxc_ast = { version = "0.161", optional = true }
+oxc_parser = { version = "0.161", default-features = false, optional = true }
+oxc_span = { version = "0.161", optional = true }
 sqlparser = "0.64"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -89,12 +89,13 @@ memchr = "2"
 # mimalloc is the default allocator on every shipped platform (see the
 # note on the target-specific dependency above). It is a feature so it
 # can be toggled off for benchmarking or debugging without editing code.
-default = ["mimalloc", "wordpress"]
+default = ["mimalloc", "inertia", "wordpress"]
 mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys", "dep:libc"]
 # Framework support. Each one can be left out of a build that does not need
 # it (the wasm module), and the core reaches it only through its facade
 # module, which finds nothing when the feature is off. See "Framework
 # Features" in docs/ARCHITECTURE.md.
+inertia = ["dep:oxc_allocator", "dep:oxc_ast", "dep:oxc_parser", "dep:oxc_span"]
 wordpress = []
 # Deep-size accounting of the long-lived symbol stores, printed at the
 # end of `analyze` when PHPANTOM_MEM_AUDIT is set. Off by default: it

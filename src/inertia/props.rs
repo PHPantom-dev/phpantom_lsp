@@ -1,16 +1,24 @@
 //! Inertia renders complete the outer prop keys from the page being rendered.
 
-use super::*;
-use crate::completion::source::helpers::trailing_class_name;
-use crate::completion::source::string_argument::{
-    StringArgumentPosition, string_argument_with_literal,
+use tower_lsp_server::gen_lsp_types::{
+    CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionResponse, Position,
+    Range, TextEdit,
 };
 
-mod page;
+use crate::Backend;
+use crate::completion::laravel_string_keys::context::{
+    ArgumentSlot, array_argument_at, resolve_known_class_reference, semantic_class_reference,
+};
+use crate::completion::source::code_context::CodeContext;
+use crate::completion::source::helpers::trailing_class_name;
+use crate::completion::source::string_argument::{StringArgumentPosition, inspect_string_argument};
+use crate::types::FileContext;
 
 impl Backend {
-    /// Complete a quoted key directly inside the render's props array.
-    pub(super) fn inertia_prop_completion(
+    /// Complete a quoted key directly inside the props array of an Inertia
+    /// render (`Inertia::render('Users/Show', ['|'])`, `inertia(…)`), from
+    /// the props the rendered page declares.
+    pub(crate) fn inertia_prop_completion(
         &self,
         content: &str,
         position: Position,
@@ -68,7 +76,8 @@ impl Backend {
 
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let (argument, page_name) =
-            string_argument_with_literal(content, cursor, code, call, "component")?;
+            inspect_string_argument(content, cursor, code, call, Some("component"))?;
+        let page_name = page_name?;
         if !matches!(
             argument.position,
             StringArgumentPosition::ArrayKey | StringArgumentPosition::ArrayElement
@@ -83,7 +92,7 @@ impl Backend {
             crate::text_position::offset_to_position(content, quote + 1),
             crate::text_position::offset_to_position(content, argument.string_end),
         );
-        let items: Vec<_> = page::prop_names(&source, extension, prefix)
+        let items: Vec<_> = super::component_props::prop_names(&source, extension, prefix)
             .into_iter()
             .filter(|name| !argument.used_keys.contains(name))
             .map(|label| CompletionItem {

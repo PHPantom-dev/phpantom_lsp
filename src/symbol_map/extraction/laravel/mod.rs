@@ -50,7 +50,7 @@ pub(crate) use method_calls::{
     MethodReceiver, instance_method_arg_kind, is_can_method, is_middleware_method,
 };
 pub(crate) use morph::{MORPH_TYPES_ARG, is_morph_types_query_method};
-pub(crate) use receivers::chain_roots_at_facade;
+pub(crate) use receivers::{chain_roots_at_facade, matches_laravel_class, matches_laravel_facade};
 pub(crate) use routes::{
     ROUTE_HTTP_METHODS, is_request_route_pattern_method, is_route_facade_pattern_method,
     is_route_name_method,

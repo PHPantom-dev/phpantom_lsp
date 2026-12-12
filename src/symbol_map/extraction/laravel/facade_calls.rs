@@ -91,23 +91,6 @@ fn is_vite_asset_call(clean_subject: &str, member_name: &str) -> bool {
             || member_name.eq_ignore_ascii_case("content"))
 }
 
-/// Whether a static call renders the Inertia page its first argument names:
-/// `Inertia::render('Users/Index')`, and `Inertia::modal(…)`, which the
-/// Inertia Modal package adds.
-fn is_inertia_render_call(clean_subject: &str, member_name: &str) -> bool {
-    matches_laravel_class(clean_subject, "Inertia", "Inertia")
-        && (member_name.eq_ignore_ascii_case("render") || member_name.eq_ignore_ascii_case("modal"))
-}
-
-/// The argument `Route::inertia('/about', 'About')` names its page in,
-/// after the URI it binds.
-const ROUTE_INERTIA_ARG: usize = 1;
-
-/// Whether a static call binds a URI straight to an Inertia page.
-fn is_route_inertia_call(clean_subject: &str, member_name: &str) -> bool {
-    matches_laravel_facade(clean_subject, "Route") && member_name.eq_ignore_ascii_case("inertia")
-}
-
 /// The argument `Route::livewire('/counter', 'counter')` and
 /// `Volt::route('/counter', 'counter')` name their component in, after the
 /// URI they bind.
@@ -155,7 +138,9 @@ pub(crate) fn facade_static_call_arg_kind(
         || (index == ROUTE_VIEW_ARG && is_route_view_call(clean_subject, member_name))
     {
         Some(StringKeyKind::View)
-    } else if index == ROUTE_INERTIA_ARG && is_route_inertia_call(clean_subject, member_name) {
+    } else if index == crate::inertia::ROUTE_PAGE_ARG
+        && crate::inertia::is_route_call(clean_subject, member_name)
+    {
         Some(StringKeyKind::InertiaPage)
     } else if index == ROUTE_LIVEWIRE_ARG && is_route_livewire_call(clean_subject, member_name) {
         Some(StringKeyKind::LivewireComponent)
@@ -246,7 +231,7 @@ fn facade_static_call_first_arg_kind(
         Some(StringKeyKind::Asset)
     } else if is_vite_asset_call(clean_subject, member_name) {
         Some(StringKeyKind::ViteAsset)
-    } else if is_inertia_render_call(clean_subject, member_name) {
+    } else if crate::inertia::is_render_call(clean_subject, member_name) {
         Some(StringKeyKind::InertiaPage)
     } else {
         None
@@ -340,10 +325,10 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_static_call_spans<'a>(
     }
     // `Route::inertia('/about', 'About')` binds a URI straight to an
     // Inertia page, naming it second.
-    if is_route_inertia_call(clean_subject, member_name) {
+    if crate::inertia::is_route_call(clean_subject, member_name) {
         try_emit_laravel_string_span_at(
             crate::symbol_map::StringKeyKind::InertiaPage,
-            ROUTE_INERTIA_ARG,
+            crate::inertia::ROUTE_PAGE_ARG,
             argument_list,
             ctx.content,
             &mut ctx.spans,
@@ -368,7 +353,7 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_static_call_spans<'a>(
             crate::symbol_map::StringKeyKind::ViteAsset,
         ),
         (
-            is_inertia_render_call,
+            crate::inertia::is_render_call,
             crate::symbol_map::StringKeyKind::InertiaPage,
         ),
     ] {
@@ -546,7 +531,7 @@ pub(crate) fn helper_function_first_arg_kind(name: &str) -> Option<StringKeyKind
         Some(StringKeyKind::MixAsset)
     } else if name.eq_ignore_ascii_case(markers::VITE) {
         Some(StringKeyKind::ViteAsset)
-    } else if name.eq_ignore_ascii_case("inertia") {
+    } else if crate::inertia::is_render_function(name) {
         Some(StringKeyKind::InertiaPage)
     } else {
         None

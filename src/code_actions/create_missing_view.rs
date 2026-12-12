@@ -36,7 +36,7 @@ struct KnownTemplates {
 
 /// The Inertia pages the project holds and where a missing one would go.
 struct InertiaPageNames {
-    pages: Arc<crate::virtual_members::laravel::InertiaPages>,
+    pages: Arc<crate::inertia::InertiaPages>,
     names: Vec<String>,
 }
 

@@ -55,7 +55,7 @@ long-lived branches.
 
 ---
 
-## P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features
+## P105. Put Laravel, Blade and Livewire behind Cargo features
 
 **Impact: Medium-High · Complexity: High**
 
@@ -63,16 +63,18 @@ Part of [framework support behind Cargo features](#framework-support-behind-carg
 Can be done in parallel with P106.
 
 Move Laravel (`backend/laravel`, `virtual_members/laravel`), Blade
-(`blade`, `formatting/blade`), Livewire and Inertia behind features using
-the seam WordPress uses. These are the most widely reached framework modules:
-Laravel is referenced from about 190 files outside its own modules and
-Blade from about 70. Laravel and Blade depend on each other, so decide
-whether they are one feature or `laravel` implies `blade`. Make `oxc_*`
-optional under the Inertia feature and `sqlparser` under the feature that
-reads schema dumps. Gate the matching integration tests. One PR per
-framework where the dependencies allow it. `completion/laravel_string_keys/`
+(`blade`, `formatting/blade`) and Livewire behind features using the seam
+WordPress and Inertia use. These are the most widely reached framework
+modules: Laravel is referenced from about 190 files outside its own modules
+and Blade from about 70. Laravel and Blade depend on each other, so decide
+whether they are one feature or `laravel` implies `blade`. The `inertia`
+feature builds on Laravel's string keys and config reading, so it should
+imply `laravel` once that is a feature. Make `sqlparser` optional under the
+feature that reads schema dumps. Gate the matching integration tests. One PR
+per framework where the dependencies allow it. `completion/laravel_string_keys/`
 also holds the string-key completion every framework shares (WordPress hook
-completion calls its `scalar_argument_at`), so that part stays in the core.
+completion calls its `scalar_argument_at`, Inertia prop completion its
+`context` helpers), so that part stays in the core.
 
 ---
 
