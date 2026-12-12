@@ -6571,7 +6571,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h4 id="type-inference">Type inference<a class="headerlink" href="#type-inference" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong><code>@var</code> in a plain comment.</strong> An inline <code>@var</code> written in a <code>/* */</code> comment, such as <code>/* @var $item \Magento\Wishlist\Model\Item */</code> in a Magento template or <code>/* @var $this yii\web\View */</code> in a Yii view, now types its variable as a <code>/** */</code> docblock does, and the class it names navigates and keeps its import in use. Only a comment that is that one tag counts, so one that mentions <code>@var</code> in its text is left alone.</li>
-<li><strong><code>class_alias()</code> names.</strong> A name that <code>class_alias()</code> gives a class now reads as that class: its members complete, hover and go-to-definition show the class, it is accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.</li>
+<li><strong><code>class_alias()</code> names.</strong> A name that <code>class_alias()</code> gives a class now reads as that class: the name itself completes where a class name of that kind is expected, its members complete, hover and go-to-definition show the class, it is accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.</li>
 </ul>
 <h4 id="configuration-and-indexing">Configuration and indexing<a class="headerlink" href="#configuration-and-indexing" title="Permanent link">&para;</a></h4>
 <ul>

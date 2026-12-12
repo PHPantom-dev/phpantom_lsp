@@ -973,17 +973,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#c15-class-name-completion-does-not-offer-class_alias-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        C15. Class-name completion does not offer <code>class_alias()</code> names
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1514,17 +1503,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#c15-class-name-completion-does-not-offer-class_alias-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        C15. Class-name completion does not offer <code>class_alias()</code> names
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1917,19 +1895,6 @@ cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
 <code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code>,
 <code>date-format.php</code>, <code>pg-result-status.php</code>, <code>bug-15347.php</code>,
 <code>array-shape-key-order.php</code> and <code>rand-swapped-arguments.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
-<hr />
-<h2 id="c15-class-name-completion-does-not-offer-class_alias-names">C15. Class-name completion does not offer <code>class_alias()</code> names<a class="headerlink" href="#c15-class-name-completion-does-not-offer-class_alias-names" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<p>A name <code>class_alias()</code> gives a class resolves like the class it names,
-but typing it is no help: <code>new moodle_</code> offers nothing, because
-class-name completion lists the declarations the class indexes hold and
-an alias is not one. In Moodle the aliases are the names most of its
-code is written with.</p>
-<p>Offer the names in <code>SymbolIndex::class_aliases</code> alongside the indexed
-classes, with the kind of the class each one names, and import one the
-way a class is imported.</p>
-<p><strong>Where to look:</strong> the class-name sources in
-<code>src/completion/context/class_completion/</code>.</p>
 
 
 
