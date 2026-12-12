@@ -1,0 +1,8 @@
+// test: Data providers may leave their iterable value type out
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderReturnTypeIgnoreExtensionTest::testRule.
+// Upstream reports only the method that is not a data provider.
+// project: phpstan_phpunit
+// file: rules/Type/PHPUnit/data-provider-iterable-value.php
+// expect_diagnostic: 41: Method DataProviderIterableValueTest\Foo::notADataProvider() return type has no value type specified in iterable type iterable. // SKIP: a return type without its iterable value type is not reported
+---

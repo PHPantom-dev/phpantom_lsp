@@ -1,0 +1,12 @@
+// test: Alias and overload mocks
+// feature: diagnostics
+// Ported from PHPStan's Mockery extension, the analysis of IsolatedMockeryTest.
+// Upstream analyses its own tests and expects no errors.
+// project: phpstan_phpunit
+// file: rules/Mockery/IsolatedMockeryTest.php
+// codes: unknown_member, type_mismatch_argument, type_mismatch_property, argument_count_mismatch
+// false_positive: 15: an alias: or overload: mock does not keep the mocked class
+// false_positive: 18: an alias: or overload: mock does not keep the mocked class
+// false_positive: 24: an alias: or overload: mock does not keep the mocked class
+// false_positive: 27: an alias: or overload: mock does not keep the mocked class
+---

@@ -191,9 +191,12 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | TS5 | [Assertion libraries](todo/testing.md#ts5-assertion-libraries) | Low-Medium  | Low         |
 | TS10 | [Benchmark for test code](todo/testing.md#ts10-benchmark-for-test-code) | Low-Medium | Low |
-| TS8 | [Port PHPStan's PHPUnit and Mockery extension tests](todo/testing.md#ts8-port-phpstans-phpunit-and-mockery-extension-tests) | Medium | Low-Medium |
 | TS9 | [PHPUnit and Pest demo project](todo/testing.md#ts9-phpunit-and-pest-demo-project) | Medium | Low-Medium |
 | TS11 | [Mock unions in property docblocks](todo/testing.md#ts11-mock-unions-in-property-docblocks) | Medium | Low-Medium |
+| TS12 | [PHPUnit assertions that do not narrow](todo/testing.md#ts12-phpunit-assertions-that-do-not-narrow) | Medium | Low-Medium |
+| TS13 | [Data sets checked against the test's parameters](todo/testing.md#ts13-data-sets-checked-against-the-tests-parameters) | Medium | Medium |
+| TS14 | [The mocks PHPUnit's intersection factories return](todo/testing.md#ts14-the-mocks-phpunits-intersection-factories-return) | Low-Medium | Low |
+| TS15 | [The checks PHPStan's PHPUnit rules make that PHPantom does not](todo/testing.md#ts15-the-checks-phpstans-phpunit-rules-make-that-phpantom-does-not) | Low | Low-Medium |
 
 ## Laravel & Blade
 

@@ -1,0 +1,10 @@
+// test: Data sets keyed by parameter name
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testRulePhp8, with PHPUnit 11 or later.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-data-named.php
+// expect_diagnostic: 44: Parameter $input of method DataProviderDataTestPhp8\NamedArgsInProvider::testFoo() expects string, int|string|false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 58: Unknown parameter $wrong in call to method DataProviderDataTestPhp8\TestWrongOffsetNameArrayShapeIterable::testBar(). // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 58: Missing parameter $si (int) in call to method DataProviderDataTestPhp8\TestWrongOffsetNameArrayShapeIterable::testBar(). // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 79: Parameter $si of method DataProviderDataTestPhp8\TestWrongTypeInArrayShapeIterable::testBar() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+---

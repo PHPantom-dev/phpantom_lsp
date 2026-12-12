@@ -1,0 +1,11 @@
+// test: Data sets with more values than the test method takes
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testTrimmingArgs.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-trimming-args.php
+// expect_diagnostic: 12: Method DataProviderTrimmingArgs\FooTest::testProvide() invoked with 2 parameters, 1 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 12: Method DataProviderTrimmingArgs\FooTest::testProvide2() invoked with 2 parameters, 1 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 13: Method DataProviderTrimmingArgs\FooTest::testProvide() invoked with 2 parameters, 1 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 13: Method DataProviderTrimmingArgs\FooTest::testProvide2() invoked with 2 parameters, 1 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 90: Parameter #6 ...$m of method DataProviderTrimmingArgs\BazTest::testProvide() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+---

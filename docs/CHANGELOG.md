@@ -613,6 +613,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Codeception's generated actor actions.** The actions `codecept build` writes for a suite's actor, such as `$I->amOnPage()`, now complete and navigate when `composer.json` leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild.
 - **Data providers of Codeception unit tests.** A `Codeception\Test\Unit` test's data provider that is protected or not static is no longer reported, since Codeception calls it itself.
 - **A private method a test annotation names is used.** A private data provider or Cest hook named only in a docblock, such as `@dataProvider rows` or `@before login`, is no longer reported as unused.
+- **A missing coverage target is reported as a method.** `@covers \App\Calculator::add` naming a method that does not exist was reported as a missing constant.
+- **A parent hook called only from a closure is not called.** A `setUp()` or `tearDown()` whose only `parent::setUp()` sits in a closure or arrow function is now reported as skipping the parent's, since the closure may never run.
 
 ### Internal
 

@@ -1,0 +1,21 @@
+// test: setUp() and tearDown() that skip the parent implementation
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ShouldCallParentMethodsRuleTest::testRule.
+// PHPantom's message differs from upstream's "Missing call to parent::setUp() method.".
+// project: phpstan_phpunit
+// file: rules/PHPUnit/missing-parent-method-calls.php
+// codes: missing_phpunit_parent_call
+// expect_diagnostic: 32: This override does not call parent::setUp()
+// expect_diagnostic: 55: This override does not call parent::setUp()
+// expect_diagnostic: 63: This override does not call parent::tearDown()
+// expect_diagnostic: 140: This override does not call parent::setUp()
+// expect_diagnostic: 147: This override does not call parent::tearDown()
+// expect_diagnostic: 155: This override does not call parent::setUp()
+// false_positive: 168: a hook that always ends the test still needs the parent call
+// false_positive: 176: a hook that always ends the test still needs the parent call
+// false_positive: 184: a hook that always ends the test still needs the parent call
+// false_positive: 192: a hook that always ends the test still needs the parent call
+// false_positive: 200: a hook that always ends the test still needs the parent call
+// false_positive: 208: a hook that always ends the test still needs the parent call
+// expect_diagnostic: 218: This override does not call parent::setUp()
+---

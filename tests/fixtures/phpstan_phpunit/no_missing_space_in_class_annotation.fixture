@@ -1,0 +1,19 @@
+// test: Class annotations without a space before their value
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, NoMissingSpaceInClassAnnotationRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/InvalidClassCoversAnnotation.php
+// expect_diagnostic: 36: Annotation "@backupGlobals" is invalid, "@backupGlobals" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@backupStaticAttributes" is invalid, "@backupStaticAttributes" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@covers\Dummy\Foo::assertSame" is invalid, "@covers" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@covers::assertSame" is invalid, "@covers" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@coversDefaultClass\Dummy\Foo" is invalid, "@coversDefaultClass" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@dataProvider" is invalid, "@dataProvider" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@depends" is invalid, "@depends" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@preserveGlobalState" is invalid, "@preserveGlobalState" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@requires" is invalid, "@requires" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@testDox" is invalid, "@testDox" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@testWith" is invalid, "@testWith" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@ticket" is invalid, "@ticket" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+// expect_diagnostic: 36: Annotation "@uses" is invalid, "@uses" should be followed by a space and a value. // SKIP: an annotation without a space before its value is not reported
+---

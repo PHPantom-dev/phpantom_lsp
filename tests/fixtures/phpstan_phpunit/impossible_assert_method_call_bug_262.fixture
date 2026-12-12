@@ -1,0 +1,6 @@
+// test: assertions whose outcome is not known in advance
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ImpossibleCheckTypeMethodCallRuleTest::testBug262.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/bug-262.php
+---

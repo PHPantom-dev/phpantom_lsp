@@ -1,0 +1,14 @@
+// test: Data sets for variadic test methods
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testVariadicMethod.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-variadic-method.php
+// expect_diagnostic: 12: Method DataProviderVariadicMethod\FooTest::testProvide2() invoked with 1 parameter, at least 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 13: Parameter #1 $a of method DataProviderVariadicMethod\FooTest::testProvide() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 13: Method DataProviderVariadicMethod\FooTest::testProvide2() invoked with 1 parameter, at least 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 13: Parameter #1 $a of method DataProviderVariadicMethod\FooTest::testProvide2() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 15: Parameter #2 ...$rest of method DataProviderVariadicMethod\FooTest::testProvide() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 15: Parameter #3 ...$rest of method DataProviderVariadicMethod\FooTest::testProvide() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 15: Parameter #2 $two of method DataProviderVariadicMethod\FooTest::testProvide2() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 15: Parameter #3 ...$rest of method DataProviderVariadicMethod\FooTest::testProvide2() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+---

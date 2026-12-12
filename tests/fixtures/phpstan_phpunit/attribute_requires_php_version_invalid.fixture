@@ -1,0 +1,7 @@
+// test: A test method requiring a version constraint PHPUnit cannot read
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AttributeRequiresPhpVersionRuleTest::testInvalidPhpVersion.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-invalid.php
+// expect_diagnostic: 12: Version constraint abc is not supported. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

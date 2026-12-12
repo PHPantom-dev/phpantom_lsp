@@ -1,0 +1,11 @@
+// test: assertSame() expecting a boolean, where assertTrue() or assertFalse() is meant
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertSameBooleanExpectedRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-same-boolean-expected.php
+// expect_diagnostic: 10: You should use assertTrue() instead of assertSame() when expecting "true" // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 11: You should use assertFalse() instead of assertSame() when expecting "false" // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 26: You should use assertTrue() instead of assertSame() when expecting "true" // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 74: You should use assertTrue() instead of assertSame() when expecting "true" // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 75: You should use assertFalse() instead of assertSame() when expecting "false" // SKIP: no check suggests a more specific assertion
+---

@@ -1,0 +1,7 @@
+// test: A test class requiring an incomplete PHPUnit version
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ClassAttributeRequiresPhpVersionRuleTest::testWarnAboutIncompletePhpunitVersion.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-phpunit-version.php
+// expect_diagnostic: 18: Version requirement >=11.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

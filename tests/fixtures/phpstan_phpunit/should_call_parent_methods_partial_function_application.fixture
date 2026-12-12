@@ -1,0 +1,9 @@
+// test: A partial application of the parent hook is not a call
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ShouldCallParentMethodsRuleTest::testPartialFunctionApplication.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/missing-parent-method-calls-partial-function-application.php
+// codes: missing_phpunit_parent_call
+// expect_diagnostic: 20: This override does not call parent::setUp()
+// expect_diagnostic: 25: This override does not call parent::tearDown()
+---

@@ -1,0 +1,7 @@
+// test: assertEmpty() on a non-empty array typed by a docblock
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ImpossibleCheckTypeMethodCallRuleTest::testBug141.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/bug-141.php
+// expect_diagnostic: 23: Call to method PHPUnit\Framework\Assert::assertEmpty() with non-empty-array<'0.6.0'|'1.0.0'|'1.0.x-dev'|'1.1.x-dev'|'9999999-dev'|'dev-feature-b', true> will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+---

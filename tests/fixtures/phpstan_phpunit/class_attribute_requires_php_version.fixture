@@ -1,0 +1,8 @@
+// test: A test class requiring a PHP version the project does not run on
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ClassAttributeRequiresPhpVersionRuleTest::testWarnAboutIncompleteVersion.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-on-class.php
+// expect_diagnostic: 10: Version requirement < 7.0 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 10: Version requirement < 7.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

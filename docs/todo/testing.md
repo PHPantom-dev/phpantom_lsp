@@ -52,28 +52,6 @@ them. Add an assertion fixture per library covering the common forms
 
 ---
 
-## TS8. Port PHPStan's PHPUnit and Mockery extension tests
-
-**Impact: Medium · Complexity: Low-Medium**
-
-PHPStan's PHPUnit extension (`phpstan/phpstan-phpunit`) is this
-document's checklist, and the Mockery support follows what
-`phpstan/phpstan-mockery` types, but neither's tests are ported, as
-the Symfony, Doctrine, and WordPress extensions' are. Their type tests
-cover assertion narrowing, `createMock()` and `createStub()`
-intersections, `getMockBuilder()` chains, and `Mockery::mock()` and
-its expectation chains; the rule tests cover assertion misuse
-(`assertSame(true, …)` where `assertTrue()` is meant, `assertEquals()`
-where `assertSame()` is), mocked methods that do not exist, data
-providers, coverage metadata, and `setUp()` that skips the parent. Port them into
-`tests/phpstan_phpunit/` the same way: the `assertType()` fixtures run
-by `tests/assert_type_runner.rs`, the rule tests as `.fixture` files,
-and slices of `phpunit/phpunit` and `mockery/mockery` copied by
-`scripts/extract-framework-stubs.php` as the stubs. File every
-gap as a `// SKIP: reason` in this document or `docs/todo/`.
-
----
-
 ## TS11. Mock unions in property docblocks
 
 **Impact: Medium · Complexity: Low-Medium**
@@ -101,6 +79,139 @@ its members, which is what the property holds. Do the same when a
 docblock type is resolved. Inside the method that assigns the mock the
 assignment already narrows it, so the reports are on the other test
 methods.
+
+PHPStan's Mockery extension reads `MockInterface|Foo` the same way. The
+ported fixtures mark both with this item's gap:
+`tests/phpstan_phpunit/data/PHPUnit/mock-object-type-node.php` and the
+`mockery` fixture in `tests/fixtures/phpstan_phpunit/`. The same file
+expects `MockObject|Stub` written inside PHPUnit's own namespace to read
+as `Stub`, the member the other extends, which PHPantom does not reduce
+either.
+
+---
+
+## TS12. PHPUnit assertions that do not narrow
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+$this->assertGreaterThan(2, count($rows));
+$rows;   // array<Row>, should be non-empty-array<Row>
+
+assertCount(3, $rows);   // the namespaced function form
+$rows;   // array<Row>, should be non-empty-array<Row>
+```
+
+The assertions PHPUnit declares with `@phpstan-assert` narrow, and so do
+`assertSame()`, `assertCount()`, `assertArrayHasKey()` and
+`assertEmpty()`, which `phpunit_assertion()`
+(`src/type_engine/type_ops/condition_facts/assert_annotations.rs`)
+recognises by name. The port of PHPStan's PHPUnit extension
+(`tests/phpstan_phpunit/data/PHPUnit/assert-function.php` and
+`assert-method.php`) found what is missing, each assertion marked with the
+reason:
+
+- `assertGreaterThan()`, `assertGreaterThanOrEqual()`, `assertLessThan()`
+  and `assertLessThanOrEqual()` do not narrow at all, though the comparison
+  they stand for (`count($rows) > 2`, `$a > 5`) does in an `if`.
+- `assertCount()` and `assertNotCount(0, …)` do not make an array
+  non-empty.
+- `assertContains()`, `assertContainsEquals()` and `assertNotContains()`
+  do not narrow the haystack, nor `assertNotContains($needle, ['foo'])`
+  the needle.
+- The namespaced function forms of the assertions recognised by name
+  (`PHPUnit\Framework\assertCount()`, `assertArrayHasKey()`,
+  `assertEmpty()`) do not narrow, since only the methods declared on
+  `PHPUnit\Framework\Assert` are recognised.
+- `assertEmpty()` leaves out the `Countable` and `EmptyIterator` that
+  PHPUnit's `IsEmpty` also accepts.
+- An assertion called on an anonymous class extending `Assert` does not
+  narrow.
+- `assertObjectHasProperty()` does not narrow; PHPStan gives the object a
+  `hasProperty()` type.
+
+Remove each `// SKIP` as its case is fixed.
+
+---
+
+## TS13. Data sets checked against the test's parameters
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+public static function rows(): iterable
+{
+    yield ['admin', 3];
+    yield ['guest', false];   // the test takes `int $count`
+}
+
+#[DataProvider('rows')]
+public function testCount(string $role, int $count): void {}
+```
+
+PHPUnit passes each data set a provider returns to the test as its
+arguments, by position, or by name from PHPUnit 11 on when the set has
+string keys. A value of the wrong type, or a set with more or fewer values
+than the test takes, fails only when the test runs. PHPStan's
+`DataProviderDataRule` checks each literal data set like a call: a
+`return` of an array, a `yield`, and a `yield from` of one. The ported
+fixtures (`data_provider_data`, `data_provider_data_named`,
+`data_provider_variadic_method`, `data_provider_trimming_args` in
+`tests/fixtures/phpstan_phpunit/`) list the expected reports, all marked
+`// SKIP`. Report them with the argument-type and argument-count checks'
+messages, so the test reads as the call it is.
+
+---
+
+## TS14. The mocks PHPUnit's intersection factories return
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+$mock = $this->createMockForIntersectionOfInterfaces([Reader::class, Writer::class]);
+$mock;   // MockObject, should be Reader&Writer&MockObject
+```
+
+`createMockForIntersectionOfInterfaces()` and
+`createStubForIntersectionOfInterfaces()` take a list of interfaces and
+return a mock of all of them, but PHPUnit declares them returning plain
+`MockObject` and `Stub`. Read the `::class` constants of a literal list
+argument, as PHPStan's `MockForIntersectionDynamicReturnTypeExtension`
+does; a list that is not one literal array stays `MockObject`. Then
+`$mock->method('read')` is checked against the interfaces too.
+
+`getMock()` and `createMock()` of a final class cannot succeed, and
+PHPStan types them `never`, which also silences the mocked-method check
+on them.
+
+The ported `mock-for-intersection.php`, `mock-builder.php` and the
+`mock_method_call` fixture mark both with this item's gaps.
+
+---
+
+## TS15. The checks PHPStan's PHPUnit rules make that PHPantom does not
+
+**Impact: Low · Complexity: Low-Medium**
+
+The port of PHPStan's PHPUnit rules recorded these as `// SKIP` in
+`tests/fixtures/phpstan_phpunit/`. Most are style or strictness checks,
+which may be better left to PHPStan itself, so each needs a decision
+before it is built:
+
+- A data provider named in the wrong case, the class of a
+  `Class::method` provider that does not exist, and a provider that
+  provides no data sets (an error from PHPUnit 10 on).
+- `@coversDefaultClass` written twice or on a method, an empty `@covers`,
+  `@covers` naming an interface, and a method `@covers` the class already
+  has.
+- An annotation with no space before its value (`@dataProvider\rows`).
+- `#[RequiresPhp]` and `#[RequiresPhpunit]` versions that are invalid,
+  incomplete, or that the project's PHP version never meets.
+- `assertSame(true, …)`, `assertSame(null, …)` and
+  `assertSame(…, count(…))` where a more specific assertion is meant,
+  `assertEquals()` between two scalars of one type, and `assertEmpty()` at
+  all.
+- An `assertSame()` or `assertEmpty()` that always passes or always fails.
 
 ---
 

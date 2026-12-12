@@ -1,0 +1,7 @@
+// test: Test class version requirements that are not strings
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ClassAttributeRequiresPhpVersionRuleTest::testNonStringArguments.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-non-string.php
+// expect_diagnostic: 57: Version requirement >=11.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

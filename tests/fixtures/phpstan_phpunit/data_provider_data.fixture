@@ -1,0 +1,37 @@
+// test: Data sets that do not fit the test method's parameters
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-data.php
+// expect_diagnostic: 24: Parameter #2 $input of method DataProviderDataTest\FooTest::testWithAttribute() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 28: Parameter #2 $input of method DataProviderDataTest\FooTest::testWithAttribute() expects string, false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 51: Parameter #2 $input of method DataProviderDataTest\BarTest::testWithAnnotation() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 55: Parameter #2 $input of method DataProviderDataTest\BarTest::testWithAnnotation() expects string, false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 80: Parameter #2 $input of method DataProviderDataTest\YieldTest::myTestMethod() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 86: Parameter #2 $input of method DataProviderDataTest\YieldTest::myTestMethod() expects string, false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 112: Parameter #2 $input of method DataProviderDataTest\YieldFromTest::myTestMethod() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 116: Parameter #2 $input of method DataProviderDataTest\YieldFromTest::myTestMethod() expects string, false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 141: Method DataProviderDataTest\DifferentArgumentCount::testFoo() invoked with 3 parameters, 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 146: Method DataProviderDataTest\DifferentArgumentCount::testFoo() invoked with 1 parameter, 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 177: Method DataProviderDataTest\DifferentArgumentCountWithReusedDataprovider::testFoo() invoked with 3 parameters, 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 182: Method DataProviderDataTest\DifferentArgumentCountWithReusedDataprovider::testFoo() invoked with 1 parameter, 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 216: Parameter #2 $input of method DataProviderDataTest\UnionTypeReturnTest::testFoo() expects string, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 236: Parameter #2 $input of method DataProviderDataTest\YieldFromExpr::testFoo() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 238: Parameter #2 $input of method DataProviderDataTest\YieldFromExpr::testFoo() expects string, true given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 295: Parameter #1 $si of method DataProviderDataTest\TestInvalidVariadic::testBar() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 296: Parameter #1 $s of method DataProviderDataTest\TestInvalidVariadic::testFoo() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 317: Parameter #1 $si of method DataProviderDataTest\TestInvalidVariadic2::testBar() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 317: Parameter #2 ...$moreS of method DataProviderDataTest\TestInvalidVariadic2::testFoo() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 317: Parameter #4 ...$moreS of method DataProviderDataTest\TestInvalidVariadic2::testFoo() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 318: Parameter #1 $s of method DataProviderDataTest\TestInvalidVariadic2::testFoo() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 362: Parameter #1 $i of method DataProviderDataTest\TestArrayIterator::testBar() expects int, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 362: Parameter #1 $i of method DataProviderDataTest\TestArrayIterator::testFoo() expects int, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 362: Parameter #1 $s1 of method DataProviderDataTest\TestArrayIterator::testFooBar() expects string, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 380: Parameter #1 $si of method DataProviderDataTest\TestWrongTypedIterable::testBar() expects int, string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 407: Parameter #2 $input of method DataProviderDataTest\AbstractBaseTest::testWithAttribute() expects string, int given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 411: Parameter #2 $input of method DataProviderDataTest\AbstractBaseTest::testWithAttribute() expects string, false given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 446: Parameter #2 $input of method DataProviderDataTest\ConstantArrayUnionTypeReturnTest::testFoo() expects string, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 484: Method DataProviderDataTest\ConstantArrayDifferentLengthUnionTypeReturnTest::testFoo() invoked with 3 parameters, 2 required. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 484: Parameter #2 $input of method DataProviderDataTest\ConstantArrayDifferentLengthUnionTypeReturnTest::testFoo() expects string, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+// expect_diagnostic: 517: Parameter #2 $input of method DataProviderDataTest\ConstantArrayUnionWithDifferentValueTypeReturnTest::testFoo() expects string, int|string given. // SKIP: a provider's data sets are not checked against the test method's parameters
+---

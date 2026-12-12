@@ -22,9 +22,9 @@
 //! `tests/phoxite/`, `tests/mago/` and `tests/pun/`, each with a README
 //! saying where they came from.
 //!
-//! The fixtures ported from PHPStan's Symfony and Doctrine extensions
-//! (`tests/phpstan_symfony/data/`, `tests/phpstan_doctrine/data/`) need a
-//! project around them: the framework classes, and the configuration a
+//! The fixtures ported from PHPStan's Symfony, Doctrine, and PHPUnit
+//! extensions (`tests/phpstan_symfony/data/`, `tests/phpstan_doctrine/data/`,
+//! `tests/phpstan_phpunit/data/`) need a project around them: the framework classes, and the configuration a
 //! booted application would answer from. So do the WordPress stubs' own
 //! type tests (`tests/wordpress_stubs/data/`), which run against the
 //! stubs as a stub path, and Larastan's (`tests/larastan/data/`, with the
@@ -1807,6 +1807,7 @@ datatest_stable::harness! {
 { test = run_assert_type, root = "tests/phpstan_data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_symfony/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_doctrine/data", pattern = r"\.php$" },
+{ test = run_assert_type, root = "tests/phpstan_phpunit/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/larastan/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/larastan/app/Console", pattern = r"\.php$" },

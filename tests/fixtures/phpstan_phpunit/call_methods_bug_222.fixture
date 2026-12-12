@@ -1,0 +1,7 @@
+// test: Calling methods on a mock returned through a generic factory
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, CallMethodsRuleTest::testBug222.
+// project: phpstan_phpunit
+// file: rules/Methods/bug-222.php
+// codes: unknown_member, argument_count_mismatch, type_mismatch_argument
+---

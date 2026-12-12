@@ -1,0 +1,9 @@
+// test: A mock of a class in another namespace
+// feature: diagnostics
+// Ported from PHPStan's Mockery extension, the analysis of DifferentNamespaceTest.
+// Upstream analyses its own tests and expects no errors.
+// project: phpstan_phpunit
+// file: rules/Mockery/DifferentNamespaceTest.php
+// codes: unknown_member, type_mismatch_argument, type_mismatch_property, argument_count_mismatch
+// false_positive: 20: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+---

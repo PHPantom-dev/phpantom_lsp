@@ -1,0 +1,15 @@
+// test: A test method that requires a PHP version the project does not run on
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AttributeRequiresPhpVersionRuleTest::testPhpVersionMismatch.
+// Upstream analyses for PHP 8.5.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-mismatch.php
+// expect_diagnostic: 12: Version requirement <= 8.5 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 20: Version requirement < 7.0 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 28: Version requirement ^5.0 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 36: Version requirement ~5.0 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 44: Version requirement 5.* does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 52: Version requirement <= 8.4 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 60: Version requirement <= 8.5 does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 68: Version requirement 8.3.* does not match 8.5.0...8.5.99. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

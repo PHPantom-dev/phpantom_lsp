@@ -1,0 +1,12 @@
+// test: Data providers that provide no data sets
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, EmptyDataProviderRuleTest::testRule, with PHPUnit 10 or later.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/empty-data-provider.php
+// expect_diagnostic: 21: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+// expect_diagnostic: 109: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+// expect_diagnostic: 158: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+// expect_diagnostic: 173: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+// expect_diagnostic: 190: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+// expect_diagnostic: 336: Data provider method provideData() provides no data sets, which is an error in PHPUnit 10 and newer. // SKIP: a data provider that provides no data sets is not reported
+---

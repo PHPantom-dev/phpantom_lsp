@@ -261,4 +261,82 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on
+
+**Impact: Medium-High · Complexity: Medium**
+
+```php
+$repo = Mockery::mock(OrderRepository::class);
+$repo->shouldReceive('findOpne');   // not reported
+new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface
+```
+
+`Mockery::mock()`, `spy()` and `namedMock()`, and the `mock()` helpers,
+keep the mocked class only through the `@template TMock` docblock Mockery
+1.5 to 1.6.12 declared on them. Mockery 1.6.13 dropped it and returns plain
+`MockInterface`, so on the current release a mock is not the class it
+mocks: passing it where the class is expected is a type mismatch, its
+methods are unknown, and the method an expectation names is checked
+against nothing. PHPStan's Mockery extension decides the type from the
+arguments instead (`MockDynamicReturnTypeExtension`): every `::class` or
+class-name string before the first array or closure, a string that lists
+several (`Foo::class . ', ' . Bar::class`), with an `alias:` or `overload:`
+prefix or a `[method]` suffix removed, and for `namedMock()` all but the
+first. Decide it the same way for every Mockery version, which also covers
+the spellings the template never did. The ported Mockery fixtures in
+`tests/fixtures/phpstan_phpunit/` (`mockery`, `mockery_bar`,
+`mockery_different_namespace`, `mockery_isolated`) mark every report this
+causes as a false positive.
+
+### B1098. `@covers` naming a namespaced function is read as a class
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @covers \App\formatPrice */
+final class FormatPriceTest extends TestCase {}
+```
+
+Up to PHPUnit 9, `@covers` without `::` names a function as well as a
+class, and PHPUnit tries both. PHPantom emits the name as a class
+reference only, so it reports `Class App\formatPrice not found` and does
+not navigate to the function. The ported `class_covers_exists` fixture
+marks it as a false positive.
+
+### B1099. A `setUp()` that always ends the test is told to call the parent's
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+protected function setUp(): void
+{
+    $this->markTestSkipped('Needs a database');
+}
+```
+
+A hook whose every path ends the test, through `markTestSkipped()`,
+`markTestIncomplete()`, `fail()` or a `throw`, never lets the parent's
+hook matter, and PHPStan does not report it. `missing_parent_calls()`
+(`src/diagnostics/parent_calls.rs`) does. Skip a body whose end
+`body_end_is_reachable()` finds unreachable with typed flow facts, as
+`missing_return.rs` builds them, and that holds no `return`. The ported
+`should_call_parent_methods` fixture marks the six cases as false
+positives.
+
+### B1096. An `analyze` path that holds a PSR-4 root is cut down to that root
+
+**Impact: Medium · Complexity: Low**
+
+```json
+{ "autoload-dev": { "psr-4": { "Acme\\Testing\\": "public/lib/testing/classes/" } } }
+```
+
+`phpantom_lsp analyze public` should check every file under `public/`.
+`discover_user_files` (`src/analyse/run.rs`) sorts each directory filter
+by whether it overlaps a PSR-4 root in either direction, and an
+overlapping filter only crops the walk of the PSR-4 roots. A filter that
+contains a root is therefore walked as just that root, and the rest of it
+is skipped without a word. On Moodle, `analyze public admin lib` reports on
+33 files instead of the 13,886 a full walk finds diagnostics in. Only a filter inside a root should crop
+that root's walk; one that contains a root should be walked whole, still
+skipping `vendor/`.

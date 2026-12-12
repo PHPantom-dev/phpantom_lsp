@@ -1,0 +1,7 @@
+// test: Test method version requirements that are not strings
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AttributeRequiresPhpVersionRuleTest::testNonStringArguments, with PHPUnit 12.5.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-non-string.php
+// expect_diagnostic: 35: Version requirement >=8.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

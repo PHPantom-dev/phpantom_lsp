@@ -1,0 +1,35 @@
+# The PHPUnit and Mockery classes the fixtures under data/ and rules/ touch,
+# copied into stubs/ by scripts/extract-framework-stubs.php (with their
+# parents, interfaces, and traits).
+PHPUnit\Framework\Assert
+PHPUnit\Framework\TestCase
+file: phpunit/phpunit/src/Framework/Assert/Functions.php
+PHPUnit\Framework\Attributes\CoversClass
+PHPUnit\Framework\Attributes\CoversFunction
+PHPUnit\Framework\Attributes\CoversMethod
+PHPUnit\Framework\Attributes\DataProvider
+PHPUnit\Framework\Attributes\DataProviderExternal
+PHPUnit\Framework\Attributes\Depends
+PHPUnit\Framework\Attributes\RequiresPhp
+PHPUnit\Framework\Attributes\RequiresPhpunit
+PHPUnit\Framework\Attributes\Test
+PHPUnit\Framework\Attributes\TestWith
+PHPUnit\Framework\Constraint\Constraint
+PHPUnit\Framework\MockObject\InvocationStubber
+PHPUnit\Framework\MockObject\MockBuilder
+PHPUnit\Framework\MockObject\MockObject
+PHPUnit\Framework\MockObject\Rule\InvocationOrder
+PHPUnit\Framework\MockObject\Rule\InvokedCount
+PHPUnit\Framework\MockObject\Stub
+PHPUnit\Framework\MockObject\Stub\Stub
+Mockery
+Mockery\Adapter\Phpunit\MockeryTestCase
+Mockery\CompositeExpectation
+Mockery\Expectation
+Mockery\ExpectationInterface
+Mockery\ExpectsHigherOrderMessage
+Mockery\HigherOrderMessage
+Mockery\LegacyMockInterface
+Mockery\MockInterface
+Mockery\VerificationDirector
+Mockery\VerificationExpectation

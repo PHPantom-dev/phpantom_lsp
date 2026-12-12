@@ -1,0 +1,41 @@
+// test: Mocks Mockery::mock() creates, and the expectations set on them
+// feature: diagnostics
+// Ported from PHPStan's Mockery extension, the analysis of MockeryTest.
+// Upstream analyses its own tests and expects no errors.
+// project: phpstan_phpunit
+// file: rules/Mockery/MockeryTest.php
+// codes: unknown_member, type_mismatch_argument, type_mismatch_property, argument_count_mismatch
+// false_positive: 24: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 26: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 27: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 33: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 35: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 36: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 43: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 50: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 55: a docblock union naming MockInterface is not read as an intersection
+// false_positive: 57: a docblock union naming MockInterface is not read as an intersection
+// false_positive: 64: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 65: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 68: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 74: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 75: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 76: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 79: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 85: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 88: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 94: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 95: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 98: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 104: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 106: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 107: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 113: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 116: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 122: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 124: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 125: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 131: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 133: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 134: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+---

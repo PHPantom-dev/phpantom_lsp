@@ -1,0 +1,15 @@
+// test: Method-level coverage metadata naming something that does not exist
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ClassMethodCoversExistsRuleTest::testRule.
+// PHPantom reports a name on the line of the tag that spells it, where upstream reports the line the method starts on.
+// PHPantom reports the missing @coversDefaultClass on line 6 once, where upstream reports each `::name` under it.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/method-coverage.php
+// codes: unknown_class, unknown_function, unknown_member
+// expect_diagnostic: 6: Class Not\A\Class not found
+// expect_diagnostic: 26: Method PHPUnit\Framework\TestCase::assertNotReal() not found
+// expect_diagnostic: 33: Class Not\A\Class not found
+// expect_diagnostic: 50: @coversDefaultClass defined on class method testBadCoversDefault. // SKIP: @coversDefaultClass on a method is not reported
+// expect_diagnostic: 60: Method PHPUnit\Framework\TestCase::assertNotReal() not found
+// expect_diagnostic: 85: Class already @covers \PHPUnit\Framework\TestCase so the method @covers is redundant. // SKIP: a method @covers that repeats the class one is not reported
+---

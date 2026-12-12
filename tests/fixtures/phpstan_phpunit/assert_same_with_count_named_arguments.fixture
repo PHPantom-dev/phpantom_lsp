@@ -1,0 +1,10 @@
+// test: assertSame() comparing a count, with named arguments
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertSameWithCountRuleTest::testNamedArguments.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-same-count-named-arguments.php
+// expect_diagnostic: 12: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 13: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 15: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 17: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+---

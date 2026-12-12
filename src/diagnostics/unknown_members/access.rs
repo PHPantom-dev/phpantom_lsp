@@ -72,6 +72,10 @@ pub(super) struct MemberAccessSite<'a> {
     /// `'::method'` names, which is checked only when the class it is
     /// written in is a form (see [`crate::drupal::forms`]).
     pub(super) form_callback: bool,
+    /// Whether the member is a PHPUnit coverage target, which is looked up
+    /// as any member (it may be a property hook) but names a method for
+    /// all a message needs to say.
+    pub(super) coverage_target: bool,
 }
 
 impl<'a> MemberAccessSite<'a> {
@@ -212,6 +216,7 @@ impl<'a> MemberAccessSite<'a> {
             trait_self_chain,
             drupal_callback,
             form_callback,
+            coverage_target: *docblock_ref == DocblockMemberRef::PhpUnit,
         })
     }
 
@@ -255,7 +260,7 @@ impl<'a> MemberAccessSite<'a> {
 
     /// "method", "property", or "constant", for messages.
     pub(super) fn kind_label(&self) -> &'static str {
-        if self.is_method_call {
+        if self.is_method_call || self.coverage_target {
             "method"
         } else if self.is_static && !self.is_static_property {
             "constant"
@@ -276,7 +281,7 @@ impl<'a> MemberAccessSite<'a> {
     /// The member as PHP spells it, on `owner` when there is one:
     /// `Foo::bar()`, `Foo::$bar`, `Foo::BAR`, or `bar()`, `$bar`, `BAR`.
     pub(super) fn spelled(&self, owner: Option<&str>) -> String {
-        let member = if self.is_method_call {
+        let member = if self.is_method_call || self.coverage_target {
             format!("{}()", self.member_name)
         } else if self.is_static && !self.is_static_property {
             self.member_name.to_string()

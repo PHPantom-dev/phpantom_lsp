@@ -1,0 +1,10 @@
+// test: assertEmpty() and assertNotEmpty(), which accept too much
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertEmptyIsDiscouragedRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-empty-is-discouraged.php
+// expect_diagnostic: 13: assertEmpty() is not allowed. Use more strict assertion. // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 14: assertNotEmpty() is not allowed. Use more strict assertion. // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 15: assertEmpty() is not allowed. Use more strict assertion. // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 16: assertNotEmpty() is not allowed. Use more strict assertion. // SKIP: no check suggests a more specific assertion
+---

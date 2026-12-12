@@ -15018,6 +15018,8 @@ class Widget
 /// PHPUnit errors out on a target that names nothing, so a dangling one is a
 /// real problem in all three spellings (a `@covers` FQSEN, `@covers ::name`
 /// under a `@coversDefaultClass`, and the `#[CoversMethod]` attribute).
+/// A coverage target names a method, so the message says so even where the
+/// spelling has no `()`.
 #[test]
 fn flags_a_coverage_target_that_names_nothing() {
     let backend = create_test_backend();
@@ -15050,9 +15052,10 @@ class AttributeTest {}
     let diags = unknown_member_diagnostics(&backend, uri, text);
     for name in ["nonExistentMethod", "alsoMissing", "missingViaAttribute"] {
         assert!(
-            diags
-                .iter()
-                .any(|d| message_text(&d.message).contains(name)),
+            diags.iter().any(|d| {
+                let message = message_text(&d.message);
+                message.starts_with("Method ") && message.contains(&format!("{name}()"))
+            }),
             "coverage metadata naming the missing `{name}` must be flagged, got: {:?}",
             diags.iter().map(|d| &d.message).collect::<Vec<_>>()
         );

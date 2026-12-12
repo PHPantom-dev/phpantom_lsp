@@ -1,0 +1,9 @@
+// test: assertSame() expecting null, where assertNull() is meant
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertSameNullExpectedRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-same-null-expected.php
+// expect_diagnostic: 10: You should use assertNull() instead of assertSame(null, $actual). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 24: You should use assertNull() instead of assertSame(null, $actual). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 60: You should use assertNull() instead of assertSame(null, $actual). // SKIP: no check suggests a more specific assertion
+---

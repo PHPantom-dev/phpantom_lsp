@@ -1,0 +1,12 @@
+{
+    "name": "phpantom/phpstan-phpunit-fixtures",
+    "description": "The project PHPStan's PHPUnit and Mockery extension fixtures run in",
+    "type": "project",
+    "require-dev": {
+        "mockery/mockery": "^1.6",
+        "phpunit/phpunit": "^12.5"
+    },
+    "config": {
+        "vendor-dir": "stubs"
+    }
+}

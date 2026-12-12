@@ -1,0 +1,12 @@
+// test: assertSame() called statically on values that can never be identical
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertSameStaticMethodDifferentTypesRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-same.php
+// expect_diagnostic: 16: Call to static method PHPUnit\Framework\Assert::assertSame() with '1' and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 17: Call to static method PHPUnit\Framework\Assert::assertSame() with '1' and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 18: Call to static method PHPUnit\Framework\Assert::assertSame() with '1' and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 53: Call to static method PHPUnit\Framework\Assert::assertSame() with 1 and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 54: Call to static method PHPUnit\Framework\Assert::assertSame() with 1 and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 55: Call to static method PHPUnit\Framework\Assert::assertSame() with 1 and 2 will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+---

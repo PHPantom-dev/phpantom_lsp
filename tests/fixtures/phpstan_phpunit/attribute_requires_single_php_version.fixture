@@ -1,0 +1,6 @@
+// test: A version requirement checked against a single PHP version
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AttributeRequiresSinglePhpVersionRuleTest::testPhpVersionMismatch.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version-mismatch.php
+---

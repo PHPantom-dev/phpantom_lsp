@@ -1,0 +1,11 @@
+// test: assertSame() comparing a count, where assertCount() is meant
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertSameWithCountRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-same-count.php
+// expect_diagnostic: 10: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 22: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 30: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, $variable->count()). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 40: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 45: You should use assertCount($expectedCount, $variable) instead of assertSame($expectedCount, count($variable)). // SKIP: no check suggests a more specific assertion
+---

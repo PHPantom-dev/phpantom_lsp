@@ -1,0 +1,6 @@
+// test: Data sets keyed by parameter name, which PHPUnit 11 passes as named arguments
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testNamedArgumentsInDataProviders, with PHPUnit 11 or later.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-named-args.php
+---

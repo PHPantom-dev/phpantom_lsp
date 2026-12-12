@@ -1,0 +1,10 @@
+// test: Mocks and spies Mockery creates in setUp()
+// feature: diagnostics
+// Ported from PHPStan's Mockery extension, the analysis of MockeryBarTest.
+// Upstream analyses its own tests and expects no errors.
+// project: phpstan_phpunit
+// file: rules/Mockery/MockeryBarTest.php
+// codes: unknown_member, type_mismatch_argument, type_mismatch_property, argument_count_mismatch
+// false_positive: 22: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+// false_positive: 23: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
+---

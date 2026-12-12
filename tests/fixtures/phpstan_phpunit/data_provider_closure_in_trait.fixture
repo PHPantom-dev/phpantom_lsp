@@ -1,0 +1,7 @@
+// test: Data sets a #[DataProviderClosure] on a trait method returns
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testDataProviderClosureInTrait.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-closure-trait-user.php
+// file: rules/PHPUnit/data-provider-closure-trait.php
+---

@@ -1,0 +1,13 @@
+// test: An expectation naming a method the mocked class does not have
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, MockMethodCallRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/mock-method-call.php
+// codes: unknown_member
+// expect_diagnostic: 15: Method MockMethodCall\Bar::doBadThing() not found
+// expect_diagnostic: 20: Method MockMethodCall\Bar::doBadThing() not found
+// expect_diagnostic: 36: Method MockMethodCall\Bar::doBadThing() not found
+// expect_diagnostic: 49: Trying to mock an undefined method bazMethod() on class MockMethodCall\FooInterface&MockMethodCall\BarInterface. // SKIP: the mocks createMockForIntersectionOfInterfaces() and createStubForIntersectionOfInterfaces() return are not intersections
+// expect_diagnostic: 57: Trying to mock an undefined method bazMethod() on class MockMethodCall\FooInterface&MockMethodCall\BarInterface. // SKIP: the mocks createMockForIntersectionOfInterfaces() and createStubForIntersectionOfInterfaces() return are not intersections
+// false_positive: 86: a mock of a final class is not never, so the method it names is looked up on the class
+---

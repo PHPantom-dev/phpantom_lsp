@@ -1,0 +1,7 @@
+// test: Data sets a #[DataProviderClosure] returns
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDataRuleTest::testDataProviderClosureUnsupportedPHPUnitVersion.
+// #[DataProviderClosure] is new in PHPUnit 13.4, and the project installs PHPUnit 12, where upstream reports nothing.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-closure.php
+---

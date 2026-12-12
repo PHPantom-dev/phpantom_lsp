@@ -241,7 +241,8 @@ fn trait_declaration(
 }
 
 /// Whether `method` calls `parent::name()` anywhere in its own body. A
-/// call inside an anonymous class names that class's parent instead.
+/// call inside an anonymous class names that class's parent instead, and
+/// one inside a closure or arrow function runs only if that is called.
 fn calls_parent(method: Node<'_, '_>, name: &str) -> bool {
     let mut found = false;
     crate::parser::for_each_node_with_ancestors(method, |node, ancestors| {
@@ -260,9 +261,12 @@ fn calls_parent(method: Node<'_, '_>, name: &str) -> bool {
         if !method.value.eq_ignore_ascii_case(name.as_bytes()) {
             return;
         }
-        found = !ancestors
-            .iter()
-            .any(|ancestor| matches!(ancestor, Node::AnonymousClass(_)));
+        found = !ancestors.iter().any(|ancestor| {
+            matches!(
+                ancestor,
+                Node::AnonymousClass(_) | Node::Closure(_) | Node::ArrowFunction(_)
+            )
+        });
     });
     found
 }

@@ -1,0 +1,8 @@
+// test: assertEmpty() on an array whose emptiness is known
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, ImpossibleCheckTypeMethodCallRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/impossible-assert-method-call.php
+// expect_diagnostic: 14: Call to method PHPUnit\Framework\Assert::assertEmpty() with array{} will always evaluate to true. // SKIP: no check reports an assertion that always passes or always fails
+// expect_diagnostic: 15: Call to method PHPUnit\Framework\Assert::assertEmpty() with array{1, 2, 3} will always evaluate to false. // SKIP: no check reports an assertion that always passes or always fails
+---

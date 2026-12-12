@@ -1,0 +1,8 @@
+// test: A test method requiring an incomplete PHP version
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AttributeRequiresPhpVersionRuleTest::testWarnAboutIncompleteVersion, with PHPUnit 12.5.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/requires-php-version.php
+// expect_diagnostic: 12: Version requirement 8.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+// expect_diagnostic: 20: Version requirement >=8.0 is incomplete. Expect a version composed of major, minor and patch. // SKIP: #[RequiresPhp] and #[RequiresPhpunit] version requirements are not checked
+---

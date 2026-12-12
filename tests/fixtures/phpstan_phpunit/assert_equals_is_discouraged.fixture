@@ -1,0 +1,20 @@
+// test: assertEquals() between scalars of one type, where assertSame() is meant
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, AssertEqualsIsDiscouragedRuleTest::testRule.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/assert-equals-is-discouraged.php
+// expect_diagnostic: 19: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 22: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 23: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 24: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 25: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 26: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 27: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 28: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 29: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 30: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 32: You should use assertSame() instead of assertEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 37: You should use assertNotSame() instead of assertNotEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 38: You should use assertNotSame() instead of assertNotEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+// expect_diagnostic: 39: You should use assertNotSame() instead of assertNotEquals(), because both values are scalars of the same type // SKIP: no check suggests a more specific assertion
+---

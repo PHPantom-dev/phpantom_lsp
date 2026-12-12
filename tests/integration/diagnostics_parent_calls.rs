@@ -103,8 +103,8 @@ namespace Tests\Feature {
     assert_eq!(collect(tests), Vec::<String>::new());
 }
 
-/// A call to the wrong parent method, or to the parent of an anonymous
-/// class, does not run the hook.
+/// A call to the wrong parent method, to the parent of an anonymous class,
+/// or from a closure that may never be called, does not run the hook.
 #[test]
 fn other_parent_calls_do_not_count() {
     let tests = r#"
@@ -118,12 +118,21 @@ namespace Tests\Feature {
                 protected function setUp(): void { parent::setUp(); }
             };
         }
+
+        protected function tearDown(): void
+        {
+            $later = function (): void { parent::tearDown(); };
+            $alsoLater = fn () => parent::tearDown();
+        }
     }
 }
 "#;
     assert_eq!(
         collect(tests),
-        vec!["This override does not call parent::setUp()"]
+        vec![
+            "This override does not call parent::setUp()",
+            "This override does not call parent::tearDown()",
+        ]
     );
 }
 

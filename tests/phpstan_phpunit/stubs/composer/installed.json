@@ -1,0 +1,33 @@
+{
+    "packages": [
+        {
+            "name": "mockery/mockery",
+            "version": "1.6.15",
+            "type": "library",
+            "autoload": {
+                "files": [
+                    "library/helpers.php",
+                    "library/Mockery.php"
+                ],
+                "psr-4": {
+                    "Mockery\\": "library/Mockery"
+                }
+            },
+            "install-path": "../mockery/mockery"
+        },
+        {
+            "name": "phpunit/phpunit",
+            "version": "12.5.48",
+            "type": "library",
+            "autoload": {
+                "files": [
+                    "src/Framework/Assert/Functions.php"
+                ],
+                "classmap": [
+                    "src/"
+                ]
+            },
+            "install-path": "../phpunit/phpunit"
+        }
+    ]
+}

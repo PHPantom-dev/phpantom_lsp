@@ -1,0 +1,7 @@
+// test: Expectations on a mock of a class with a property hook
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, MockMethodCallRuleTest::testBug227.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/bug-227.php
+// codes: unknown_member
+---

@@ -1,0 +1,14 @@
+{
+    "_readme": "Only the PHPUnit version, which decides whether a data provider must be static.",
+    "packages": [],
+    "packages-dev": [
+        {
+            "name": "mockery/mockery",
+            "version": "1.6.15"
+        },
+        {
+            "name": "phpunit/phpunit",
+            "version": "12.5.48"
+        }
+    ]
+}

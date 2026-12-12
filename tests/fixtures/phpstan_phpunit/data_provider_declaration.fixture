@@ -1,0 +1,17 @@
+// test: Data providers PHPUnit cannot find or call
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DataProviderDeclarationRuleTest::testRule, with PHPUnit 10 or later.
+// PHPantom reports a provider on the line of the tag or attribute that names it, where upstream reports the line the test method starts on.
+// project: phpstan_phpunit
+// file: rules/PHPUnit/data-provider-declaration.php
+// codes: invalid_phpunit_data_provider, unknown_class, unknown_member
+// expect_diagnostic: 11: @dataProvider providebaz related method is used with incorrect case: provideBaz. // SKIP: a provider named in the wrong case is not reported
+// expect_diagnostic: 12: Data provider method ExampleTestCase\FooTestCase::provideQux() must be static
+// expect_diagnostic: 13: Data provider method ExampleTestCase\FooTestCase::provideQuux() must be public
+// expect_diagnostic: 66: Method ExampleTestCase\BarTestCase::provideNonExisting() not found
+// expect_diagnostic: 67: Class ExampleTestCase\NonExisting not found // SKIP: the class a `Class::method` data provider names is not checked
+// expect_diagnostic: 85: Method ExampleTestCase\BazTestCase::provideNonExisting() not found
+// expect_diagnostic: 86: Method ExampleTestCase\BazTestCase::provideNonExisting2() not found
+// expect_diagnostic: 87: @dataProvider ExampleTestCase\BarTestCase::providetootherclass related method is used with incorrect case: provideToOtherClass. // SKIP: a provider named in the wrong case is not reported
+// expect_diagnostic: 88: @dataProvider ExampleTestCase\BarTestCase::providetootherclass related method is used with incorrect case: provideToOtherClass. // SKIP: a provider named in the wrong case is not reported
+---

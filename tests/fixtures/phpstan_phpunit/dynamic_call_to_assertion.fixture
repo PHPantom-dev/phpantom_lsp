@@ -1,0 +1,7 @@
+// test: Assertions may be called on $this
+// feature: diagnostics
+// Ported from PHPStan's PHPUnit extension, DynamicCallToAssertionIgnoreExtensionTest::testRule.
+// project: phpstan_phpunit
+// file: rules/Type/PHPUnit/dynamic-call-to-assertion.php
+// expect_diagnostic: 17: Dynamic call to static method DynamicCallToAssertion\Foo::staticFn(). // SKIP: a static method called on an instance is not reported
+---
