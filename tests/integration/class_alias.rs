@@ -196,6 +196,17 @@ fn legacy_project(tail: &str) -> tempfile::TempDir {
     );
     write_file_at(
         root,
+        "lib/classes/output/renderer_base.php",
+        concat!(
+            "<?php\n",
+            "namespace core\\output;\n",
+            "interface renderable {}\n",
+            "class_alias(renderable::class, \\renderable::class);\n",
+            "class renderer_base { public function render(renderable $widget): string { return ''; } }\n",
+        ),
+    );
+    write_file_at(
+        root,
         "index.php",
         &format!(
             concat!(
@@ -208,6 +219,11 @@ fn legacy_project(tail: &str) -> tempfile::TempDir {
                 "keep(new \\core\\url());\n",
                 "$context = new context_course();\n",
                 "echo $context->id;\n",
+                "class widget implements renderable {{}}\n",
+                "class page_url extends moodle_url {{}}\n",
+                "echo (new core\\output\\renderer_base())->render(new widget());\n",
+                "echo show(new page_url());\n",
+                "keep(new page_url());\n",
                 "{}\n",
             ),
             tail
