@@ -4181,7 +4181,14 @@ file that declares it.</p>
 <a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a>│   in uri_classes_index under a phpantom-stub:// URI.
 <a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a>│   ↓ miss
 <a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>│
-<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>└── None
+<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>├── Phase 4: class_alias() names (SymbolIndex::class_aliases)
+<a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a>│   An alias resolves to the class it names, by the same lookup.
+<a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a>│   The full-scan finds alias names without parsing; a parse of the
+<a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a>│   declaring file (made here when only the scan has seen it) records
+<a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a>│   the class each one names (src/class_aliases.rs).
+<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a>│   ↓ miss
+<a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>│
+<a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a>└── None
 </code></pre></div>
 <h3 id="caching">Caching<a class="headerlink" href="#caching" title="Permanent link">&para;</a></h3>
 <p>Every phase that successfully parses a file caches the result in <code>uri_classes_index</code>, <code>fqn_class_index</code>, and <code>fqn_uri_index</code>. This means:</p>
