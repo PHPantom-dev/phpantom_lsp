@@ -3,6 +3,7 @@
 //! between an attribute name and the variable it becomes.
 
 use super::*;
+use crate::template::attribute_names::camel_case_attr_name;
 
 /// One attribute of a component tag, as its attribute list spells it.
 ///
@@ -375,45 +376,4 @@ fn slot_tag_name(masked: &str, tag_name: &str, lexed: &TagAttributes) -> Option<
 /// `name="…"` attribute, lexing from `name_end`, the end of the tag name.
 pub(crate) fn legacy_slot_name(content: &str, name_end: usize) -> Option<String> {
     slot_tag_name(content, "slot", &lex_tag_attributes(content, name_end))
-}
-
-/// Convert a kebab-case attribute name to the camelCase variable name
-/// Blade exposes it as (`Illuminate\Support\Str::camel`). A PHP variable
-/// name cannot contain a hyphen, so only the camelCase form of a
-/// hyphenated attribute is ever accessible inside the template.
-pub(crate) fn camel_case_attr_name(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    let mut upper_next = false;
-    for ch in name.chars() {
-        if ch == '-' || ch == '_' {
-            upper_next = true;
-            continue;
-        }
-        if upper_next {
-            out.extend(ch.to_uppercase());
-            upper_next = false;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-/// Convert a camelCase name to the kebab-case attribute (or tag-name)
-/// segment it is written as, matching `Illuminate\Support\Str::kebab`: a
-/// delimiter goes before every capital that isn't the first character, and
-/// existing separators are kept.
-///
-/// The inverse of [`camel_case_attr_name`] for the names Blade round-trips
-/// (`hairAnalysis` ↔ `hair-analysis`), and the transform that turns a
-/// component class's name into the tag that reaches it.
-pub(crate) fn kebab_case(name: &str) -> String {
-    let mut out = String::with_capacity(name.len() + 4);
-    for (i, ch) in name.char_indices() {
-        if ch.is_uppercase() && i > 0 {
-            out.push('-');
-        }
-        out.extend(ch.to_lowercase());
-    }
-    out
 }

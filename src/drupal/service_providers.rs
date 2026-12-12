@@ -23,7 +23,7 @@ use mago_syntax::parser::parse_file_content;
 use crate::Backend;
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::names::OwnedResolvedNames;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// Where core keeps the provider it registers on every site.
 const CORE_SERVICE_PROVIDER: &str = "core/lib/Drupal/Core/CoreServiceProvider.php";
@@ -131,7 +131,7 @@ fn collect_from_alter(
     // The service each variable holds the definition of, as the statements
     // assign them in order.
     let mut definitions: HashMap<String, String> = HashMap::new();
-    crate::virtual_members::laravel::walk_block_expressions(body, &mut |expr| {
+    crate::expr_walker::walk_block_expressions(body, &mut |expr| {
         match expr {
             Expression::Assignment(assignment) if assignment.operator.is_assign() => {
                 if let Expression::Variable(Variable::Direct(variable)) = assignment.lhs {

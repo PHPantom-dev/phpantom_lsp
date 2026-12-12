@@ -1,28 +1,8 @@
-use super::join_call_site_types;
 use crate::Backend;
-use crate::atom::atom;
-use crate::php_type::PhpType;
 use tower_lsp_server::gen_lsp_types::Uri;
 
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-
-/// The joined union's member order must not depend on the order the
-/// call sites were visited in, since that order comes from a
-/// `HashMap` snapshot and varies across runs.
-#[test]
-fn union_order_is_independent_of_visit_order() {
-    let a = PhpType::named(atom("App\\Item"));
-    let b = PhpType::literal_string_raw("fallback");
-
-    let forward = join_call_site_types(vec![a.clone(), b.clone()]).to_string();
-    let backward = join_call_site_types(vec![b, a]).to_string();
-
-    assert_eq!(
-        forward, backward,
-        "joining the same types in reverse order must produce the same union string"
-    );
-}
 
 #[test]
 fn headless_view_snapshot_builds_local_candidates() {

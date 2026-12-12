@@ -64,7 +64,7 @@ fn wrapper_scope(statements: &[Statement<'_>]) -> Option<ScopeMap> {
         let Statement::Function(func) = stmt else {
             return None;
         };
-        if bytes_to_str(func.name.value) != super::WRAPPER_FUNCTION {
+        if bytes_to_str(func.name.value) != crate::template::WRAPPER_FUNCTION {
             return None;
         }
         Some(collect_function_scope(

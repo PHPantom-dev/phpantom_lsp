@@ -1,5 +1,5 @@
-use super::super::config_values::parse_config_tree;
 use super::*;
+use crate::array_file::values::parse_config_tree;
 
 /// A fake compatibility filter: `User` and `Admin` (short or FQN) are known
 /// `Authenticatable` subtypes; anything else is rejected.

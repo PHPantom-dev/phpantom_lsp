@@ -15,11 +15,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::component_tags::kebab_case;
 use super::preprocessor::{ComponentBinding, ComponentParameter, ComponentTarget};
 use crate::Backend;
 use crate::class_lookup::Fqn;
 use crate::composer::psr4_directories_for_namespace;
+use crate::template::attribute_names::kebab_case;
 
 /// The namespace tail Laravel looks for class-based components under when no
 /// provider registers a namespace of its own.

@@ -2,7 +2,7 @@
 //! options a command reads from its own signature (`$this->option('queue')`).
 
 use super::*;
-use crate::virtual_members::laravel::helpers::string_literal_at_range;
+use crate::parser::string_literal_at_range;
 
 /// If the first argument of `argument_list` is a plain, non-empty string
 /// literal, push a [`SymbolKind::CommandOwnParam`] span covering the string

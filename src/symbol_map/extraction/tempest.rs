@@ -1,8 +1,8 @@
 //! Tempest view paths, URI calls, and route attributes collected during indexing.
 
 use super::*;
+use crate::parser::resolved_string_literal_including_empty;
 use crate::symbol_map::StringKeyKind;
-use crate::virtual_members::laravel::helpers::resolved_string_literal_including_empty;
 
 /// Keep route-shaped attributes during the class walk. Their types are
 /// resolved later, when cross-file interfaces are available.

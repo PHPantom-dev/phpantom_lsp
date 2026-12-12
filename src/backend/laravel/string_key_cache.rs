@@ -48,14 +48,7 @@ pub(crate) struct LaravelStringKeyCache {
     /// The parsed tree of every config file, framework defaults merged in,
     /// keyed by its prefix.  Shared behind an `Arc` because every
     /// `config('…')` call the type engine resolves reads it.
-    pub config_trees: Option<
-        std::sync::Arc<
-            Vec<(
-                String,
-                crate::virtual_members::laravel::config_values::ConfigNode,
-            )>,
-        >,
-    >,
+    pub config_trees: Option<std::sync::Arc<Vec<(String, crate::array_file::values::ConfigNode)>>>,
     /// The variables service providers share into every template, and the
     /// ones their view composers add to the templates they target, with each
     /// value expression already resolved to a type.  Shared behind an `Arc`

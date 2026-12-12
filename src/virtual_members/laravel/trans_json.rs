@@ -95,7 +95,7 @@ pub(crate) fn find_json_trans_references(
             key: declaration.key.clone(),
         },
     ]);
-    Some(super::string_keys::find_laravel_string_key_references(
+    Some(crate::references::find_string_key_references(
         backend,
         &kind,
         &declaration.key,

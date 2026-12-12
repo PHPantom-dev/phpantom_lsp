@@ -191,7 +191,7 @@ impl Backend {
                 self.magento_name_definitions(named, &key, uri, span.start)
             }
             SymbolKind::StringKey { kind, key, .. } if self.string_key_kind_enabled(kind) => {
-                crate::virtual_members::laravel::resolve_laravel_string_key(self, &kind, &key, uri)
+                crate::definition::resolve_string_key(self, &kind, &key, uri)
             }
             // The method of a Drupal `service:method` handler, of the
             // service's class.

@@ -71,7 +71,10 @@ mod global_symbols;
 pub(crate) mod implementation;
 pub(crate) mod member;
 mod resolve;
+mod string_keys;
 mod type_definition;
+
+pub(crate) use string_keys::resolve_string_key;
 
 /// Build an LSP `Location` with a zero-width range (start == end).
 ///

@@ -11,8 +11,8 @@ use mago_span::HasSpan;
 use mago_syntax::walker::Walker;
 
 use super::*;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::ReceiverClass;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use crate::yii::translations::{is_message_id, message_key};
 
 /// The category the translators of the code being extracted look IDs up in

@@ -17,8 +17,9 @@ use crate::parser::walk_nodes;
 use crate::type_engine::resolver::{VarResolutionCtx, resolve_target_classes};
 use crate::types::{AccessKind, ClassInfo, ClassLikeKind, MethodInfo, PropertySource, Visibility};
 
-use super::super::expr_walker::walk_program_expressions;
-use super::super::helpers::{camel_to_snake, extract_string_literal};
+use super::super::helpers::camel_to_snake;
+use crate::expr_walker::walk_program_expressions;
+use crate::parser::extract_string_literal;
 
 const VALIDATOR: &str = "Illuminate\\Validation\\Validator";
 const ATTRIBUTES: &str = "Illuminate\\Validation\\Concerns\\ValidatesAttributes";
@@ -405,10 +406,7 @@ fn registrations(
             }
             let Some((name, start, _)) = crate::call_args::first_param_arg(arguments, "rule")
                 .and_then(|argument| {
-                    super::super::helpers::extract_string_literal_including_empty(
-                        argument.value(),
-                        content,
-                    )
+                    crate::parser::extract_string_literal_including_empty(argument.value(), content)
                 })
             else {
                 out.dynamic |= receiver_known;
@@ -539,7 +537,7 @@ fn collect_aliases(root: Node<'_, '_>, content: &str, out: &mut Vec<(String, Str
         if method.name.value.eq_ignore_ascii_case(b"normalizeRule")
             && let MethodBody::Concrete(body) = &method.body
         {
-            super::super::expr_walker::walk_block_expressions(body, &mut |expression| {
+            crate::expr_walker::walk_block_expressions(body, &mut |expression| {
                 if let Expression::Match(expression) = expression {
                     for arm in expression.arms.iter() {
                         let MatchArm::Expression(arm) = arm else {

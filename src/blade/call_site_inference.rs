@@ -36,13 +36,12 @@ use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap};
 use crate::type_engine::resolver::{FileCtx, Loaders};
 use crate::type_engine::variable::resolution::VarQuery;
 
+pub(crate) use super::view_call_walker::string_literal_contents;
 use super::view_call_walker::{
     BladeDirectiveCollectCtx, BladeDirectiveWalker, CollectCtx, SiteDraft, SiteEntry,
     ViewCallWalker, each_variable_type,
 };
-pub(crate) use super::view_call_walker::{
-    data_shape_entries, qualify_class_names, string_literal_contents,
-};
+use crate::template::call_site::{data_shape_entries, join_call_site_types, qualify_class_names};
 
 /// A variable passed to a template at one call site: the name (without
 /// `$`) and the expression's resolved type.
@@ -165,26 +164,6 @@ fn push_undeclared(declared: &mut InjectedVars, vars: InjectedVars) {
             continue;
         }
         declared.push((name, ty));
-    }
-}
-
-/// Deduplicate and union one variable's types across every call site that
-/// passed it. Sorts the deduplicated members by their rendered form first,
-/// so the result does not depend on the order the call sites were visited
-/// in (the snapshot they come from is built from a `HashMap`, whose
-/// iteration order varies across runs).
-pub(crate) fn join_call_site_types(types: Vec<PhpType>) -> PhpType {
-    let mut unique: Vec<PhpType> = Vec::new();
-    for ty in types {
-        if !unique.iter().any(|u| u.equivalent(&ty)) {
-            unique.push(ty);
-        }
-    }
-    unique.sort_by_key(|a| a.to_string());
-    if unique.len() == 1 {
-        unique.pop().unwrap()
-    } else {
-        PhpType::union(unique)
     }
 }
 

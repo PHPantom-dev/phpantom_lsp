@@ -7,9 +7,9 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::array_file::values::{ConfigNode, ConfigValue};
 use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
-use crate::virtual_members::laravel::config_values::{ConfigNode, ConfigValue};
 
 use super::formatting::{function_markdown, inline_code, make_hover};
 
@@ -27,10 +27,9 @@ impl Backend {
         uri: &str,
         dir: &str,
     ) -> Option<(Uri, String)> {
-        let location =
-            crate::virtual_members::laravel::resolve_laravel_string_key(self, kind, key, uri)
-                .into_iter()
-                .next()?;
+        let location = crate::definition::resolve_string_key(self, kind, key, uri)
+            .into_iter()
+            .next()?;
         let path = location.uri.path();
         let short_path = match path.rsplit_once(&format!("/{dir}/")) {
             Some((_, rest)) => format!("{dir}/{rest}"),
@@ -135,9 +134,7 @@ impl Backend {
                 self.twig_variable_detail(uri, Some(offset as usize), key),
             ),
             StringKeyKind::Route => {
-                let locations = crate::virtual_members::laravel::resolve_laravel_string_key(
-                    self, kind, key, uri,
-                );
+                let locations = crate::definition::resolve_string_key(self, kind, key, uri);
                 let detail = if let Some(loc) = locations.first() {
                     let path = loc.uri.path();
                     // A conventional route file lives under `routes/`, so
@@ -171,9 +168,7 @@ impl Backend {
             }
             StringKeyKind::ConfigResource(resource) => {
                 let descriptor = crate::symbol_map::laravel_resources::descriptor(*resource);
-                let locations = crate::virtual_members::laravel::resolve_laravel_string_key(
-                    self, kind, key, uri,
-                );
+                let locations = crate::definition::resolve_string_key(self, kind, key, uri);
                 let detail = locations
                     .first()
                     .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
@@ -184,9 +179,7 @@ impl Backend {
                 (descriptor.hover_label, detail)
             }
             StringKeyKind::View | StringKeyKind::TempestView { .. } => {
-                let locations = crate::virtual_members::laravel::resolve_laravel_string_key(
-                    self, kind, key, uri,
-                );
+                let locations = crate::definition::resolve_string_key(self, kind, key, uri);
                 let detail = if let Some(loc) = locations.first() {
                     // Show the path relative to the workspace root so
                     // custom view directories (from `config/view.php`)
@@ -322,9 +315,9 @@ impl Backend {
                 // key resolves to, except for names that read as naming a
                 // credential: those are the ones worth not putting on screen
                 // during a screen share.
-                let detail = match crate::virtual_members::laravel::env_declaration(self, key) {
+                let detail = match crate::dotenv::env_declaration(self, key) {
                     Some(decl) => {
-                        let value = if crate::virtual_members::laravel::env_name_is_sensitive(key) {
+                        let value = if crate::dotenv::env_name_is_sensitive(key) {
                             "Value hidden".to_string()
                         } else if decl.value.is_empty() {
                             "Set to an empty value".to_string()
@@ -700,8 +693,8 @@ impl Backend {
         if let Some(default) = default.as_deref().and_then(describe_config_value) {
             detail.push_str(&format!(", defaulting to {default}"));
         }
-        if let Some(decl) = crate::virtual_members::laravel::env_declaration(self, name) {
-            let set_to = if crate::virtual_members::laravel::env_name_is_sensitive(name) {
+        if let Some(decl) = crate::dotenv::env_declaration(self, name) {
+            let set_to = if crate::dotenv::env_name_is_sensitive(name) {
                 "its value is hidden".to_string()
             } else if decl.value.is_empty() {
                 "it is set to an empty value".to_string()

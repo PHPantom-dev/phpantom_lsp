@@ -16,12 +16,12 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Range};
 
 use crate::Backend;
 use crate::blade::component_tags::{
-    DYNAMIC_COMPONENT, TagKind, TagPart, camel_case_attr_name, is_slot_tag_name,
-    open_component_tag_at, tag_token_at,
+    DYNAMIC_COMPONENT, TagKind, TagPart, is_slot_tag_name, open_component_tag_at, tag_token_at,
 };
 use crate::blade::directives::{boundary_before, is_word_byte};
 use crate::blade::discovery::LivewireTarget;
 use crate::blade::wire_attributes::{WireCursor, WireTarget, wire_cursor_at};
+use crate::template::attribute_names::camel_case_attr_name;
 use crate::text_position::position_to_byte_offset;
 
 impl Backend {

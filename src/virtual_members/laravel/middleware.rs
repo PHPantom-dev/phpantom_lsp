@@ -30,9 +30,9 @@ use mago_syntax::cst::*;
 use mago_syntax::parser::parse_file_content;
 
 use super::file_contributions::{Contribution, FileContributions};
-use super::helpers::string_literal_at;
 use crate::atom::bytes_to_str;
 use crate::names::OwnedResolvedNames;
+use crate::parser::string_literal_at;
 
 /// The class holding the framework's default aliases and groups, and the
 /// type of the configurator `withMiddleware()` passes its callback.

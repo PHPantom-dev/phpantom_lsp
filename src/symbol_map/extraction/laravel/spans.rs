@@ -5,7 +5,7 @@
 //! [`StringKeyKind`]: crate::symbol_map::StringKeyKind
 
 use super::*;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// If the first argument of `argument_list` is a non-empty, non-interpolated
 /// string literal, push a [`SymbolKind::StringKey`] span covering the

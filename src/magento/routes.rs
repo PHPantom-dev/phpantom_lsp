@@ -819,9 +819,9 @@ impl Backend {
         for key in keys {
             let reference_key = crate::reference_index::string_key_reference_key(kind, &key);
             let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-            for location in crate::virtual_members::laravel::find_string_key_usages(
-                &kind, &key, self, &snapshot, false,
-            ) {
+            for location in
+                crate::references::find_string_key_usages(&kind, &key, self, &snapshot, false)
+            {
                 if !locations.contains(&location) {
                     locations.push(location);
                 }

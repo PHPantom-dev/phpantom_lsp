@@ -499,7 +499,7 @@ impl Backend {
                     let locs = self.drupal_hook_definitions(uri, symbol.start, key);
                     return (!locs.is_empty()).then_some(locs);
                 }
-                let mut locs = laravel::resolve_laravel_string_key(self, kind, key, uri);
+                let mut locs = crate::definition::resolve_string_key(self, kind, key, uri);
                 if *kind == crate::symbol_map::StringKeyKind::QueueName {
                     let start =
                         crate::text_position::offset_to_position(content, symbol.start as usize);

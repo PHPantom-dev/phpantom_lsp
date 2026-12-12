@@ -450,7 +450,7 @@ that is hard to reason about anyway.
 Go-to-definition is implemented for **route names** (`route()`), **config
 keys**, **env vars**, **translation keys**, and **view names** via the
 declaration scanners in `virtual_members/laravel/{route_names, config_keys,
-env_vars, trans_keys, view_names}.rs`. These walk the relevant source files
+trans_keys, view_names}.rs` and `dotenv.rs`. These walk the relevant source files
 and resolve a string key to its declaration site. **Asset paths** (`asset()`,
 `mix()`, `@vite`) and **Inertia pages** resolve against the filesystem at
 request time (`virtual_members/laravel/assets.rs`). `StringKey` also

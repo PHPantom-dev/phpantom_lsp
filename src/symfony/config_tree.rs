@@ -562,7 +562,7 @@ const FRAMEWORK_CONFIG: &str = "Symfony\\Config\\FrameworkConfig";
 /// kernel's own route loading.  A resource that is not a literal cannot be
 /// told to be the kernel's.
 fn is_foreign_php_resource(value: &Expression<'_>, content: &str) -> bool {
-    match crate::virtual_members::laravel::helpers::resolved_string_literal(value, content) {
+    match crate::parser::resolved_string_literal(value, content) {
         Some((resource, _, _)) => {
             let resource = resource.trim();
             !resource.is_empty() && resource != KERNEL_ROUTE_RESOURCE
@@ -627,9 +627,7 @@ pub(crate) fn php_configures_foreign_router_resource(
             }
         }
     };
-    crate::virtual_members::laravel::walk_program_expressions(program, &mut |expr: &Expression<
-        '_,
-    >| {
+    crate::expr_walker::walk_program_expressions(program, &mut |expr: &Expression<'_>| {
         found = match expr {
             Expression::Closure(closure) => {
                 note_params(&closure.parameter_list, &mut framework_params);
@@ -651,10 +649,8 @@ pub(crate) fn php_configures_foreign_router_resource(
                     || method.eq_ignore_ascii_case("loadFromExtension")
                 {
                     first.is_some_and(|namespace| {
-                        crate::virtual_members::laravel::helpers::resolved_string_literal(
-                            namespace, content,
-                        )
-                        .is_some_and(|(namespace, _, _)| namespace == "framework")
+                        crate::parser::resolved_string_literal(namespace, content)
+                            .is_some_and(|(namespace, _, _)| namespace == "framework")
                     }) && call.argument_list.arguments.get(1).is_some_and(|config| {
                         framework_array_has_foreign_resource(config.value(), content)
                     })

@@ -5,7 +5,7 @@
 use mago_syntax::cst::*;
 
 use super::const_eval::{Scope, const_string_prefix};
-use super::helpers::{
+use crate::parser::{
     extract_string_literal, extract_string_literal_including_empty, first_string_arg,
 };
 

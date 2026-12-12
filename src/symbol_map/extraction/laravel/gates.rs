@@ -3,8 +3,8 @@
 //! `can:` middleware) name one, along with the model the check is about.
 
 use super::*;
+use crate::parser::string_literal_at_range;
 use crate::symbol_map::{MiddlewarePart, ReceiverClass, TypedReceiverSite};
-use crate::virtual_members::laravel::helpers::string_literal_at_range;
 
 /// What a recognised ability span is doing with the name it holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -313,8 +313,7 @@ fn push_middleware_parameter_spans(
             parameter_start + ability.len() as u32,
         );
     } else if alias == "throttle" {
-        if let Some((decoded, _, end)) =
-            crate::virtual_members::laravel::helpers::resolved_string_literal(expr, content)
+        if let Some((decoded, _, end)) = crate::parser::resolved_string_literal(expr, content)
             && let Some(name) = decoded.strip_prefix("throttle:")
             && !name.is_empty()
             && crate::virtual_members::laravel::rate_limiters::is_named_throttle_parameter(name)

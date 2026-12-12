@@ -40,7 +40,7 @@ use memchr::memmem::Finder;
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::names::OwnedResolvedNames;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// The services the kernel puts in the container itself.
 const KERNEL_SERVICES: [&str; 3] = ["class_loader", "kernel", "service_container"];

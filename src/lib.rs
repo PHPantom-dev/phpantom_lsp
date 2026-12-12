@@ -277,6 +277,7 @@ impl Drop for PurgeThreadHeapOnDrop {
 }
 
 pub mod analyse;
+pub(crate) mod array_file;
 pub(crate) mod ast_walk;
 pub mod atom;
 mod backend;
@@ -305,6 +306,7 @@ mod document_links;
 mod document_symbols;
 mod dotenv;
 mod drupal;
+pub(crate) mod expr_walker;
 mod file_state;
 pub mod fix;
 mod folding;
@@ -584,6 +586,9 @@ pub struct BackendState {
     pub(crate) laravel: backend::laravel::LaravelState,
     /// The project's Blade templates, beyond each one's own lowering.
     pub(crate) blade: blade::state::BladeState,
+    /// The string-key spans each file's symbol map leaves to the type of a
+    /// call's receiver, once confirmed.
+    pub(crate) typed_receivers: symbol_map::TypedReceiverState,
     pub(crate) tempest: tempest::TempestState,
     /// Whether the workspace is an application rather than a library.
     ///

@@ -24,10 +24,10 @@ use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
+use crate::parser::resolved_string_literal;
 use crate::php_type::PhpType;
 use crate::symbol_map::extraction::yii_view_parameters_argument;
 use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolKind};
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use crate::yii::view_parameters::ViewTemplate;
 use crate::yii::views::is_view_render_method;
 
@@ -238,7 +238,7 @@ impl Backend {
                         expression, &var_ctx,
                     ),
                 }?;
-                Some(crate::blade::call_site_inference::qualify_class_names(
+                Some(crate::template::call_site::qualify_class_names(
                     ty,
                     resolved_class_loader,
                 ))

@@ -37,10 +37,10 @@ use tower_lsp_server::gen_lsp_types::{Location, Range};
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::class_lookup::ResolvedClassLoader;
+use crate::parser::resolved_string_literal;
 use crate::php_type::PhpType;
 use crate::symbol_map::{StringKeyKind, SymbolKind};
 use crate::text_position::LineIndex;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 /// The interface whose `getCommonParameters()` adds parameters to every
 /// view a renderer renders.

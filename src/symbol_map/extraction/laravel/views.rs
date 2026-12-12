@@ -3,7 +3,7 @@
 //! preprocessor lowers to marker calls.
 
 use super::*;
-use crate::virtual_members::laravel::helpers::string_literal_at_range;
+use crate::parser::string_literal_at_range;
 
 /// Emit the section- or stack-name span for one of the marker calls the
 /// Blade preprocessor lowers `@yield`, `@section`, `@stack`, `@push` and

@@ -235,7 +235,7 @@ impl Backend {
             StringKeyKind::GateAbility => self.cached_gate_abilities(),
             StringKeyKind::Middleware => self.laravel.middleware.read().all_names().into(),
             StringKeyKind::RateLimiter => Arc::clone(&self.cached_rate_limiters().names),
-            StringKeyKind::Env => crate::virtual_members::laravel::enumerate_env_keys(self).into(),
+            StringKeyKind::Env => crate::dotenv::enumerate_env_keys(self).into(),
             StringKeyKind::MixAsset => self.mix_manifest_keys(typed_prefix).into(),
             StringKeyKind::InertiaPage => self.inertia_pages().page_names().into(),
             StringKeyKind::LivewireComponent => self.livewire_component_names().into(),

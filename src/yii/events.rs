@@ -39,10 +39,10 @@ use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity, Location, 
 
 use crate::Backend;
 use crate::atom::{Atom, bytes_to_str};
+use crate::parser::resolved_string_literal;
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::LineIndex;
 use crate::types::ParameterInfo;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 /// Diagnostic code for a listener the event dispatcher cannot call.
 pub(crate) const INVALID_YII_EVENT_LISTENER_CODE: &str = "invalid_yii_event_listener";
@@ -256,7 +256,7 @@ pub(crate) fn read_listeners(content: &str, file_id: &str) -> Vec<Listener> {
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
     let resolver = mago_names::resolver::NameResolver::new(&arena);
     let names = crate::names::OwnedResolvedNames::from_resolved(&resolver.resolve(program));
-    crate::virtual_members::laravel::array_file::returned_exprs(program)
+    crate::array_file::returned_exprs(program)
         .first()
         .map(|returned| listeners_of(returned, content, &names))
         .unwrap_or_default()

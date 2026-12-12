@@ -683,9 +683,8 @@ impl Backend {
         for kind in kinds {
             let reference_key = crate::reference_index::string_key_reference_key(kind, key);
             let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-            let mut found = crate::virtual_members::laravel::find_string_key_usages(
-                &kind, key, self, &snapshot, false,
-            );
+            let mut found =
+                crate::references::find_string_key_usages(&kind, key, self, &snapshot, false);
             if include_declaration {
                 found.extend(self.magento_layout_name_locations(kind, key));
             }

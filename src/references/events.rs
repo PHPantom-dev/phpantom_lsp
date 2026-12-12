@@ -14,7 +14,6 @@ use mago_syntax::cst::*;
 
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::text_position::{offset_to_position, position_to_offset};
-use crate::virtual_members::laravel;
 
 impl Backend {
     /// Add the rest of the event `sym` belongs to to its `locations`: the
@@ -114,7 +113,7 @@ impl Backend {
         let kind = StringKeyKind::SymfonyEvent;
         let reference_key = crate::reference_index::string_key_reference_key(kind, name);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let strings = laravel::find_laravel_string_key_references(
+        let strings = crate::references::find_string_key_references(
             self,
             &kind,
             name,

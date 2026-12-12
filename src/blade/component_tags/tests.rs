@@ -268,14 +268,6 @@ fn a_value_that_never_closes_leaves_the_tag_unclosed() {
     assert_eq!(lexed.attributes.len(), 1);
 }
 
-#[test]
-fn kebab_matches_laravels_own_spelling() {
-    assert_eq!(kebab_case("DatePicker"), "date-picker");
-    assert_eq!(kebab_case("Alert"), "alert");
-    assert_eq!(kebab_case("HTMLPurifier"), "h-t-m-l-purifier");
-    assert_eq!(kebab_case("Create_Refund"), "create_-refund");
-}
-
 /// The cursor's context is taken at the `|` marker, which is stripped
 /// before the scan so the surrounding text is what the user typed.
 fn context_at(marked: &str) -> Option<TagContext> {

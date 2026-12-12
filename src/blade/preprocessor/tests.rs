@@ -2461,7 +2461,7 @@ fn test_a_component_class_block_is_declared_at_the_top_level() {
     assert!(
         !lines[..map.prologue_lines as usize]
             .iter()
-            .any(|line| line.contains(crate::blade::WRAPPER_FUNCTION)),
+            .any(|line| line.contains(crate::template::WRAPPER_FUNCTION)),
         "the wrapper must not open before the class block: {php}"
     );
     assert_eq!(line(1), "use Livewire\\Component;");

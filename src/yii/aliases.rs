@@ -141,9 +141,8 @@ impl Aliases {
         let required =
             crate::parser::with_parsed_program(content, "yii_alias_params", |program, content| {
                 let mut required = None;
-                for returned in crate::virtual_members::laravel::array_file::returned_exprs(program)
-                {
-                    crate::virtual_members::laravel::array_file::for_each_entry(
+                for returned in crate::array_file::returned_exprs(program) {
+                    crate::array_file::for_each_entry(
                         returned,
                         content,
                         &mut |path, _, _, value| {
@@ -164,8 +163,7 @@ impl Aliases {
             && let Ok(content) = crate::util::read_file_to_string(&required)
         {
             crate::parser::with_parsed_program(&content, "yii_aliases", |program, content| {
-                for returned in crate::virtual_members::laravel::array_file::returned_exprs(program)
-                {
+                for returned in crate::array_file::returned_exprs(program) {
                     self.read_alias_array(returned, &required, content);
                 }
             });

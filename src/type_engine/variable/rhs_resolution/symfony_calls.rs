@@ -33,10 +33,7 @@ pub(super) fn try_resolve_container_lookup_type(
     };
     let lookup =
         |key: &str| backend.container_lookup(owner, method_name, key, ctx.file.class_loader);
-    let found = match crate::virtual_members::laravel::helpers::resolved_string_literal(
-        argument.value,
-        ctx.file.content,
-    ) {
+    let found = match crate::parser::resolved_string_literal(argument.value, ctx.file.content) {
         Some((key, _, _)) => lookup(key),
         None => {
             // `get(Mailer::class)` is the lookup `get('App\Mailer')` is.  A

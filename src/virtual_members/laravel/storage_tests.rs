@@ -1,5 +1,5 @@
-use super::super::config_values::parse_config_tree;
 use super::*;
+use crate::array_file::values::parse_config_tree;
 use crate::types::MethodInfo;
 
 fn tree(config: &str) -> ConfigNode {

@@ -277,7 +277,7 @@ fn package_params_files(package: &serde_json::Value, root: &Path) -> Vec<(Rank, 
 fn read_php_config(path: &Path) -> Option<serde_json::Value> {
     let content = crate::util::read_file_to_string(path).ok()?;
     crate::parser::with_parsed_program(&content, "yii_config_plugin_file", |program, content| {
-        crate::virtual_members::laravel::array_file::returned_exprs(program)
+        crate::array_file::returned_exprs(program)
             .first()
             .map(|returned| php_value_to_json(returned, content))
     })
@@ -563,7 +563,7 @@ fn read_params_file(
             use_map,
             lines: LineIndex::new(content),
         };
-        let returned = crate::virtual_members::laravel::array_file::returned_exprs(program);
+        let returned = crate::array_file::returned_exprs(program);
         let Some(value) = returned.first() else {
             return false;
         };
@@ -732,12 +732,7 @@ fn value_type(value: &Expression<'_>, source: &ParamsSource<'_>) -> PhpType {
     if array_elements(value).is_some_and(|elements| elements.is_empty()) {
         return PhpType::array();
     }
-    crate::virtual_members::laravel::config_values::node_from_expr(
-        value,
-        source.content,
-        &source.use_map,
-    )
-    .to_php_type()
+    crate::array_file::values::node_from_expr(value, source.content, &source.use_map).to_php_type()
 }
 
 /// The arguments of `value` when it is a call to `array_merge()`.

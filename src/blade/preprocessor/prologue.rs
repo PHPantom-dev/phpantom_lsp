@@ -220,7 +220,7 @@ fn wrapper_opener<'a>(this_class: Option<&str>, declared: impl Iterator<Item = &
         out.push_str(" { public ");
     }
     out.push_str("function ");
-    out.push_str(crate::blade::WRAPPER_FUNCTION);
+    out.push_str(crate::template::WRAPPER_FUNCTION);
     out.push_str("() { global $errors, $__env, $app");
     for name in declared {
         out.push_str(", $");

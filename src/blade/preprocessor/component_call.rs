@@ -2,7 +2,8 @@ use tower_lsp_server::gen_lsp_types::{Position, Range};
 
 use super::{ComponentBinding, ComponentParameter, ComponentResolver, ComponentTarget};
 
-use crate::blade::component_tags::{self, TagKind, camel_case_attr_name};
+use crate::blade::component_tags::{self, TagKind};
+use crate::template::attribute_names::camel_case_attr_name;
 
 /// A `<x-…>` / `<flux:…>` / `<livewire:…>` tag opening (or its closing counterpart)
 /// found at the current scan position.

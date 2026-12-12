@@ -66,7 +66,7 @@ pub(super) fn record_livewire_component(
             let dotted = name
                 .trim_matches('\\')
                 .split('\\')
-                .map(crate::blade::component_tags::kebab_case)
+                .map(crate::template::attribute_names::kebab_case)
                 .collect::<Vec<_>>()
                 .join(".");
             resources.livewire_aliases.push(dotted);
@@ -212,7 +212,7 @@ fn component_alias_for_class(class: &str) -> String {
         None => class.rsplit('\\').next().unwrap_or(class),
     };
     tail.split('\\')
-        .map(crate::blade::component_tags::kebab_case)
+        .map(crate::template::attribute_names::kebab_case)
         .collect::<Vec<_>>()
         .join(":")
 }

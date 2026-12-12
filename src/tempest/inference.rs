@@ -28,9 +28,11 @@ impl Scope {
     /// Join independent invocations in a deterministic order.
     pub(super) fn merge(&mut self, other: Self) {
         self.bound_this = match (self.this_type(), other.this_type()) {
-            (Some(left), Some(right)) => Some(
-                crate::blade::call_site_inference::join_call_site_types(vec![left, right]),
-            ),
+            (Some(left), Some(right)) => {
+                Some(crate::template::call_site::join_call_site_types(vec![
+                    left, right,
+                ]))
+            }
             (left, right) => left.or(right),
         };
         for (outlet, names) in other.slot_reads {
@@ -43,7 +45,7 @@ impl Scope {
             for (name, ty) in source {
                 dest.entry(name)
                     .and_modify(|old| {
-                        *old = crate::blade::call_site_inference::join_call_site_types(vec![
+                        *old = crate::template::call_site::join_call_site_types(vec![
                             old.clone(),
                             ty.clone(),
                         ]);

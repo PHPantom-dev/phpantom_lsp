@@ -17,8 +17,8 @@
 use super::*;
 use crate::magento::layout::block_module;
 use crate::magento::template_names::template_key;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::StringKeyKind;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 /// The module a template written without its module in the class being
 /// extracted belongs to.

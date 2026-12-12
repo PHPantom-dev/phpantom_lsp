@@ -117,7 +117,7 @@ impl Backend {
                             let SymbolKind::Variable { name: variable } = &span.kind else {
                                 return None;
                             };
-                            if crate::blade::component_tags::kebab_case(variable) != name
+                            if crate::template::attribute_names::kebab_case(variable) != name
                                 || map.is_at_var_definition(variable, span.start)
                             {
                                 return None;
@@ -347,7 +347,7 @@ impl Backend {
             })
             .collect();
         let mut complete_attribute = |name: &str| {
-            let name = crate::blade::component_tags::kebab_case(name);
+            let name = crate::template::attribute_names::kebab_case(name);
             let name = if prefix.starts_with(':') {
                 format!(":{name}")
             } else {
@@ -379,7 +379,7 @@ impl Backend {
                 else {
                     continue;
                 };
-                for (name, _) in crate::blade::signature::declarations(&component) {
+                for (name, _) in super::syntax::signature_declarations(&component) {
                     if matches!(name.as_str(), "this" | "attributes" | "slots") {
                         continue;
                     }

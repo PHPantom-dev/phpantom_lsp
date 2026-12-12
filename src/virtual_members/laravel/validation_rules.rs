@@ -36,8 +36,8 @@ use crate::parser::{walk_nodes, walk_nodes_with, walk_nodes_with_start};
 use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH};
 use crate::util::short_name;
 
-use super::expr_walker::{beats_best, enclosing_body, walk_before_cursor};
-use super::helpers::resolved_string_literal;
+use crate::expr_walker::{beats_best, enclosing_body, walk_before_cursor};
+use crate::parser::resolved_string_literal;
 
 /// The FQN of Laravel's base form-request class.
 pub(crate) const FORM_REQUEST_FQN: &str = "Illuminate\\Foundation\\Http\\FormRequest";

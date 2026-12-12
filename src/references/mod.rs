@@ -42,12 +42,14 @@ mod magento_routes;
 mod member_scope;
 mod members;
 mod receivers;
+mod string_keys;
 mod variables;
 
 pub(crate) use member_scope::{AccessReceiver, enclosing_class_for_member};
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;
+pub(crate) use string_keys::{find_string_key_references, find_string_key_usages};
 
 use tower_lsp_server::gen_lsp_types::{Location, Position, Range, Uri};
 

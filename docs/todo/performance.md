@@ -43,12 +43,10 @@ framework knowledge is reached into from everywhere.
 
 The work is split so two people can carry it in parallel:
 
-1. P103: move shared helpers out of the framework modules, so no
-   framework needs another one compiled in just to reuse a utility.
-2. P102 alone: settle the seam and prove it on one framework.
-3. P105 and P106 in parallel: move the remaining frameworks behind the
+1. P102 alone: settle the seam and prove it on one framework.
+2. P105 and P106 in parallel: move the remaining frameworks behind the
    seam.
-4. P107: build the wasm module without them and measure.
+3. P107: build the wasm module without them and measure.
 
 P105 and P106 both edit the core call sites in `completion/`,
 `diagnostics/`, `type_engine/` and `symbol_map/`, at different places.
@@ -57,36 +55,12 @@ long-lived branches.
 
 ---
 
-## P103. Move the helpers Laravel and Blade share with other frameworks into core
-
-**Impact: Medium-High · Complexity: Medium**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-
-Other frameworks call general-purpose code that happens to live in the
-Laravel and Blade modules. Magento uses `laravel::find_string_key_usages`
-and `find_laravel_string_key_references`; Yii uses `laravel::array_file`
-and `laravel::config_values`; Drupal and Symfony use `laravel::helpers`
-and the `walk_*_expressions` walkers; Tempest uses
-`blade::call_site_inference`, `blade::component_tags` and
-`blade::signature`; Twig uses `blade::call_site_inference`; Symfony uses
-`blade::typed_receiver`; Doctrine uses `blade::state`; and the core
-`dotenv` module uses `laravel::declared_env_value`, which belongs in it.
-
-Move each of these into a framework-neutral core module (renaming any
-that carry a framework name but are not framework-specific) and update
-the callers. No behaviour change. Leave calls that express a real
-framework dependency, such as Blade asking Laravel for view data, for
-P105.
-
----
-
 ## P102. Put WordPress behind a Cargo feature and settle the framework seam
 
 **Impact: Medium-High · Complexity: Medium-High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P103 first. P105 and P106 follow the pattern it sets.
+P105 and P106 follow the pattern it sets.
 
 Decide how the core reaches a framework that may be compiled out, and
 prove it on WordPress, which has the fewest call sites outside its own

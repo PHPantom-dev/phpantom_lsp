@@ -13,11 +13,11 @@
 //! extension's `getGlobals()`.
 
 use super::*;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::{
     ReceiverClass, StringKeyKind, TwigContextSite, TwigContextValue, TwigContextVar,
 };
 use crate::twig::variables::is_twig_variable_name;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 const GLOBALS_INTERFACE: &str = "Twig\\Extension\\GlobalsInterface";
 

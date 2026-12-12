@@ -90,7 +90,7 @@ pub(crate) fn extract(content: &str) -> TemplateSignature {
     let Some((range, explicit)) = signature_docblock(content) else {
         return TemplateSignature::default();
     };
-    let vars = parse_var_declarations(&content[range])
+    let vars = crate::template::signature::parse_var_declarations(&content[range])
         .into_iter()
         .map(|(name, _)| name)
         .collect::<Vec<_>>();
@@ -112,7 +112,7 @@ pub(crate) fn extract(content: &str) -> TemplateSignature {
 /// (see [`super::layout`]).
 pub(crate) fn declarations(content: &str) -> Vec<(String, PhpType)> {
     match signature_docblock(content) {
-        Some((range, _)) => parse_var_declarations(&content[range]),
+        Some((range, _)) => crate::template::signature::parse_var_declarations(&content[range]),
         None => Vec::new(),
     }
 }
@@ -124,11 +124,23 @@ fn signature_docblock(content: &str) -> Option<(std::ops::Range<usize>, bool)> {
     // either is invisible, exactly as it is to Blade. `@php` blocks stay
     // visible: that is where a signature docblock lives.
     let masked = mask_inert_regions(content, false);
+    crate::template::signature::signature_docblock(&masked, blade_prelude_token)
+}
 
-    if let Some(range) = find_explicit_signature_docblock(&masked) {
-        return Some((range, true));
-    }
-    find_leading_docblock(&masked).map(|range| (range, false))
+/// The length of the Blade token `rest` opens with that may precede a
+/// signature docblock: the `@php` delimiters a signature block is wrapped
+/// in, and the `@extends` a child template opens with.
+fn blade_prelude_token(rest: &str) -> Option<usize> {
+    ["@php", "@endphp"]
+        .iter()
+        .find_map(|token| rest.strip_prefix(token).map(|_| token.len()))
+        .or_else(|| {
+            const EXTENDS: &str = "@extends(";
+            rest.starts_with(EXTENDS)
+                .then(|| matching_paren(rest.as_bytes(), EXTENDS.len() - 1))
+                .flatten()
+                .map(|end| end + 1)
+        })
 }
 
 /// The view names of the layout the template extends, in the order Blade
@@ -516,27 +528,6 @@ fn end_of_region(bytes: &[u8], from: usize, terminator: &[u8]) -> (usize, bool) 
     (bytes.len(), false)
 }
 
-/// The byte range of the first docblock carrying a `@bladestan-signature`
-/// marker. The marker may sit anywhere in the block, so a leading
-/// description line is fine.
-fn find_explicit_signature_docblock(masked: &str) -> Option<std::ops::Range<usize>> {
-    find_explicit_signature_docblock_from(masked, 0)
-}
-
-/// As [`find_explicit_signature_docblock`], starting the scan at `from`.
-fn find_explicit_signature_docblock_from(
-    masked: &str,
-    mut from: usize,
-) -> Option<std::ops::Range<usize>> {
-    while let Some(range) = next_docblock(masked, from) {
-        if masked[range.clone()].contains("@bladestan-signature") {
-            return Some(range);
-        }
-        from = range.end;
-    }
-    None
-}
-
 /// The byte range of every docblock the template marks
 /// `@bladestan-signature`, in source order.
 ///
@@ -546,7 +537,9 @@ pub(crate) fn explicit_signature_docblocks(content: &str) -> Vec<std::ops::Range
     let masked = mask_inert_regions(content, false);
     let mut blocks = Vec::new();
     let mut from = 0;
-    while let Some(range) = find_explicit_signature_docblock_from(&masked, from) {
+    while let Some(range) =
+        crate::template::signature::find_explicit_signature_docblock_from(&masked, from)
+    {
         from = range.end;
         blocks.push(range);
     }
@@ -594,74 +587,6 @@ fn last_variable_name(line: &str) -> Option<&str> {
         i = start.max(end);
     }
     found
-}
-
-/// The byte range of the first docblock in the file, provided nothing but
-/// whitespace, block delimiters, and imports precedes it.
-///
-/// A docblock that appears *after* template code is a local annotation
-/// about one statement, not the template's contract, so it does not become
-/// an implicit signature. Imports are allowed to precede it because a
-/// signature written with short class names needs them, and so is
-/// `@extends`, which a child template writes on its first line.
-fn find_leading_docblock(masked: &str) -> Option<std::ops::Range<usize>> {
-    let mut rest = masked;
-    let mut offset = 0;
-    loop {
-        let trimmed = rest.trim_start();
-        offset += rest.len() - trimmed.len();
-        rest = trimmed;
-
-        if rest.starts_with("/**") {
-            let range = next_docblock(masked, offset)?;
-            return Some(range);
-        }
-
-        // Skip the delimiters a signature block is wrapped in, the `use`
-        // imports its type names rely on, and the `@extends` a child
-        // template opens with.
-        let skipped = ["@php", "@endphp", "<?php", "?>"]
-            .iter()
-            .find_map(|token| rest.strip_prefix(token).map(|_| token.len()))
-            .or_else(|| {
-                rest.strip_prefix("use ")
-                    .and_then(|after| after.find(';').map(|end| 4 + end + 1))
-            })
-            .or_else(|| {
-                const EXTENDS: &str = "@extends(";
-                rest.starts_with(EXTENDS)
-                    .then(|| matching_paren(rest.as_bytes(), EXTENDS.len() - 1))
-                    .flatten()
-                    .map(|end| end + 1)
-            })?;
-        offset += skipped;
-        rest = &rest[skipped..];
-    }
-}
-
-/// The byte range of the first `/** … */` docblock at or after `from`.
-fn next_docblock(content: &str, from: usize) -> Option<std::ops::Range<usize>> {
-    let start = from + content[from..].find("/**")?;
-    let end = content[start + 3..]
-        .find("*/")
-        .map(|i| start + 3 + i + 2)
-        .unwrap_or(content.len());
-    Some(start..end)
-}
-
-/// Every `@var Type $name` tag in a docblock as a (name without `$`, type)
-/// pair, in source order and deduplicated.
-fn parse_var_declarations(docblock: &str) -> Vec<(String, PhpType)> {
-    let mut vars: Vec<(String, PhpType)> = Vec::new();
-    for (name, ty) in crate::type_engine::variable::forward_walk::parse_var_docblock_pairs(docblock)
-    {
-        let name = name.trim_start_matches('$').to_string();
-        if name.is_empty() || vars.iter().any(|(existing, _)| existing == &name) {
-            continue;
-        }
-        vars.push((name, ty));
-    }
-    vars
 }
 
 /// The byte range of the argument text of `@<directive>( … )` — everything

@@ -15,9 +15,9 @@ use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ELOQUENT_COLLECTION_FQN};
 use crate::util::{short_name, strip_fqn_prefix};
 
-use super::config_values::ConfigNode;
 use super::helpers::{camel_to_snake, snake_to_camel};
 use super::method_refinement::refine_methods;
+use crate::array_file::values::ConfigNode;
 
 /// Eloquent query methods whose constraint callback depends on a relation
 /// argument. Argument binding locates each method's relation and callback,

@@ -531,9 +531,7 @@ pub(super) fn extract_facade_accessor<'a>(
 ) -> Option<FacadeAccessor> {
     let value = method_return_value(members, "getFacadeAccessor")?;
 
-    if let Some((text, _, _)) =
-        crate::virtual_members::laravel::helpers::extract_string_literal(value, content)
-    {
+    if let Some((text, _, _)) = crate::parser::extract_string_literal(value, content) {
         return Some(FacadeAccessor::Alias(atom(text)));
     }
     // `self::class` / `static::class` name the facade itself, which is
@@ -562,10 +560,8 @@ pub(super) fn extract_unique_ids<'a>(
     elements
         .iter()
         .map(|element| match element {
-            ArrayElement::Value(v) => {
-                crate::virtual_members::laravel::helpers::extract_string_literal(v.value, content)
-                    .map(|(text, _, _)| text.to_string())
-            }
+            ArrayElement::Value(v) => crate::parser::extract_string_literal(v.value, content)
+                .map(|(text, _, _)| text.to_string()),
             _ => None,
         })
         .collect()

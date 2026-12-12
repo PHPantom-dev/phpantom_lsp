@@ -15,8 +15,7 @@ fn literal_first<'c>(
     content: &'c str,
 ) -> Option<&'c str> {
     let argument = crate::call_args::first_param_arg(argument_list, name)?;
-    crate::virtual_members::laravel::helpers::resolved_string_literal(argument.value(), content)
-        .map(|(key, _, _)| key)
+    crate::parser::resolved_string_literal(argument.value(), content).map(|(key, _, _)| key)
 }
 
 /// What `\Drupal::service('id')` returns: the class the ID is built from.

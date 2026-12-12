@@ -45,10 +45,10 @@ pub(crate) fn collect_laravel_config_declarations(
     let file_id = FileId::new(b"input.php");
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
     let mut out = Vec::new();
-    for expr in super::array_file::returned_exprs(program) {
-        super::array_file::for_each_entry(expr, content, &mut |path, start, end, _value| {
+    for expr in crate::array_file::returned_exprs(program) {
+        crate::array_file::for_each_entry(expr, content, &mut |path, start, end, _value| {
             out.push(ConfigKeyMatch {
-                key: super::array_file::dotted_key(prefix, path),
+                key: crate::array_file::dotted_key(prefix, path),
                 start,
                 end,
             });

@@ -659,7 +659,7 @@ impl Backend {
         position: Position,
     ) -> Option<CompletionResponse> {
         let names = if kind == StringKeyKind::Env {
-            crate::virtual_members::laravel::enumerate_env_keys(self)
+            crate::dotenv::enumerate_env_keys(self)
         } else {
             self.symfony_declared_names_except(kind, Some((uri, prefix_start as u32)))
         };

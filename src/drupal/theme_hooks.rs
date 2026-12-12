@@ -36,8 +36,8 @@ use tower_lsp_server::gen_lsp_types::{Location, Range};
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::names::OwnedResolvedNames;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::{HookRole, StringKeyKind, SymbolKind, SymbolMap};
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 /// The extension every Twig template file name ends with.
 pub(crate) const TEMPLATE_SUFFIX: &str = ".html.twig";

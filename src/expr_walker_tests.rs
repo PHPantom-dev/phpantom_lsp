@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::*;
-use crate::virtual_members::laravel::helpers::extract_string_literal;
+use crate::parser::extract_string_literal;
 
 fn collect_strings(php: &str) -> Vec<String> {
     let mut found = Vec::new();

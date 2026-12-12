@@ -8,8 +8,8 @@
 //! and records the callable behind it as a [`TwigCallableSite`].
 
 use super::*;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::{StringKeyKind, TwigCallableSite, TwigCallableTarget};
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 const TWIG_FILTER: &str = "Twig\\TwigFilter";
 const TWIG_FUNCTION: &str = "Twig\\TwigFunction";

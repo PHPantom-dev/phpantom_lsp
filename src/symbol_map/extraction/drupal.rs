@@ -10,6 +10,7 @@ use crate::drupal::forms::{
     AJAX, AJAX_CALLBACK, CALLBACK_KEYS, CALLBACK_LIST_KEYS, LAZY_BUILDER, RENDER_CALLBACK_KEYS,
     VALUE_CALLBACK,
 };
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::extraction::symfony::{
     RouteDeclaration, RouteName, is_route_attribute, push_route_spans, route_declarations,
 };
@@ -20,7 +21,6 @@ use crate::symbol_map::{
     PluginClassSite, PluginDeclarationSite, PluginManagerSite, PropertyDefinitionsSite,
     ReceiverClass, StaticPluginSite, StringKeyKind, TypedReceiverSite,
 };
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 const CONTENT_STORAGE: &str = "Drupal\\Core\\Entity\\Sql\\SqlContentEntityStorage";
@@ -206,10 +206,7 @@ fn string_pairs(array: &Expression<'_>, content: &str) -> Vec<(String, String)> 
             };
             let (key, _, _) = resolved_string_literal(entry.key, content)?;
             let (value, _, _) =
-                crate::virtual_members::laravel::helpers::resolved_string_literal_including_empty(
-                    entry.value,
-                    content,
-                )?;
+                crate::parser::resolved_string_literal_including_empty(entry.value, content)?;
             Some((key.to_string(), value.to_string()))
         })
         .collect()

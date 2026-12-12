@@ -86,7 +86,7 @@ impl Template {
                             ) && !attr.name.starts_with("::")
                         })
                         .map(|attr| {
-                            let mut name = crate::blade::component_tags::camel_case_attr_name(
+                            let mut name = crate::template::attribute_names::camel_case_attr_name(
                                 attr.name.trim_start_matches(':'),
                             );
                             if let Some(first) = name.get_mut(..1) {
@@ -593,7 +593,7 @@ fn arguments(backend: &Backend, node: &Template, call: &Call, parent: &Scope) ->
             "\\Tempest\\Support\\Arr\\ImmutableArray",
             vec![
                 PhpType::string(),
-                crate::blade::call_site_inference::join_call_site_types(attrs),
+                crate::template::call_site::join_call_site_types(attrs),
             ],
         ),
     );

@@ -16,10 +16,8 @@
 
 use super::*;
 use crate::call_args::argument_at;
+use crate::parser::{extract_string_literal_including_empty, resolved_string_literal};
 use crate::symbol_map::{RoutePlaceholder, RouteSite, StringKeyKind};
-use crate::virtual_members::laravel::helpers::{
-    extract_string_literal_including_empty, resolved_string_literal,
-};
 use crate::yii::routes::{
     handler_key, is_route_argument_attribute, path_placeholders, route_argument_key,
     url_argument_key,

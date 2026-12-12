@@ -170,7 +170,7 @@ pub(crate) fn detect_laravel_route_controller_context(
 fn find_enclosing_controller_class(content: &str, cursor_offset: u32) -> Option<String> {
     let mut best: Option<(String, u32)> = None; // (controller, range_size)
 
-    crate::virtual_members::laravel::walk_all_php_expressions(content, &mut |expr| {
+    crate::expr_walker::walk_all_php_expressions(content, &mut |expr| {
         if let Expression::Call(Call::Method(mc)) = expr
             && let ClassLikeMemberSelector::Identifier(ident) = &mc.method
             && ident.value.eq_ignore_ascii_case(b"group")

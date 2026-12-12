@@ -10,8 +10,8 @@
 //! matches nearly every name. It is left out.
 
 use super::*;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::StringKeyKind;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use crate::wordpress::hooks::{HOOK_PARAMETER, HookRole, hook_function_role};
 
 /// Emit the hook span of a call to the function written `written`, when it

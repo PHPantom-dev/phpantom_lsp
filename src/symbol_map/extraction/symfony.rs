@@ -22,13 +22,13 @@
 //! [`symfony_receiver_method`]).
 
 use super::*;
+use crate::parser::{resolved_string_literal, string_literal_at_range};
 use crate::symbol_map::{
     ContainerValue, ContainerValueSite, MessengerHandlerSite, ReceiverClass, ReceiverFrameworks,
     RouteImport, SYMFONY_CONTAINER_CONFIGURATOR_NS, SYMFONY_ROUTING_CONFIGURATOR,
     ServiceDecoration, StringKeyKind,
 };
 use crate::symfony::translations::{DEFAULT_DOMAIN, is_domain_name, translation_key};
-use crate::virtual_members::laravel::helpers::{resolved_string_literal, string_literal_at_range};
 
 const CONFIGURATOR_NS: &str = SYMFONY_CONTAINER_CONFIGURATOR_NS;
 const DEFINITION: &str = "Symfony\\Component\\DependencyInjection\\Definition";
@@ -705,7 +705,7 @@ fn push_kernel_parameter_spans(body: &Block<'_>, ctx: &mut ExtractionCtx<'_>) {
             },
         });
     };
-    crate::virtual_members::laravel::walk_block_expressions(body, &mut |expr| {
+    crate::expr_walker::walk_block_expressions(body, &mut |expr| {
         match expr {
             Expression::Array(array) => {
                 if nested.contains(&array.span().start.offset) {

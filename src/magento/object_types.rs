@@ -62,7 +62,7 @@ impl Backend {
         let kind = StringKeyKind::MagentoObjectType;
         let reference_key = crate::reference_index::string_key_reference_key(kind, name);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        crate::virtual_members::laravel::find_string_key_usages(&kind, name, self, &snapshot, true)
+        crate::references::find_string_key_usages(&kind, name, self, &snapshot, true)
     }
 
     /// Every place that names the class or virtual type `name`: its class

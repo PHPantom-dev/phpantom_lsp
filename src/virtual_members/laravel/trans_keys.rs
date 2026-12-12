@@ -126,15 +126,15 @@ pub(crate) fn collect_trans_declarations(content: &str, file_stem: &str) -> Vec<
     let file_id = FileId::new(b"input.php");
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
     let mut out = Vec::new();
-    for expr in super::array_file::returned_exprs(program) {
-        super::array_file::for_each_entry(expr, content, &mut |path, start, end, value| {
+    for expr in crate::array_file::returned_exprs(program) {
+        crate::array_file::for_each_entry(expr, content, &mut |path, start, end, value| {
             out.push(TransKeyMatch {
-                key: super::array_file::dotted_key(file_stem, path),
+                key: crate::array_file::dotted_key(file_stem, path),
                 start,
                 end,
                 // A group is recognized exactly when there is more beneath
                 // it to flatten.
-                is_group: super::array_file::is_array_expr(value),
+                is_group: crate::array_file::is_array_expr(value),
                 value: match value {
                     Expression::Literal(Literal::String(string)) => string
                         .value

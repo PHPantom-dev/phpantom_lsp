@@ -1,6 +1,6 @@
-//! A lightweight PHP expression walker for the Laravel modules: visiting
-//! every expression of a file, a program or a body, and the expressions
-//! that run before a cursor in its scope.
+//! A lightweight PHP expression walker: visiting every expression of a
+//! file, a program or a body, and the expressions that run before a cursor
+//! in its scope.
 
 use std::ops::ControlFlow;
 
@@ -64,7 +64,7 @@ pub(crate) fn walk_block_expressions(
 // ─── Scope walking ──────────────────────────────────────────────────────────
 
 /// Whether `span` covers `offset`, inclusive at both ends.
-pub(in crate::virtual_members::laravel) fn covers(span: Span, offset: u32) -> bool {
+pub(crate) fn covers(span: Span, offset: u32) -> bool {
     offset >= span.start.offset && offset <= span.end.offset
 }
 
@@ -80,7 +80,7 @@ pub(in crate::virtual_members::laravel) fn covers(span: Span, offset: u32) -> bo
 /// subtree that does not cover the offset cannot hold the body that does.
 /// That keeps the search proportional to nesting depth rather than to file
 /// size.
-pub(in crate::virtual_members::laravel) fn enclosing_body<'ast, 'arena>(
+pub(crate) fn enclosing_body<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     offset: u32,
 ) -> Option<Node<'ast, 'arena>> {
@@ -111,7 +111,7 @@ pub(in crate::virtual_members::laravel) fn enclosing_body<'ast, 'arena>(
 /// Callers are looking for a construct that *completes* before the cursor,
 /// and one cannot end before the cursor without starting before it, so
 /// subtrees that begin at or after the cursor are skipped rather than walked.
-pub(in crate::virtual_members::laravel) fn walk_before_cursor<'ast, 'arena>(
+pub(crate) fn walk_before_cursor<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     cursor: u32,
     visit: &mut impl FnMut(Node<'ast, 'arena>),
@@ -128,7 +128,7 @@ pub(in crate::virtual_members::laravel) fn walk_before_cursor<'ast, 'arena>(
 /// function-like body encloses: a route file registers its routes at the top
 /// level of the script, so a `$path = …` written inside a function or closure
 /// further up the file says nothing about the value in force there.
-pub(in crate::virtual_members::laravel) fn walk_file_scope_before_cursor<'ast, 'arena>(
+pub(crate) fn walk_file_scope_before_cursor<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     cursor: u32,
     visit: &mut impl FnMut(Node<'ast, 'arena>),
@@ -154,11 +154,7 @@ fn opens_variable_scope(node: Node<'_, '_>) -> bool {
 /// Whether a construct ending at `end` is a better candidate than the one
 /// already in `best`: it has to finish before the cursor, and later beats
 /// earlier so the nearest preceding construct wins.
-pub(in crate::virtual_members::laravel) fn beats_best<T>(
-    best: &Option<(u32, T)>,
-    end: u32,
-    cursor: u32,
-) -> bool {
+pub(crate) fn beats_best<T>(best: &Option<(u32, T)>, end: u32, cursor: u32) -> bool {
     end <= cursor && best.as_ref().is_none_or(|(seen, _)| end >= *seen)
 }
 

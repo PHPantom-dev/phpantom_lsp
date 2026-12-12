@@ -19,7 +19,7 @@ use mago_database::file::FileId;
 use mago_syntax::cst::*;
 
 use crate::Backend;
-use crate::virtual_members::laravel::array_file::returned_array_entry;
+use crate::array_file::returned_array_entry;
 use crate::virtual_members::laravel::{PathContext, resolve_path_arg};
 
 const LOCATIONS_KEY: &str = "component_locations";
@@ -105,10 +105,7 @@ fn read_config(content: &str, file_dir: &Path, workspace_root: &Path) -> ConfigF
                 let ArrayElement::KeyValue(entry) = element else {
                     return None;
                 };
-                let (namespace, _, _) =
-                    crate::virtual_members::laravel::helpers::resolved_string_literal(
-                        entry.key, content,
-                    )?;
+                let (namespace, _, _) = crate::parser::resolved_string_literal(entry.key, content)?;
                 let path = resolve_path_arg(entry.value, content, &paths)?;
                 Some((namespace.to_string(), path))
             })

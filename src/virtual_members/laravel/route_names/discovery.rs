@@ -10,12 +10,12 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Uri};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
+use crate::parser::{
+    extract_string_literal, extract_string_literal_including_empty as resource_string_literal,
+};
 use crate::text_position::LineIndex;
 use crate::virtual_members::laravel::const_eval::{
     Scope, bind_assignment, const_string, for_each_iteration,
-};
-use crate::virtual_members::laravel::helpers::{
-    extract_string_literal, extract_string_literal_including_empty as resource_string_literal,
 };
 use crate::virtual_members::laravel::route_groups::{
     chain_dynamic_name_prefix, chain_uri_prefix, dynamic_as_prefix_from_args,
@@ -78,16 +78,14 @@ pub(crate) fn find_route_registration_references(
     let snapshot = backend.user_file_symbol_maps_for_reference_keys(&keys);
     let mut locations: Vec<Location> = Vec::new();
     for name in &names {
-        locations.extend(
-            crate::virtual_members::laravel::find_laravel_string_key_references(
-                backend,
-                &StringKeyKind::Route,
-                name,
-                uri,
-                &snapshot,
-                include_declaration,
-            ),
-        );
+        locations.extend(crate::references::find_string_key_references(
+            backend,
+            &StringKeyKind::Route,
+            name,
+            uri,
+            &snapshot,
+            include_declaration,
+        ));
     }
     // A file reached both on its own and under a named group registers
     // the same call under two names.

@@ -37,8 +37,8 @@ use crate::Backend;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MethodInfo};
 
-use super::config_values::{ConfigNode, parse_config_tree};
 use super::method_refinement::refine_methods;
+use crate::array_file::values::{ConfigNode, parse_config_tree};
 
 /// FQN of the auth user contract every configured model must satisfy.
 pub(crate) const AUTHENTICATABLE_FQN: &str = "Illuminate\\Contracts\\Auth\\Authenticatable";

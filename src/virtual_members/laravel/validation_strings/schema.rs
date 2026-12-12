@@ -13,7 +13,7 @@ use crate::names::OwnedResolvedNames;
 use crate::parser::{walk_nodes, walk_nodes_with};
 
 use super::super::database_schema::blueprint_declares_column;
-use super::super::helpers::extract_string_literal;
+use crate::parser::extract_string_literal;
 
 const SCHEMA: &str = "Illuminate\\Support\\Facades\\Schema";
 

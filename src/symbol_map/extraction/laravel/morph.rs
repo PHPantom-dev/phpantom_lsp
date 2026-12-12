@@ -2,7 +2,7 @@
 //! the `whereHasMorph()` family maps back through it.
 
 use super::*;
-use crate::virtual_members::laravel::helpers::string_literal_at_range;
+use crate::parser::string_literal_at_range;
 
 /// The morph-map API on `Illuminate\Database\Eloquent\Relations\Relation`
 /// whose first argument holds the alias → model map.

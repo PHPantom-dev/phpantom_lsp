@@ -10,8 +10,6 @@ use mago_names::resolver::NameResolver;
 use mago_syntax::cst::*;
 
 use super::super::const_eval::{ClassContext, Scope};
-use super::super::expr_walker::walk_program_expressions;
-use super::super::helpers::extract_string_literal;
 use super::bindings::{record_container_call, scan_property_bindings};
 use super::package_tools::record_package_call;
 use super::views::{
@@ -19,7 +17,9 @@ use super::views::{
     record_livewire_component, record_view_components_as, record_view_data, record_view_namespace,
 };
 use super::{PathContext, ProviderIdentity, ProviderResource, ProviderResources, resolve_path_arg};
+use crate::expr_walker::walk_program_expressions;
 use crate::names::OwnedResolvedNames;
+use crate::parser::extract_string_literal;
 use crate::symbol_map::extraction::laravel::{chain_roots_at_facade, config_keys_written_by};
 
 /// How many `->` links a `Route::…->group(path)` registration may put

@@ -1,7 +1,7 @@
 //! Macro names a `Macroable` class registers: `Str::macro('slug', …)`.
 
 use super::*;
-use crate::virtual_members::laravel::helpers::string_literal_at_range;
+use crate::parser::string_literal_at_range;
 
 /// If `argument_list` starts with a plain, non-empty string literal, push a
 /// [`SymbolKind::LaravelMacroString`] span covering the string content.

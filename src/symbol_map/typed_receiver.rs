@@ -28,8 +28,11 @@
 //! argument its method passes on, which is found by reading the method (see
 //! [`Backend::typed_receiver_key_kind`]).
 
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use parking_lot::RwLock;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::literal::Literal;
@@ -47,11 +50,24 @@ use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolMap, SymbolSpan, Typ
 /// The length is the same staleness signal [`SymbolMap::matches_source`]
 /// uses: an insertion or removal since the spans were computed moves every
 /// offset in them, so they have to be recomputed rather than reused.  The
-/// epoch is [`BladeState::typed_receiver_epoch`] as it read before the
-/// receivers were resolved.
-///
-/// [`BladeState::typed_receiver_epoch`]: super::state::BladeState::typed_receiver_epoch
+/// epoch is [`TypedReceiverState::epoch`] as it read before the receivers
+/// were resolved.
 pub(crate) type TypedReceiverSpans = (u64, u32, Arc<Vec<SymbolSpan>>);
+
+/// The typed-receiver spans a `Backend` has confirmed, and the epoch that
+/// retires them.
+#[derive(Default)]
+pub(crate) struct TypedReceiverState {
+    /// Per-file string-key spans whose call only the receiver's *type*
+    /// settles, computed on first use and stale once the file is
+    /// re-parsed or [`Self::epoch`] moves on.  Only files whose symbol map
+    /// recorded a candidate site ever get an entry.
+    pub(crate) spans_cache: RwLock<HashMap<String, TypedReceiverSpans>>,
+    /// Moves on whenever a change elsewhere in the project may retype a
+    /// receiver, retiring every entry of `spans_cache` stamped before it
+    /// (see `Backend::retire_typed_receiver_spans`).
+    pub(crate) epoch: AtomicU64,
+}
 
 impl Backend {
     /// The string-key spans of `uri` whose call is recognised by the
@@ -76,9 +92,9 @@ impl Backend {
         // Read before resolving: a change that retypes a receiver while
         // the sites are being confirmed then retires the answer, instead of
         // the answer being cached as current when it may predate the change.
-        let epoch = self.blade.typed_receiver_epoch.load(Ordering::Acquire);
+        let epoch = self.typed_receivers.epoch.load(Ordering::Acquire);
         if let Some((cached_epoch, source_len, spans)) =
-            self.blade.typed_receiver_spans_cache.read().get(uri)
+            self.typed_receivers.spans_cache.read().get(uri)
             && *cached_epoch == epoch
             && *source_len == map.source_len
         {
@@ -123,10 +139,10 @@ impl Backend {
         if partial_answers() != partial_before || crate::symfony::container::building_index() {
             return spans;
         }
-        let mut cache = self.blade.typed_receiver_spans_cache.write();
+        let mut cache = self.typed_receivers.spans_cache.write();
         // An answer a change has already retired would only stand in for,
         // or replace, a newer one.
-        if self.blade.typed_receiver_epoch.load(Ordering::Acquire) == epoch {
+        if self.typed_receivers.epoch.load(Ordering::Acquire) == epoch {
             cache.insert(uri.to_string(), (epoch, map.source_len, Arc::clone(&spans)));
         }
         spans
@@ -141,11 +157,9 @@ impl Backend {
     /// lock such a confirmation has to wait for, as the `files` lock a
     /// batch is published under.
     pub(crate) fn retire_typed_receiver_spans(&self) {
-        self.blade
-            .typed_receiver_epoch
-            .fetch_add(1, Ordering::Release);
-        if !self.blade.typed_receiver_spans_cache.read().is_empty() {
-            self.blade.typed_receiver_spans_cache.write().clear();
+        self.typed_receivers.epoch.fetch_add(1, Ordering::Release);
+        if !self.typed_receivers.spans_cache.read().is_empty() {
+            self.typed_receivers.spans_cache.write().clear();
         }
         self.retire_confirmed_dql_maps();
     }
@@ -155,10 +169,10 @@ impl Backend {
     pub(crate) fn evict_typed_receiver_spans(&self, uri: &str) {
         // Files with no candidate sites never get an entry, so the common
         // case is a miss on a map that is almost always empty.
-        if self.blade.typed_receiver_spans_cache.read().is_empty() {
+        if self.typed_receivers.spans_cache.read().is_empty() {
             return;
         }
-        self.blade.typed_receiver_spans_cache.write().remove(uri);
+        self.typed_receivers.spans_cache.write().remove(uri);
     }
 
     /// The source every offset in a file's symbol map indexes: a Blade
@@ -222,7 +236,7 @@ impl Backend {
         let catches_missing_plugin =
             in_drupal_site && crate::drupal::plugins::may_catch_missing_plugin(content);
 
-        with_parsed_program(content, "blade_typed_receiver", |program, content| {
+        with_parsed_program(content, "typed_receiver", |program, content| {
             let mut calls: Vec<ReceiverCall<'_, '_, '_>> = Vec::new();
             let walker = ReceiverCallWalker { sites: &by_offset };
             let mut ctx = CollectCtx { calls: &mut calls };

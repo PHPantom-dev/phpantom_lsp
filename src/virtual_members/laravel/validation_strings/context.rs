@@ -11,8 +11,8 @@ use crate::atom::bytes_to_str;
 use crate::completion::source::code_context::CodeContext;
 use crate::parser::walk_nodes;
 
-use super::super::helpers::{extract_string_literal_including_empty, resolved_string_literal};
 use super::super::validation_rules::{RulesArray, rules_from_program_range};
+use crate::parser::{extract_string_literal_including_empty, resolved_string_literal};
 
 /// Which part of a validation declaration the literal belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

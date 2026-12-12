@@ -258,9 +258,7 @@ fn role(path: &[Segment], is_key: bool) -> Option<Role> {
 fn php_strings(content: &str) -> Vec<PluginString> {
     crate::parser::with_parsed_program(content, "yii_config_plugin_file", |program, content| {
         let mut strings = Vec::new();
-        if let Some(returned) =
-            crate::virtual_members::laravel::array_file::returned_exprs(program).first()
-        {
+        if let Some(returned) = crate::array_file::returned_exprs(program).first() {
             let mut path = Vec::new();
             collect_php_strings(returned, content, &mut path, &mut strings);
         }

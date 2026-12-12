@@ -703,8 +703,7 @@ pub(crate) fn clone_with_writes<'ast>(
         .filter_map(|element| {
             let key = array_element_key(element)?;
             let value = array_element_value(element)?;
-            let (name, start, end) =
-                crate::virtual_members::laravel::helpers::resolved_string_literal(key, content)?;
+            let (name, start, end) = crate::parser::resolved_string_literal(key, content)?;
             (content.get(start..end) == Some(name)).then_some(CloneWithWrite {
                 name,
                 start: start as u32,

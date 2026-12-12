@@ -25,10 +25,10 @@ use crate::symbol_map::{ClassRefContext, DocblockMemberRef, DqlCallRef, SymbolKi
 
 /// One file's symbol map with what its unconfirmed DQL names dropped.
 pub(crate) struct ConfirmedDqlMap {
-    /// [`BladeState::typed_receiver_epoch`] as it read before the
+    /// [`TypedReceiverState::epoch`] as it read before the
     /// receivers were resolved.
     ///
-    /// [`BladeState::typed_receiver_epoch`]: crate::blade::state::BladeState::typed_receiver_epoch
+    /// [`TypedReceiverState::epoch`]: crate::symbol_map::TypedReceiverState::epoch
     epoch: u64,
     /// The map as the parse published it.  Held weakly, only to tell
     /// whether the file has been re-parsed since: the allocation outlives
@@ -83,7 +83,7 @@ impl Backend {
         // Read before resolving: a change that retypes a receiver while
         // they are being resolved retires the answer instead of it being
         // cached as current.
-        let epoch = self.blade.typed_receiver_epoch.load(Ordering::Acquire);
+        let epoch = self.typed_receivers.epoch.load(Ordering::Acquire);
         if let Some(entry) = self.doctrine_confirmed_maps.read().get(uri)
             && entry.epoch == epoch
             && std::ptr::eq(entry.published.as_ptr(), Arc::as_ptr(&published))
@@ -163,7 +163,7 @@ impl Backend {
         };
 
         let mut cache = self.doctrine_confirmed_maps.write();
-        if self.blade.typed_receiver_epoch.load(Ordering::Acquire) == epoch {
+        if self.typed_receivers.epoch.load(Ordering::Acquire) == epoch {
             cache.insert(
                 uri.to_string(),
                 ConfirmedDqlMap {

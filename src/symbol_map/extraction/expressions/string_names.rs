@@ -5,7 +5,7 @@
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 use super::*;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// Detect an array-callable literal — `[Class::class, 'method']`,
 /// `['Class', 'method']` or `[$object, 'method']` — and emit a

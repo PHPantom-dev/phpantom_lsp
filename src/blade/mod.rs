@@ -25,7 +25,6 @@ pub mod source_map;
 pub(crate) mod state;
 pub(crate) mod template_edits;
 pub(crate) mod translate;
-pub(crate) mod typed_receiver;
 pub(crate) mod unknown_components;
 pub(crate) mod use_block;
 pub(crate) mod use_directive;
@@ -41,11 +40,6 @@ pub(crate) use markers::with_marker_stubs;
 /// (<?php header, the `$errors`, `$__env` and `$app` declarations, wrapper function, etc.).
 pub const PROLOGUE_LINES: u32 = 8;
 
-/// Name of the function the preprocessor wraps a template's body in, so
-/// that collectors which only analyse function bodies see the template as
-/// analysable code.
-pub const WRAPPER_FUNCTION: &str = "__blade_template";
-
 /// Whether `name` is a function the lowering declared for itself rather
 /// than one the template wrote: the wrapper holding the template body, or
 /// one of the marker functions its directives compile to.
@@ -54,7 +48,7 @@ pub const WRAPPER_FUNCTION: &str = "__blade_template";
 /// a call to a function that does not exist, but they are boilerplate no
 /// file wrote: nothing should offer them as a symbol of the project.
 pub fn is_synthetic_function(name: &str) -> bool {
-    name == WRAPPER_FUNCTION || markers::is_marker(name)
+    name == crate::template::WRAPPER_FUNCTION || markers::is_marker(name)
 }
 
 /// The variable a component tag binds its instance to, matching the name

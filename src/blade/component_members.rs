@@ -17,10 +17,11 @@ use crate::types::Visibility;
 
 use super::component_names::{component_tag_names, view_names_for_component_tag};
 use super::component_tags::{
-    TagKind, TagSpan, camel_case_attr_name, component_tag_needles, enclosing_component_tags,
-    kebab_case, may_contain_component_tag, tag_spans,
+    TagKind, TagSpan, component_tag_needles, enclosing_component_tags, may_contain_component_tag,
+    tag_spans,
 };
 use super::signature::{self, mask_inert_regions};
+use crate::template::attribute_names::{camel_case_attr_name, kebab_case};
 
 /// What a component tag renders.
 #[derive(Debug, Clone, PartialEq, Eq)]

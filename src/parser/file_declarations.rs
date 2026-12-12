@@ -35,7 +35,7 @@ impl Backend {
         }
         for member in class.members.iter() {
             if let ClassLikeMember::Method(method) = member
-                && bytes_to_str(method.name.value) == crate::blade::WRAPPER_FUNCTION
+                && bytes_to_str(method.name.value) == crate::template::WRAPPER_FUNCTION
                 && let MethodBody::Concrete(block) = &method.body
             {
                 Self::extract_use_statements_from_statements(
@@ -101,7 +101,7 @@ impl Backend {
                 // analysable buries those imports in a function body,
                 // where the file's use-map would never see them.
                 Statement::Function(func)
-                    if bytes_to_str(func.name.value) == crate::blade::WRAPPER_FUNCTION =>
+                    if bytes_to_str(func.name.value) == crate::template::WRAPPER_FUNCTION =>
                 {
                     Self::extract_template_use_statements(
                         func.body.statements.iter(),

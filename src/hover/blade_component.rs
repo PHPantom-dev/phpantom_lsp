@@ -8,9 +8,8 @@ use tower_lsp_server::gen_lsp_types::{Hover, Position};
 
 use crate::Backend;
 use crate::blade::component_members::{AttributeSource, ComponentTarget};
-use crate::blade::component_tags::{
-    TagKind, TagPart, TagToken, camel_case_attr_name, is_slot_tag_name, tag_token_at,
-};
+use crate::blade::component_tags::{TagKind, TagPart, TagToken, is_slot_tag_name, tag_token_at};
+use crate::template::attribute_names::camel_case_attr_name;
 use crate::text_position::{byte_range_to_lsp_range, position_to_byte_offset};
 
 use super::formatting::make_hover;

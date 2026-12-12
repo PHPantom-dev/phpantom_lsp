@@ -36,10 +36,10 @@ use mago_syntax::cst::*;
 use mago_syntax::parser::parse_file_content;
 
 use super::file_contributions::{Contribution, FileContributions};
-use super::helpers::string_literal_at;
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
 use crate::class_lookup::Fqn;
 use crate::names::OwnedResolvedNames;
+use crate::parser::string_literal_at;
 use crate::types::{ClassInfo, MethodInfo};
 
 /// FQN of the gate contract the `Gate` facade proxies.

@@ -5,7 +5,7 @@ use super::component_call::{
 };
 use super::shared::{LineOut, Lowering, flush_buffer};
 use super::{ComponentResolver, Mode};
-use crate::blade::component_tags::camel_case_attr_name;
+use crate::template::attribute_names::camel_case_attr_name;
 
 /// Where the HTML scanner is relative to tag markup: between the `<` and
 /// `>` of a tag, and (when inside a tag) inside a quoted attribute value.

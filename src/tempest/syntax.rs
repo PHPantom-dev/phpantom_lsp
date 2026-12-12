@@ -69,6 +69,45 @@ pub(super) fn tokens(source: &str) -> Vec<Token<'_>> {
     out
 }
 
+/// The variables a view's signature docblock declares, read with its
+/// comments blanked so a docblock inside one declares nothing.
+pub(super) fn signature_declarations(source: &str) -> Vec<(String, crate::php_type::PhpType)> {
+    let masked = mask_comments(source);
+    crate::template::signature::declarations(source, &masked, |_| None)
+}
+
+/// `source` with its `{{-- … --}}` and `<!-- … -->` comments blanked: every
+/// byte but a newline becomes a space, so offsets and lines are unchanged.
+fn mask_comments(source: &str) -> std::borrow::Cow<'_, str> {
+    if !source.contains("{{--") && !source.contains("<!--") {
+        return std::borrow::Cow::Borrowed(source);
+    }
+    let bytes = source.as_bytes();
+    let mut out = bytes.to_vec();
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &bytes[i..];
+        let close: &[u8] = if rest.starts_with(b"{{--") {
+            b"--}}"
+        } else if rest.starts_with(b"<!--") {
+            b"-->"
+        } else {
+            i += 1;
+            continue;
+        };
+        let end = find(bytes, i + 4, bytes.len(), close).map_or(bytes.len(), |at| at + close.len());
+        for byte in &mut out[i..end] {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+        i = end;
+    }
+    // Only whole comments were overwritten with ASCII spaces, so the result
+    // is still valid UTF-8.
+    std::borrow::Cow::Owned(String::from_utf8(out).unwrap_or_else(|_| source.to_string()))
+}
+
 fn php_at(source: &str, start: usize) -> Option<(Token<'_>, usize)> {
     let bytes = source.as_bytes();
     let rest = &bytes[start..];

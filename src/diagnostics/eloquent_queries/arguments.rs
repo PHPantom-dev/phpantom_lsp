@@ -2,8 +2,8 @@
 
 use mago_syntax::cst::{Argument, ArgumentList, ArrayElement, Expression};
 
+use crate::parser::extract_string_literal;
 use crate::parser::{array_literal_elements, unwrap_parens};
-use crate::virtual_members::laravel::helpers::extract_string_literal;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Names {

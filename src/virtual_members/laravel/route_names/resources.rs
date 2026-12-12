@@ -1,7 +1,7 @@
 use super::*;
 
+use crate::parser::extract_string_literal_including_empty as resource_string_literal;
 use crate::type_engine::variable::rhs_resolution::static_condition_truthiness;
-use crate::virtual_members::laravel::helpers::extract_string_literal_including_empty as resource_string_literal;
 use crate::virtual_members::laravel::inflector::singularize_english_word;
 use crate::virtual_members::laravel::route_groups::chain_as_prefix;
 

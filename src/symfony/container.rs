@@ -367,12 +367,12 @@ impl Backend {
         {
             return Arc::clone(index);
         }
-        let partial_before = crate::blade::typed_receiver::partial_answers();
+        let partial_before = crate::symbol_map::typed_receiver::partial_answers();
         let index = self.build_container_index(generation, is_symfony);
         // A configurator file that could not be confirmed (being confirmed
         // further up this thread, or whose text no longer matches its map)
         // reads as declaring nothing, so the index is incomplete.
-        if crate::blade::typed_receiver::partial_answers() == partial_before {
+        if crate::symbol_map::typed_receiver::partial_answers() == partial_before {
             let mut built = state.built.write();
             if built
                 .as_ref()
@@ -474,13 +474,13 @@ impl Backend {
                     // A file being confirmed further up this thread is in
                     // the middle of resolving the same receivers, which the
                     // type engine cuts short when they come back.
-                    let spans = if crate::blade::typed_receiver::is_confirming(uri) {
+                    let spans = if crate::symbol_map::typed_receiver::is_confirming(uri) {
                         None
                     } else {
                         self.confirm_typed_receiver_sites_of(uri, map, sites)
                     };
                     let Some(spans) = spans else {
-                        crate::blade::typed_receiver::note_partial_answer();
+                        crate::symbol_map::typed_receiver::note_partial_answer();
                         continue;
                     };
                     for span in spans {

@@ -12,7 +12,7 @@ use crate::Backend;
 use crate::names::OwnedResolvedNames;
 use crate::text_position::offset_to_position;
 
-use super::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// The facade's resolved name, shared by discovery and symbol extraction.
 pub(crate) const RATE_LIMITER_FACADE: &str = "Illuminate\\Support\\Facades\\RateLimiter";

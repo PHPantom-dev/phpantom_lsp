@@ -268,7 +268,7 @@ fn read_message_file(locale: &str, path: PathBuf) -> MessageFile {
         return file;
     };
     crate::parser::with_parsed_program(&content, "yii_messages", |program, content| {
-        let returned = crate::virtual_members::laravel::array_file::returned_exprs(program);
+        let returned = crate::array_file::returned_exprs(program);
         let elements = match returned.first() {
             Some(Expression::Array(array)) => &array.elements,
             Some(Expression::LegacyArray(array)) => &array.elements,

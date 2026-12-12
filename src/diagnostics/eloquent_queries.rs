@@ -14,11 +14,11 @@ use crate::atom::ascii_lowercase_atom;
 use crate::call_args::argument_at;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of_named};
 use crate::inheritance::{ancestors, ancestors_load, find_declaring_ancestor};
+use crate::parser::extract_string_literal;
 use crate::parser::{unwrap_parens, with_parsed_program};
 use crate::text_scan::{sql_column, sql_identifier};
 use crate::type_engine::resolver::resolve_target_classes;
 use crate::types::{ClassInfo, ELOQUENT_COLLECTION_FQN, ResolvedType};
-use crate::virtual_members::laravel::helpers::extract_string_literal;
 use crate::virtual_members::laravel::{
     ELOQUENT_BUILDER_FQN, ELOQUENT_MODEL_FQN, ELOQUENT_RELATION_FQN, model_connection_and_table,
     model_of_receiver, resolve_relation_chain_details,

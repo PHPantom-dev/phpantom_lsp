@@ -341,7 +341,7 @@ feeding to the framework index the YAML occurrences are kept in. Sidux's
 
 **Where to look:** `src/framework.rs` (`FrameworkReference`,
 `collect_framework_name_edits`), `src/symbol_map/extraction/symfony.rs`,
-`src/blade/typed_receiver.rs`.
+`src/symbol_map/typed_receiver.rs`.
 
 ---
 
@@ -395,7 +395,7 @@ Catalogues are read when they are YAML or XLIFF files under a
 - PHP catalogues (`translations/messages.en.php` returning an array). They
   are PHP, so they have to be read from the AST during symbol-map
   extraction, which does not know the file's path today. The array walk
-  can share `virtual_members/laravel/array_file.rs` (`for_each_entry`,
+  can share `array_file/mod.rs` (`for_each_entry`,
   `dotted_key`) with Laravel's `trans_keys.rs`.
 - JSON, CSV, INI, and the other formats Symfony loads, and catalogue
   directories configured under `framework.translator.paths`.

@@ -20,8 +20,8 @@ use mago_span::HasSpan;
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 use super::*;
+use crate::parser::resolved_string_literal;
 use crate::symbol_map::{StringKeyKind, YiiDefinitionBody, YiiDefinitionSite};
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use crate::yii::definitions::{definition_argument_key, definition_key};
 
 /// The class a definition builds, as the file names it.

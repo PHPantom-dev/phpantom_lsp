@@ -1,11 +1,19 @@
 //! Shared virtual-PHP source mapping for template languages.
 
+pub(crate) mod attribute_names;
+pub(crate) mod call_site;
+pub(crate) mod signature;
 pub mod source_map;
 pub mod source_spans;
 mod translate;
 
 #[cfg(test)]
 mod tests;
+
+/// Name of the function a template's lowering wraps its body in, so that
+/// collectors which only analyse function bodies see the template as
+/// analysable code.
+pub const WRAPPER_FUNCTION: &str = "__blade_template";
 
 impl crate::Backend {
     /// Whether a document is lowered to PHP before analysis.

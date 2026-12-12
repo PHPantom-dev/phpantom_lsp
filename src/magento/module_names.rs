@@ -300,7 +300,7 @@ impl Backend {
         let kind = StringKeyKind::MagentoModule;
         let reference_key = crate::reference_index::string_key_reference_key(kind, name);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations = crate::virtual_members::laravel::find_string_key_usages(
+        let mut locations = crate::references::find_string_key_usages(
             &kind,
             name,
             self,

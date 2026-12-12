@@ -32,9 +32,9 @@ use mago_syntax::cst::*;
 use mago_syntax::parser::parse_file_content;
 
 use super::file_contributions::{Contribution, FileContributions};
-use super::helpers::string_literal_at;
 use crate::atom::bytes_to_str;
 use crate::names::OwnedResolvedNames;
+use crate::parser::string_literal_at;
 
 /// FQN of the class that owns the morph map.
 const RELATION_FQN: &str = "Illuminate\\Database\\Eloquent\\Relations\\Relation";

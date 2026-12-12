@@ -16,7 +16,7 @@
 use mago_span::HasSpan;
 
 use super::*;
-use crate::virtual_members::laravel::helpers::extract_string_literal;
+use crate::parser::extract_string_literal;
 use crate::yii::forms::{
     ARRAY_DATA, OBJECT_MAP, field_property, is_field_method, is_hydrate_method, is_populate_method,
     is_property_name,

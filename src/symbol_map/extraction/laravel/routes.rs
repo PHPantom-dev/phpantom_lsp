@@ -3,7 +3,7 @@
 //! `->controller(X::class)` makes plain strings name.
 
 use super::*;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
+use crate::parser::resolved_string_literal;
 
 /// Whether `object` is one of the bare helper calls whose result names a
 /// route in the methods it receives: `redirect()` (the redirector),

@@ -29,6 +29,7 @@
 //! - [`namespace_recovery`]: Keeping the braced `namespace` blocks the
 //!   parser drops whole
 //! - [`ast_helpers`]: Small helpers for walking the AST
+//! - [`string_literals`]: Reading string literals off the AST
 //! - [`error_format`]: Human-readable formatting for Mago parse errors
 
 use std::collections::HashMap;
@@ -54,6 +55,7 @@ mod params;
 mod parse_cache;
 mod recovery;
 mod signature;
+mod string_literals;
 mod stub_attributes;
 mod use_statements;
 
@@ -62,6 +64,7 @@ pub(crate) use functions::scope_body_reads_func_args;
 pub(crate) use index_update::AstIndexParseResult;
 pub(crate) use params::*;
 pub(crate) use parse_cache::*;
+pub(crate) use string_literals::*;
 pub(crate) use stub_attributes::*;
 
 use crate::atom::{atom, bytes_to_str};

@@ -1310,7 +1310,7 @@ pub(crate) fn parse_provider_class_list(content: &str) -> Vec<String> {
     let owned = OwnedResolvedNames::from_resolved(&resolved);
 
     let mut out = Vec::new();
-    if let Some(providers_value) = super::array_file::returned_array_entry(program, "providers") {
+    if let Some(providers_value) = crate::array_file::returned_array_entry(program, "providers") {
         collect_class_consts(Node::Expression(providers_value), &owned, &mut out);
     } else {
         collect_class_consts(Node::Program(program), &owned, &mut out);

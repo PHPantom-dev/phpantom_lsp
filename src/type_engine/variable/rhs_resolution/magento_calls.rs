@@ -33,10 +33,8 @@ pub(super) fn try_resolve_block_data_type(
             return None;
         }
         let argument = crate::call_args::first_param_arg(argument_list, "key")?;
-        let (key, _, _) = crate::virtual_members::laravel::helpers::resolved_string_literal(
-            argument.value(),
-            ctx.file.content,
-        )?;
+        let (key, _, _) =
+            crate::parser::resolved_string_literal(argument.value(), ctx.file.content)?;
         BlockDataRead::GetData(key)
     } else if argument_list.arguments.is_empty() {
         BlockDataRead::Getter(method_name)
@@ -84,10 +82,7 @@ pub(super) fn try_resolve_block_lookup_type(
         return None;
     }
     let argument = argument_list.arguments.first()?;
-    let (key, _, _) = crate::virtual_members::laravel::helpers::resolved_string_literal(
-        argument.value(),
-        ctx.file.content,
-    )?;
+    let (key, _, _) = crate::parser::resolved_string_literal(argument.value(), ctx.file.content)?;
     let ty = backend.magento_block_call_type(
         method_name,
         key,

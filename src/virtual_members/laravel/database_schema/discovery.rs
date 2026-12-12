@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::array_file::values::{ConfigNode, parse_config_tree};
 use crate::config::{LaravelMigrationsConfig, LaravelSchemaConfig};
-use crate::virtual_members::laravel::config_values::{ConfigNode, parse_config_tree};
 
 use super::*;
 

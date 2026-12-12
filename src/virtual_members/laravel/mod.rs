@@ -105,7 +105,6 @@
 
 mod accessors;
 mod aliases;
-pub(crate) mod array_file;
 mod assets;
 mod auth;
 mod builder;
@@ -121,9 +120,7 @@ mod config_keys;
 pub(crate) mod config_values;
 mod const_eval;
 pub(crate) mod database_schema;
-mod env_vars;
 pub(crate) mod events;
-mod expr_walker;
 mod facade;
 mod factory;
 pub(crate) mod factory_count;
@@ -191,9 +188,6 @@ pub(crate) use config_keys::{
     resolve_config_key_declaration_exact, resolve_config_key_definition_fallback,
 };
 pub(crate) use const_eval::ClassContext;
-pub(crate) use env_vars::{
-    declared_env_value, enumerate_env_keys, env_declaration, env_name_is_sensitive,
-};
 pub(crate) use gates::{
     LaravelGateIndex, enumerate_gate_abilities, model_policy_abilities, scan_gate_registrations,
 };
@@ -242,13 +236,8 @@ pub(crate) use builder_injection::{try_inject_builder_scopes, try_inject_mixin_b
 pub(crate) use higher_order_proxy::{
     inject_higher_order_proxy_members, is_tagged_higher_order_proxy,
 };
-pub(crate) use string_keys::{
-    find_laravel_string_key_references, find_string_key_usages, resolve_laravel_string_key,
-};
+pub(crate) use string_keys::{queue_name_usages, resolve_laravel_string_key};
 
-pub(crate) use expr_walker::{
-    walk_all_php_expressions, walk_block_expressions, walk_program_expressions,
-};
 pub use helpers::extends_eloquent_model;
 pub(crate) use helpers::{accessor_method_candidates, camel_to_snake};
 pub use model_provider::LaravelModelProvider;

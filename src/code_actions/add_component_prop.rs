@@ -11,8 +11,9 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::blade::component_members::ComponentTarget;
 use crate::blade::component_tags::{
-    DYNAMIC_COMPONENT, TagKind, TagPart, camel_case_attr_name, is_slot_tag_name, tag_token_at,
+    DYNAMIC_COMPONENT, TagKind, TagPart, is_slot_tag_name, tag_token_at,
 };
+use crate::template::attribute_names::camel_case_attr_name;
 use crate::text_position::{byte_range_to_lsp_range, position_to_byte_offset};
 
 impl Backend {

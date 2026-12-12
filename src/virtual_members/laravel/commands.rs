@@ -44,8 +44,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::file_contributions::FileContributions;
-use super::helpers::{extract_string_literal, walks_parent_chain};
+use super::helpers::walks_parent_chain;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::parser::extract_string_literal;
 use crate::parser::with_parsed_program;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, PropertySource};

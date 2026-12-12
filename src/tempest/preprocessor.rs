@@ -324,7 +324,7 @@ impl<'a> Output<'a> {
             spans: Default::default(),
         };
         out.insert("<?php\nfunction ");
-        out.insert(crate::blade::WRAPPER_FUNCTION);
+        out.insert(crate::template::WRAPPER_FUNCTION);
         out.insert("() {\n");
         out
     }

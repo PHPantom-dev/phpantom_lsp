@@ -336,7 +336,7 @@ pub(crate) fn build_completion_items(
         // in a method of a synthesized subclass of the bound class, so
         // `$this->` inside the template would otherwise offer that
         // wrapper as a member of the component.
-        if method.name == crate::blade::WRAPPER_FUNCTION
+        if method.name == crate::template::WRAPPER_FUNCTION
             && crate::blade::is_scope_class(&target_class.name)
         {
             continue;

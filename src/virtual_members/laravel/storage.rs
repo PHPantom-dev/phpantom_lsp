@@ -42,7 +42,6 @@ use crate::names::OwnedResolvedNames;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MethodInfo};
 
-use super::config_values::ConfigNode;
 use super::file_contributions::FileContributions;
 use super::macros::{
     closure_signature, expr_source_text, resolve_hint_target_fqn, resolve_target_fqn,
@@ -50,6 +49,7 @@ use super::macros::{
 };
 use super::method_refinement::refine_methods;
 use super::patches::{FILESYSTEM_ADAPTER_FQN, FILESYSTEM_CONTRACT_FQN, STORAGE_FACADE_FQN};
+use crate::array_file::values::ConfigNode;
 
 /// FQN of the concrete manager class `Storage::disk()` and friends forward
 /// to via `__callStatic`.

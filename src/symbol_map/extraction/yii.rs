@@ -18,8 +18,8 @@ use mago_syntax::walker::Walker;
 
 use super::*;
 use crate::document_links::try_evaluate_path_expr;
+use crate::parser::{extract_string_literal, resolved_string_literal};
 use crate::symbol_map::{ReceiverClass, StringKeyKind};
-use crate::virtual_members::laravel::helpers::{extract_string_literal, resolved_string_literal};
 use crate::yii::view_parameters::{
     is_shared_parameter_method, is_shared_parameters_method, parameter_key,
 };

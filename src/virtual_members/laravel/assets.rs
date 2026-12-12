@@ -213,8 +213,8 @@ fn read_inertia_config(content: &str, root: &Path) -> (Vec<PathBuf>, Vec<String>
         // Indexed by precedence: the first slot a key fills wins.
         let mut paths: [Option<Vec<PathBuf>>; 3] = Default::default();
         let mut extensions: [Option<Vec<String>>; 3] = Default::default();
-        for expr in super::array_file::returned_exprs(program) {
-            super::array_file::for_each_entry(expr, content, &mut |path, _, _, value| {
+        for expr in crate::array_file::returned_exprs(program) {
+            crate::array_file::for_each_entry(expr, content, &mut |path, _, _, value| {
                 let keys: Vec<&str> = path.iter().map(String::as_str).collect();
                 let rank = match keys.as_slice() {
                     ["pages", "paths" | "extensions"] => 0,
@@ -234,7 +234,7 @@ fn read_inertia_config(content: &str, root: &Path) -> (Vec<PathBuf>, Vec<String>
                         values
                             .filter_map(|value| {
                                 let (text, _, _) =
-                                    super::helpers::resolved_string_literal(value, content)?;
+                                    crate::parser::resolved_string_literal(value, content)?;
                                 let text = text.trim_start_matches('.');
                                 (!text.is_empty()).then(|| text.to_string())
                             })
@@ -264,7 +264,7 @@ fn read_inertia_config(content: &str, root: &Path) -> (Vec<PathBuf>, Vec<String>
 /// called with one (`resource_path('js/Pages')`), or either wrapped in
 /// `realpath()`.
 fn config_path(expr: &Expression<'_>, content: &str, root: &Path) -> Option<PathBuf> {
-    if let Some((text, _, _)) = super::helpers::resolved_string_literal(expr, content) {
+    if let Some((text, _, _)) = crate::parser::resolved_string_literal(expr, content) {
         let path = Path::new(text);
         return Some(if path.is_absolute() {
             path.to_path_buf()
@@ -287,7 +287,7 @@ fn config_path(expr: &Expression<'_>, content: &str, root: &Path) -> Option<Path
     let Some(argument) = argument else {
         return Some(base);
     };
-    let (text, _, _) = super::helpers::resolved_string_literal(argument.value(), content)?;
+    let (text, _, _) = crate::parser::resolved_string_literal(argument.value(), content)?;
     Some(normalize_path(
         &base.join(text.trim_start_matches(['/', '\\'])),
     ))

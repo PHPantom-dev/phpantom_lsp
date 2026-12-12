@@ -1,12 +1,14 @@
-//! The array literal a Laravel `config/*.php` or `lang/*/*.php` file
-//! returns.
+//! The array literal a PHP configuration file returns: Laravel's
+//! `config/*.php` and `lang/*/*.php`, Yii's `params.php`, and their kin.
 //!
-//! Both kinds of file are a PHP script whose only job is to `return` a
-//! nested array of string-keyed entries, either directly or through a
-//! variable (`$config = [...]; return $config;`).  The config-key and
-//! translation-key extractors and the config-value reader all flatten
-//! that array the same way, so the walk lives here and each of them only
-//! decides what to record per entry.
+//! Such a file is a PHP script whose only job is to `return` a nested array
+//! of string-keyed entries, either directly or through a variable
+//! (`$config = [...]; return $config;`).  The configuration-key and
+//! translation-key extractors and the value reader all flatten that array
+//! the same way, so the walk lives here and each of them only decides what
+//! to record per entry.
+
+pub(crate) mod values;
 
 use mago_syntax::cst::*;
 
@@ -149,7 +151,7 @@ fn walk_elements<'a>(
             continue;
         };
         let Some((key_text, key_start, key_end)) =
-            super::helpers::resolved_string_literal(kv.key, content)
+            crate::parser::resolved_string_literal(kv.key, content)
         else {
             continue;
         };

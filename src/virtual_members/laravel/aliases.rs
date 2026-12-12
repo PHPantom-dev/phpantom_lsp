@@ -515,7 +515,7 @@ fn parse_facade_default_aliases(content: &str) -> Option<HashMap<String, String>
 /// `'Alias' => Class::class` pair found anywhere inside the `aliases` value.
 fn parse_config_facade_aliases(content: &str) -> HashMap<String, String> {
     with_parsed(content, |program, resolved| {
-        let Some(aliases_value) = super::array_file::returned_array_entry(program, "aliases")
+        let Some(aliases_value) = crate::array_file::returned_array_entry(program, "aliases")
         else {
             return HashMap::new();
         };
@@ -539,7 +539,7 @@ fn parse_config_facade_aliases(content: &str) -> HashMap<String, String> {
 pub(crate) fn parse_facade_accessor(content: &str) -> Option<FacadeAccessor> {
     with_parsed(content, |program, resolved| {
         let return_value = find_facade_accessor_return(Node::Program(program))?;
-        if let Some((text, _, _)) = super::helpers::extract_string_literal(return_value, content) {
+        if let Some((text, _, _)) = crate::parser::extract_string_literal(return_value, content) {
             return Some(FacadeAccessor::Alias(atom(text)));
         }
         class_const_fqn(return_value, resolved, None).map(|fqn| FacadeAccessor::Class(atom(&fqn)))
@@ -681,7 +681,7 @@ fn node_of_expression<'ast, 'arena>(expr: &'ast Expression<'arena>) -> Node<'ast
 
 /// Extract a string-literal's content (without quotes) from an expression.
 fn string_literal(expr: &Expression<'_>, content: &str) -> Option<String> {
-    super::helpers::extract_string_literal(expr, content).map(|(text, _, _)| text.to_string())
+    crate::parser::extract_string_literal(expr, content).map(|(text, _, _)| text.to_string())
 }
 
 #[cfg(test)]

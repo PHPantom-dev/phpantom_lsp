@@ -40,11 +40,11 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::atom::{Atom, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of_names};
+use crate::parser::resolved_string_literal;
 use crate::parser::{with_parse_cache, with_parsed_program};
 use crate::php_type::{PhpType, ShapeEntry};
 use crate::resolution::FileLoaders;
 use crate::types::{ClassInfo, Visibility};
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 use crate::yii::definitions::definition_key;
 
 use super::helpers::{FileDiagnosticContext, make_diagnostic};

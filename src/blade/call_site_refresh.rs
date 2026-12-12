@@ -281,12 +281,9 @@ impl Backend {
 
         let mut changed: Vec<String> = Vec::new();
         for name in names {
-            for location in crate::virtual_members::laravel::resolve_laravel_string_key(
-                self,
-                &StringKeyKind::View,
-                name,
-                caller_uri,
-            ) {
+            for location in
+                crate::definition::resolve_string_key(self, &StringKeyKind::View, name, caller_uri)
+            {
                 let template_uri = location.uri.to_string();
                 if self.template_virtual_php_arc(&template_uri).is_none() {
                     continue;
@@ -324,7 +321,7 @@ impl Backend {
         let mut pending = from;
         while let Some(caller_uri) = pending.pop() {
             for name in self.blade_rendered_view_names(&caller_uri, &anonymous) {
-                for location in crate::virtual_members::laravel::resolve_laravel_string_key(
+                for location in crate::definition::resolve_string_key(
                     self,
                     &StringKeyKind::View,
                     &name,

@@ -353,7 +353,7 @@ impl Backend {
     /// cache is built from the workspace index, which a keystroke must
     /// never wait on.
     pub(crate) fn livewire_class_namespace(&self) -> String {
-        use crate::virtual_members::laravel::config_values::{ConfigValue, parse_config_tree};
+        use crate::array_file::values::{ConfigValue, parse_config_tree};
 
         let Some(root) = self.laravel_root() else {
             return LIVEWIRE_DEFAULT_NAMESPACE.to_string();
