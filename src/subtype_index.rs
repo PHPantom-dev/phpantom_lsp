@@ -61,19 +61,28 @@ fn method_name_hash(name: &str) -> u64 {
 
 impl HeaderSubtypes {
     fn record_file(&mut self, file: crate::classmap_scanner::FileHeaders) {
-        for header in file.classes {
-            self.record(header);
+        for header in &file.classes {
+            self.record(&header.fqn, header.parents.iter().map(String::as_str));
         }
         self.methods
             .extend(file.methods.iter().map(|name| method_name_hash(name)));
     }
 
-    fn record(&mut self, header: crate::classmap_scanner::ClassHeader) {
-        for parent in header.parents {
-            let key = fold(&parent).into_owned();
+    /// Record the headers `build.rs` read from an embedded stub file.
+    fn record_stub_file(&mut self, file: &crate::stubs::StubFileHeaders) {
+        for &(fqn, parents) in file.classes {
+            self.record(fqn, parents.iter().copied());
+        }
+        self.methods
+            .extend(file.methods.iter().map(|name| method_name_hash(name)));
+    }
+
+    fn record<'a>(&mut self, fqn: &str, parents: impl Iterator<Item = &'a str>) {
+        for parent in parents {
+            let key = fold(parent).into_owned();
             let children = self.children.entry(key).or_default();
-            if !children.contains(&header.fqn) {
-                children.push(header.fqn.clone());
+            if !children.iter().any(|child| child == fqn) {
+                children.push(fqn.to_string());
             }
         }
     }
@@ -435,7 +444,9 @@ impl Backend {
         }
 
         // `stub_index` maps every stub class to the whole stub file that
-        // declares it, so each file is read once.
+        // declares it, so each file is read once.  An embedded file's
+        // headers were read at build time, which keeps its source from
+        // being paged in.
         let sources: Vec<&'static str> = {
             let stubs = self.stub_index.read();
             let mut seen: HashSet<*const u8> = HashSet::new();
@@ -446,9 +457,12 @@ impl Backend {
                 .collect()
         };
         for source in sources {
-            headers.record_file(crate::classmap_scanner::find_class_headers(
-                source.as_bytes(),
-            ));
+            match crate::stubs::embedded_stub_headers(source) {
+                Some(file) => headers.record_stub_file(file),
+                None => headers.record_file(crate::classmap_scanner::find_class_headers(
+                    source.as_bytes(),
+                )),
+            }
         }
         headers
     }

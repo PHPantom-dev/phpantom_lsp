@@ -1,7 +1,10 @@
 //! The PHP version the project targets, used to pick the stub variant
 //! that applies to it.
+//!
+//! Shared with `build.rs`, which reads the stubs' version tags with it, so
+//! it must depend on nothing but `std`.
 
-use super::*;
+use std::fmt;
 
 /// A PHP major.minor version used for version-aware stub filtering.
 ///
@@ -75,6 +78,25 @@ impl PhpVersion {
         }
 
         None
+    }
+
+    /// The PHP version a phpstorm-stubs `@since` tag names, read from the
+    /// text that follows the tag.
+    ///
+    /// Only a bare `X.Y` or `X.Y.Z` counts.  Extension stubs also use the
+    /// tag for the extension's own release (`@since PECL rrd >= 0.9.0`,
+    /// `@since 0.4.1(-1)`), which says nothing about the PHP version.
+    pub fn from_since_tag(text: &str) -> Option<Self> {
+        let version = text.split_whitespace().next()?;
+        let parts = version.split('.').count();
+        let well_formed = (2..=3).contains(&parts)
+            && version
+                .split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+        if !well_formed {
+            return None;
+        }
+        Self::from_composer_constraint(version)
     }
 
     /// Returns `true` if the given `from`..`to` version range includes

@@ -53,59 +53,6 @@ the module raw, gzipped and with Brotli before and after, and run
 
 ---
 
-## P101. Build the wasm module for size
-
-**Impact: Medium · Complexity: Low**
-
-`[profile.wasm-release]` uses `opt-level = "s"` and thin LTO. With
-`opt-level = "z"`, `lto = "fat"` and `codegen-units = 1` the module goes
-from 24.65 MiB raw, 6.11 MiB gzipped and 4.22 MiB with Brotli to
-20.21 MiB, 5.03 MiB and 3.65 MiB (13.5% off the Brotli size), and still
-passes `scripts/wasm-smoke-test.mjs`. `opt-level = "s"` with fat LTO
-alone saves almost nothing, and `wasm-opt -Oz` on today's module saves
-2 MiB raw but grows the gzipped size, so neither is worth adding.
-
-Two things to check before switching: request latency in the browser
-(the smoke test only shows the module still works, and `"z"` trades
-speed for size), and the release workflow's wasm build time, which went
-from about 2 to 7 or 8 minutes on a loaded machine.
-
----
-
-## P103. Read the stubs' version tags and class headers at build time
-
-**Impact: Medium · Complexity: Low-Medium**
-
-An idle server on an empty project has 43.0 MB RSS, against 30.2 MB for a
-build without stubs. 8.8 MB of the difference is the embedded stub
-source, all of it paged in at startup by two text scans:
-`set_php_version` (`src/backend/settings.rs`) runs `removed_stub_names`
-and `newer_stub_names` over every stub file for the
-`@removed`/`@since` name sets, and `scan_header_subtypes`
-(`src/subtype_index.rs`) reads the class headers of every stub file.
-Each alone touches more than 90% of the source. On a 200-file Symfony
-application the stubs are about 10% of RSS, most of it this source.
-Those pages are file-backed and clean, so the kernel can drop them under
-pressure, but they count in RSS.
-
-Have `build.rs` run both scans and write what they find into `OUT_DIR`:
-for each stub file, the names it declares with their `@since` and
-`@removed` versions and the newer member names, and its class headers.
-Both are version-independent; `set_php_version` then filters the
-generated tables for the target version, and the header scan reads the
-generated headers. `build.rs` cannot call into the crate, so keep the
-scanning functions in a dependency-free source file that both include
-(`#[path = …] mod …;` in `build.rs`) rather than writing a second copy
-that drifts. Stub paths and Composer stub packages keep their runtime
-scans.
-
-Measure the idle RSS before and after, and which stub pages are resident
-(the present bit in `/proc/<pid>/pagemap`, readable without privileges,
-over the file ranges of the embedded stubs): afterwards only the stub
-files something parsed should be.
-
----
-
 ## P94. mago's PHPDoc lexer searches the rest of a docblock for every `//` comment
 
 **Impact: Low · Complexity: Low (upstream mago)**

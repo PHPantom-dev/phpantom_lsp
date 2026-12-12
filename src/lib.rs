@@ -365,6 +365,7 @@ mod signature_help;
 mod signature_render;
 pub mod stub_map;
 pub mod stub_patches;
+pub(crate) mod stub_tags;
 pub mod stubs;
 mod stylesheets;
 mod subtype_index;

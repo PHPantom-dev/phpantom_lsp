@@ -730,6 +730,7 @@ The `build.rs` script:
    - `STUB_CLASS_MAP`: maps class/interface/trait names → index into `STUB_FILES`.
    - `STUB_FUNCTION_MAP`: maps function names → index into `STUB_FILES`.
    - `STUB_CONSTANT_MAP`: maps constant names → index into `STUB_FILES`.
+   - `STUB_FILE_TAGS` and `STUB_FILE_HEADERS`, parallel to `STUB_FILES`: each file's `@removed`/`@since` version tags and its class headers (the parents each class names, and the method names). Setting the PHP version and building the subtype index read these instead of the source, so an embedded file's pages stay out of memory until something parses it. `build.rs` reads them with the server's own scanners (`stub_tags.rs`, `classmap_scanner/lexer.rs`, and `types/php_version.rs`, pulled in with `#[path]`), so those files must depend on nothing but `std` and `memchr`.
 
 The stubs are cached in the `stubs/` directory (gitignored). To update to the latest version, delete `stubs/` and rebuild.
 

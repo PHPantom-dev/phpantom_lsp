@@ -35,10 +35,44 @@
 //! file and re-embed everything.
 
 use crate::ci_map::CiMap;
+use crate::stub_tags;
+pub use crate::stub_tags::StubSymbolKind;
+use crate::types::PhpVersion;
 use std::collections::{HashMap, HashSet};
+
+/// The version tags of one embedded stub file, as
+/// [`stub_tags::removed_declarations`] and
+/// [`stub_tags::since_declarations`] read them at build time.
+pub(crate) struct StubFileTags {
+    removed: &'static [(StubSymbolKind, &'static str, PhpVersion)],
+    since: &'static [(Option<StubSymbolKind>, &'static str, PhpVersion)],
+}
+
+/// The class headers of one embedded stub file, as
+/// [`crate::classmap_scanner::find_class_headers`] reads them at build
+/// time: each class-like with its parents, and the method names.
+pub(crate) struct StubFileHeaders {
+    pub classes: &'static [(&'static str, &'static [&'static str])],
+    pub methods: &'static [&'static str],
+}
 
 // Pull in the generated static arrays.
 include!(concat!(env!("OUT_DIR"), "/stub_map_generated.rs"));
+
+/// The index into [`STUB_FILES`] of `content`, when it is an embedded
+/// file.  Recognised by its address, since every caller hands the embedded
+/// `&'static str` on unchanged.
+fn embedded_file_index(content: &str) -> Option<usize> {
+    STUB_FILES.iter().position(|file| {
+        std::ptr::eq(file.as_ptr(), content.as_ptr()) && file.len() == content.len()
+    })
+}
+
+/// The class headers of `content`, read at build time, when it is an
+/// embedded stub file.
+pub(crate) fn embedded_stub_headers(content: &str) -> Option<&'static StubFileHeaders> {
+    embedded_file_index(content).map(|i| &STUB_FILE_HEADERS[i])
+}
 
 /// The phpstorm-stubs version that was embedded at build time.
 ///
@@ -190,9 +224,7 @@ const BUNDLED_EXTENSIONS: &[&str] = &[
 /// the embedded `&'static str` on unchanged; a checkout under a stub path
 /// by the directory its file sits in.
 pub(crate) fn is_unbundled_extension_stub(uri: &str, content: &str) -> bool {
-    let extension = STUB_FILES
-        .iter()
-        .position(|file| std::ptr::eq(file.as_ptr(), content.as_ptr()))
+    let extension = embedded_file_index(content)
         .map(|i| STUB_FILE_EXTENSIONS[i])
         .or_else(|| {
             if is_embedded_stub_uri(uri) {
@@ -220,10 +252,7 @@ fn is_bundled_extension(extension: &str) -> bool {
 /// added in.  An unbundled extension's stub tags the extension's own
 /// releases, and any other stub (a library's, WordPress') its own.
 pub(crate) fn is_bundled_extension_stub_file(content: &str) -> bool {
-    STUB_FILES
-        .iter()
-        .position(|file| std::ptr::eq(file.as_ptr(), content.as_ptr()))
-        .is_some_and(|i| is_bundled_extension(STUB_FILE_EXTENSIONS[i]))
+    embedded_file_index(content).is_some_and(|i| is_bundled_extension(STUB_FILE_EXTENSIONS[i]))
 }
 
 /// Build a lookup table mapping class/interface/trait short names to their
@@ -282,32 +311,35 @@ impl RemovedStubNames<'_> {
 }
 
 /// Collect every declaration in a stub file that has been `@removed` at
-/// or before `php_version`, in one pass over the file.
+/// or before `php_version`.
 ///
 /// Each `@removed` docblock is attributed to the first declaration
 /// (`function`, `class`, `interface`, `trait`, `enum`, `const`, or
-/// `define(`) that follows it before the next docblock opens.  Returns
-/// `None` when nothing in the file is removed, which is the case for most
-/// stub files.
-pub fn removed_stub_names(
-    source: &str,
-    php_version: crate::types::PhpVersion,
-) -> Option<RemovedStubNames<'_>> {
-    let mut names = RemovedStubNames::default();
-    for_each_tagged_declaration(source, "@removed", |docblock, declared| {
-        let Declared::Symbol(kind, name) = declared else {
-            return;
-        };
-        if !docblock_removed_at(docblock, php_version) {
-            return;
+/// `define(`) that follows it before the next docblock opens.  An embedded
+/// file's tags were read at build time.  Returns `None` when nothing in
+/// the file is removed, which is the case for most stub files.
+pub fn removed_stub_names(source: &str, php_version: PhpVersion) -> Option<RemovedStubNames<'_>> {
+    fn collect<'a>(
+        declarations: impl IntoIterator<Item = (StubSymbolKind, &'a str, PhpVersion)>,
+        php_version: PhpVersion,
+    ) -> Option<RemovedStubNames<'a>> {
+        let mut names = RemovedStubNames::default();
+        for (kind, name, removed) in declarations {
+            if php_version < removed {
+                continue;
+            }
+            match kind {
+                StubSymbolKind::Function => names.functions.insert(name),
+                StubSymbolKind::Class => names.classes.insert(name),
+                StubSymbolKind::Constant => names.constants.insert(name),
+            };
         }
-        match kind {
-            StubSymbolKind::Function => names.functions.insert(name),
-            StubSymbolKind::Class => names.classes.insert(name),
-            StubSymbolKind::Constant => names.constants.insert(name),
-        };
-    });
-    (!names.is_empty()).then_some(names)
+        (!names.is_empty()).then_some(names)
+    }
+    match embedded_file_index(source) {
+        Some(i) => collect(STUB_FILE_TAGS[i].removed.iter().copied(), php_version),
+        None => collect(stub_tags::removed_declarations(source), php_version),
+    }
 }
 
 /// Short names of the declarations in one stub file whose docblock says
@@ -315,9 +347,9 @@ pub fn removed_stub_names(
 /// with that version.
 #[derive(Debug, Default)]
 pub struct NewerStubNames<'a> {
-    pub functions: HashMap<&'a str, crate::types::PhpVersion>,
-    pub classes: HashMap<&'a str, crate::types::PhpVersion>,
-    pub constants: HashMap<&'a str, crate::types::PhpVersion>,
+    pub functions: HashMap<&'a str, PhpVersion>,
+    pub classes: HashMap<&'a str, PhpVersion>,
+    pub constants: HashMap<&'a str, PhpVersion>,
     /// The names of the newer methods and class constants, whatever class
     /// declares them.
     pub members: HashSet<&'a str>,
@@ -326,7 +358,7 @@ pub struct NewerStubNames<'a> {
 impl NewerStubNames<'_> {
     /// The version the symbol `name` (qualified or not) of the given kind
     /// was added in, when it is among the newer declarations.
-    pub fn get(&self, kind: StubSymbolKind, name: &str) -> Option<crate::types::PhpVersion> {
+    pub fn get(&self, kind: StubSymbolKind, name: &str) -> Option<PhpVersion> {
         let short = name.rsplit('\\').next().unwrap_or(name);
         match kind {
             StubSymbolKind::Function => self.functions.get(short),
@@ -353,9 +385,9 @@ pub struct RemovedStubEntries {
 /// each.  Built from [`newer_stub_names`] by `Backend::set_php_version`.
 #[derive(Debug, Default)]
 pub struct NewerStubSymbols {
-    pub functions: CiMap<crate::types::PhpVersion>,
-    pub classes: CiMap<crate::types::PhpVersion>,
-    pub constants: HashMap<&'static str, crate::types::PhpVersion>,
+    pub functions: CiMap<PhpVersion>,
+    pub classes: CiMap<PhpVersion>,
+    pub constants: HashMap<&'static str, PhpVersion>,
     /// The names of the newer methods and class constants, lowercased: a
     /// member access that names none of them cannot use one.
     pub members: HashSet<String>,
@@ -364,7 +396,7 @@ pub struct NewerStubSymbols {
 impl NewerStubSymbols {
     /// The version that added the built-in `name` of the given kind, when
     /// the target does not have it yet.
-    pub fn get(&self, kind: StubSymbolKind, name: &str) -> Option<crate::types::PhpVersion> {
+    pub fn get(&self, kind: StubSymbolKind, name: &str) -> Option<PhpVersion> {
         let name = name.strip_prefix('\\').unwrap_or(name);
         match kind {
             StubSymbolKind::Function => self.functions.get(name),
@@ -390,162 +422,43 @@ impl NewerStubSymbols {
 }
 
 /// Collect every declaration in a stub file whose `@since` tag names a
-/// PHP version newer than `php_version`, in one pass over the file.
+/// PHP version newer than `php_version`.
 ///
-/// Attributed like [`removed_stub_names`].  Only meaningful for the stub
-/// of a bundled extension (see [`is_bundled_extension_stub_file`]).
-/// Returns `None` when nothing in the file is newer.
-pub fn newer_stub_names(
-    source: &str,
-    php_version: crate::types::PhpVersion,
-) -> Option<NewerStubNames<'_>> {
-    let mut names = NewerStubNames::default();
-    for_each_tagged_declaration(source, "@since", |docblock, declared| {
-        let Some(since) = docblock_since(docblock).filter(|&since| since > php_version) else {
-            return;
-        };
-        let (kind, name) = match declared {
-            Declared::Symbol(kind, name) => (kind, name),
-            Declared::Member(name) => {
-                names.members.insert(name);
-                return;
+/// Attributed like [`removed_stub_names`], and read at build time for an
+/// embedded file the same way.  Only meaningful for the stub of a bundled
+/// extension (see [`is_bundled_extension_stub_file`]).  Returns `None`
+/// when nothing in the file is newer.
+pub fn newer_stub_names(source: &str, php_version: PhpVersion) -> Option<NewerStubNames<'_>> {
+    fn collect<'a>(
+        declarations: impl IntoIterator<Item = (Option<StubSymbolKind>, &'a str, PhpVersion)>,
+        php_version: PhpVersion,
+    ) -> Option<NewerStubNames<'a>> {
+        let mut names = NewerStubNames::default();
+        for (kind, name, since) in declarations {
+            if since <= php_version {
+                continue;
             }
-        };
-        let map = match kind {
-            StubSymbolKind::Function => &mut names.functions,
-            StubSymbolKind::Class => &mut names.classes,
-            StubSymbolKind::Constant => &mut names.constants,
-        };
-        map.entry(name).or_insert(since);
-    });
-    let empty = names.functions.is_empty()
-        && names.classes.is_empty()
-        && names.constants.is_empty()
-        && names.members.is_empty();
-    (!empty).then_some(names)
-}
-
-/// Call `f` with the docblock and the declaration of every docblock in
-/// `source` that holds `tag`.
-///
-/// The docblock is attributed to the first declaration that follows it
-/// before the next docblock opens.
-fn for_each_tagged_declaration<'a>(
-    source: &'a str,
-    tag: &str,
-    mut f: impl FnMut(&'a str, Declared<'a>),
-) {
-    let mut search_from = 0;
-    while let Some(rel) = source[search_from..].find(tag) {
-        let tag_pos = search_from + rel;
-        let Some(doc_end) = source[tag_pos..].find("*/").map(|p| tag_pos + p + 2) else {
-            break;
-        };
-        search_from = doc_end;
-        let Some(doc_start) = source[..tag_pos].rfind("/**") else {
-            continue;
-        };
-        let after = &source[doc_end..];
-        let after = &after[..after.find("/**").unwrap_or(after.len())];
-        if let Some(declared) = first_declaration(after) {
-            f(&source[doc_start..doc_end], declared);
+            let map = match kind {
+                Some(StubSymbolKind::Function) => &mut names.functions,
+                Some(StubSymbolKind::Class) => &mut names.classes,
+                Some(StubSymbolKind::Constant) => &mut names.constants,
+                None => {
+                    names.members.insert(name);
+                    continue;
+                }
+            };
+            map.entry(name).or_insert(since);
         }
+        let empty = names.functions.is_empty()
+            && names.classes.is_empty()
+            && names.constants.is_empty()
+            && names.members.is_empty();
+        (!empty).then_some(names)
     }
-}
-
-/// The PHP version a docblock's `@since` tag names, if it names one.
-fn docblock_since(docblock: &str) -> Option<crate::types::PhpVersion> {
-    docblock.lines().find_map(|line| {
-        let trimmed = line
-            .trim()
-            .trim_start_matches("/**")
-            .trim_start_matches('*');
-        crate::docblock::parse_php_since_version(trimmed.trim().strip_prefix("@since")?)
-    })
-}
-
-/// Whether a docblock carries an `@removed X.Y` tag with
-/// `php_version >= X.Y`.
-fn docblock_removed_at(docblock: &str, php_version: crate::types::PhpVersion) -> bool {
-    docblock.lines().any(|line| {
-        let trimmed = line.trim().trim_start_matches('*').trim();
-        trimmed
-            .strip_prefix("@removed")
-            .map(str::trim_start)
-            .filter(|rest| !rest.is_empty())
-            .and_then(crate::types::PhpVersion::from_composer_constraint)
-            .is_some_and(|ver| php_version >= ver)
-    })
-}
-
-/// The kind of stub symbol a declaration introduces.
-#[derive(Debug, Clone, Copy)]
-pub enum StubSymbolKind {
-    Function,
-    Class,
-    Constant,
-}
-
-/// What a stub docblock documents.
-enum Declared<'a> {
-    /// A function, class-like, or global constant, by its short name.
-    Symbol(StubSymbolKind, &'a str),
-    /// A method, class constant, or enum case, by its name.  A property is
-    /// left out.
-    Member(&'a str),
-}
-
-/// Find the earliest declaration keyword in `text` and return what it
-/// declares.
-///
-/// A declaration with a visibility modifier, which every member in
-/// phpstorm-stubs carries, and an enum `case` are class members.
-fn first_declaration(text: &str) -> Option<Declared<'_>> {
-    const KEYWORDS: [(&str, Option<StubSymbolKind>); 14] = [
-        ("function ", Some(StubSymbolKind::Function)),
-        ("function&", Some(StubSymbolKind::Function)),
-        ("class ", Some(StubSymbolKind::Class)),
-        ("interface ", Some(StubSymbolKind::Class)),
-        ("trait ", Some(StubSymbolKind::Class)),
-        ("enum ", Some(StubSymbolKind::Class)),
-        ("const ", Some(StubSymbolKind::Constant)),
-        ("define('", Some(StubSymbolKind::Constant)),
-        ("define(\"", Some(StubSymbolKind::Constant)),
-        ("public ", None),
-        ("protected ", None),
-        ("private ", None),
-        ("var ", None),
-        ("case ", None),
-    ];
-    let bytes = text.as_bytes();
-    let (pos, keyword, kind) = KEYWORDS
-        .iter()
-        .flat_map(|&(keyword, kind)| {
-            text.match_indices(keyword)
-                .find(|&(pos, _)| {
-                    pos == 0 || !(bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_')
-                })
-                .map(|(pos, _)| (pos, keyword, kind))
-        })
-        .min_by_key(|&(pos, _, _)| pos)?;
-    let Some(kind) = kind else {
-        // The name is the last word before the parameter list, the
-        // initializer, or the end of the declaration.
-        let head = &text[pos..];
-        let head = &head[..head.find(['(', '=', ';', '{']).unwrap_or(head.len())];
-        let name = head.split_whitespace().next_back()?.trim_start_matches('&');
-        let is_name = !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80);
-        return is_name.then_some(Declared::Member(name));
-    };
-    let rest = text[pos + keyword.len()..].trim_start_matches([' ', '\t', '&']);
-    let len = rest
-        .bytes()
-        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b >= 0x80)
-        .count();
-    (len > 0).then(|| Declared::Symbol(kind, &rest[..len]))
+    match embedded_file_index(source) {
+        Some(i) => collect(STUB_FILE_TAGS[i].since.iter().copied(), php_version),
+        None => collect(stub_tags::since_declarations(source), php_version),
+    }
 }
 
 /// Build a lookup table mapping constant names to their embedded PHP
@@ -567,7 +480,7 @@ pub fn build_stub_constant_index() -> HashMap<&'static str, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::PhpVersion;
+    use PhpVersion;
 
     const PHP_7_1: PhpVersion = PhpVersion { major: 7, minor: 1 };
     const PHP_7_2: PhpVersion = PhpVersion { major: 7, minor: 2 };
@@ -700,5 +613,49 @@ define('MCRYPT_ENCRYPT', 0);
     fn docblock_without_declaration_is_ignored() {
         let source = "<?php\n/**\n * @removed 7.0\n */\n\n/**\n * Kept.\n */\nfunction kept() {}\n";
         assert!(removed_stub_names(source, PHP_8_0).is_none());
+    }
+
+    #[test]
+    fn build_time_tables_match_runtime_scans() {
+        for (i, source) in STUB_FILES.iter().enumerate() {
+            let tags = &STUB_FILE_TAGS[i];
+            assert_eq!(
+                tags.removed,
+                stub_tags::removed_declarations(source).as_slice(),
+                "@removed tags of stub file {i}"
+            );
+            assert_eq!(
+                tags.since,
+                stub_tags::since_declarations(source).as_slice(),
+                "@since tags of stub file {i}"
+            );
+
+            let scanned = crate::classmap_scanner::find_class_headers(source.as_bytes());
+            let headers = &STUB_FILE_HEADERS[i];
+            let classes: Vec<(&str, Vec<&str>)> = scanned
+                .classes
+                .iter()
+                .map(|c| {
+                    (
+                        c.fqn.as_str(),
+                        c.parents.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect();
+            let generated: Vec<(&str, Vec<&str>)> = headers
+                .classes
+                .iter()
+                .map(|&(fqn, parents)| (fqn, parents.to_vec()))
+                .collect();
+            assert_eq!(generated, classes, "class headers of stub file {i}");
+            let mut methods: Vec<&str> = scanned.methods.iter().map(String::as_str).collect();
+            methods.sort_unstable();
+            methods.dedup();
+            assert_eq!(
+                headers.methods,
+                methods.as_slice(),
+                "methods of stub file {i}"
+            );
+        }
     }
 }

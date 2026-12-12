@@ -99,7 +99,10 @@ pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
 pub use filters::{
     DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
 };
-pub use lexer::{find_class_aliases, find_class_headers, find_classes, find_symbols};
+pub use lexer::{
+    ClassHeader, FileHeaders, ScanResult, find_class_aliases, find_class_headers, find_classes,
+    find_symbols,
+};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
 pub(crate) use walk::{
@@ -160,51 +163,6 @@ pub(crate) fn read_for_scan(path: &Path) -> std::io::Result<FileBytes> {
 const MMAP_MIN_BYTES: u64 = 256 * 1024;
 
 // ─── Data structures ────────────────────────────────────────────────────────
-
-/// All symbols discovered in a single PHP file by [`find_symbols`].
-///
-/// Contains fully-qualified names for classes, standalone functions,
-/// and constants (`define()` and top-level `const`).
-#[derive(Debug, Clone, Default)]
-pub struct ScanResult {
-    /// Fully-qualified class, interface, trait, and enum names.
-    pub classes: Vec<String>,
-    /// Fully-qualified standalone function names.
-    pub functions: Vec<String>,
-    /// Constant names from `define('NAME', ...)` and top-level `const NAME`.
-    pub constants: Vec<String>,
-    /// Fully-qualified names `class_alias()` calls outside every function
-    /// and class body give a class.  Filled by [`find_symbols`], not by
-    /// [`find_classes`] (see [`find_class_aliases`]).
-    pub class_aliases: Vec<String>,
-    /// The global variables the file documents with an `@global` tag,
-    /// with their `$`.  Filled by [`find_symbols_and_global_tags`], not by
-    /// [`find_symbols`].
-    pub globals: Vec<String>,
-    /// Each class-like with the parents it names.  Filled by
-    /// [`find_class_headers`] only.
-    pub headers: Vec<ClassHeader>,
-    /// The method names declared.  Filled by [`find_class_headers`] only.
-    pub methods: Vec<String>,
-}
-
-/// What [`find_class_headers`] reads from a file.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FileHeaders {
-    /// Each class-like the file declares, with the parents it names.
-    pub classes: Vec<ClassHeader>,
-    /// The names of the methods the file declares, in code or by an
-    /// `@method` tag, and the names its Eloquent scopes are called by.
-    pub methods: Vec<String>,
-}
-
-/// A class-like declaration and the classes and interfaces it `extends`
-/// and `implements`, as fully-qualified names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClassHeader {
-    pub fqn: String,
-    pub parents: Vec<String>,
-}
 
 /// Combined workspace scan results for classes, functions, and constants.
 ///

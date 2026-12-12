@@ -207,32 +207,13 @@ pub fn extract_removed_version(docblock: &str) -> Option<PhpVersion> {
     PhpVersion::from_composer_constraint(desc)
 }
 
-/// The PHP version a phpstorm-stubs `@since` tag names, read from the
-/// text that follows the tag.
-///
-/// Only a bare `X.Y` or `X.Y.Z` counts.  Extension stubs also use the tag
-/// for the extension's own release (`@since PECL rrd >= 0.9.0`,
-/// `@since 0.4.1(-1)`), which says nothing about the PHP version.
-pub fn parse_php_since_version(text: &str) -> Option<PhpVersion> {
-    let version = text.split_whitespace().next()?;
-    let parts = version.split('.').count();
-    let well_formed = (2..=3).contains(&parts)
-        && version
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
-    if !well_formed {
-        return None;
-    }
-    PhpVersion::from_composer_constraint(version)
-}
-
 /// The PHP version a docblock's `@since` tag says the declaration was
-/// added in (see [`parse_php_since_version`]).
+/// added in (see [`PhpVersion::from_since_tag`]).
 pub fn extract_since_version_from_info(info: &DocblockInfo) -> Option<PhpVersion> {
     info.tags
         .iter()
         .filter(|t| t.name == "since")
-        .find_map(|tag| parse_php_since_version(&tag.description))
+        .find_map(|tag| PhpVersion::from_since_tag(&tag.description))
 }
 
 /// The `@global Type $name` tags of a function's docblock: the global

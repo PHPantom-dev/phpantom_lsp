@@ -35,8 +35,6 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
-| P101 | [Build the wasm module for size](todo/performance.md#p101-build-the-wasm-module-for-size) | Medium | Low |
-| P103 | [Read the stubs' version tags and class headers at build time](todo/performance.md#p103-read-the-stubs-version-tags-and-class-headers-at-build-time) | Medium | Low-Medium |
 | P102 | [Put framework support behind Cargo features](todo/performance.md#p102-put-framework-support-behind-cargo-features) | Medium-High | High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 

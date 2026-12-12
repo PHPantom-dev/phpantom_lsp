@@ -74,7 +74,7 @@ pub use tags::{
     extract_type_assertions_from_info, extract_var_type, extract_var_type_from_info,
     extract_var_type_with_name, extract_var_type_with_name_from_info, get_docblock_info_for_node,
     get_docblock_text_for_node, has_deprecated_tag, has_deprecated_tag_from_info,
-    parse_php_since_version, sanitise_and_parse_docblock_type,
+    sanitise_and_parse_docblock_type,
 };
 
 // Docblock vs. native type selection

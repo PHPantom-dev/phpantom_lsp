@@ -6,6 +6,9 @@
 //!   1. Embeds every referenced PHP stub file via `include_str!`.
 //!   2. Provides static arrays mapping class names and function names to
 //!      indices into the embedded file array.
+//!   3. Records each embedded file's `@removed`/`@since` version tags and
+//!      class headers, so the server never pages in a stub file's source
+//!      just to read them.
 //!
 //! The generated file is consumed by `src/stubs.rs` at compile time.
 //!
@@ -68,6 +71,31 @@ use tar::Archive;
 mod stub_map;
 use stub_map::parse_section;
 
+// The scanners the server reads stub files with, shared so the tables
+// generated here cannot drift from what a runtime scan would find.
+#[allow(dead_code)]
+#[path = "src/classmap_scanner/lexer.rs"]
+mod lexer;
+#[allow(dead_code)]
+#[path = "src/types/php_version.rs"]
+mod php_version;
+#[path = "src/stub_tags.rs"]
+mod stub_tags;
+
+/// Mirrors the crate's `types` module, so the shared files name
+/// `PhpVersion` the same way in both.
+mod types {
+    pub use super::php_version::PhpVersion;
+}
+
+/// The files `build.rs` shares with the crate, watched for changes.
+const SHARED_SOURCES: [&str; 4] = [
+    "src/stub_map.rs",
+    "src/types/php_version.rs",
+    "src/classmap_scanner/lexer.rs",
+    "src/stub_tags.rs",
+];
+
 /// Relative path (from the stubs root) to the stubs map file.
 const MAP_FILE_REL: &str = "jetbrains/phpstorm-stubs/PhpStormStubsMap.php";
 
@@ -113,7 +141,9 @@ fn main() {
     println!("cargo:rerun-if-changed=.");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=stubs.lock");
-    println!("cargo:rerun-if-changed=src/stub_map.rs");
+    for shared in SHARED_SOURCES {
+        println!("cargo:rerun-if-changed={shared}");
+    }
     println!("cargo:rerun-if-env-changed=CARGO_FEATURE_OFFLINE_STUBS");
     // Re-run when HEAD moves (commit, checkout, tag) so the embedded
     // version string stays current.
@@ -316,6 +346,8 @@ fn generate_stub_map(stubs_path: &Path) {
     }
     out.push_str("];\n\n");
 
+    write_file_tables(stubs_path, &existing_files, &mut out);
+
     // 2. Class name → file index mapping.
     let class_entries: Vec<(&str, usize)> = class_map
         .iter()
@@ -380,6 +412,54 @@ fn generate_stub_map(stubs_path: &Path) {
     out.push_str("];\n");
 
     write_if_changed(&out);
+}
+
+/// Write `STUB_FILE_TAGS` and `STUB_FILE_HEADERS`, parallel to
+/// `STUB_FILES`: what the server would otherwise scan each file's source
+/// for at startup.
+fn write_file_tables(stubs_path: &Path, files: &[&str], out: &mut String) {
+    let version = |v: php_version::PhpVersion| format!("PhpVersion::new({}, {})", v.major, v.minor);
+    let kind = |k: stub_tags::StubSymbolKind| format!("StubSymbolKind::{k:?}");
+
+    let mut tags = String::new();
+    let mut headers = String::new();
+    for rel_path in files {
+        let path = stubs_path.join(rel_path);
+        let source = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("Could not read {}: {e}", path.display()));
+
+        tags.push_str("    StubFileTags {\n        removed: &[");
+        for (k, name, removed) in stub_tags::removed_declarations(&source) {
+            tags.push_str(&format!("({}, {name:?}, {}), ", kind(k), version(removed)));
+        }
+        tags.push_str("],\n        since: &[");
+        for (k, name, since) in stub_tags::since_declarations(&source) {
+            let k = k.map_or_else(|| "None".to_string(), |k| format!("Some({})", kind(k)));
+            tags.push_str(&format!("({k}, {name:?}, {}), ", version(since)));
+        }
+        tags.push_str("],\n    },\n");
+
+        let found = lexer::find_class_headers(source.as_bytes());
+        headers.push_str("    StubFileHeaders {\n        classes: &[");
+        for class in &found.classes {
+            headers.push_str(&format!("({:?}, &{:?}), ", class.fqn, class.parents));
+        }
+        let mut methods = found.methods;
+        methods.sort_unstable();
+        methods.dedup();
+        headers.push_str(&format!("],\n        methods: &{methods:?},\n    }},\n"));
+    }
+
+    out.push_str("/// The `@removed` and `@since` tags of each entry of [`STUB_FILES`].\n");
+    out.push_str(&format!(
+        "pub(crate) static STUB_FILE_TAGS: [StubFileTags; {}] = [\n{tags}];\n\n",
+        files.len()
+    ));
+    out.push_str("/// The class headers of each entry of [`STUB_FILES`].\n");
+    out.push_str(&format!(
+        "pub(crate) static STUB_FILE_HEADERS: [StubFileHeaders; {}] = [\n{headers}];\n\n",
+        files.len()
+    ));
 }
 
 /// Map the `JetBrains\PhpStorm` attribute classes in `meta/attributes/`
@@ -731,6 +811,8 @@ fn write_empty_stubs() {
     let content = concat!(
         "pub(crate) static STUB_FILES: [&str; 0] = [];\n",
         "pub(crate) static STUB_FILE_EXTENSIONS: [&str; 0] = [];\n",
+        "pub(crate) static STUB_FILE_TAGS: [StubFileTags; 0] = [];\n",
+        "pub(crate) static STUB_FILE_HEADERS: [StubFileHeaders; 0] = [];\n",
         "pub(crate) static STUB_CLASS_MAP: [(&str, usize); 0] = [];\n",
         "pub(crate) static STUB_FUNCTION_MAP: [(&str, usize); 0] = [];\n",
         "pub(crate) static STUB_CONSTANT_MAP: [(&str, usize); 0] = [];\n",
