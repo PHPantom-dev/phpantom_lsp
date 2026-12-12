@@ -151,28 +151,6 @@ whether any of those need a default exclude.
 
 ---
 
-## X28. A scanned `class_alias()` alias written with an imported name
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-namespace App;
-use Vendor\Legacy\OldName;
-class_alias(NewName::class, OldName::class);
-```
-
-The byte scan that finds the aliases a file declares without parsing it
-does not read `use` imports, so it takes `OldName::class` to be
-`App\OldName` rather than `Vendor\Legacy\OldName`. A lookup of the real
-name finds nothing to parse, so the alias resolves only once something
-else has parsed the file. An alias written as a string or a qualified
-`::class` is read correctly.
-
-**Where to look:** `read_class_alias` in `src/classmap_scanner/lexer.rs`,
-and the import reading the header scan (`HEADERS`) already does there.
-
----
-
 ## X2. Parallel file processing
 
 **Goal:** Speed up workspace-wide operations (find references,

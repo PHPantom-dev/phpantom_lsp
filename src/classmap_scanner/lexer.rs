@@ -109,8 +109,13 @@ pub fn find_class_aliases(content: &[u8]) -> Vec<String> {
 /// depth) also reads the `use` imports and each class-like's parents.
 fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut ScanResult) {
     let mut namespace = String::new();
-    // `HEADERS` only: the current namespace's imports, as (alias, FQN).
+    // The current namespace's imports, as (alias, FQN): read as they come
+    // with `HEADERS`, else from `import_offsets` when a call needs them.
     let mut imports: Vec<(String, String)> = Vec::new();
+    // `SYMBOLS` without `HEADERS`: where the current namespace's `use`
+    // statements start (just past `use`), read only once a `class_alias()`
+    // call needs them, since few files make one.
+    let mut import_offsets: Vec<usize> = Vec::new();
     let len = content.len();
     let mut i = 0;
 
@@ -252,9 +257,8 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
                 if in_braced_namespace && brace_depth == namespace_brace_depth {
                     in_braced_namespace = false;
                     namespace.clear();
-                    if HEADERS {
-                        imports.clear();
-                    }
+                    imports.clear();
+                    import_offsets.clear();
                 }
                 i += 1;
                 continue;
@@ -374,9 +378,8 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
                 if !namespace.is_empty() && !namespace.ends_with('\\') {
                     namespace.push('\\');
                 }
-                if HEADERS {
-                    imports.clear();
-                }
+                imports.clear();
+                import_offsets.clear();
 
                 // A braced namespace ends at its closing brace.
                 if SYMBOLS && i < len && content[i] == b'{' {
@@ -391,14 +394,18 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
             // An import, outside every body: inside a class body `use`
             // names a trait, and after a closure's parameters it lists
             // captured variables, which start with `(` instead of a name.
-            if HEADERS
+            if SYMBOLS
                 && !in_body
                 && b == b'u'
                 && content[i..].starts_with(b"use")
                 && content.get(i + 3).is_some_and(u8::is_ascii_whitespace)
             {
                 i += 3;
-                read_imports(content, &mut i, &mut imports);
+                if HEADERS {
+                    read_imports(content, &mut i, &mut imports);
+                } else {
+                    import_offsets.push(i);
+                }
                 continue;
             }
 
@@ -516,7 +523,15 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
                     skip_whitespace(content, &mut j);
                     if content.get(j) == Some(&b'(') {
                         i = j + 1;
-                        if let Some(alias) = read_class_alias(content, &mut i, &namespace) {
+                        if !HEADERS {
+                            for &offset in &import_offsets {
+                                let mut at = offset;
+                                read_imports(content, &mut at, &mut imports);
+                            }
+                            import_offsets.clear();
+                        }
+                        if let Some(alias) = read_class_alias(content, &mut i, &namespace, &imports)
+                        {
                             result.class_aliases.push(alias);
                         }
                         continue;
@@ -934,10 +949,15 @@ fn read_define_name<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
 ///
 /// The alias is the second positional argument or the one named `alias`.
 /// It is read when it is a string literal, `Name::class`, `__NAMESPACE__`,
-/// or a `.` joining them.  A relative `Name::class` is taken to be in
-/// `namespace` (which ends in `\` when not global): the scan does not read
-/// imports, and a parse of the file replaces what it found anyway.
-fn read_class_alias(content: &[u8], i: &mut usize, namespace: &str) -> Option<String> {
+/// or a `.` joining them.  A relative `Name::class` is resolved through
+/// `imports`, else taken to be in `namespace` (which ends in `\` when not
+/// global).
+fn read_class_alias(
+    content: &[u8],
+    i: &mut usize,
+    namespace: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
     let mut arguments: Vec<&[u8]> = Vec::new();
     let mut depth = 0u32;
     let mut start = *i;
@@ -985,7 +1005,7 @@ fn read_class_alias(content: &[u8], i: &mut usize, namespace: &str) -> Option<St
             }
         }
     }
-    let alias = static_class_name(alias?, namespace)?;
+    let alias = static_class_name(alias?, namespace, imports)?;
     let alias = alias.strip_prefix('\\').unwrap_or(&alias);
     let valid = !alias.is_empty()
         && alias.split('\\').all(|segment| {
@@ -1012,7 +1032,7 @@ fn named_argument(argument: &[u8]) -> Option<(&[u8], &[u8])> {
 
 /// The class name `expr` spells, for the forms
 /// [`read_class_alias`] reads.
-fn static_class_name(expr: &[u8], namespace: &str) -> Option<String> {
+fn static_class_name(expr: &[u8], namespace: &str, imports: &[(String, String)]) -> Option<String> {
     let mut name = String::new();
     for part in expr.split(|&b| b == b'.') {
         let part = part.trim_ascii();
@@ -1040,20 +1060,13 @@ fn static_class_name(expr: &[u8], namespace: &str) -> Option<String> {
                         .then(|| part[..end].trim_ascii_end())
                 })?;
                 let class = std::str::from_utf8(class).ok()?;
-                if let Some(qualified) = class.strip_prefix('\\') {
-                    name.push_str(qualified);
-                } else if class.len() > 10 && class[..10].eq_ignore_ascii_case("namespace\\") {
-                    name.push_str(namespace);
-                    name.push_str(&class[10..]);
-                } else if matches!(
-                    class.to_ascii_lowercase().as_str(),
-                    "self" | "static" | "parent"
-                ) {
+                if ["self", "static", "parent"]
+                    .iter()
+                    .any(|keyword| class.eq_ignore_ascii_case(keyword))
+                {
                     return None;
-                } else {
-                    name.push_str(namespace);
-                    name.push_str(class);
                 }
+                name.push_str(&resolve_header_name(class, namespace, imports));
             }
         }
     }

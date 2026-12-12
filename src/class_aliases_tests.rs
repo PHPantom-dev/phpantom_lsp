@@ -189,6 +189,24 @@ fn an_alias_found_by_the_scan_parses_its_file_on_lookup() {
 }
 
 #[test]
+fn an_alias_written_with_an_imported_name_parses_its_file_on_lookup() {
+    const FILE: &str = "<?php\nnamespace App;\nuse Vendor\\Legacy\\OldName;\nclass NewName {}\nclass_alias(NewName::class, OldName::class);\n";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new_name.php");
+    std::fs::write(&path, FILE).unwrap();
+    let backend = Backend::new_test();
+    backend.symbols.merge_scan(WorkspaceScanResult::from_file(
+        find_symbols(FILE.as_bytes()),
+        &path,
+    ));
+
+    let class = backend
+        .find_or_load_class("Vendor\\Legacy\\OldName")
+        .expect("alias resolves");
+    assert_eq!(class.fqn().as_str(), "App\\NewName");
+}
+
+#[test]
 fn an_alias_of_an_alias_resolves_and_a_cycle_resolves_to_nothing() {
     let backend = Backend::new_test();
     backend.update_ast(

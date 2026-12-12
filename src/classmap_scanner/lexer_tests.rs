@@ -720,6 +720,51 @@ if (!class_exists('guarded')) {
 }
 
 #[test]
+fn class_alias_names_resolve_through_imports() {
+    let content = br#"<?php
+namespace App;
+
+use Vendor\Legacy\OldName;
+use Vendor\Legacy as Old, Vendor\Other\{Grouped, Renamed as Moved};
+use function Vendor\Legacy\OldFunction;
+use const Vendor\Legacy\OldConstant;
+
+$capture = function () use ($x) {};
+
+class NewName {}
+
+class_alias(NewName::class, OldName::class);
+class_alias(NewName::class, Old\Nested::class);
+class_alias(NewName::class, Grouped::class);
+class_alias(NewName::class, Moved::class);
+class_alias(NewName::class, OldFunction::class);
+class_alias(NewName::class, 'OldName');
+
+namespace Other;
+
+class_alias(\App\NewName::class, OldName::class);
+"#;
+    let result = find_symbols(content);
+    assert_eq!(
+        result.class_aliases,
+        vec![
+            "Vendor\\Legacy\\OldName",
+            "Vendor\\Legacy\\Nested",
+            "Vendor\\Other\\Grouped",
+            "Vendor\\Other\\Renamed",
+            "App\\OldFunction",
+            "OldName",
+            "Other\\OldName",
+        ]
+    );
+    assert_eq!(
+        find_class_aliases(content),
+        result.class_aliases,
+        "the class scan reads aliases the same way"
+    );
+}
+
+#[test]
 fn class_alias_calls_in_bodies_and_with_dynamic_names_are_skipped() {
     let content = br#"<?php
 class Holder {
