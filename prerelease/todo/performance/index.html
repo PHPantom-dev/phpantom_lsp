@@ -1124,17 +1124,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P104. Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1532,17 +1521,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P104. Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1766,9 +1744,8 @@ out. That is also a clearer layout for the code than today's, where
 framework knowledge is reached into from everywhere.</p>
 <p>The work is split so two people can carry it in parallel:</p>
 <ol>
-<li>P103 and P104 in parallel: move shared helpers out of the framework
-   modules, so no framework needs another one compiled in just to reuse
-   a utility.</li>
+<li>P103: move shared helpers out of the framework modules, so no
+   framework needs another one compiled in just to reuse a utility.</li>
 <li>P102 alone: settle the seam and prove it on one framework.</li>
 <li>P105 and P106 in parallel: move the remaining frameworks behind the
    seam.</li>
@@ -1781,8 +1758,7 @@ long-lived branches.</p>
 <hr />
 <h2 id="p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core">P103. Move the helpers Laravel and Blade share with other frameworks into core<a class="headerlink" href="#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Can be done in parallel with P104.</p>
+<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
 <p>Other frameworks call general-purpose code that happens to live in the
 Laravel and Blade modules. Magento uses <code>laravel::find_string_key_usages</code>
 and <code>find_laravel_string_key_references</code>; Yii uses <code>laravel::array_file</code>
@@ -1790,37 +1766,18 @@ and <code>laravel::config_values</code>; Drupal and Symfony use <code>laravel::h
 and the <code>walk_*_expressions</code> walkers; Tempest uses
 <code>blade::call_site_inference</code>, <code>blade::component_tags</code> and
 <code>blade::signature</code>; Twig uses <code>blade::call_site_inference</code>; Symfony uses
-<code>blade::typed_receiver</code>; Doctrine uses <code>blade::state</code> and
-<code>laravel::declared_env_value</code>.</p>
+<code>blade::typed_receiver</code>; Doctrine uses <code>blade::state</code>; and the core
+<code>dotenv</code> module uses <code>laravel::declared_env_value</code>, which belongs in it.</p>
 <p>Move each of these into a framework-neutral core module (renaming any
 that carry a framework name but are not framework-specific) and update
 the callers. No behaviour change. Leave calls that express a real
 framework dependency, such as Blade asking Laravel for view data, for
 P105.</p>
 <hr />
-<h2 id="p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core">P104. Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core<a class="headerlink" href="#p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Can be done in parallel with P103.</p>
-<p>The same problem as P103, for helpers owned by the other frameworks.
-<code>symfony::resources</code> (mostly <code>yaml_content_before_comment</code>) is used by
-Drupal and Doctrine; <code>symfony::translations</code> and <code>symfony::routes</code> by
-Twig and Drupal; <code>symfony::bundles</code> by WordPress;
-<code>symfony::service_arguments</code> by Magento; <code>drupal::hooks</code> by WordPress,
-Yii, Twig and Symfony; <code>twig::callables</code> and <code>twig::variables</code> by
-Symfony and Drupal; <code>magento::declaration_names</code> and
-<code>magento::layout_names</code> by Laravel and Symfony; <code>doctrine::connection</code>
-by Laravel.</p>
-<p>Move the parts that are general-purpose into a framework-neutral core
-module and update the callers. No behaviour change. Some of these are
-genuine dependencies (Drupal really does use Symfony's container and
-routes, and Twig); keep those, and record them as feature dependencies
-in P106 instead (for example <code>drupal = ["symfony", "twig"]</code>).</p>
-<hr />
 <h2 id="p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam">P102. Put WordPress behind a Cargo feature and settle the framework seam<a class="headerlink" href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Needs P103 and P104 first. P105 and P106 follow the pattern it sets.</p>
+Needs P103 first. P105 and P106 follow the pattern it sets.</p>
 <p>Decide how the core reaches a framework that may be compiled out, and
 prove it on WordPress, which has the fewest call sites outside its own
 module. The suggested shape is a facade module per framework that the
@@ -1859,8 +1816,9 @@ framework where the dependencies allow it.</p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
 Needs P102. Can be done in parallel with P105.</p>
 <p>Move each remaining framework behind its own feature using the seam from
-P102, with feature dependencies for the genuine links P104 kept (Twig
-and Doctrine under Symfony, Drupal on Symfony and Twig). Gate the
+P102, with feature dependencies for the genuine links between them:
+Symfony on Twig (its translation and configuration readers read
+templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
 matching integration tests. Land one framework per PR, starting with the
 ones with the fewest core call sites (Tempest, Yii, Magento) and leaving
 Symfony, which the others build on, for when its dependents are done.</p>
