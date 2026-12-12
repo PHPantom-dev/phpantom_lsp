@@ -558,6 +558,7 @@ impl Backend {
         let was_diagnosing = self.diagnostics_enabled();
         let previous_hint_kinds = self.inlay_hint_kinds();
         let previous_php_setting = self.workspace.config.lock().php.version.clone();
+        let previous_diagnostic_excludes = self.workspace.config.lock().diagnostics.exclude.clone();
 
         match crate::config::load_config_with_warnings(
             root,
@@ -601,12 +602,17 @@ impl Backend {
         // Open files keep what they were last shown until something
         // re-diagnoses them, so switching diagnostics off has to clear
         // them now and switching them back on has to fill them in.
-        if self.diagnostics_enabled() != was_diagnosing {
+        let diagnostic_excludes_changed =
+            self.workspace.config.lock().diagnostics.exclude != previous_diagnostic_excludes;
+        if self.diagnostics_enabled() != was_diagnosing || diagnostic_excludes_changed {
             let open: Vec<String> = self.open_files.read().keys().cloned().collect();
             self.request_full_slow_pass(&open);
             for uri in open {
                 self.schedule_diagnostics(uri);
             }
+        }
+        if diagnostic_excludes_changed {
+            self.forget_newly_excluded_workspace_diagnostics();
         }
 
         // An `[indexing] extensions` entry (e.g. Drupal's `.module`)

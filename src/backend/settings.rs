@@ -77,6 +77,22 @@ impl Backend {
     pub fn set_config(&self, config: config::Config) {
         *self.workspace.config.lock() = config;
         *self.workspace.index_filters.write() = None;
+        *self.workspace.diagnostic_excludes.write() = None;
+    }
+
+    /// The compiled `[diagnostics] exclude` patterns, built on first use
+    /// and cached until [`set_config`](Self::set_config) replaces them.
+    pub(crate) fn diagnostic_excludes(&self) -> Arc<classmap_scanner::DiagnosticExcludes> {
+        if let Some(excludes) = self.workspace.diagnostic_excludes.read().as_ref() {
+            return Arc::clone(excludes);
+        }
+        let root = self.workspace.workspace_root.read().clone();
+        let compiled = Arc::new(classmap_scanner::DiagnosticExcludes::compile(
+            root.as_deref(),
+            self.workspace.config.lock().diagnostics.exclude(),
+        ));
+        *self.workspace.diagnostic_excludes.write() = Some(Arc::clone(&compiled));
+        compiled
     }
 
     /// Return the compiled `[indexing]` exclude globs and extra PHP

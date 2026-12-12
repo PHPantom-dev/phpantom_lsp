@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Configuration and indexing
 
 - **PHP version and include paths from the editor.** An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see [Editor-supplied PHP version](configuration.md#editor-supplied-php-version)). `.phpantom.toml` still decides the version when it sets one, and include paths from both apply.
+- **Bundled libraries can be left unchecked.** Paths listed under `[diagnostics] exclude` stay indexed, so the classes and functions in them still resolve, but `analyze`, workspace diagnostics and the editor report nothing in their files. This suits projects that keep third-party libraries inside the source tree instead of in `vendor/`.
 - **A new PHP version applies without a restart.** Changing `[php] version` in `.phpantom.toml`, or the version the editor sends, updates the built-in functions, classes and diagnostics in open files straight away.
 
 #### Command line

@@ -713,6 +713,23 @@ impl Backend {
         });
     }
 
+    /// Drop the workspace diagnostics of files a `[diagnostics] exclude`
+    /// edit has just put out of scope.
+    ///
+    /// Only this direction is reconciled mid-session: a file a removed
+    /// pattern brings back is diagnosed when it is opened, or by the next
+    /// session's pass, rather than by a second project-wide sweep.
+    pub(crate) fn forget_newly_excluded_workspace_diagnostics(&self) {
+        let excludes = self.diagnostic_excludes();
+        if excludes.is_empty() {
+            return;
+        }
+        let mut tracked = self.diag.workspace_diags.lock().tracked_uris();
+        tracked.retain(|uri| excludes.is_excluded_uri(uri));
+        let tracked: Vec<&str> = tracked.iter().map(String::as_str).collect();
+        self.forget_workspace_diagnostics(&tracked);
+    }
+
     /// Clear every stored workspace diagnostic and tell the editor to
     /// drop what it was shown.  Used when the setting is switched off
     /// mid-session; see [`Self::stop_workspace_diagnostics_on_reload`].
@@ -1054,18 +1071,27 @@ impl Backend {
     }
 
     /// The URIs the workspace pass should diagnose: every parsed user
-    /// file that is not a stub, not under a vendor directory, and not
-    /// currently open in the editor.
+    /// file that is not currently open in the editor and that
+    /// [`Self::retain_workspace_diagnostic_uris`] keeps.
     fn workspace_diagnostic_target_uris(&self) -> Vec<String> {
-        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let open_uris: HashSet<String> = self.open_files.read().keys().cloned().collect();
         let mut uris = self.uris_with_symbol_maps();
-        uris.retain(|uri| {
-            !open_uris.contains(uri.as_str())
-                && !crate::stubs::is_stub_uri(uri)
-                && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
-        });
+        uris.retain(|uri| !open_uris.contains(uri.as_str()));
+        self.retain_workspace_diagnostic_uris(&mut uris);
         uris
+    }
+
+    /// Keep only the URIs the workspace pass diagnoses: not a stub, not
+    /// under a vendor directory, and not under a `[diagnostics] exclude`
+    /// path.
+    fn retain_workspace_diagnostic_uris(&self, uris: &mut Vec<String>) {
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        let excludes = self.diagnostic_excludes();
+        uris.retain(|uri| {
+            !crate::stubs::is_stub_uri(uri)
+                && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
+                && !excludes.is_excluded_uri(uri)
+        });
     }
 
     /// Compute the full native diagnostic set for one file from disk.
@@ -1173,10 +1199,9 @@ impl Backend {
             return;
         }
         // Only user files participate in workspace diagnostics.
-        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
-        if crate::stubs::is_stub_uri(uri)
-            || vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
-        {
+        let mut participating = vec![uri.to_string()];
+        self.retain_workspace_diagnostic_uris(&mut participating);
+        if participating.is_empty() {
             return;
         }
 
@@ -1954,6 +1979,52 @@ mod tests {
             .workspace_diag_pass_started
             .store(true, Ordering::Release);
         assert!(!backend.workspace_diagnostics_due_after_reload());
+    }
+
+    /// The pass leaves a file under a `[diagnostics] exclude` path alone,
+    /// and a reload that excludes a file it already diagnosed drops what
+    /// it stored for that file.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn native_pass_skips_diagnostic_excludes() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let broken = "<?php\nnamespace App;\nclass Broken { public function f(): void { $x = new MissingClass(); } }\n";
+        for path in [
+            "lib/thirdparty/Broken.php",
+            "lib/Broken.php",
+            "src/Broken.php",
+        ] {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).expect("dir");
+            std::fs::write(path, broken).expect("file");
+        }
+        let config = dir.path().join(crate::config::CONFIG_FILE_NAME);
+        std::fs::write(&config, "[diagnostics]\nexclude = [\"lib/thirdparty/\"]\n")
+            .expect("write config");
+
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        backend.reload_config(dir.path());
+        backend.ensure_workspace_indexed();
+        backend
+            .run_native_workspace_pass(&ScanProgress::new())
+            .await;
+
+        let uri = |path: &str| crate::util::path_to_uri(&dir.path().join(path));
+        let tracked = |path: &str| {
+            !backend
+                .diag
+                .workspace_diags
+                .lock()
+                .merged(&uri(path))
+                .is_empty()
+        };
+        assert!(!tracked("lib/thirdparty/Broken.php"));
+        assert!(tracked("lib/Broken.php"));
+        assert!(tracked("src/Broken.php"));
+
+        std::fs::write(&config, "[diagnostics]\nexclude = [\"lib/\"]\n").expect("write config");
+        backend.reload_config(dir.path());
+        assert!(!tracked("lib/Broken.php"));
+        assert!(tracked("src/Broken.php"));
     }
 
     /// A config reload that switches `[diagnostics] workspace` off while

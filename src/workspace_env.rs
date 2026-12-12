@@ -147,6 +147,10 @@ pub(crate) struct WorkspaceEnv {
     /// built lazily from `config` and reset when the config changes.
     /// Shared across clones so a config reload invalidates everywhere.
     pub(crate) index_filters: Arc<RwLock<Option<Arc<crate::classmap_scanner::IndexFilters>>>>,
+    /// Compiled `[diagnostics] exclude` patterns, built lazily from
+    /// `config` and reset with `index_filters`.
+    pub(crate) diagnostic_excludes:
+        Arc<RwLock<Option<Arc<crate::classmap_scanner::DiagnosticExcludes>>>>,
     /// File filters the editor forwarded through `initializationOptions`
     /// or `workspace/didChangeConfiguration`.
     ///
@@ -288,6 +292,7 @@ impl WorkspaceEnv {
             global_config_path,
             trust_store_path: None,
             index_filters: Arc::new(RwLock::new(None)),
+            diagnostic_excludes: Arc::new(RwLock::new(None)),
             client_indexing: Arc::new(RwLock::new(config::ClientIndexingOptions::default())),
             is_drupal: Arc::new(AtomicBool::new(false)),
             is_magento: Arc::new(AtomicBool::new(false)),
@@ -343,6 +348,7 @@ impl Clone for WorkspaceEnv {
             global_config_path: self.global_config_path.clone(),
             trust_store_path: self.trust_store_path.clone(),
             index_filters: Arc::clone(&self.index_filters),
+            diagnostic_excludes: Arc::clone(&self.diagnostic_excludes),
             client_indexing: Arc::clone(&self.client_indexing),
             is_drupal: Arc::clone(&self.is_drupal),
             is_magento: Arc::clone(&self.is_magento),

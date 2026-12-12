@@ -84,9 +84,10 @@ impl Backend {
             return;
         }
 
-        // Switched off: compute nothing, and deliver the empty set so
-        // whatever the editor was shown before a reload goes away.
-        if !self.diagnostics_enabled() {
+        // Switched off, or under a `[diagnostics] exclude` path: compute
+        // nothing, and deliver the empty set so whatever the editor was
+        // shown before a reload goes away.
+        if !self.diagnostics_enabled() || self.diagnostic_excludes().is_excluded_uri(uri_str) {
             self.diag.last_fast.lock().remove(uri_str);
             self.diag.last_slow.lock().remove(uri_str);
             self.diag.slow_computed_on.lock().remove(uri_str);

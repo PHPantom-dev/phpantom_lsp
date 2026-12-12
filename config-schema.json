@@ -91,6 +91,12 @@
           "description": "Run configured external tools (PHPStan, PHPCS, PHPMD, Mago) once over the whole project after workspace diagnostics finish. Only takes effect when \"workspace\" is enabled. Each tool only runs when it is enabled and has its own project-level configuration file (phpstan.neon, phpcs.xml, phpmd.yml, mago.toml).",
           "default": true
         },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths whose files are indexed but never diagnosed, in the same gitignore syntax as indexing.exclude. Use it for libraries bundled inside the source tree: their classes and functions still resolve, but analyze, workspace diagnostics, and an open file under one report nothing. A file named outright on the analyze command line is still analysed.",
+          "default": []
+        },
         "ignore": {
           "type": "array",
           "description": "Rules that suppress matching diagnostics, similar to PHPStan's ignoreErrors. Each rule may constrain by message (regex), path (glob relative to workspace root), and/or identifier (diagnostic code). A diagnostic is suppressed when it matches every constraint present on a rule; omitted constraints match anything.",

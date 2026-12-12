@@ -151,33 +151,6 @@ whether any of those need a default exclude.
 
 ---
 
-## X26. Paths that are indexed but not analysed
-
-**Impact: Medium · Complexity: Low-Medium**
-
-Older projects bundle their libraries inside the source tree instead of
-installing them into `vendor/`. Moodle keeps 115 of them under
-`public/` (listed in its `thirdpartylibs.xml` files): 43,131 of its
-56,352 PHP files, and 14,572 of the 96,251 diagnostics `analyze`
-reports. The code needs those declarations, so `[indexing] exclude` is
-no answer: it takes them out of the index too.
-
-Copy PHPStan's split. Its `excludePaths` takes either a plain list or
-`analyse` and `analyseAndScan` lists (`conf/config.neon`,
-`NeonAdapter.php`): `analyseAndScan` is what `[indexing] exclude` does,
-and `analyse` keeps a path's declarations while never checking its
-files. Add the second as a list of its own in gitignore syntax, read
-the way `exclude` is, that `analyze` and the editor's workspace
-diagnostics skip. A file opened from such a path gets no native
-diagnostics either, the way an open `vendor/` file does. Projects that
-do not set it keep exactly today's behaviour and cost.
-
-**Where to look:** `discover_user_files` in `src/analyse/run.rs`,
-`IndexFilters` for the pattern matching, and the workspace diagnostic
-pass for the editor side.
-
----
-
 ## X28. A scanned `class_alias()` alias written with an imported name
 
 **Impact: Low · Complexity: Low-Medium**

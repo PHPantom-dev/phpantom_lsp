@@ -1306,6 +1306,55 @@ pub(crate) mod tests {
         );
     }
 
+    /// An open file under a `[diagnostics] exclude` path gets no native
+    /// diagnostics, while an external tool's result for it is still shown
+    /// and a file beside the excluded directory is diagnosed as usual.
+    #[tokio::test]
+    async fn an_open_file_under_a_diagnostic_exclude_gets_no_native_diagnostics() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        let mut config = backend.config();
+        config.diagnostics.exclude = Some(vec!["lib/thirdparty/".to_string()]);
+        backend.set_config(config);
+
+        let content = Arc::new("<?php\n$a = ;\n".to_string());
+        let excluded = crate::util::path_to_uri(&dir.path().join("lib/thirdparty/a/Broken.php"));
+        let own = crate::util::path_to_uri(&dir.path().join("lib/Broken.php"));
+        for uri in [&excluded, &own] {
+            backend
+                .open_files
+                .write()
+                .insert(uri.clone(), Arc::clone(&content));
+            backend.update_ast(uri, &content);
+        }
+        backend.phpstan_tool.last_diags.lock().insert(
+            excluded.clone(),
+            vec![Diagnostic {
+                range: Range::new(Position::new(0, 0), Position::new(0, 1)),
+                message: "from phpstan".to_string().into(),
+                ..Default::default()
+            }],
+        );
+        let is_syntax_error =
+            |d: &Diagnostic| d.code == Some(Code::String("syntax_error".to_string()));
+
+        backend
+            .publish_diagnostics_for_file(&excluded, &content)
+            .await;
+        let shown = backend.diag.last_full.lock().get(&excluded).cloned();
+        let shown = shown.expect("the excluded file's set is delivered");
+        assert!(!shown.iter().any(is_syntax_error), "{shown:?}");
+        assert!(
+            shown
+                .iter()
+                .any(|d| d.message == "from phpstan".to_string().into())
+        );
+
+        backend.publish_diagnostics_for_file(&own, &content).await;
+        let shown = backend.diag.last_full.lock().get(&own).cloned();
+        assert!(shown.unwrap().iter().any(is_syntax_error));
+    }
+
     /// Claude Code is shown every set published since its agent last acted,
     /// so a PHPStan result from before the agent's edit, which an editor
     /// would show until PHPStan runs again, is left out of what it gets.

@@ -96,7 +96,9 @@ pub use discovery::{
 };
 pub(crate) use drupal::DRUPAL_PHP_EXTENSIONS;
 pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
-pub use filters::{FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder};
+pub use filters::{
+    DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
+};
 pub use lexer::{find_class_aliases, find_class_headers, find_classes, find_symbols};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};

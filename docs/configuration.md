@@ -116,6 +116,32 @@ effect in open files without a restart.
 | `unused-parameters`        | bool   | `false` | Dim a parameter a function, closure, or method never reads, when it comes after the last one the body does read. Methods whose signature an interface, a parent class, or a possible override dictates are left alone, and so is a parameter whose name starts with `$_`. |
 | `workspace`                | bool   | `false` | Compute diagnostics for the whole workspace in the background after startup, so problems appear for files you have not opened. Costs a project-wide sweep every session. Requires the default `full` indexing strategy. |
 | `workspace-external`       | bool   | `true`  | Run configured external tools (PHPStan, PHPCS, PHPMD, Mago) once over the whole project after workspace diagnostics finish. Only takes effect when `workspace` is enabled. |
+| `exclude`                  | string[] | `[]`  | Paths whose files are indexed but never diagnosed, in the same gitignore syntax as [`[indexing] exclude`](#indexing). See [Bundled libraries](#bundled-libraries) below. |
+
+#### Bundled libraries
+
+Older projects often keep third-party libraries inside their own source
+tree instead of installing them into `vendor/`. The code depends on
+them, so `[indexing] exclude` is no answer: it takes their classes and
+functions out of the index too. List them under `[diagnostics] exclude`
+instead:
+
+```toml
+[diagnostics]
+exclude = ["lib/thirdparty/", "public/lib/pear/"]
+```
+
+Their declarations still complete, resolve, and type-check the code
+that uses them, but nothing is reported in their own files: `analyze`
+leaves them out, the workspace pass skips them, and a file you open
+from one shows no diagnostics from PHPantom itself. External tools
+(PHPStan, PHPCS, PHPMD, Mago) keep their own configuration. A file named
+outright on the `analyze` command line is still analysed.
+
+Editing the list while the editor is running applies to open files at
+once and drops what the workspace pass reported for newly excluded
+files. A file a removed pattern brings back is diagnosed when you open
+it, or by the next session's workspace pass.
 
 #### `[[diagnostics.ignore]]`
 
@@ -170,7 +196,7 @@ there too, leaving the rest, such as `unused_variable`, alone.
 | Key          | Type     | Default  | Description |
 | ------------ | -------- | -------- | ----------- |
 | `strategy`   | string   | `"full"` | Class discovery strategy: `"full"`, `"composer"`, `"self"`, or `"none"`. See [Indexing Strategy](#indexing-strategy) below. |
-| `exclude`    | string[] | `[]`     | Paths the workspace scanners skip, in gitignore syntax relative to the workspace root: a bare name matches at any depth, a pattern containing `/` anchors to the root, a trailing `/` restricts to directories, and a leading `!` re-includes. Applies to background discovery, to the classes Composer's autoload maps list, and to the directories `analyze` walks. A file you open in the editor, or name outright on the `analyze` command line, is always served. A leading `!` only undoes your own patterns, so use `include` to bring back a hidden, gitignored, or built-in skipped path. |
+| `exclude`    | string[] | `[]`     | Paths the workspace scanners skip, in gitignore syntax relative to the workspace root: a bare name matches at any depth, a pattern containing `/` anchors to the root, a trailing `/` restricts to directories, and a leading `!` re-includes. Applies to background discovery, to the classes Composer's autoload maps list, and to the directories `analyze` walks. A file you open in the editor, or name outright on the `analyze` command line, is always served. A leading `!` only undoes your own patterns, so use `include` to bring back a hidden, gitignored, or built-in skipped path. To keep a path's declarations but not check its files, use [`[diagnostics] exclude`](#bundled-libraries) instead. |
 | `extensions` | string[] | `[]`     | Extra file extensions (without the dot) treated as PHP source during workspace discovery, e.g. `["module", "inc", "theme"]`. `.php` is always included, and a Drupal site gets Drupal's extensions automatically. |
 | `include`    | string[] | `[]`     | Files and directories to index even though the workspace scan skips them, relative to the workspace root unless absolute. See [Extra Include Paths](#extra-include-paths) below. |
 

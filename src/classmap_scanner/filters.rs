@@ -289,6 +289,96 @@ impl FollowedLinks {
 /// brings it back.
 const DEFAULT_EXCLUDES: [&str; 2] = ["_ide_helper.php", "_ide_helper_models.php"];
 
+/// The workspace root and its canonical spelling, when the two differ (a
+/// symlinked checkout, a Windows short name).
+fn root_alias(root: &Path) -> Option<(PathBuf, PathBuf)> {
+    let canonical = dunce::canonicalize(root).ok()?;
+    (canonical != root).then(|| (root.to_path_buf(), canonical))
+}
+
+/// `path` spelled under the workspace root as written, when it is spelled
+/// under the root's canonical path instead, which is how Composer package
+/// roots are stored. `None` when it needs no respelling.
+fn respell_from_canonical_root(
+    root_alias: Option<&(PathBuf, PathBuf)>,
+    path: &Path,
+) -> Option<PathBuf> {
+    let (root, canonical) = root_alias?;
+    if path.starts_with(root) {
+        return None;
+    }
+    Some(root.join(path.strip_prefix(canonical).ok()?))
+}
+
+/// Compiled `[diagnostics] exclude` patterns: paths whose files stay in
+/// the index but are never diagnosed.
+///
+/// Matched with the same gitignore semantics and root anchoring as
+/// [`IndexFilters`], but on a matcher of its own, since the two lists
+/// answer different questions: one says what is not part of the project
+/// at all, this one what is part of it but not the project's to check
+/// (a library bundled inside the source tree).
+pub struct DiagnosticExcludes {
+    /// `None` without a workspace root or when no pattern compiled, so
+    /// the common case costs a single branch per file.
+    matcher: Option<Gitignore>,
+    root_alias: Option<(PathBuf, PathBuf)>,
+}
+
+impl DiagnosticExcludes {
+    /// Compile the patterns, anchored to `root`. Invalid patterns are
+    /// skipped with a warning, as `[indexing] exclude` skips them.
+    pub fn compile(root: Option<&Path>, patterns: &[String]) -> Self {
+        let matcher = root.filter(|_| !patterns.is_empty()).and_then(|root| {
+            let mut builder = GitignoreBuilder::new(root);
+            for pattern in patterns {
+                if let Err(e) = builder.add_line(None, pattern) {
+                    eprintln!(
+                        "warning: skipping invalid [diagnostics] exclude pattern `{pattern}`: {e}"
+                    );
+                }
+            }
+            match builder.build() {
+                Ok(gi) if gi.num_ignores() > 0 => Some(gi),
+                Ok(_) => None,
+                Err(e) => {
+                    eprintln!("warning: failed to compile [diagnostics] exclude patterns: {e}");
+                    None
+                }
+            }
+        });
+        let root_alias = matcher.as_ref().and(root).and_then(root_alias);
+        Self {
+            matcher,
+            root_alias,
+        }
+    }
+
+    /// Whether no path is excluded.
+    pub fn is_empty(&self) -> bool {
+        self.matcher.is_none()
+    }
+
+    /// Whether the file at `path` is excluded, by a pattern matching it or
+    /// one of its directories. A path outside the workspace root is never
+    /// excluded.
+    pub fn is_excluded_file(&self, path: &Path) -> bool {
+        let Some(matcher) = &self.matcher else {
+            return false;
+        };
+        let respelled = respell_from_canonical_root(self.root_alias.as_ref(), path);
+        let path = respelled.as_deref().unwrap_or(path);
+        // The matcher panics on a path outside its root.
+        path.starts_with(matcher.path())
+            && matcher.matched_path_or_any_parents(path, false).is_ignore()
+    }
+
+    /// [`is_excluded_file`](Self::is_excluded_file) for a document URI.
+    pub fn is_excluded_uri(&self, uri: &str) -> bool {
+        !self.is_empty() && crate::util::uri_to_path(uri).is_some_and(|p| self.is_excluded_file(&p))
+    }
+}
+
 /// Compiled exclude matcher and extra-extension set for file discovery.
 pub struct IndexFilters {
     /// Compiled `[indexing] exclude` globs, `None` without a workspace
@@ -357,10 +447,7 @@ impl IndexFilters {
             .filter(|ext| !ext.is_empty() && ext != "php")
             .collect();
 
-        let root_alias = root.and_then(|root| {
-            let canonical = dunce::canonicalize(root).ok()?;
-            (canonical != root).then(|| (root.to_path_buf(), canonical))
-        });
+        let root_alias = root.and_then(root_alias);
 
         Self {
             excludes,
@@ -424,12 +511,7 @@ impl IndexFilters {
     /// opened from elsewhere) is never excluded; the matcher panics on
     /// one.
     pub fn is_excluded_path(&self, path: &Path, is_dir: bool) -> bool {
-        let respelled = self.root_alias.as_ref().and_then(|(root, canonical)| {
-            if path.starts_with(root) {
-                return None;
-            }
-            Some(root.join(path.strip_prefix(canonical).ok()?))
-        });
+        let respelled = respell_from_canonical_root(self.root_alias.as_ref(), path);
         let path = respelled.as_deref().unwrap_or(path);
         if self.included.iter().any(|named| named == path) {
             return false;
@@ -614,6 +696,33 @@ mod tests {
         assert!(f.is_excluded_path(&PathBuf::from("/ws/_ide_helper.php"), false));
         assert!(!f.is_excluded_path(&PathBuf::from("/elsewhere/_ide_helper.php"), false));
         assert!(!f.is_excluded_path(&PathBuf::from("/elsewhere/src/Foo.php"), false));
+    }
+
+    #[test]
+    fn diagnostic_excludes_match_files_through_their_directories() {
+        let excludes = DiagnosticExcludes::compile(
+            Some(Path::new("/ws")),
+            &[
+                "public/lib/".to_string(),
+                "*.min.php".to_string(),
+                "!public/lib/own.php".to_string(),
+            ],
+        );
+        assert!(!excludes.is_empty());
+        assert!(excludes.is_excluded_file(Path::new("/ws/public/lib/a/b/C.php")));
+        assert!(excludes.is_excluded_file(Path::new("/ws/src/x.min.php")));
+        assert!(!excludes.is_excluded_file(Path::new("/ws/public/lib/own.php")));
+        assert!(!excludes.is_excluded_file(Path::new("/ws/public/index.php")));
+        assert!(!excludes.is_excluded_file(Path::new("/elsewhere/public/lib/C.php")));
+    }
+
+    #[test]
+    fn diagnostic_excludes_without_patterns_or_root_are_empty() {
+        assert!(DiagnosticExcludes::compile(Some(Path::new("/ws")), &[]).is_empty());
+        assert!(DiagnosticExcludes::compile(None, &["lib".to_string()]).is_empty());
+        assert!(
+            DiagnosticExcludes::compile(Some(Path::new("/ws")), &["!lib".to_string()]).is_empty()
+        );
     }
 
     #[test]

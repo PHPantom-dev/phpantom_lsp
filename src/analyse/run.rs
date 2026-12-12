@@ -150,6 +150,10 @@ pub(crate) fn discover_user_files(
         .filter(|p| filters.is_php_file(p))
         .collect();
 
+    // `[diagnostics] exclude` is held to the walks below but, like
+    // `[indexing] exclude`, never to a file named outright.
+    let named_count = files.len();
+
     // Every filter named a file, so there is nothing left to walk.
     if !path_filters.is_empty() && filter_dirs.is_empty() {
         files.sort();
@@ -246,6 +250,15 @@ pub(crate) fn discover_user_files(
                 filter_dirs.is_empty() || filter_dirs.iter().any(|d| path.starts_with(d))
             }),
     );
+
+    let excludes = backend.diagnostic_excludes();
+    if !excludes.is_empty() {
+        let mut position = 0;
+        files.retain(|path| {
+            position += 1;
+            position <= named_count || !excludes.is_excluded_file(path)
+        });
+    }
 
     files.sort();
     files.dedup();
@@ -431,6 +444,58 @@ mod tests {
             &[root.join("generated/Stub.php")],
         ));
         assert_eq!(by_file, vec!["generated/Stub.php".to_string()]);
+    }
+
+    /// `[diagnostics] exclude` keeps a path out of the files `analyze`
+    /// reports on, including when its directory is named on the command
+    /// line, while naming a file outright still analyses it.
+    #[test]
+    fn discover_user_files_skips_diagnostic_excludes() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let root = dir.path();
+        std::fs::write(root.join("index.php"), "<?php\n").unwrap();
+        std::fs::create_dir_all(root.join("lib/thirdparty/inner")).unwrap();
+        std::fs::write(root.join("lib/Own.php"), "<?php\n").unwrap();
+        std::fs::write(root.join("lib/thirdparty/inner/Vendor.php"), "<?php\n").unwrap();
+
+        let backend = Backend::new_headless();
+        *backend.workspace_root().write() = Some(root.to_path_buf());
+        let mut cfg = crate::config::Config::default();
+        cfg.diagnostics.exclude = Some(vec!["lib/thirdparty/".to_string()]);
+        backend.set_config(cfg);
+
+        let names = |files: &[PathBuf]| -> Vec<String> {
+            files
+                .iter()
+                .map(|p| {
+                    p.strip_prefix(root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                })
+                .collect()
+        };
+
+        assert_eq!(
+            names(&discover_user_files(&backend, root, &[])),
+            vec!["index.php".to_string(), "lib/Own.php".to_string()]
+        );
+        assert_eq!(
+            names(&discover_user_files(&backend, root, &[root.join("lib")])),
+            vec!["lib/Own.php".to_string()]
+        );
+        let vendor_file = root.join("lib/thirdparty/inner/Vendor.php");
+        assert_eq!(
+            names(&discover_user_files(
+                &backend,
+                root,
+                &[root.join("lib"), vendor_file]
+            )),
+            vec![
+                "lib/Own.php".to_string(),
+                "lib/thirdparty/inner/Vendor.php".to_string()
+            ]
+        );
     }
 
     /// An `[indexing] include` path inside the workspace is project code,

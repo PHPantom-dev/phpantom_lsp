@@ -160,6 +160,15 @@ pub struct DiagnosticsConfig {
     #[serde(rename = "docblock-type-mismatches")]
     pub docblock_type_mismatches: Option<bool>,
 
+    /// Paths whose files are indexed but never diagnosed, in the same
+    /// gitignore syntax as [`IndexingConfig::exclude`](super::IndexingConfig::exclude).
+    ///
+    /// For libraries bundled inside the source tree: their declarations
+    /// still resolve, but `analyze`, the workspace pass, and the editor
+    /// report nothing in them. A file named outright on the `analyze`
+    /// command line is still analysed.
+    pub exclude: Option<Vec<String>>,
+
     /// Rules that suppress matching diagnostics, similar to PHPStan's
     /// `ignoreErrors`.
     ///
@@ -208,6 +217,11 @@ impl DiagnosticsConfig {
     /// Defaults to `true` (on) when not explicitly set.
     pub fn enabled(&self) -> bool {
         self.enabled.unwrap_or(true)
+    }
+
+    /// The [`exclude`](Self::exclude) patterns, empty when unset.
+    pub fn exclude(&self) -> &[String] {
+        self.exclude.as_deref().unwrap_or_default()
     }
 
     /// Whether the unresolved-member-access diagnostic is enabled.
