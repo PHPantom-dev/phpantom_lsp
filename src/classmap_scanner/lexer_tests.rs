@@ -681,3 +681,68 @@ function helper() {}
         ]
     );
 }
+
+// ── class_alias() in the full-scan ───────────────────────────────
+
+#[test]
+fn class_alias_names_are_found() {
+    let content = br#"<?php
+namespace core;
+
+class url {}
+
+class_alias(url::class, \moodle_url::class);
+class_alias(url::class, Relative::class);
+class_alias('core\url', 'string_alias');
+class_alias("core\\url", "Double\\Quoted");
+class_alias(url::class, __NAMESPACE__ . '\Joined');
+class_alias(alias: Named::class, class: url::class);
+\CLASS_ALIAS(url::class, Shouted::class, false);
+if (!class_exists('guarded')) {
+    class_alias(url::class, 'guarded');
+}
+"#;
+    let result = find_symbols(content);
+    assert_eq!(
+        result.class_aliases,
+        vec![
+            "moodle_url",
+            "core\\Relative",
+            "string_alias",
+            "Double\\Quoted",
+            "core\\Joined",
+            "core\\Named",
+            "core\\Shouted",
+            "guarded",
+        ]
+    );
+    assert_eq!(result.classes, vec!["core\\url"]);
+}
+
+#[test]
+fn class_alias_calls_in_bodies_and_with_dynamic_names_are_skipped() {
+    let content = br#"<?php
+class Holder {
+    public function register(): void {
+        class_alias(self::class, 'in_method');
+    }
+}
+function register_alias(): void {
+    class_alias(Holder::class, 'in_function');
+}
+class_alias(Holder::class, $name);
+class_alias(Holder::class, 'prefix_' . $name);
+class_alias(Holder::class, self::class);
+$x = 'class_alias(Holder::class, "in_string");';
+class_alias(Holder::class, 'after_all');
+"#;
+    let result = find_symbols(content);
+    assert_eq!(result.class_aliases, vec!["after_all"]);
+    assert_eq!(result.functions, vec!["register_alias"]);
+}
+
+#[test]
+fn psr4_scanner_reads_no_class_aliases() {
+    let content = b"<?php\nclass Foo {}\nclass_alias(Foo::class, 'Bar');";
+    assert_eq!(find_classes(content), vec!["Foo"]);
+}

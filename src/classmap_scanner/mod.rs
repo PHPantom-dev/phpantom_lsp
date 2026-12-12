@@ -170,6 +170,9 @@ pub struct ScanResult {
     pub functions: Vec<String>,
     /// Constant names from `define('NAME', ...)` and top-level `const NAME`.
     pub constants: Vec<String>,
+    /// Fully-qualified names `class_alias()` calls outside every function
+    /// and class body give a class.  Filled by [`find_symbols`] only.
+    pub class_aliases: Vec<String>,
     /// The global variables the file documents with an `@global` tag,
     /// with their `$`.  Filled by [`find_symbols_and_global_tags`], not by
     /// [`find_symbols`].
@@ -223,6 +226,8 @@ pub struct WorkspaceScanResult {
     pub constant_index: HashMap<String, PathBuf>,
     /// Constant name → completion origin tier.
     pub(crate) constant_origins: HashMap<String, crate::ClassCompletionOrigin>,
+    /// Alias FQN → the file whose `class_alias()` call declares it.
+    pub(crate) class_aliases: HashMap<String, PathBuf>,
     /// Vendor package roots discovered while parsing `installed.json`
     /// during this scan (path, origin, package name), sorted
     /// longest-path-first for prefix-match origin lookups. Empty for
@@ -260,6 +265,7 @@ impl WorkspaceScanResult {
             classmap: at_path(scan.classes),
             function_index: at_path(scan.functions),
             constant_index: at_path(scan.constants),
+            class_aliases: at_path(scan.class_aliases),
             globals,
             ..Default::default()
         }
@@ -332,6 +338,9 @@ impl WorkspaceScanResult {
             &other.constant_origins,
             never,
         );
+        for (alias, path) in other.class_aliases {
+            self.class_aliases.entry(alias).or_insert(path);
+        }
         self.globals.extend(other.globals);
     }
 }

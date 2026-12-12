@@ -297,6 +297,12 @@ fn merge_scanned_file(
             }
         }
     }
+    for alias in scan.class_aliases {
+        result
+            .class_aliases
+            .entry(alias)
+            .or_insert_with(|| path.to_path_buf());
+    }
     for name in scan.constants {
         result
             .constant_index
@@ -345,6 +351,7 @@ pub(super) fn scan_files_parallel_noting(
             let declares = !scan.classes.is_empty()
                 || !scan.functions.is_empty()
                 || !scan.constants.is_empty()
+                || !scan.class_aliases.is_empty()
                 || !scan.globals.is_empty();
             (declares || noted).then_some((declares.then_some(scan), path, *origin, noted))
         },

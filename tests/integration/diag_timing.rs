@@ -2537,6 +2537,97 @@ fn conditional_array_writes_stay_bounded() {
     );
 }
 
+/// Regression test for nested shapes written under a dynamic key inside
+/// a `foreach`, cut down from TCPDF's `getHtmlDomArray()`.
+///
+/// Each `isset()` guard and each conditional write splits
+/// `$dom[$key]['border'][$side]` into more shape variants, and joining
+/// them one pair at a time let the variant count grow with every guard.
+/// Two passes of four guarded writes took 9.6 s on a release build, and
+/// the full TCPDF method never finished, pinning a core in the editor.
+#[test]
+fn nested_dynamic_key_shape_writes_stay_bounded() {
+    const PASSES: usize = 2;
+
+    let guarded_writes = r#"
+            if (isset($dom[$key]['style']['border-' . $name])) {
+                $dom[$key]['border'][$side] = css($dom[$key]['style']['border-' . $name]);
+            }
+            if (isset($dom[$key]['style']['border-' . $name . '-color'])) {
+                $dom[$key]['border'][$side]['color'] = css($dom[$key]['style']['border-' . $name . '-color']);
+            }
+            if (isset($dom[$key]['style']['border-' . $name . '-width'])) {
+                $dom[$key]['border'][$side]['width'] = css($dom[$key]['style']['border-' . $name . '-width']);
+            }
+            if (isset($dom[$key]['style']['border-' . $name . '-style'])) {
+                $dom[$key]['border'][$side]['dash'] = css($dom[$key]['style']['border-' . $name . '-style']);
+                if ($dom[$key]['border'][$side]['dash'] < 0) {
+                    $dom[$key]['border'][$side] = [];
+                }
+            }
+"#;
+    let mut php = String::from(
+        r#"<?php
+function css(string $v): array { return []; }
+function build(array $elements, array $sides): array {
+    $dom = [[]];
+    $key = 1;
+    foreach ($elements as $element) {
+        if ($element !== '') {
+            if (isset($dom[$key]['style']['line-height'])) {
+                if ($dom[$key]['border']['T']['dash'] < 0) {
+                }
+                if ($dom[$key]['border']['B']['dash'] < 0) {
+                }
+            }
+            foreach ($sides as $side => $name) {
+"#,
+    );
+    for _ in 0..PASSES {
+        php.push_str(guarded_writes);
+    }
+    php.push_str(
+        r#"            }
+            $dom[$key]['value'] = $element;
+        }
+    }
+    return $dom;
+}
+"#,
+    );
+
+    let uri = "file:///test/nested_dynamic_key_shape_writes.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    eprintln!();
+    eprintln!("=== Nested dynamic-key shape writes ===");
+    eprintln!(
+        "  {PASSES} passes: {elapsed:>10.3?}  ({} diagnostics)",
+        out.len()
+    );
+    eprintln!();
+
+    assert!(
+        out.is_empty(),
+        "expected no diagnostics, got: {:?}",
+        out.iter().map(|d| &d.message).collect::<Vec<_>>()
+    );
+
+    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "{PASSES} passes of nested dynamic-key shape writes took {elapsed:.3?} \
+         which exceeds the {budget_secs:.0} s budget.  The shape join may have \
+         regressed.",
+    );
+}
+
 /// Regression test for an array written under one dynamic key, a
 /// different shape under each of many `if`s.
 ///

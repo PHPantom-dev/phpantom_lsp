@@ -29,6 +29,7 @@ mod blade_unknown_components;
 mod builtin_return_types;
 mod call_hierarchy;
 mod callable_invocation;
+mod class_alias;
 mod classmap_scanner;
 mod claude_code_diagnostics;
 mod client_settings;

@@ -91,6 +91,7 @@ pub(crate) struct AstIndexUpdate {
     pub(super) namespace_spans: Vec<NamespaceSpan>,
     pub(super) functions: Vec<FunctionInfo>,
     pub(super) defines: Vec<(String, DefineInfo)>,
+    pub(super) class_aliases: Vec<crate::class_aliases::ClassAlias>,
     pub(super) symbol_map: Arc<SymbolMap>,
     /// The lowering a template was parsed as, published together with
     /// `symbol_map` because the map's offsets index its virtual PHP.
@@ -282,6 +283,7 @@ impl Backend {
                 )
             })
             .collect();
+        let class_aliases = crate::class_aliases::extract_class_aliases(program.statements.iter());
 
         // Post-process: resolve parent_class short names to fully-qualified
         // names so that cross-file inheritance resolution can find parent
@@ -416,6 +418,7 @@ impl Backend {
             namespace_spans,
             functions,
             defines,
+            class_aliases,
             symbol_map,
             template: None,
             doctrine_connections,

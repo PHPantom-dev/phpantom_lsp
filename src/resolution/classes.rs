@@ -383,6 +383,13 @@ impl Backend {
             return None;
         }
 
+        // ── Phase 4: a name `class_alias()` gives a class ──
+        // PHP refuses an alias whose name a class already has, so every
+        // declaration above wins over it.
+        if let Some(cls) = self.load_class_alias(class_name) {
+            return Some(cls);
+        }
+
         // Cache the negative result so subsequent lookups for the same
         // unknown class skip the expensive multi-phase search.
         self.symbols
@@ -390,6 +397,50 @@ impl Backend {
             .write()
             .insert(class_name);
         None
+    }
+
+    /// The class `alias` names through a `class_alias()` call, parsing the
+    /// file that declares it when only a discovery scan has seen the call.
+    ///
+    /// An alias may name another alias.  One that leads back to itself
+    /// names no class, as it cannot in PHP either.
+    fn load_class_alias(&self, alias: &str) -> Option<Arc<ClassInfo>> {
+        thread_local! {
+            static RESOLVING: std::cell::RefCell<Vec<String>> =
+                const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let site = self.symbols.class_aliases.read().get(alias).cloned()?;
+        let class = match site.class {
+            Some(class) => class,
+            None => {
+                self.parse_and_cache_uri(&site.uri);
+                self.symbols
+                    .class_aliases
+                    .read()
+                    .get(alias)?
+                    .class
+                    .clone()?
+            }
+        };
+        let entered = RESOLVING.with_borrow_mut(|resolving| {
+            if resolving.iter().any(|a| a.eq_ignore_ascii_case(alias)) {
+                return false;
+            }
+            resolving.push(alias.to_owned());
+            true
+        });
+        if !entered {
+            return None;
+        }
+        // Popped even if the lookup unwinds, which a caller may catch.
+        struct Leave;
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                RESOLVING.with_borrow_mut(|resolving| resolving.pop());
+            }
+        }
+        let _leave = Leave;
+        self.find_or_load_class(&class)
     }
 
     /// `found`, unless it is a declaration that yields to the autoloader

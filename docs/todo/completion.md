@@ -72,78 +72,6 @@ there too, from the type the keys before it reach.
 
 ---
 
-## C7. `class_alias()` support
-
-**Impact: High · Complexity: Medium-High**
-
-Resolve `class_alias('OriginalClass', 'AliasName')` so that the alias
-name works for completion, go-to-definition, hover, and diagnostics.
-PHP's `class_alias()` creates a runtime alias for a class, and many
-codebases rely on this for backwards compatibility layers. (Laravel's
-facade aliases from `config/app.php` are already resolved separately,
-in `virtual_members/laravel/aliases.rs`.)
-
-Today, if a file calls `class_alias('\App\Services\UserService',
-'UserService')`, using `UserService` elsewhere produces no completions
-and no go-to-definition because PHPantom has no record of the alias.
-
-Legacy code is where this hurts most. Moodle moved its classes into
-namespaces and keeps the old names alive with aliases, so the names its
-code uses most are aliases:
-
-```php
-namespace core;
-class url { /* ... */ }
-class_alias(url::class, \moodle_url::class);
-// lib/accesslib.php, in the global namespace:
-class_alias(core\context\course::class, 'context_course', true);
-```
-
-On Moodle (56,352 files) 65,308 of `analyze`'s 96,251 diagnostics are
-`unknown_class` on these names (`moodle_url`, `html_writer`,
-`coding_exception`, `context_course`, `core_component`, ...), and every
-member access on them adds a "could not be resolved" diagnostic and gets
-no completion. Its bundled Google API client declares 36,582 more
-aliases the same way, one per file, so finding them has to stay cheap
-on the indexing hot path.
-
-**Implementation:**
-
-1. **Detect `class_alias()` calls** — during AST extraction (in
-   `parser/functions.rs` or a new pass), scan for top-level
-   `class_alias()` calls whose first two arguments are string literals
-   or `Name::class` expressions. The `::class` form is the common one in
-   modern code and resolves through the file's namespace and imports
-   like any other name written in code, while a string literal is
-   already fully qualified.
-
-2. **Store aliases in the use map** — treat each alias as an implicit
-   `use OriginalClass as AliasName` entry. This slots into the existing
-   class resolution pipeline: when resolving `AliasName`, the use map
-   lookup finds `OriginalClass`, and all existing resolution, completion,
-   and definition logic works without changes.
-
-3. **Cross-file aliases** — for aliases defined in autoloaded files
-   (e.g. a library's bootstrap or compatibility file), the alias
-   mapping needs to be stored in `fqn_uri_index` or a parallel index so
-   that it's available project-wide. This is the main effort: deciding
-   where to persist the alias data and when to scan for it.
-
-4. **Edge cases** — `class_alias` with a variable or concatenated
-   string as an argument is not statically resolvable. Only handle
-   literal strings, `::class`, and the constant forms Mago's cases
-   below list. Conditional `class_alias` calls (inside
-   `if (!class_exists(...))` guards) are common and should still be
-   processed since the alias is expected to be available at analysis
-   time.
-
-Mago's cases (`tests/mago/class_alias.php`, all skipped) are the spec:
-aliases of aliases, a string or `__NAMESPACE__ . '\Name'` argument, named
-arguments, an aliased trait, enum, parent class and generic class, and
-`instanceof` narrowing through an alias.
-
----
-
 ## C8. Filesystem proximity as an affinity tiebreaker
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -338,3 +266,22 @@ cases are skipped in `tests/psalm_assertions/function_call.php`,
 `round.php` (and its two PHP 8 variants), `base64_decode.php`,
 `date-format.php`, `pg-result-status.php`, `bug-15347.php`,
 `array-shape-key-order.php` and `rand-swapped-arguments.php`, and in Pun's `coverage/date-format-array-fill/types.php`.
+
+---
+
+## C15. Class-name completion does not offer `class_alias()` names
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+A name `class_alias()` gives a class resolves like the class it names,
+but typing it is no help: `new moodle_` offers nothing, because
+class-name completion lists the declarations the class indexes hold and
+an alias is not one. In Moodle the aliases are the names most of its
+code is written with.
+
+Offer the names in `SymbolIndex::class_aliases` alongside the indexed
+classes, with the kind of the class each one names, and import one the
+way a class is imported.
+
+**Where to look:** the class-name sources in
+`src/completion/context/class_completion/`.

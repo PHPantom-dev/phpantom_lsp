@@ -638,6 +638,16 @@ impl Backend {
             }
         }
 
+        // A name `class_alias()` gives a class goes to that class.
+        for fqn in &candidates {
+            if self.symbols.class_aliases.read().get(fqn).is_some()
+                && let Some(class) = self.find_or_load_class(fqn)
+                && let Some(location) = self.class_declaration_location(&class.fqn())
+            {
+                return Some(location);
+            }
+        }
+
         // A class Magento generates has no file of its own, so it goes to
         // the class it is generated for, through any generated class that
         // one is generated from in turn (`ProductExtensionInterfaceFactory`).

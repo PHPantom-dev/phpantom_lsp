@@ -2156,6 +2156,11 @@ class Pen
     private function refill(): void {}            // trip wire — must NOT appear on external $pen->
 }
 
+// The name completion.php's ClassAliasCallDemo uses for Pen.
+class_alias(Pen::class, LegacyPen::class);
+
+function refillLegacyPen(LegacyPen $pen): LegacyPen { return $pen; }
+
 class Pencil
 {
     public function sketch(): string { return ''; }

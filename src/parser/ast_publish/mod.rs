@@ -121,6 +121,7 @@ impl Backend {
         let mut all_old_fqns = Vec::new();
         let mut all_new_fqns = Vec::new();
         let mut all_classes = Vec::new();
+        let mut class_aliases = Vec::new();
 
         for ((update, old_classes), (old_function_fqns, old_define_names)) in updates
             .into_iter()
@@ -147,6 +148,7 @@ impl Backend {
             all_old_fqns.extend(old_fqns.iter().cloned());
             all_new_fqns.extend(new_fqns.iter().cloned());
             all_classes.extend(classes.iter().cloned());
+            class_aliases.push((update.uri.clone(), update.class_aliases));
 
             prepared.push(PreparedAstIndexUpdate {
                 uri: update.uri,
@@ -230,6 +232,10 @@ impl Backend {
                     nf_cache.remove(fqn);
                 }
             }
+        }
+
+        for (uri, aliases) in class_aliases {
+            self.publish_class_aliases(&uri, aliases);
         }
 
         // Retire memoised lookups: this parse repointed every FQN the file

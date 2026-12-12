@@ -4698,6 +4698,27 @@ class ClassAliasDemo
 }
 
 
+// ── class_alias() Names ─────────────────────────────────────────────────────
+// A name `class_alias()` gives a class reads as that class everywhere: the
+// alias `Scaffolding\LegacyPen` is declared in scaffolding/scaffolding.php,
+// and any file of the project can use it.
+
+class ClassAliasCallDemo
+{
+    public function demo(): void
+    {
+        $pen = new Scaffolding\LegacyPen();
+        $pen->write();                            // Scaffolding\Pen's methods complete
+        Scaffolding\LegacyPen::make()->color();   // make() returns static → Scaffolding\Pen
+
+        // A Scaffolding\Pen is accepted where the alias is declared.
+        Scaffolding\refillLegacyPen(new Scaffolding\Pen());
+
+        // Try: go-to-definition on LegacyPen lands on class Pen.
+    }
+}
+
+
 // ── self::class / static::class ─────────────────────────────────────────────
 
 class SelfClassDemo

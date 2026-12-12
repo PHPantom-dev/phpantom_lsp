@@ -1,0 +1,169 @@
+//! A name `class_alias()` gives a class reads as that class in every
+//! feature: completion, hover, go-to-definition and diagnostics.
+
+use crate::common::{
+    complete_labels_at, create_test_backend, goto_definition_at, hover_text_at, open_php,
+    write_file_at,
+};
+use std::path::Path;
+use tower_lsp_server::gen_lsp_types::*;
+
+const URL_FILE: &str = concat!(
+    "<?php\n",                                         // 0
+    "namespace core;\n",                               // 1
+    "\n",                                              // 2
+    "class url\n",                                     // 3
+    "{\n",                                             // 4
+    "    public function out(): string\n",             // 5
+    "    {\n",                                         // 6
+    "        return '';\n",                            // 7
+    "    }\n",                                         // 8
+    "}\n",                                             // 9
+    "\n",                                              // 10
+    "class_alias(url::class, \\moodle_url::class);\n", // 11
+    "class_alias(url::class, legacy_url::class);\n",   // 12
+);
+
+#[tokio::test]
+async fn members_complete_through_an_alias_declared_in_another_file() {
+    let backend = create_test_backend();
+    let url_uri = Uri::parse("file:///url.php").unwrap();
+    open_php(&backend, &url_uri, URL_FILE).await;
+
+    let uri = Uri::parse("file:///index.php").unwrap();
+    let text = concat!(
+        "<?php\n",                    // 0
+        "$url = new moodle_url();\n", // 1
+        "$url->\n",                   // 2
+    );
+    let labels = complete_labels_at(&backend, &uri, text, 2, 6).await;
+    assert!(labels.iter().any(|l| l.starts_with("out")), "{labels:?}");
+}
+
+#[tokio::test]
+async fn hover_and_definition_on_an_alias_show_the_class_it_names() {
+    let backend = create_test_backend();
+    let url_uri = Uri::parse("file:///url.php").unwrap();
+    open_php(&backend, &url_uri, URL_FILE).await;
+
+    let uri = Uri::parse("file:///index.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                   // 0
+        "function show(moodle_url $url): void {}\n", // 1
+    );
+    open_php(&backend, &uri, text).await;
+
+    let hover = hover_text_at(&backend, &uri, 1, 16)
+        .await
+        .unwrap_or_default();
+    assert!(hover.contains("class url"), "{hover}");
+
+    let location = match goto_definition_at(&backend, &uri, 1, 16).await {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => location,
+        Some(DefinitionResponse::Definition(Definition::LocationList(mut locations)))
+            if !locations.is_empty() =>
+        {
+            locations.remove(0)
+        }
+        other => panic!("expected a location, got {other:?}"),
+    };
+    assert_eq!(location.uri, url_uri);
+    assert_eq!(location.range.start.line, 3, "{location:?}");
+}
+
+#[tokio::test]
+async fn a_class_resolved_before_its_parent_alias_was_declared_picks_the_parent_up() {
+    let backend = create_test_backend();
+    let child_uri = Uri::parse("file:///child.php").unwrap();
+    let child = concat!(
+        "<?php\n",                                          // 0
+        "class Base { public function base(): void {} }\n", // 1
+        "class Child extends LegacyBase {}\n",              // 2
+        "(new Child())->\n",                                // 3
+    );
+    let before = complete_labels_at(&backend, &child_uri, child, 3, 15).await;
+    assert!(!before.iter().any(|l| l.starts_with("base")), "{before:?}");
+
+    let compat_uri = Uri::parse("file:///compat.php").unwrap();
+    open_php(
+        &backend,
+        &compat_uri,
+        "<?php\nclass_alias('Base', 'LegacyBase');\n",
+    )
+    .await;
+
+    let after = complete_labels_at(&backend, &child_uri, child, 3, 15).await;
+    assert!(after.iter().any(|l| l.starts_with("base")), "{after:?}");
+}
+
+/// A plain PHP project (no `composer.json`) whose `index.php` uses the
+/// aliases two library files declare, followed by `tail`.
+fn legacy_project(tail: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_file_at(root, "lib/classes/url.php", URL_FILE);
+    write_file_at(
+        root,
+        "lib/accesslib.php",
+        concat!(
+            "<?php\n",
+            "namespace core\\context {\n",
+            "    class course { public int $id = 0; }\n",
+            "}\n",
+            "namespace {\n",
+            "    if (!class_exists('context_course')) {\n",
+            "        class_alias(core\\context\\course::class, 'context_course', true);\n",
+            "    }\n",
+            "}\n",
+        ),
+    );
+    write_file_at(
+        root,
+        "index.php",
+        &format!(
+            concat!(
+                "<?php\n",
+                "function show(moodle_url $url): string {{ return $url->out(); }}\n",
+                "$url = new moodle_url();\n",
+                "echo show(new \\core\\url());\n",
+                "echo show($url);\n",
+                "function keep(core\\legacy_url $url): void {{}}\n",
+                "keep(new \\core\\url());\n",
+                "$context = new context_course();\n",
+                "echo $context->id;\n",
+                "{}\n",
+            ),
+            tail
+        ),
+    );
+    dir
+}
+
+async fn analyze(root: &Path) -> i32 {
+    phpantom_lsp::analyse::run(phpantom_lsp::analyse::AnalyseOptions {
+        workspace_root: root.to_path_buf(),
+        path_filters: Vec::new(),
+        severity_filter: phpantom_lsp::analyse::SeverityFilter::All,
+        code_filter: phpantom_lsp::analyse::CodeFilter::default(),
+        use_colour: false,
+        output_format: phpantom_lsp::analyse::OutputFormat::Json,
+        // Suppresses the progress bar, which has no terminal to draw on here.
+        debug: true,
+        verbosity: 0,
+        // Never the machine's own; the test asserts on the project alone.
+        global_config: None,
+    })
+    .await
+}
+
+#[tokio::test]
+async fn aliases_from_other_files_raise_no_diagnostics() {
+    let dir = legacy_project("");
+    assert_eq!(analyze(dir.path()).await, 0);
+}
+
+#[tokio::test]
+async fn a_missing_member_on_an_alias_is_still_reported() {
+    let dir = legacy_project("echo $context->missing;");
+    assert_eq!(analyze(dir.path()).await, 1);
+}

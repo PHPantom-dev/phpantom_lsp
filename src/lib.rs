@@ -285,6 +285,7 @@ pub mod blade;
 pub(crate) mod call_args;
 mod call_hierarchy;
 pub mod ci_map;
+pub(crate) mod class_aliases;
 pub(crate) mod class_loader_memo;
 pub(crate) mod class_lookup;
 pub mod classmap_scanner;

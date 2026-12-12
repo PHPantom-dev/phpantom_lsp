@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::{Mutex, RwLock};
 
 use crate::ci_map::{CiMap, CiSet};
+use crate::class_aliases::ClassAliasIndex;
 use crate::classmap_scanner::WorkspaceScanResult;
 use crate::php_type::PhpType;
 use crate::subtype_index::{HeaderSubtypes, SubtypeCache};
@@ -83,6 +84,8 @@ pub(crate) struct SymbolIndex {
     /// install the same package each have a copy, and a lookup from the
     /// project whose copy lost the index has to be able to find its own.
     pub(crate) class_alternates: Arc<RwLock<CiMap<Vec<String>>>>,
+    /// The names `class_alias()` calls give classes, and where.
+    pub(crate) class_aliases: Arc<RwLock<ClassAliasIndex>>,
     /// Negative-result cache for `find_or_load_class`.
     pub(crate) class_not_found_cache: Arc<RwLock<CiSet>>,
     /// Negative-result cache for `find_or_load_function`.
@@ -164,6 +167,7 @@ impl SymbolIndex {
             fqn_class_index: Arc::new(RwLock::new(CiMap::new())),
             duplicate_classes: Arc::new(RwLock::new(CiMap::new())),
             class_alternates: Arc::new(RwLock::new(CiMap::new())),
+            class_aliases: Arc::new(RwLock::new(ClassAliasIndex::default())),
             class_not_found_cache: Arc::new(RwLock::new(CiSet::new())),
             function_not_found_cache: Arc::new(RwLock::new(CiSet::new())),
             gti_index: Arc::new(RwLock::new(HashMap::new())),
@@ -403,6 +407,7 @@ impl SymbolIndex {
             function_origins,
             constant_index,
             constant_origins,
+            class_aliases,
             package_roots: _,
             globals,
         } = scan;
@@ -493,6 +498,13 @@ impl SymbolIndex {
             );
         }
         {
+            let mut aliases = self.class_aliases.write();
+            aliases.withdraw(uri_in_tree);
+            for (alias, path) in class_aliases {
+                aliases.note_discovered(alias, crate::util::path_to_uri(&path));
+            }
+        }
+        {
             let mut tags = self.global_tags.write();
             tags.withdraw(|path| tree.iter().any(|dir| path.starts_with(dir)));
             for (path, names) in globals {
@@ -542,9 +554,16 @@ impl SymbolIndex {
             function_origins,
             constant_index,
             constant_origins,
+            class_aliases,
             package_roots: _,
             globals,
         } = scan;
+        if !class_aliases.is_empty() {
+            let mut aliases = self.class_aliases.write();
+            for (alias, path) in class_aliases {
+                aliases.note_discovered(alias, class_uri(&path));
+            }
+        }
         if !globals.is_empty() {
             let mut tags = self.global_tags.write();
             for (path, names) in globals {

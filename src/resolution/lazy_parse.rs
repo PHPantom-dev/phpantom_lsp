@@ -231,6 +231,10 @@ impl Backend {
         let file_use_map = self.parse_use_statements(content);
         let constant_imports = self.parse_symbol_imports(content).constants;
         let file_namespace = self.parse_namespace(content);
+        let class_aliases =
+            crate::parser::with_parsed_program(content, "class_aliases", |program, _| {
+                crate::class_aliases::extract_class_aliases(program.statements.iter())
+            });
 
         // Parse classes with per-class namespace tracking so that
         // multi-namespace files (e.g. PDO.php with both `namespace { }`
@@ -429,6 +433,7 @@ impl Backend {
         // entries describe the declaration that just lost.
         self.symbols.withdraw_inheritance(&reowned_fqns);
         self.symbols.index_inheritance(&winning_classes);
+        self.publish_class_aliases(uri, class_aliases);
 
         // Remove newly-discovered FQNs from the negative-result cache.
         {

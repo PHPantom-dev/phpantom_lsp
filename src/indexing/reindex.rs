@@ -264,6 +264,12 @@ impl Backend {
             .retain(|_, v| !path_set.contains(v));
         self.symbols
             .withdraw_global_tags(|path| path_set.contains(path));
+        let aliases = self
+            .symbols
+            .class_aliases
+            .write()
+            .withdraw(|uri| uri_set.contains(uri));
+        self.note_class_aliases_changed(&aliases);
         self.withdraw_functions_for_uris(uri_set);
         self.symbols
             .global_defines

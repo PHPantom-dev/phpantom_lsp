@@ -625,6 +625,13 @@ find_or_load_class("Iterator")
 │   in uri_classes_index under a phpantom-stub:// URI.
 │   ↓ miss
 │
+├── Phase 4: class_alias() names (SymbolIndex::class_aliases)
+│   An alias resolves to the class it names, by the same lookup.
+│   The full-scan finds alias names without parsing; a parse of the
+│   declaring file (made here when only the scan has seen it) records
+│   the class each one names (src/class_aliases.rs).
+│   ↓ miss
+│
 └── None
 ```
 

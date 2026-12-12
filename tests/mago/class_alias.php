@@ -96,27 +96,28 @@ class_alias(Box::class, BoxAlias::class);
 /** @param BoxAlias<int> $box */
 function generic_alias(BoxAlias $box): void
 {
-    assertType('int', $box->get()); // SKIP C7: `class_alias()` is not read
-    assertType('int', (new BoxAlias(42))->get()); // SKIP C7: `class_alias()` is not read
+    assertType('int', $box->get());
+    assertType('int', (new BoxAlias(42))->get());
 }
 
 function narrow_alias(object $value): void
 {
     if ($value instanceof Alias) {
-        assertType('int', $value->value()); // SKIP C7: `class_alias()` is not read
+        assertType('int', $value->value());
     }
 }
 
 function aliases(): void
 {
     $alias = new Alias();
-    assertType('int', $alias->value()); // SKIP C7: `class_alias()` is not read
-    assertType('int', $alias->number); // SKIP C7: `class_alias()` is not read
-    assertType('42', Alias::VALUE); // SKIP C7: `class_alias()` is not read
-    assertType('int', Alias::$count); // SKIP C7: `class_alias()` is not read
-    assertType('MagoClassAlias\Real', Alias::create()); // SKIP C7: `class_alias()` is not read
-    assertType('int', (new ChainedAlias())->value()); // SKIP C7: `class_alias()` is not read
-    assertType('int', (new UsesBehavior())->behave()); // SKIP C7: `class_alias()` is not read
-    assertType('MagoClassAlias\State', StateAlias::Ready); // SKIP C7: `class_alias()` is not read
-    assertType('int', (new ChildClass())->fromParent()); // SKIP C7: `class_alias()` is not read
+    assertType('int', $alias->value());
+    assertType('int', $alias->number);
+    assertType('42', Alias::VALUE);
+    assertType('int', Alias::$count);
+    assertType('MagoClassAlias\Real', Alias::create());
+    assertType('int', (new ChainedAlias())->value());
+    assertType('int', (new UsesBehavior())->behave());
+    // Mago says `MagoClassAlias\State`. The case is known.
+    assertType('MagoClassAlias\State::Ready', StateAlias::Ready);
+    assertType('int', (new ChildClass())->fromParent());
 }

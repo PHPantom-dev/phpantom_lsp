@@ -181,6 +181,15 @@ pub(crate) fn is_subtype_of(
             });
     }
 
+    // A namespaced ancestor was compared as written.  A `class_alias()`
+    // name loads as the class it names, which is the one to look for.
+    if ancestor_name.contains('\\')
+        && let Some(aliased) = load_fqn(ancestor)
+        && !aliased.fqn().eq_ignore_ascii_case(ancestor)
+    {
+        return is_subtype_of(class, &aliased.fqn(), class_loader);
+    }
+
     false
 }
 

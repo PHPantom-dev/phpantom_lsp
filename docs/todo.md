@@ -35,7 +35,6 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
-| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
 | P96 | [Embed the stubs pre-parsed instead of as PHP source](todo/performance.md#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source) | High | Very High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
@@ -263,7 +262,8 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
-| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
+| X27 | [`class_alias()` names in files only the class scan reads](todo/indexing.md#x27-class_alias-names-in-files-only-the-class-scan-reads) | Low-Medium | Medium |
+| C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
 | E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 
 ## Type Inference
@@ -292,7 +292,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T85 | [A template's default is not applied when a generic type omits it](todo/type-inference.md#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it) | Low-Medium | Low |
 | T86 | [A method template bound through `class-string<T>` resolves to its bound](todo/type-inference.md#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound) | Low | Medium |
 | T87 | [`value()` and `transform()` are not typed through a closure or a union argument](todo/type-inference.md#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument) | Low | Low-Medium |
-| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | T29 | [Definite vs possible variable existence tracking](todo/type-inference.md#t29-definite-vs-possible-variable-existence-tracking)                                             | Medium      | High        |
 | T46 | [Template arguments are not inferred from how the object is used later](todo/type-inference.md#t46-template-arguments-are-not-inferred-from-how-the-object-is-used-later) | Medium      | High        |
@@ -365,6 +364,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | C3  | Go-to-definition for array shape keys via bracket access                                                                                                                    | Low-Medium  | Medium      |
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
+| C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
 | F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
 | F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
 | S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |
@@ -399,6 +399,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
+| X27 | [`class_alias()` names in files only the class scan reads](todo/indexing.md#x27-class_alias-names-in-files-only-the-class-scan-reads) | Low-Medium | Medium |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
 | X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |

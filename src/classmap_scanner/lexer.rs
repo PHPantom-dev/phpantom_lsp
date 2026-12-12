@@ -483,6 +483,25 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
                     continue;
                 }
 
+                // class_alias(Original::class, 'Alias'), outside every
+                // function and class body, where it runs as the file is
+                // included.
+                if !in_body
+                    && (b | 0x20) == b'c'
+                    && content.len() >= i + 11
+                    && content[i..i + 11].eq_ignore_ascii_case(b"class_alias")
+                {
+                    let mut j = i + 11;
+                    skip_whitespace(content, &mut j);
+                    if content.get(j) == Some(&b'(') {
+                        i = j + 1;
+                        if let Some(alias) = read_class_alias(content, &mut i, &namespace) {
+                            result.class_aliases.push(alias);
+                        }
+                        continue;
+                    }
+                }
+
                 // const NAME = ... (top-level only)
                 if b == b'c'
                     && i + 5 <= len
@@ -887,6 +906,137 @@ fn read_define_name<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
     let name = &content[start..*i];
     *i += 1; // skip closing quote
     std::str::from_utf8(name).ok()
+}
+
+/// Read the alias a `class_alias()` call declares, with `i` just past its
+/// `(`, and step past the call's `)`.
+///
+/// The alias is the second positional argument or the one named `alias`.
+/// It is read when it is a string literal, `Name::class`, `__NAMESPACE__`,
+/// or a `.` joining them.  A relative `Name::class` is taken to be in
+/// `namespace` (which ends in `\` when not global): the scan does not read
+/// imports, and a parse of the file replaces what it found anyway.
+fn read_class_alias(content: &[u8], i: &mut usize, namespace: &str) -> Option<String> {
+    let mut arguments: Vec<&[u8]> = Vec::new();
+    let mut depth = 0u32;
+    let mut start = *i;
+    while *i < content.len() {
+        match content[*i] {
+            quote @ (b'\'' | b'"') => {
+                *i += 1;
+                while *i < content.len() && content[*i] != quote {
+                    if content[*i] == b'\\' {
+                        *i += 1;
+                    }
+                    *i += 1;
+                }
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' if depth > 0 => depth -= 1,
+            b')' => {
+                arguments.push(&content[start..*i]);
+                *i += 1;
+                break;
+            }
+            b',' if depth == 0 => {
+                arguments.push(&content[start..*i]);
+                start = *i + 1;
+            }
+            // A statement end before the closing parenthesis: not a call
+            // this scan can read.
+            b';' if depth == 0 => return None,
+            _ => {}
+        }
+        *i += 1;
+    }
+    let mut positional = 0;
+    let mut alias = None;
+    for argument in arguments {
+        let argument = argument.trim_ascii();
+        match named_argument(argument) {
+            Some((b"alias", value)) => alias = Some(value),
+            Some(_) => {}
+            None => {
+                if positional == 1 {
+                    alias = Some(argument);
+                }
+                positional += 1;
+            }
+        }
+    }
+    let alias = static_class_name(alias?, namespace)?;
+    let alias = alias.strip_prefix('\\').unwrap_or(&alias);
+    let valid = !alias.is_empty()
+        && alias.split('\\').all(|segment| {
+            segment.bytes().next().is_some_and(|b| !b.is_ascii_digit())
+                && segment
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80)
+        });
+    valid.then(|| alias.to_string())
+}
+
+/// The name and value of a named argument (`alias: 'Foo'`), or `None` for
+/// a positional one.
+fn named_argument(argument: &[u8]) -> Option<(&[u8], &[u8])> {
+    let colon = memchr(b':', argument)?;
+    let name = argument[..colon].trim_ascii_end();
+    let is_name = !name.is_empty()
+        && name
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80);
+    (is_name && argument.get(colon + 1) != Some(&b':'))
+        .then(|| (name, argument[colon + 1..].trim_ascii()))
+}
+
+/// The class name `expr` spells, for the forms
+/// [`read_class_alias`] reads.
+fn static_class_name(expr: &[u8], namespace: &str) -> Option<String> {
+    let mut name = String::new();
+    for part in expr.split(|&b| b == b'.') {
+        let part = part.trim_ascii();
+        match part.first()? {
+            b'\'' => {
+                let inner = part.strip_prefix(b"'")?.strip_suffix(b"'")?;
+                let text = std::str::from_utf8(inner).ok()?;
+                name.push_str(&text.replace("\\\\", "\\"));
+            }
+            b'"' => {
+                let inner = part.strip_prefix(b"\"")?.strip_suffix(b"\"")?;
+                if memchr(b'$', inner).is_some() {
+                    return None;
+                }
+                let text = std::str::from_utf8(inner).ok()?;
+                name.push_str(&text.replace("\\\\", "\\"));
+            }
+            _ if part.eq_ignore_ascii_case(b"__NAMESPACE__") => {
+                name.push_str(namespace.strip_suffix('\\').unwrap_or(namespace));
+            }
+            _ => {
+                let class = part.len().checked_sub(7).and_then(|end| {
+                    part[end..]
+                        .eq_ignore_ascii_case(b"::class")
+                        .then(|| part[..end].trim_ascii_end())
+                })?;
+                let class = std::str::from_utf8(class).ok()?;
+                if let Some(qualified) = class.strip_prefix('\\') {
+                    name.push_str(qualified);
+                } else if class.len() > 10 && class[..10].eq_ignore_ascii_case("namespace\\") {
+                    name.push_str(namespace);
+                    name.push_str(&class[10..]);
+                } else if matches!(
+                    class.to_ascii_lowercase().as_str(),
+                    "self" | "static" | "parent"
+                ) {
+                    return None;
+                } else {
+                    name.push_str(namespace);
+                    name.push_str(class);
+                }
+            }
+        }
+    }
+    Some(name)
 }
 
 /// Read a class/interface/trait/enum name after the keyword.

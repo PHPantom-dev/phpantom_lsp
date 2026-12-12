@@ -339,6 +339,11 @@ function runDemoAssertions(): void
     assert($num->scaled(2) instanceof Scaffolding\Number, 'Scaffolding\Number::scaled() must return Scaffolding\Number (class, not pseudo-type)');
     assert(Scaffolding\scaleNumber($num) instanceof Scaffolding\Number, 'Scaffolding\scaleNumber() must accept and return a Scaffolding\Number');
 
+    // ── class_alias() names ─────────────────────────────────────────────
+    assert(new Scaffolding\LegacyPen() instanceof Scaffolding\Pen, 'Scaffolding\LegacyPen must be an alias of Scaffolding\Pen');
+    assert(Scaffolding\LegacyPen::make() instanceof Scaffolding\Pen, 'Scaffolding\LegacyPen::make() must return Scaffolding\Pen');
+    assert(Scaffolding\refillLegacyPen(new Scaffolding\Pen()) instanceof Scaffolding\Pen, 'a Scaffolding\Pen must be accepted where Scaffolding\LegacyPen is declared');
+
     // ── Return Type: static ─────────────────────────────────────────────
     $pen = Scaffolding\Pen::make();
     assert($pen instanceof Scaffolding\Pen, 'Scaffolding\Pen::make() must return Scaffolding\Pen');
