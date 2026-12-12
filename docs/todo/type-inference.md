@@ -1183,3 +1183,64 @@ from a union argument that is part closure and part value, from an array
 or a callable that is not a closure, and from a default that is itself a
 callable, each gives the wrong type. The ported
 Larastan fixtures mark it with this item's title.
+
+---
+
+## T88. A global read at a file's top level is not typed
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+require_once __DIR__ . '/../config.php';
+
+echo $OUTPUT->header();   // nothing, though `@global core_renderer $OUTPUT` documents it
+```
+
+A `global $x;` inside a function takes the type the project's `@global`
+tags give `$x` (`load_global_tag_type` in
+`src/resolution/global_variables.rs`). A file's own top level is global
+scope too, but a variable read there before the file assigns it gets no
+type. Legacy entry scripts work this way: they include a bootstrap file
+and then use the globals it set up (`$DB`, `$PAGE`, `$OUTPUT` in Moodle,
+`$wpdb` and `$post` in WordPress).
+
+At a file's top level, a variable the file has not assigned on the way to
+the read should take the global's type. A file included from inside a
+function shares that function's scope instead, so the type is a best
+guess, not a fact. It only fills a variable that otherwise has no type and
+gives way to a `@var` above the read. Only names some `@global` tag
+documents qualify, so a project that uses no globals pays one lookup in an
+empty index and sees no change.
+
+---
+
+## T89. A global no `@global` tag documents is not typed from what is assigned to it
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```php
+// config.php
+$CFG = new stdClass();
+
+// lib/dmllib.php
+function setup_DB() {
+    global $DB;
+    $DB = moodle_database::get_driver_instance($dbtype, $library);
+}
+
+function anywhere() {
+    global $CFG, $DB;   // nothing for either without an `@global` tag
+}
+```
+
+What a global holds is decided where it is assigned in global scope: a
+file's top level, or a function that declares it with `global $x;`. When
+no `@global` tag documents a global, its type should be the join of those
+assignments, read lazily and cached the way the tag types are
+(`global_tags` in the symbol index). A tag wins when there is one, since
+it is a declaration and an assignment is only evidence, and some
+assignments are less precise than the tags (Moodle's `$OUTPUT` is
+assigned the `renderer_base` its `get_renderer()` declares). Only names
+that a `global $x;` statement somewhere imports are tracked, so a file's
+ordinary top-level variables are not, and a project without globals
+indexes nothing. A top-level read (T88) uses the same type.

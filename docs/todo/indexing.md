@@ -117,40 +117,6 @@ is that it never self-scans to fill gaps.
 
 ---
 
-## X25. `analyze` leaves out project files outside the PSR-4 roots
-
-**Impact: Medium-High · Complexity: Low-Medium**
-
-```json
-{ "autoload": { "psr-4": { "Acme\\Shop\\": "src/" } } }
-```
-
-When `composer.json` declares any PSR-4 root, `analyze` walks only those
-roots; it walks the whole workspace only when there are none. Code that
-Composer does not autoload is then never checked, even though the index
-covers it and the editor reports it when the file is open:
-
-- A WordPress plugin keeps its main file (the `Plugin Name:` header),
-  `uninstall.php`, `templates/` and `views/` outside its PSR-4 root, and
-  a theme next to the plugin is skipped as a whole.
-- A legacy application that loads classes with an autoloader of its own
-  is skipped almost entirely. Moodle's `composer.json` maps only two
-  `autoload-dev` test-helper folders, so `analyze` checks 20 files of
-  56,352. Listing `public/` under `[indexing] include` gets the rest
-  checked, but walks that tree a second time when the editor indexes.
-
-Analyse what the workspace scan treats as project code (the workspace
-root minus `vendor/`, ignored and hidden paths, and `[indexing]
-exclude`) under the `full` and `self` strategies, which index that tree
-anyway, and keep the PSR-4 roots for `composer`. Laravel and Symfony
-projects then also get `config/`, `routes/`, `database/` and `tests/`
-checked; measure the extra time on the sample projects before deciding
-whether any of those need a default exclude.
-
-**Where to look:** `discover_user_files` in `src/analyse/run.rs`.
-
----
-
 ## X2. Parallel file processing
 
 **Goal:** Speed up workspace-wide operations (find references,

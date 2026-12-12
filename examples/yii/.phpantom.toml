@@ -1,0 +1,4 @@
+[diagnostics]
+# The runtime checks feed the framework the misspelled names the demo's
+# diagnostics report, to prove they fail, so they are not checked themselves.
+exclude = ["/assertions.php"]

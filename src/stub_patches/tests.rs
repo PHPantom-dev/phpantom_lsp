@@ -406,6 +406,23 @@ fn reflection_class_leaves_an_already_non_null_return_alone() {
 }
 
 #[test]
+fn phar_set_stub_length_is_optional() {
+    for name in ["Phar", "PharData"] {
+        let mut class = empty_class(name);
+        let mut method = crate::types::MethodInfo::virtual_method("setStub", Some("bool"));
+        method.parameters = vec![param("$stub", "mixed"), param("$length", "int")].into();
+        class.methods.make_mut().push(std::sync::Arc::new(method));
+
+        apply_class_stub_patches(&mut class);
+
+        let params = &class.methods[0].parameters;
+        assert!(params[0].is_required, "{name}");
+        assert!(!params[1].is_required, "{name}");
+        assert_eq!(params[1].default_value.as_deref(), Some("-1"), "{name}");
+    }
+}
+
+#[test]
 fn spl_autoload_register_types_its_callback_parameter() {
     let mut func = empty_function("spl_autoload_register");
     func.parameters = vec![param("$callback", "?callable"), param("$throw", "bool")].into();

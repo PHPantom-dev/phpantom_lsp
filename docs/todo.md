@@ -34,7 +34,8 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
-| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
+| T88 | [A global read at a file's top level is not typed](todo/type-inference.md#t88-a-global-read-at-a-files-top-level-is-not-typed) | Medium | Medium |
+| T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 | P96 | [Embed the stubs pre-parsed instead of as PHP source](todo/performance.md#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source) | High | Very High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
@@ -124,7 +125,6 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | WP9 | [The argument types the WordPress stubs declare](todo/wordpress.md#wp9-the-argument-types-the-wordpress-stubs-declare) | Medium      | Low-Medium  |
 | WP3 | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own) | Medium-High | Medium      |
-| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | WP6 | [Template parts](todo/wordpress.md#wp6-template-parts) | Medium      | Medium      |
 | WP5 | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types) | Medium-High | Medium-High |
 | WP8 | [Sage view composers](todo/wordpress.md#wp8-sage-view-composers) | Medium      | Medium      |
@@ -259,7 +259,8 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
+| T88 | [A global read at a file's top level is not typed](todo/type-inference.md#t88-a-global-read-at-a-files-top-level-is-not-typed) | Medium | Medium |
+| T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 
 ## Type Inference
 
@@ -391,7 +392,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
 | X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |

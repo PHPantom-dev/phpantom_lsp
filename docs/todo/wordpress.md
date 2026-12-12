@@ -36,9 +36,7 @@ WordPress installed on SQLite. The real-world baseline is Contact Form 7
 installed. Of their 104 and 232 diagnostics (2026-11-02), most are what
 the stubs or the projects' own docblocks declare, and PHPStan reports
 them too. What they show PHPantom getting wrong is filed below under
-WP3 and WP9, and under
-[X25](indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots)
-for the plugin files `analyze` skips. Hooks and template parts produce no diagnostics
+WP3 and WP9. Hooks and template parts produce no diagnostics
 today, so the baseline cannot rank WP5 and WP6; they rank by what an
 editor user compares first.
 
@@ -319,7 +317,8 @@ ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
 - `$GLOBALS['wpdb']->prepare()` has no type and no definition, though
   `global $wpdb;` does. A bare `$post->` at the top level of a theme
   template has no type either, though `load_template()` declares `$post`
-  (and `$wp_query`, `$wpdb`, …) global there.
+  (and `$wp_query`, `$wpdb`, …) global there. The top-level read is
+  T88.
 - A name given to `register_post_type('book')`, `register_taxonomy()`,
   `add_shortcode()`, `wp_register_script()`/`wp_enqueue_style()`,
   `register_setting()`/`add_option()`, `add_image_size()` and

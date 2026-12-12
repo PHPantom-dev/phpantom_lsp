@@ -214,6 +214,13 @@ phpantom_lsp analyze --no-colour                 # plain text output
 phpantom_lsp analyze --debug -vv                 # trace file-by-file progress
 ```
 
+The entire project is the code the editor indexes as yours: every PHP
+file in the project root except `vendor/`, hidden and gitignored paths,
+and what `[indexing] exclude` leaves out, whether or not Composer
+autoloads it. With `[indexing] strategy` set to `"composer"` or `"none"`,
+it is only the PSR-4 directories in `composer.json`. `fix` and `format`
+cover the same files.
+
 ### Options
 
 | Flag                       | Description                                                      |

@@ -1,3 +1,7 @@
 [diagnostics]
 unresolved-member-access = true
 magic-properties = true
+# The runtime checks probe Eloquent through reflection and feed it the
+# misspelled names the demo's diagnostics report, so they are not checked
+# themselves.
+exclude = ["/assertions.php"]

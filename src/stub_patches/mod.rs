@@ -208,6 +208,10 @@
 //!    covering `Redis`, `SplFileInfo`, the DOM classes, `PDO::prepare`,
 //!    `DateTime::modify` and `Closure::bind`.
 //!
+//! 9. **`Phar::setStub`** / **`PharData::setStub`** -- the stubs declare
+//!    `$length` without its `= -1` default, so the usual one-argument call
+//!    reads as an argument count mismatch.
+//!
 //! ## Removing patches
 //!
 //! When phpstorm-stubs gains proper annotations for a patched symbol,

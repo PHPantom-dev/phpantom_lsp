@@ -93,7 +93,41 @@ No outstanding items.
 
 ## Array types
 
-No outstanding items.
+### B1102. An array appended to itself under a condition hangs analysis
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$row = [1];
+if (rand()) { $row[] = $row; }
+if (rand()) { $row[] = $row; }
+// … repeated
+```
+
+Each conditional self-append nests the previous type inside the new one
+and unions it with the old, so the type grows exponentially, and something
+that walks or compares it grows faster still. On a debug build, `analyze`
+takes 0.16s for six such statements, 1.3s for eight and 118s for ten, and
+PHPStan's 18-statement benchmark (`tests/bench/data/bug-6948.php`) does
+not finish. PHPStan bounds the nesting depth of a constant array it builds;
+find which step goes superexponential first (the union, the shape's
+printing, or a comparison that re-walks it) and fix that rather than
+capping the depth to hide it.
+
+## Enums
+
+### B1103. A `match` over a large enum hangs analysis
+
+**Impact: Medium · Complexity: Medium**
+
+PHPStan's benchmark `tests/bench/data/bug-11263.php`, a backed enum of
+about 400 cases with methods that `match ($this)` or `match ($case)`
+against long lists of its cases, does not finish analysing within two
+minutes on a debug build. Each arm most likely narrows the subject by
+removing the cases it lists from the remaining union, re-resolving or
+re-comparing the full case list each time; find the step that is
+quadratic or worse in the number of cases and arms and make the narrowing
+incremental.
 
 ## Laravel
 
@@ -253,7 +287,32 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1104. `array_flip(self::CONST)` in an anonymous class loses the constant's type
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+return new class extends Migration {
+    /** @var array<string, string> */
+    private const array PREFIXES = ['App\A\\' => 'App\B\\'];
+
+    public function down(): void
+    {
+        self::PREFIXES;              // array{'App\\A\\\\': 'App\B\\'}
+        array_flip(self::PREFIXES);  // array<int|string, int|string>
+    }
+};
+```
+
+In a named class the same call gives `array<'App\B\\', 'App\\A\\\\'>`,
+and `self::PREFIXES` on its own resolves in both. So the path that reads
+a call's arguments to work out its return type resolves `self` some other
+way, one that cannot find an anonymous class, and falls back to the
+function's declared signature. Passing the result to an
+`array<string, string>` parameter is then reported as a type mismatch.
+Laravel migrations, which are anonymous classes, are where this shows up.
+Find where the argument-dependent return types resolve `self` and route it
+through the enclosing class the forward walker already knows.
 
 ## Code actions
 
@@ -322,24 +381,6 @@ hook matter, and PHPStan does not report it. `missing_parent_calls()`
 `missing_return.rs` builds them, and that holds no `return`. The ported
 `should_call_parent_methods` fixture marks the six cases as false
 positives.
-
-### B1096. An `analyze` path that holds a PSR-4 root is cut down to that root
-
-**Impact: Medium · Complexity: Low**
-
-```json
-{ "autoload-dev": { "psr-4": { "Acme\\Testing\\": "public/lib/testing/classes/" } } }
-```
-
-`phpantom_lsp analyze public` should check every file under `public/`.
-`discover_user_files` (`src/analyse/run.rs`) sorts each directory filter
-by whether it overlaps a PSR-4 root in either direction, and an
-overlapping filter only crops the walk of the PSR-4 roots. A filter that
-contains a root is therefore walked as just that root, and the rest of it
-is skipped without a word. On Moodle, `analyze public admin lib` reports on
-33 files instead of the 13,886 a full walk finds diagnostics in. Only a filter inside a root should crop
-that root's walk; one that contains a root should be walked whole, still
-skipping `vendor/`.
 
 ### B1100. An unknown property on an object shape names the internal `__object_shape` class
 

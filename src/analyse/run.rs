@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::Backend;
+use crate::config::IndexingStrategy;
 
 use super::diagnose::{DiagnosticPass, collect_diagnostics};
 use super::output::progress_bar;
@@ -119,8 +120,9 @@ pub async fn run(options: AnalyseOptions) -> i32 {
 
 /// Discover user PHP files to analyse.
 ///
-/// Walks each PSR-4 source directory from `composer.json` (these only
-/// cover the project's own code, not vendor).  When `path_filters` is
+/// Walks what the indexing strategy treats as project code: the whole
+/// workspace for `full` and `self`, the PSR-4 source directories from
+/// `composer.json` for `composer`, never vendor.  When `path_filters` is
 /// non-empty the results are cropped to those files and directories.
 pub(crate) fn discover_user_files(
     backend: &Backend,
@@ -176,12 +178,22 @@ pub(crate) fn discover_user_files(
         .filter(|p| p.is_dir())
         .collect();
 
-    // Projects without PSR-4 mappings (no composer.json at all, or a
-    // classmap/files-only autoload section) still need a user-file
-    // set: walk the workspace root itself, the same tree the
-    // self-scan class indexing covers.  The walker below still
-    // honours ignore files and skips vendor directories.
-    if source_dirs.is_empty() {
+    // The `full` and `self` strategies index the whole workspace as project
+    // code, so that is what gets analysed: a plugin's main file, a legacy
+    // application's own autoloader tree, and a project's `config/` or
+    // `tests/` are checked whether or not Composer autoloads them.  A PSR-4
+    // root outside the workspace (a path repository) is still walked on its
+    // own.  `composer` keeps to the PSR-4 roots, and a project that declares
+    // none falls back to the workspace root too.  The walker honours ignore
+    // files and skips vendor directories either way.
+    let walks_root = matches!(
+        backend.config().indexing.strategy(),
+        IndexingStrategy::Full | IndexingStrategy::SelfScan
+    );
+    if walks_root {
+        source_dirs.retain(|dir| !dir.starts_with(workspace_root));
+    }
+    if walks_root || source_dirs.is_empty() {
         source_dirs.push(workspace_root.to_path_buf());
     }
 
@@ -191,8 +203,11 @@ pub(crate) fn discover_user_files(
         source_dirs.push(view_dir);
     }
 
+    // A directory nested in another one (a view directory under the
+    // workspace root) is walked as part of it.  Paths sort by component,
+    // so everything inside a directory follows it directly.
     source_dirs.sort();
-    source_dirs.dedup();
+    source_dirs.dedup_by(|inner, outer| inner.starts_with(&*outer));
 
     // Spelled the way the source directories are (both are joined onto the
     // workspace root), which is what the shared walker compares against.
@@ -200,42 +215,40 @@ pub(crate) fn discover_user_files(
     vendor_dirs.sort_unstable();
     vendor_dirs.dedup();
 
-    // A directory filter that points outside every PSR-4 source directory
-    // (e.g. into vendor/) is walked directly instead of being skipped.
-    // This matches PHPStan behaviour: the default scan covers only user
-    // code, but an explicit override scans whatever you point it at.
-    let (psr4_filters, external_filters): (Vec<&Path>, Vec<&Path>) =
-        filter_dirs.iter().map(PathBuf::as_path).partition(|fp| {
-            source_dirs
-                .iter()
-                .any(|d| d.starts_with(fp) || fp.starts_with(d))
-        });
+    // A directory filter inside a source directory crops that directory's
+    // walk.  Any other is walked whole: one that holds a source directory,
+    // one beside them all, and one inside a vendor directory the walk of a
+    // source directory would skip.  This matches PHPStan behaviour: the
+    // default scan covers only user code, but an explicit override scans
+    // whatever you point it at.
+    let in_vendor = |path: &Path| vendor_dirs.iter().any(|v| path.starts_with(v));
+    let (crop_filters, whole_filters): (Vec<&Path>, Vec<&Path>) = filter_dirs
+        .iter()
+        .map(PathBuf::as_path)
+        .partition(|fp| !in_vendor(fp) && source_dirs.iter().any(|d| fp.starts_with(d)));
 
-    // Walk the project's own source tree when no filter was given, or when
-    // at least one filter lands inside it.
-    if filter_dirs.is_empty() || !psr4_filters.is_empty() {
+    // Walk the project's own source tree when no filter was given, or each
+    // source directory a filter lands inside.
+    if filter_dirs.is_empty() || !crop_filters.is_empty() {
         for dir in &source_dirs {
-            // Skip source directories that no active filter overlaps.
-            if !psr4_filters.is_empty()
-                && !psr4_filters
-                    .iter()
-                    .any(|fp| dir.starts_with(fp) || fp.starts_with(dir))
-            {
+            if !filter_dirs.is_empty() && !crop_filters.iter().any(|fp| fp.starts_with(dir)) {
                 continue;
             }
 
-            collect_php_files(dir, &vendor_dirs, &psr4_filters, &filters, &mut files);
+            collect_php_files(dir, &vendor_dirs, &crop_filters, &filters, &mut files);
         }
     }
 
-    // The user explicitly targeted these paths, so no vendor exclusion and
-    // no cropping beyond the walked directory itself.  `[indexing] exclude`
-    // still applies: it declares what is not the project's code at all, the
-    // way PHPStan's `excludePaths` holds for a path named on its command
-    // line too.  Naming a file outright bypasses it (those never reach this
-    // walk), which is the escape hatch for analysing an excluded path.
-    for dir in &external_filters {
-        collect_php_files(dir, &[], &[], &filters, &mut files);
+    // The user explicitly targeted these paths, so no cropping beyond the
+    // walked directory itself, and vendor is skipped only below a path that
+    // is not itself inside vendor.  `[indexing] exclude` still applies: it
+    // declares what is not the project's code at all, the way PHPStan's
+    // `excludePaths` holds for a path named on its command line too.
+    // Naming a file outright bypasses it (those never reach this walk),
+    // which is the escape hatch for analysing an excluded path.
+    for dir in &whole_filters {
+        let skip_vendor: &[PathBuf] = if in_vendor(dir) { &[] } else { &vendor_dirs };
+        collect_php_files(dir, skip_vendor, &[], &filters, &mut files);
     }
 
     // `[indexing] include` paths inside the workspace are project code the
@@ -379,6 +392,143 @@ mod tests {
         assert!(
             !names.contains(&"readme.txt".to_string()),
             "non-PHP files must be skipped: {names:?}"
+        );
+    }
+
+    /// A Composer project whose PSR-4 root covers only `src/`, with a
+    /// plugin file, a template and a test beside it, and a vendor package.
+    fn psr4_project(root: &Path) -> Backend {
+        for (path, content) in [
+            ("src/Shop.php", "<?php\n"),
+            ("plugin.php", "<?php\n"),
+            ("templates/cart.php", "<?php\n"),
+            ("tests/ShopTest.php", "<?php\n"),
+            ("vendor/acme/lib/Dep.php", "<?php\n"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let backend = Backend::new_headless();
+        *backend.workspace_root().write() = Some(root.to_path_buf());
+        backend.add_vendor_dir(&root.join("vendor"));
+        backend
+            .psr4_mappings()
+            .write()
+            .push(crate::composer::Psr4Mapping {
+                prefix: "Acme\\Shop\\".to_string(),
+                base_path: "src/".to_string(),
+                is_dev: false,
+            });
+        backend
+    }
+
+    fn relative_names(root: &Path, files: &[PathBuf]) -> Vec<String> {
+        files
+            .iter()
+            .map(|p| {
+                p.strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect()
+    }
+
+    /// The default `full` strategy indexes the whole workspace, so
+    /// `analyze` checks the files Composer does not autoload too.
+    #[test]
+    fn discover_user_files_walks_the_workspace_beyond_psr4_roots() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let root = dir.path();
+        let backend = psr4_project(root);
+
+        assert_eq!(
+            relative_names(root, &discover_user_files(&backend, root, &[])),
+            vec![
+                "plugin.php".to_string(),
+                "src/Shop.php".to_string(),
+                "templates/cart.php".to_string(),
+                "tests/ShopTest.php".to_string(),
+            ]
+        );
+    }
+
+    /// The `composer` strategy indexes only what Composer autoloads, and
+    /// `analyze` keeps to the same PSR-4 roots.
+    #[test]
+    fn discover_user_files_keeps_to_psr4_roots_under_composer_strategy() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let root = dir.path();
+        let backend = psr4_project(root);
+        let mut cfg = crate::config::Config::default();
+        cfg.indexing.strategy = Some(IndexingStrategy::Composer);
+        backend.set_config(cfg);
+
+        assert_eq!(
+            relative_names(root, &discover_user_files(&backend, root, &[])),
+            vec!["src/Shop.php".to_string()]
+        );
+    }
+
+    /// A directory named on the command line that holds a PSR-4 root is
+    /// walked whole, not cut down to that root, still skipping vendor.
+    #[test]
+    fn discover_user_files_walks_a_named_directory_holding_a_psr4_root() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let root = dir.path();
+        let backend = psr4_project(root);
+        std::fs::create_dir_all(root.join("tests/vendor")).unwrap();
+        std::fs::write(root.join("tests/vendor/Dep.php"), "<?php\n").unwrap();
+        backend.add_vendor_dir(&root.join("tests/vendor"));
+        backend
+            .psr4_mappings()
+            .write()
+            .push(crate::composer::Psr4Mapping {
+                prefix: "Acme\\Shop\\Tests\\Unit\\".to_string(),
+                base_path: "tests/Unit/".to_string(),
+                is_dev: true,
+            });
+        std::fs::create_dir_all(root.join("tests/Unit")).unwrap();
+        std::fs::write(root.join("tests/Unit/CartTest.php"), "<?php\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.indexing.strategy = Some(IndexingStrategy::Composer);
+        backend.set_config(cfg);
+
+        assert_eq!(
+            relative_names(
+                root,
+                &discover_user_files(&backend, root, &[PathBuf::from("tests")])
+            ),
+            vec![
+                "tests/ShopTest.php".to_string(),
+                "tests/Unit/CartTest.php".to_string(),
+            ]
+        );
+    }
+
+    /// A directory named on the command line inside the project is
+    /// cropped from the project walk, and one inside vendor is walked
+    /// directly even though the project walk skips vendor.
+    #[test]
+    fn discover_user_files_walks_a_named_directory_inside_vendor() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let root = dir.path();
+        let backend = psr4_project(root);
+
+        assert_eq!(
+            relative_names(
+                root,
+                &discover_user_files(&backend, root, &[PathBuf::from("templates")])
+            ),
+            vec!["templates/cart.php".to_string()]
+        );
+        assert_eq!(
+            relative_names(
+                root,
+                &discover_user_files(&backend, root, &[PathBuf::from("vendor/acme")])
+            ),
+            vec!["vendor/acme/lib/Dep.php".to_string()]
         );
     }
 
