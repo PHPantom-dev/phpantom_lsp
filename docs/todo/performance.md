@@ -20,69 +20,89 @@ against that bar.
 
 ---
 
-## P96. Embed the stubs pre-parsed instead of as PHP source
+## P102. Put framework support behind Cargo features
 
-**Impact: High · Complexity: Very High**
+**Impact: Medium-High · Complexity: High**
 
-`build.rs` embeds the 540 phpstorm-stubs files the map references as raw
-source via `include_str!` (8.9 MB). That costs three ways:
+The wasm module (`docs/wasm.md`) is 4.22 MiB with Brotli, against 1.92 MiB
+for the first wasm build in May 2026. The embedded stubs barely changed
+in between; the code section grew from 3.56 MiB to 14.3 MiB. At least
+4.95 MiB of that code belongs to framework support a plain-PHP host such
+as the PHPStan playground never uses: Laravel (with Blade, Livewire and
+Inertia), Symfony (with Twig and Doctrine), Drupal, Magento, Tempest, Yii
+and WordPress, plus the dependencies only they need (`oxc_*` for Inertia
+pages, `sqlparser` for schema dumps). Leaving them out should
+take roughly 1 MiB off the Brotli size.
 
-1. **Fixed memory.** The source stays mapped for the life of the process,
-   whether or not a stub is ever used, and once a stub is parsed its
-   `ClassInfo`/`FunctionInfo` sit next to the source it came from.
-2. **Parse cost on first use.** Each stub file goes through the full mago
-   parse and extraction the first time any symbol in it is looked up
-   (`parse_and_cache_content_versioned`). Opening a file whose classes
-   extend or implement built-in types (`ArrayAccess`, `IteratorAggregate`,
-   `JsonSerializable`, `Countable`, `Stringable`, …) cascades into tens of
-   stub parses on the critical path, and a large file such as `intl.php`
-   costs milliseconds on its own.
-3. **Text scans at startup and on version change.** `removed_stub_names`
-   and `newer_stub_names` scan every stub's text for `@removed`/`@since`
-   tags and version attributes to build the per-version name sets.
+Give each framework a Cargo feature, all of them on by default so native
+builds do not change, and build the wasm module without them. Framework
+code is called from the core (the parser, the type engine, virtual
+members, completion, hover), so a feature should switch off a module
+behind one seam, not a `#[cfg]` at every call site: the core asks a
+framework hook and gets nothing back when the framework is compiled out.
+That is also a clearer layout for the code than today's, where framework
+knowledge is reached into from everywhere.
 
-**Fix:** parse the stubs at build time and embed the extracted symbols as
-one compact binary blob (`include_bytes!`), deserialized into the class,
-function and constant indexes on startup, so a stub lookup is a map hit
-instead of a parse.
+The figure above comes from an unstripped `wasm-release` build
+(`CARGO_PROFILE_WASM_RELEASE_STRIP=false`), summing the code-section bodies
+of functions whose demangled names (from the `name` section) mention a
+framework module or one of those dependencies. It is a lower bound:
+framework logic inside shared `Backend` methods is not counted. Measure
+the module raw, gzipped and with Brotli before and after, and run
+`scripts/wasm-smoke-test.mjs`.
 
-- **Version ranges on the data.** Record each element's `since`/`removed`
-  version (class, member, parameter, function, constant) in the blob and
-  filter by the configured PHP version after loading, replacing both the
-  text scans above and `is_available_for_version` at parse time. Switching
-  PHP version re-filters instead of re-parsing.
-- **Serde on the data model.** The core structs (`ClassInfo`,
-  `MethodInfo`, `PropertyInfo`, `ConstantInfo`, `FunctionInfo`,
-  `ParameterInfo`, `PhpType` and their enums) need serialization;
-  `SharedVec` and the interned/`Arc` fields need impls that rebuild the
-  shared forms on load.
-- **Build-time extraction must be the same extraction.** `build.rs` cannot
-  call into the crate, so the parse-and-extract step needs to live where
-  both can use it (a small workspace crate, or a generator binary whose
-  output is checked against the stub lock), not a second, simplified
-  extractor.
-- **Stub patches.** `stub_patches/` edits freshly parsed stub symbols.
-  Either apply them at build time (so the blob is final) or right after
-  deserialization; whichever is chosen, the patched result must match
-  what the lazy path produces today.
-- **Everything else that reads stub text.** Constant resolution, the
-  WordPress constants, the newer/removed built-in diagnostics, the
-  bundled-extension check and reindexing all key off `STUB_FILES` or
-  `phpantom-stub://` URIs. Each needs to read the deserialized data
-  instead, and the stub URI scheme goes away if nothing still needs it.
-- **Builds without the network.** `PHPANTOM_STUBS_DIR` and the
-  `offline-stubs` feature must keep working, and an incremental build
-  must not redo the extraction when the stubs did not change.
+---
 
-Stub packages a project installs with Composer and user-configured stub
-paths are unaffected: they are project files and keep the normal parse
-path.
+## P101. Build the wasm module for size
 
-**Measure before and after:** RSS after startup on an idle project, the
-first hover/completion in a file whose classes extend built-in types,
-`analyze` wall time on a large Laravel and a large Symfony project, release binary size, and
-clean build time. Go-to-definition already refuses to open embedded stubs
-and hover reads the extracted docblock fields, so neither should change.
+**Impact: Medium · Complexity: Low**
+
+`[profile.wasm-release]` uses `opt-level = "s"` and thin LTO. With
+`opt-level = "z"`, `lto = "fat"` and `codegen-units = 1` the module goes
+from 24.65 MiB raw, 6.11 MiB gzipped and 4.22 MiB with Brotli to
+20.21 MiB, 5.03 MiB and 3.65 MiB (13.5% off the Brotli size), and still
+passes `scripts/wasm-smoke-test.mjs`. `opt-level = "s"` with fat LTO
+alone saves almost nothing, and `wasm-opt -Oz` on today's module saves
+2 MiB raw but grows the gzipped size, so neither is worth adding.
+
+Two things to check before switching: request latency in the browser
+(the smoke test only shows the module still works, and `"z"` trades
+speed for size), and the release workflow's wasm build time, which went
+from about 2 to 7 or 8 minutes on a loaded machine.
+
+---
+
+## P103. Read the stubs' version tags and class headers at build time
+
+**Impact: Medium · Complexity: Low-Medium**
+
+An idle server on an empty project has 43.0 MB RSS, against 30.2 MB for a
+build without stubs. 8.8 MB of the difference is the embedded stub
+source, all of it paged in at startup by two text scans:
+`set_php_version` (`src/backend/settings.rs`) runs `removed_stub_names`
+and `newer_stub_names` over every stub file for the
+`@removed`/`@since` name sets, and `scan_header_subtypes`
+(`src/subtype_index.rs`) reads the class headers of every stub file.
+Each alone touches more than 90% of the source. On a 200-file Symfony
+application the stubs are about 10% of RSS, most of it this source.
+Those pages are file-backed and clean, so the kernel can drop them under
+pressure, but they count in RSS.
+
+Have `build.rs` run both scans and write what they find into `OUT_DIR`:
+for each stub file, the names it declares with their `@since` and
+`@removed` versions and the newer member names, and its class headers.
+Both are version-independent; `set_php_version` then filters the
+generated tables for the target version, and the header scan reads the
+generated headers. `build.rs` cannot call into the crate, so keep the
+scanning functions in a dependency-free source file that both include
+(`#[path = …] mod …;` in `build.rs`) rather than writing a second copy
+that drifts. Stub paths and Composer stub packages keep their runtime
+scans.
+
+Measure the idle RSS before and after, and which stub pages are resident
+(the present bit in `/proc/<pid>/pagemap`, readable without privileges,
+over the file ranges of the embedded stubs): afterwards only the stub
+files something parsed should be.
 
 ---
 

@@ -36,7 +36,9 @@ contributor even though it's short.
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | T88 | [A global read at a file's top level is not typed](todo/type-inference.md#t88-a-global-read-at-a-files-top-level-is-not-typed) | Medium | Medium |
 | T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
-| P96 | [Embed the stubs pre-parsed instead of as PHP source](todo/performance.md#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source) | High | Very High |
+| P101 | [Build the wasm module for size](todo/performance.md#p101-build-the-wasm-module-for-size) | Medium | Low |
+| P103 | [Read the stubs' version tags and class headers at build time](todo/performance.md#p103-read-the-stubs-version-tags-and-class-headers-at-build-time) | Medium | Low-Medium |
+| P102 | [Put framework support behind Cargo features](todo/performance.md#p102-put-framework-support-behind-cargo-features) | Medium-High | High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

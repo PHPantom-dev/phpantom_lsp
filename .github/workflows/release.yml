@@ -285,16 +285,36 @@ jobs:
       - name: Smoke-test the wasm reactor
         run: node scripts/wasm-smoke-test.mjs
 
+      # Brotli rather than gzip: the module is about 30% smaller (4.2 MiB
+      # against 6.1 MiB), and a host can serve the file as it is with
+      # `Content-Encoding: br`. Node's zlib does it, so the runner needs no
+      # `brotli` package. A 16 MiB window (24 bits) is the largest that
+      # HTTP decoders must accept. The round trip guards the upload.
       - name: Package
         run: |
-          tar czf phpantom_lsp-wasm32-wasip1.tar.gz \
-            -C target/wasm32-wasip1/wasm-release phpantom_lsp.wasm
+          node -e '
+            const fs = require("fs");
+            const zlib = require("zlib");
+            const C = zlib.constants;
+            const wasm = fs.readFileSync("target/wasm32-wasip1/wasm-release/phpantom_lsp.wasm");
+            const br = zlib.brotliCompressSync(wasm, { params: {
+              [C.BROTLI_PARAM_MODE]: C.BROTLI_MODE_GENERIC,
+              [C.BROTLI_PARAM_QUALITY]: 11,
+              [C.BROTLI_PARAM_LGWIN]: 24,
+              [C.BROTLI_PARAM_SIZE_HINT]: wasm.length,
+            } });
+            if (!zlib.brotliDecompressSync(br).equals(wasm)) {
+              throw new Error("Brotli round trip changed the module");
+            }
+            fs.writeFileSync("phpantom_lsp-wasm32-wasip1.wasm.br", br);
+            console.log(`${wasm.length} bytes -> ${br.length} bytes`);
+          '
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: phpantom_lsp-wasm32-wasip1
-          path: phpantom_lsp-wasm32-wasip1.tar.gz
+          path: phpantom_lsp-wasm32-wasip1.wasm.br
 
   release:
     name: Attach assets to draft

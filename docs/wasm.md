@@ -7,10 +7,13 @@ hover, go-to-definition, symbol highlighting and rename.
 
 ## Prebuilt module
 
-Every release has a `phpantom_lsp-wasm32-wasip1.tar.gz` asset containing the
-`phpantom_lsp.wasm` module, built and smoke-tested by CI, so a host can pin a
-released version instead of building its own. Build it yourself if you want to
-run against unreleased changes.
+Every release has a `phpantom_lsp-wasm32-wasip1.wasm.br` asset: the
+`phpantom_lsp.wasm` module, built and smoke-tested by CI and compressed with
+Brotli, so a host can pin a released version instead of building its own. A web
+server can send the file as it is with `Content-Encoding: br` and
+`Content-Type: application/wasm`, and the browser decompresses it. Otherwise,
+`brotli -d phpantom_lsp-wasm32-wasip1.wasm.br -o phpantom_lsp.wasm` unpacks it.
+Build it yourself if you want to run against unreleased changes.
 
 ## Build
 
@@ -22,9 +25,8 @@ cargo rustc --lib --crate-type cdylib \
 ```
 
 The module lands in `target/wasm32-wasip1/wasm-release/phpantom_lsp.wasm`. It is
-around 15 MiB raw and 3 MiB gzipped, most of which is the embedded
-phpstorm-stubs; compressing with Brotli instead gets it appreciably smaller
-still.
+around 25 MiB raw, 4.2 MiB compressed with Brotli. The embedded phpstorm-stubs
+account for about 1.1 MiB of the Brotli size.
 
 Two things about that command are deliberate:
 

@@ -425,3 +425,30 @@ override, and the two answers mix: here the overlay's `stdClass|null`
 loses its `null`. With the class in its own file, as vendor code is, the
 call resolves to `stdClass|null`. Find the path that reads the file's own
 class for a call's return type and have it take the loaded class.
+
+### B1105. Looking up a built-in constant re-declares its stub file's classes
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+json_encode($model, JSON_THROW_ON_ERROR);
+```
+
+The first lookup of a built-in constant parses the stub file that declares
+it with `update_ast`, the editor's path, under a
+`phpantom-stub://const/<NAME>` URI (`lookup_constant_candidates` in
+`src/resolution/constants.rs`). Every class that file declares is published
+again under that URI, and when a class lookup already loaded the same file
+under its `phpantom-stub://<Class>` URI, publishing reports the
+classes as changed: `apply_ast_index_updates_batch` evicts every resolved
+class that depends on them and resolves them again on the spot. For
+`JSON_THROW_ON_ERROR`, `json.php` declares `JsonSerializable`, which every
+Eloquent model implements, and the lookup takes 400 ms in `analyze` on a
+6,000-file Laravel project, every run, against 0.07 s for parsing every
+other stub that run needs. In the editor, it also marks every open file's
+diagnostics stale. The constant path also has no claim on
+`parse_inflight`, so two threads that miss the same constant both parse
+its file (`PHP_INT_MAX` and `FILTER_VALIDATE_BOOLEAN` were parsed twice in
+that run). Load a constant's stub through the same claimed, cached parse
+as a class or function from that file, so a stub file is published once
+under one URI.
