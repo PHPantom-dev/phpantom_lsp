@@ -167,3 +167,92 @@ async fn a_missing_member_on_an_alias_is_still_reported() {
     let dir = legacy_project("echo $context->missing;");
     assert_eq!(analyze(dir.path()).await, 1);
 }
+
+/// A Composer project indexed with the `composer` strategy, which takes the
+/// classes in Composer's classmap from the map and reads the project's own
+/// PSR-4 sources for their class declarations, followed by `tail`.  The
+/// vendor class and a project class each declare an alias in their file.
+fn composer_project(tail: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_file_at(
+        root,
+        ".phpantom.toml",
+        "[indexing]\nstrategy = \"composer\"\n",
+    );
+    write_file_at(
+        root,
+        "composer.json",
+        r#"{ "require": { "google/apiclient-services": "*" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
+    );
+    write_file_at(
+        root,
+        "vendor/composer/installed.json",
+        r#"{ "packages": [ {
+            "name": "google/apiclient-services",
+            "install-path": "../google/apiclient-services",
+            "autoload": { "psr-4": { "Google\\Service\\": "src/" } }
+        } ] }"#,
+    );
+    write_file_at(
+        root,
+        "vendor/composer/autoload_classmap.php",
+        concat!(
+            "<?php\n",
+            "$vendorDir = dirname(__DIR__);\n",
+            "$baseDir = dirname($vendorDir);\n",
+            "return array(\n",
+            "    'Google\\\\Service\\\\Drive' => $vendorDir . '/google/apiclient-services/src/Drive.php',\n",
+            ");\n",
+        ),
+    );
+    write_file_at(
+        root,
+        "vendor/google/apiclient-services/src/Drive.php",
+        concat!(
+            "<?php\n",
+            "namespace Google\\Service;\n",
+            "class Drive { public function files(): int { return 1; } }\n",
+            "class_alias(Drive::class, 'Google_Service_Drive');\n",
+        ),
+    );
+    write_file_at(
+        root,
+        "src/Mailer.php",
+        concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "class Mailer { public function send(): int { return 1; } }\n",
+            "class_alias(Mailer::class, 'Legacy_Mailer');\n",
+        ),
+    );
+    write_file_at(
+        root,
+        "src/Report.php",
+        &format!(
+            concat!(
+                "<?php\n",
+                "namespace App;\n",
+                "class Report {{\n",
+                "    public function drive(\\Google_Service_Drive $drive): int {{ return $drive->files(); }}\n",
+                "    public function mail(\\Legacy_Mailer $mailer): int {{ return $mailer->send(); }}\n",
+                "    public function tail(\\Google_Service_Drive $drive): void {{ {} }}\n",
+                "}}\n",
+            ),
+            tail
+        ),
+    );
+    dir
+}
+
+#[tokio::test]
+async fn aliases_in_files_composer_lists_resolve_under_the_composer_strategy() {
+    let dir = composer_project("");
+    assert_eq!(analyze(dir.path()).await, 0);
+}
+
+#[tokio::test]
+async fn a_missing_member_on_a_composer_listed_alias_is_still_reported() {
+    let dir = composer_project("$drive->missing();");
+    assert_eq!(analyze(dir.path()).await, 1);
+}

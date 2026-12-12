@@ -178,38 +178,25 @@ pass for the editor side.
 
 ---
 
-## X27. `class_alias()` names in files only the class scan reads
+## X28. A scanned `class_alias()` alias written with an imported name
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-namespace Google\Service;
-class Drive extends \Google\Service { /* ... */ }
-class_alias(Drive::class, 'Google_Service_Drive');
+namespace App;
+use Vendor\Legacy\OldName;
+class_alias(NewName::class, OldName::class);
 ```
 
-The full-scan that indexes a project without Composer, its autoload
-files and its include paths records the names a file's `class_alias()`
-calls declare, so looking one up parses the file that declares it. The
-PSR-4 scan and Composer's classmap read class declarations only. An
-alias declared in a file only they cover resolves once something else
-has parsed the file. The Google API client installed through Composer
-declares its old `Google_Service_*` names this way, one at the bottom of
-each class file, and none of them resolve until the class itself has
-been loaded.
-
-Reading every classmap file for its aliases costs the read the classmap
-exists to avoid, so measure on a large vendor tree before choosing
-between that, reading only the files that mention `class_alias`, and
-reading only the packages known to alias.
-
-The full-scan also takes an alias written `Imported::class` to be in
-the file's namespace, since it does not read imports. A parse of the
-file corrects it.
+The byte scan that finds the aliases a file declares without parsing it
+does not read `use` imports, so it takes `OldName::class` to be
+`App\OldName` rather than `Vendor\Legacy\OldName`. A lookup of the real
+name finds nothing to parse, so the alias resolves only once something
+else has parsed the file. An alias written as a string or a qualified
+`::class` is read correctly.
 
 **Where to look:** `read_class_alias` in `src/classmap_scanner/lexer.rs`,
-`scan_files_parallel_psr4` in `src/classmap_scanner/discovery.rs`, and
-`ClassAliasIndex` in `src/class_aliases.rs`.
+and the import reading the header scan (`HEADERS`) already does there.
 
 ---
 

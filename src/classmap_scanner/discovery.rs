@@ -62,7 +62,7 @@ pub fn scan_directories(
         followed,
     );
     let paths: Vec<PathBuf> = walk_roots(dirs, &opts).into_iter().flatten().collect();
-    scan_files_parallel_classes(&paths, None)
+    scan_files_parallel_classes(&paths, None).classmap
 }
 
 /// Build a classmap by scanning all `.php` files under the given
@@ -97,6 +97,7 @@ pub fn scan_psr4_directories(
         None,
         followed,
     )
+    .classmap
 }
 
 /// Like [`scan_psr4_directories`] but accepts a set of absolute file
@@ -104,6 +105,9 @@ pub fn scan_psr4_directories(
 /// are excluded from scanning.  This is used by the merged
 /// classmap + self-scan pipeline to avoid re-scanning files that
 /// the Composer classmap already covers.
+///
+/// Returns the classmap together with the names the scanned files'
+/// `class_alias()` calls declare.
 pub fn scan_psr4_directories_with_skip(
     psr4: &[(String, PathBuf)],
     classmap_dirs: &[PathBuf],
@@ -112,7 +116,7 @@ pub fn scan_psr4_directories_with_skip(
     filters: &std::sync::Arc<IndexFilters>,
     progress: Option<&ScanProgress>,
     followed: Option<&FollowedLinks>,
-) -> HashMap<String, PathBuf> {
+) -> WorkspaceScanResult {
     // ── Walk the PSR-4 and classmap roots in one parallel pass ──────
     let opts = WalkOptions::new(
         vendor_dir_paths.to_vec(),
@@ -140,13 +144,15 @@ pub fn scan_psr4_directories_with_skip(
 
     // ── Scan all files in parallel ──────────────────────────────────
     progress_add_total(progress, psr4_pairs.len() + plain_paths.len());
-    let mut classmap = scan_files_parallel_psr4(&psr4_pairs, progress);
-    let plain_classmap = scan_files_parallel_classes(&plain_paths, progress);
-    for (fqcn, path) in plain_classmap {
-        classmap.entry(fqcn).or_insert(path);
+    let mut scan = scan_files_parallel_psr4(&psr4_pairs, progress);
+    let plain = scan_files_parallel_classes(&plain_paths, progress);
+    for (fqcn, path) in plain.classmap {
+        scan.classmap.entry(fqcn).or_insert(path);
     }
-
-    classmap
+    for (alias, path) in plain.class_aliases {
+        scan.class_aliases.entry(alias).or_insert(path);
+    }
+    scan
 }
 
 /// Scan all `.php` files under the workspace root using the PSR-4
@@ -168,47 +174,67 @@ pub fn scan_workspace_fallback(
     scan_directories(&[workspace_root.to_path_buf()], vendor_dir_paths, followed)
 }
 
-/// Scan `files` on the shared worker pool, calling `emit` on each to
-/// append the `(fqcn, path)` pairs it declares, and merge the result into
-/// one classmap where the first file to declare a name wins.
+/// Scan `files` on the shared worker pool for the classes they declare,
+/// keeping those `keep` accepts, and the names their `class_alias()` calls
+/// give classes.  The first file to declare a name wins.
+///
+/// An alias is declared when its file is included, which the autoloader
+/// does for the classes it finds there, so only a file with a kept class
+/// contributes its aliases.
 ///
 /// `name` names the workers, and the log line a panicking one leaves.
 fn scan_files_parallel<T: Sync>(
     files: &[T],
     progress: Option<&ScanProgress>,
     name: &'static str,
-    emit: impl Fn(&T, &mut Vec<(String, PathBuf)>) + Sync,
-) -> HashMap<String, PathBuf> {
+    path_of: impl Fn(&T) -> &Path + Sync,
+    keep: impl Fn(&T, &str) -> bool + Sync,
+) -> WorkspaceScanResult {
     let found = crate::parallel::map_in_blocks(name, files, SCAN_BLOCK_FILES, |file| {
         progress_add_done(progress);
-        let mut declared = Vec::new();
-        emit(file, &mut declared);
-        (!declared.is_empty()).then_some(declared)
+        let path = path_of(file);
+        let content = read_for_scan(path).ok()?;
+        let mut classes = scan_content(&content);
+        classes.retain(|fqcn| keep(file, fqcn));
+        if classes.is_empty() {
+            return None;
+        }
+        let aliases = super::find_class_aliases(&content);
+        Some((classes, aliases, path))
     });
 
-    let mut classmap = HashMap::with_capacity(found.iter().map(Vec::len).sum());
-    for (fqcn, path) in found.into_iter().flatten() {
-        classmap.entry(fqcn).or_insert(path);
+    let mut result = WorkspaceScanResult {
+        classmap: HashMap::with_capacity(found.iter().map(|(classes, _, _)| classes.len()).sum()),
+        ..Default::default()
+    };
+    for (classes, aliases, path) in found {
+        for fqcn in classes {
+            result
+                .classmap
+                .entry(fqcn)
+                .or_insert_with(|| path.to_path_buf());
+        }
+        for alias in aliases {
+            result
+                .class_aliases
+                .entry(alias)
+                .or_insert_with(|| path.to_path_buf());
+        }
     }
-    classmap
+    result
 }
 
 /// Scan a batch of files for the class names they declare.
 fn scan_files_parallel_classes(
     files: &[PathBuf],
     progress: Option<&ScanProgress>,
-) -> HashMap<String, PathBuf> {
+) -> WorkspaceScanResult {
     scan_files_parallel(
         files,
         progress,
         "scan_files_parallel_classes",
-        |path, out| {
-            if let Ok(content) = read_for_scan(path) {
-                for fqcn in scan_content(&content) {
-                    out.push((fqcn, path.clone()));
-                }
-            }
-        },
+        |path| path,
+        |_, _| true,
     )
 }
 
@@ -219,21 +245,33 @@ fn scan_files_parallel_classes(
 fn scan_files_parallel_psr4(
     files: &[(PathBuf, String)],
     progress: Option<&ScanProgress>,
-) -> HashMap<String, PathBuf> {
+) -> WorkspaceScanResult {
     scan_files_parallel(
         files,
         progress,
         "scan_files_parallel_psr4",
-        |(path, expected_fqn), out| {
-            if let Ok(content) = read_for_scan(path) {
-                for fqcn in scan_content(&content) {
-                    if &fqcn == expected_fqn {
-                        out.push((fqcn, path.clone()));
-                    }
-                }
-            }
-        },
+        |(path, _)| path,
+        |(_, expected_fqn), fqcn| fqcn == expected_fqn,
     )
+}
+
+/// The names `class_alias()` calls give classes in `files`, which a
+/// discovery scan otherwise has no reason to read (Composer's classmap
+/// names them).  The first file in `files` to declare an alias keeps it.
+pub(crate) fn scan_class_aliases(files: &[PathBuf]) -> HashMap<String, PathBuf> {
+    let found =
+        crate::parallel::map_in_blocks("scan_class_aliases", files, SCAN_BLOCK_FILES, |path| {
+            let content = read_for_scan(path).ok()?;
+            let aliases = super::find_class_aliases(&content);
+            (!aliases.is_empty()).then_some((aliases, path))
+        });
+    let mut aliases = HashMap::new();
+    for (names, path) in found {
+        for alias in names {
+            aliases.entry(alias).or_insert_with(|| path.clone());
+        }
+    }
+    aliases
 }
 
 /// Merge one scanned file's symbols and `@global` tags into `result`.

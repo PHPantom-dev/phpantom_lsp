@@ -816,6 +816,40 @@ fn test_classmap_mixed_vendor_and_basedir() {
 }
 
 #[test]
+fn test_classmap_line_in_another_encoding_drops_only_that_line() {
+    let ws = TestWorkspace::new(r#"{"name": "test/project"}"#);
+
+    // symfony/cache declares a class named `©` in Latin-1, which Composer
+    // copies into the classmap byte for byte.
+    let mut content = concat!(
+        "<?php\n",
+        "\n",
+        "$vendorDir = dirname(__DIR__);\n",
+        "$baseDir = dirname($vendorDir);\n",
+        "\n",
+        "return array(\n",
+        "    'Monolog\\\\Logger' => $vendorDir . '/monolog/monolog/src/Monolog/Logger.php',\n",
+        "    '",
+    )
+    .as_bytes()
+    .to_vec();
+    content.push(0xA9);
+    content.extend_from_slice(concat!(
+        "' => $vendorDir . '/symfony/cache/Traits/ValueWrapper.php',\n",
+        "    'Symfony\\\\Component\\\\Cache\\\\CacheItem' => $vendorDir . '/symfony/cache/CacheItem.php',\n",
+        ");\n",
+    ).as_bytes());
+    let path = ws.root().join("vendor/composer/autoload_classmap.php");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, content).unwrap();
+
+    let classmap = parse_autoload_classmap(ws.root(), "vendor");
+    assert_eq!(classmap.len(), 2, "{classmap:?}");
+    assert!(classmap.contains_key("Monolog\\Logger"));
+    assert!(classmap.contains_key("Symfony\\Component\\Cache\\CacheItem"));
+}
+
+#[test]
 fn test_classmap_missing_file_returns_empty() {
     let ws = TestWorkspace::new(r#"{"name": "test/project"}"#);
     // No vendor directory at all — should not panic

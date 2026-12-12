@@ -65,7 +65,7 @@ pub fn parse_autoload_classmap(
         .join("composer")
         .join("autoload_classmap.php");
 
-    let Some(content) = super::read_composer_file(&autoload_path) else {
+    let Some(content) = super::read_composer_map(&autoload_path) else {
         return HashMap::new();
     };
 
@@ -140,7 +140,7 @@ pub fn parse_autoload_files(workspace_root: &Path, vendor_dir: &str) -> Vec<Path
         .join("composer")
         .join("autoload_files.php");
 
-    let Some(content) = super::read_composer_file(&autoload_path) else {
+    let Some(content) = super::read_composer_map(&autoload_path) else {
         return Vec::new();
     };
 
@@ -349,7 +349,7 @@ pub fn parse_autoload_namespaces(
         .join("composer")
         .join("autoload_namespaces.php");
 
-    let Some(content) = super::read_composer_file(&autoload_path) else {
+    let Some(content) = super::read_composer_map(&autoload_path) else {
         return HashMap::new();
     };
 

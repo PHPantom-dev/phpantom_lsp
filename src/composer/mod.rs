@@ -142,6 +142,38 @@ pub(crate) fn read_composer_file(path: &Path) -> Option<String> {
     }
 }
 
+/// Read one of the PHP maps Composer generates under `vendor/composer/`,
+/// as [`read_composer_file`] does, keeping only the lines that are valid
+/// UTF-8.
+///
+/// A map lists names as their files spell them, in whatever encoding that
+/// is: `symfony/cache` declares a class named `©` in Latin-1, and the
+/// classmap line naming it is the only one that cannot be read, not the
+/// whole map.
+pub(crate) fn read_composer_map(path: &Path) -> Option<String> {
+    let bytes = match crate::util::read_file(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            tracing::warn!("Failed to read {}: {e}", path.display());
+            return None;
+        }
+    };
+    match String::from_utf8(bytes) {
+        Ok(content) => Some(content),
+        Err(e) => {
+            let bytes = e.into_bytes();
+            let mut content = String::with_capacity(bytes.len());
+            for line in bytes.split_inclusive(|&b| b == b'\n') {
+                if let Ok(line) = std::str::from_utf8(line) {
+                    content.push_str(line);
+                }
+            }
+            Some(content)
+        }
+    }
+}
+
 /// A Composer file that exists but could not be read or parsed.
 #[derive(Debug)]
 pub struct ComposerReadError {

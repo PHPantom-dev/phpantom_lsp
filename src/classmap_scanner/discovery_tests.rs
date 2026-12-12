@@ -75,6 +75,59 @@ fn psr4_filtering() {
 }
 
 #[test]
+fn psr4_scan_reads_the_aliases_of_the_files_it_indexes() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    let service = src.join("Service");
+    std::fs::create_dir_all(&service).unwrap();
+    std::fs::write(
+        service.join("Drive.php"),
+        "<?php\nnamespace Google\\Service;\nclass Drive {}\nclass_alias(Drive::class, 'Google_Service_Drive');\n",
+    )
+    .unwrap();
+    // The autoloader never loads a file whose class its path does not
+    // name, so the call in it never runs.
+    std::fs::write(
+        service.join("Misplaced.php"),
+        "<?php\nnamespace Elsewhere;\nclass Misplaced {}\nclass_alias(Misplaced::class, 'Never_Declared');\n",
+    )
+    .unwrap();
+
+    let scan = scan_psr4_directories_with_skip(
+        &[("Google\\".to_string(), src)],
+        &[],
+        &[],
+        &HashSet::new(),
+        &IndexFilters::empty(),
+        None,
+        None,
+    );
+    assert!(scan.classmap.contains_key("Google\\Service\\Drive"));
+    let aliases: Vec<&String> = scan.class_aliases.keys().collect();
+    assert_eq!(aliases, vec!["Google_Service_Drive"]);
+    assert!(scan.class_aliases["Google_Service_Drive"].ends_with("Service/Drive.php"));
+}
+
+#[test]
+fn class_alias_scan_reads_the_files_it_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = dir.path().join("Drive.php");
+    std::fs::write(
+        &drive,
+        "<?php\nnamespace Google\\Service;\nclass Drive {}\nclass_alias(Drive::class, 'Google_Service_Drive');\n",
+    )
+    .unwrap();
+    let plain = dir.path().join("Plain.php");
+    std::fs::write(&plain, "<?php\nclass Plain {}\n").unwrap();
+
+    let aliases = scan_class_aliases(&[drive.clone(), plain]);
+    assert_eq!(
+        aliases,
+        HashMap::from([("Google_Service_Drive".to_string(), drive)])
+    );
+}
+
+#[test]
 fn scan_workspace_fallback_finds_all() {
     let dir = tempfile::tempdir().unwrap();
     let sub = dir.path().join("lib");

@@ -78,6 +78,27 @@ pub fn find_class_headers(content: &[u8]) -> FileHeaders {
     }
 }
 
+/// The names the file's `class_alias()` calls declare, as [`find_symbols`]
+/// reads them, for the scans that read class declarations only.
+///
+/// Few files call `class_alias()`, so a file that never spells the name is
+/// rejected without lexing it.
+pub fn find_class_aliases(content: &[u8]) -> Vec<String> {
+    const NAME: &[u8] = b"class_alias";
+    let mentioned = memchr::memchr_iter(b'_', content).any(|at| {
+        at >= 5
+            && content
+                .get(at - 5..at - 5 + NAME.len())
+                .is_some_and(|word| word.eq_ignore_ascii_case(NAME))
+    });
+    if !mentioned {
+        return Vec::new();
+    }
+    let mut result = ScanResult::default();
+    scan::<true, false>(content, &mut result);
+    result.class_aliases
+}
+
 /// The state machine behind the scanners, collecting into `result`.
 ///
 /// Skips comments, strings, heredocs, and nowdocs inline without

@@ -610,7 +610,7 @@ impl Backend {
         }
         let filters = self.index_filters();
         let vendor_dir_paths = vec![project_root.join(vendor_dir)];
-        let classmap = classmap_scanner::scan_psr4_directories_with_skip(
+        let project_scan = classmap_scanner::scan_psr4_directories_with_skip(
             &psr4_dirs,
             &classmap_dirs,
             &vendor_dir_paths,
@@ -636,7 +636,8 @@ impl Backend {
         );
 
         let mut result = WorkspaceScanResult {
-            classmap,
+            classmap: project_scan.classmap,
+            class_aliases: project_scan.class_aliases,
             package_roots: std::mem::take(&mut vendor_scan.package_roots),
             ..Default::default()
         };

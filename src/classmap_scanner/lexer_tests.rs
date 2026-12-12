@@ -746,3 +746,12 @@ fn psr4_scanner_reads_no_class_aliases() {
     let content = b"<?php\nclass Foo {}\nclass_alias(Foo::class, 'Bar');";
     assert_eq!(find_classes(content), vec!["Foo"]);
 }
+
+#[test]
+fn class_scan_aliases_are_read_from_files_that_spell_the_name() {
+    let content = b"<?php\nnamespace App;\nclass Foo {}\nCLASS_ALIAS(Foo::class, 'Bar');";
+    assert_eq!(find_class_aliases(content), vec!["Bar"]);
+
+    let content = b"<?php\nnamespace App;\nclass Foo { private $class_name; }";
+    assert!(find_class_aliases(content).is_empty());
+}

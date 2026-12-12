@@ -87,7 +87,8 @@ mod vendor;
 mod walk;
 
 pub(crate) use discovery::{
-    collect_include_files, is_phpstorm_stubs_checkout, scan_roots_full, scan_stub_paths,
+    collect_include_files, is_phpstorm_stubs_checkout, scan_class_aliases, scan_roots_full,
+    scan_stub_paths,
 };
 pub use discovery::{
     scan_directories, scan_include_paths, scan_psr4_directories, scan_psr4_directories_with_skip,
@@ -96,7 +97,7 @@ pub use discovery::{
 pub(crate) use drupal::DRUPAL_PHP_EXTENSIONS;
 pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
 pub use filters::{FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder};
-pub use lexer::{find_class_headers, find_classes, find_symbols};
+pub use lexer::{find_class_aliases, find_class_headers, find_classes, find_symbols};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
 pub(crate) use walk::{
@@ -171,7 +172,8 @@ pub struct ScanResult {
     /// Constant names from `define('NAME', ...)` and top-level `const NAME`.
     pub constants: Vec<String>,
     /// Fully-qualified names `class_alias()` calls outside every function
-    /// and class body give a class.  Filled by [`find_symbols`] only.
+    /// and class body give a class.  Filled by [`find_symbols`], not by
+    /// [`find_classes`] (see [`find_class_aliases`]).
     pub class_aliases: Vec<String>,
     /// The global variables the file documents with an `@global` tag,
     /// with their `$`.  Filled by [`find_symbols_and_global_tags`], not by

@@ -262,7 +262,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
-| X27 | [`class_alias()` names in files only the class scan reads](todo/indexing.md#x27-class_alias-names-in-files-only-the-class-scan-reads) | Low-Medium | Medium |
+| X28 | [A scanned `class_alias()` alias written with an imported name](todo/indexing.md#x28-a-scanned-class_alias-alias-written-with-an-imported-name) | Low | Low-Medium |
 | C15 | [Class-name completion does not offer `class_alias()` names](todo/completion.md#c15-class-name-completion-does-not-offer-class_alias-names) | Low-Medium | Low-Medium |
 | E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 
@@ -399,7 +399,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
-| X27 | [`class_alias()` names in files only the class scan reads](todo/indexing.md#x27-class_alias-names-in-files-only-the-class-scan-reads) | Low-Medium | Medium |
+| X28 | [A scanned `class_alias()` alias written with an imported name](todo/indexing.md#x28-a-scanned-class_alias-alias-written-with-an-imported-name) | Low | Low-Medium |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
 | X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |

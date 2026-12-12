@@ -1,10 +1,13 @@
 //! `class_alias()`: the names a file gives classes declared elsewhere, and
 //! the workspace index that finds the class behind such a name.
 //!
-//! An alias is known from two sources.  The discovery full-scan
-//! ([`crate::classmap_scanner::find_symbols`]) finds the alias names a file
-//! declares without parsing it, which is enough to know which file to parse
-//! when the name is looked up.  A parse of the file is authoritative: it
+//! An alias is known from two sources.  Discovery finds the alias names a
+//! file declares without parsing it, which is enough to know which file to
+//! parse when the name is looked up: the full-scan
+//! ([`crate::classmap_scanner::find_symbols`]) reads them with the rest, and
+//! the scans that read class declarations only, or take them from
+//! Composer's classmap, read them from the files that spell `class_alias`
+//! ([`crate::classmap_scanner::find_class_aliases`]).  A parse of the file is authoritative: it
 //! records the class each alias names and replaces whatever the scan found
 //! there.
 

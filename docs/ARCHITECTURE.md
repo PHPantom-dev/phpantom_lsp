@@ -627,9 +627,11 @@ find_or_load_class("Iterator")
 │
 ├── Phase 4: class_alias() names (SymbolIndex::class_aliases)
 │   An alias resolves to the class it names, by the same lookup.
-│   The full-scan finds alias names without parsing; a parse of the
-│   declaring file (made here when only the scan has seen it) records
-│   the class each one names (src/class_aliases.rs).
+│   Discovery finds alias names without parsing (the class-only
+│   scans and Composer's classmap files too, for the files that spell
+│   class_alias); a parse of the declaring file (made here when only
+│   the scan has seen it) records the class each one names
+│   (src/class_aliases.rs).
 │   ↓ miss
 │
 └── None
