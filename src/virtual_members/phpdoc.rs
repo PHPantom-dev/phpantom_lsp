@@ -193,11 +193,9 @@ impl VirtualMemberProvider for PHPDocProvider {
         let mut collector = MixinCollector {
             methods: tags.methods,
             properties: tags.properties,
-            constants: Vec::new(),
             dedup: MixinDedup {
                 methods: tags.seen_methods,
                 properties: tags.seen_props,
-                constants: class.constants.iter().map(|c| c.name).collect(),
             },
         };
         collect_class_mixin_members(class, &ancestors, class_loader, &mut collector, cache);
@@ -205,7 +203,7 @@ impl VirtualMemberProvider for PHPDocProvider {
         VirtualMembers {
             methods: collector.methods,
             properties: collector.properties,
-            constants: collector.constants,
+            constants: Vec::new(),
         }
     }
 }

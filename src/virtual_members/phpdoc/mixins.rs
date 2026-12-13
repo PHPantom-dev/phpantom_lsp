@@ -1,4 +1,4 @@
-//! `@mixin` members: the public members of the classes a class, its
+//! `@mixin` members: the public methods and properties of the classes a class, its
 //! traits and its ancestors declare as mixins, including mixins named by a
 //! template parameter and the decorated-forward rule of Laravel's
 //! `ForwardsCalls`.
@@ -11,9 +11,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::inheritance;
 use crate::inheritance::bind_template_args;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{
-    ClassInfo, ConstantInfo, MAX_MIXIN_DEPTH, MethodInfo, PropertyInfo, Visibility,
-};
+use crate::types::{ClassInfo, MAX_MIXIN_DEPTH, MethodInfo, PropertyInfo, Visibility};
 use crate::util::short_name;
 
 use super::{build_trait_substitution_map, doc_property};
@@ -32,7 +30,6 @@ const FORWARDS_CALLS_SHORT: &str = "ForwardsCalls";
 pub(super) struct MixinCollector {
     pub(super) methods: Vec<Arc<MethodInfo>>,
     pub(super) properties: Vec<PropertyInfo>,
-    pub(super) constants: Vec<ConstantInfo>,
     pub(super) dedup: MixinDedup,
 }
 
@@ -46,8 +43,6 @@ pub(super) struct MixinDedup {
     pub(super) methods: AtomSet,
     /// Property names from the base class + accumulated virtual properties.
     pub(super) properties: AtomSet,
-    /// Constant names from the base class + accumulated virtual constants.
-    pub(super) constants: AtomSet,
 }
 
 /// The substitution environment for a single [`collect_mixin_members`] level.
@@ -512,16 +507,6 @@ pub(super) fn collect_mixin_members(
             collector.properties.push(property);
         }
 
-        for constant in &resolved_mixin.constants {
-            if constant.visibility != Visibility::Public {
-                continue;
-            }
-            if !collector.dedup.constants.insert(constant.name) {
-                continue;
-            }
-            collector.constants.push((**constant).clone());
-        }
-
         // ── Phase: @method/@property tags from the mixin's own docblock ──
         // `resolve_class_with_inheritance` does NOT include virtual members
         // from @method/@property tags (to avoid circular provider calls).
@@ -770,13 +755,11 @@ pub fn resolve_template_param_mixins(
     let dedup = MixinDedup {
         methods: AtomSet::default(),
         properties: AtomSet::default(),
-        constants: AtomSet::default(),
     };
 
     let mut collector = MixinCollector {
         methods: Vec::new(),
         properties: Vec::new(),
-        constants: Vec::new(),
         dedup,
     };
 
@@ -798,7 +781,7 @@ pub fn resolve_template_param_mixins(
     super::super::VirtualMembers {
         methods: collector.methods,
         properties: collector.properties,
-        constants: collector.constants,
+        constants: Vec::new(),
     }
 }
 

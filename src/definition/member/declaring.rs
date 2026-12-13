@@ -50,8 +50,30 @@ impl Backend {
         member_name: &str,
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<(ClassInfo, String)> {
+        Self::find_declaring_class_of(class, member_name, class_loader, true)
+    }
+
+    /// [`find_declaring_class`](Self::find_declaring_class), matching class
+    /// constants only when `with_constants` is set.  A `@mixin` forwards
+    /// methods and properties through `__call`, `__callStatic` and `__get`,
+    /// none of which can reach a constant, so the mixin walk leaves them out.
+    fn find_declaring_class_of(
+        class: &ClassInfo,
+        member_name: &str,
+        class_loader: &ResolvedClassLoader<'_>,
+        with_constants: bool,
+    ) -> Option<(ClassInfo, String)> {
         let declares = |candidate: &ClassInfo| {
-            Self::classify_member(candidate, member_name, MemberAccessHint::Unknown).is_some()
+            if with_constants {
+                return Self::classify_member(candidate, member_name, MemberAccessHint::Unknown)
+                    .is_some();
+            }
+            let (has_virtual_method, has_virtual_property) =
+                Self::has_docblock_virtual_member(candidate, member_name);
+            has_virtual_method
+                || has_virtual_property
+                || candidate.has_method(member_name)
+                || candidate.properties.iter().any(|p| p.name == member_name)
         };
 
         if declares(class) {
@@ -125,7 +147,8 @@ impl Backend {
 
             // Try to find the declaring class within the mixin's own
             // hierarchy (itself, its traits, its parents).
-            if let Some(found) = Self::find_declaring_class(&mixin_class, member_name, class_loader)
+            if let Some(found) =
+                Self::find_declaring_class_of(&mixin_class, member_name, class_loader, false)
             {
                 return Some(found);
             }

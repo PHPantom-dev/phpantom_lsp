@@ -488,22 +488,3 @@ its file (`PHP_INT_MAX` and `FILTER_VALIDATE_BOOLEAN` were parsed twice in
 that run). Load a constant's stub through the same claimed, cached parse
 as a class or function from that file, so a stub file is published once
 under one URI.
-
-### B1108. Class constants are offered through `@mixin`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @mixin ShoppingCart */
-class CurrentCart {}
-
-CurrentCart::MAX_ITEMS;   // completes, but PHP has no way to reach it
-```
-
-A `@mixin` stands for members forwarded at runtime by `__call`,
-`__callStatic` and `__get`, and none of those can forward a class
-constant, so PHPStan merges only a mixin's methods and properties. PHPantom
-merges its constants too: completion offers them after `::`, and hover and
-definition follow them. `test_completion_mixin_constants_available_via_double_colon`
-in `tests/integration/completion_mixins.rs` asserts the wrong behaviour and
-flips with the fix.

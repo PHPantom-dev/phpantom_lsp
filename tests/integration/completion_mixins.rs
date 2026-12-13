@@ -1,5 +1,6 @@
 use crate::common::{
-    completion_response, create_psr4_workspace, create_test_backend, goto_definition_at, open_php,
+    completion_response, create_psr4_workspace, create_test_backend, goto_definition_at, hover_at,
+    open_php,
 };
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -196,7 +197,7 @@ async fn test_completion_mixin_properties_available() {
 // ─── Mixin constants ────────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn test_completion_mixin_constants_available_via_double_colon() {
+async fn test_completion_mixin_constants_not_offered_via_double_colon() {
     let backend = create_test_backend();
 
     let uri = Uri::parse("file:///mixin_const.php").unwrap();
@@ -234,24 +235,45 @@ async fn test_completion_mixin_constants_available_via_double_colon() {
                 "Should include own constant 'VERSION', got: {:?}",
                 const_names
             );
-            assert!(
-                const_names.contains(&"MAX_ITEMS"),
-                "Should include mixin constant 'MAX_ITEMS', got: {:?}",
-                const_names
-            );
-            assert!(
-                const_names.contains(&"MIN_ITEMS"),
-                "Should include mixin constant 'MIN_ITEMS', got: {:?}",
-                const_names
-            );
-            assert!(
-                !const_names.contains(&"INTERNAL"),
-                "Should NOT include private mixin constant 'INTERNAL', got: {:?}",
-                const_names
-            );
+            // `__callStatic` cannot forward a class constant, so a mixin
+            // contributes none.
+            for mixin_const in ["MAX_ITEMS", "MIN_ITEMS", "INTERNAL"] {
+                assert!(
+                    !const_names.contains(&mixin_const),
+                    "Should NOT include mixin constant '{mixin_const}', got: {:?}",
+                    const_names
+                );
+            }
         }
         _ => panic!("Expected CompletionResponse::CompletionItemList"),
     }
+}
+
+#[tokio::test]
+async fn test_mixin_constant_has_no_hover_or_definition() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///mixin_const_nav.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class ShoppingCart {\n",
+        "    public const MAX_ITEMS = 100;\n",
+        "}\n",
+        "/** @mixin ShoppingCart */\n",
+        "class CurrentCart {}\n",
+        "CurrentCart::MAX_ITEMS;\n",
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    assert!(
+        goto_definition_at(&backend, &uri, 6, 16).await.is_none(),
+        "a mixin's constant is not reachable through the class"
+    );
+    assert!(
+        hover_at(&backend, uri.as_str(), text, 6, 16).is_none(),
+        "a mixin's constant is not reachable through the class"
+    );
 }
 
 // ─── Multiple mixins ────────────────────────────────────────────────────────

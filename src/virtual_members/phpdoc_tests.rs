@@ -415,16 +415,15 @@ fn provides_public_properties_from_mixin() {
 }
 
 #[test]
-fn provides_public_constants_from_mixin() {
+fn does_not_provide_constants_from_mixin() {
     let provider = PHPDocProvider;
     let mut class = make_class("Foo");
     class.mixins = vec![atom("Bar")];
 
     let mut bar = make_class("Bar");
     bar.constants.push(Arc::new(make_constant("MAX_SIZE")));
-    let mut private_const = make_constant("INTERNAL");
-    private_const.visibility = Visibility::Private;
-    bar.constants.push(Arc::new(private_const));
+    bar.methods
+        .push(Arc::new(make_method("barOnly", Some("void"))));
 
     let class_loader = move |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
         let name = name.as_str();
@@ -436,8 +435,8 @@ fn provides_public_constants_from_mixin() {
     };
 
     let result = provider.provide(&class, &class_loader, None);
-    assert_eq!(result.constants.len(), 1);
-    assert_eq!(result.constants[0].name, "MAX_SIZE");
+    assert_eq!(result.methods.len(), 1);
+    assert!(result.constants.is_empty());
 }
 
 #[test]
