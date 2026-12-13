@@ -60,6 +60,11 @@ pub(crate) struct MergeDedup {
     pub properties: AtomSet,
     /// Constant names already merged.
     pub constants: AtomSet,
+    /// Lowercased names of the merged methods that are abstract methods
+    /// taken from a trait.  PHP lets a concrete method from another trait
+    /// or from the parent chain implement such a method, so the concrete
+    /// one replaces it instead of losing to it.
+    pub abstract_trait_methods: AtomSet,
 }
 
 impl MergeDedup {
@@ -73,7 +78,28 @@ impl MergeDedup {
                 .collect(),
             properties: class.properties.iter().map(|p| p.name).collect(),
             constants: class.constants.iter().map(|c| c.name).collect(),
+            abstract_trait_methods: AtomSet::default(),
         }
+    }
+
+    /// When `method` collides with an abstract trait method merged
+    /// earlier and is itself concrete, remove that abstract method from
+    /// `merged` and return `true` so the caller merges `method` in its
+    /// place.
+    pub(crate) fn take_abstract_trait_method(
+        &mut self,
+        key: &Atom,
+        method: &MethodInfo,
+        merged: &mut ClassInfo,
+    ) -> bool {
+        if method.is_abstract || !self.abstract_trait_methods.remove(key) {
+            return false;
+        }
+        merged
+            .methods
+            .make_mut()
+            .retain(|m| !m.name.eq_ignore_ascii_case(&method.name));
+        true
     }
 
     /// Copy every member of `source` a subclass inherits into `merged`,
@@ -508,10 +534,8 @@ fn merge_parent_methods(
                 },
             )
         };
-        if !dedup
-            .methods
-            .insert(crate::atom::ascii_lowercase_atom(&method.name))
-        {
+        let key = crate::atom::ascii_lowercase_atom(&method.name);
+        if !dedup.methods.insert(key) && !dedup.take_abstract_trait_method(&key, method, merged) {
             // Child already has this method — enrich it from parent.
             // Only clone + substitute when the parent's signature
             // actually references a substituted template param;

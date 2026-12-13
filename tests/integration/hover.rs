@@ -3429,6 +3429,34 @@ function demo(Child $child): void {
     assert!(!text.contains("trait Runs"), "got: {}", text);
 }
 
+/// When one used trait declares a method abstract and another implements
+/// it, PHP runs the concrete one whatever the order of the `use` list.
+#[test]
+fn hover_concrete_trait_method_wins_over_an_abstract_one() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+trait NeedsName {
+    /** The name it still needs. */
+    abstract public function name(): string;
+}
+trait HasName {
+    /** The name it has. */
+    public function name(): string { return 'x'; }
+}
+class User { use NeedsName, HasName; }
+function demo(User $user): void {
+    $user->name();
+}
+"#;
+
+    let hover = hover_at(&backend, uri, content, 11, 13).expect("expected hover");
+    let text = hover_text(&hover);
+    assert!(text.contains("trait HasName"), "got: {}", text);
+    assert!(text.contains("The name it has."), "got: {}", text);
+    assert!(!text.contains("abstract"), "got: {}", text);
+}
+
 // ─── Class with parent and implements ───────────────────────────────────────
 
 #[test]

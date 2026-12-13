@@ -84,6 +84,45 @@ pub(crate) fn find_declaring_ancestor(
         .find_map(|iface| find_declaring_interface(*iface, class_loader, declares, &mut visited, 0))
 }
 
+/// [`find_declaring_ancestor`] for the method `method_name`, which `declares`
+/// tests for: when the declaration found first is an abstract method of a
+/// trait, the concrete method another trait or a parent supplies is the
+/// one PHP runs, so that one is returned instead. An `insteadof` that
+/// names the abstract trait's method keeps it.
+pub(crate) fn find_implementing_ancestor(
+    class: &ClassInfo,
+    class_loader: ClassLoader<'_>,
+    method_name: &str,
+    declares: &dyn Fn(&ClassInfo) -> bool,
+) -> Option<(Atom, Arc<ClassInfo>)> {
+    let found = find_declaring_ancestor(class, class_loader, declares)?;
+    let (trait_name, declaring) = &found;
+    if declaring.kind != ClassLikeKind::Trait
+        || !declaring
+            .get_method(method_name)
+            .is_some_and(|m| m.is_abstract)
+    {
+        return Some(found);
+    }
+    let chosen_by_insteadof = |c: &ClassInfo| {
+        c.trait_precedences.iter().any(|p| {
+            p.method_name.eq_ignore_ascii_case(method_name)
+                && p.trait_name.eq_ignore_ascii_case(trait_name)
+        })
+    };
+    if chosen_by_insteadof(class)
+        || ancestors(class, class_loader).any(|(_, parent)| chosen_by_insteadof(&parent))
+    {
+        return Some(found);
+    }
+    let concrete = |c: &ClassInfo| {
+        c.kind != ClassLikeKind::Interface
+            && c.get_method(method_name).is_some_and(|m| !m.is_abstract)
+            && declares(c)
+    };
+    find_declaring_ancestor(class, class_loader, &concrete).or(Some(found))
+}
+
 /// The class whose declaration of the magic method `magic` (`__call`,
 /// `__callStatic`, `__get`, …) a call on `class` runs: its own, else the
 /// nearest one it inherits.  `class` may be a merged class; the lookup

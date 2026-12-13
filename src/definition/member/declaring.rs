@@ -8,7 +8,7 @@
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{ancestors, find_declaring_ancestor, find_declaring_trait};
+use crate::inheritance::{ancestors, find_declaring_trait, find_implementing_ancestor};
 use crate::types::*;
 use std::sync::Arc;
 
@@ -59,7 +59,9 @@ impl Backend {
             return Some((class.clone(), fqn));
         }
 
-        if let Some((name, declaring)) = find_declaring_ancestor(class, class_loader, &declares) {
+        if let Some((name, declaring)) =
+            find_implementing_ancestor(class, class_loader, member_name, &declares)
+        {
             return Some((Arc::unwrap_or_clone(declaring), name.to_string()));
         }
 

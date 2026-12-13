@@ -230,9 +230,8 @@ pub(crate) fn merge_traits_into(
             }
 
             let needs_sub = method_references_params(method, &sub_keys);
-            if !dedup
-                .methods
-                .insert(crate::atom::ascii_lowercase_atom(&method.name))
+            let key = crate::atom::ascii_lowercase_atom(&method.name);
+            if !dedup.methods.insert(key) && !dedup.take_abstract_trait_method(&key, method, merged)
             {
                 if let Some(ancestor) = ctx.ancestor
                     && ancestor.get_method(&method.name).is_none()
@@ -262,6 +261,10 @@ pub(crate) fn merge_traits_into(
                     }
                 }
                 continue;
+            }
+
+            if method.is_abstract {
+                dedup.abstract_trait_methods.insert(key);
             }
 
             // Visibility-only `as` change (no alias name) that applies

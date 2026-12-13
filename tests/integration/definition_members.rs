@@ -4960,3 +4960,69 @@ async fn goto_definition_from_a_label_reaches_a_parameter_of_an_interface_method
         "the interface's own parameter, got {location:?}"
     );
 }
+
+/// Line of the `name()` declaration `(new User)->name()` resolves to.
+async fn definition_line_of_name_call(text: &str, file: &str) -> u32 {
+    let backend = create_test_backend();
+    let uri = Uri::parse(&format!("file:///{file}")).unwrap();
+    open_php(&backend, &uri, text).await;
+    let (line, call) = text
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("->name()"))
+        .unwrap();
+    let col = call.find("name()").unwrap() as u32 + 1;
+    match goto_definition_at(&backend, &uri, line as u32, col).await {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+            location.range.start.line
+        }
+        other => panic!("Expected a single location, got: {other:?}"),
+    }
+}
+
+/// PHP takes the concrete method when one used trait declares it abstract
+/// and another implements it, whatever the order of the `use` list.
+#[tokio::test]
+async fn test_goto_definition_concrete_trait_method_beats_abstract_one() {
+    let text = concat!(
+        "<?php\n",
+        "trait NeedsName { abstract public function name(): string; }\n",
+        "trait HasName { public function name(): string { return 'x'; } }\n",
+        "class User { use NeedsName, HasName; }\n",
+        "function f(): void { (new User)->name(); }\n",
+    );
+    assert_eq!(
+        definition_line_of_name_call(text, "abstract_trait_first.php").await,
+        2
+    );
+}
+
+#[tokio::test]
+async fn test_goto_definition_inherited_method_beats_abstract_trait_method() {
+    let text = concat!(
+        "<?php\n",
+        "trait NeedsName { abstract public function name(): string; }\n",
+        "class Base { public function name(): string { return 'b'; } }\n",
+        "class User extends Base { use NeedsName; }\n",
+        "function f(): void { (new User)->name(); }\n",
+    );
+    assert_eq!(
+        definition_line_of_name_call(text, "abstract_trait_over_parent.php").await,
+        2
+    );
+}
+
+#[tokio::test]
+async fn test_goto_definition_insteadof_keeps_abstract_trait_method() {
+    let text = concat!(
+        "<?php\n",
+        "trait NeedsName { abstract public function name(): string; }\n",
+        "trait HasName { public function name(): string { return 'x'; } }\n",
+        "abstract class User { use NeedsName, HasName { NeedsName::name insteadof HasName; } }\n",
+        "function f(User $u): void { $u->name(); }\n",
+    );
+    assert_eq!(
+        definition_line_of_name_call(text, "abstract_trait_insteadof.php").await,
+        1
+    );
+}

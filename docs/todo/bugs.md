@@ -507,23 +507,3 @@ merges its constants too: completion offers them after `::`, and hover and
 definition follow them. `test_completion_mixin_constants_available_via_double_colon`
 in `tests/integration/completion_mixins.rs` asserts the wrong behaviour and
 flips with the fix.
-
-### B1109. With two traits, one's abstract method hides the other's concrete one
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-trait NeedsName { abstract public function name(): string; }
-trait HasName { public function name(): string { return 'x'; } }
-
-class User { use NeedsName, HasName; }
-(new User)->name();   // resolved to the abstract declaration
-```
-
-When two used traits declare the same method and one is abstract, PHP takes
-the concrete one whatever the order of the `use` list. Trait merging
-(`src/inheritance/traits.rs`) keeps whichever method it inserts first, so
-`use NeedsName, HasName` resolves to the abstract method: hover shows its
-docblock, definition goes to it, and a body-inferred return type is lost.
-Let a concrete trait method replace an abstract one already merged; an
-explicit `insteadof` still decides on its own.

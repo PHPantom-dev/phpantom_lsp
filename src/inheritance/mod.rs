@@ -36,7 +36,7 @@ pub(crate) use ancestor_generics::{
 };
 pub(crate) use ancestry::{
     ancestors, ancestors_load, find_declaring_ancestor, find_declaring_trait,
-    magic_method_declarer, supertypes, used_traits_deep,
+    find_implementing_ancestor, magic_method_declarer, supertypes, used_traits_deep,
 };
 pub(crate) use enrichment::enrich_method_arc_from_ancestor;
 pub(crate) use enrichment::enrich_property_arc_from_ancestor;

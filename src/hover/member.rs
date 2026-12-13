@@ -313,9 +313,16 @@ pub(crate) fn find_declaring_class(
     }
 
     let declares = |class: &ClassInfo| declares_member(class, member_name, member_kind);
-    if let Some((_, declaring)) =
-        crate::inheritance::find_declaring_ancestor(owner, class_loader, &declares)
-    {
+    let declaring = match member_kind {
+        MemberKindForOrigin::Method => crate::inheritance::find_implementing_ancestor(
+            owner,
+            class_loader,
+            member_name,
+            &declares,
+        ),
+        _ => crate::inheritance::find_declaring_ancestor(owner, class_loader, &declares),
+    };
+    if let Some((_, declaring)) = declaring {
         return declaring;
     }
     owner
