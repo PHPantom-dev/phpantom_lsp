@@ -55,8 +55,7 @@ namespace App {
     );
 }
 
-/// Declared in their own files, as the framework's classes are: inside
-/// the file that declares a class, the class is read as written there.
+/// Declared in their own files, as the framework's classes are.
 #[test]
 fn the_db_facade_and_connection_return_rows_of_stdclass() {
     let composer = r#"{"autoload":{"psr-4":{"Illuminate\\":"framework/","App\\":"app/"}}}"#;
@@ -181,5 +180,50 @@ namespace App {
     assert!(
         !labels.iter().any(|label| label.starts_with("select")),
         "the override's select() is not offered on a Connection that lacks it, got: {labels:?}"
+    );
+}
+
+#[test]
+fn an_override_holds_inside_the_file_that_declares_the_class() {
+    let content = r#"<?php
+namespace Illuminate\Database {
+    class Connection {
+        /** @return mixed */
+        public function selectOne($query) {}
+    }
+}
+namespace App {
+    function run(\Illuminate\Database\Connection $db): void {
+        $row = $db->selectOne('select 1');
+        $row;
+    }
+}
+"#;
+    let row = hover_on(content, "$row;");
+    assert!(
+        row.contains("stdClass|null"),
+        "selectOne() returns one row or null, got: {row}"
+    );
+}
+
+#[test]
+fn an_override_holds_for_this_inside_the_class_it_corrects() {
+    let content = r#"<?php
+namespace Illuminate\Database {
+    class Connection {
+        /** @return mixed */
+        public function selectOne($query) {}
+
+        public function first(): void {
+            $row = $this->selectOne('select 1');
+            $row;
+        }
+    }
+}
+"#;
+    let row = hover_on(content, "$row;");
+    assert!(
+        row.contains("stdClass|null"),
+        "selectOne() returns one row or null, got: {row}"
     );
 }

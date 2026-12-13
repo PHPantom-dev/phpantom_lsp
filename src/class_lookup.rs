@@ -355,16 +355,18 @@ pub(crate) fn load_ancestor(
     class_loader(Fqn::new(ancestor_name)).filter(|cls| !cls.fqn().eq_ignore_ascii_case(class_fqn))
 }
 
-/// The class an already-resolved `fqn` names: one of `all_classes`, else
-/// whatever `class_loader` loads for it.
+/// The class an already-resolved `fqn` names: whatever `class_loader`
+/// loads for it, else one of `all_classes`.
+///
+/// The loader comes first even for a class declared among `all_classes`:
+/// it hands back the class as loaded, with an override stub laid over it,
+/// where the file's own parse has none.
 pub(crate) fn find_or_load_resolved(
     fqn: &str,
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<Arc<ClassInfo>> {
-    find_class_by_fqn(all_classes, fqn)
-        .map(Arc::clone)
-        .or_else(|| class_loader(Fqn::new(fqn)))
+    class_loader(Fqn::new(fqn)).or_else(|| find_class_by_fqn(all_classes, fqn).map(Arc::clone))
 }
 
 /// Whether the constructor `class` runs promotes its parameter `param`

@@ -83,11 +83,11 @@ pub(super) fn resolve_method_receiver<'b>(
             }
             Some(narrowed) => ResolvedType::into_arced_classes(narrowed),
             None if no_this_outside_walk(object, ctx) => Vec::new(),
-            None => crate::class_lookup::find_class_by_fqn(
-                ctx.file.all_classes,
+            None => crate::class_lookup::find_or_load_resolved(
                 &ctx.current_class.fqn(),
+                ctx.file.all_classes,
+                ctx.file.class_loader,
             )
-            .map(Arc::clone)
             .into_iter()
             .collect(),
         };

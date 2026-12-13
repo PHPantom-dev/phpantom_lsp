@@ -140,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A stub class also holds in the file that declares the class it corrects.** A call made in that file, through a parameter or `$this`, now returns the type the stub gives the method instead of a mix of the stub's and the file's own.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
 - **A trait method that implements another trait's abstract one.** When one used trait declares a method abstract and another, or a parent class, implements it, hover, go-to-definition and the inferred return type now follow the implementation, as PHP does, whatever the order of the `use` list.
 - **Stopping a project tool stops everything it started.** When PHPStan, PHP_CodeSniffer, PHPMD, Mago or an external formatter times out or is cancelled, the processes it started, such as the PHP process behind a wrapper script or PHPStan's parallel workers, now stop with it instead of running on in the background.

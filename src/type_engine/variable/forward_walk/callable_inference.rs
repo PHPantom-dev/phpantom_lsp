@@ -5,6 +5,7 @@ use std::sync::Arc;
 use mago_span::HasSpan;
 
 use crate::atom::bytes_to_str;
+use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
@@ -914,10 +915,11 @@ pub(crate) fn seed_this(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if current_class.name.is_empty() {
         return;
     }
-    let mut this_types = vec![ResolvedType::from_both(
-        PhpType::this_type(current_class.fqn()),
-        current_class.clone(),
-    )];
+    let this_type = PhpType::this_type(current_class.fqn());
+    let mut this_types = vec![match loaded_current_class(ctx) {
+        Some(loaded) => ResolvedType::from_both_arc(this_type, loaded),
+        None => ResolvedType::from_both(this_type, current_class.clone()),
+    }];
     crate::type_engine::trait_context::settle_this_on_trait_users(
         &mut this_types,
         current_class,
@@ -926,6 +928,16 @@ pub(crate) fn seed_this(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
         ctx.file.backend,
     );
     scope.set("$this", this_types);
+}
+
+/// The enclosing class as loaded, when the loader answers its name with
+/// this very declaration: it carries what loading lays over the file's own
+/// parse, such as an override stub.
+fn loaded_current_class(ctx: &ForwardWalkCtx<'_>) -> Option<Arc<ClassInfo>> {
+    let current = ctx.current_class;
+    let loaded = (ctx.file.class_loader)(Fqn::new(&current.fqn()))?;
+    (loaded.start_offset == current.start_offset && loaded.end_offset == current.end_offset)
+        .then_some(loaded)
 }
 
 /// Infer callable parameter types for a specific argument index of a
