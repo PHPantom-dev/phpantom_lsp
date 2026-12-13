@@ -122,18 +122,7 @@ capping the depth to hide it.
 
 ## Enums
 
-### B1103. A `match` over a large enum hangs analysis
-
-**Impact: Medium · Complexity: Medium**
-
-PHPStan's benchmark `tests/bench/data/bug-11263.php`, a backed enum of
-about 400 cases with methods that `match ($this)` or `match ($case)`
-against long lists of its cases, does not finish analysing within two
-minutes on a debug build. Each arm most likely narrows the subject by
-removing the cases it lists from the remaining union, re-resolving or
-re-comparing the full case list each time; find the step that is
-quadratic or worse in the number of cases and arms and make the narrowing
-incremental.
+No outstanding items.
 
 ## Laravel
 

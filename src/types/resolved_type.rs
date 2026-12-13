@@ -1,6 +1,7 @@
 //! `ResolvedType` resolution, narrowing, and join logic.
 
 use super::*;
+use std::collections::HashSet;
 
 /// The result of resolving a single type reference.
 ///
@@ -1002,9 +1003,15 @@ impl ResolvedType {
     /// case back from its own branch, and the value is the whole enum
     /// again once all of them are.
     pub(crate) fn join_complete_enum_entries(entries: &mut Vec<ResolvedType>) {
+        // Each enum is checked once, the first time one of its cases is
+        // met: a narrowing that peels cases off a large enum one `match`
+        // arm at a time joins hundreds of case entries, and checking every
+        // entry against every case at each of them is what made a long
+        // `match` over a big enum hang.
+        let mut checked: Vec<Atom> = Vec::new();
         let mut index = 0;
         while index < entries.len() {
-            let Some(cls) = entries[index].class_info.clone() else {
+            let Some(cls) = entries[index].class_info.as_ref() else {
                 index += 1;
                 continue;
             };
@@ -1015,27 +1022,33 @@ impl ResolvedType {
                 continue;
             }
             let fqn = cls.fqn();
+            if checked.contains(&fqn) {
+                index += 1;
+                continue;
+            }
+            checked.push(fqn);
+            let cls = Arc::clone(cls);
             let same_enum = |rt: &ResolvedType| {
                 rt.class_info.as_ref().is_some_and(|c| c.fqn() == fqn)
                     && enum_case_value(&rt.type_string).is_some()
             };
+            let mut nullable = false;
+            let held: HashSet<&str> = entries
+                .iter()
+                .filter(|rt| same_enum(rt))
+                .filter_map(|rt| {
+                    nullable |= rt.type_string.has_null_member();
+                    enum_case_name(&rt.type_string)
+                })
+                .collect();
             let mut cases = cls.constants.iter().filter(|c| c.is_enum_case).peekable();
-            let complete = cases.peek().is_some()
-                && cases.all(|case| {
-                    entries.iter().any(|rt| {
-                        same_enum(rt)
-                            && enum_case_value(&rt.type_string).is_some_and(|value| {
-                                value.as_enum_case().is_some_and(|(_, c)| c == case.name)
-                            })
-                    })
-                });
+            let complete =
+                cases.peek().is_some() && cases.all(|case| held.contains(case.name.as_str()));
+            drop(held);
             if !complete {
                 index += 1;
                 continue;
             }
-            let nullable = entries
-                .iter()
-                .any(|rt| same_enum(rt) && rt.type_string.has_null_member());
             let mut whole = ResolvedType::from_arc(Arc::clone(&cls));
             if nullable {
                 whole.type_string = whole.type_string.or_null();
@@ -1580,9 +1593,9 @@ pub(crate) fn never_an_object(ty: &PhpType) -> bool {
 
 /// The enum case `ty` holds, seen past a `null` beside it: `Suit::Hearts`
 /// for `Suit::Hearts` and `?Suit::Hearts` alike.
-fn enum_case_value(ty: &PhpType) -> Option<PhpType> {
+fn enum_case_value(ty: &PhpType) -> Option<&PhpType> {
     if ty.as_enum_case().is_some() {
-        return Some(ty.clone());
+        return Some(ty);
     }
     // A union holding anything beside the case and `null` is no case, which
     // the members say without building the union of the non-null ones.
@@ -1597,7 +1610,14 @@ fn enum_case_value(ty: &PhpType) -> Option<PhpType> {
         }
         _ => return None,
     };
-    only.as_enum_case().is_some().then(|| only.clone())
+    only.as_enum_case().is_some().then_some(only)
+}
+
+/// The name of the case an enum-case type (possibly nullable) holds.
+fn enum_case_name(ty: &PhpType) -> Option<&str> {
+    enum_case_value(ty)
+        .and_then(PhpType::as_enum_case)
+        .map(|(_, case)| case)
 }
 
 /// Read every case of an enum among `members` back as the enum itself,
@@ -1610,6 +1630,8 @@ pub(crate) fn join_complete_enum_cases<'c>(
     members: &mut Vec<PhpType>,
     enum_class: impl Fn(&str) -> Option<&'c ClassInfo>,
 ) {
+    // Each enum is checked once, the way `join_complete_enum_entries` does.
+    let mut checked: Vec<PhpType> = Vec::new();
     let mut index = 0;
     while index < members.len() {
         if members[index].as_enum_case().is_none() {
@@ -1621,6 +1643,10 @@ pub(crate) fn join_complete_enum_cases<'c>(
             index += 1;
             continue;
         };
+        if checked.contains(&whole) {
+            index += 1;
+            continue;
+        }
         let enum_name = enum_name.as_str();
         let is_case_of = |member: &PhpType| {
             member
@@ -1628,17 +1654,15 @@ pub(crate) fn join_complete_enum_cases<'c>(
                 .is_some_and(|(name, _)| name.eq_ignore_ascii_case(enum_name))
         };
         let complete = enum_class(enum_name).is_some_and(|cls| {
+            let held: HashSet<&str> = members
+                .iter()
+                .filter(|member| is_case_of(member))
+                .filter_map(|member| member.as_enum_case().map(|(_, case)| case))
+                .collect();
             let mut cases = cls.constants.iter().filter(|c| c.is_enum_case).peekable();
-            cases.peek().is_some()
-                && cases.all(|case| {
-                    members.iter().any(|member| {
-                        is_case_of(member)
-                            && member
-                                .as_enum_case()
-                                .is_some_and(|(_, name)| name == case.name)
-                    })
-                })
+            cases.peek().is_some() && cases.all(|case| held.contains(case.name.as_str()))
         });
+        checked.push(whole.clone());
         if !complete {
             index += 1;
             continue;

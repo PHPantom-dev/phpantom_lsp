@@ -87,6 +87,55 @@ async fn deprecated_diagnostics_variable_cache_regression() {
     );
 }
 
+/// A `match` over an enum of hundreds of cases, with one arm listing most
+/// of them, narrows the subject once per listed case.  Joining those
+/// narrowings must stay close to linear in the number of cases, or the
+/// method takes minutes to analyse.
+#[test]
+fn match_over_large_enum_regression() {
+    const CASES: usize = 400;
+    let mut php = String::from("<?php\nenum Big: string {\n");
+    for i in 0..CASES {
+        php.push_str(&format!("    case C{i} = 'c{i}';\n"));
+    }
+    php.push_str(
+        "}\n\nfinal class Mapper {\n    public static function map(Big $big): ?string {\n",
+    );
+    php.push_str("        return match ($big) {\n");
+    // A short arm first, so the long one narrows a union of the cases
+    // that are left rather than the whole enum.
+    php.push_str("            Big::C0, Big::C1, Big::C2 => $big->value,\n");
+    for i in 3..CASES - 1 {
+        php.push_str(&format!("            Big::C{i},\n"));
+    }
+    php.push_str(&format!("            Big::C{} => $big->nope,\n", CASES - 1));
+    php.push_str("        };\n    }\n}\n");
+
+    let uri = "file:///test/big_enum.php";
+    let backend = create_test_backend_with_full_stubs();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    // The arm body still sees the enum: its unknown property is reported,
+    // which proves the walk reached it.
+    let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:?}");
+    assert!(messages[0].contains("nope"), "got: {messages:?}");
+
+    // Before the joins were kept from growing with every case this took
+    // over two minutes in debug; it now takes well under a second.
+    let budget_secs = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "Analysing a match over a {CASES}-case enum took {elapsed:.3?}, over the \
+         {budget_secs:.0} s budget",
+    );
+}
+
 /// Verify that a variable chain within the backward scanner's depth limit
 /// resolves correctly for diagnostics.
 ///

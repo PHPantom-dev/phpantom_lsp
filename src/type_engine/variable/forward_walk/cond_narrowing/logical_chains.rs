@@ -51,14 +51,35 @@ pub(super) fn apply_any_leg_narrowing<'b>(
             leg_scope
         })
         .collect();
-    let Some((first, rest)) = leg_scopes.split_first() else {
+    // Join neighbouring legs pairwise, then the results pairwise, rather
+    // than folding every leg into one accumulator: each join re-normalises
+    // everything joined so far, so a `match` arm listing hundreds of enum
+    // cases would otherwise redo that work over a union one case larger at
+    // every leg, cubic in the number of legs.
+    let mut layer: Vec<ScopeState> = leg_scopes
+        .chunks(2)
+        .map(|pair| {
+            let mut joined = pair[0].clone();
+            if let Some(right) = pair.get(1) {
+                joined.merge_branch(right);
+            }
+            joined
+        })
+        .collect();
+    while layer.len() > 1 {
+        let mut legs = layer.into_iter();
+        let mut next = Vec::with_capacity(legs.len().div_ceil(2));
+        while let Some(mut joined) = legs.next() {
+            if let Some(right) = legs.next() {
+                joined.merge_branch(&right);
+            }
+            next.push(joined);
+        }
+        layer = next;
+    }
+    let Some(mut joined) = layer.pop() else {
         return;
     };
-
-    let mut joined = first.clone();
-    for leg_scope in rest {
-        joined.merge_branch(leg_scope);
-    }
     // A path that could not read a member path at all did not narrow
     // it, and adopting the one leg that could would claim its answer
     // for the whole disjunction.
