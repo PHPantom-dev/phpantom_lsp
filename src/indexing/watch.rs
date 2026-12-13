@@ -74,7 +74,7 @@ impl WatchedChangeBatch {
             || self
                 .resource_changes
                 .iter()
-                .any(|(uri, ..)| !crate::twig::roots::is_candidate_uri(uri))
+                .any(|(uri, ..)| !crate::twig::is_template_candidate_uri(uri))
     }
 }
 
@@ -228,7 +228,7 @@ impl Backend {
             let template_names = batch
                 .resource_changes
                 .iter()
-                .any(|(uri, ..)| crate::twig::roots::is_candidate_uri(uri))
+                .any(|(uri, ..)| crate::twig::is_template_candidate_uri(uri))
                 .then(|| self.twig_template_names())
                 .flatten();
             self.reindex_watched_resource_files(&batch.resource_changes);
@@ -311,7 +311,7 @@ impl Backend {
             }
             // A file that can be a template is followed even while it is
             // none, since what it references may make it one.
-            let is_twig_candidate = is_twig && crate::twig::roots::is_candidate_uri(path_str);
+            let is_twig_candidate = is_twig && crate::twig::is_template_candidate_uri(path_str);
             if is_twig_candidate || self.is_resource_uri(&uri_str) {
                 if is_open(&uri_str) {
                     continue;

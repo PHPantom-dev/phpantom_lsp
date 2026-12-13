@@ -368,6 +368,10 @@ fn scan_xml(content: &str, spans: &mut Vec<SymbolSpan>, imports: &mut Vec<RouteI
 /// The route names a Twig template's `path('…')` and `url('…')` calls
 /// read, as `kind` keys (Symfony's and Drupal's Twig both have the two
 /// functions), sorted by offset.
+#[cfg_attr(
+    not(feature = "twig"),
+    allow(dead_code, reason = "only Twig support reads templates")
+)]
 pub(crate) fn twig_route_spans(content: &str, kind: StringKeyKind) -> Vec<SymbolSpan> {
     let bytes = content.as_bytes();
     let mut spans = Vec::new();
@@ -429,6 +433,10 @@ fn route_function_before(before: &str) -> Option<&str> {
 
 /// Where the route name a Twig `path('` or `url('` the cursor is in starts,
 /// when the name typed so far runs up to `cursor`.
+#[cfg_attr(
+    not(feature = "twig"),
+    allow(dead_code, reason = "only Twig support reads templates")
+)]
 pub(crate) fn twig_route_name_start(content: &str, cursor: usize) -> Option<usize> {
     twig_route_name_start_where(content, cursor, |byte| {
         byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-')
@@ -437,6 +445,10 @@ pub(crate) fn twig_route_name_start(content: &str, cursor: usize) -> Option<usiz
 
 /// [`twig_route_name_start`] for a Drupal route name, which may be one of
 /// the angle-bracketed routes such as `<front>`.
+#[cfg_attr(
+    not(feature = "twig"),
+    allow(dead_code, reason = "only Twig support reads templates")
+)]
 pub(crate) fn drupal_twig_route_name_start(content: &str, cursor: usize) -> Option<usize> {
     twig_route_name_start_where(content, cursor, |byte| {
         byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'<' | b'>')

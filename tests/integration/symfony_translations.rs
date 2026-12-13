@@ -1,9 +1,10 @@
 //! Symfony translation keys and domains, from the YAML and XLIFF catalogues
 //! that declare them to the PHP and Twig that translate them.
 
+#[cfg(feature = "twig")]
+use crate::common::{completion_response, response_labels};
 use crate::common::{
-    completion_response, create_psr4_workspace, hover_on, message_text, offset_position,
-    open_document, response_labels,
+    create_psr4_workspace, hover_on, message_text, offset_position, open_document,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -76,6 +77,7 @@ final class DemoController
 }
 "#;
 
+#[cfg(feature = "twig")]
 const TEMPLATE_TWIG: &str = "{# 'demo.title'|trans #}
 <h1>{{ 'demo.title'|trans }}</h1>
 <p>{{ 'demo.title'|trans({}, 'admin') }}</p>
@@ -151,6 +153,7 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(U
     )
 }
 
+#[cfg(feature = "twig")]
 async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
     let found: Vec<(Uri, u32)> = backend
         .references(ReferenceParams {
@@ -178,6 +181,7 @@ fn sorted(mut locations: Vec<(Uri, u32)>) -> Vec<(Uri, u32)> {
     locations
 }
 
+#[cfg(feature = "twig")]
 async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
     response_labels(
         completion_response(backend, uri, position.line, position.character, None).await,
@@ -264,6 +268,7 @@ async fn a_translated_key_goes_to_its_entry_in_every_locale_of_its_domain() {
     }
 }
 
+#[cfg(feature = "twig")]
 #[tokio::test]
 async fn references_reach_catalogues_php_and_twig_in_one_domain() {
     let (backend, dir) = workspace_with_catalogues(&[
@@ -328,6 +333,7 @@ async fn translation_hover_names_the_domain_and_the_catalogue() {
     assert!(hover.contains("translations/admin.en.yaml"), "{hover}");
 }
 
+#[cfg(feature = "twig")]
 #[tokio::test]
 async fn keys_complete_from_their_domain_in_php_and_twig() {
     let consumer = r#"<?php

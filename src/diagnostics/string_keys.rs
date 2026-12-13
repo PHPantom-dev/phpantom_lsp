@@ -236,7 +236,7 @@ struct DeclaredKeys<'a> {
     /// The Twig templates the project holds, sorted.
     twig_templates: Vec<String>,
     /// The Twig filters and functions the project and its packages declare.
-    twig_callables: Option<Arc<crate::twig::callables::TwigCallables>>,
+    twig_callables: Option<Arc<crate::twig::TwigCallables>>,
     /// The Messenger buses the project's configuration declares, sorted.
     messenger_buses: Vec<String>,
     /// The Yii route names the project declares, sorted.
@@ -702,8 +702,7 @@ impl<'a> DeclaredKeys<'a> {
         {
             return None;
         }
-        let roots = self.backend.twig_roots();
-        if roots.is_empty() || !roots.is_template_name(key) {
+        if !self.backend.is_twig_template_name(key) {
             return None;
         }
         let valid = self

@@ -695,6 +695,7 @@ fn feature_enabled(feature: &str) -> Result<bool, String> {
         "laravel" => Ok(cfg!(feature = "laravel")),
         "magento" => Ok(cfg!(feature = "magento")),
         "tempest" => Ok(cfg!(feature = "tempest")),
+        "twig" => Ok(cfg!(feature = "twig")),
         "wordpress" => Ok(cfg!(feature = "wordpress")),
         "yii" => Ok(cfg!(feature = "yii")),
         other => Err(format!("Unknown feature in `// requires:`: {other}")),
@@ -719,6 +720,7 @@ fn run_fixture(path: &Path, content: String) -> datatest_stable::Result<()> {
         .find_map(|part| match part.as_os_str().to_str() {
             Some("bladestan" | "larastan") => Some("laravel"),
             Some("phpstan_doctrine") => Some("doctrine"),
+            Some("twigstan") => Some("twig"),
             _ => None,
         });
     if let Some(missing) = fixture

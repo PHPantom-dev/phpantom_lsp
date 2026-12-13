@@ -1,15 +1,9 @@
 //! The lexical structure of a Twig template that every reader of one
-//! shares: which files are templates, where their `{{ … }}` and `{% … %}`
-//! blocks are, and how a string inside one ends.
-
-/// Whether `uri` is a Twig template.
-pub(crate) fn is_twig_uri(uri: &str) -> bool {
-    uri.split(['?', '#'])
-        .next()
-        .unwrap_or(uri)
-        .to_ascii_lowercase()
-        .ends_with(".twig")
-}
+//! shares: where its `{{ … }}` and `{% … %}` blocks are, and how a string
+//! inside one ends.
+//!
+//! Compiled without the `twig` feature too, since Symfony's readers of
+//! templates scan them with it.
 
 /// Visit every `{{ … }}` and `{% … %}` block of a template, in order, with
 /// its byte range.  Comments are skipped, and so is everything outside a

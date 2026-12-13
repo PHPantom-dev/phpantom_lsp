@@ -622,8 +622,10 @@ pub struct BackendState {
     /// Whether the project uses Twig, which template names are read in.
     /// See [`crate::composer::is_twig_project`].  Starts `true` so a
     /// workspace with no `composer.json` to classify behaves as before.
+    #[cfg(feature = "twig")]
     pub(crate) is_twig: Arc<std::sync::atomic::AtomicBool>,
     /// The project's Twig template files and the roots they live under.
+    #[cfg(feature = "twig")]
     pub(crate) twig: twig::TwigState,
     /// Whether the project is a Yii application, which view names, route
     /// names, and route arguments are read in.  See

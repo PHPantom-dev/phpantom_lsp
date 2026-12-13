@@ -145,6 +145,7 @@ impl BackendState {
             is_doctrine,
             is_symfony: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             symfony: crate::symfony::SymfonyState::default(),
+            #[cfg(feature = "twig")]
             is_twig: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             #[cfg(feature = "yii")]
             is_yii: Arc::new(std::sync::atomic::AtomicBool::new(true)),
@@ -153,6 +154,7 @@ impl BackendState {
             #[cfg(feature = "tempest")]
             is_tempest_database: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             phpunit_major: Arc::new(std::sync::atomic::AtomicU8::new(0)),
+            #[cfg(feature = "twig")]
             twig: crate::twig::TwigState::default(),
             #[cfg(feature = "yii")]
             yii: crate::yii::YiiState::default(),

@@ -23,7 +23,8 @@ use tower_lsp_server::gen_lsp_types::Location;
 
 use crate::Backend;
 use crate::atom::Atom;
-use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan, TwigCallableTarget};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+use crate::twig::sites::TwigCallableTarget;
 use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The class Twig's own filters and functions are declared by.  Until it is
@@ -157,7 +158,8 @@ fn read_extension_file(uri: &str, content: &str) -> Vec<TwigCallable> {
         },
         None,
     );
-    map.twig_callables
+    map.twig
+        .callables
         .into_iter()
         .map(|site| TwigCallable {
             kind: site.kind,
@@ -230,7 +232,7 @@ impl Backend {
         let vendor = self.vendor_twig_callables();
         let mut callables = Vec::new();
         self.visit_declaring_symbol_maps(|uri, map| {
-            callables.extend(map.twig_callables.iter().map(|site| TwigCallable {
+            callables.extend(map.twig.callables.iter().map(|site| TwigCallable {
                 kind: site.kind,
                 name: site.name,
                 uri: uri.to_string(),

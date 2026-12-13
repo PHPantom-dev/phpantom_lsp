@@ -24,7 +24,7 @@ impl Backend {
 
         // A template the workspace walk has not seen, one just created to
         // fix a name nothing declared, makes that name declared.
-        let template_names = crate::twig::roots::is_candidate_uri(&uri)
+        let template_names = crate::twig::is_template_candidate_uri(&uri)
             .then(|| self.twig_template_names())
             .flatten();
 
@@ -390,7 +390,7 @@ impl Backend {
         // A file that can be a Twig template but is none yet may have just
         // started naming one, which can make it a template.  Its edits are
         // only read for that once saved.
-        if self.is_twig_project() && crate::twig::roots::is_candidate_uri(&uri) {
+        if self.is_twig_project() && crate::twig::is_template_candidate_uri(&uri) {
             let content = self.open_files.read().get(&uri).cloned();
             if let Some(content) = content {
                 self.update_resource_symbol_index(&uri, &content);

@@ -559,6 +559,7 @@ mod symfony_forms;
 mod symfony_routes;
 mod symfony_serializer_groups;
 mod symfony_service_calls;
+#[cfg(feature = "twig")]
 mod symfony_templates;
 mod symfony_translations;
 #[cfg(feature = "tempest")]
@@ -584,10 +585,15 @@ mod tempest_routes;
 #[cfg(feature = "tempest")]
 mod tempest_view_parameters;
 mod trait_self_generics;
+#[cfg(feature = "twig")]
 mod twig_blocks;
+#[cfg(feature = "twig")]
 mod twig_callables;
+#[cfg(feature = "twig")]
 mod twig_templates;
+#[cfg(feature = "twig")]
 mod twig_variable_types;
+#[cfg(feature = "twig")]
 mod twig_variables;
 mod type_definition;
 mod type_hierarchy;

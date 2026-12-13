@@ -3,9 +3,10 @@
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
-use crate::symbol_map::{StringKeyKind, TwigCallableTarget};
+use crate::symbol_map::StringKeyKind;
+use crate::twig::sites::TwigCallableTarget;
 
-use super::formatting::{format_native_params, format_visibility};
+use crate::hover::formatting::{format_native_params, format_visibility};
 
 impl Backend {
     /// What the hover of the `kind` callable `name` says below its name.

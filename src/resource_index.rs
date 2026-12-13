@@ -13,9 +13,7 @@ use crate::Backend;
 use crate::atom::atom;
 use crate::framework::FrameworkScan;
 use crate::resource_navigation::scan_symbols;
-use crate::symbol_map::{
-    ClassRefContext, StringKeyKind, SubjectText, SymbolKind, SymbolMap, SymbolSpan,
-};
+use crate::symbol_map::{ClassRefContext, SubjectText, SymbolKind, SymbolMap, SymbolSpan};
 
 /// How many resource files a worker claims at a time: enough that the
 /// shared counter stays off the hot path for the many small YAML files,
@@ -76,9 +74,9 @@ impl Backend {
             .iter()
             .filter(|(uri, _)| {
                 (is_symfony || !crate::symfony::translations::is_xliff_uri(uri))
-                    && (is_twig || !crate::twig::syntax::is_twig_uri(uri))
+                    && (is_twig || !crate::twig::is_twig_uri(uri))
             })
-            .partition(|(uri, _)| crate::twig::roots::is_candidate_uri(uri));
+            .partition(|(uri, _)| crate::twig::is_template_candidate_uri(uri));
         // An open file is read from its buffer.
         let candidates: Vec<(&String, Arc<String>)> = if is_twig {
             crate::parallel::map_in_blocks(
@@ -298,74 +296,5 @@ impl Backend {
         };
         map.rebuild_span_indices();
         (map, scan)
-    }
-}
-
-impl Backend {
-    /// The spans of a Twig template: the names it is loaded by, the
-    /// templates, blocks, filters, functions, and variables it names, the
-    /// route names it reads, Drupal's inside a Drupal web root and
-    /// Symfony's elsewhere in a Symfony project, and in a Symfony project
-    /// its translation keys.
-    fn twig_template_spans(&self, uri: &str, content: &str, is_symfony: bool) -> Vec<SymbolSpan> {
-        let roots = self.twig_roots();
-        let names = crate::util::uri_to_path(uri)
-            .map(|path| roots.template_names(&path))
-            .unwrap_or_default();
-        let mut spans = crate::twig::templates::template_declaration_spans(names);
-        // A Drupal site that requires Symfony's container is a Symfony
-        // project too, but the templates in its web root name Drupal's
-        // routes.  A Symfony application beside it keeps its own.
-        let route_kind = if self.is_in_drupal_web_root(uri) {
-            Some(StringKeyKind::DrupalRoute)
-        } else if is_symfony {
-            Some(StringKeyKind::SymfonyRoute)
-        } else if self.is_drupal_project() {
-            Some(StringKeyKind::DrupalRoute)
-        } else {
-            None
-        };
-        if let Some(kind) = route_kind {
-            let routes = crate::symfony::routes::twig_route_spans(content, kind);
-            spans.extend(crate::drupal::routing::twig_parameter_spans(
-                content, &routes,
-            ));
-            spans.extend(routes);
-        }
-        if self.is_drupal_project() {
-            spans.extend(crate::drupal::libraries::twig_library_spans(content));
-        }
-        if is_symfony {
-            spans.extend(crate::symfony::translations::twig_translation_spans(
-                content,
-            ));
-        }
-        spans.extend(crate::twig::templates::twig_template_spans(
-            content,
-            |name| roots.is_template_name(name),
-        ));
-        spans.extend(crate::twig::blocks::twig_block_spans(content));
-        // The `parent` of a `parent()` is the block it renders, rather than
-        // the function Twig declares it as.
-        let callables: Vec<SymbolSpan> = crate::twig::callables::twig_callable_spans(content)
-            .into_iter()
-            .filter(|callable| {
-                !spans
-                    .iter()
-                    .any(|span| span.start < callable.end && callable.start < span.end)
-            })
-            .collect();
-        spans.extend(callables);
-        let variables: Vec<SymbolSpan> = crate::twig::variables::twig_variable_spans(content)
-            .into_iter()
-            .filter(|variable| {
-                !spans
-                    .iter()
-                    .any(|span| span.start < variable.end && variable.start < span.end)
-            })
-            .collect();
-        spans.extend(variables);
-        spans.sort_by_key(|span| span.start);
-        spans
     }
 }

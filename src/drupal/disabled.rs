@@ -27,6 +27,7 @@ use crate::symbol_map::extraction::ExtractionCtx;
 use crate::symbol_map::{ClassRefContext, ReceiverClass};
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap, SymbolSpan};
 use crate::text_position::LineIndex;
+#[cfg(feature = "twig")]
 use crate::twig::variables::Origin;
 use crate::type_engine::resolver::{ResolutionCtx, VarResolutionCtx};
 use crate::types::*;
@@ -208,6 +209,7 @@ impl Backend {
 
     pub(crate) fn clear_drupal_web_roots(&self) {}
 
+    #[cfg(feature = "twig")]
     pub(crate) fn collect_drupal_template_received(&self, _uri: &str, _origins: &mut Vec<Origin>) {}
 
     pub(crate) fn drupal_annotation_class(
@@ -479,6 +481,7 @@ impl Backend {
         Vec::new()
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn drupal_template_attribute_type(
         &self,
         _uri: &str,
@@ -487,6 +490,7 @@ impl Backend {
         None
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn drupal_template_default_type(
         &self,
         _uri: &str,
@@ -495,6 +499,7 @@ impl Backend {
         None
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn drupal_template_default_variables(
         &self,
         _uri: &str,
@@ -815,10 +820,12 @@ pub(crate) mod libraries {
         None
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn twig_library_name_start(_content: &str, _cursor: usize) -> Option<usize> {
         None
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn twig_library_spans(_content: &str) -> Vec<SymbolSpan> {
         Vec::new()
     }
@@ -869,6 +876,7 @@ pub(crate) mod routing {
         ("", _key)
     }
 
+    #[cfg(feature = "twig")]
     pub(crate) fn twig_parameter_spans(_content: &str, _routes: &[SymbolSpan]) -> Vec<SymbolSpan> {
         Vec::new()
     }

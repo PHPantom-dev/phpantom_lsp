@@ -114,6 +114,7 @@ fn catalogues_nobody_opened_are_found_by_the_workspace_walk() {
     );
 }
 
+#[cfg(feature = "twig")]
 #[test]
 fn templates_nobody_opened_are_found_by_the_workspace_walk() {
     let dir = tempfile::tempdir().unwrap();

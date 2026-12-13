@@ -56,7 +56,7 @@ pub(crate) fn collect_workspace_index_files_gitignore(
             if filters.is_php_file(path) {
                 Some((false, path.to_path_buf()))
             } else if crate::resource_navigation::is_resource_path(path)
-                || crate::twig::roots::is_candidate_path(path)
+                || crate::twig::is_template_candidate_path(path)
             {
                 Some((true, path.to_path_buf()))
             } else {

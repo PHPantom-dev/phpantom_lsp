@@ -12,11 +12,13 @@
 //! receiver site, since only the receiver's type tells), and the keys of an
 //! extension's `getGlobals()`.
 
-use super::*;
 use crate::parser::resolved_string_literal;
-use crate::symbol_map::{
-    ReceiverClass, StringKeyKind, TwigContextSite, TwigContextValue, TwigContextVar,
+use crate::symbol_map::extraction::prelude::*;
+use crate::symbol_map::extraction::symfony::{
+    TEMPLATE_ATTRIBUTE, attribute_arguments, attributes_named,
 };
+use crate::symbol_map::{ReceiverClass, StringKeyKind};
+use crate::twig::sites::{TwigContextSite, TwigContextValue, TwigContextVar};
 use crate::twig::variables::is_twig_variable_name;
 
 const GLOBALS_INTERFACE: &str = "Twig\\Extension\\GlobalsInterface";
@@ -115,7 +117,7 @@ fn context_of(expression: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Context {
 
 fn push_context(template_start: usize, context: Context, ctx: &mut ExtractionCtx<'_>) {
     if !context.vars.is_empty() || context.shape.is_some() {
-        ctx.twig_contexts.push(TwigContextSite {
+        ctx.twig_facts.contexts.push(TwigContextSite {
             template_start: template_start as u32,
             vars: context.vars,
             shape: context.shape,
@@ -364,7 +366,8 @@ mod tests {
 
     /// Each context as the template it renders, then the names it passes.
     fn contexts(map: &SymbolMap, php: &str) -> Vec<String> {
-        map.twig_contexts
+        map.twig
+            .contexts
             .iter()
             .map(|site| {
                 let start = site.template_start as usize;

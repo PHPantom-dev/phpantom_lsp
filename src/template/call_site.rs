@@ -5,10 +5,15 @@
 //! render it: the data argument's shape, unioned across every caller, with
 //! class names qualified since the template has no imports of its own.
 
+#[cfg(any(feature = "laravel", feature = "twig"))]
 use mago_syntax::cst::*;
 
+#[cfg(any(feature = "laravel", feature = "twig", feature = "yii"))]
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::PhpType;
+#[cfg(any(feature = "laravel", feature = "twig"))]
+use crate::php_type::TypeKind;
+#[cfg(any(feature = "laravel", feature = "twig"))]
 use crate::type_engine::resolver::VarResolutionCtx;
 
 /// Deduplicate and union one variable's types across every call site that
@@ -16,6 +21,7 @@ use crate::type_engine::resolver::VarResolutionCtx;
 /// so the result does not depend on the order the call sites were visited
 /// in (the snapshot they come from is built from a `HashMap`, whose
 /// iteration order varies across runs).
+#[cfg(any(feature = "laravel", feature = "tempest", feature = "twig"))]
 pub(crate) fn join_call_site_types(types: Vec<PhpType>) -> PhpType {
     let mut unique: Vec<PhpType> = Vec::new();
     for ty in types {
@@ -38,6 +44,7 @@ pub(crate) fn join_call_site_types(types: Vec<PhpType>) -> PhpType {
 /// namespace: an injected `@var User $user` in a template's prologue means
 /// the global `\User`, and a template's contract is qualified the same way
 /// before a call site is judged against it.
+#[cfg(any(feature = "laravel", feature = "twig", feature = "yii"))]
 pub(crate) fn qualify_class_names(ty: PhpType, class_loader: &ResolvedClassLoader<'_>) -> PhpType {
     ty.resolve_names(&|name: &str| match class_loader(Fqn::new(name)) {
         Some(cls) => format!("\\{}", cls.fqn()),
@@ -47,6 +54,7 @@ pub(crate) fn qualify_class_names(ty: PhpType, class_loader: &ResolvedClassLoade
 
 /// The interface Laravel's view factory accepts in place of a data array,
 /// converting it with `toArray()` before rendering.
+#[cfg(any(feature = "laravel", feature = "twig"))]
 const ARRAYABLE: &str = "Illuminate\\Contracts\\Support\\Arrayable";
 
 /// The variables a data argument hands the template when only its type
@@ -60,6 +68,7 @@ const ARRAYABLE: &str = "Illuminate\\Contracts\\Support\\Arrayable";
 ///
 /// `None` when the type is not one shape, which leaves the call site
 /// incomplete and stands the missing and unknown checks down as before.
+#[cfg(any(feature = "laravel", feature = "twig"))]
 pub(crate) fn data_shape_entries(
     expr: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
@@ -74,6 +83,7 @@ pub(crate) fn data_shape_entries(
 /// A positional entry, or one keyed by anything that is not a variable
 /// name, is dropped rather than counted against the shape: `extract()`
 /// skips it too, so it hides nothing the caller passes.
+#[cfg(any(feature = "laravel", feature = "twig"))]
 fn array_shape_entries(ty: &PhpType) -> Option<Vec<(String, PhpType)>> {
     let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return None;
@@ -93,6 +103,7 @@ fn array_shape_entries(ty: &PhpType) -> Option<Vec<(String, PhpType)>> {
 /// The entries an `Arrayable` hands over: the factory calls `toArray()` on
 /// one before rendering, so its return type describes the data exactly as
 /// an array argument's own type does.
+#[cfg(any(feature = "laravel", feature = "twig"))]
 fn arrayable_shape_entries(
     ty: &PhpType,
     ctx: &VarResolutionCtx<'_>,
@@ -111,13 +122,14 @@ fn arrayable_shape_entries(
 
 /// Whether a key can name a PHP variable, and so survive the `extract()`
 /// Blade hands a template's data through.
+#[cfg(any(feature = "laravel", feature = "twig"))]
 pub(crate) fn is_variable_name(value: &str) -> bool {
     !value.is_empty()
         && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !value.starts_with(|c: char| c.is_ascii_digit())
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(feature = "laravel", feature = "tempest", feature = "twig")))]
 mod tests {
     use super::join_call_site_types;
     use crate::atom::atom;

@@ -23,7 +23,6 @@ mod member;
 mod see_refs;
 mod string_keys;
 mod templates;
-mod twig;
 mod variable;
 
 use tower_lsp_server::gen_lsp_types::*;

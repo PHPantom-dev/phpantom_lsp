@@ -335,12 +335,9 @@ pub(crate) struct SymbolMap {
     /// (`[['onEvent', 10], ['onOther']]`), by where their key starts, with
     /// how many it lists.  Every other subscription names one.
     pub event_listener_lists: Vec<(u32, u32)>,
-    /// The Twig filters and functions the file declares, in source order.
-    /// Empty for every file that declares none.
-    pub twig_callables: Vec<TwigCallableSite>,
-    /// The variables the file's renders hand the Twig templates they
-    /// render, in source order.  Empty for every file that renders none.
-    pub twig_contexts: Vec<TwigContextSite>,
+    /// What the file records for Twig.
+    #[cfg_attr(not(feature = "twig"), allow(dead_code))]
+    pub twig: crate::twig::FileFacts,
     /// The classes, aliases, and values the file's service and container
     /// parameter declarations give, sorted by `start`.  Empty for every file
     /// that declares none.

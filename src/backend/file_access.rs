@@ -127,6 +127,12 @@ impl Backend {
     /// canonical path expands an 8.3 short directory name the client kept.
     /// So when the rebuilt URI misses, an open file with the same name is
     /// compared by canonical path.
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "laravel",
+        feature = "magento",
+        feature = "twig"
+    ))]
     pub(crate) fn open_buffer_at_path(&self, path: &std::path::Path) -> Option<Arc<String>> {
         let uri = crate::util::path_to_uri(path);
         let candidates: Vec<(String, Arc<String>)> = {
@@ -748,11 +754,25 @@ fn namespace_and_spans(spans: &[NamespaceSpan]) -> (Option<String>, Option<Vec<N
 }
 
 /// The file name a URI ends in, still percent-encoded.
+#[cfg(any(
+    feature = "doctrine",
+    feature = "laravel",
+    feature = "magento",
+    feature = "twig"
+))]
 fn last_uri_segment(uri: &str) -> &str {
     uri.rsplit('/').next().unwrap_or(uri)
 }
 
-#[cfg(test)]
+#[cfg(all(
+    test,
+    any(
+        feature = "doctrine",
+        feature = "laravel",
+        feature = "magento",
+        feature = "twig"
+    )
+))]
 mod tests {
     use std::sync::Arc;
 

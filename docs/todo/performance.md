@@ -43,26 +43,25 @@ framework knowledge is reached into from everywhere.
 
 The remaining work is in two steps:
 
-1. P106: move the remaining frameworks behind the seam WordPress,
-   Inertia and Laravel already use (see
-   [Framework Features](../ARCHITECTURE.md#framework-features)).
+1. P106: move Symfony behind the seam the other frameworks already use
+   (see [Framework Features](../ARCHITECTURE.md#framework-features)).
 2. P107: build the wasm module without them and measure.
 
 ---
 
-## P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features
+## P106. Put Symfony behind a Cargo feature
 
 **Impact: Medium-High · Complexity: High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
 
-Move each remaining framework behind its own feature using the seam
-WordPress uses, with feature dependencies for the genuine links between them:
-Symfony on Twig (its translation and configuration readers read
-templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
-matching integration tests. Land one framework per PR, starting with the
-ones with the fewest core call sites (Tempest, Yii, Magento) and leaving
-Symfony, which the others build on, for when its dependents are done.
+Move Symfony behind its own feature using the seam the other frameworks
+use, with feature dependencies for the genuine links: Symfony on Twig (its
+translation and configuration readers read templates), and Drupal on
+Symfony (its container and routes). Gate the matching integration tests.
+Once `symfony` requires `twig`, `twig::syntax` can go behind the `twig`
+feature with the rest of the module, and Symfony's readers of templates no
+longer need to allow `dead_code` without it.
 
 ---
 

@@ -365,8 +365,8 @@ Framework support can be compiled out, so a host that only needs plain PHP
 by default, and its module is the only way the core reaches it. WordPress
 (`src/wordpress/`), Inertia (`src/inertia/`), Laravel, Doctrine
 (`src/doctrine/`), Drupal (`src/drupal/`), Magento (`src/magento/`), Tempest
-(`src/tempest/`) and Yii (`src/yii/`) follow the pattern, described here for
-WordPress:
+(`src/tempest/`), Twig (`src/twig/`) and Yii (`src/yii/`) follow the pattern,
+described here for WordPress:
 
 - **The module root is a facade.** `wordpress/mod.rs` declares its
   submodules under `#[cfg(feature = "wordpress")]` and re-exports the
@@ -410,7 +410,13 @@ Laravel, Livewire and Blade are one feature, `laravel`, with two facades:
 `src/laravel/` and `src/blade/`. The three assume each other the way the
 code reaches them today, so they are compiled in or out together;
 `inertia` requires `laravel`. Blade without Laravel (as BladeOne runs it)
-would be a later split, the way Twig works without Symfony. Shared
+would be a later split, the way Twig works without Symfony.
+
+Twig is its own feature because it is used outside Symfony, and `drupal`
+requires it, since Drupal's templates are Twig. Symfony is not behind a
+feature yet, so it still reads templates itself, with the lexical helpers
+in `twig::syntax`, which are compiled in every build, and its few readers
+of templates allow `dead_code` without `twig`. Shared
 machinery a framework feature drives but that is not framework-shaped
 stays in the core: the template layer (`src/template/`, which Tempest
 views use too), and the string-key passes, whose core half judges every

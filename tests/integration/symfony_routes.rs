@@ -140,6 +140,7 @@ return static function (RoutingConfigurator $routes, \ArrayObject $other): void 
 };
 "#;
 
+#[cfg(feature = "twig")]
 const TEMPLATE_TWIG: &str = "{# path('commented_out') #}
 <a href=\"{{ path('app_home') }}\">Home</a>
 <a href=\"{{ url('admin_post_index') }}\">Posts</a>
@@ -258,6 +259,7 @@ async fn a_generated_url_goes_to_the_route_attribute_with_its_class_prefix() {
     assert!(found.is_empty(), "{found:?}");
 }
 
+#[cfg(feature = "twig")]
 #[tokio::test]
 async fn references_reach_yaml_twig_and_php() {
     let (backend, dir) = workspace(&[
@@ -341,6 +343,7 @@ final class LinkController extends AbstractController
     }
 }
 
+#[cfg(feature = "twig")]
 #[tokio::test]
 async fn route_names_complete_in_php_and_twig() {
     let consumer = r#"<?php
@@ -760,6 +763,7 @@ final class LinkController extends AbstractController
     assert!(found.contains(&(routes_uri.clone(), 5)), "{found:?}");
 }
 
+#[cfg(feature = "twig")]
 #[tokio::test]
 async fn undeclared_routes_a_template_names_are_reported() {
     let twig = "{# path('commented_out') #}\n<a href=\"{{ path('app_home') }}\">Home</a>\n<a href=\"{{ path('app_hme') }}\">Typo</a>\n";

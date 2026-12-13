@@ -7,9 +7,11 @@
 //! Each declares its name with a [`StringKey`](SymbolKind::StringKey) span,
 //! and records the callable behind it as a [`TwigCallableSite`].
 
-use super::*;
 use crate::parser::resolved_string_literal;
-use crate::symbol_map::{StringKeyKind, TwigCallableSite, TwigCallableTarget};
+use crate::symbol_map::StringKeyKind;
+use crate::symbol_map::extraction::prelude::*;
+use crate::symbol_map::extraction::symfony::{attribute_arguments, attributes_named};
+use crate::twig::sites::{TwigCallableSite, TwigCallableTarget};
 
 const TWIG_FILTER: &str = "Twig\\TwigFilter";
 const TWIG_FUNCTION: &str = "Twig\\TwigFunction";
@@ -140,7 +142,8 @@ fn push_named(
 ) {
     if !is_callable_name(name)
         || ctx
-            .twig_callables
+            .twig_facts
+            .callables
             .iter()
             .any(|site| site.kind == kind && site.name == name)
     {
@@ -156,7 +159,7 @@ fn push_named(
             is_optional: false,
         },
     });
-    ctx.twig_callables.push(TwigCallableSite {
+    ctx.twig_facts.callables.push(TwigCallableSite {
         kind,
         name: crate::atom::atom(name),
         start: start as u32,
@@ -295,7 +298,8 @@ mod tests {
     }
 
     fn report(map: &SymbolMap, php: &str) -> Vec<String> {
-        map.twig_callables
+        map.twig
+            .callables
             .iter()
             .map(|site| {
                 assert_eq!(&php[site.start as usize..site.end as usize], &*site.name);
@@ -401,6 +405,6 @@ final class Formatting {
     #[test]
     fn other_classes_named_alike_declare_nothing() {
         let php = "<?php\nnamespace App;\nclass TwigFilter {}\nnew TwigFilter('price', 'x');\n";
-        assert!(map_of(php).twig_callables.is_empty());
+        assert!(map_of(php).twig.callables.is_empty());
     }
 }

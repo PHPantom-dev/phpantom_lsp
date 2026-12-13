@@ -2,6 +2,12 @@
 
 #[cfg(any(feature = "laravel", feature = "tempest"))]
 pub(crate) mod attribute_names;
+#[cfg(any(
+    feature = "laravel",
+    feature = "tempest",
+    feature = "twig",
+    feature = "yii"
+))]
 pub(crate) mod call_site;
 pub(crate) mod edits;
 #[cfg(any(feature = "laravel", feature = "tempest"))]

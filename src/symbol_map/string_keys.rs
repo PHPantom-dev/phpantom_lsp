@@ -148,7 +148,7 @@ pub(crate) enum StringKeyKind {
     /// `icon(…)`.
     TwigFunction,
     /// A variable a Twig template reads.  What a template receives is
-    /// passed by the renders of it (see [`TwigContextSite`]) or set by the
+    /// passed by the renders of it (see `twig::sites::TwigContextSite`) or set by the
     /// template itself, so a name only means something in the template it
     /// is written in (see `twig::variables`).  The project's globals are
     /// declared with this kind: a `twig.globals` key, an `addGlobal()`, or
@@ -923,73 +923,6 @@ pub(crate) struct EventConstantKey {
     /// The class the key names, fully qualified without a leading `\`.
     pub class: Atom,
     pub constant: Atom,
-}
-
-/// A Twig filter or function an extension declares, and the PHP callable
-/// behind it.
-///
-/// Kept beside the declaring [`SymbolKind::StringKey`] span, which only
-/// holds the name: what a template's `|price` runs is a fact about the
-/// declaration, read by the definition and hover of the name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TwigCallableSite {
-    /// [`StringKeyKind::TwigFilter`] or [`StringKeyKind::TwigFunction`].
-    pub kind: StringKeyKind,
-    pub name: Atom,
-    /// The byte range of the name, inside its quotes.
-    pub start: u32,
-    pub end: u32,
-    pub target: TwigCallableTarget,
-}
-
-/// The PHP callable a Twig filter or function runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TwigCallableTarget {
-    /// A method, of the class fully qualified.
-    Method { class: Atom, method: Atom },
-    /// A function, fully qualified.
-    Function(Atom),
-    /// A closure, or a callable that names nothing (a filter Twig compiles
-    /// itself, such as `raw`).
-    Inline,
-}
-
-/// The variables one render of a Twig template hands it: the keys of a
-/// `render()`'s context array, of a templated email's `context()`, of
-/// what a `#[Template]` action returns, or the `#` keys of a Drupal render
-/// array, without the `#`.
-///
-/// Keyed by the template name it renders, whose span (or typed receiver
-/// site, for a `render()` only its receiver's type confirms) starts at
-/// [`Self::template_start`]; a render array's by the theme hook its
-/// `#theme` names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TwigContextSite {
-    pub template_start: u32,
-    /// The names passed, each with the byte range it is written at.
-    pub vars: Vec<TwigContextVar>,
-    /// The byte range of a context no literal spells out (`render('…',
-    /// $params)`), whose names only its type tells.
-    pub shape: Option<(u32, u32)>,
-}
-
-/// One variable a [`TwigContextSite`] passes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TwigContextVar {
-    pub name: Atom,
-    pub start: u32,
-    pub end: u32,
-    pub value: TwigContextValue,
-}
-
-/// Where the value a [`TwigContextVar`] passes is written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TwigContextValue {
-    /// The expression spanning `start..end`.
-    Expression { start: u32, end: u32 },
-    /// The PHP variable of the same name, as it stands at `offset`: what a
-    /// `compact()` copies, and an action's argument.
-    Variable { offset: u32 },
 }
 
 // ─── Container declarations ─────────────────────────────────────────────────

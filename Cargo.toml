@@ -96,14 +96,14 @@ memchr = "2"
 # mimalloc is the default allocator on every shipped platform (see the
 # note on the target-specific dependency above). It is a feature so it
 # can be toggled off for benchmarking or debugging without editing code.
-default = ["mimalloc", "doctrine", "drupal", "inertia", "laravel", "magento", "tempest", "wordpress", "yii"]
+default = ["mimalloc", "doctrine", "drupal", "inertia", "laravel", "magento", "tempest", "twig", "wordpress", "yii"]
 mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys"]
 # Framework support. Each one can be left out of a build that does not need
 # it (the wasm module), and the core reaches it only through its facade
 # module, which finds nothing when the feature is off. See "Framework
 # Features" in docs/ARCHITECTURE.md.
 doctrine = []
-drupal = []
+drupal = ["twig"]
 inertia = ["laravel", "dep:oxc_allocator", "dep:oxc_ast", "dep:oxc_parser", "dep:oxc_span"]
 # Laravel, with its Blade templates and Livewire components. They are one
 # feature because the support for each assumes the others (see "Framework
@@ -111,6 +111,8 @@ inertia = ["laravel", "dep:oxc_allocator", "dep:oxc_ast", "dep:oxc_parser", "dep
 laravel = ["dep:sqlparser"]
 magento = []
 tempest = []
+# Twig templates, in any project that uses them.
+twig = []
 wordpress = []
 yii = []
 # Deep-size accounting of the long-lived symbol stores, printed at the

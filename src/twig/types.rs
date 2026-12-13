@@ -29,8 +29,8 @@ use super::callables::{is_identifier_byte, is_identifier_start};
 use super::variables::{Definition, DefinitionKind, KEYWORDS, OriginValue, Resolved, trim_range};
 use crate::Backend;
 use crate::php_type::PhpType;
-use crate::symbol_map::TwigContextValue;
 use crate::template::call_site::{data_shape_entries, join_call_site_types, qualify_class_names};
+use crate::twig::sites::TwigContextValue;
 use crate::twig::syntax::string_end;
 use crate::types::{ClassInfo, MethodInfo, PropertyInfo, Visibility};
 

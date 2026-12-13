@@ -184,7 +184,7 @@ impl Backend {
         let mut snapshot = self.user_file_symbol_maps_for_reference_keys(&keys);
         snapshot.sort_by(|a, b| a.0.cmp(&b.0));
         for (file_uri, map) in snapshot {
-            if map.twig_contexts.is_empty() {
+            if map.twig.contexts.is_empty() {
                 continue;
             }
             let starts: Vec<u32> = map

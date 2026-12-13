@@ -53,19 +53,19 @@ pub(crate) fn is_resource_document(uri: &str) -> bool {
         ".yaml.dist",
         ".yml.dist",
         ".xml.dist",
-        ".twig",
         ".xlf",
         ".xliff",
         ".graphqls",
     ]
     .iter()
     .any(|suffix| path.ends_with(suffix))
+        || crate::twig::is_twig_uri(&path)
 }
 
 /// Whether `uri` is a resource document that holds no PHP class names: a
 /// Twig template or an XLIFF catalogue.
 pub(crate) fn is_symfony_only_document(uri: &str) -> bool {
-    crate::twig::syntax::is_twig_uri(uri) || crate::symfony::translations::is_xliff_uri(uri)
+    crate::twig::is_twig_uri(uri) || crate::symfony::translations::is_xliff_uri(uri)
 }
 
 /// Whether a filesystem path is a resource document.
@@ -93,6 +93,16 @@ pub(crate) fn property_span(class: &str, property: &str, start: usize) -> Symbol
 }
 
 impl Backend {
+    /// Whether `uri` is a resource document (see
+    /// [`crate::resource_navigation`]): one whose extension says so, a
+    /// template whose extension alone does not, or a Yii project's
+    /// `composer.json`, read for its `config-plugin`.
+    pub(crate) fn is_resource_uri(&self, uri: &str) -> bool {
+        crate::resource_navigation::is_resource_document(uri)
+            || self.is_twig_template_uri(uri)
+            || self.is_yii_config_plugin_uri(uri)
+    }
+
     /// Resolve the fully-qualified PHP class or `Class::member` under the
     /// cursor in a YAML/XML document.
     pub(crate) fn resolve_resource_symbol_definition(

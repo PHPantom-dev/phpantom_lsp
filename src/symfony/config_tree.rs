@@ -485,7 +485,7 @@ pub(crate) fn config_key_spans(content: &str) -> Vec<SymbolSpan> {
         // receives.
         let global = key
             .strip_prefix("twig.globals.")
-            .filter(|name| crate::twig::variables::is_twig_variable_name(name));
+            .filter(|name| crate::twig::is_twig_variable_name(name));
         let kind = match global {
             Some(name) => SymbolKind::StringKey {
                 kind: StringKeyKind::TwigVariable,

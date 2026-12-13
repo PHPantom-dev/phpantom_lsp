@@ -92,7 +92,7 @@ pub(super) fn format_provenance_line(
 }
 
 /// Format a visibility keyword.
-pub(super) fn format_visibility(vis: Visibility) -> &'static str {
+pub(crate) fn format_visibility(vis: Visibility) -> &'static str {
     match vis {
         Visibility::Public => "public ",
         Visibility::Protected => "protected ",

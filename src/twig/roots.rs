@@ -15,6 +15,15 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
+/// Whether `uri` is a Twig template.
+pub(crate) fn is_twig_uri(uri: &str) -> bool {
+    uri.split(['?', '#'])
+        .next()
+        .unwrap_or(uri)
+        .to_ascii_lowercase()
+        .ends_with(".twig")
+}
+
 /// The extensions of the files that can be templates: a `.twig` file always
 /// is one, and the others are when they lie under a root.
 const CANDIDATE_EXTENSIONS: [&str; 3] = ["twig", "html", "htm"];

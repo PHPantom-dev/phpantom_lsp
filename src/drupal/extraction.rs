@@ -2085,7 +2085,7 @@ fn extension_of(fqn: &str) -> Option<&str> {
 /// of names keying their own variables.  When `#theme` is one name, every
 /// other `#` key may pass one of the hook's variables, which is decided
 /// when it is looked up, and the array is a render of the hook's templates
-/// (a [`TwigContextSite`](crate::symbol_map::TwigContextSite) keyed by the
+/// (a [`TwigContextSite`](crate::twig::sites::TwigContextSite) keyed by the
 /// `#theme` value's span) passing those keys without the `#`.
 pub(crate) fn emit_drupal_render_array_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
@@ -2119,15 +2119,15 @@ pub(crate) fn emit_drupal_render_array_spans(
     let Some((hook, hook_start, _)) = hook else {
         return;
     };
-    let vars: Vec<crate::symbol_map::TwigContextVar> = keys
+    let vars: Vec<crate::twig::sites::TwigContextVar> = keys
         .iter()
         .filter(|(key, ..)| crate::twig::variables::is_twig_variable_name(&key[1..]))
         .map(
-            |(key, start, end, (value_start, value_end))| crate::symbol_map::TwigContextVar {
+            |(key, start, end, (value_start, value_end))| crate::twig::sites::TwigContextVar {
                 name: crate::atom::atom(&key[1..]),
                 start: *start as u32 + 1,
                 end: *end as u32,
-                value: crate::symbol_map::TwigContextValue::Expression {
+                value: crate::twig::sites::TwigContextValue::Expression {
                     start: *value_start,
                     end: *value_end,
                 },
@@ -2135,11 +2135,13 @@ pub(crate) fn emit_drupal_render_array_spans(
         )
         .collect();
     if !vars.is_empty() {
-        ctx.twig_contexts.push(crate::symbol_map::TwigContextSite {
-            template_start: hook_start as u32,
-            vars,
-            shape: None,
-        });
+        ctx.twig_facts
+            .contexts
+            .push(crate::twig::sites::TwigContextSite {
+                template_start: hook_start as u32,
+                vars,
+                shape: None,
+            });
     }
     for (key, start, end, _) in keys {
         ctx.spans.push(SymbolSpan {
@@ -5836,7 +5838,8 @@ $build['more']['#theme'] = 'item_list';
                 if key.ends_with("#cache") || key.ends_with("#weight")
         )));
         let sites: Vec<(String, Vec<(String, String)>)> = map
-            .twig_contexts
+            .twig
+            .contexts
             .iter()
             .map(|site| {
                 let start = site.template_start as usize;
@@ -5847,7 +5850,7 @@ $build['more']['#theme'] = 'item_list';
                     .map(|var| {
                         assert_eq!(&php[var.start as usize..var.end as usize], &*var.name);
                         let value = match var.value {
-                            crate::symbol_map::TwigContextValue::Expression { start, end } => {
+                            crate::twig::sites::TwigContextValue::Expression { start, end } => {
                                 php[start as usize..end as usize].to_string()
                             }
                             other => format!("{other:?}"),
@@ -5865,7 +5868,7 @@ $build['more']['#theme'] = 'item_list';
                 vec![("name".to_string(), "$name".to_string())]
             )]
         );
-        assert!(map_of(php, false).twig_contexts.is_empty());
+        assert!(map_of(php, false).twig.contexts.is_empty());
     }
 
     #[test]

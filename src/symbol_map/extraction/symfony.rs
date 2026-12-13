@@ -330,9 +330,9 @@ pub(crate) fn record_symfony_receiver_sites(
         // looks like a template is worth asking the type engine about.
         if key.is_empty()
             || (receiver.names_twig_templates()
-                && !crate::twig::templates::looks_like_template_name(key))
+                && !crate::twig::looks_like_template_name(key))
             || (receiver == ReceiverClass::TwigGlobals
-                && !crate::twig::variables::is_twig_variable_name(key))
+                && !crate::twig::is_twig_variable_name(key))
             // So is `getValue('…')`, and a configuration path has a `/`.
             || (receiver == ReceiverClass::MagentoScopeConfig && !key.contains('/'))
             // And an ACL resource is a module's.
@@ -3128,6 +3128,7 @@ configured('UPLOAD_DIR');
         );
     }
 
+    #[cfg(feature = "twig")]
     #[test]
     fn renders_are_recorded_only_for_template_names() {
         let php = "<?php\nuse Symfony\\Bridge\\Twig\\Attribute\\Template;\nclass C {\n    #[Template(template: 'attr.html.twig')]\n    function f($twig, $email) {\n        $twig->render('page.html.twig');\n        $twig->render('not-a-template');\n        $email->textTemplate('mail.txt.twig');\n    }\n}\n";
@@ -3317,6 +3318,7 @@ configured('UPLOAD_DIR');
     }
 
     /// The key and the guards of each lookup site of `map`.
+    #[cfg(feature = "twig")]
     fn site_guards(map: &SymbolMap) -> Vec<(&str, u8)> {
         map.typed_receiver_sites
             .iter()
@@ -3325,6 +3327,7 @@ configured('UPLOAD_DIR');
             .collect()
     }
 
+    #[cfg(feature = "twig")]
     #[test]
     fn a_catch_of_the_not_found_exception_guards_the_lookups_in_its_try() {
         use crate::symbol_map::LookupGuards;
@@ -3344,6 +3347,7 @@ configured('UPLOAD_DIR');
         );
     }
 
+    #[cfg(feature = "twig")]
     #[test]
     fn lookups_on_a_router_or_twig_the_file_builds_are_its_own() {
         use crate::symbol_map::LookupGuards;
@@ -3807,6 +3811,7 @@ class RefundSubscriber {
         );
     }
 
+    #[cfg(feature = "twig")]
     #[test]
     fn only_renders_are_recorded_in_a_twig_project() {
         let php = "<?php\nfunction f($container, $twig) {\n    $container->get('app.mailer');\n    $twig->render('index.html');\n}\n";

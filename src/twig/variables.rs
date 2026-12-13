@@ -12,7 +12,7 @@
 //!
 //! What a template receives is found from the places that render it: the
 //! keys of a PHP render's context, recorded with the render's template name
-//! (see [`TwigContextSite`](crate::symbol_map::TwigContextSite)), and the
+//! (see [`TwigContextSite`](crate::twig::sites::TwigContextSite)), and the
 //! templates that include, embed, or extend it, which hand it the context
 //! they have themselves along with the keys of their `with` hash.  The
 //! project's globals (see
@@ -31,7 +31,8 @@ use super::callables::{
 };
 use crate::Backend;
 use crate::php_type::PhpType;
-use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan, TwigContextValue};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+use crate::twig::sites::TwigContextValue;
 use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The words of Twig's expression language that are never a variable.
@@ -1109,7 +1110,7 @@ impl Backend {
                 }
                 continue;
             }
-            if map.twig_contexts.is_empty() {
+            if map.twig.contexts.is_empty() {
                 continue;
             }
             // A render whose receiver only a type settles is not in the map,
@@ -1156,8 +1157,9 @@ impl Backend {
         passes: impl Fn(&str) -> bool,
         origins: &mut Vec<Origin>,
     ) {
-        let sites: Vec<&crate::symbol_map::TwigContextSite> = map
-            .twig_contexts
+        let sites: Vec<&crate::twig::sites::TwigContextSite> = map
+            .twig
+            .contexts
             .iter()
             .filter(|site| starts.contains(&site.template_start))
             .collect();

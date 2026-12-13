@@ -126,10 +126,8 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) event_constant_keys: Vec<crate::symbol_map::EventConstantKey>,
     /// The event subscriptions that list other than one listener.
     pub(crate) event_listener_lists: Vec<(u32, u32)>,
-    /// The Twig filters and functions the file declares.
-    pub(crate) twig_callables: Vec<crate::symbol_map::TwigCallableSite>,
-    /// The variables the file's renders hand Twig templates.
-    pub(crate) twig_contexts: Vec<crate::symbol_map::TwigContextSite>,
+    /// What the file records for Twig.
+    pub(crate) twig_facts: crate::twig::FileFacts,
     /// What the file's PHP configurator calls declare a service or a
     /// parameter as.
     pub(crate) container_values: Vec<crate::symbol_map::ContainerValueSite>,
@@ -405,6 +403,7 @@ pub(crate) fn parameter_keys<'arena>(
 }
 
 /// The class whose members are being extracted, fully qualified.
+#[cfg(any(feature = "magento", feature = "twig"))]
 pub(crate) fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
     ctx.class_name_offset
         .and_then(|offset| ctx.resolved_name_at(offset))
@@ -412,6 +411,7 @@ pub(crate) fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
 }
 
 /// Whether `expression` is `$this`.
+#[cfg(any(feature = "magento", feature = "twig"))]
 pub(crate) fn is_this(expression: &Expression<'_>) -> bool {
     matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
@@ -422,6 +422,7 @@ pub(crate) fn is_this(expression: &Expression<'_>) -> bool {
     feature = "doctrine",
     feature = "drupal",
     feature = "magento",
+    feature = "twig",
     feature = "yii"
 ))]
 pub(crate) mod prelude {
@@ -429,14 +430,15 @@ pub(crate) mod prelude {
         feature = "doctrine",
         feature = "drupal",
         feature = "magento",
+        feature = "twig",
         feature = "yii"
     ))]
     pub(crate) use super::ExtractionCtx;
-    #[cfg(feature = "magento")]
+    #[cfg(any(feature = "magento", feature = "twig"))]
     pub(crate) use super::enclosing_class;
     #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
     pub(crate) use super::is_identifier;
-    #[cfg(feature = "magento")]
+    #[cfg(any(feature = "magento", feature = "twig"))]
     pub(crate) use super::is_this;
     #[cfg(any(feature = "drupal", feature = "yii"))]
     pub(crate) use super::parameter_keys;
@@ -444,7 +446,7 @@ pub(crate) mod prelude {
     pub(crate) use super::string_spans::argument_expr_for_parameter;
     #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
     pub(crate) use super::subject_text::expr_to_subject_text;
-    #[cfg(any(feature = "drupal", feature = "yii"))]
+    #[cfg(any(feature = "drupal", feature = "twig", feature = "yii"))]
     pub(crate) use crate::atom::bytes_to_str;
     #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
     pub(crate) use crate::symbol_map::DocblockMemberRef;
@@ -456,6 +458,7 @@ pub(crate) mod prelude {
         feature = "doctrine",
         feature = "drupal",
         feature = "magento",
+        feature = "twig",
         feature = "yii"
     ))]
     pub(crate) use crate::symbol_map::SymbolKind;
@@ -463,6 +466,7 @@ pub(crate) mod prelude {
         feature = "doctrine",
         feature = "drupal",
         feature = "magento",
+        feature = "twig",
         feature = "yii"
     ))]
     pub(crate) use crate::symbol_map::SymbolSpan;
@@ -472,6 +476,7 @@ pub(crate) mod prelude {
         feature = "doctrine",
         feature = "drupal",
         feature = "magento",
+        feature = "twig",
         feature = "yii"
     ))]
     pub(crate) use mago_span::HasSpan;
@@ -479,6 +484,7 @@ pub(crate) mod prelude {
         feature = "doctrine",
         feature = "drupal",
         feature = "magento",
+        feature = "twig",
         feature = "yii"
     ))]
     pub(crate) use mago_syntax::cst::*;
@@ -494,8 +500,6 @@ mod statements;
 pub(crate) mod string_spans;
 mod subject_text;
 pub(crate) mod symfony;
-mod twig;
-mod twig_context;
 
 use crate::doctrine::{
     emit_entity_field_spans, finish_dql, note_dql_body, note_dql_method, record_dql_call,
@@ -524,6 +528,10 @@ use crate::laravel::{
     emit_laravel_instantiation_spans, emit_laravel_method_call_spans,
     emit_laravel_route_group_spans, emit_laravel_static_call_spans, record_connection_property,
 };
+use crate::twig::{
+    emit_twig_callable_attributes, emit_twig_callable_instantiation, emit_twig_global_declarations,
+    record_template_action_context, record_twig_email_context, record_twig_render_context,
+};
 use class_like::*;
 use codeception::*;
 use expressions::*;
@@ -535,8 +543,6 @@ use string_spans::*;
 pub(crate) use subject_text::expr_to_subject_text;
 use subject_text::*;
 use symfony::*;
-use twig::*;
-use twig_context::*;
 
 pub(crate) use symfony::{
     configurator_function_kind, is_autowire_attribute, is_bus_name_stamp,
@@ -741,8 +747,7 @@ fn extract_symbol_map_inner(
         messenger_handlers: Vec::new(),
         event_constant_keys: Vec::new(),
         event_listener_lists: Vec::new(),
-        twig_callables: Vec::new(),
-        twig_contexts: Vec::new(),
+        twig_facts: Default::default(),
         container_values: Vec::new(),
         service_decorations: Vec::new(),
         drupal_state: crate::drupal::ExtractionState::new(drupal, content, drupal_file),
@@ -946,8 +951,7 @@ fn extract_symbol_map_inner(
         messenger_handlers: ctx.messenger_handlers,
         event_constant_keys: ctx.event_constant_keys,
         event_listener_lists: ctx.event_listener_lists,
-        twig_callables: ctx.twig_callables,
-        twig_contexts: ctx.twig_contexts,
+        twig: ctx.twig_facts,
         container_values: ctx.container_values,
         service_decorations: ctx.service_decorations,
         drupal: ctx.drupal_state.finish(program, content),
