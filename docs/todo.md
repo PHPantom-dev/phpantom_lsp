@@ -203,8 +203,6 @@ ships, remove every row that names it.
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
-| L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
-| L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
 | BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
 | L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
@@ -252,7 +250,7 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| IH2 | [The `@mixin` that `--write-mixin` adds names a class PHPantom does not read](todo/ide-helper.md#ih2-the-mixin-that---write-mixin-adds-names-a-class-phpantom-does-not-read) | Medium-High | Medium |
+| IH2 | [The `@mixin` that `--write-mixin` adds names a class PHPantom does not read](todo/ide-helper.md#ih2-the-mixin-that-write-mixin-adds-names-a-class-phpantom-does-not-read) | Medium-High | Medium |
 | IH3 | [Upstream: changes to propose to laravel-ide-helper](todo/ide-helper.md#ih3-upstream-changes-to-propose-to-laravel-ide-helper) | Medium | Low |
 | IH4 | [A generated `@property` tag outlives the column it describes](todo/ide-helper.md#ih4-a-generated-property-tag-outlives-the-column-it-describes) | Medium | Medium |
 | IH5 | [Remove the generated tags PHPantom already derives](todo/ide-helper.md#ih5-remove-the-generated-tags-phpantom-already-derives) | Medium | Medium-High |
@@ -271,7 +269,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| T92 | [A closure in a ternary, `match` or `??` argument gets no parameter types from the callee](todo/type-inference.md#t92-a-closure-in-a-ternary-match-or--argument-gets-no-parameter-types-from-the-callee) | Medium | Low |
+| T92 | [A closure in a ternary, `match` or `??` argument gets no parameter types from the callee](todo/type-inference.md#t92-a-closure-in-a-ternary-match-or-argument-gets-no-parameter-types-from-the-callee) | Medium | Low |
 | E8  | [The embedded stubs lack PHP 8.6 additions](todo/external-stubs.md#e8-the-embedded-stubs-lack-php-86-additions) | Low-Medium | Low |
 | T41 | [A reading of the callee's body overrides a declared `@param-out`](todo/type-inference.md#t41-a-reading-of-the-callees-body-overrides-a-declared-param-out)            | Low-Medium  | Low         |
 | C14 | [Built-in return types decided by an argument](todo/completion.md#c14-built-in-return-types-decided-by-an-argument) | Low-Medium | Low |

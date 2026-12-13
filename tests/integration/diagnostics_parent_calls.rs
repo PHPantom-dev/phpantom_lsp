@@ -198,3 +198,63 @@ namespace Tests\Unit {
         vec!["This override does not call parent::setUp()"]
     );
 }
+
+#[test]
+fn a_hook_that_always_ends_the_test_is_not_reported() {
+    let tests = r#"
+namespace Tests\Feature {
+    final class OrderTest extends \Tests\AppTestCase
+    {
+        protected function setUp(): void
+        {
+            $this->skip('Needs a database');
+        }
+
+        protected function tearDown(): void
+        {
+            throw new \RuntimeException('Broken');
+        }
+
+        private function skip(string $why): never
+        {
+            throw new \RuntimeException($why);
+        }
+    }
+}
+"#;
+    assert!(collect(tests).is_empty());
+}
+
+#[test]
+fn a_hook_that_can_return_before_ending_the_test_is_reported() {
+    let tests = r#"
+namespace Tests\Feature {
+    final class OrderTest extends \Tests\AppTestCase
+    {
+        private bool $ready = false;
+
+        protected function setUp(): void
+        {
+            if ($this->ready) {
+                return;
+            }
+            throw new \RuntimeException('Not ready');
+        }
+
+        protected function tearDown(): void
+        {
+            if ($this->ready) {
+                throw new \RuntimeException('Broken');
+            }
+        }
+    }
+}
+"#;
+    assert_eq!(
+        collect(tests),
+        vec![
+            "This override does not call parent::setUp()",
+            "This override does not call parent::tearDown()",
+        ]
+    );
+}

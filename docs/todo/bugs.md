@@ -397,23 +397,3 @@ class, and PHPUnit tries both. PHPantom emits the name as a class
 reference only, so it reports `Class App\formatPrice not found` and does
 not navigate to the function. The ported `class_covers_exists` fixture
 marks it as a false positive.
-
-### B1099. A `setUp()` that always ends the test is told to call the parent's
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-protected function setUp(): void
-{
-    $this->markTestSkipped('Needs a database');
-}
-```
-
-A hook whose every path ends the test, through `markTestSkipped()`,
-`markTestIncomplete()`, `fail()` or a `throw`, never lets the parent's
-hook matter, and PHPStan does not report it. `missing_parent_calls()`
-(`src/diagnostics/parent_calls.rs`) does. Skip a body whose end
-`body_end_is_reachable()` finds unreachable with typed flow facts, as
-`missing_return.rs` builds them, and that holds no `return`. The ported
-`should_call_parent_methods` fixture marks the six cases as false
-positives.

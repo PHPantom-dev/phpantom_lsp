@@ -9,14 +9,21 @@
 //! `PHPUnit\Framework\TestCase`'s own are empty, and an abstract one cannot
 //! be called. A call to the parent's method anywhere in the body counts,
 //! so a call made conditionally or after some setup of the test's own is
-//! accepted.
+//! accepted. A hook whose every path ends the test (`markTestSkipped()`,
+//! `fail()`, a `throw`) is not reported either, as the parent's hook could
+//! not have mattered.
 
 use mago_span::HasSpan;
-use mago_syntax::cst::{ClassLikeMemberSelector, Expression, MethodBody, Node};
+use mago_syntax::cst::{Block, ClassLikeMemberSelector, Expression, MethodBody, Node};
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::resolution::FileLoaders;
+use crate::type_engine::type_ops::condition_facts::{
+    FlowFacts, body_end_is_reachable, condition_always_holds_at, is_never_call_at,
+    switch_covers_every_value_at,
+};
 use crate::types::{ClassInfo, ClassLikeKind, MAX_INHERITANCE_DEPTH, MAX_TRAIT_DEPTH, Visibility};
 
 use super::helpers::{FileDiagnosticContext, make_diagnostic};
@@ -143,7 +150,9 @@ impl Backend {
             return Vec::new();
         }
 
-        crate::parser::with_parsed_program(content, "parent_calls", |program, _| {
+        let _parse_guard = crate::parser::with_parse_cache(content);
+        let loaders = self.file_loaders(&ctx.file);
+        crate::parser::with_parsed_program(content, "parent_calls", |program, content| {
             overriding
                 .iter()
                 .filter_map(|&(name, offset)| {
@@ -159,7 +168,9 @@ impl Backend {
                     let MethodBody::Concrete(block) = &method.body else {
                         return None;
                     };
-                    if calls_parent(Node::Method(method), name) {
+                    if calls_parent(Node::Method(method), name)
+                        || always_ends_the_test(block, &loaders, content)
+                    {
                         return None;
                     }
                     let statements =
@@ -238,6 +249,44 @@ fn trait_declaration(
             _ => trait_declaration(&used.used_traits, name, class_loader, depth + 1),
         }
     })
+}
+
+/// Whether every path through the hook's body ends the test, through a
+/// `throw` or a `never`-returning call such as `markTestSkipped()`, so the
+/// parent's hook could never have mattered. A `return` of its own lets
+/// the test go on.
+fn always_ends_the_test(block: &Block<'_>, loaders: &FileLoaders<'_>, content: &str) -> bool {
+    let statements = block.statements.as_slice();
+    if body_end_is_reachable(statements, &FlowFacts::STRUCTURAL) {
+        let var_ctx = loaders.var_ctx_at(content, block.span().start.offset);
+        let typed = FlowFacts {
+            never_call: &|expr| is_never_call_at(expr, &var_ctx),
+            switch_is_exhaustive: &|switch| switch_covers_every_value_at(switch, &var_ctx),
+            condition_always_holds: &|condition| condition_always_holds_at(condition, &var_ctx),
+        };
+        if body_end_is_reachable(statements, &typed) {
+            return false;
+        }
+    }
+    !contains_own_return(Node::Block(block))
+}
+
+/// Whether `block` holds a `return` that leaves the function it belongs
+/// to, rather than a closure, nested function, or anonymous class's method.
+fn contains_own_return(block: Node<'_, '_>) -> bool {
+    let mut found = false;
+    crate::parser::for_each_node_with_ancestors(block, |node, ancestors| {
+        if found || !matches!(node, Node::Return(_)) {
+            return;
+        }
+        found = !ancestors.iter().any(|ancestor| {
+            matches!(
+                ancestor,
+                Node::AnonymousClass(_) | Node::Closure(_) | Node::Function(_)
+            )
+        });
+    });
+    found
 }
 
 /// Whether `method` calls `parent::name()` anywhere in its own body. A

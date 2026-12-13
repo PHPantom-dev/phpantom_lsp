@@ -11,11 +11,5 @@
 // expect_diagnostic: 140: This override does not call parent::setUp()
 // expect_diagnostic: 147: This override does not call parent::tearDown()
 // expect_diagnostic: 155: This override does not call parent::setUp()
-// false_positive: 168: a hook that always ends the test still needs the parent call
-// false_positive: 176: a hook that always ends the test still needs the parent call
-// false_positive: 184: a hook that always ends the test still needs the parent call
-// false_positive: 192: a hook that always ends the test still needs the parent call
-// false_positive: 200: a hook that always ends the test still needs the parent call
-// false_positive: 208: a hook that always ends the test still needs the parent call
 // expect_diagnostic: 218: This override does not call parent::setUp()
 ---

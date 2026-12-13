@@ -47,7 +47,7 @@ This is why the editor's workspace folders are separate projects, not one pool o
 - **A folder that really uses another's code says so.** Its own `.phpantom.toml` lists the other folder under `[indexing] include`. The dependency is declared by the project that has it, and the included code only fills gaps.
 - **An editor that hands one server several folders gets the others indexed as library code** (`Backend::extra_roots`), because there the second folder's own files are served by that one server and would resolve nothing without it. The same fill-gaps rule applies. A single-server mode for VS Code, if ever offered, has to be opt-in and works the same way: the first declaration found wins, as when a parent folder holding several projects is opened.
 
-Don't make the VS Code extension send every folder to every server, and don't add multi-variant resolution to serve multi-root workspaces. Both have been considered and rejected for the reasons above. Monorepos and multi-project windows are supported on a best-effort basis (see [Monorepo / Multi-Composer-Root Support](#monorepo--multi-composer-root-support)), always within one answer per name.
+Don't make the VS Code extension send every folder to every server, and don't add multi-variant resolution to serve multi-root workspaces. Both have been considered and rejected for the reasons above. Monorepos and multi-project windows are supported on a best-effort basis (see [Monorepo / Multi-Composer-Root Support](#monorepo-multi-composer-root-support)), always within one answer per name.
 
 ## Module Layout
 
