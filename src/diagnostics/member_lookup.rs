@@ -4,6 +4,7 @@
 
 use crate::atom::{Atom, AtomSet};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, Visibility};
 
 /// Which kind of member a lookup turned out to be, so the message can
@@ -194,11 +195,32 @@ pub(super) fn has_magic_method_for_access(
 }
 
 /// Name the class for a message, preferring the FQN.
+///
+/// An object shape has no name the user wrote; prefer
+/// [`display_owner_name`] where the type the class came from is at hand.
 pub(super) fn display_class_name(class: &ClassInfo) -> String {
     if class.name.starts_with("__anonymous@") {
         return "anonymous class".to_string();
     }
+    if class.name == "__object_shape" {
+        return "object".to_string();
+    }
     class.fqn().to_string()
+}
+
+/// Name the class for a message, spelling an object shape the way the
+/// type `ty` it was resolved from writes it (`object{id: string}`).
+pub(super) fn display_owner_name(class: &ClassInfo, ty: Option<&PhpType>) -> String {
+    if class.name == "__object_shape"
+        && let Some(shape) = ty.and_then(|ty| {
+            ty.union_members()
+                .into_iter()
+                .find(|member| matches!(member.kind(), TypeKind::ObjectShape(_)))
+        })
+    {
+        return super::helpers::shown_type(shape).to_string();
+    }
+    display_class_name(class)
 }
 
 /// Whether some class, interface or trait `class` extends, implements or

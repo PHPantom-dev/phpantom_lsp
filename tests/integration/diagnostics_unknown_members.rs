@@ -9260,11 +9260,28 @@ class Consumer {
 "#;
     let diags = unknown_member_diagnostics(&backend, uri, text);
     assert!(
-        diags
-            .iter()
-            .any(|d| message_text(&d.message).contains("missing")),
+        diags.iter().any(|d| message_text(&d.message)
+            == "Property object{name: string, age: int}::$missing not found"),
         "expected diagnostic for missing property on object shape, got: {:?}",
         diags
+    );
+}
+
+#[test]
+fn unknown_property_on_object_shape_parameter_names_the_shape() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+/** @param object{id: string, email?: string|null} $u */
+function f(object $u): void {
+    echo $u->emial;
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec!["Property object{id: string, email?: string|null}::$emial not found"],
     );
 }
 

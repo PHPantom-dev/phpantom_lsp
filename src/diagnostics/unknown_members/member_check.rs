@@ -13,7 +13,7 @@ use crate::virtual_members::resolve_class_fully_cached;
 
 use super::super::helpers::make_diagnostic;
 use super::super::member_lookup::{
-    display_class_name, has_magic_method_for_access, has_unloadable_ancestor, member_exists,
+    display_owner_name, has_magic_method_for_access, has_unloadable_ancestor, member_exists,
     member_exists_relaxed, member_is_public,
 };
 use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
@@ -37,7 +37,7 @@ impl UnknownMemberPass<'_> {
         let (result, coarse_diags) =
             self.check_member_on_resolved_classes(access, base_classes, types);
         if result == MemberCheckResult::Ok && coarse_diags.is_empty() {
-            self.report_partial_union(access, base_classes, branches, out);
+            self.report_partial_union(access, base_classes, branches, types, out);
             return result;
         }
 
@@ -113,23 +113,26 @@ impl UnknownMemberPass<'_> {
         access: &MemberAccessSite,
         classes: &[Arc<ClassInfo>],
         branches: &UnionBranches,
+        types: &[PhpType],
         out: &mut Vec<Diagnostic>,
     ) {
         if !self.report_partial_union || classes.len() < 2 || access.is_docblock_ref {
             return;
         }
-        let mut message = self.partial_union_message(access, classes, branches);
+        let mut message = self.partial_union_message(access, classes, branches, types);
         // The cached outcome ignores expression-level narrowing (a
         // ternary `instanceof`, an `&&` chain), which may have ruled the
         // lacking alternatives out at this exact position.
         if message.is_some() && access.is_narrowable_subject() {
             let SubjectOutcome::Resolved {
-                classes, branches, ..
+                classes,
+                branches,
+                types,
             } = self.resolve_subject(access)
             else {
                 return;
             };
-            message = self.partial_union_message(access, &classes, &branches);
+            message = self.partial_union_message(access, &classes, &branches, &types);
         }
         let (Some(message), Some(range)) = (message, self.range(access)) else {
             return;
@@ -156,6 +159,7 @@ impl UnknownMemberPass<'_> {
         access: &MemberAccessSite,
         classes: &[Arc<ClassInfo>],
         branches: &UnionBranches,
+        types: &[PhpType],
     ) -> Option<String> {
         let answers = |c: &ClassInfo| {
             member_exists(
@@ -198,7 +202,13 @@ impl UnknownMemberPass<'_> {
                 .map(|b| {
                     b.classes
                         .iter()
-                        .map(|c| display_class_name(c))
+                        .map(|c| {
+                            let ty = classes
+                                .iter()
+                                .position(|other| Arc::ptr_eq(other, c))
+                                .and_then(|i| types.get(i));
+                            display_owner_name(c, ty)
+                        })
                         .collect::<Vec<_>>()
                         .join("&")
                 })
@@ -491,7 +501,7 @@ impl UnknownMemberPass<'_> {
             [class] => format!(
                 "{} {} not found",
                 access.kind_title(),
-                access.spelled(Some(&class.fqn())),
+                access.spelled(Some(&display_owner_name(class, types.first()))),
             ),
             classes => format!(
                 "{} {} not found on any of {}",
@@ -499,7 +509,8 @@ impl UnknownMemberPass<'_> {
                 access.spelled(None),
                 classes
                     .iter()
-                    .map(|c| display_class_name(c))
+                    .enumerate()
+                    .map(|(i, c)| display_owner_name(c, types.get(i)))
                     .collect::<Vec<_>>()
                     .join(", "),
             ),

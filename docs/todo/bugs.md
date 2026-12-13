@@ -417,20 +417,3 @@ hook matter, and PHPStan does not report it. `missing_parent_calls()`
 `missing_return.rs` builds them, and that holds no `return`. The ported
 `should_call_parent_methods` fixture marks the six cases as false
 positives.
-
-### B1100. An unknown property on an object shape names the internal `__object_shape` class
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param object{id: string, email: string|null} $u */
-function f(object $u): void {
-    echo $u->emial;   // Property __object_shape::$emial not found
-}
-```
-
-An object shape resolves to a synthetic `__object_shape` class
-(`src/types/resolved_type.rs`), and the unknown-member diagnostic prints
-that class name as the owner. The user never wrote it and cannot look it
-up. Name the shape as written, the way PHPStan does
-(`object{id: string, email: string|null}::$emial`).
