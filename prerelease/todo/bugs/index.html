@@ -917,23 +917,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Standard-library return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1132-count_chars-does-not-take-its-return-type-from-the-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1132. <code>count_chars()</code> does not take its return type from the mode
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1802,23 +1785,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Standard-library return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1132-count_chars-does-not-take-its-return-type-from-the-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1132. <code>count_chars()</code> does not take its return type from the mode
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2223,12 +2189,7 @@ Once a release includes it, bump the mago pins and drop the SKIP on the
 ported Psalm fixture <code>tests/psalm_assertions/callable.php</code>, which marks it
 with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1132-count_chars-does-not-take-its-return-type-from-the-mode">B1132. <code>count_chars()</code> does not take its return type from the mode<a class="headerlink" href="#b1132-count_chars-does-not-take-its-return-type-from-the-mode" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>count_chars($s, 3)</code> and mode 4 return a <code>string</code>; modes 0 to 2 (the
-default is 0) return <code>array&lt;int, int&gt;</code>. Every call gives
-<code>array&lt;int&gt;|string</code>. A literal mode should pick one. Found by mir's
-<code>count_chars_narrows_by_literal_mode.phpt</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b1113-an-assertion-on-this-is-not-intersected-with-the-receiver">B1113. An assertion on <code>$this</code> is not intersected with the receiver<a class="headerlink" href="#b1113-an-assertion-on-this-is-not-intersected-with-the-receiver" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>

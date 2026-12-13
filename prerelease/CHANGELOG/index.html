@@ -7220,6 +7220,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>A private method a test annotation names is used.</strong> A private data provider or Cest hook named only in a docblock, such as <code>@dataProvider rows</code> or <code>@before login</code>, is no longer reported as unused.</li>
 <li><strong>A missing coverage target is reported as a method.</strong> <code>@covers \App\Calculator::add</code> naming a method that does not exist was reported as a missing constant.</li>
 <li><strong>A parent hook called only from a closure is not called.</strong> A <code>setUp()</code> or <code>tearDown()</code> whose only <code>parent::setUp()</code> sits in a closure or arrow function is now reported as skipping the parent's, since the closure may never run.</li>
+<li><strong><code>count_chars()</code> takes its return type from the mode.</strong> <code>count_chars($s, 3)</code> and mode 4 are a <code>string</code>, and the other modes, including the default, are <code>array&lt;int, int&gt;</code>.</li>
 <li><strong>Brace offsets in PHP 7 code.</strong> <code>$s{0}</code> and <code>$a{'key'}</code> are read as <code>$s[0]</code> and <code>$a['key']</code> instead of being reported as a syntax error that also hid the rest of the function.</li>
 <li><strong>Very long expressions no longer crash.</strong> A file with a string concatenation or method chain tens of thousands of links long, such as a generated table, no longer aborts the server or <code>analyze</code> with a stack overflow.</li>
 </ul>
