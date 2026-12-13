@@ -60,7 +60,7 @@ function test(Member $member, string $name, bool $condition): void
     });
 
     assertType('(BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription})|null', $member->belongsToMany(Podcast::class, 'a')->as('subscription')->using(Subscription::class)->first());
-    assertType('(BelongsToManyPivotAccessor\Podcast&object{subscription: Illuminate\Database\Eloquent\Relations\Pivot})|null', $member->belongsToMany(Podcast::class, 'b')->as('subscription')->first()); // SKIP: a string handed to a `class-string<T>|U` parameter binds `T` to a class of that name
+    assertType('(BelongsToManyPivotAccessor\Podcast&object{subscription: Illuminate\Database\Eloquent\Relations\Pivot})|null', $member->belongsToMany(Podcast::class, 'b')->as('subscription')->first());
     assertType('(BelongsToManyPivotAccessor\Podcast&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $member->defaultPodcasts()->first());
     assertType('(BelongsToManyPivotAccessor\Tag&object{tagging: Illuminate\Database\Eloquent\Relations\MorphPivot})|null', $member->tags()->first());
 

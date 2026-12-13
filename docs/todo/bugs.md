@@ -128,29 +128,7 @@ No outstanding items.
 
 ## Templates
 
-### B1114. A string handed to a `class-string<T>|U` parameter binds `T` to a class of that name
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/**
- * @template TPivotModel of Pivot = Pivot
- * @template TPivotTable of string|null
- * @param  class-string<TPivotModel>|TPivotTable  $table
- * @return BelongsToMany<TRelatedModel, $this, TPivotModel>
- */
-public function belongsToMany($related, $table = null) {}
-
-$member->belongsToMany(Podcast::class, 'podcast_member');   // BelongsToMany<Podcast, Member, podcast_member>, should be BelongsToMany<Podcast, Member, Pivot>
-```
-
-A string literal that names no class is read as the class `T` stands for,
-though the union offers it to `U` as it is. A literal should bind
-`class-string<T>` only when it names a class (`Podcast::class`, or a
-string of a class that loads), and otherwise go to the other member,
-leaving `T` to its default. Marked ``// SKIP: a string handed to a
-`class-string<T>|U` parameter binds `T` to a class of that name`` in
-`tests/larastan/`.
+No outstanding items.
 
 ## Framework names in strings
 

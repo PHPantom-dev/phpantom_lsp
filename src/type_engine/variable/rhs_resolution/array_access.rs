@@ -649,29 +649,37 @@ pub(crate) fn insert_or_union(subs: &mut HashMap<String, PhpType>, key: String, 
 ///   to its declared bound rather than the nonsensical `class-string<T>`.
 /// - A name no class answers to that the project's configuration makes
 ///   stand for a class (a Magento virtual type) binds to that class.
+/// - A string literal that names no class does not bind `T`: it is just a
+///   string, which a `class-string<T>|U` hint hands to `U` as it is.
 pub(crate) fn class_string_inner_binding(
     arg_text: &str,
     ctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let bound = class_string_named_binding(arg_text, ctx)?;
+    let (bound, is_literal) = class_string_named_binding(arg_text, ctx)?;
     if let TypeKind::Named(name) = bound.kind()
         && (ctx.file.class_loader)(Fqn::new(name)).is_none()
-        && let Some(class) = ctx
+    {
+        if let Some(class) = ctx
             .file
             .backend
             .and_then(|backend| backend.magento_virtual_type_class(name))
-    {
-        return Some(PhpType::named(atom(&class)));
+        {
+            return Some(PhpType::named(atom(&class)));
+        }
+        if is_literal {
+            return None;
+        }
     }
     Some(bound)
 }
 
 /// [`class_string_inner_binding`] before a name no class answers to is
-/// looked up in the project's configuration.
+/// looked up in the project's configuration, and whether it was spelled as
+/// a string literal.
 fn class_string_named_binding(
     arg_text: &str,
     ctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
-) -> Option<PhpType> {
+) -> Option<(PhpType, bool)> {
     // A quoted string literal naming a class binds to that class.  This is
     // checked against the raw argument text because `resolve_arg_text_to_type`
     // collapses every string literal to the bare `string` type, discarding
@@ -695,10 +703,11 @@ fn class_string_named_binding(
             Some(cls) => cls.fqn().to_string(),
             None => content.to_string(),
         };
-        return Some(PhpType::named(atom(&fqn)));
+        return Some((PhpType::named(atom(&fqn)), true));
     }
 
     class_string_inner_from_type(&Backend::resolve_arg_text_to_type(arg_text, ctx)?)
+        .map(|bound| (bound, false))
 }
 
 /// Unwrap the class layer bound to `T` in `class-string<T>` from an
