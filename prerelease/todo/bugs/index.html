@@ -1241,17 +1241,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1126-nested-for-loops-take-time-exponential-in-their-depth" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1126. Nested <code>for</code> loops take time exponential in their depth
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2109,17 +2098,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1126-nested-for-loops-take-time-exponential-in-their-depth" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1126. Nested <code>for</code> loops take time exponential in their depth
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2440,23 +2418,6 @@ unchanged, and one reached through <code>$this-&gt;m()</code> intersects the new
 with the old (<code>$this(MaybeString)&amp;ReadyString</code>) where a variable receiver
 is replaced, as PHPStan and Psalm do. Found by four mir cases in
 <code>tests/mir/self_out/</code>.</p>
-<h3 id="b1126-nested-for-loops-take-time-exponential-in-their-depth">B1126. Nested <code>for</code> loops take time exponential in their depth<a class="headerlink" href="#b1126-nested-for-loops-take-time-exponential-in-their-depth" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">for ($i0 = 0; $i0 &lt; 10; $i0++) {</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    for ($i1 = 0; $i1 &lt; 10; $i1++) {</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">        // … one more level each time</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    }</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>Each extra level of nested <code>for</code> loops with their own counters roughly
-doubles the time: on a debug build, <code>analyze</code> takes 0.5s at five levels
-and 2.1s at seven, and hovering a variable after a ten-level nest that
-also reassigns it takes over two minutes. The same nest written with
-<code>foreach</code> stays under 0.4s. Something in the <code>for</code> handling (the
-increment or the condition, re-walked on every pass of every enclosing
-loop) re-runs the inner loops' passes. Found by mir's
-<code>deeply_nested_stable_loops_converge.phpt</code> (<code>tests/mir/flow/</code>), whose
-<code>for</code> function is skipped.</p>
 
 
 
