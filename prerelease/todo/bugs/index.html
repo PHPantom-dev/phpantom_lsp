@@ -995,23 +995,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Enums">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1103-a-match-over-a-large-enum-hangs-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1103. A <code>match</code> over a large enum hangs analysis
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1697,23 +1680,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Enums">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1103-a-match-over-a-large-enum-hangs-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1103. A <code>match</code> over a large enum hangs analysis
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1907,16 +1873,7 @@ find which step goes superexponential first (the union, the shape's
 printing, or a comparison that re-walks it) and fix that rather than
 capping the depth to hide it.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
-<h3 id="b1103-a-match-over-a-large-enum-hangs-analysis">B1103. A <code>match</code> over a large enum hangs analysis<a class="headerlink" href="#b1103-a-match-over-a-large-enum-hangs-analysis" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>PHPStan's benchmark <code>tests/bench/data/bug-11263.php</code>, a backed enum of
-about 400 cases with methods that <code>match ($this)</code> or <code>match ($case)</code>
-against long lists of its cases, does not finish analysing within two
-minutes on a debug build. Each arm most likely narrows the subject by
-removing the cases it lists from the remaining union, re-resolving or
-re-comparing the full case list each time; find the step that is
-quadratic or worse in the number of cases and arms and make the narrowing
-incremental.</p>
+<p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
