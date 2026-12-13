@@ -80,7 +80,6 @@ mod exponentiation;
 mod function_calls;
 mod instantiation;
 mod key_path_calls;
-mod laravel_calls;
 mod literal_text;
 mod magento_calls;
 mod magic_constants;
@@ -123,7 +122,7 @@ pub(crate) use literal_text::{
     infer_array_literal_type, infer_type_from_constant_value,
     infer_type_from_constant_value_resolved,
 };
-pub(in crate::type_engine) use scope_reads::resolve_var_types;
+pub(crate) use scope_reads::resolve_var_types;
 pub(crate) use unary_prefix::{
     CastKind, array_cast_type, bitwise_not_result_type, cast_result_type, object_cast_type,
     unary_prefix_result_type,
@@ -135,6 +134,7 @@ pub(crate) use array_access::{
 pub(crate) use assignment_value::{
     assignment_value, coalesce_assign_value, compound_assignment_result,
 };
+#[cfg(feature = "laravel")]
 pub(crate) use branches::static_condition_truthiness;
 pub(crate) use calls::{
     ArgWalkerTypes, ClosureReturnMemoGuard, build_function_template_subs, closure_body_type,
@@ -256,7 +256,7 @@ fn resolved_type_with_lookup(
 /// instead: they nest one AST level per link, and recursing them would
 /// spend a stack frame per link to reach a type the loops below reach
 /// for free.
-pub(in crate::type_engine) fn resolve_rhs_expression<'b>(
+pub(crate) fn resolve_rhs_expression<'b>(
     expr: &'b Expression<'b>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {

@@ -81,7 +81,7 @@ struct MagoFormatterToml {
 ///
 /// `RawFormatSettings` is Mago's own deserialization type, so settings added
 /// by the embedded formatter are accepted without duplicating its schema.
-pub(super) fn load_mago_format_settings(
+pub(crate) fn load_mago_format_settings(
     config_path: &Path,
 ) -> Result<mago_formatter::settings::FormatSettings, String> {
     let source = crate::util::read_file_to_string(config_path)
@@ -99,6 +99,6 @@ pub(super) fn load_mago_format_settings(
 
 /// Convert a project [`PhpVersion`](crate::types::PhpVersion) into the
 /// mago-formatter's [`PHPVersion`](mago_php_version::PHPVersion).
-pub(super) fn to_mago_php_version(v: crate::types::PhpVersion) -> mago_php_version::PHPVersion {
+pub(crate) fn to_mago_php_version(v: crate::types::PhpVersion) -> mago_php_version::PHPVersion {
     mago_php_version::PHPVersion::new(v.major as u32, v.minor as u32, 0)
 }

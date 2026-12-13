@@ -700,6 +700,7 @@ async fn blade_move_workspace(files: &[(&str, &str)]) -> (Backend, tempfile::Tem
 /// view uses them: the `@use` directive, an import and a docblock inside
 /// an `@php` block, an inline fully-qualified name, and one written
 /// inside a directive's argument.
+#[cfg(feature = "laravel")]
 const TEMPLATE_NAMING_A_CLASS: &str = concat!(
     "@use('App\\Internal\\Widget')\n",
     "@php\n",
@@ -720,6 +721,7 @@ const TEMPLATE_IMPORTING_IN_A_PHP_BLOCK: &str = concat!(
     "<p>{{ Alias::label() }}</p>\n",
 );
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_namespace_move_rewrites_every_name_a_template_spells() {
     let (backend, dir) = blade_move_workspace(&[
@@ -792,6 +794,7 @@ async fn an_open_template_no_longer_abandons_the_whole_rename() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_class_rename_carries_a_templates_use_directive_with_it() {
     // The preprocessor hoists `@use` into the prologue, which translates
@@ -829,6 +832,7 @@ async fn a_class_rename_carries_a_templates_use_directive_with_it() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_class_move_carries_a_templates_names_to_the_new_namespace() {
     let (backend, dir) = blade_move_workspace(&[
@@ -858,6 +862,7 @@ async fn a_class_move_carries_a_templates_names_to_the_new_namespace() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_member_rename_lands_on_the_templates_own_line() {
     // A method renamed from a template's call site has to come back

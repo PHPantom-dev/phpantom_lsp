@@ -130,6 +130,7 @@ fn with_body_infer_memo(scope: MemoScope) -> BodyInferMemoGuard {
 /// can therefore outlive the per-file [`activate_type_engine_caches`]
 /// scopes nested inside the pass, which leave it alone because nested
 /// activation is a no-op.
+#[cfg(feature = "laravel")]
 pub(crate) fn activate_body_infer_memo() -> impl Drop {
     with_body_infer_memo(MemoScope::Shared)
 }
@@ -536,7 +537,7 @@ pub(crate) struct TypeEngineCaches {
     _closure_return: crate::type_engine::variable::rhs_resolution::ClosureReturnMemoGuard,
     _closure_text: super::closure_returns::ClosureTextMemoGuard,
     _include: crate::type_engine::variable::forward_walk::IncludeMemoGuard,
-    _form_request_rules: crate::virtual_members::laravel::validation_rules::RulesMemoGuard,
+    _form_request_rules: crate::laravel::RulesMemoGuard,
 }
 
 /// Activate every request-scoped type-engine memo for the current
@@ -571,9 +572,7 @@ fn type_engine_caches(scope: MemoScope) -> TypeEngineCaches {
         ),
         _closure_text: super::closure_returns::with_closure_text_memo(scope),
         _include: crate::type_engine::variable::forward_walk::with_include_memo(scope),
-        _form_request_rules: crate::virtual_members::laravel::validation_rules::with_rules_memo(
-            scope,
-        ),
+        _form_request_rules: crate::laravel::with_rules_memo(scope),
     }
 }
 

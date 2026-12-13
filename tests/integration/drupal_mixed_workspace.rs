@@ -519,6 +519,7 @@ async fn symfony_services_keep_working_beside_a_drupal_site() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn laravel_config_keys_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
@@ -656,6 +657,7 @@ async fn a_symfony_container_builder_still_names_services_beside_a_drupal_site()
 
 /// A Symfony template outside the Drupal web root names Symfony's routes,
 /// and Laravel's `route()` names Laravel's.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn symfony_and_laravel_routes_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;

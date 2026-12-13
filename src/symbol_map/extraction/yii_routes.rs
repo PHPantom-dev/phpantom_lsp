@@ -63,10 +63,7 @@ fn may_define_routes(ctx: &mut ExtractionCtx<'_>) -> bool {
 /// Read the routes `chain`, the outermost call of a method-call chain,
 /// defines, when it is a `Route` or `Group` chain the walk has not read
 /// yet as part of a group.
-pub(in crate::symbol_map::extraction) fn record_yii_route_chain(
-    chain: &Expression<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn record_yii_route_chain(chain: &Expression<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !may_define_routes(ctx) {
         return;
     }
@@ -312,10 +309,7 @@ fn route_handler(value: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Option<Stri
 
 /// Emit the route arguments the methods of `class` read with
 /// `#[RouteArgument('id')]`, each keyed by the method as a handler.
-pub(in crate::symbol_map::extraction) fn emit_yii_route_argument_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_yii_route_argument_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.yii {
         return;
     }
@@ -385,7 +379,7 @@ pub(in crate::symbol_map::extraction) fn emit_yii_route_argument_spans(
 /// `generateAbsolute()` passes after the route name it reads, each keyed by
 /// the route as well as the name, for the type engine to confirm against
 /// its receiver like the name.
-pub(in crate::symbol_map::extraction) fn record_yii_url_argument_sites(
+pub(crate) fn record_yii_url_argument_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,

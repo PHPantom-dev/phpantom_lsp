@@ -531,6 +531,7 @@ fn format_property_source_relationship_with_pivot() {
 
 /// An ability nothing in the project declares still hovers — with the one
 /// fact that is true of it, rather than a location it does not have.
+#[cfg(feature = "laravel")]
 #[test]
 fn an_unknown_ability_hovers_as_an_ability() {
     let backend = crate::Backend::new_test();
@@ -542,6 +543,7 @@ fn an_unknown_ability_hovers_as_an_ability() {
 
 /// A registration in a file outside the workspace (or before a root is known)
 /// still reports where the ability comes from, just without a path.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_definition_outside_the_workspace_hovers_without_a_path() {
     let backend = crate::Backend::new_test();
@@ -553,7 +555,7 @@ fn a_definition_outside_the_workspace_hovers_without_a_path() {
         let mut index = backend.laravel.gates.write();
         index.files.set_file(
             uri.to_string(),
-            crate::virtual_members::laravel::scan_gate_registrations(provider),
+            crate::laravel::virtual_members::scan_gate_registrations(provider),
         );
         index.rebuild();
     }

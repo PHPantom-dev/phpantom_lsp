@@ -35,8 +35,8 @@ use tower_lsp_server::gen_lsp_types::{
 
 use super::hook_sources::{DependencyHooks, listed_core_hooks};
 use crate::Backend;
-use crate::completion::laravel_string_keys::{ArgumentSlot, scalar_argument_at};
 use crate::completion::source::code_context::CodeContext;
+use crate::completion::string_keys::{ArgumentSlot, scalar_argument_at};
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap};
 use crate::text_position::{LineIndex, offset_to_position, position_to_offset};
 

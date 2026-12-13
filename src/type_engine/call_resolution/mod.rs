@@ -116,12 +116,14 @@ pub(crate) use return_types::{
     global_constant_class_reference_type, global_constant_value_type, literal_arg_type,
     resolve_static_access_type,
 };
+#[cfg(feature = "laravel")]
+pub(crate) use target_cache::activate_body_infer_memo;
 #[cfg(test)]
 pub(crate) use target_cache::test_body_inferences;
 pub(crate) use target_cache::{
-    TypeEngineCaches, activate_body_infer_memo, activate_type_engine_caches,
-    body_inference_context, body_inference_in_progress, call_site_param_types,
-    isolated_type_engine_caches, try_infer_body_return_type, try_infer_function_body_return_type,
+    TypeEngineCaches, activate_type_engine_caches, body_inference_context,
+    body_inference_in_progress, call_site_param_types, isolated_type_engine_caches,
+    try_infer_body_return_type, try_infer_function_body_return_type,
 };
 pub(crate) use template_binding::{
     TemplateCallee, bind_empty_variadic_templates, bind_template_args, instantiate_class,

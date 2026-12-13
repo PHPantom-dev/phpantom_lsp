@@ -29,7 +29,6 @@
 
 mod declaring;
 mod file_lookup;
-mod laravel;
 mod shape_keys;
 
 #[cfg(test)]
@@ -40,14 +39,13 @@ use tower_lsp_server::gen_lsp_types::*;
 use super::point_location;
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::laravel::{
+    extends_eloquent_model, is_accessor_or_mutator_method, where_property_method_to_column,
+};
 use crate::text_position::position_to_offset;
 use crate::types::ResolvedType;
 use crate::types::*;
 use crate::virtual_members::ResolvedClassCache;
-use crate::virtual_members::laravel::{
-    accessor_method_candidates, count_property_to_relationship_method, extends_eloquent_model,
-    is_accessor_or_mutator_method, where_property_method_to_column,
-};
 
 /// Pre-extracted context for a member definition lookup.
 ///
@@ -108,13 +106,13 @@ pub(super) enum MemberAccessHint {
 
 /// The request-wide inputs every phase of a member definition lookup
 /// shares.
-struct MemberLookup<'a> {
-    uri: &'a str,
-    content: &'a str,
+pub(crate) struct MemberLookup<'a> {
+    pub(crate) uri: &'a str,
+    pub(crate) content: &'a str,
     cursor_offset: u32,
     member_name: &'a str,
     access_hint: MemberAccessHint,
-    class_loader: &'a ResolvedClassLoader<'a>,
+    pub(crate) class_loader: &'a ResolvedClassLoader<'a>,
 }
 
 impl Backend {
@@ -122,6 +120,7 @@ impl Backend {
 
     /// Resolve a column named in framework metadata through the normal
     /// property lookup, including accessors and inherited model array entries.
+    #[cfg(feature = "laravel")]
     pub(crate) fn model_column_declaration_location(
         &self,
         model: &ClassInfo,
@@ -574,7 +573,7 @@ impl Backend {
     /// and FQN, bundling the `find_class_file_content` → `find_member_position`
     /// → `point_location` sequence shared by every member-position lookup
     /// in this module.
-    fn member_position_location(
+    pub(crate) fn member_position_location(
         &self,
         declaring_fqn: &str,
         uri: &str,
@@ -636,65 +635,14 @@ impl Backend {
             return Some((effective_name.to_string(), cls, fqn));
         }
 
-        // Try scope mapping: active → scopeActive
-        let scope_name = Self::scope_method_name(effective_name);
-        if let Some((cls, fqn)) =
-            Self::find_declaring_class(lookup_class, &scope_name, class_loader)
-        {
-            return Some((scope_name, cls, fqn));
-        }
-
-        // Try scope-on-Builder: when the target is an Eloquent
-        // Builder<Model>, look for scopeXxx on the model class.
-        if let Some((cls, fqn, sname)) = Self::find_scope_on_builder_model(
+        if let Some(found) = Self::resolve_laravel_search_name(
             target_class,
             lookup_class,
             effective_name,
             class_loader,
+            cache,
         ) {
-            return Some((sname, cls, fqn));
-        }
-
-        // Try accessor mapping: display_name → getDisplayNameAttribute or avatarUrl
-        if let Some((name, cls, fqn)) = accessor_method_candidates(effective_name)
-            .into_iter()
-            .find_map(|candidate| {
-                Self::find_declaring_class(lookup_class, &candidate, class_loader)
-                    .filter(|(cls, _)| is_accessor_or_mutator_method(cls, &candidate))
-                    .map(|(cls, fqn)| (candidate, cls, fqn))
-            })
-        {
-            return Some((name, cls, fqn));
-        }
-
-        // Try *_count → relationship method mapping:
-        // posts_count → posts, master_recipe_count → masterRecipe
-        if let Some((name, cls, fqn)) =
-            count_property_to_relationship_method(target_class, effective_name).and_then(
-                |rel_method| {
-                    Self::find_declaring_class(lookup_class, &rel_method, class_loader)
-                        .map(|(cls, fqn)| (rel_method, cls, fqn))
-                },
-            )
-        {
-            return Some((name, cls, fqn));
-        }
-
-        // Try builder-forwarded method: Laravel's Model::__callStatic
-        // delegates to Builder. The real Model has no @mixin, so we check
-        // explicitly.
-        if let Some((cls, fqn)) =
-            Self::find_builder_forwarded_method(lookup_class, effective_name, class_loader)
-        {
-            return Some((effective_name.to_string(), cls, fqn));
-        }
-
-        // Try facade-forwarded method: `Facade::__callStatic` hands the
-        // call to the instance its `getFacadeAccessor()` names.
-        if let Some((cls, fqn)) =
-            Self::find_facade_forwarded_method(lookup_class, effective_name, class_loader, cache)
-        {
-            return Some((effective_name.to_string(), cls, fqn));
+            return Some(found);
         }
 
         // A call on a Prophecy `ObjectProphecy<Foo>` names `Foo`'s method.

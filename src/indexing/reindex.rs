@@ -97,7 +97,7 @@ impl Backend {
                 // A deleted file no longer declares the config keys it wrote
                 // at runtime.  A file that was merely changed re-registers
                 // them when it is re-parsed below.
-                self.laravel.runtime_config_keys.write().remove(uri);
+                self.forget_laravel_runtime_config_keys(uri);
                 // The Laravel registries a file fed (macros, storage drivers,
                 // commands, morph aliases, gates, provider resources), and the
                 // classes a Drupal service provider gives services, are

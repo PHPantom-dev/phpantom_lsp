@@ -63,7 +63,7 @@ impl Backend {
                 bundle_dir(class, file_dir)
             })?;
         let base = self.yii_asset_dir(&dir)?;
-        crate::completion::laravel_paths::directory_entry_completion(
+        crate::completion::directory_entries::directory_entry_completion(
             &base,
             typed,
             literal_start,

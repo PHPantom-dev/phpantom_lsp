@@ -25,9 +25,9 @@ use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::laravel::ELOQUENT_BUILDER_FQN;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::ResolutionCtx;
-use crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN;
 
 thread_local! {
     /// Positions currently being resolved by
@@ -702,7 +702,7 @@ pub(in crate::type_engine) fn find_owner_by_name(
 /// `class-string<T>`, or a string spelling a class), or else the class of
 /// the object it holds, which PHP dispatches a static call on just the
 /// same.
-pub(in crate::type_engine) fn resolve_static_receiver_classes(
+pub(crate) fn resolve_static_receiver_classes(
     class_expr: &Expression<'_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<Arc<ClassInfo>> {
@@ -1231,7 +1231,7 @@ fn extract_generic_args_from_methods(class: &ClassInfo, class_fqn: &str) -> Opti
 
 /// Recover the model from a resolved builder's fluent return types,
 /// including scopes returning the custom builder itself.
-pub(in crate::type_engine) fn extract_model_from_builder(builder: &ClassInfo) -> Option<PhpType> {
+pub(crate) fn extract_model_from_builder(builder: &ClassInfo) -> Option<PhpType> {
     let builder_fqn = builder.fqn();
     for method in &builder.methods {
         if let Some(ref ret) = method.return_type

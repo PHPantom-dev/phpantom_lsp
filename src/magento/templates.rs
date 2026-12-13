@@ -246,8 +246,9 @@ impl Backend {
             TextEdit,
         };
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        let call =
-            crate::completion::eloquent_string::detect_string_call_context(content, cursor, code)?;
+        let call = crate::completion::source::string_call::detect_string_call_context(
+            content, cursor, code,
+        )?;
         if call.arg_index != 0
             || call.is_static
             || !call.method_name.eq_ignore_ascii_case("getData")

@@ -59,7 +59,8 @@ pub struct ResolvedCacheInner {
     /// short-name matching that eviction performs.
     reverse_deps: HashMap<String, HashSet<ResolvedClassCacheKey>>,
     /// The project facts the Laravel providers read.
-    laravel: crate::virtual_members::laravel::LaravelCacheState,
+    #[cfg(feature = "laravel")]
+    laravel: crate::laravel::LaravelCacheState,
     /// The project facts the Doctrine repository members read.
     doctrine: crate::doctrine::DoctrineCacheState,
     /// The project facts the Drupal providers read.
@@ -352,7 +353,8 @@ impl ResolvedCacheInner {
     }
 
     /// The project facts the Laravel providers read.
-    pub(crate) fn laravel(&self) -> &crate::virtual_members::laravel::LaravelCacheState {
+    #[cfg(feature = "laravel")]
+    pub(crate) fn laravel(&self) -> &crate::laravel::LaravelCacheState {
         &self.laravel
     }
 
@@ -373,9 +375,17 @@ impl ResolvedCacheInner {
         self.drupal = drupal;
     }
 
-    pub(crate) fn laravel_mut(
-        &mut self,
-    ) -> &mut crate::virtual_members::laravel::LaravelCacheState {
+    /// Whether the project is a Laravel application, whose Laravel
+    /// providers run.
+    pub(crate) fn is_laravel_enabled(&self) -> bool {
+        #[cfg(feature = "laravel")]
+        return self.laravel.is_enabled();
+        #[cfg(not(feature = "laravel"))]
+        false
+    }
+
+    #[cfg(feature = "laravel")]
+    pub(crate) fn laravel_mut(&mut self) -> &mut crate::laravel::LaravelCacheState {
         &mut self.laravel
     }
 
@@ -811,9 +821,11 @@ impl TransformFingerprint {
 /// transforms below by these non-zero markers.
 pub(crate) mod transform_flags {
     /// Builder instance method forwarded onto a model as `static`.
+    #[cfg(feature = "laravel")]
     pub const FORWARD_AS_STATIC: u8 = 1;
     /// Model `@method` virtual forwarded onto a Builder as an instance
     /// method.
+    #[cfg(feature = "laravel")]
     pub const FORWARD_AS_INSTANCE: u8 = 2;
     /// Mixin member marked virtual on the consuming class.
     pub const MIXIN_VIRTUAL: u8 = 4;
@@ -821,15 +833,19 @@ pub(crate) mod transform_flags {
     /// rewrite applied.
     pub const MIXIN_VIRTUAL_DECORATED: u8 = 4 | 8;
     /// Model scope method rewritten to its public Builder-instance form.
+    #[cfg(feature = "laravel")]
     pub const SCOPE_INSTANCE: u8 = 16;
     /// Builder-typed return rewritten to the `ForwardsCalls` decorator
     /// that the method was injected onto (an Eloquent relation).
+    #[cfg(feature = "laravel")]
     pub const FORWARDS_CALLS_SELF: u8 = 32;
     /// Model query factory (`newQuery()` and friends) whose return type
     /// is replaced with the model's own builder.
+    #[cfg(feature = "laravel")]
     pub const QUERY_FACTORY: u8 = 64;
     /// [`FORWARDS_CALLS_SELF`] for a method declared on the builder, whose
     /// self-referencing returns are rewritten to the decorator as well.
+    #[cfg(feature = "laravel")]
     pub const FORWARDS_CALLS_BUILDER_SELF: u8 = 128;
 }
 

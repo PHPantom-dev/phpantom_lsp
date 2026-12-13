@@ -7,7 +7,7 @@
 //! registrations feed the declaration chain documented in [`super::signature`].
 //!
 //! The registrations themselves are scanned with the rest of a provider's
-//! resources (see [`crate::virtual_members::laravel::view_data`]). What
+//! resources (see [`crate::laravel::virtual_members::view_data`]). What
 //! happens here is resolving each recorded value expression to a type through
 //! the same pipeline call-site inference uses, and matching a composer's view
 //! patterns against the template's own names.
@@ -25,11 +25,11 @@ use mago_syntax::cst::*;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::laravel::virtual_members::SharedViewVar;
 use crate::parser::with_parsed_program;
 use crate::php_type::PhpType;
 use crate::type_engine::resolver::{FileCtx, LendsLoaders, VarResolutionCtx};
 use crate::types::ClassInfo;
-use crate::virtual_members::laravel::SharedViewVar;
 
 use super::call_site_inference::InjectedVars;
 
@@ -177,7 +177,7 @@ impl Backend {
         let (Some(path), Some(content)) = (path, self.get_file_content(&uri)) else {
             return Vec::new();
         };
-        crate::virtual_members::laravel::composer_class_vars(&content, &path)
+        crate::laravel::virtual_members::composer_class_vars(&content, &path)
     }
 
     /// Resolve the expression starting at each of `offsets` in one file.

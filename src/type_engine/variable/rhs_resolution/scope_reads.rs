@@ -16,7 +16,7 @@ use crate::types::ResolvedType;
 /// avoiding re-entry into the forward walk.  Otherwise falls back to
 /// [`resolution::resolve_variable_types`] (which itself checks the
 /// diagnostic scope cache and then delegates to the forward walker).
-pub(in crate::type_engine) fn resolve_var_types(
+pub(crate) fn resolve_var_types(
     var_name: &str,
     ctx: &VarResolutionCtx<'_>,
     cursor_offset: u32,

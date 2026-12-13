@@ -126,14 +126,14 @@ impl crate::Backend {
     /// 4's component namespaces.
     pub(crate) fn laravel_view_namespace_dirs(
         &self,
-    ) -> Vec<crate::virtual_members::laravel::ProviderResource> {
+    ) -> Vec<crate::laravel::virtual_members::ProviderResource> {
         let mut dirs = self.laravel.provider_resources.read().view_dirs.clone();
         dirs.extend(
             self.livewire_views()
                 .namespaces
                 .iter()
                 .map(
-                    |(namespace, path)| crate::virtual_members::laravel::ProviderResource {
+                    |(namespace, path)| crate::laravel::virtual_members::ProviderResource {
                         path: path.clone(),
                         namespace: namespace.clone(),
                     },
@@ -302,6 +302,50 @@ fn extract_view_path_arg(s: &str) -> Option<String> {
     }
 
     None
+}
+
+impl crate::Backend {
+    /// The Blade file a view named `view_key` would be.
+    pub(crate) fn missing_view_file(&self, view_key: &str) -> Option<PathBuf> {
+        let target_dir = self.laravel_view_create_target(view_key)?;
+        let rel = match view_key.split_once("::") {
+            Some((_, name)) => name,
+            None => view_key,
+        }
+        .replace('.', "/");
+        // `Path::join` replaces the base with an absolute or drive-prefixed
+        // name, so `view('/tmp/x')` would otherwise point outside the
+        // view directory.
+        crate::util::is_contained_relative_path(Path::new(&rel))
+            .then(|| target_dir.join(format!("{rel}.blade.php")))
+    }
+
+    /// Where a missing view named `view_key` should be created.
+    ///
+    /// A `package::name` view belongs under the package's own registered
+    /// view directory. A plain name goes under the first configured view
+    /// root, falling back to Laravel's conventional `resources/views` even
+    /// when it does not exist yet, so the very first view in a fresh
+    /// project can still be created.
+    fn laravel_view_create_target(&self, view_key: &str) -> Option<PathBuf> {
+        if let Some((namespace, _)) = view_key.split_once("::") {
+            return self
+                .laravel_view_namespace_dirs()
+                .into_iter()
+                .find(|res| res.namespace == namespace)
+                .map(|res| res.path);
+        }
+
+        if let Some(root) = self.laravel_view_roots().first() {
+            return Some(root.path.clone());
+        }
+
+        self.workspace
+            .workspace_root
+            .read()
+            .clone()
+            .map(|root| root.join("resources/views"))
+    }
 }
 
 #[cfg(test)]

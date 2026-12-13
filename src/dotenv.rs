@@ -116,7 +116,7 @@ pub(crate) struct EnvDeclaration {
 pub(crate) fn env_declaration(backend: &Backend, key: &str) -> Option<EnvDeclaration> {
     let root = backend.laravel_root()?;
     if backend.is_symfony_project()
-        && !backend.resolved_class_cache.read().laravel().is_enabled()
+        && !backend.resolved_class_cache.read().is_laravel_enabled()
         && let Some((file, value)) = symfony_declaration(&root, key)
     {
         return Some(EnvDeclaration {

@@ -334,6 +334,7 @@ impl Backend {
     /// Laravel's optional root facade aliases are used only when no real
     /// global class owns the same name. This membership check does not lazy
     /// load the class, keeping completion on that fallback allocation-free.
+    #[cfg(feature = "laravel")]
     pub(crate) fn has_indexed_class(&self, fqn: &str) -> bool {
         self.symbols.fqn_uri_index.read().get(fqn).is_some()
     }

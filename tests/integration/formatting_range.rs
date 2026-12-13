@@ -113,6 +113,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_range_formatting_blade_template() {
         let text = "@if($x)\n<p>a</p>\n<p>b</p>\n@endif\n";

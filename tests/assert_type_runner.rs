@@ -36,6 +36,9 @@
 //! To skip an assertion that PHPantom cannot yet handle, add `// SKIP`
 //! on the same line as the `assertType()` call.
 //!
+//! A file that tests Laravel support outside `tests/larastan/` says so with
+//! a `// requires: laravel` line, and a build without the feature skips it.
+//!
 //! Expected types are matched exactly, modulo the cosmetic spellings
 //! `normalize_type` canonicalizes. In particular a scalar literal is not
 //! interchangeable with its base type: an assertion expecting `string`
@@ -1669,6 +1672,15 @@ fn declare_testing_functions(backend: &Backend, path: &Path) {
 }
 
 fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> {
+    if !cfg!(feature = "laravel")
+        && content
+            .lines()
+            .any(|line| line.trim() == "// requires: laravel")
+    {
+        eprintln!("SKIPPED: {} needs the `laravel` feature", path.display());
+        return Ok(());
+    }
+
     // Parse assertions from original source.
     let assertions = extract_assert_type_calls(&content);
 
@@ -1823,12 +1835,14 @@ fn main() -> std::process::ExitCode {
         "tests/phpstan_symfony/data",
         "tests/phpstan_doctrine/data",
         "tests/phpstan_phpunit/data",
-        "tests/larastan/data",
-        "tests/larastan/app/Console",
         "tests/phoxite",
         "tests/mago",
         "tests/pun",
     ];
+    if cfg!(feature = "laravel") {
+        roots.push("tests/larastan/data");
+        roots.push("tests/larastan/app/Console");
+    }
     if cfg!(feature = "wordpress") {
         roots.push("tests/wordpress_stubs/data");
     }

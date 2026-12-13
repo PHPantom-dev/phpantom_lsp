@@ -24,7 +24,7 @@ use crate::yii::forms::{
 
 /// Emit the properties the method call `method(arguments)`, written with
 /// `->` or `::`, names on the object it is given.
-pub(in crate::symbol_map::extraction) fn emit_yii_form_property_spans(
+pub(crate) fn emit_yii_form_property_spans(
     method: &str,
     arguments: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,

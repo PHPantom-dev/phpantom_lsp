@@ -34,8 +34,7 @@ const CONFIGURATOR_NS: &str = SYMFONY_CONTAINER_CONFIGURATOR_NS;
 const DEFINITION: &str = "Symfony\\Component\\DependencyInjection\\Definition";
 const CHILD_DEFINITION: &str = "Symfony\\Component\\DependencyInjection\\ChildDefinition";
 const AUTOWIRE_ATTRIBUTE: &str = "Symfony\\Component\\DependencyInjection\\Attribute\\Autowire";
-pub(in crate::symbol_map::extraction) const TEMPLATE_ATTRIBUTE: &str =
-    "Symfony\\Bridge\\Twig\\Attribute\\Template";
+pub(crate) const TEMPLATE_ATTRIBUTE: &str = "Symfony\\Bridge\\Twig\\Attribute\\Template";
 const TRANSLATABLE_MESSAGE: &str = "Symfony\\Component\\Translation\\TranslatableMessage";
 const TRANSLATE_FUNCTION: &str = "Symfony\\Component\\Translation\\t";
 const AS_EVENT_LISTENER: &str = "Symfony\\Component\\EventDispatcher\\Attribute\\AsEventListener";
@@ -207,7 +206,7 @@ pub(crate) fn symfony_receiver_method(
 /// Record the service IDs and parameter names a method call may name, for
 /// the type engine to confirm against its receiver, and what a configurator
 /// call declares one as.
-pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
+pub(crate) fn record_symfony_receiver_sites(
     object: &Expression<'_>,
     member_name: &str,
     argument_list: &ArgumentList<'_>,
@@ -460,10 +459,7 @@ fn own_names_of(class: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> u8 {
 
 /// Note a variable or property assigned a router or Twig environment the
 /// file builds itself (see [`own_names_of`]).
-pub(in crate::symbol_map::extraction) fn note_own_receiver_assignment(
-    assign: &Assignment<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn note_own_receiver_assignment(assign: &Assignment<'_>, ctx: &mut ExtractionCtx<'_>) {
     if (!ctx.symfony && !ctx.twig) || !assign.operator.is_assign() {
         return;
     }
@@ -524,10 +520,7 @@ fn note_own_receiver_lookup(
 
 /// Note a `try` whose `catch` copes with a name its lookups miss: one that
 /// catches the exception the lookup throws, or one of its parents.
-pub(in crate::symbol_map::extraction) fn note_lookup_guards(
-    try_stmt: &Try<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn note_lookup_guards(try_stmt: &Try<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony && !ctx.twig {
         return;
     }
@@ -548,7 +541,7 @@ pub(in crate::symbol_map::extraction) fn note_lookup_guards(
 /// Mark the lookups the file is written to do without as such: the ones
 /// inside a guarding `try` (see [`note_lookup_guards`]), and the ones on a
 /// router or Twig environment the file builds itself.
-pub(in crate::symbol_map::extraction) fn apply_lookup_guards(ctx: &mut ExtractionCtx<'_>) {
+pub(crate) fn apply_lookup_guards(ctx: &mut ExtractionCtx<'_>) {
     let own_receivers = std::mem::take(&mut ctx.own_receivers);
     let own_lookups = std::mem::take(&mut ctx.own_receiver_lookups);
     if ctx.lookup_guards.is_empty() && own_receivers.is_empty() {
@@ -617,10 +610,7 @@ fn literal_name_prefix<'a>(value: &Expression<'a>, content: &str) -> &'a str {
 /// that overrides `loadRoutes()` loads routes some other way than the
 /// routing files read (see [`crate::symfony::route_world`]), and the
 /// parameters a kernel's `getKernelParameters()` adds are declared there.
-pub(in crate::symbol_map::extraction) fn note_symfony_framework_class(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn note_symfony_framework_class(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony && !ctx.twig {
         return;
     }
@@ -1002,7 +992,7 @@ fn placeholder_strings(value: &Expression<'_>, found: &mut Vec<(u32, u32)>) {
 /// file's closure takes, or a kernel's `configureRoutes()`.  The kernel's
 /// container configurator has an `import()` of its own, so the receiver of
 /// one is what tells the two apart.
-pub(in crate::symbol_map::extraction) fn note_routing_configurator_parameter(
+pub(crate) fn note_routing_configurator_parameter(
     param: &FunctionLikeParameter<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -1026,7 +1016,7 @@ pub(in crate::symbol_map::extraction) fn note_routing_configurator_parameter(
 
 /// Track what a variable assigned a routing configurator's collection
 /// prefixes the routes added on it with.
-pub(in crate::symbol_map::extraction) fn note_route_configurator_assignment(
+pub(crate) fn note_route_configurator_assignment(
     assign: &Assignment<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -1386,7 +1376,7 @@ pub(crate) fn is_translate_function(resolved: &str) -> bool {
 }
 
 /// Emit the spans a `new TranslatableMessage(…)` names.
-pub(in crate::symbol_map::extraction) fn emit_symfony_instantiation_spans(
+pub(crate) fn emit_symfony_instantiation_spans(
     class: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -1413,7 +1403,7 @@ pub(in crate::symbol_map::extraction) fn emit_symfony_instantiation_spans(
                 Argument::Named(_) => None,
             });
         if let Some(bus) = bus {
-            push_laravel_string_span(
+            push_string_key_span(
                 StringKeyKind::MessengerBus,
                 false,
                 false,
@@ -1494,7 +1484,7 @@ pub(crate) fn configurator_function_kind(resolved: &str) -> Option<StringKeyKind
 
 /// Emit the span a configurator function call names, when the call
 /// resolves to one.
-pub(in crate::symbol_map::extraction) fn emit_symfony_function_call_span(
+pub(crate) fn emit_symfony_function_call_span(
     name_offset: u32,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -1513,7 +1503,7 @@ pub(in crate::symbol_map::extraction) fn emit_symfony_function_call_span(
         return;
     };
     if let Some(Argument::Positional(argument)) = argument_list.arguments.iter().next() {
-        push_laravel_string_span(
+        push_string_key_span(
             kind,
             false,
             false,
@@ -1534,7 +1524,7 @@ pub(crate) fn is_autowire_attribute(class_name: &str) -> bool {
 /// Emit the spans an `#[Autowire]` attribute names: `service:` a service
 /// ID, `param:` a parameter, and its value an `@id` service reference or
 /// the `%name%` placeholders it is built from.
-pub(in crate::symbol_map::extraction) fn emit_autowire_attribute_spans(
+pub(crate) fn emit_autowire_attribute_spans(
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -1548,7 +1538,7 @@ pub(in crate::symbol_map::extraction) fn emit_autowire_attribute_spans(
             _ => continue,
         };
         match parameter {
-            "service" => push_laravel_string_span(
+            "service" => push_string_key_span(
                 StringKeyKind::ServiceId,
                 false,
                 false,
@@ -1556,7 +1546,7 @@ pub(in crate::symbol_map::extraction) fn emit_autowire_attribute_spans(
                 ctx.content,
                 &mut ctx.spans,
             ),
-            "param" => push_laravel_string_span(
+            "param" => push_string_key_span(
                 StringKeyKind::ContainerParameter,
                 false,
                 false,
@@ -1584,14 +1574,14 @@ pub(in crate::symbol_map::extraction) fn emit_autowire_attribute_spans(
 
 /// Emit the serializer groups an attribute's arguments name (see
 /// [`crate::symfony::serializer`]).
-pub(in crate::symbol_map::extraction) fn emit_serializer_group_spans(
+pub(crate) fn emit_serializer_group_spans(
     attribute: crate::symfony::serializer::GroupsAttribute,
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
     let (groups, is_write) = crate::symfony::serializer::attribute_groups(attribute, argument_list);
     for group in groups {
-        push_laravel_string_span(
+        push_string_key_span(
             StringKeyKind::SerializerGroup,
             is_write,
             false,
@@ -1638,14 +1628,14 @@ pub(crate) fn is_template_attribute(class_name: &str) -> bool {
 
 /// Emit the template a `#[Template]` attribute renders the action's result
 /// with.
-pub(in crate::symbol_map::extraction) fn emit_template_attribute_span(
+pub(crate) fn emit_template_attribute_span(
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
     if !ctx.symfony {
         return;
     }
-    try_emit_laravel_string_span_partial_for_parameter(
+    try_emit_string_key_span_partial_for_parameter(
         StringKeyKind::TwigTemplate,
         argument_list,
         "template",
@@ -1656,7 +1646,7 @@ pub(in crate::symbol_map::extraction) fn emit_template_attribute_span(
 
 /// Whether `class_name`, as resolved, is Symfony's `#[Route]`, under its
 /// current name or the `Annotation` one older applications import.
-pub(in crate::symbol_map::extraction) fn is_route_attribute(class_name: &str) -> bool {
+pub(crate) fn is_route_attribute(class_name: &str) -> bool {
     let class_name = class_name.trim_start_matches('\\');
     ROUTE_ATTRIBUTES
         .iter()
@@ -1664,7 +1654,7 @@ pub(in crate::symbol_map::extraction) fn is_route_attribute(class_name: &str) ->
 }
 
 /// A route's name, as its declaration writes it.
-pub(in crate::symbol_map::extraction) enum RouteName {
+pub(crate) enum RouteName {
     /// No name: Symfony derives one from the class and the method.
     Absent,
     /// A literal, with the byte range of its text.
@@ -1675,8 +1665,8 @@ pub(in crate::symbol_map::extraction) enum RouteName {
 
 /// One `#[Route]` attribute or `@Route` annotation, by what bears on the
 /// names it declares.
-pub(in crate::symbol_map::extraction) struct RouteDeclaration {
-    pub(in crate::symbol_map::extraction) name: RouteName,
+pub(crate) struct RouteDeclaration {
+    pub(crate) name: RouteName,
     /// The byte range a derived name spans: the path, or the whole
     /// declaration when the path is not a literal.
     at: (usize, usize),
@@ -1758,7 +1748,7 @@ fn route_name_value(
 /// The routes the `#[Route]` attributes in `attribute_lists` declare, and
 /// the `@Route` annotations in `docblock` (its text and offset), on `class`
 /// or one of its methods.
-pub(in crate::symbol_map::extraction) fn route_declarations(
+pub(crate) fn route_declarations(
     attribute_lists: &Sequence<'_, AttributeList<'_>>,
     docblock: Option<(&str, u32)>,
     class: &Class<'_>,
@@ -2065,10 +2055,7 @@ fn annotation_routes(doc: &str, offset: usize) -> Vec<RouteDeclaration> {
 /// generates the current locale's.  An action with exactly one route also
 /// answers to `App\Controller\Foo::bar`, and a class whose only route is
 /// its `__invoke()` to `App\Controller\Foo` and `App\Controller\Foo::__invoke`.
-pub(in crate::symbol_map::extraction) fn emit_symfony_route_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2204,10 +2191,7 @@ fn declare_route(
 
 /// Emit the fields a form type maps to its data class, as accesses to the
 /// data class's properties (see [`crate::symfony::forms`]).
-pub(in crate::symbol_map::extraction) fn emit_symfony_form_field_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_symfony_form_field_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2245,10 +2229,7 @@ pub(in crate::symbol_map::extraction) fn emit_symfony_form_field_spans(
 
 /// Emit the configuration keys a bundle's `getConfigTreeBuilder()`
 /// declares (see [`crate::symfony::config_tree`]).
-pub(in crate::symbol_map::extraction) fn emit_symfony_config_tree_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_symfony_config_tree_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2271,7 +2252,7 @@ pub(in crate::symbol_map::extraction) fn emit_symfony_config_tree_spans(
 }
 
 /// The attributes among `attribute_lists` that resolve to `class_name`.
-pub(in crate::symbol_map::extraction) fn attributes_named<'e, 'a>(
+pub(crate) fn attributes_named<'e, 'a>(
     attribute_lists: &'e Sequence<'a, AttributeList<'a>>,
     class_name: &'e str,
     ctx: &'e ExtractionCtx<'_>,
@@ -2291,7 +2272,7 @@ pub(in crate::symbol_map::extraction) fn attributes_named<'e, 'a>(
 /// The arguments of `attribute`, each with the constructor parameter it is
 /// passed to: a named one by its name, a positional one by its place in
 /// `parameters`.
-pub(in crate::symbol_map::extraction) fn attribute_arguments<'e, 'a>(
+pub(crate) fn attribute_arguments<'e, 'a>(
     attribute: &'e Attribute<'a>,
     parameters: &[&'static str],
 ) -> Vec<(&'e str, &'e Expression<'a>)> {
@@ -2348,10 +2329,7 @@ fn push_own_method_span(
 /// returns.  Each subscription declares the event name.
 ///
 /// Drupal reads subscribers too, but never honours the attribute.
-pub(in crate::symbol_map::extraction) fn emit_symfony_listener_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_symfony_listener_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.service_container {
         return;
     }
@@ -2423,7 +2401,7 @@ pub(in crate::symbol_map::extraction) fn emit_symfony_listener_spans(
 
 /// Push the event name a listener subscribes to, when it is a string.
 fn push_event_span(event: &Expression<'_>, content: &str, spans: &mut Vec<SymbolSpan>) {
-    push_laravel_string_span(
+    push_string_key_span(
         StringKeyKind::SymfonyEvent,
         true,
         false,
@@ -2632,10 +2610,7 @@ fn collect_subscriber_map_writes<'a>(
 /// `__invoke()` when it names none; one on a method registers that method.
 /// The message is the attribute's `handles:`, else each class the method's
 /// first parameter is typed with.
-pub(in crate::symbol_map::extraction) fn emit_messenger_handler_sites(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_messenger_handler_sites(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2664,7 +2639,7 @@ pub(in crate::symbol_map::extraction) fn emit_messenger_handler_sites(
         let mut handles = None;
         for (parameter, value) in attribute_arguments(attribute, MESSAGE_HANDLER_PARAMETERS) {
             match parameter {
-                "bus" => push_laravel_string_span(
+                "bus" => push_string_key_span(
                     StringKeyKind::MessengerBus,
                     false,
                     false,
@@ -2825,7 +2800,7 @@ fn push_action_route_spans(
 /// one, and its aliases, each under every one of its `locales`.  A localized route's own
 /// name still generates the current locale's route; an alias's does not.
 /// Whether its name cannot be read.
-pub(in crate::symbol_map::extraction) fn push_route_spans(
+pub(crate) fn push_route_spans(
     route: &RouteDeclaration,
     prefix: &str,
     derived: Option<String>,

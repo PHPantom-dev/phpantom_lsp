@@ -17,8 +17,8 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
-use crate::completion::eloquent_string::StringCallContext;
 use crate::completion::named_args::NamedArgContext;
+use crate::completion::source::string_call::StringCallContext;
 use crate::completion::use_edit::{build_use_edit, short_name_needs_import};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{
@@ -468,7 +468,7 @@ impl Backend {
             .filter_map(|v| crate::util::unescape_php_string_literal(v))
             .filter(|s| s.to_lowercase().starts_with(&partial))
             .collect();
-        crate::completion::laravel_string_keys::string_key_response(
+        crate::completion::string_keys::string_key_response(
             strings,
             CompletionItemKind::Value,
             content,

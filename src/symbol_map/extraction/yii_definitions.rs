@@ -37,7 +37,7 @@ struct DefinedClass {
 ///
 /// A definition nested in this one's values is an array of its own, which
 /// the walk reads when it gets there.  `start` is where the array starts.
-pub(in crate::symbol_map::extraction) fn emit_yii_definition_spans(
+pub(crate) fn emit_yii_definition_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     start: u32,
     ctx: &mut ExtractionCtx<'_>,

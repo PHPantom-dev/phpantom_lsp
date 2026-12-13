@@ -24,6 +24,7 @@ fn actions_on_line(
 
 const CONTROLLER: &str = "<?php\nnamespace App\\Http\\Controllers;\n\nclass HomeController\n{\n    public function index(): string\n    {\n        return view('missing.page');\n    }\n}\n";
 
+#[cfg(feature = "laravel")]
 #[test]
 fn offered_and_falls_back_to_conventional_dir_when_none_exists() {
     let (backend, dir) = create_psr4_workspace(COMPOSER, &[("app/HomeController.php", CONTROLLER)]);
@@ -50,6 +51,7 @@ fn offered_and_falls_back_to_conventional_dir_when_none_exists() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn offered_under_an_existing_view_root() {
     let (backend, dir) = create_psr4_workspace(
@@ -100,6 +102,7 @@ fn not_offered_when_the_view_already_resolves() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn an_absolute_looking_name_is_created_inside_the_view_root() {
     let controller = CONTROLLER.replace("missing.page", "/tmp/phpantom-escape");
@@ -137,8 +140,10 @@ fn not_offered_when_cursor_is_elsewhere() {
     assert!(find_action(&actions, "Create missing view").is_none());
 }
 
+#[cfg(feature = "laravel")]
 const TYPO_CONTROLLER: &str = "<?php\nnamespace App\\Http\\Controllers;\n\nclass MailController\n{\n    public function index(): string\n    {\n        return view('emails.welcom');\n    }\n}\n";
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_close_view_name_is_offered_before_creating_one() {
     let (backend, dir) = create_psr4_workspace(
@@ -190,6 +195,7 @@ fn a_close_view_name_is_offered_before_creating_one() {
     assert_eq!(create.is_preferred, None);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_name_is_offered_when_none_is_close() {
     let (backend, dir) = create_psr4_workspace(

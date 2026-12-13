@@ -244,7 +244,8 @@ impl Backend {
     /// brackets and, unlike the hand-rolled scan this replaced, string
     /// literals too, so a comma inside `'a, b'` no longer ends the first
     /// argument.
-    pub(super) fn extract_first_arg_text(args_text: &str) -> Option<String> {
+    #[cfg(feature = "laravel")]
+    pub(crate) fn extract_first_arg_text(args_text: &str) -> Option<String> {
         let first = split_top_level_commas(args_text).into_iter().next()?.trim();
         (!first.is_empty()).then(|| crate::call_args::text_arg_value(first).to_string())
     }

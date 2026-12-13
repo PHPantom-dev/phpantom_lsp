@@ -1,5 +1,6 @@
 // test: Storage::fake() resolves to the concrete FilesystemAdapter
 // feature: completion
+// requires: laravel
 // The facade declares fake() as returning the Filesystem contract, but its
 // body always builds a FilesystemAdapter. The Laravel patch corrects the
 // return type so adapter-only assertion helpers resolve on the faked disk.

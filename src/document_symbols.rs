@@ -21,14 +21,13 @@
 //! preprocessor emits, so the tree they build is translated back to the
 //! template's own coordinates and the template's own landmarks (its
 //! sections, stacks, and component tags) are added on top. See
-//! [`crate::blade::outline`].
+//! `crate::blade::outline`.
 
 use std::fmt::Write;
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::blade::outline::OutlineEntry;
 use crate::php_type::PhpType;
 use crate::text_position::LineIndex;
 use crate::types::{
@@ -133,20 +132,11 @@ impl Backend {
         uri: &str,
         php_symbols: Vec<DocumentSymbol>,
     ) -> Option<DocumentSymbolResponse> {
-        let content = self.get_file_content_arc(uri)?;
-        let idx = LineIndex::new(&content);
-
         let mut symbols: Vec<DocumentSymbol> = php_symbols
             .into_iter()
             .filter_map(|symbol| self.translate_symbol(uri, symbol))
             .collect();
-        if self.is_blade_file(uri) {
-            symbols.extend(
-                self.blade_outline(&content)
-                    .into_iter()
-                    .map(|entry| entry_to_symbol(entry, &idx)),
-            );
-        }
+        symbols.extend(self.blade_outline_symbols(uri));
 
         if symbols.is_empty() {
             return None;
@@ -175,24 +165,6 @@ impl Backend {
             children,
             ..symbol
         })
-    }
-}
-
-/// Build the symbol for one Blade outline entry.
-#[allow(deprecated)]
-fn entry_to_symbol(entry: OutlineEntry, idx: &LineIndex<'_>) -> DocumentSymbol {
-    DocumentSymbol {
-        name: entry.name,
-        detail: entry.detail,
-        kind: entry.kind,
-        tags: None,
-        deprecated: None,
-        range: Range::new(idx.position(entry.span.start), idx.position(entry.span.end)),
-        selection_range: Range::new(
-            idx.position(entry.selection.start),
-            idx.position(entry.selection.end),
-        ),
-        children: None,
     }
 }
 

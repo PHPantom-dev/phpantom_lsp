@@ -71,8 +71,8 @@ impl Backend {
             // return type unannotated).
             let mut inferred_return = false;
             if is_configured_date_helper
-                && let Some(date_class) = self
-                    .find_or_load_class(crate::virtual_members::laravel::CONFIGURED_DATE_CLASS_FQN)
+                && let Some(date_class) =
+                    self.find_or_load_class(crate::laravel::CONFIGURED_DATE_CLASS_FQN)
             {
                 let date_type = crate::php_type::PhpType::named(date_class.fqn());
                 func.return_type = Some(date_type);

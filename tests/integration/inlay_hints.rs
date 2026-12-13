@@ -81,6 +81,7 @@ async fn tempest_parameter_hints_follow_the_view_viewport_and_reordered_attribut
 
 // ─── Basic function call hints ──────────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn blade_php_parameter_hints_follow_the_template_viewport_and_utf16_columns() {
     let backend = create_test_backend();
@@ -114,6 +115,7 @@ async fn blade_php_parameter_hints_follow_the_template_viewport_and_utf16_column
 
 /// Laravel's helpers the Blade lowering calls, declared the way a project
 /// with the framework installed sees them.
+#[cfg(feature = "laravel")]
 const BLADE_HELPERS: &str = r#"<?php
 function e($value, $doubleEncode = true) { return ''; }
 function __($key = null, $replace = [], $locale = null) { return ''; }
@@ -124,6 +126,7 @@ function greeting(string $name): string { return $name; }
 
 /// Open `source` as a Blade template beside `functions`, and return every
 /// hint on it as `(position, label)` in document order.
+#[cfg(feature = "laravel")]
 async fn blade_hints(name: &str, functions: &str, source: &str) -> Vec<(Position, String)> {
     let backend = create_test_backend();
     let function_uri =
@@ -156,6 +159,7 @@ async fn blade_hints(name: &str, functions: &str, source: &str) -> Vec<(Position
 /// to the helper it compiles to, a bound attribute to a marker.  None of
 /// those calls is in the template, so none of their parameters is named
 /// there, while the calls the template does write keep their hints.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn blade_hints_name_only_the_parameters_of_calls_the_template_wrote() {
     let source = "<p>{{ $user->name }}</p>\n\
@@ -193,6 +197,7 @@ async fn blade_hints_name_only_the_parameters_of_calls_the_template_wrote() {
 /// A closure's hints show the types the call it is passed to gives it, so
 /// a closure the lowering passes to a call of its own has none to show.
 /// The same closure passed to that function by the template does.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn blade_closure_hints_come_only_from_calls_the_template_wrote() {
     let functions = r#"<?php

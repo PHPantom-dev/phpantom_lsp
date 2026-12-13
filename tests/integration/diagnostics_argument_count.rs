@@ -692,6 +692,7 @@ function test(): void {
 
     // ── Scope methods (Laravel) ─────────────────────────────────────
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn no_diagnostic_for_scope_method_with_query_stripped() {
         // #[Scope]-attributed methods have their first $query parameter
@@ -953,6 +954,7 @@ function test(): void {
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn flags_too_few_args_to_scope_method_with_extra_param() {
         // scopeTopping($query, $type) → virtual topping($type) needs 1 arg.

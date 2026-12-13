@@ -223,6 +223,7 @@ pub(crate) fn bind_text_args_to_params(
 
 /// Borrow the arguments bound to the first `N` parameters without allocating.
 /// Binding still uses the full declaration, including its variadic parameter.
+#[cfg(feature = "laravel")]
 pub(crate) fn bind_text_args_to_param_prefix<'a, const N: usize>(
     params: &[ParameterInfo],
     text_args: &[&'a str],
@@ -593,6 +594,7 @@ mod tests {
         assert_eq!(text_arg_value("'key: value'"), "'key: value'");
     }
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn borrowed_argument_prefix_binds_declared_names_and_variadics() {
         let mut rest = param("$rest", false);

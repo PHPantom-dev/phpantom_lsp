@@ -10,10 +10,10 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::{Fqn, is_subtype_of};
-use crate::completion::eloquent_string::extract_identifier_backwards;
 use crate::completion::named_args::{NamedArgContext, build_named_arg_completions};
 use crate::completion::source::code_context::{CodeContext, code_context_at};
 use crate::completion::source::string_argument::{StringArgumentPosition, string_argument};
+use crate::completion::source::string_call::extract_identifier_backwards;
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::{byte_range_to_lsp_range, position_to_offset};
 use crate::type_engine::call_resolution::{

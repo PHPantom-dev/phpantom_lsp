@@ -8,25 +8,22 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
+use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::php_type::{ClosureBinding, PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
-use crate::virtual_members::laravel::collection_projection::{
-    ProjectionMethod, collection_property_return,
-};
-use crate::virtual_members::laravel::validated_shape;
 
 use crate::type_engine::resolver::VarResolutionCtx;
 
 use super::calls::any_argument_is_never;
 use super::function_calls::{callable_return_resolution, closure_call_return};
-use super::laravel_calls::{
-    try_resolve_command_accessor_type, try_resolve_config_method_type,
-    try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
-};
 use super::owner_method_call::resolve_owner_method_call;
 use super::scope_reads::{narrowed_subject_from_scope, no_this_outside_walk};
 use super::symfony_calls::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
 use super::{resolve_rhs_expression, resolve_var_types};
+use crate::laravel::{
+    try_resolve_command_accessor_type, try_resolve_config_method_type,
+    try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
+};
 
 /// A method call's receiver, already resolved: the candidate owner classes
 /// plus the `ResolvedType` values they came from.
@@ -357,15 +354,14 @@ pub(super) fn resolve_named_member_call<'b>(
     // `validate([…])` reads its rules from its own argument, so it works
     // wherever it is written; every other form asks the scope for them and is
     // a no-op without the server state that reads them.
-    let shape_call = validated_shape::shape_bearing_method(method_name)
-        .filter(|call| *call == validated_shape::ShapeCall::Validate || ctx.file.backend.is_some());
+    let shape_call = crate::laravel::shape_bearing_method(method_name)
+        .filter(|call| call.is_validate() || ctx.file.backend.is_some());
 
     // Laravel request input: `header('X', '')`, `query()`, `file('photo')`
     // and the rest declare one union spanning every way of calling them,
     // and the arguments say which of those ways this is.  Classified once
     // for the same reason the shape call above is.
-    let input_accessor =
-        crate::virtual_members::laravel::request_input::input_accessor(method_name);
+    let input_accessor = crate::laravel::input_accessor(method_name);
 
     // Each of these reads its answer off the call's arguments, so a
     // first-class callable, which has none, takes the declared type.
@@ -501,7 +497,7 @@ pub(super) fn resolve_named_member_call<'b>(
     // outcomes as one `Collection<int, TModel>|TModel` return type, so
     // without this the union survives into every assignment, argument and
     // property write that a factory chain feeds.
-    if let Some((classes, hint)) = crate::virtual_members::laravel::resolve_factory_count_return_ast(
+    if let Some((classes, hint)) = crate::laravel::resolve_factory_count_return_ast(
         object,
         method_name,
         &receiver_resolved,
@@ -526,7 +522,7 @@ pub(super) fn resolve_named_member_call<'b>(
         let resolved = resolve_rhs_expression(arg.value(), ctx);
         (!resolved.is_empty()).then(|| ResolvedType::types_joined(&resolved))
     };
-    let fluent_count = crate::virtual_members::laravel::fluent_factory_count(
+    let fluent_count = crate::laravel::fluent_factory_count(
         &receiver_resolved,
         method_name,
         arg_refs.first().copied(),
@@ -692,11 +688,7 @@ pub(super) fn resolve_named_member_call<'b>(
             )
         };
         if let Some(count) = fluent_count {
-            crate::virtual_members::laravel::carry_factory_count(
-                &mut owner_results,
-                &receiver_resolved,
-                count,
-            );
+            crate::laravel::carry_factory_count(&mut owner_results, &receiver_resolved, count);
         }
         if !is_union {
             return owner_results;

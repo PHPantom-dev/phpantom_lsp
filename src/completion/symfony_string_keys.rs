@@ -38,12 +38,12 @@ use tower_lsp_server::gen_lsp_types::{
 };
 
 use crate::Backend;
-use crate::completion::eloquent_string::detect_string_call_context;
-use crate::completion::laravel_string_keys::{
+use crate::completion::source::code_context::CodeContext;
+use crate::completion::source::string_call::detect_string_call_context;
+use crate::completion::string_keys::{
     ArgumentSlot, attribute_class_start, scalar_argument_at, string_key_item_kind,
     string_key_response,
 };
-use crate::completion::source::code_context::CodeContext;
 use crate::symbol_map::extraction::{
     configurator_function_kind, is_autowire_attribute, is_bus_name_stamp,
     is_event_listener_attribute, is_message_handler_attribute, is_template_attribute,

@@ -8,8 +8,8 @@
 //! lands in the injected prologue, which has no template text behind it.
 
 use crate::Backend;
-use crate::blade::template_edits::TemplateText;
 use crate::code_actions::{FileTextEdits, visit_file_text_edits};
+use crate::template::edits::TemplateText;
 
 impl Backend {
     /// Translate a position from an original Blade file to the virtual PHP file.

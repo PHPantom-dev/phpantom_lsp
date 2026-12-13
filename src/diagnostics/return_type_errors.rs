@@ -273,7 +273,7 @@ fn resolve_return_and_push(
                     // comparison alone would report the operator's own
                     // spelling back at the reader, who wrote a type that does
                     // name something.
-                    crate::virtual_members::laravel::expand_model_type(&ty, resolved_class_loader)
+                    crate::laravel::expand_model_type(&ty, resolved_class_loader)
                 };
 
             // A standalone `/** @var Type */` docblock (no variable name)
@@ -692,7 +692,7 @@ fn process_class_member(
         backend,
     );
     let declared_return =
-        crate::virtual_members::laravel::expand_model_type(&declared_return, resolved_class_loader);
+        crate::laravel::expand_model_type(&declared_return, resolved_class_loader);
 
     let owned_loaders = backend.diagnostic_loaders_over(function_loader, constant_loader);
     let loaders = owned_loaders.loaders();

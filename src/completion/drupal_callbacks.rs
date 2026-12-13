@@ -18,8 +18,8 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
-use crate::completion::laravel_string_keys::string_key_response;
 use crate::completion::source::code_context::{CodeContext, OpenBracket};
+use crate::completion::string_keys::string_key_response;
 use crate::completion::symfony_string_keys::OfferedMethods;
 use crate::drupal::elements::{
     arrow_key, assignment_target, ends_with_keys, trailing_literal, value_key,

@@ -21,10 +21,13 @@
 
 use std::collections::HashMap;
 
+#[cfg(feature = "laravel")]
 use mago_allocator::LocalArena;
+#[cfg(feature = "laravel")]
 use mago_database::file::FileId;
 use mago_syntax::cst::*;
 
+#[cfg(feature = "laravel")]
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{PhpType, ShapeEntry};
@@ -67,6 +70,7 @@ pub(crate) enum ConfigValue {
     Dynamic,
 }
 
+#[cfg(feature = "laravel")]
 impl ConfigValue {
     /// Flatten to the set of string literals this value may take, plus a flag
     /// indicating whether a runtime-dynamic branch was encountered (an
@@ -209,6 +213,7 @@ impl ConfigNode {
     }
 }
 
+#[cfg(feature = "laravel")]
 fn push_unique(out: &mut Vec<String>, value: &str) {
     if !out.iter().any(|existing| existing == value) {
         out.push(value.to_string());
@@ -228,6 +233,7 @@ pub(crate) enum ConfigNode {
     Leaf(ConfigValue),
 }
 
+#[cfg(feature = "laravel")]
 impl ConfigNode {
     /// Navigate to a nested node by dotted path segments.
     pub(crate) fn get(&self, path: &[&str]) -> Option<&ConfigNode> {
@@ -305,6 +311,7 @@ impl ConfigNode {
 ///
 /// Handles both `return [...]` and the `$config = [...]; return $config;`
 /// pattern, as [`returned_exprs`](super::returned_exprs) reads it.
+#[cfg(feature = "laravel")]
 pub(crate) fn parse_config_tree(content: &str) -> Option<ConfigNode> {
     let arena = LocalArena::new();
     let file_id = FileId::new(b"input.php");
@@ -552,6 +559,6 @@ fn flatten_one_of(value: ConfigValue, out: &mut Vec<ConfigValue>) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "laravel"))]
 #[path = "values_tests.rs"]
 mod tests;

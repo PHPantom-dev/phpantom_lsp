@@ -17,7 +17,7 @@ struct PintJson {
 /// Pint reads `pint.json` from its working directory, which is the
 /// workspace root when PHPantom runs it, so that is the only file that
 /// counts.
-pub(super) fn blade_rule_enabled(workspace_root: &Path) -> bool {
+pub(crate) fn blade_rule_enabled(workspace_root: &Path) -> bool {
     let Ok(source) = crate::util::read_file_to_string(workspace_root.join("pint.json")) else {
         return false;
     };

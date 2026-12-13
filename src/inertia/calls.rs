@@ -1,6 +1,6 @@
 //! The calls that render an Inertia page by name.
 
-use crate::symbol_map::extraction::laravel::{matches_laravel_class, matches_laravel_facade};
+use crate::laravel::symbol_map::extraction::{matches_laravel_class, matches_laravel_facade};
 
 /// Whether a static call renders the Inertia page its first argument names:
 /// `Inertia::render('Users/Index')`, and `Inertia::modal(…)`, which the

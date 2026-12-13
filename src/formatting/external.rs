@@ -126,7 +126,7 @@ impl<'a> Run<'a> {
 /// `file_path` is the real path of the file on disk, used so that
 /// sibling temp files land in the correct directory for tool config
 /// discovery.
-pub(super) fn run_external_pipeline(
+pub(crate) fn run_external_pipeline(
     tools: &[ResolvedTool],
     content: &str,
     file_path: &Path,
@@ -148,7 +148,8 @@ pub(super) fn run_external_pipeline(
 /// when the project's `pint.json` does not.  Pint refuses the run (exit
 /// code 1, nothing written) when the Node dependencies the rule needs
 /// are not installed, which surfaces as an error rather than as output.
-pub(super) fn run_pint_on_blade(
+#[cfg(feature = "laravel")]
+pub(crate) fn run_pint_on_blade(
     tool: &ResolvedTool,
     content: &str,
     file_path: &Path,

@@ -15,18 +15,15 @@
 //! [`templates`] serve several of them.  The [`formatting`] submodule
 //! holds the shared Markdown builders.
 
-mod blade_component;
 mod class;
 mod constants;
 pub(crate) mod formatting;
 mod function;
-mod laravel;
-mod laravel_trans;
 mod member;
 mod see_refs;
+mod string_keys;
 mod templates;
 mod twig;
-mod validation_strings;
 mod variable;
 
 use tower_lsp_server::gen_lsp_types::*;
@@ -40,8 +37,8 @@ use crate::symbol_map::{SymbolKind, SymbolSpan};
 use crate::type_engine::call_resolution::NamedArgumentDeclaration;
 use crate::types::*;
 
-use formatting::*;
-use laravel::hover_command_own_param;
+use crate::laravel::hover_command_own_param;
+pub(crate) use formatting::*;
 
 // Re-export `pub(crate)` items so external callers keep using `crate::hover::`.
 pub(crate) use formatting::{
@@ -306,7 +303,7 @@ impl Backend {
         {
             return self
                 .string_key_kind_enabled(*kind)
-                .then(|| self.hover_laravel_string_key(kind, key, uri, *start))
+                .then(|| self.hover_string_key(kind, key, uri, *start))
                 .flatten();
         }
 
@@ -362,7 +359,7 @@ impl Backend {
                 if !self.string_key_kind_enabled(*kind) {
                     return None;
                 }
-                self.hover_laravel_string_key(kind, key, uri, symbol.start)
+                self.hover_string_key(kind, key, uri, symbol.start)
             }
             SymbolKind::CommandOwnParam {
                 name, is_option, ..

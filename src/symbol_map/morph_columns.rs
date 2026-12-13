@@ -29,17 +29,22 @@ pub(crate) struct MorphColumnSite {
     /// Literal alias, including an empty value while completing a string.
     pub key: String,
     /// Literal property or column name, preserving any table qualification.
+    #[cfg_attr(all(not(feature = "laravel"), not(test)), expect(dead_code))]
     pub column: Atom,
     /// First byte of the receiver expression.
+    #[cfg_attr(all(not(feature = "laravel"), not(test)), expect(dead_code))]
     pub receiver_start: u32,
     /// Byte following the receiver expression.
+    #[cfg_attr(all(not(feature = "laravel"), not(test)), expect(dead_code))]
     pub receiver_end: u32,
     /// Whether the receiver is a model instance, query, or static class.
+    #[cfg_attr(all(not(feature = "laravel"), not(test)), expect(dead_code))]
     pub receiver_kind: MorphColumnReceiver,
 }
 
 impl MorphColumnSite {
     /// The alias span this site contributes once its model and column are confirmed.
+    #[cfg(feature = "laravel")]
     pub(crate) fn to_span(&self) -> super::SymbolSpan {
         super::SymbolSpan {
             start: self.start,

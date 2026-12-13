@@ -428,7 +428,7 @@ fn bind_ancestor_templates(
 ///
 /// The second element of the result is the FQN of the class the returned
 /// definition was found on.
-pub(in crate::type_engine) fn find_method_in_chain_where(
+pub(crate) fn find_method_in_chain_where(
     class: &ClassInfo,
     method_name: &str,
     class_loader: &ResolvedClassLoader<'_>,

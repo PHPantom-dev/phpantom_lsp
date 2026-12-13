@@ -84,6 +84,7 @@ fn check_passes_on_a_formatted_project() {
     assert_eq!(run(options(dir.path(), true)), 0);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn check_names_an_unformatted_blade_template_without_writing_it() {
     let unindented = "@if ($x)\n<p>hello</p>\n@endif\n";
@@ -121,6 +122,7 @@ fn check_names_an_unformatted_php_file_without_writing_it() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn formatting_rewrites_the_files_and_a_second_run_is_a_no_op() {
     let dir = workspace(&[
@@ -145,6 +147,7 @@ fn formatting_rewrites_the_files_and_a_second_run_is_a_no_op() {
     assert_eq!(read_file(dir.path(), "src/Foo.php"), php);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_path_filter_restricts_the_run() {
     let dir = workspace(&[

@@ -1781,71 +1781,7 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
             misc.add(p.as_os_str().len());
         }
     }
-    let mut laravel_keys = Sz::default();
-    {
-        let c = backend.laravel.string_key_cache.read();
-        if let Some(keys) = &c.config_keys {
-            laravel_keys += vs(keys);
-        }
-        if let Some(names) = &c.view_names {
-            laravel_keys += vs(names);
-        }
-        if let Some(catalog) = &c.translations {
-            laravel_keys += vs(&catalog.keys);
-        }
-        if let Some(discovery) = &c.routes {
-            if let Some(first) = discovery.routes.first() {
-                laravel_keys.add(discovery.routes.capacity() * size_of_val(first));
-            }
-            for route in &discovery.routes {
-                laravel_keys.add(route.name.capacity());
-                laravel_keys.add(route.uri.capacity());
-                if let Some(first) = route.declarations.first() {
-                    laravel_keys.add(route.declarations.capacity() * size_of_val(first));
-                }
-            }
-            for source in &discovery.sources {
-                laravel_keys.add(source.capacity());
-            }
-            for prefix in &discovery.open_prefixes {
-                laravel_keys.add(prefix.capacity());
-            }
-            for suffix in &discovery.open_suffixes {
-                laravel_keys.add(suffix.capacity());
-            }
-        }
-        if let Some(trees) = &c.config_trees {
-            // ConfigNode is recursive; count the spine only.
-            laravel_keys.add(trees.capacity() * 64);
-            for (k, _) in trees.iter() {
-                laravel_keys.add(k.capacity());
-            }
-        }
-        if let Some(discovery) = &c.blade_discovery {
-            for (name, path) in &discovery.views {
-                laravel_keys.add(name.capacity() + path.as_os_str().len() + 48);
-            }
-            for map in [&discovery.components, &discovery.livewire] {
-                for (name, fqn) in map {
-                    laravel_keys.add(name.capacity() + fqn.capacity() + 48);
-                }
-            }
-        }
-        if let Some(groups) = &c.shared_view_vars {
-            laravel_keys
-                .add(groups.capacity() * size_of::<crate::blade::shared_vars::SharedVarGroup>());
-            for group in groups.iter() {
-                laravel_keys.add(group.views.capacity() * size_of::<String>());
-                laravel_keys.add(group.vars.capacity() * size_of::<(String, String)>());
-                for pattern in &group.views {
-                    laravel_keys.add(pattern.capacity());
-                }
-                for (name, ty) in &group.vars {
-                    laravel_keys.add(name.capacity() + ty.capacity());
-                }
-            }
-        }
-    }
+    let laravel_keys = laravel_key_bytes(backend);
     let mut blade = Sz::default();
     let n_blade;
     {
@@ -1859,21 +1795,7 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
             blade.add(ARC + lowering.virtual_php.capacity());
         }
     }
-    {
-        let m = backend.blade.injected_vars.read();
-        misc += map_buckets::<String, crate::blade::call_site_inference::BladeScope>(m.capacity());
-        for (k, scope) in m.iter() {
-            blade.add(k.capacity());
-            blade.add(scope.vars.capacity() * size_of::<(String, String)>());
-            for (name, ty) in &scope.vars {
-                blade.add(name.capacity());
-                blade.add(ty.capacity());
-            }
-            if let Some(fqn) = &scope.this_class {
-                blade.add(fqn.capacity());
-            }
-        }
-    }
+    blade += blade_scope_bytes(backend, &mut misc);
     eprintln!(
         "── stub/autoload/uri-globals/negative caches {:.1} MB | laravel string keys {:.1} MB | blade virtual content: {} files {:.1} MB",
         mb(misc.bytes),
@@ -2150,4 +2072,105 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
         100.0 * rss.saturating_sub(heap_bytes) as f64 / rss.max(1) as f64,
     );
     eprintln!("══ end PHPANTOM_MEM_AUDIT ══\n");
+}
+
+/// The bytes the Laravel string-key catalogues hold.
+#[cfg(feature = "laravel")]
+fn laravel_key_bytes(backend: &Backend) -> Sz {
+    let mut laravel_keys = Sz::default();
+    let c = backend.laravel.string_key_cache.read();
+    if let Some(keys) = &c.config_keys {
+        laravel_keys += vs(keys);
+    }
+    if let Some(names) = &c.view_names {
+        laravel_keys += vs(names);
+    }
+    if let Some(catalog) = &c.translations {
+        laravel_keys += vs(&catalog.keys);
+    }
+    if let Some(discovery) = &c.routes {
+        if let Some(first) = discovery.routes.first() {
+            laravel_keys.add(discovery.routes.capacity() * size_of_val(first));
+        }
+        for route in &discovery.routes {
+            laravel_keys.add(route.name.capacity());
+            laravel_keys.add(route.uri.capacity());
+            if let Some(first) = route.declarations.first() {
+                laravel_keys.add(route.declarations.capacity() * size_of_val(first));
+            }
+        }
+        for source in &discovery.sources {
+            laravel_keys.add(source.capacity());
+        }
+        for prefix in &discovery.open_prefixes {
+            laravel_keys.add(prefix.capacity());
+        }
+        for suffix in &discovery.open_suffixes {
+            laravel_keys.add(suffix.capacity());
+        }
+    }
+    if let Some(trees) = &c.config_trees {
+        // ConfigNode is recursive; count the spine only.
+        laravel_keys.add(trees.capacity() * 64);
+        for (k, _) in trees.iter() {
+            laravel_keys.add(k.capacity());
+        }
+    }
+    if let Some(discovery) = &c.blade_discovery {
+        for (name, path) in &discovery.views {
+            laravel_keys.add(name.capacity() + path.as_os_str().len() + 48);
+        }
+        for map in [&discovery.components, &discovery.livewire] {
+            for (name, fqn) in map {
+                laravel_keys.add(name.capacity() + fqn.capacity() + 48);
+            }
+        }
+    }
+    if let Some(groups) = &c.shared_view_vars {
+        laravel_keys
+            .add(groups.capacity() * size_of::<crate::blade::shared_vars::SharedVarGroup>());
+        for group in groups.iter() {
+            laravel_keys.add(group.views.capacity() * size_of::<String>());
+            laravel_keys.add(group.vars.capacity() * size_of::<(String, String)>());
+            for pattern in &group.views {
+                laravel_keys.add(pattern.capacity());
+            }
+            for (name, ty) in &group.vars {
+                laravel_keys.add(name.capacity() + ty.capacity());
+            }
+        }
+    }
+    laravel_keys
+}
+
+#[cfg(not(feature = "laravel"))]
+fn laravel_key_bytes(_backend: &Backend) -> Sz {
+    Sz::default()
+}
+
+/// The bytes the scopes call-site inference gives Blade templates hold,
+/// with the buckets of their map counted into `misc`.
+#[cfg(feature = "laravel")]
+fn blade_scope_bytes(backend: &Backend, misc: &mut Sz) -> Sz {
+    let mut blade = Sz::default();
+    let m = backend.blade.injected_vars.read();
+    *misc += map_buckets::<String, crate::blade::call_site_inference::BladeScope>(m.capacity());
+    for (k, scope) in m.iter() {
+        blade.add(k.capacity());
+        blade.add(scope.vars.capacity() * size_of::<(String, String)>());
+        for (name, ty) in &scope.vars {
+            blade.add(name.capacity());
+            blade.add(ty.capacity());
+        }
+        if let Some(fqn) = &scope.this_class {
+            blade.add(fqn.capacity());
+        }
+    }
+
+    blade
+}
+
+#[cfg(not(feature = "laravel"))]
+fn blade_scope_bytes(_backend: &Backend, _misc: &mut Sz) -> Sz {
+    Sz::default()
 }

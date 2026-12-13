@@ -565,6 +565,7 @@ async fn refuses_occupied_class_destination_without_changes() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_moved_class_keeps_its_imports_indentation_in_a_template() {
     // A `use` inside an `@php` block is indented to the block, and

@@ -980,7 +980,7 @@ impl Backend {
         }
         names.sort();
         names.dedup();
-        crate::completion::laravel_string_keys::string_key_response(
+        crate::completion::string_keys::string_key_response(
             names,
             CompletionItemKind::Method,
             content,

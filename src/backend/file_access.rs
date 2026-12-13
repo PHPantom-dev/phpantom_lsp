@@ -525,13 +525,12 @@ impl Backend {
         self.remove_framework_uri(uri);
         self.forget_symfony_declarations(uri);
         self.forget_wordpress_hooks(uri);
-        // Likewise a template's injected variables.
-        self.blade.uris.write().remove(uri);
-        self.blade.injected_vars.write().remove(uri);
-        // The config keys a file declares at runtime (`Config::set(...)`)
-        // are otherwise only refreshed when the file is re-parsed, which a
-        // deleted file never is.
-        self.laravel.runtime_config_keys.write().remove(uri);
+        // Likewise a template's injected variables, and the config keys a
+        // file declares at runtime (`Config::set(...)`), which are otherwise
+        // only refreshed when the file is re-parsed, which a deleted file
+        // never is.
+        self.forget_blade_uri(uri);
+        self.forget_laravel_runtime_config_keys(uri);
         // What the file declared is gone for every other file's diagnostics.
         self.diag.epoch.note_change();
         // NOTE: We intentionally keep fqn_uri_index and fqn_class_index intact.

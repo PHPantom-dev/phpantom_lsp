@@ -575,7 +575,7 @@ pub(super) fn collect_mixin_members(
 }
 
 /// Whether `class` (or an ancestor) uses Laravel's `ForwardsCalls` trait.
-pub(in crate::virtual_members) fn uses_forwards_calls(
+pub(crate) fn uses_forwards_calls(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {

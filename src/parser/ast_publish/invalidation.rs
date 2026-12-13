@@ -167,6 +167,6 @@ impl Backend {
         // signatures.
         self.retire_typed_receiver_spans();
         self.invalidate_container_index(true);
-        self.laravel.morph_column_spans_cache.write().clear();
+        self.clear_morph_column_spans();
     }
 }

@@ -19,10 +19,10 @@ use super::calls::{
     build_function_template_subs, extract_closure_or_arrow_return_type, resolve_return_type,
     substitute_function_templates, walker_arg_types,
 };
-use super::laravel_calls::laravel_helper_call;
 use super::method_calls::resolve_rhs_method_call_inner;
 use super::static_calls::{StaticCallParts, resolve_rhs_static_call};
 use super::{resolve_rhs_expression, resolve_var_types, resolved_type_with_lookup};
+use crate::laravel::laravel_helper_call;
 
 /// Resolve a plain function call: `someFunc()`, array functions, variable
 /// invocations (`$fn()`), and conditional return types.

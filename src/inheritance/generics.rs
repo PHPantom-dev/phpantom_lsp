@@ -431,6 +431,7 @@ pub(crate) fn fill_template_bounds(source: &ClassInfo, subs: &mut HashMap<String
 /// What each of `method`'s own `@template` parameters reads as when
 /// nothing binds it: its declared default, else its bound, else `mixed`,
 /// as [`fill_template_bounds`] reads a class's.
+#[cfg(feature = "laravel")]
 pub(crate) fn method_template_fallbacks(method: &MethodInfo) -> HashMap<String, PhpType> {
     let mut fallbacks = HashMap::new();
     fill_unbound_templates(

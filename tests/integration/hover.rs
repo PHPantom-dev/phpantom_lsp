@@ -6,6 +6,7 @@ use crate::common::{
     create_test_backend_with_function_stubs, create_test_backend_with_stdclass_stub, hover_at,
     hover_response, hover_text, hover_text_at, markup_hover_at, offset_position, open_php,
 };
+#[cfg(feature = "laravel")]
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -860,6 +861,7 @@ function test(string $cache): void {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_config_return_type_inferred_from_config_file() {
     let (backend, _dir) = create_psr4_workspace(
@@ -926,6 +928,7 @@ function test(): void {
 /// A literal translation key that names a scalar entry narrows
 /// `trans()`/`__()`'s declared `array|string` return to `string`, but a
 /// key that names a translation group keeps the full union.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_trans_return_type_narrowed_for_scalar_key() {
     let (backend, _dir) = create_psr4_workspace(
@@ -979,6 +982,7 @@ function test(): void {
 
 /// `Lang::get()` (the `Lang` facade method) narrows the same way as the
 /// `trans()`/`__()` helpers for a literal scalar key.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_lang_facade_get_return_type_narrowed_for_scalar_key() {
     let (backend, _dir) = create_psr4_workspace(
@@ -1018,6 +1022,7 @@ function test(): void {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_config_vendor_framework_fallback() {
     let (backend, _dir) = create_psr4_workspace(
@@ -8278,6 +8283,7 @@ class TypedBox {
 // These mirror the stubs in completion_laravel.rs but are kept here to avoid
 // cross-test-file dependencies.
 
+#[cfg(feature = "laravel")]
 const HOVER_LARAVEL_COMPOSER: &str = r#"{
     "autoload": {
         "psr-4": {
@@ -8289,6 +8295,7 @@ const HOVER_LARAVEL_COMPOSER: &str = r#"{
     }
 }"#;
 
+#[cfg(feature = "laravel")]
 const HOVER_MODEL_PHP: &str = "\
 <?php
 namespace Illuminate\\Database\\Eloquent;
@@ -8298,6 +8305,7 @@ class Model {
 }
 ";
 
+#[cfg(feature = "laravel")]
 const HOVER_BUILDER_PHP: &str = "\
 <?php
 namespace Illuminate\\Database\\Eloquent;
@@ -8320,6 +8328,7 @@ class Builder {
 }
 ";
 
+#[cfg(feature = "laravel")]
 const HOVER_QUERY_BUILDER_PHP: &str = "\
 <?php
 namespace Illuminate\\Database\\Query;
@@ -8331,6 +8340,7 @@ class Builder {
 }
 ";
 
+#[cfg(feature = "laravel")]
 const HOVER_BUILDS_QUERIES_PHP: &str = "\
 <?php
 namespace Illuminate\\Database\\Concerns;
@@ -8343,6 +8353,7 @@ trait BuildsQueries {
 }
 ";
 
+#[cfg(feature = "laravel")]
 const HOVER_COLLECTION_PHP: &str = "\
 <?php
 namespace Illuminate\\Database\\Eloquent;
@@ -8358,6 +8369,7 @@ class Collection {
 
 /// Build a PSR-4 workspace with the minimal Laravel framework stubs
 /// plus extra application files.
+#[cfg(feature = "laravel")]
 fn make_laravel_hover_workspace(app_files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     let mut files: Vec<(&str, &str)> = vec![
         ("vendor/illuminate/Eloquent/Model.php", HOVER_MODEL_PHP),
@@ -8386,6 +8398,7 @@ fn make_laravel_hover_workspace(app_files: &[(&str, &str)]) -> (Backend, tempfil
 ///   $query = BlogAuthor::where('genre', 'fiction');
 ///   $query->active();          // ← hover on `active` should work
 ///   $query->orderBy('name');   // ← hover on `orderBy` should work
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_scope_method_on_builder_variable() {
     let brand_php = "\
@@ -8447,6 +8460,7 @@ class Brand extends Model {
 
 /// Hovering on scope methods after an inline Builder chain
 /// (e.g. `Brand::where('id', 1)->active()->get()`) should work.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_scope_method_after_inline_builder_chain() {
     let brand_php = "\
@@ -8496,6 +8510,7 @@ class Brand extends Model {
 /// Hover on scope/Builder methods in a single-file with multiple namespace
 /// blocks — simulates example.php where Eloquent stubs and user code live
 /// in the same file under separate `namespace { }` blocks.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_scope_method_multi_namespace_single_file() {
     let backend = create_test_backend();
@@ -8648,6 +8663,7 @@ namespace Demo {
 /// This test forces a cache entry for plain Builder first (by hovering
 /// on a Builder method via a different model that has no scopes), then
 /// hovers on a scope method on a second model's Builder chain.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_scope_survives_builder_cache_poisoning() {
     let backend = create_test_backend();
@@ -8866,6 +8882,7 @@ namespace App {
 /// and so is the newer `Builder<static>|User` form.  A tag naming the base
 /// builder also widens a custom builder the model's own
 /// `newEloquentBuilder()` declares, so that builder is kept.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_query_method_tag_naming_the_base_builder_keeps_the_detected_one() {
     let content = r#"<?php
@@ -8932,6 +8949,7 @@ namespace App\Models {
 /// applies.  `protected static string $builder` and a trait's
 /// `newEloquentBuilder()` name the builder themselves, so the IDE helper's
 /// `AppBuilder|Model` form is not needed for either.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_query_method_tag_applies_only_when_it_narrows() {
     let content = r#"<?php
@@ -8987,6 +9005,7 @@ namespace App {
 /// through a nested trait and from a parent's trait.  It overrides the
 /// parent's builder and `$builder`, which only `Model::newEloquentBuilder()`
 /// reads, and loses to the model's own `newEloquentBuilder()`.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_trait_new_eloquent_builder_sets_the_model_builder() {
     let content = r#"<?php
@@ -9462,6 +9481,7 @@ class Repo {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_variable_assigned_from_facade_concrete_method_return() {
     let backend = create_test_backend();
@@ -9532,6 +9552,7 @@ namespace {
 /// forwards to, not `__callStatic`.
 ///
 /// Case adapted from laravel-lsp's MIT-licensed test suite.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_on_a_facade_method_name_shows_the_forwarded_method() {
     let backend = create_test_backend();
@@ -9588,6 +9609,7 @@ namespace {
     assert!(!text.contains("__callStatic"), "{text}");
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_facade_concrete_target_scoped_to_own_class() {
     // Two facades declared in the same file: resolving a call on `Second`
@@ -16754,6 +16776,7 @@ function test(): void {
 
 /// A string passed where a `model-property<Model>` parameter is expected
 /// hovers as that model's property, passed by position or by name.
+#[cfg(feature = "laravel")]
 #[test]
 fn hover_model_property_string_argument() {
     let backend = create_test_backend();

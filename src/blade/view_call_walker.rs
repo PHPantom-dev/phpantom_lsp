@@ -10,10 +10,10 @@ use mago_syntax::cst::sequence::TokenSeparatedSequence;
 use mago_syntax::cst::*;
 
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
+use crate::laravel::symbol_map::extraction::is_render_each_method;
+use crate::laravel::virtual_members::is_view_facade;
 use crate::php_type::PhpType;
-use crate::symbol_map::extraction::laravel::is_render_each_method;
 use crate::type_engine::resolver::VarResolutionCtx;
-use crate::virtual_members::laravel::is_view_facade;
 
 use super::call_site_inference::ByteRange;
 

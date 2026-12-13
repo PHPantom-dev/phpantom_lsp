@@ -102,7 +102,7 @@ fn emit_named_argument_spans<'i>(
 /// A partial argument list is an attribute's, and `#[C(bar: 1)]` constructs `C`
 /// exactly as `new C(bar: 1)` does, so its labels get the same
 /// [`SymbolKind::NamedArgument`] spans as any other call's.
-pub(in crate::symbol_map::extraction) fn emit_partial_call_site(
+pub(crate) fn emit_partial_call_site(
     call_expression: String,
     argument_list: &PartialArgumentList<'_>,
     call_sites: &mut CallSites,

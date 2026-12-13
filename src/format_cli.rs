@@ -45,9 +45,9 @@ use crate::analyse::{
     Colour, OutputFormat, dispatch_report, github_annotation, note_plain_php_project, print_box,
     progress_bar,
 };
+use crate::blade::formatting::{BladeFormatOptions, BladeFormattingStrategy};
 use crate::config::FormattingConfig;
-use crate::formatting::blade::{BladeFormatOptions, BladeFormattingStrategy};
-use crate::formatting::{FormattingStrategy, Tool};
+use crate::formatting::FormattingStrategy;
 use crate::types::PhpVersion;
 use crate::{Backend, composer, formatting};
 
@@ -168,7 +168,7 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
         composer_json.as_ref(),
         bin_dir.as_deref(),
     );
-    let blade_strategy = formatting::blade::resolve_blade_strategy(
+    let blade_strategy = crate::blade::formatting::resolve_blade_strategy(
         Some(root),
         &formatting_config,
         composer_json.as_ref(),
@@ -179,9 +179,7 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
     // Formatting off in `.phpantom.toml` means there is nothing to
     // enforce.  Say so rather than reporting every file as formatted,
     // which would read as a passing check.
-    if matches!(strategy, FormattingStrategy::Disabled)
-        && matches!(blade_strategy, BladeFormattingStrategy::Disabled)
-    {
+    if matches!(strategy, FormattingStrategy::Disabled) && blade_strategy.is_disabled() {
         eprintln!("Note: formatting is disabled in .phpantom.toml, nothing to do.");
         return None;
     }
@@ -191,7 +189,7 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
              bin-dir or on PATH. PHP files are left as they are.",
             tool.name()
         );
-        if matches!(blade_strategy, BladeFormattingStrategy::Disabled) {
+        if blade_strategy.is_disabled() {
             return None;
         }
     }
@@ -212,14 +210,11 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
         files.len(),
         plural(files.len()),
         describe_strategy(&strategy),
-        describe_blade_strategy(&blade_strategy),
+        blade_strategy.describe(),
     );
 
     // ── 4. Format every file (parallel) ─────────────────────────────
-    let blade_options = BladeFormatOptions {
-        indent: options.indent.clone(),
-        ..BladeFormatOptions::default()
-    };
+    let blade_options = crate::blade::formatting::cli_options(options.indent.clone());
     let context = Context {
         root,
         strategy: &strategy,
@@ -341,7 +336,7 @@ fn format_one(context: &Context<'_>, path: &Path) -> Outcome {
     // Blade markup isn't PHP, so a template goes through its own strategy
     // — the same split the LSP's formatting handler makes.
     let formatted = if is_blade_path(path) {
-        formatting::blade::format_blade_content(
+        crate::blade::formatting::format_blade_content(
             context.blade_strategy,
             &content,
             path,
@@ -399,16 +394,6 @@ fn describe_strategy(strategy: &FormattingStrategy) -> String {
             .map(|resolved| resolved.tool.name())
             .collect::<Vec<_>>()
             .join(", "),
-    }
-}
-
-/// Name the resolved Blade strategy; see [`describe_strategy`].
-fn describe_blade_strategy(strategy: &BladeFormattingStrategy) -> &'static str {
-    match strategy {
-        BladeFormattingStrategy::Disabled => "formatting disabled",
-        BladeFormattingStrategy::BuiltIn(_) => "the built-in reindenter",
-        BladeFormattingStrategy::Pint { .. } => Tool::Pint.name(),
-        BladeFormattingStrategy::BladeFormatter { .. } => Tool::BladeFormatter.name(),
     }
 }
 

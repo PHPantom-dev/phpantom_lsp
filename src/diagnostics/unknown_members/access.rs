@@ -28,12 +28,12 @@ pub(super) struct AccessFilters<'a> {
 }
 
 /// One member access the check judges.
-pub(super) struct MemberAccessSite<'a> {
+pub(crate) struct MemberAccessSite<'a> {
     pub(super) start: u32,
     pub(super) end: u32,
     pub(super) subject_text: &'a str,
-    pub(super) member_name: &'a str,
-    pub(super) is_static: bool,
+    pub(crate) member_name: &'a str,
+    pub(crate) is_static: bool,
     pub(super) is_method_call: bool,
     /// Whether a static access names a property (`Foo::$bar`) rather
     /// than a constant (`Foo::BAR`).

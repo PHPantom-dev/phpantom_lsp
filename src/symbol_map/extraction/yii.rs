@@ -31,7 +31,7 @@ use crate::yii::views::{
 /// Where the render calls being extracted are written, which says what a
 /// view name in them is relative to.
 #[derive(Debug, Clone, Default)]
-pub(in crate::symbol_map::extraction) enum YiiViewScope {
+pub(crate) enum YiiViewScope {
     /// Code outside any class: a template, whose `render()` names a view
     /// relative to its own directory.
     #[default]
@@ -42,10 +42,7 @@ pub(in crate::symbol_map::extraction) enum YiiViewScope {
 }
 
 /// The scope the members of `class` are extracted in.
-pub(in crate::symbol_map::extraction) fn yii_class_scope(
-    class: &Class<'_>,
-    ctx: &ExtractionCtx<'_>,
-) -> YiiViewScope {
+pub(crate) fn yii_class_scope(class: &Class<'_>, ctx: &ExtractionCtx<'_>) -> YiiViewScope {
     let Some(dir) = ctx.yii_dir else {
         return YiiViewScope::Class(None);
     };
@@ -80,10 +77,7 @@ pub(crate) fn class_view_base(
 /// Record the files an asset bundle's `$css` and `$js` list, each keyed by
 /// the directory the bundle names and the entry (see
 /// [`crate::yii::assets`]).
-pub(in crate::symbol_map::extraction) fn emit_yii_asset_bundle_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_yii_asset_bundle_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     let Some(file_dir) = ctx.yii_dir else {
         return;
     };
@@ -121,10 +115,7 @@ pub(in crate::symbol_map::extraction) fn emit_yii_asset_bundle_spans(
 /// Record the alias a string starts with, `@runtime` in `'@runtime/logs'`,
 /// as a span over the alias alone.  Any string can name a path, so every
 /// string of a Yii project is read.
-pub(in crate::symbol_map::extraction) fn record_yii_alias(
-    literal: &LiteralString<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn record_yii_alias(literal: &LiteralString<'_>, ctx: &mut ExtractionCtx<'_>) {
     let start = literal.span.start.offset as usize + 1;
     let end = (literal.span.end.offset as usize).saturating_sub(1);
     let Some(text) = ctx.content.get(start..end) else {
@@ -149,10 +140,7 @@ pub(in crate::symbol_map::extraction) fn record_yii_alias(
 /// `'name'` in `$params['application']['name']`, keyed by the whole path
 /// of keys the read names.  Each access of a chain records its own key, so
 /// `$params['application']` is recorded by the access inside this one.
-pub(in crate::symbol_map::extraction) fn record_yii_param_read(
-    access: &ArrayAccess<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn record_yii_param_read(access: &ArrayAccess<'_>, ctx: &mut ExtractionCtx<'_>) {
     let Expression::Literal(Literal::String(last)) = access.index else {
         return;
     };
@@ -195,10 +183,7 @@ pub(in crate::symbol_map::extraction) fn record_yii_param_read(
 /// Mark the `$params` reads recorded from `from` on as ones the code is
 /// written to do without, as the reads an `isset()` or the left side of a
 /// `??` makes are.
-pub(in crate::symbol_map::extraction) fn mark_yii_param_reads_optional(
-    from: usize,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn mark_yii_param_reads_optional(from: usize, ctx: &mut ExtractionCtx<'_>) {
     for span in ctx.spans.iter_mut().skip(from) {
         if let SymbolKind::StringKey {
             kind: StringKeyKind::YiiParam,
@@ -213,7 +198,7 @@ pub(in crate::symbol_map::extraction) fn mark_yii_param_reads_optional(
 
 /// Record the view the first argument of a render call or of a
 /// `withLayout()` names, and the directory a `withViewPath()` names.
-pub(in crate::symbol_map::extraction) fn record_yii_view_sites(
+pub(crate) fn record_yii_view_sites(
     object: &Expression<'_>,
     member_name: &str,
     argument_list: &ArgumentList<'_>,
@@ -397,7 +382,7 @@ fn record_yii_view_parameters(
 /// name it gives, or for `setParameters()` the keys of the array it gives.
 /// Any receiver counts, since a name that is not a view's only leaves a
 /// missing parameter unreported.
-pub(in crate::symbol_map::extraction) fn emit_yii_shared_view_parameters(
+pub(crate) fn emit_yii_shared_view_parameters(
     method: &str,
     first: &Expression<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -462,7 +447,7 @@ fn is_view_params_parameters(value: &Expression<'_>, content: &str) -> bool {
 /// `addClass()` name, `'card'` and `'card-body'` in
 /// `->class('card card-body')`, for the type engine to confirm the receiver
 /// is an HTML tag.
-pub(in crate::symbol_map::extraction) fn record_yii_css_class_sites(
+pub(crate) fn record_yii_css_class_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,

@@ -37,7 +37,7 @@ pub(crate) struct ClassLoadHooks {
 
 /// The frameworks whose facts the loader applies, in order.
 const CLASS_LOAD_HOOKS: &[ClassLoadHooks] = &[
-    crate::backend::laravel::CLASS_LOAD_HOOKS,
+    crate::laravel::CLASS_LOAD_HOOKS,
     crate::magento::CLASS_LOAD_HOOKS,
 ];
 

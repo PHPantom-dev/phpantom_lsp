@@ -64,8 +64,8 @@ pub(crate) use output::{
     progress_bar,
 };
 pub(crate) use project::{
-    discover_laravel_resources, load_config_or_default, open_headless_project,
-    open_headless_project_unindexed, parse_user_files,
+    load_config_or_default, open_headless_project, open_headless_project_unindexed,
+    parse_user_files,
 };
 pub use resolutions::run_resolutions;
 pub use run::run;

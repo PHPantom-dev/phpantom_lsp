@@ -297,7 +297,7 @@ impl TemplateSourceMap {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "laravel"))]
 mod tests {
     use super::*;
     use crate::blade::TemplateKind;

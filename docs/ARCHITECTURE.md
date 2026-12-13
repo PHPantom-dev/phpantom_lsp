@@ -83,7 +83,7 @@ src/
 ├── resolution/             # Multi-phase class/function/constant lookup across files (find_or_load_class), lazy parsing, loader closures
 ├── class_lookup.rs         # Class-lookup helpers; class_lookup/subtyping.rs holds the subtype checks (is_subtype_of_typed)
 ├── inheritance/            # Parent/trait/mixin member merging, generics substitution
-├── virtual_members/        # Synthesized members: phpdoc.rs (@method/@property, phpdoc/mixins.rs for @mixin) + laravel/ (one file per Eloquent/framework feature)
+├── virtual_members/        # Synthesized members: phpdoc.rs (@method/@property, phpdoc/mixins.rs for @mixin), the provider pipeline and resolved-class cache
 ├── stubs.rs, stub_patches/   # Embedded phpstorm-stubs index + hand patches
 ├── phar.rs                 # Class discovery inside PHAR archives
 │
@@ -115,6 +115,8 @@ src/
 ├── definition/             # Go-to-definition (resolve, member, variable/, implementation, declaration, type_definition)
 ├── resource_index.rs       # Resource documents' symbol maps and what they declare to the framework indexes
 ├── resource_navigation.rs  # Schema-free PHP class/member scanning and navigation in YAML/XML
+├── laravel/                # Laravel and Livewire behind the `laravel` feature: Eloquent and other virtual members, routes, config, translations, gates, the string-key judgements and completions of Laravel's kinds; mod.rs is the facade, disabled.rs its twin
+├── blade/                  # Blade templates behind the same feature: preprocessing to virtual PHP, components, directives, sections, Blade diagnostics, completion, formatting; mod.rs is the facade, disabled.rs its twin
 ├── symfony/                # Symfony service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners, declaring files
 ├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
 ├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
@@ -361,8 +363,8 @@ itself declares nothing: the CodeLens at its top runs the same search.
 Framework support can be compiled out, so a host that only needs plain PHP
 (the wasm module) does not carry it. Each framework is a Cargo feature, on
 by default, and its module is the only way the core reaches it. WordPress
-(`src/wordpress/`) and Inertia (`src/inertia/`) follow the pattern, described
-here for WordPress:
+(`src/wordpress/`), Inertia (`src/inertia/`) and Laravel follow the pattern,
+described here for WordPress:
 
 - **The module root is a facade.** `wordpress/mod.rs` declares its
   submodules under `#[cfg(feature = "wordpress")]` and re-exports the
@@ -391,6 +393,20 @@ here for WordPress:
   carries `#[cfg(feature = "…")]` (or its module does), and an
   `assertType()` corpus that needs the framework is left out of
   `assert_type_runner.rs`'s `main` without it.
+
+Laravel, Livewire and Blade are one feature, `laravel`, with two facades:
+`src/laravel/` and `src/blade/`. The three assume each other the way the
+code reaches them today, so they are compiled in or out together;
+`inertia` requires `laravel`. Blade without Laravel (as BladeOne runs it)
+would be a later split, the way Twig works without Symfony. Shared
+machinery a framework feature drives but that is not framework-shaped
+stays in the core: the template layer (`src/template/`, which Tempest
+views use too), and the string-key passes, whose core half judges every
+framework's keys and hands only Laravel's kinds to `src/laravel/`. A core
+helper only Laravel calls carries `#[cfg(feature = "laravel")]`, and a
+shared field or enum variant only Laravel reads or builds carries
+`#[cfg_attr(not(feature = "laravel"), expect(dead_code))]`, so the build
+without the feature stays warning-free.
 
 The facade is per framework rather than one hooks trait every framework
 implements, so moving one framework behind its feature never changes

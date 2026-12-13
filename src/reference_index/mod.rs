@@ -78,11 +78,11 @@ pub(crate) fn string_key_reference_key(kind: StringKeyKind, key: &str) -> Refere
             key: String::new(),
         },
         StringKeyKind::ConfigResource(resource)
-            if !crate::symbol_map::laravel_resources::is_implicit_resource_name(resource, key) =>
+            if !crate::laravel::is_implicit_resource_name(resource, key) =>
         {
             ReferenceIndexKey::StringKey {
                 kind: StringKeyKind::Config,
-                key: crate::symbol_map::laravel_resources::config_key(resource, key),
+                key: crate::laravel::resource_config_key(resource, key),
             }
         }
         // A config object's `get()` holds the key alone, its object's name
@@ -189,6 +189,7 @@ impl ReferenceIndexInner {
         self.by_key.get(key)
     }
 
+    #[cfg(feature = "laravel")]
     fn method_candidate_uris(&self, names: &[&str]) -> HashSet<Arc<str>> {
         self.by_key
             .iter()
@@ -293,6 +294,7 @@ impl Backend {
     /// Candidate files for method names, matching PHP's case-insensitive
     /// lookup across static and instance calls. Existing member keys retain
     /// their spelling because property and constant names are case-sensitive.
+    #[cfg(feature = "laravel")]
     pub(crate) fn reference_candidate_uris_for_methods(
         &self,
         names: &[&str],

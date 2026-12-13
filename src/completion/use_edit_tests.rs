@@ -232,6 +232,7 @@ fn sort_key_closure_use_ignored() {
 
 // ── analyze_use_block ───────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn collects_existing_uses_with_sort_keys() {
     let content = "<?php\nnamespace App;\nuse Foo\\Bar;\nuse Baz\\Qux;\n\nclass X {}\n";
@@ -277,6 +278,7 @@ fn fallback_after_php_open_tag_when_no_namespace() {
     assert_eq!(info.fallback, FirstImport::OwnLine(1));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn trait_use_inside_class_not_collected() {
     let content = "<?php\nnamespace App;\nuse Foo\\Bar;\n\nclass X {\n    use SomeTrait;\n}\n";
@@ -420,6 +422,7 @@ fn each_block_of_a_file_written_on_one_line_has_its_own_fallback() {
 
 // ── UseBlockInfo::insert_position_for ───────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn insert_alphabetically_before_first() {
     // Existing: App\Zoo (line 2). Inserting App\Alpha should go before it.
@@ -439,6 +442,7 @@ fn insert_alphabetically_before_first() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn insert_alphabetically_after_last() {
     // Existing: App\Alpha (line 2). Inserting App\Zoo should go after it.
@@ -458,6 +462,7 @@ fn insert_alphabetically_after_last() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn insert_alphabetically_in_the_middle() {
     // Existing: App\Alpha (line 2), App\Zoo (line 3).
@@ -499,6 +504,7 @@ fn insert_uses_fallback_when_no_existing() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn insert_case_insensitive_comparison() {
     // Existing: app\alpha (line 2), app\zoo (line 3).
@@ -522,6 +528,7 @@ fn insert_case_insensitive_comparison() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn insert_among_three_existing() {
     // Existing: A (line 2), C (line 3), E (line 4).
@@ -603,6 +610,7 @@ fn compat_trait_use_inside_class_not_treated_as_import() {
 
 // ── build_use_edit (alphabetical) ───────────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn build_edit_inserts_at_correct_alpha_position() {
     let info = UseBlockInfo {

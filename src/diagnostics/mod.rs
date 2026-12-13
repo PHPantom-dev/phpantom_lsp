@@ -268,12 +268,6 @@
 //! pass described in [`workspace`].
 
 mod argument_count;
-mod blade_call_site;
-pub(crate) mod blade_component_tags;
-mod blade_directives;
-mod blade_imbalance;
-mod blade_sections;
-mod blade_signature;
 pub(crate) mod class_case_mismatch;
 mod class_init_facts;
 pub(crate) mod class_name_mismatch;
@@ -290,7 +284,6 @@ pub(crate) mod dql_syntax;
 mod drupal_callbacks;
 mod drupal_route_parameters;
 mod dynamic_member_names;
-mod eloquent_queries;
 mod enum_errors;
 pub(crate) mod existence_guards;
 mod external;
@@ -302,8 +295,6 @@ pub(crate) mod incompatible_method_tags;
 mod incompatible_override;
 pub(crate) mod incremental;
 mod invalid_class_kind;
-mod laravel_string_keys;
-mod mass_assignment;
 mod match_type_errors;
 pub(crate) mod member_lookup;
 pub(crate) mod member_visibility;
@@ -320,13 +311,14 @@ mod return_type_errors;
 mod stale;
 pub(crate) mod state;
 mod string_conversions;
+pub(crate) mod string_keys;
 mod subject_cache;
 pub(crate) mod suppression;
 mod symfony_constraint_options;
 mod symfony_form_options;
 mod syntax_errors;
 mod trait_property_conflicts;
-mod type_errors;
+pub(crate) mod type_errors;
 pub(crate) mod undefined_variables;
 pub(crate) mod unhandled_exceptions;
 mod uninitialized_properties;
@@ -341,7 +333,6 @@ pub(crate) mod unused_parameters;
 pub(crate) mod unused_private_members;
 pub(crate) mod unused_variables;
 pub(crate) mod use_statements;
-mod validation_strings;
 mod void_results;
 pub(crate) mod workspace;
 pub(crate) mod yii_definitions;
@@ -439,6 +430,7 @@ pub(crate) mod tests {
 
     use super::*;
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn test_offset_range_to_lsp_range_ignores_prologue() {
         let backend = Backend::new_test();
@@ -557,6 +549,7 @@ pub(crate) mod tests {
     /// list.  It used to carry its own copy of the list, which omitted
     /// the Laravel checks, so `analyze` reported no `invalid_laravel_*`
     /// errors on a Laravel project while the LSP reported them.
+    #[cfg(feature = "laravel")]
     #[test]
     fn observed_slow_diagnostics_report_every_collector() {
         let backend = Backend::new_test();

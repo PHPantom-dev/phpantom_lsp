@@ -1,5 +1,6 @@
 <?php
 
+// requires: laravel
 // Expectations adapted from Larastan's custom-eloquent-builder.php and
 // relationship-query-callbacks.php at c328727e6103c1147d1c64cc96b3aedfda26bc20.
 // Framework declarations retain Laravel's callable signatures; none of the

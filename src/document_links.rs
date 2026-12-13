@@ -63,7 +63,7 @@ impl Backend {
         }
 
         for (start, end, target) in
-            crate::virtual_members::laravel::collect_path_helper_links(self, content, program)
+            crate::laravel::collect_path_helper_links(self, content, program)
         {
             if let Some(target_url) = crate::util::path_to_url(&target) {
                 links.push(DocumentLink {

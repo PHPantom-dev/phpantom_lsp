@@ -3058,6 +3058,7 @@ class Consumer {
 /// Shared Carbon-family scaffolding: the concrete `Illuminate\Support\Carbon`
 /// extends `Carbon\Carbon`, which extends the built-in `\DateTime`, plus the
 /// `now()`/`today()` helpers declared to return the looser `CarbonInterface`.
+#[cfg(feature = "laravel")]
 const CARBON_SCAFFOLD: &str = r#"
 namespace {
     interface DateTimeInterface {}
@@ -3080,12 +3081,14 @@ namespace {
 
 /// Collect return-type diagnostics in a Laravel project, where `now()` and
 /// `today()` return the date factory's configured class.
+#[cfg(feature = "laravel")]
 fn collect_with_laravel_dates(php: &str) -> Vec<Diagnostic> {
     let backend = create_test_backend();
     *backend.laravel_date_class().write() = Some(None);
     collect_diagnostics_with(&backend, php, Backend::collect_return_type_diagnostics)
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn now_and_today_satisfy_datetime_return() {
     let php = format!(
@@ -3100,6 +3103,7 @@ fn now_and_today_satisfy_datetime_return() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn now_chain_narrows_to_concrete_carbon() {
     // now() resolves to the concrete class, so a fluent `$this`-returning
@@ -3516,6 +3520,7 @@ fn self_referential_relation_property_uses_the_custom_collection() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn relation_get_returns_the_related_models_custom_collection() {
     let php = format!(
@@ -3560,6 +3565,7 @@ namespace {
 }
 "#;
 
+#[cfg(feature = "laravel")]
 #[test]
 fn view_helper_satisfies_a_concrete_view_return() {
     // Every Blade component declares `render(): View` against the concrete
@@ -3604,6 +3610,7 @@ namespace {
 }
 "#;
 
+#[cfg(feature = "laravel")]
 #[test]
 fn response_helper_with_nullable_content_is_a_response() {
     let php = format!(
@@ -4222,6 +4229,7 @@ fn relation_chained_builder_method_returns_relation_not_builder() {
 /// The relation type the chain lands on is still checked: a forwarded
 /// call keeps the relation it was made on, so declaring a *different*
 /// relation is still a mismatch.
+#[cfg(feature = "laravel")]
 #[test]
 fn relation_chained_builder_method_still_reports_a_wrong_relation() {
     let diags = collect(&relation_forwarding_php(
@@ -4240,6 +4248,7 @@ fn relation_chained_builder_method_still_reports_a_wrong_relation() {
 /// so declaring the model satisfies it and declaring the relation does
 /// not.  (That the chain resolves at all is guarded in
 /// `diagnostics_unknown_members`.)
+#[cfg(feature = "laravel")]
 #[test]
 fn relation_chain_continues_past_a_forwarded_builder_method() {
     let body = "$this->belongsTo(Author::class)->withTrashed()->first()";
@@ -4263,6 +4272,7 @@ fn relation_chain_continues_past_a_forwarded_builder_method() {
 /// A nullable Builder-typed return keeps its nullability when it is
 /// rewritten to the relation: `Builder<static>|null` forwards as
 /// `BelongsTo<Author, Post>|null`, which is not a `BelongsTo`.
+#[cfg(feature = "laravel")]
 #[test]
 fn relation_forwarded_builder_return_keeps_its_nullability() {
     let body = "$this->belongsTo(Author::class)->maybeTrashed()";

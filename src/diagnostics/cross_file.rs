@@ -179,7 +179,7 @@ impl Backend {
                     || (guards_may_change
                         && self
                             .symbol_map_for(uri)
-                            .is_some_and(|map| super::mass_assignment::mentions_assignment(&map)))
+                            .is_some_and(|map| crate::laravel::mentions_assignment(&map)))
             });
 
         let mut keys = affected_reference_keys(baseline, current);
@@ -266,7 +266,7 @@ impl Backend {
             .get(uri)
             .cloned()
             .unwrap_or_default();
-        let is_laravel = self.resolved_class_cache.read().laravel().is_enabled();
+        let is_laravel = self.resolved_class_cache.read().is_laravel_enabled();
         FileDeclarations {
             classes,
             functions,
@@ -274,7 +274,7 @@ impl Backend {
             mentions_unguard: is_laravel
                 && self
                     .symbol_map_for(uri)
-                    .is_some_and(|map| super::mass_assignment::mentions_unguard(&map)),
+                    .is_some_and(|map| crate::laravel::mentions_unguard(&map)),
         }
     }
 }
@@ -533,6 +533,7 @@ mod tests {
         ])
     }
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn mass_assignment_consumers_refresh_when_a_provider_changes_unguard() {
         let boot = |body: &str| service(&format!("public function boot(): void {{ {body} }}"));

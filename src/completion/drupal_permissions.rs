@@ -14,8 +14,8 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::completion::eloquent_string::detect_string_call_context;
 use crate::completion::source::code_context::CodeContext;
+use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::symfony_string_keys::{is_instantiation, trailing_name};
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;

@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use crate::atom::{Atom, AtomSet};
 use crate::class_lookup::ResolvedClassLoader;
-use crate::php_type::PhpType;
-use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH, MethodInfo, Visibility};
-use crate::virtual_members::laravel::{
+use crate::laravel::{
     ELOQUENT_MODEL_FQN, factory_model_type, has_inheritable_model_metadata, inherit_model_metadata,
     is_factory_class,
 };
+use crate::php_type::PhpType;
+use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH, MethodInfo, Visibility};
 use crate::virtual_members::{
     TransformFingerprint, intern_transformed_method, intern_transformed_property,
 };

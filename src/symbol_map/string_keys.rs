@@ -17,6 +17,13 @@ use super::{LaravelConfigResource, SymbolKind, SymbolMap, SymbolSpan};
 /// match arms in `highlight`, `hover`, `rename`, `semantic_tokens`, and
 /// `type_definition` do not need to change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    not(feature = "laravel"),
+    expect(
+        dead_code,
+        reason = "Laravel's kinds are only recorded by the Laravel support"
+    )
+)]
 pub(crate) enum StringKeyKind {
     /// A `config('dot.key')` or `Config::get('dot.key')` call.
     Config,
@@ -666,6 +673,7 @@ impl ReceiverFrameworks {
 /// the handful of ambiguous string spans so edits to another file can toggle
 /// the spans without reparsing either file or adding work to request paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(not(feature = "laravel"), expect(dead_code))]
 pub(crate) enum StringKeyDependency {
     Function(Atom),
     Class(Atom),
@@ -674,6 +682,7 @@ pub(crate) enum StringKeyDependency {
 impl StringKeyDependency {
     /// The namespace-local `auth` function that may prevent PHP from reaching
     /// Laravel's global helper.
+    #[cfg(feature = "laravel")]
     pub(crate) fn namespaced_auth(name: &str) -> Option<Self> {
         let (namespace, short) = name.rsplit_once('\\')?;
         (!namespace.is_empty() && short.eq_ignore_ascii_case("auth"))
@@ -682,12 +691,13 @@ impl StringKeyDependency {
 
     /// A global class name Laravel may otherwise provide as a runtime facade
     /// alias. Fully-qualified facade classes are unambiguous and return none.
+    #[cfg(feature = "laravel")]
     pub(crate) fn root_facade(name: &str) -> Option<Self> {
         let name = name.trim_start_matches('\\');
         if name.contains('\\') {
             return None;
         }
-        let is_alias = crate::symbol_map::laravel_resources::RESOURCE_FACADES
+        let is_alias = crate::laravel::RESOURCE_FACADES
             .iter()
             .any(|alias| name.eq_ignore_ascii_case(alias))
             || match name.len() {
@@ -714,6 +724,7 @@ impl StringKeyDependency {
 /// as it becomes dormant/active, so an active candidate does not duplicate
 /// its key string in memory.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(feature = "laravel"), expect(dead_code))]
 pub(crate) struct ConditionalStringKeySpan {
     pub dependency: StringKeyDependency,
     start: u32,
@@ -722,6 +733,7 @@ pub(crate) struct ConditionalStringKeySpan {
 }
 
 impl ConditionalStringKeySpan {
+    #[cfg(feature = "laravel")]
     pub(crate) fn new(dependency: StringKeyDependency, span: SymbolSpan) -> Self {
         Self {
             dependency,
@@ -731,6 +743,7 @@ impl ConditionalStringKeySpan {
         }
     }
 
+    #[cfg(feature = "laravel")]
     fn is_inserted(&self) -> bool {
         self.dormant_span.is_none()
     }
@@ -744,6 +757,7 @@ impl ConditionalStringKeySpan {
     }
 }
 
+#[cfg(feature = "laravel")]
 fn is_candidate_span(span: &SymbolSpan, candidate: &ConditionalStringKeySpan) -> bool {
     span.start == candidate.start
         && span.end == candidate.end
@@ -752,6 +766,7 @@ fn is_candidate_span(span: &SymbolSpan, candidate: &ConditionalStringKeySpan) ->
 
 impl SymbolMap {
     /// Whether this map has a dormant span gated by one of `affected`.
+    #[cfg(feature = "laravel")]
     pub(crate) fn has_conditional_string_key_dependency(
         &self,
         affected: Option<&std::collections::HashSet<StringKeyDependency>>,
@@ -764,6 +779,7 @@ impl SymbolMap {
     /// Whether reconciling the selected dependencies would add or remove at
     /// least one span. This lets the publication path avoid cloning an
     /// already-correct map merely to discover that it is unchanged.
+    #[cfg(feature = "laravel")]
     pub(crate) fn conditional_string_key_spans_need_refresh(
         &self,
         affected: Option<&std::collections::HashSet<StringKeyDependency>>,
@@ -779,6 +795,7 @@ impl SymbolMap {
     /// indexes. When `affected` is supplied, candidates with any other
     /// dependency are skipped, keeping cross-file edits proportional to the
     /// uncommon ambiguous call sites rather than to every span in a file.
+    #[cfg(feature = "laravel")]
     pub(crate) fn refresh_conditional_string_key_spans(
         &mut self,
         affected: Option<&std::collections::HashSet<StringKeyDependency>>,
@@ -1664,6 +1681,7 @@ pub(crate) const SYMFONY_ROUTING_CONFIGURATOR_NS: &str =
 
 /// The independently navigable names inside a Laravel middleware string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(feature = "laravel"), expect(dead_code))]
 pub(crate) enum MiddlewarePart {
     Alias,
     Guard,
@@ -1687,6 +1705,7 @@ impl MiddlewarePart {
     }
 
     /// The kind of string key this part names.
+    #[cfg(feature = "laravel")]
     pub(crate) fn key_kind(self) -> StringKeyKind {
         self.controller_target().1
     }
@@ -1695,6 +1714,7 @@ impl MiddlewarePart {
 /// The classes or traits whose behavior makes a receiver's call or property
 /// value name a string key, and which kind of key each one makes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(feature = "laravel"), expect(dead_code))]
 pub(crate) enum ReceiverClass {
     /// An authorization contract or a model named by an auth provider.
     LaravelAuthorizable,
@@ -2282,6 +2302,7 @@ impl ReceiverClass {
     }
 
     /// Whether the call names a template.
+    #[cfg(feature = "laravel")]
     pub(crate) fn names_views(self) -> bool {
         matches!(
             self,

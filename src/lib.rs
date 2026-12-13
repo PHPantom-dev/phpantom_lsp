@@ -320,6 +320,7 @@ pub(crate) mod inertia;
 pub(crate) mod inheritance;
 pub mod init_wizard;
 mod inlay_hints;
+pub mod laravel;
 /// LSP JSON-RPC dispatch for the wasm build, which has no tower-lsp transport.
 /// Kept free of any target-specific code so the marshalling in `wasm_wasi` is
 /// the only thing a future non-WASI wasm target would have to replace.
@@ -584,8 +585,10 @@ pub struct BackendState {
     /// stores) and RwLock read→write upgrades are error-prone.
     pub(crate) resolved_class_cache: virtual_members::ResolvedClassCache,
     /// The project's Laravel indexes and caches.
-    pub(crate) laravel: backend::laravel::LaravelState,
+    #[cfg(feature = "laravel")]
+    pub(crate) laravel: crate::laravel::LaravelState,
     /// The project's Blade templates, beyond each one's own lowering.
+    #[cfg(feature = "laravel")]
     pub(crate) blade: blade::state::BladeState,
     /// The string-key spans each file's symbol map leaves to the type of a
     /// call's receiver, once confirmed.

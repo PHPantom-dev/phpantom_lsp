@@ -32,10 +32,9 @@ const WATCHED_FILES_REGISTRATION_ID: &str = "workspace/didChangeWatchedFiles";
 struct WatchedChangeBatch {
     /// The `composer.json` / `composer.lock` files the batch touched.
     composer_changes: Vec<PathBuf>,
-    translations_changed: bool,
     config_changed: bool,
-    schema_full_rebuild: bool,
-    migration_changes: Vec<(PathBuf, FileChangeType)>,
+    /// The translations, schema dumps and migrations the batch touched.
+    laravel: crate::laravel::LaravelWatchedChanges,
     php_changes: Vec<(String, PathBuf, FileChangeType)>,
     resource_changes: Vec<(String, PathBuf, FileChangeType)>,
     /// The directories whose cached `Pest.php` lookup the batch made stale.
@@ -53,10 +52,8 @@ impl WatchedChangeBatch {
         self.php_changes.is_empty()
             && self.resource_changes.is_empty()
             && self.composer_changes.is_empty()
-            && !self.translations_changed
             && !self.config_changed
-            && !self.schema_full_rebuild
-            && self.migration_changes.is_empty()
+            && self.laravel.is_empty()
             && self.pest_dirs.is_empty()
             && self.global_tag_changes.is_empty()
             && !self.stubs_changed
@@ -69,10 +66,8 @@ impl WatchedChangeBatch {
     /// [`Backend::rediagnose_template_namers`] follows by name).
     fn affects_every_open_file(&self) -> bool {
         !self.composer_changes.is_empty()
-            || self.translations_changed
             || self.config_changed
-            || self.schema_full_rebuild
-            || !self.migration_changes.is_empty()
+            || !self.laravel.is_empty()
             || !self.pest_dirs.is_empty()
             || self.stubs_changed
             || !self.global_tag_changes.is_empty()
@@ -110,7 +105,6 @@ impl Backend {
         params: &DidChangeWatchedFilesParams,
         root: &std::path::Path,
     ) -> bool {
-        let is_laravel = self.resolved_class_cache.read().laravel().is_enabled();
         let changes = self.spell_changes_as_indexed(&params.changes);
         if changes
             .iter()
@@ -156,7 +150,7 @@ impl Backend {
         }
         self.note_magento_component_changes(changes.iter().map(|change| change.uri.as_str()));
         let theme_hooks_changed = self.note_drupal_theme_watched_changes(&changes);
-        let mut batch = self.classify_watched_changes(&changes, root, is_laravel);
+        let mut batch = self.classify_watched_changes(&changes, root);
         if batch.is_empty() {
             if theme_hooks_changed {
                 self.rediagnose_all_open_files();
@@ -164,9 +158,7 @@ impl Backend {
             return theme_hooks_changed;
         }
 
-        if batch.translations_changed {
-            self.laravel.string_key_cache.write().translations = None;
-        }
+        self.forget_watched_laravel_translations(&batch.laravel);
 
         if batch.config_changed {
             tracing::info!("PHPantom: .phpantom.toml changed, reloading configuration");
@@ -175,9 +167,7 @@ impl Backend {
             // cheapest correct response to "something in here changed" is
             // the same full rebuild a config/database.php or schema file
             // change already triggers below.
-            if is_laravel {
-                batch.schema_full_rebuild = true;
-            }
+            batch.laravel.rebuild_schema();
         }
 
         for dir in &batch.pest_dirs {
@@ -245,16 +235,7 @@ impl Backend {
             self.rediagnose_template_namers(template_names);
         }
 
-        if batch.schema_full_rebuild {
-            tracing::info!("PHPantom: Laravel schema files changed, reloading schema index");
-            self.reload_laravel_schema_index(root);
-        } else if !batch.migration_changes.is_empty() {
-            tracing::info!(
-                "PHPantom: {} migration file(s) changed, incremental schema update",
-                batch.migration_changes.len()
-            );
-            self.update_laravel_migrations(&batch.migration_changes);
-        }
+        self.apply_watched_laravel_schema_changes(root, &batch.laravel);
 
         // Only PHP sources and the autoload roots can change view data.
         if !batch.php_changes.is_empty() || !batch.composer_changes.is_empty() {
@@ -280,21 +261,16 @@ impl Backend {
         &self,
         changes: &[FileEvent],
         root: &std::path::Path,
-        is_laravel: bool,
     ) -> WatchedChangeBatch {
         let mut batch = WatchedChangeBatch::default();
-        let mut migration_discovery =
-            crate::virtual_members::laravel::database_schema::MigrationDiscovery::default();
+        let mut laravel = crate::laravel::LaravelWatchClassifier::new(self, root);
         let config_path = root.join(crate::config::CONFIG_FILE_NAME);
-        let app_root = self.laravel_root().unwrap_or_else(|| root.to_path_buf());
         // The index guards are taken per check, not across the loop:
         // migration discovery walks directories.
         let is_open = |uri: &str| self.open_files.read().contains_key(uri);
         let is_twig = self.is_twig_project();
         let is_tempest = self.is_tempest_project();
-        let laravel_config = self.config().laravel;
         let filters = self.index_filters();
-        let translations = self.laravel.string_key_cache.read().translations.clone();
         let stubs = self.external_stubs();
         for change in changes {
             let path_str = change.uri.path();
@@ -327,66 +303,11 @@ impl Backend {
                     batch.pest_dirs.push(dir);
                 }
             }
-            // A running Laravel application churns its own cache
-            // artifacts: every request can compile a Blade template
-            // into storage/framework/views, and artisan rewrites the
-            // manifests in bootstrap/cache.  None of it is authored
-            // code and the workspace walkers never index those
-            // directories (Laravel ships .gitignore files inside
-            // them), so reacting to their events would chain the
-            // editor's responsiveness to the application's request
-            // traffic.
-            if is_laravel
-                && (path_str.contains("/storage/framework/")
-                    || path_str.contains("/bootstrap/cache/"))
-            {
-                continue;
-            }
-            if is_laravel
-                && let Some(file_path) = crate::util::url_to_path(&change.uri)
-                && crate::virtual_members::laravel::database_schema::SchemaIndex::watched_path_affects_schema(
-                    root,
-                    &app_root,
-                    &laravel_config,
-                    &file_path,
-                )
-            {
-                if laravel_config.migrations.enabled()
-                    && crate::virtual_members::laravel::database_schema::is_migration_php_file(
-                        root,
-                        &laravel_config.migrations,
-                        &file_path,
-                    )
-                {
-                    // A deletion only ever removes a file the initial
-                    // scan itself put in the plan, so it needs no
-                    // discovery check -- and the file is gone from disk
-                    // by now, so a walk could not find it anyway.
-                    if change.kind == FileChangeType::Deleted
-                        || migration_discovery.is_discoverable(
-                            root,
-                            &laravel_config.migrations,
-                            &file_path,
-                        )
-                    {
-                        batch.migration_changes.push((file_path, change.kind));
-                    }
-                } else {
-                    batch.schema_full_rebuild = true;
-                }
-                continue;
-            }
             let uri_str = change.uri.to_string();
-            if is_laravel
-                && !is_open(&uri_str)
-                && (path_str.contains("/lang/")
-                    || translations
-                        .as_ref()
-                        .is_some_and(|catalog| catalog.contains_uri(&uri_str)))
-                && crate::util::url_to_path(&change.uri)
-                    .is_some_and(|path| !filters.is_excluded_path(&path, false))
+            if let Some(laravel) = &mut laravel
+                && laravel.classify(change, is_open(&uri_str), &filters, &mut batch.laravel)
             {
-                batch.translations_changed = true;
+                continue;
             }
             // A file that can be a template is followed even while it is
             // none, since what it references may make it one.
@@ -514,7 +435,7 @@ impl Backend {
         if self.reindex_files_batch(php_changes) || touches_config {
             self.clear_not_found_caches();
             self.clear_resolved_class_cache();
-            self.laravel.clear_config_facts();
+            self.clear_laravel_config_facts();
             self.member_completion_cache.lock().clear();
         }
     }
@@ -679,7 +600,7 @@ impl Backend {
     ) -> (Registration, crate::WatchedFileInputs) {
         let index_filters = self.index_filters();
         let extra_extensions = index_filters.extra_extensions().to_vec();
-        let is_laravel = self.resolved_class_cache.read().laravel().is_enabled();
+        let is_laravel = self.resolved_class_cache.read().is_laravel_enabled();
         let is_symfony = self.is_symfony_project();
         let is_twig = self.is_twig_project();
         let is_tempest = self.is_tempest_project();

@@ -356,8 +356,8 @@ impl MemberRefCounts {
     /// by (`active` for `scopeActive`), so the methods that name can stand
     /// for are marked too.
     pub(crate) fn invalidate_member(&self, member: Atom, uris: &HashSet<Arc<str>>) {
-        let declaring = crate::virtual_members::laravel::declaring_method_names(&member)
-            .map(|name| crate::atom::atom(&name));
+        let declaring =
+            crate::laravel::declaring_method_names(&member).map(|name| crate::atom::atom(&name));
         let mut cache = self.counts.write();
         let mut marked = false;
         for name in std::iter::once(member).chain(declaring) {

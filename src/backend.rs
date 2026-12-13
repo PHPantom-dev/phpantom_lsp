@@ -9,8 +9,8 @@ pub(crate) mod documents;
 pub(crate) mod eager_population;
 pub(crate) mod external_tool_worker;
 pub(crate) mod file_access;
+#[cfg(feature = "laravel")]
 mod gated_index;
-pub(crate) mod laravel;
 pub(crate) mod package_origin;
 pub(crate) mod requests;
 pub(crate) mod settings;
@@ -18,5 +18,6 @@ pub(crate) mod startup;
 mod workspace_index_state;
 
 pub(crate) use client_caps::ClientCaps;
+#[cfg(feature = "laravel")]
 pub(crate) use gated_index::GatedIndex;
 pub(crate) use workspace_index_state::WorkspaceIndexState;

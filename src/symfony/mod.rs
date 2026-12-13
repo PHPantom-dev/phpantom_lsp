@@ -218,9 +218,9 @@ impl Backend {
     pub(crate) fn string_key_kind_enabled(&self, kind: StringKeyKind) -> bool {
         match kind.framework() {
             KeyFramework::Dotenv => {
-                self.is_symfony_project() || self.resolved_class_cache.read().laravel().is_enabled()
+                self.is_symfony_project() || self.resolved_class_cache.read().is_laravel_enabled()
             }
-            KeyFramework::Laravel => self.resolved_class_cache.read().laravel().is_enabled(),
+            KeyFramework::Laravel => self.resolved_class_cache.read().is_laravel_enabled(),
             KeyFramework::ServiceContainer => self.reads_service_container(),
             KeyFramework::Symfony => self.is_symfony_project(),
             KeyFramework::Twig => self.is_twig_project(),

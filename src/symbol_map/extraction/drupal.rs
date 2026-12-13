@@ -66,10 +66,7 @@ pub(crate) fn is_entity_type_attribute(attribute: &str) -> bool {
 /// Record the entity type `class` declares: a span over its ID, and the
 /// class and storage the ID stands for, and a span over the permission its
 /// `admin_permission` names.
-pub(in crate::symbol_map::extraction) fn emit_drupal_entity_type_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_entity_type_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal {
         return;
     }
@@ -97,7 +94,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_entity_type_spans(
                             .map(|(bundle, _, _)| bundle.to_string());
                     }
                     "admin_permission" => {
-                        push_laravel_string_span(
+                        push_string_key_span(
                             StringKeyKind::DrupalPermission,
                             false,
                             false,
@@ -242,10 +239,7 @@ const RENDER_ELEMENT_MARKERS: [PluginMarker; 2] = [
 
 /// Record the render element `class` declares: a span over its ID, and
 /// the class beside it.
-pub(in crate::symbol_map::extraction) fn emit_drupal_render_element_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_render_element_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     emit_drupal_plugin_spans(
         class,
         &RENDER_ELEMENT_MARKERS,
@@ -337,10 +331,7 @@ fn annotation_plugin_id(doc: &str, from: usize) -> Option<(usize, usize)> {
 /// docblock, give it, when the class is in a `Drupal\` namespace: the
 /// plugins among them are told apart later, by the plugin types the
 /// project's plugin managers declare (see [`crate::drupal::plugins`]).
-pub(in crate::symbol_map::extraction) fn emit_drupal_plugin_declarations(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_plugin_declarations(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal {
         return;
     }
@@ -456,10 +447,7 @@ fn doc_annotations(doc: &str) -> impl Iterator<Item = (&str, usize)> {
 /// $namespaces, $module_handler, BlockPluginInterface::class, Block::class,
 /// 'Drupal\Core\Block\Annotation\Block')`.  Whether the parent is
 /// `DefaultPluginManager` is told later, when the types are read.
-pub(in crate::symbol_map::extraction) fn emit_drupal_plugin_manager(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_plugin_manager(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal {
         return;
     }
@@ -685,7 +673,7 @@ fn read_manager_discovery(class: &Class<'_>, ctx: &ExtractionCtx<'_>) -> Manager
 /// by its receiver alone: the widget or formatter the `type` of
 /// `setDisplayOptions('form' | 'view', [...])` names, for the type engine to
 /// confirm the receiver is a field definition.
-pub(in crate::symbol_map::extraction) fn record_drupal_plugin_sites(
+pub(crate) fn record_drupal_plugin_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -730,7 +718,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_plugin_sites(
 }
 
 /// Record the field type `BaseFieldDefinition::create('string')` names.
-pub(in crate::symbol_map::extraction) fn emit_drupal_static_plugin_span(
+pub(crate) fn emit_drupal_static_plugin_span(
     class: &str,
     method: &str,
     argument_list: &ArgumentList<'_>,
@@ -761,7 +749,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_static_plugin_span(
 
 /// Record the render element name a `'#type' => 'x'` entry of an array
 /// literal reads.
-pub(in crate::symbol_map::extraction) fn emit_drupal_render_element_reads(
+pub(crate) fn emit_drupal_render_element_reads(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -777,7 +765,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_render_element_reads(
 
 /// Record the render element name a `$form['x']['#type'] = 'x'`
 /// assignment reads.
-pub(in crate::symbol_map::extraction) fn emit_drupal_render_element_assignment(
+pub(crate) fn emit_drupal_render_element_assignment(
     assign: &Assignment<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -837,10 +825,7 @@ fn push_render_element_read(
 /// dispatches to, for its parameters to be upcast by (see
 /// [`DrupalRouteSite`]); an abstract controller's are not, since that
 /// method is the subclass's.
-pub(in crate::symbol_map::extraction) fn emit_drupal_route_attribute_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_route_attribute_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal {
         return;
     }
@@ -1188,7 +1173,7 @@ enum BuiltName {
 /// A shape that does not start with written-out text stands for any route
 /// under the extension's own prefix, which is where Drupal's own builders
 /// put such routes.
-pub(in crate::symbol_map::extraction) fn emit_drupal_route_builder_spans(
+pub(crate) fn emit_drupal_route_builder_spans(
     members: &Sequence<'_, ClassLikeMember<'_>>,
     name_offset: u32,
     ctx: &mut ExtractionCtx<'_>,
@@ -1298,7 +1283,7 @@ fn is_base_field_method(name: &[u8]) -> bool {
 /// creates, and the base field methods it calls (see
 /// [`crate::drupal::fields`]).  `name_offset` is that of the class's or
 /// trait's name.
-pub(in crate::symbol_map::extraction) fn emit_drupal_base_field_methods(
+pub(crate) fn emit_drupal_base_field_methods(
     members: &Sequence<'_, ClassLikeMember<'_>>,
     name_offset: u32,
     ctx: &mut ExtractionCtx<'_>,
@@ -1512,7 +1497,7 @@ fn base_field_creation(
 /// the properties of its `propertyDefinitions()`, and the target its
 /// `defaultStorageSettings()` gives (see [`crate::drupal::field_items`]).
 /// `name_offset` is that of the class's name.
-pub(in crate::symbol_map::extraction) fn emit_drupal_field_item_sites(
+pub(crate) fn emit_drupal_field_item_sites(
     members: &Sequence<'_, ClassLikeMember<'_>>,
     name_offset: u32,
     ctx: &mut ExtractionCtx<'_>,
@@ -1986,7 +1971,7 @@ fn extension_of(fqn: &str) -> Option<&str> {
 /// when it is looked up, and the array is a render of the hook's templates
 /// (a [`TwigContextSite`](crate::symbol_map::TwigContextSite) keyed by the
 /// `#theme` value's span) passing those keys without the `#`.
-pub(in crate::symbol_map::extraction) fn emit_drupal_render_array_spans(
+pub(crate) fn emit_drupal_render_array_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -2088,7 +2073,7 @@ fn is_render_api_key(key: &str) -> bool {
 
 /// Record the theme hooks `$build['#theme'] = …` and
 /// `$build['#theme_wrappers'] = …` name.
-pub(in crate::symbol_map::extraction) fn emit_drupal_render_array_assignment(
+pub(crate) fn emit_drupal_render_array_assignment(
     assignment: &Assignment<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -2140,10 +2125,7 @@ const HOOK_ATTRIBUTE: &str = "Drupal\\Core\\Hook\\Attribute\\Hook";
 /// Record the hook a `hook_<name>()` function of an `*.api.php` file
 /// documents.  The span covers the name after `hook_`, so the function's
 /// own span still answers on `hook_`.
-pub(in crate::symbol_map::extraction) fn emit_drupal_hook_doc_span(
-    function: &Function<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_hook_doc_span(function: &Function<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal || ctx.drupal_file != crate::drupal::hooks::DrupalFile::Api {
         return;
     }
@@ -2178,7 +2160,7 @@ const SCAN_STOP_ATTRIBUTE: &str = "Drupal\\Core\\Hook\\Attribute\\ProceduralHook
 /// reads it: the file's own extension first, then every extension of its
 /// group, longest first.  The span covers the hook after the extension, so
 /// the function's own span still answers on the extension part.
-pub(in crate::symbol_map::extraction) fn emit_drupal_procedural_hook_span(
+pub(crate) fn emit_drupal_procedural_hook_span(
     function: &Function<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -2276,10 +2258,7 @@ fn starts_with_update_number(hook: &str) -> bool {
 /// classes under an extension's `src/Hook`, whose namespace is
 /// `Drupal\<extension>\Hook`; a `module:` argument implements the hook for
 /// that extension instead.
-pub(in crate::symbol_map::extraction) fn emit_drupal_hook_attribute_spans(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_drupal_hook_attribute_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.drupal || ctx.drupal_file == crate::drupal::hooks::DrupalFile::Test {
         return;
     }
@@ -2401,7 +2380,7 @@ pub(crate) fn hook_invocation(method: &str, index: usize) -> Option<(ReceiverCla
 /// against its receiver: a module handler's or a theme manager's.  An
 /// alter type names the hook `<type>_alter`, and a list of them names one
 /// hook each.
-pub(in crate::symbol_map::extraction) fn record_drupal_hook_invocations(
+pub(crate) fn record_drupal_hook_invocations(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2486,7 +2465,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_hook_invocations(
 /// [`crate::drupal::computed_hooks`]).  A hook name held in a variable is
 /// all `*`; an alter call adds `_alter`, and a list of alter types gives
 /// one shape each.
-pub(in crate::symbol_map::extraction) fn emit_drupal_computed_hook_sites(
+pub(crate) fn emit_drupal_computed_hook_sites(
     members: &Sequence<'_, ClassLikeMember<'_>>,
     name_offset: u32,
     ctx: &mut ExtractionCtx<'_>,
@@ -2606,7 +2585,7 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Vec<FoundCall<'ast,
 }
 
 /// Record the route name `new Url('…')` reads.
-pub(in crate::symbol_map::extraction) fn emit_drupal_url_spans(
+pub(crate) fn emit_drupal_url_spans(
     class: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2627,7 +2606,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_url_spans(
 
 /// Record the permissions `new Route()` requires: the `_permission` of its
 /// requirements array, the third argument.
-pub(in crate::symbol_map::extraction) fn emit_drupal_route_permission_spans(
+pub(crate) fn emit_drupal_route_permission_spans(
     class: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2656,7 +2635,7 @@ const SYMFONY_ROUTE: &str = "Symfony\\Component\\Routing\\Route";
 /// `setRequirement()` or `setRequirements()` sets.  The calls that check a
 /// permission on an account or a role are recorded with the receiver they
 /// need (see `symfony_receiver_method`).
-pub(in crate::symbol_map::extraction) fn emit_drupal_requirement_permission_spans(
+pub(crate) fn emit_drupal_requirement_permission_spans(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2680,7 +2659,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_requirement_permission_span
 /// Record the permissions a static call reads: the second argument of
 /// `AccessResult::allowedIfHasPermission()`, and each one in the array
 /// `allowedIfHasPermissions()` takes second.
-pub(in crate::symbol_map::extraction) fn emit_drupal_static_permission_spans(
+pub(crate) fn emit_drupal_static_permission_spans(
     class: &str,
     method: &str,
     argument_list: &ArgumentList<'_>,
@@ -2700,7 +2679,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_static_permission_spans(
     if list {
         push_permission_list(argument, ctx.content, &mut ctx.spans);
     } else {
-        push_laravel_string_span(
+        push_string_key_span(
             StringKeyKind::DrupalPermission,
             false,
             false,
@@ -2714,7 +2693,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_static_permission_spans(
 /// Record the permissions `user_role_grant_permissions()` and
 /// `user_role_revoke_permissions()`, written as `written`, take in the
 /// array they take second.
-pub(in crate::symbol_map::extraction) fn emit_drupal_function_permission_spans(
+pub(crate) fn emit_drupal_function_permission_spans(
     written: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2734,7 +2713,7 @@ fn push_permission_list(list: &Expression<'_>, content: &str, spans: &mut Vec<Sy
     };
     for element in elements.iter() {
         if let ArrayElement::Value(value) = element {
-            push_laravel_string_span(
+            push_string_key_span(
                 StringKeyKind::DrupalPermission,
                 false,
                 false,
@@ -2777,7 +2756,7 @@ fn push_requirement_permissions(
 /// Record the configuration name `new ConfigTarget()` reads first, and the
 /// keys of that object its property path, a key or a list of them, names
 /// second.
-pub(in crate::symbol_map::extraction) fn emit_drupal_config_target_spans(
+pub(crate) fn emit_drupal_config_target_spans(
     class: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2797,7 +2776,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_config_target_spans(
     let Some(name) = argument_at(argument_list, 0, b"configName") else {
         return;
     };
-    push_laravel_string_span(
+    push_string_key_span(
         StringKeyKind::DrupalConfigName,
         false,
         false,
@@ -2856,7 +2835,7 @@ fn push_config_key_span(
 /// engine to confirm against its receiver.  A `get()` and a `set()` are a
 /// container lookup's and a configurator's too, which their own sites
 /// read.
-pub(in crate::symbol_map::extraction) fn record_drupal_field_name_sites(
+pub(crate) fn record_drupal_field_name_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2893,7 +2872,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_field_name_sites(
 /// for the type engine to confirm against its receiver, whose type carries
 /// the object's name.  Its `get()` is recorded as a container lookup's,
 /// which the config object is one of the targets of.
-pub(in crate::symbol_map::extraction) fn record_drupal_config_key_sites(
+pub(crate) fn record_drupal_config_key_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -2924,7 +2903,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_config_key_sites(
 
 /// Record the configuration name a form element's `#config_target` names
 /// before its `:`, among the entries of an array literal.
-pub(in crate::symbol_map::extraction) fn emit_drupal_config_target_entry_spans(
+pub(crate) fn emit_drupal_config_target_entry_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -2967,7 +2946,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_config_target_entry_spans(
 /// Record each configuration name the array a config factory's
 /// `loadMultiple()` takes lists, for the type engine to confirm against
 /// its receiver.
-pub(in crate::symbol_map::extraction) fn record_drupal_config_list_sites(
+pub(crate) fn record_drupal_config_list_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -3003,7 +2982,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_config_list_sites(
 
 /// Record the configuration names a config form's
 /// `getEditableConfigNames()` returns in an array literal.
-pub(in crate::symbol_map::extraction) fn emit_drupal_editable_config_spans(
+pub(crate) fn emit_drupal_editable_config_spans(
     members: &Sequence<'_, ClassLikeMember<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -3029,7 +3008,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_editable_config_spans(
             };
             for element in elements.iter() {
                 if let ArrayElement::Value(name) = element {
-                    push_laravel_string_span(
+                    push_string_key_span(
                         StringKeyKind::DrupalConfigName,
                         false,
                         false,
@@ -3066,7 +3045,7 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Vec<&'ast Expressio
 /// or in the `route_name:` argument that names it, and the parameters of
 /// that route it passes in the argument after it, or in the
 /// `route_parameters:` argument.
-pub(in crate::symbol_map::extraction) fn emit_drupal_route_span(
+pub(crate) fn emit_drupal_route_span(
     index: usize,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -3074,7 +3053,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_route_span(
     let Some(route) = argument_at(argument_list, index, b"route_name") else {
         return;
     };
-    push_laravel_string_span(
+    push_string_key_span(
         StringKeyKind::DrupalRoute,
         false,
         false,
@@ -3105,7 +3084,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_route_span(
 /// Record the route parameters a call on a typed receiver passes after the
 /// route name it reads (see [`crate::drupal::route_parameter_call`]), for
 /// the type engine to confirm against its receiver like the name.
-pub(in crate::symbol_map::extraction) fn record_drupal_route_parameter_sites(
+pub(crate) fn record_drupal_route_parameter_sites(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -3143,7 +3122,7 @@ pub(in crate::symbol_map::extraction) fn record_drupal_route_parameter_sites(
 /// The keys of an array literal of route parameters, or of a Yii URL
 /// generator's route arguments, that are written out, each with the byte
 /// range of its text.
-pub(in crate::symbol_map::extraction) fn parameter_keys<'arena>(
+pub(crate) fn parameter_keys<'arena>(
     parameters: &Expression<'arena>,
     content: &str,
 ) -> Vec<(&'arena str, u32, u32)> {
@@ -3360,7 +3339,7 @@ const LIBRARY: &str = "library";
 
 /// Record the libraries an array literal attaches: the `library` list of
 /// its `'#attached'` entry.
-pub(in crate::symbol_map::extraction) fn emit_drupal_attached_array_spans(
+pub(crate) fn emit_drupal_attached_array_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -3379,7 +3358,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_attached_array_spans(
 /// Record the libraries an assignment into a render array's `#attached`
 /// attaches: `$build['#attached']['library'][] = '…'`, a whole `library`
 /// list, or a whole `#attached` array.
-pub(in crate::symbol_map::extraction) fn emit_drupal_attached_assignment_spans(
+pub(crate) fn emit_drupal_attached_assignment_spans(
     assign: &Assignment<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -3472,7 +3451,7 @@ fn push_library(expression: &Expression<'_>, ctx: &mut ExtractionCtx<'_>) {
 
 /// Whether `content` quotes a key Drupal reads a callback under, found in
 /// one pass over its `#`s.
-pub(in crate::symbol_map::extraction) fn has_callback_key(content: &str) -> bool {
+pub(crate) fn has_callback_key(content: &str) -> bool {
     let bytes = content.as_bytes();
     memchr::memchr_iter(b'#', bytes).any(|at| {
         at > 0 && matches!(bytes[at - 1], b'\'' | b'"') && {
@@ -3491,7 +3470,7 @@ pub(in crate::symbol_map::extraction) fn has_callback_key(content: &str) -> bool
 
 /// Record the callbacks an array literal's entries name under the keys
 /// Drupal reads callbacks from.
-pub(in crate::symbol_map::extraction) fn emit_drupal_callback_spans(
+pub(crate) fn emit_drupal_callback_spans(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -3510,7 +3489,7 @@ pub(in crate::symbol_map::extraction) fn emit_drupal_callback_spans(
 /// Record the callbacks an assignment into a form or render array names:
 /// `$form['#submit'][] = …`, a whole list or callback under its key, and
 /// `$form['x']['#ajax']['callback'] = …`.
-pub(in crate::symbol_map::extraction) fn emit_drupal_callback_assignment(
+pub(crate) fn emit_drupal_callback_assignment(
     assign: &Assignment<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -3810,10 +3789,7 @@ fn is_qualified_name(name: &str) -> bool {
 /// [`ModuleGuard`]): the branch an `if` takes when a `moduleExists('m')`
 /// it requires holds, and the rest of a block after an `if` that leaves
 /// it when one is false.
-pub(in crate::symbol_map::extraction) fn module_guards(
-    program: &Program<'_>,
-    content: &str,
-) -> Vec<ModuleGuard> {
+pub(crate) fn module_guards(program: &Program<'_>, content: &str) -> Vec<ModuleGuard> {
     use mago_syntax::cst::Node;
     let mut guards = Vec::new();
     let guard_list = |statements: &[Statement<'_>], end: u32, guards: &mut Vec<ModuleGuard>| {

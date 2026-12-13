@@ -88,7 +88,9 @@ pub use type_override::{
 };
 
 // Docblock lines as source text
-pub(crate) use lines::{find_var_tag, strip_docblock_line_delimiters};
+#[cfg(feature = "laravel")]
+pub(crate) use lines::find_var_tag;
+pub(crate) use lines::strip_docblock_line_delimiters;
 
 // An inline `@var` in a comment PHP does not read as a docblock
 pub(crate) use var_comment::VarComment;

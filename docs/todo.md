@@ -33,9 +33,8 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| P105 | [Put Laravel, Blade and Livewire behind Cargo features](todo/performance.md#p105-put-laravel-blade-and-livewire-behind-cargo-features) (parallel with P106) | Medium-High | High |
-| P106 | [Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features](todo/performance.md#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features) (parallel with P105) | Medium-High | High |
-| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) (needs P105, P106) | Medium-High | Medium |
+| P106 | [Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features](todo/performance.md#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features) | Medium-High | High |
+| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) (needs P106) | Medium-High | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

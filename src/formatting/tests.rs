@@ -1188,10 +1188,12 @@ fn run_external_pipeline_allows_empty_stdout_for_empty_input() {
     assert_eq!(result.unwrap(), "");
 }
 
+#[cfg(feature = "laravel")]
 #[cfg(unix)]
 #[test]
 fn run_pint_on_blade_rejects_empty_stdout_for_nonempty_input() {
     use super::ResolvedTool;
+    #[cfg(feature = "laravel")]
     use super::external::run_pint_on_blade;
 
     let dir = tempfile::tempdir().unwrap();

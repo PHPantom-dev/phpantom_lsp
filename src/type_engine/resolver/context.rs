@@ -243,10 +243,12 @@ pub(crate) struct Loaders<'a> {
     /// Resolve a dotted Laravel config key (e.g. `"database.default"`)
     /// to the inferred type of its static value.  Used by the
     /// `config()` return-type interception in function call resolution.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub config_resolver: ConfigResolverFn<'a>,
     /// Resolve a translation key to the type of the entry it names.  Used
     /// by the `__()`/`trans()`/`Lang::get()` return-type interception in
     /// function/static-call resolution.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub trans_resolver: TransResolverFn<'a>,
 }
 

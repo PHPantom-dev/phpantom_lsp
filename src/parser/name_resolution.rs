@@ -700,7 +700,7 @@ impl Backend {
                 // against this file's imports. A name that already
                 // contains `\` is not passed through `resolve_to_fqn`,
                 // which would prepend the file's namespace onto it.
-                *cast_type = crate::virtual_members::laravel::qualify_cast_type(cast_type, resolve);
+                *cast_type = crate::laravel::qualify_cast_type(cast_type, resolve);
             }
         }
     }

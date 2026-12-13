@@ -909,7 +909,7 @@ fn try_enter_closure_in_call_args<'b>(
     let mut next_positional = 0;
     for (arg_idx, arg) in args.arguments.iter().enumerate() {
         let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-        if let Some(entries) = eager_callback_arguments(call, arg_idx, scope, ctx) {
+        if let Some(entries) = crate::laravel::eager_callback_arguments(call, arg_idx, scope, ctx) {
             for entry in entries {
                 if try_enter_closure_expr(entry.expression, scope, ctx, Some(&entry.parameters)) {
                     return true;
@@ -1311,4 +1311,13 @@ fn try_enter_closure_in_branch<'b>(
         return true;
     }
     false
+}
+
+/// An expression inside an eager-loading array and its contextual parameters.
+/// Non-callback expressions are retained so both walkers still visit them.
+pub(crate) struct EagerCallbackArgument<'a> {
+    /// The array key, value, or closure to visit.
+    pub expression: &'a Expression<'a>,
+    /// Parameters inferred for a direct constraint closure, if any.
+    pub parameters: Vec<PhpType>,
 }

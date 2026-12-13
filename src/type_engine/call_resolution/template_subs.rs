@@ -105,15 +105,11 @@ impl Backend {
             method.return_type.as_ref(),
             ctx,
         );
-        crate::virtual_members::laravel::patches::narrow_conditionable_value_binding(
-            &method,
-            &mut subs,
-            &|| {
-                arg_texts
-                    .first()
-                    .and_then(|text| Backend::resolve_arg_text_to_type(text, ctx))
-            },
-        );
+        crate::laravel::narrow_conditionable_value_binding(&method, &mut subs, &|| {
+            arg_texts
+                .first()
+                .and_then(|text| Backend::resolve_arg_text_to_type(text, ctx))
+        });
 
         subs
     }

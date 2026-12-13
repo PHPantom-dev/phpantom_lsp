@@ -77,10 +77,10 @@ use crate::Backend;
 use crate::composer::{self, ComposerPackage};
 use crate::config::FormattingConfig;
 
-pub mod blade;
-mod external;
-mod mago;
-mod pint;
+pub(crate) mod external;
+pub(crate) mod mago;
+#[cfg(feature = "laravel")]
+pub(crate) mod pint;
 mod range;
 #[cfg(test)]
 mod tests;
@@ -134,7 +134,7 @@ impl Tool {
     }
 
     /// Whether the project's own metadata says it formats with this tool.
-    fn detected(
+    pub(crate) fn detected(
         self,
         workspace_root: Option<&Path>,
         phpcs_standard: Option<&str>,
@@ -163,7 +163,9 @@ impl Tool {
                     composer::has_require_dev(package, "friendsofphp/php-cs-fixer")
                 }) || workspace_root.is_some_and(has_php_cs_fixer_config)
             }
-            Tool::BladeFormatter => workspace_root.is_some_and(blade::uses_blade_formatter),
+            Tool::BladeFormatter => {
+                workspace_root.is_some_and(crate::blade::formatting::uses_blade_formatter)
+            }
         }
     }
 }

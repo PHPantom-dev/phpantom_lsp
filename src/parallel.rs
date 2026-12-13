@@ -175,6 +175,7 @@ where
 /// refuses to spawn is logged, and a worker that panics loses only the
 /// item it was on; whatever the workers leave unclaimed is finished on
 /// the calling thread.
+#[cfg(feature = "laravel")]
 pub(crate) fn for_each_layered<G, S, F>(
     thread_name: &'static str,
     ready_after: &[usize],
@@ -252,6 +253,7 @@ mod tests {
         assert_eq!(kept, expected);
     }
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn layered_items_start_only_after_earlier_layers_finish() {
         // Three layers: 0..4, 4..5, 5..9.

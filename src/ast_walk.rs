@@ -10,9 +10,13 @@
 //! overrides `walk_binary` itself hands the operators it does not handle to
 //! [`walk_binary_descending`].
 
+#[cfg(feature = "laravel")]
 use crate::atom::bytes_to_str;
+#[cfg(feature = "laravel")]
 use crate::types::AccessKind;
-use mago_syntax::cst::{ArgumentList, Binary, Call, ClassLikeMemberSelector, Expression, Program};
+#[cfg(feature = "laravel")]
+use mago_syntax::cst::{ArgumentList, Call, ClassLikeMemberSelector, Program};
+use mago_syntax::cst::{Binary, Expression};
 use mago_syntax::walker::{MutWalker, Walker};
 
 /// Emit a `walk_binary` override that walks operator chains without a
@@ -36,8 +40,10 @@ macro_rules! iterative_binary_walk {
 }
 pub(crate) use iterative_binary_walk;
 
+#[cfg(feature = "laravel")]
 struct NamedMethodCalls;
 
+#[cfg(feature = "laravel")]
 impl<'ast, 'arena: 'ast, F> Walker<'ast, 'arena, F> for NamedMethodCalls
 where
     F: FnMut(&'ast Expression<'arena>, &'arena str, AccessKind, &'ast ArgumentList<'arena>),
@@ -63,6 +69,7 @@ where
 }
 
 /// Visit named instance and static calls in source-tree order.
+#[cfg(feature = "laravel")]
 pub(crate) fn visit_method_calls<'a>(
     program: &'a Program<'a>,
     mut visit: impl FnMut(&'a Expression<'a>, &'a str, AccessKind, &'a ArgumentList<'a>),

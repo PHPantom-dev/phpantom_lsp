@@ -6,11 +6,13 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::completion::eloquent_string::{extract_identifier_backwards, extract_receiver_subject};
 use crate::completion::named_args::NamedArgContext;
 use crate::completion::source::code_context::{CodeContext, code_context_at};
 use crate::completion::source::string_argument::{
     StringArgument, StringArgumentPosition, string_argument,
+};
+use crate::completion::source::string_call::{
+    extract_identifier_backwards, extract_receiver_subject,
 };
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::{byte_range_to_lsp_range, position_to_offset};

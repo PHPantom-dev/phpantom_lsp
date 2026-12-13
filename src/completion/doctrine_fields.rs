@@ -17,7 +17,9 @@ use crate::type_engine::resolver::resolve_target_classes_expr;
 use crate::type_engine::subject_expr::SubjectExpr;
 use crate::types::{AccessKind, FileContext, ResolvedType};
 
-use super::eloquent_string::{extract_identifier_backwards, extract_receiver_subject};
+use crate::completion::source::string_call::{
+    extract_identifier_backwards, extract_receiver_subject,
+};
 
 impl Backend {
     /// Try entity field-name completion in a repository call's criteria or

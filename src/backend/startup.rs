@@ -359,68 +359,7 @@ impl Backend {
             // set by the init pass above from composer.json, so it has to
             // run after it: a Symfony workspace must never pay for the
             // whole-tree migration walk, let alone hang in it.
-            if self.resolved_class_cache.read().laravel().is_enabled() {
-                // The macro index must be built before the schema index:
-                // `load_schema_index` takes the project's `Blueprint` macro
-                // closures so a migration calling a custom column helper
-                // (`$table->money(...)`, registered via `Blueprint::macro()`)
-                // contributes its columns.  Building it here (rather than
-                // later, alongside the other Laravel indexes) means the
-                // first schema load already sees the populated macro map
-                // instead of an empty one.
-                let macro_backend = self.clone_for_blocking();
-                run_blocking_cancel_safe("build_laravel_macro_index", move || {
-                    macro_backend.build_laravel_macro_index(&macro_backend.laravel_providers())
-                })
-                .await;
-
-                let laravel_config = self.config().laravel;
-                if laravel_config.schema.enabled() || laravel_config.migrations.enabled() {
-                    let bp_macros = self.laravel.macros.read().blueprint_macro_closures();
-                    let schema_root = root.clone();
-                    let app_root = self.laravel_root().unwrap_or_else(|| root.clone());
-                    let schema_config = laravel_config.clone();
-                    let loaded = run_blocking_cancel_safe("load_schema_index", move || {
-                        crate::virtual_members::laravel::database_schema::load_schema_index(
-                            &schema_root,
-                            &app_root,
-                            &schema_config,
-                            &bp_macros,
-                        )
-                    })
-                    .await;
-                    match loaded {
-                        Some(Ok(index)) => {
-                            self.resolved_class_cache
-                                .write()
-                                .laravel_mut()
-                                .set_schema_index(index.clone());
-                            *self.laravel.schema_index.write() = index;
-                        }
-                        Some(Err(e)) => {
-                            self.log(
-                                MessageType::Warning,
-                                format!("Failed to load Laravel schema dumps: {}", e),
-                            )
-                            .await;
-                        }
-                        None => {}
-                    }
-                }
-
-                // Warm the Eloquent Builder resolution cache; a non-Laravel
-                // workspace has nothing to warm.
-                progress.set_percentage(90, "Warming Laravel completions");
-                let warm_backend = self.clone_for_blocking();
-                let warmed = run_blocking_cancel_safe("warm_laravel_completion_cache", move || {
-                    warm_backend.warm_laravel_completion_cache()
-                })
-                .await
-                .unwrap_or(0);
-                if warmed > 0 {
-                    tracing::info!("PHPantom: warmed {} Laravel completion classes", warmed);
-                }
-            }
+            self.run_laravel_startup(&root, &progress).await;
 
             if let Some(poller) = poller {
                 poller.finish().await;
@@ -578,41 +517,8 @@ impl Backend {
         // the merged cache — resolves them correctly.  Clearing here lets
         // the now-complete index rebuild every merge correctly.
         self.clear_resolved_class_cache();
-        self.laravel.clear_config_facts();
-
-        // Scan project source for the remaining Laravel indexes (macros
-        // were already scanned above, before the schema index load, so
-        // `Blueprint` macro columns are present from the first load).
-        if self.resolved_class_cache.read().laravel().is_enabled() {
-            // Each of these parses the project's provider and Blade files, so
-            // they run on the blocking pool: `initialized` is a notification
-            // and tower-lsp cannot dispatch anything else while it runs.
-            let index_backend = self.clone_for_blocking();
-            let discovered = run_blocking_cancel_safe("build_laravel_indexes", move || {
-                index_backend.build_laravel_provider_indexes();
-                index_backend.build_laravel_command_index();
-                index_backend.load_laravel_pivot_sources();
-
-                // Build the Blade index now that the view roots and component
-                // namespaces providers register are known, so the first
-                // view-name completion in a template does not pay for the walk.
-                let discovery = index_backend.blade_discovery();
-                (
-                    discovery.views.len(),
-                    discovery.components.len(),
-                    discovery.livewire.len(),
-                )
-            })
-            .await;
-            if let Some((views, components, livewire)) = discovered {
-                tracing::info!(
-                    "PHPantom: discovered {} Blade templates, {} component classes, {} Livewire components",
-                    views,
-                    components,
-                    livewire,
-                );
-            }
-        }
+        self.clear_laravel_config_facts();
+        self.build_laravel_indexes().await;
 
         // Mark initialization as complete so that diagnostic workers
         // and pull handlers know the project is fully indexed.

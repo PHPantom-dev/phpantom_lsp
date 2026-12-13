@@ -488,7 +488,7 @@ impl Backend {
                     .is_some_and(|head| head.eq_ignore_ascii_case(typed.as_bytes()))
             })
             .collect();
-        crate::completion::laravel_string_keys::string_key_response(
+        crate::completion::string_keys::string_key_response(
             names,
             CompletionItemKind::Variable,
             content,

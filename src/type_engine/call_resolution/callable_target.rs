@@ -45,7 +45,7 @@ impl Backend {
         // every return type gets.
         let rewrite = |param: &ParameterInfo| {
             param.type_hint.as_ref().and_then(|hint| {
-                crate::virtual_members::laravel::replace_eloquent_collections_in_param_type(
+                crate::laravel::replace_eloquent_collections_in_param_type(
                     hint,
                     rctx.file.class_loader,
                 )

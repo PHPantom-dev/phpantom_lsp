@@ -14,7 +14,6 @@
 //! Inertia page (`invalid_inertia_page`) under the first page directory,
 //! with the extension the project's other pages use.
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::*;
@@ -98,11 +97,7 @@ impl Backend {
                     });
                     // Only a page the diagnostic reports: one the page
                     // directories could hold and do not.
-                    if self
-                        .asset_world(|kind| kind == StringKeyKind::InertiaPage)
-                        .judge(*kind, key)
-                        != Some(false)
-                    {
+                    if !self.is_missing_asset_name(*kind, key) {
                         continue;
                     }
                     let path = can_create
@@ -227,48 +222,6 @@ impl Backend {
             }));
         }
     }
-
-    /// The Blade file a view named `view_key` would be.
-    pub(super) fn missing_view_file(&self, view_key: &str) -> Option<PathBuf> {
-        let target_dir = self.laravel_view_create_target(view_key)?;
-        let rel = match view_key.split_once("::") {
-            Some((_, name)) => name,
-            None => view_key,
-        }
-        .replace('.', "/");
-        // `Path::join` replaces the base with an absolute or drive-prefixed
-        // name, so `view('/tmp/x')` would otherwise point outside the
-        // view directory.
-        crate::util::is_contained_relative_path(Path::new(&rel))
-            .then(|| target_dir.join(format!("{rel}.blade.php")))
-    }
-
-    /// Where a missing view named `view_key` should be created.
-    ///
-    /// A `package::name` view belongs under the package's own registered
-    /// view directory. A plain name goes under the first configured view
-    /// root, falling back to Laravel's conventional `resources/views` even
-    /// when it does not exist yet, so the very first view in a fresh
-    /// project can still be created.
-    fn laravel_view_create_target(&self, view_key: &str) -> Option<PathBuf> {
-        if let Some((namespace, _)) = view_key.split_once("::") {
-            return self
-                .laravel_view_namespace_dirs()
-                .into_iter()
-                .find(|res| res.namespace == namespace)
-                .map(|res| res.path);
-        }
-
-        if let Some(root) = self.laravel_view_roots().first() {
-            return Some(root.path.clone());
-        }
-
-        self.workspace
-            .workspace_root
-            .read()
-            .clone()
-            .map(|root| root.join("resources/views"))
-    }
 }
 
 /// What a new page starts out as: an empty single-file component for Vue,
@@ -294,7 +247,7 @@ const MAX_SUGGESTIONS: usize = 3;
 /// case-insensitive edit distance, nearest first.  A short name allows
 /// one edit and a longer one two, so an unrelated name of similar length
 /// is not offered.
-pub(super) fn close_names<'a>(name: &str, declared: &'a [String]) -> Vec<(usize, &'a str)> {
+pub(crate) fn close_names<'a>(name: &str, declared: &'a [String]) -> Vec<(usize, &'a str)> {
     if name.is_empty() || name.len() > 255 {
         return Vec::new();
     }

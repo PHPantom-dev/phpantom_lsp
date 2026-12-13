@@ -2,12 +2,14 @@
 
 pub(crate) mod attribute_names;
 pub(crate) mod call_site;
+pub(crate) mod edits;
 pub(crate) mod signature;
 pub mod source_map;
 pub mod source_spans;
 mod translate;
+pub(crate) mod use_block;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "laravel"))]
 mod tests;
 
 /// Name of the function a template's lowering wraps its body in, so that

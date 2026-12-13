@@ -24,3 +24,20 @@ pub(crate) struct BladeState {
     /// whose scope is unchanged.
     pub(crate) injected_vars: RwLock<HashMap<String, super::call_site_inference::BladeScope>>,
 }
+
+impl crate::Backend {
+    /// Track a file the client opened with languageId "blade", so it gets
+    /// Blade preprocessing even without a `.blade.php` extension.
+    pub(crate) fn note_blade_language(&self, uri: &str, language_id: &str) {
+        if language_id == "blade" && !super::is_blade_file(uri) {
+            self.blade.uris.write().insert(uri.to_string());
+        }
+    }
+
+    /// Forget what is tracked about the template at `uri`, a file that is
+    /// gone.
+    pub(crate) fn forget_blade_uri(&self, uri: &str) {
+        self.blade.uris.write().remove(uri);
+        self.blade.injected_vars.write().remove(uri);
+    }
+}

@@ -61,44 +61,18 @@ fn class_declaration_name_offset(symbol_map: Option<&SymbolMap>, class: &ClassIn
 
 /// The column the line containing `byte_offset` starts its content at,
 /// so a lens sits above the declaration rather than in the left margin.
-fn line_indent(index: &LineIndex, line: usize) -> u32 {
+pub(crate) fn line_indent(index: &LineIndex, line: usize) -> u32 {
     index.content()[index.line_start(line)..]
         .chars()
         .take_while(|c| *c == ' ' || *c == '\t')
         .count() as u32
 }
 
-/// The title of the lens for a route that dispatches to a controller
-/// method: its verbs, its URI and its name, as far as they are known
-/// (`GET /orders/{order} · orders.show`).
-fn route_lens_title(action: &crate::virtual_members::laravel::RouteAction) -> String {
-    let mut title = action.verbs.clone();
-    if !action.uri.is_empty() {
-        if !title.is_empty() {
-            title.push(' ');
-        }
-        if !action.uri.starts_with('/') {
-            title.push('/');
-        }
-        title.push_str(&action.uri);
-    }
-    if let Some(name) = &action.name {
-        if !title.is_empty() {
-            title.push_str(" · ");
-        }
-        title.push_str(name);
-    }
-    if title.is_empty() {
-        title.push_str("Route");
-    }
-    title
-}
-
 /// A lens a framework puts on a method: its title and where it leads.
-struct MethodLens {
-    method: crate::atom::Atom,
-    title: String,
-    targets: Vec<(String, Location)>,
+pub(crate) struct MethodLens {
+    pub(crate) method: crate::atom::Atom,
+    pub(crate) title: String,
+    pub(crate) targets: Vec<(String, Location)>,
 }
 
 /// Information about a prototype (ancestor) method that a local method
@@ -151,13 +125,11 @@ impl Backend {
         // Discovering the routes reads every user file's symbol map, which
         // waits for the workspace index, so like the implementation lenses
         // they appear once indexing is done and the client re-pulls.
-        let routes = (!classes.is_empty()
-            && self.resolved_class_cache.read().laravel().is_enabled()
+        let is_indexed = !classes.is_empty()
             && self
                 .workspace_index
                 .indexed
-                .load(std::sync::atomic::Ordering::Acquire))
-        .then(|| self.cached_routes());
+                .load(std::sync::atomic::Ordering::Acquire);
 
         for class in &classes {
             // The class a Livewire view's body is wrapped in is the
@@ -220,14 +192,14 @@ impl Backend {
                 self.push_magento_class_lenses(uri, class, &index, &mut lenses);
             }
 
-            let route_actions = routes
-                .as_deref()
-                .map_or(&[][..], |routes| routes.controller_actions(&class_fqn));
-            let mut magento_methods = if is_magento {
-                self.magento_method_lenses(class)
+            let mut method_lenses = if is_indexed {
+                self.laravel_route_method_lenses(class)
             } else {
                 Vec::new()
             };
+            if is_magento {
+                method_lenses.extend(self.magento_method_lenses(class));
+            }
 
             for method in &class.methods {
                 if method.name_offset == 0
@@ -248,26 +220,11 @@ impl Backend {
                     end: position,
                 };
 
-                for action in route_actions
-                    .iter()
-                    .filter(|action| action.method.eq_ignore_ascii_case(&method.name))
-                {
-                    lenses.push(CodeLens {
-                        range,
-                        command: Some(self.build_code_lens_command(
-                            route_lens_title(action),
-                            (*action.declaration.file).clone(),
-                            action.declaration.position,
-                        )),
-                        data: None,
-                    });
-                }
-
-                while let Some(at) = magento_methods
+                while let Some(at) = method_lenses
                     .iter()
                     .position(|lens| lens.method == method.name)
                 {
-                    let lens = magento_methods.remove(at);
+                    let lens = method_lenses.remove(at);
                     lenses.extend(self.targets_lens(uri, position, lens.title, lens.targets));
                 }
 
@@ -553,7 +510,7 @@ impl Backend {
         // the search counts too.
         if let Some(magic) = self.eloquent_magic_member_at(origin_uri, declaration_offset, &member)
         {
-            candidate_count += self.indexed_member_reference_count(&magic.use_name)?;
+            candidate_count += self.indexed_member_reference_count(&magic.use_name())?;
         }
         let origin_url = crate::util::parse_url(origin_uri)?;
         let position = index.position(declaration_offset as usize);
@@ -1021,55 +978,6 @@ impl Backend {
         }
     }
 
-    /// The lenses linking a Laravel class to the classes and files it is
-    /// paired with (a model's factory, policy, observers, migrations and
-    /// resources, an event's listeners, and the way back), one per kind of
-    /// link.  A link that belongs to a method sits on the method's line.
-    fn push_laravel_related_lenses(
-        &self,
-        uri: &str,
-        class: &ClassInfo,
-        index: &LineIndex,
-        lenses: &mut Vec<CodeLens>,
-    ) {
-        let links = self.laravel_related_links(class);
-        if links.is_empty() {
-            return;
-        }
-        // Group by line and kind, keeping the order the links came in.
-        type Targets = Vec<(String, Location)>;
-        let mut groups: Vec<(u32, (&str, &str), Targets)> = Vec::new();
-        for link in links {
-            let offset = link
-                .anchor
-                .and_then(|anchor| class.methods.iter().find(|method| method.name == anchor))
-                .map_or(class.keyword_offset, |method| method.name_offset);
-            match groups
-                .iter_mut()
-                .find(|(known, kind, _)| *known == offset && *kind == link.kind)
-            {
-                Some((_, _, targets)) => {
-                    if !targets.iter().any(|(_, known)| *known == link.location) {
-                        targets.push((link.label, link.location));
-                    }
-                }
-                None => groups.push((offset, link.kind, vec![(link.label, link.location)])),
-            }
-        }
-        for (offset, (singular, plural), targets) in groups {
-            let line = index.line_of(offset as usize);
-            let position = Position {
-                line: line as u32,
-                character: line_indent(index, line),
-            };
-            let title = match targets.as_slice() {
-                [(label, _)] => format!("{singular}: {label}"),
-                _ => format!("{} {plural}", targets.len()),
-            };
-            lenses.extend(self.targets_lens(uri, position, title, targets));
-        }
-    }
-
     /// The lens on a class that Yii DI definitions bind or build, which
     /// goes to them.  `None` when no definition names the class.
     fn build_yii_definition_lens(
@@ -1438,7 +1346,7 @@ impl Backend {
 
     /// A lens at `position` that goes straight to its one target, or lists
     /// several.  `None` when there is no target.
-    fn targets_lens(
+    pub(crate) fn targets_lens(
         &self,
         uri: &str,
         position: Position,

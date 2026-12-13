@@ -67,7 +67,7 @@ pub(super) fn resolve_hint_keywords(
     } else {
         hint
     };
-    crate::virtual_members::laravel::replace_eloquent_collections_in_type(&resolved, class_loader)
+    crate::laravel::replace_eloquent_collections_in_type(&resolved, class_loader)
         .unwrap_or(resolved)
 }
 

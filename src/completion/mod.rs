@@ -31,7 +31,7 @@
 ///   `Route::patch('path', '|')` within a `->controller()->group()` block
 /// - **laravel_route_params**: Route parameter name completion driven by the
 ///   named route's URI (`route('users.show', ['|' => 1])`)
-/// - **laravel_string_keys**: Route/config/view/translation key completion
+/// - **string_keys**: Route/config/view/translation key completion
 ///   (`route('|')`, `config('|')`, `view('|')`, `__('|')`)
 /// - **mock_methods**: Method name completion inside mock expectations
 ///   (`$mock->method('`, `->shouldReceive('`, `Facade::shouldReceive('`)
@@ -77,7 +77,7 @@
 pub(crate) mod array_callable;
 pub mod array_shape;
 pub(crate) mod builder;
-pub(crate) mod command_params;
+pub(crate) mod directory_entries;
 mod doctrine_fields;
 mod drupal_callbacks;
 mod drupal_config;
@@ -86,21 +86,13 @@ mod drupal_libraries;
 mod drupal_permissions;
 pub(crate) mod drupal_route_params;
 mod drupal_theme_hooks;
-pub(crate) mod eloquent_model_attributes;
-pub(crate) mod eloquent_string;
 pub(crate) mod expected_values;
 pub(crate) mod handler;
-pub(crate) mod laravel_paths;
-pub(crate) mod laravel_request_keys;
-pub(crate) mod laravel_route_controller;
-pub(crate) mod laravel_route_params;
-pub(crate) mod laravel_string_keys;
-pub(crate) mod laravel_translation_args;
-mod laravel_validation_strings;
 pub(crate) mod match_arms;
 mod mock_methods;
 pub mod named_args;
 pub(crate) mod resolve;
+pub(crate) mod string_keys;
 pub(crate) mod symfony_string_keys;
 pub(crate) mod target;
 pub(crate) mod use_edit;

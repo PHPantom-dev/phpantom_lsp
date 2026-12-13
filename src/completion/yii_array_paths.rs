@@ -12,9 +12,9 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::completion::eloquent_string::extract_identifier_backwards;
 use crate::completion::source::code_context::{CodeContext, closing_call_paren, code_context_at};
 use crate::completion::source::string_argument::{StringArgumentPosition, string_argument};
+use crate::completion::source::string_call::extract_identifier_backwards;
 use crate::php_type::PhpType;
 use crate::text_position::{offset_to_position, position_to_offset};
 use crate::type_engine::key_path::{self, SegmentKind};

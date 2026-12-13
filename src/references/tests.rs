@@ -1,9 +1,12 @@
 use crate::Backend;
+#[cfg(feature = "laravel")]
+use crate::laravel::virtual_members::extract_macro_registrations;
 use crate::references::MemberRefKind;
-use crate::virtual_members::laravel::extract_macro_registrations;
 use std::sync::atomic::Ordering;
+#[cfg(feature = "laravel")]
 use tower_lsp_server::gen_lsp_types::*;
 
+#[cfg(feature = "laravel")]
 fn seed_macro_index(backend: &Backend, uri: &Uri, text: &str) {
     let mut index = backend.laravel.macros.write();
     index.files.set_file(
@@ -21,6 +24,7 @@ fn seed_macro_index(backend: &Backend, uri: &Uri, text: &str) {
 /// would deadlock against a rebuild arriving mid-walk.  Holding the stub
 /// index stops the walk inside the load of `\Countable`, and the macro index
 /// must be free there.
+#[cfg(feature = "laravel")]
 #[test]
 fn macro_targets_leave_the_macro_index_free_while_loading_ancestors() {
     let backend = Backend::new_test_with_stubs(std::collections::HashMap::from([(

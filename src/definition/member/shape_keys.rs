@@ -153,7 +153,8 @@ impl Backend {
     ///
     /// Returns the position of the literal's first character inside the
     /// quotes, so go-to-definition can jump to it.
-    pub(in crate::definition) fn find_eloquent_array_entry(
+    #[cfg(feature = "laravel")]
+    pub(crate) fn find_eloquent_array_entry(
         content: &str,
         member_name: &str,
         class_range: Option<(usize, usize)>,
@@ -166,7 +167,7 @@ impl Backend {
                     class_start as u32,
                     crate::parser::class_like_members,
                 )?;
-                crate::virtual_members::laravel::attribute_entry_offset(members, member_name)
+                crate::laravel::attribute_entry_offset(members, member_name)
             })?;
         Some(crate::text_position::offset_to_position(
             content,

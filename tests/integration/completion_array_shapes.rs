@@ -4577,6 +4577,7 @@ async fn test_array_shape_attribute_union_with_false() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn test_array_shape_key_completion_from_config_return_type() {
     let (backend, _dir) = crate::common::create_psr4_workspace(

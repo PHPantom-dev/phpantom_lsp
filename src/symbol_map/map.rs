@@ -194,6 +194,7 @@ pub(crate) struct SymbolMap {
     pub spans: Vec<SymbolSpan>,
     /// String-key spans gated by cross-file function/class membership.
     /// Empty for ordinary PHP files and never consulted by request handlers.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub conditional_string_key_spans: Vec<ConditionalStringKeySpan>,
     /// Member-access span indices keyed by member name.
     ///
@@ -299,6 +300,7 @@ pub(crate) struct SymbolMap {
     /// Ranges of static method bodies `(start_offset, end_offset)`.
     /// Sorted by start offset.  Used to determine whether `$this` is
     /// unavailable at a given cursor position without re-parsing the AST.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub static_method_scopes: Vec<(u32, u32)>,
     /// Ranges of non-static (instance) method bodies `(start_offset,
     /// end_offset)`.  Used by variable name completion to determine
@@ -320,6 +322,7 @@ pub(crate) struct SymbolMap {
     /// The model argument of each gate check that named one, keyed back to
     /// its ability span by [`GateSubject::ability_start`].  Empty for every
     /// file that performs no authorization checks.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub gate_subjects: Vec<GateSubject>,
     /// The Messenger handlers the file's `#[AsMessageHandler]` attributes
     /// register.  Empty for every file that declares none.
@@ -704,6 +707,7 @@ impl SymbolMap {
 
     /// The model a gate check named, for the ability span starting at
     /// `ability_start`.
+    #[cfg(feature = "laravel")]
     pub fn gate_subject(&self, ability_start: u32) -> Option<&GateSubject> {
         self.gate_subjects
             .iter()
@@ -1085,6 +1089,7 @@ impl SymbolMap {
     }
 
     /// Returns `true` when `offset` falls inside a `static` method body.
+    #[cfg(feature = "laravel")]
     pub fn is_in_static_method(&self, offset: u32) -> bool {
         Self::offset_in_sorted_ranges(&self.static_method_scopes, offset)
     }

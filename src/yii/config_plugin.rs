@@ -534,7 +534,7 @@ impl Backend {
                     .collect();
                 let mut names = self.yii_known_group_names(&plugin);
                 names.retain(|name| !taken.contains(&name.as_str()));
-                crate::completion::laravel_string_keys::string_key_response(
+                crate::completion::string_keys::string_key_response(
                     names,
                     CompletionItemKind::Module,
                     content,
@@ -555,7 +555,7 @@ impl Backend {
                         .map(|name| format!("${name}"))
                         .collect();
                     names.sort_unstable();
-                    crate::completion::laravel_string_keys::string_key_response(
+                    crate::completion::string_keys::string_key_response(
                         names,
                         CompletionItemKind::Module,
                         content,
@@ -563,7 +563,7 @@ impl Backend {
                         position,
                     )
                 } else {
-                    crate::completion::laravel_paths::directory_entry_completion(
+                    crate::completion::directory_entries::directory_entry_completion(
                         &plugin.dir,
                         &typed[optional..],
                         start,

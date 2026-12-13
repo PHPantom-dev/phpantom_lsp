@@ -224,7 +224,7 @@ impl Backend {
         let Some(template) = self.get_file_content(uri) else {
             return;
         };
-        super::blade::collect_use_directive_edits(
+        crate::blade::collect_use_directive_edits(
             &template,
             &|name| {
                 name.eq_ignore_ascii_case(old_fqn)

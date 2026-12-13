@@ -232,7 +232,7 @@ impl Backend {
     /// flow through here automatically. Until then this offers the instance
     /// methods, which covers the common case (controller actions,
     /// `$this`/`$obj` handlers).
-    pub(super) fn string_method_name_completions(
+    pub(crate) fn string_method_name_completions(
         &self,
         uri: &str,
         ctx: &FileContext,
@@ -275,7 +275,7 @@ impl Backend {
 /// Resolve a class name written in the file (`Foo` in `[Foo::class, '…']`)
 /// to its FQN by PHP's rule for names in code: the file's imports, else its
 /// namespace.
-pub(super) fn resolve_class_name_to_fqn(
+pub(crate) fn resolve_class_name_to_fqn(
     backend: &Backend,
     name: &str,
     ctx: &FileContext,

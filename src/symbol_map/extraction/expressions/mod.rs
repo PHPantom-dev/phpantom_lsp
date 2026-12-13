@@ -21,8 +21,8 @@ use member_access::*;
 use string_names::*;
 
 use call_sites::emit_call_site;
-pub(in crate::symbol_map::extraction) use call_sites::emit_partial_call_site;
-pub(in crate::symbol_map::extraction) use string_names::merge_string_callable_spans;
+pub(crate) use call_sites::emit_partial_call_site;
+pub(crate) use string_names::merge_string_callable_spans;
 
 // ─── Expression extractor ───────────────────────────────────────────────────
 

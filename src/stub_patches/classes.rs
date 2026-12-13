@@ -229,24 +229,13 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
     if super::drupal::patch(class) {
         return;
     }
-    if super::laravel::patch(class) {
+    if crate::laravel::patch_stub_class(class) {
         return;
     }
     if super::magento::patch(class) {
         return;
     }
     let fqn = class.fqn();
-    if fqn.as_str() == crate::blade::backing_class::INVOKABLE_VARIABLE {
-        if class.template_params.is_empty() {
-            let result = atom("TResult");
-            class.template_params.push(result);
-            class
-                .template_param_defaults
-                .insert(result, PhpType::mixed());
-            patch_method_return_type(class, "__invoke", PhpType::named(result));
-        }
-        return;
-    }
     if let Some(methods) = super::mockery::mock_methods_of(fqn.as_str()) {
         for idx in 0..class.methods.len() {
             if !methods.contains(&class.methods[idx].name.as_str())
@@ -1045,7 +1034,11 @@ fn patch_array_object(class: &mut ClassInfo) {
 ///
 /// If the method exists, replaces its `return_type` with the given type.
 /// Used to patch stub methods like `current(): mixed` → `current(): TValue`.
-fn patch_method_return_type(class: &mut ClassInfo, method_name: &str, return_type: PhpType) {
+pub(crate) fn patch_method_return_type(
+    class: &mut ClassInfo,
+    method_name: &str,
+    return_type: PhpType,
+) {
     with_method_mut(class, method_name, |method| {
         method.return_type = Some(return_type);
     });
@@ -1084,7 +1077,7 @@ pub(super) fn method_index(class: &ClassInfo, name: &str) -> Option<usize> {
 }
 
 /// Replace the method at `idx` with a copy `f` has mutated.
-pub(super) fn update_method_at(
+pub(crate) fn update_method_at(
     class: &mut ClassInfo,
     idx: usize,
     f: impl FnOnce(&mut crate::types::MethodInfo),

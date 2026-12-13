@@ -422,12 +422,12 @@ impl Backend {
         let magic_rename = match &span.kind {
             SymbolKind::MemberDeclaration { name, .. } => self
                 .eloquent_magic_member_at(uri, span.start, name)
-                .map(|magic| match magic.kind.use_name(new_name) {
-                    Some(new_use) => Ok((magic.use_name, new_use)),
+                .map(|magic| match magic.use_name_after_rename(new_name) {
+                    Some(new_use) => Ok((magic.use_name(), new_use)),
                     None => Err(format!(
                         "`{new_name}` does not follow the naming convention that makes \
                          `{name}` usable as `{}`, so its uses could not be renamed",
-                        magic.use_name
+                        magic.use_name()
                     )),
                 })
                 .transpose()?,
@@ -1078,16 +1078,17 @@ fn is_config_resource_identity(kind: &SymbolKind) -> bool {
     match kind {
         crate::symbol_map::StringKeyKind::ConfigResource(_) => true,
         crate::symbol_map::StringKeyKind::Config => {
-            crate::symbol_map::laravel_resources::resource_from_config_key(key).is_some()
+            crate::laravel::resource_from_config_key(key).is_some()
         }
         _ => false,
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "laravel"))]
 mod config_resource_identity_tests {
     use super::*;
-    use crate::symbol_map::{LaravelConfigResource, StringKeyKind};
+    use crate::symbol_map::LaravelConfigResource;
+    use crate::symbol_map::StringKeyKind;
 
     fn string_kind(kind: StringKeyKind, key: &str) -> SymbolKind {
         SymbolKind::StringKey {

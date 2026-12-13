@@ -37,7 +37,7 @@ mod exits;
 mod fall_through;
 mod resolve;
 
-pub(in crate::type_engine) use assert_annotations::*;
+pub(crate) use assert_annotations::*;
 pub(in crate::type_engine) use builtin_checks::*;
 pub(in crate::type_engine) use class_checks::*;
 pub(in crate::type_engine) use conditional_returns::*;

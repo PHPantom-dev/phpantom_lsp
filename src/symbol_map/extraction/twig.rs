@@ -29,9 +29,7 @@ fn is_callable_name(name: &str) -> bool {
 }
 
 /// The class whose members are being extracted, fully qualified.
-pub(in crate::symbol_map::extraction) fn enclosing_class<'a>(
-    ctx: &ExtractionCtx<'a>,
-) -> Option<&'a str> {
+pub(crate) fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
     ctx.class_name_offset
         .and_then(|offset| ctx.resolved_name_at(offset))
         .map(|fqn| fqn.trim_start_matches('\\'))
@@ -39,7 +37,7 @@ pub(in crate::symbol_map::extraction) fn enclosing_class<'a>(
 
 /// Record the filter or function a `new TwigFilter(…)` or
 /// `new TwigFunction(…)` declares.
-pub(in crate::symbol_map::extraction) fn emit_twig_callable_instantiation(
+pub(crate) fn emit_twig_callable_instantiation(
     class: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -88,10 +86,7 @@ pub(in crate::symbol_map::extraction) fn emit_twig_callable_instantiation(
 
 /// Record the filters and functions a class's `#[AsTwigFilter]` and
 /// `#[AsTwigFunction]` methods declare.
-pub(in crate::symbol_map::extraction) fn emit_twig_callable_attributes(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_twig_callable_attributes(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.twig {
         return;
     }
@@ -248,7 +243,7 @@ fn callable_target(callable: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> TwigCa
     }
 }
 
-pub(in crate::symbol_map::extraction) fn is_this(expression: &Expression<'_>) -> bool {
+pub(crate) fn is_this(expression: &Expression<'_>) -> bool {
     matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
 

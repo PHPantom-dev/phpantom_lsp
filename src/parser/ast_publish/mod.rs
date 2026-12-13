@@ -24,12 +24,11 @@ use super::index_update::AstIndexUpdate;
 
 mod globals;
 mod invalidation;
-mod laravel_candidates;
 
 /// An [`AstIndexUpdate`] alongside what the same file contributed on its
 /// previous parse, which the publication replaces.
-struct PreparedAstIndexUpdate {
-    uri: String,
+pub(crate) struct PreparedAstIndexUpdate {
+    pub(crate) uri: String,
     parse_errors: Vec<ParseErrorEntry>,
     old_classes: Vec<Arc<ClassInfo>>,
     old_fqns: Vec<String>,
@@ -48,14 +47,14 @@ struct PreparedAstIndexUpdate {
     namespace_spans: Vec<NamespaceSpan>,
     functions: Vec<FunctionInfo>,
     defines: Vec<(String, DefineInfo)>,
-    symbol_map: Arc<SymbolMap>,
+    pub(crate) symbol_map: Arc<SymbolMap>,
     /// Built by the parse worker, or `None` when the publication has to
     /// build them (see [`AstIndexUpdate::reference_entries`]).
-    reference_entries: Option<ReferenceEntries>,
+    pub(crate) reference_entries: Option<ReferenceEntries>,
     template: Option<TemplateLowering>,
-    old_function_fqns: Vec<String>,
+    pub(crate) old_function_fqns: Vec<String>,
     old_define_names: Vec<String>,
-    new_function_fqns: Vec<String>,
+    pub(crate) new_function_fqns: Vec<String>,
     new_define_names: Vec<String>,
 }
 
@@ -329,12 +328,7 @@ impl Backend {
         let structural_changed = any_signature_changed || any_function_changed;
         if any_signature_changed {
             self.symbols.note_subtype_change();
-            // A class can become a model or validation rule through an
-            // ancestor, even if it was not part of the previous catalog.
-            let mut cache = self.laravel.string_key_cache.write();
-            cache.validation_rules = None;
-            // A newly resolvable provider may delegate registrations to helpers.
-            cache.rate_limiters = None;
+            self.forget_laravel_class_catalogs();
         }
         if structural_changed {
             self.invalidate_signature_dependents(&changed_names);

@@ -99,7 +99,7 @@ fn is_relation_property(
 ) -> bool {
     !is_static
         && !is_method_call
-        && crate::virtual_members::laravel::class_has_relation_method_ci(class, member_name)
+        && crate::laravel::class_has_relation_method_ci(class, member_name)
 }
 
 /// Check whether a member exists on the fully-resolved class.

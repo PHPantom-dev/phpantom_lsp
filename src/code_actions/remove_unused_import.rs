@@ -24,12 +24,10 @@ use std::collections::HashSet;
 
 use tower_lsp_server::gen_lsp_types::*;
 
-use super::use_line_deletion::{
-    build_line_deletion_edit, build_use_directive_deletion_edit, range_touches_template_import,
-    range_touches_use_import,
-};
+use super::use_line_deletion::{build_line_deletion_edit, range_touches_use_import};
 use super::{CodeActionData, make_code_action_data};
 use crate::Backend;
+use crate::blade::{build_use_directive_deletion_edit, range_touches_template_import};
 use crate::text_position::ranges_overlap;
 
 impl Backend {

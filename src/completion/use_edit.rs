@@ -10,14 +10,14 @@
 //! A Blade template imports with the `@use` directive instead, and its
 //! directives live in the template's own text rather than in the virtual
 //! PHP the preprocessor lowers it to, so the block it takes is read and
-//! written by [`crate::blade::use_block`].
+//! written by [`crate::template::use_block`].
 use std::collections::HashMap;
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::blade::use_block::TemplateUseBlock;
 use crate::diagnostics::use_statements::scan_use_statements;
+use crate::template::use_block::TemplateUseBlock;
 use crate::text_position::LineIndex;
 use crate::text_scan::{HeaderEnd, code_follows_on_line, header_end, skip_php_comment};
 use crate::util::short_name;
@@ -52,6 +52,7 @@ pub(crate) struct ExistingImport {
 
 impl ExistingImport {
     /// An import written on a single line.
+    #[cfg(feature = "laravel")]
     pub(crate) fn on_line(line: u32, key: String) -> Self {
         Self {
             first_line: line,
@@ -470,7 +471,7 @@ impl Backend {
     /// `content` is the text the caller analysed, which for a template is
     /// the virtual PHP it lowers to.  A template's imports were hoisted
     /// into the prologue of that text, so the template itself is scanned
-    /// instead ([`crate::blade::use_block::analyze_template_use_block`]).
+    /// instead ([`crate::template::use_block::analyze_template_use_block`]).
     ///
     /// `block` is the byte range of the `namespace` block the import is for
     /// (see [`ImportBlock`](crate::backend::file_access::ImportBlock)), or
@@ -488,7 +489,7 @@ impl Backend {
             return analyze_use_block_in(content, block);
         };
         let source_map = self.template_source_map(uri);
-        crate::blade::use_block::analyze_template_use_block(&template, source_map.as_deref())
+        crate::template::use_block::analyze_template_use_block(&template, source_map.as_deref())
     }
 }
 

@@ -46,8 +46,6 @@ use crate::completion::expected_values::ValueSite;
 use crate::text_position::position_to_byte_offset;
 use crate::types::FileContext;
 
-mod blade_component;
-mod blade_directive;
 mod class_constant;
 mod member_access;
 mod named_args;

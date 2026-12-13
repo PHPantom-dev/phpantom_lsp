@@ -40,6 +40,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_blade_regression_sentry() {
         let backend = create_test_backend();
@@ -64,6 +65,7 @@ mod tests {
         println!("VIRTUAL PHP SENTRY:\n{}", virtual_php);
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_blade_regression_sitemap() {
         let backend = create_test_backend();
@@ -149,6 +151,7 @@ mod tests {
     /// rest of the template, corrupting everything after them. They must now
     /// consume their argument lists and translate to real PHP without
     /// producing cascading syntax errors.
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_blade_use_and_inject_do_not_corrupt_rest_of_template() {
         let blade_text = r#"@use('App\Models\Post')

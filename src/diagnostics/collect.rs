@@ -264,7 +264,7 @@ static SLOW_COLLECTORS: &[SlowCollector] = &[
     ),
     SlowCollector {
         name: "framework string keys",
-        collect: Backend::collect_invalid_laravel_string_key_diagnostics,
+        collect: Backend::collect_invalid_string_key_diagnostics,
         runs_in: Framework::StringKeys,
         reads_every_body: false,
         codes: &[],
@@ -400,9 +400,7 @@ impl Backend {
             {
                 let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
                 if ctx.symbol_map.matches_source(content) {
-                    self.collect_invalid_laravel_string_key_diagnostics(
-                        &ctx, uri_str, content, out,
-                    );
+                    self.collect_invalid_string_key_diagnostics(&ctx, uri_str, content, out);
                 }
             }
         } else if self.reads_drupal_libraries(uri_str)
@@ -414,7 +412,7 @@ impl Backend {
             self.collect_magento_runtime_diagnostics(uri_str, content, out);
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {
-                self.collect_invalid_laravel_string_key_diagnostics(&ctx, uri_str, content, out);
+                self.collect_invalid_string_key_diagnostics(&ctx, uri_str, content, out);
             }
         } else {
             self.collect_constraint_option_diagnostics(uri_str, content, out);
@@ -439,7 +437,7 @@ impl Backend {
         if !ctx.symbol_map.matches_source(content) {
             return;
         }
-        self.collect_invalid_laravel_string_key_diagnostics(&ctx, uri_str, content, out);
+        self.collect_invalid_string_key_diagnostics(&ctx, uri_str, content, out);
     }
 
     /// Collect Phase 1 (fast) diagnostics: syntax errors, unused
@@ -535,7 +533,7 @@ impl Backend {
     ) {
         let _parse_guard = crate::parser::with_parse_cache(content);
         let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
-        let is_laravel = self.resolved_class_cache.read().laravel().is_enabled();
+        let is_laravel = self.resolved_class_cache.read().is_laravel_enabled();
         for collector in SLOW_COLLECTORS {
             if collector.reads_every_body
                 && (collector.runs_in == Framework::Any
@@ -691,7 +689,7 @@ impl Backend {
             }
         }
 
-        let is_laravel = self.resolved_class_cache.read().laravel().is_enabled();
+        let is_laravel = self.resolved_class_cache.read().is_laravel_enabled();
         let has_string_keys = is_laravel
             || self.reads_service_container()
             || self.is_twig_project()

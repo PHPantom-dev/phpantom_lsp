@@ -21,16 +21,16 @@ use crate::inheritance::{
     build_substitution_map, enrich_method_arc_from_ancestor, enrich_property_arc_from_ancestor,
     fill_template_bounds, resolve_class_with_inheritance,
 };
+use crate::laravel::apply_laravel_patches;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MethodInfo};
-use crate::virtual_members::laravel::patches::apply_laravel_patches;
 
 use super::cache::{PendingClaim, ResolvedCacheInner};
-use super::laravel;
 use super::{
     ResolvedClassCache, ResolvedClassCacheKey, active_resolved_class_cache, apply_virtual_members,
     default_providers,
 };
+use crate::laravel;
 
 // ─── Cycle breaking ─────────────────────────────────────────────────────────
 //
@@ -913,7 +913,7 @@ fn apply_post_merge_stages(
     // cache-less code paths and tests, and Drupal off.
     let (is_laravel, is_drupal) = {
         let cache = cache.read();
-        (cache.laravel().is_enabled(), cache.drupal().is_enabled())
+        (cache.is_laravel_enabled(), cache.drupal().is_enabled())
     };
 
     // ── Pre-provider patches ────────────────────────────────────────
@@ -939,7 +939,7 @@ fn apply_post_merge_stages(
         // concrete's `__call` (e.g. `Contracts\View\View` → `View\View`,
         // which uses `Macroable`).  The concrete is injected pre-provider
         // so `collect_mixin_members` merges its members.
-        if let Some(concrete) = laravel::patches::contract_concrete_mixin(fqn.as_str()) {
+        if let Some(concrete) = laravel::contract_concrete_mixin(fqn.as_str()) {
             let mixin = atom(concrete);
             if !merged.mixins.contains(&mixin) {
                 merged.mixins.push(mixin);

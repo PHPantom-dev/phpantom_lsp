@@ -400,6 +400,7 @@ async fn mockery_should_have_received() {
     .await;
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn facade_should_receive_names_the_target() {
     assert_jumps_to(
@@ -594,6 +595,7 @@ async fn completion_offers_the_mocked_methods() {
     assert_eq!(labels, ["findOpen()", "save($order)"]);
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn completion_offers_the_facade_targets_methods() {
     let (backend, dir) = workspace();

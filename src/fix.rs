@@ -42,7 +42,8 @@ use crate::analyse::{
     Colour, OpenedProject, OutputFormat, TableRow, dispatch_report, github_annotation,
     note_workspace_layout, open_project, print_box, print_success_box, print_table, progress_bar,
 };
-use crate::code_actions::{build_line_deletion_edit, build_use_directive_deletion_edit};
+use crate::blade::build_use_directive_deletion_edit;
+use crate::code_actions::build_line_deletion_edit;
 use crate::parser::with_parse_cache;
 use crate::text_position::apply_text_edits;
 use crate::virtual_members::with_active_resolved_class_cache;
@@ -402,7 +403,7 @@ pub async fn run(options: FixOptions) -> i32 {
 
     // Without the discovery the LSP does on `initialized`, fixes could be
     // driven by false-positive diagnostics.
-    crate::analyse::discover_laravel_resources(&backend);
+    crate::laravel::discover_laravel_resources(&backend);
 
     // ── 3. Fix files (parallel) ─────────────────────────────────────
     if use_colour && output_format == OutputFormat::Table {

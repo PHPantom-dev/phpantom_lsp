@@ -194,9 +194,7 @@ impl Backend {
             }
             // Container keys and the configured-date sentinel are never
             // class names; `find_or_load_class` routes them itself.
-            if fqn.contains('.')
-                || fqn == crate::virtual_members::laravel::CONFIGURED_DATE_CLASS_FQN
-            {
+            if fqn.contains('.') || fqn == crate::laravel::CONFIGURED_DATE_CLASS_FQN {
                 return self.find_or_load_class(fqn);
             }
             if let Some(cls) = self.find_or_load_class_typed(&PhpType::parse(fqn)) {
@@ -443,9 +441,7 @@ impl Backend {
         if bound.as_ref().is_some_and(Vec::is_empty) {
             return bound;
         }
-        if let Some(target) =
-            crate::virtual_members::laravel::macro_closure_this_target(content, cursor_offset)
-        {
+        if let Some(target) = crate::laravel::macro_closure_this_target(content, cursor_offset) {
             let target = self.facade_macro_concrete(&target).unwrap_or(target);
             if let Some(class) = self.find_or_load_class(&target) {
                 let class_loader = self.resolved_class_loader(&ctx);

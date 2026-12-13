@@ -104,13 +104,13 @@ pub(super) fn fits_partially(
 /// expanded to the classes they name first.
 ///
 /// See [`crate::class_lookup::is_type_compatible`].
-pub(super) fn is_type_compatible(
+pub(crate) fn is_type_compatible(
     arg_type: &crate::php_type::PhpType,
     param_type: &crate::php_type::PhpType,
     class_loader: &ResolvedClassLoader<'_>,
     strict_types: bool,
 ) -> bool {
-    use crate::virtual_members::laravel::{expand_model_type, has_model_type_operator};
+    use crate::laravel::{expand_model_type, has_model_type_operator};
     if has_model_type_operator(arg_type) || has_model_type_operator(param_type) {
         return crate::class_lookup::is_type_compatible(
             &expand_model_type(arg_type, class_loader),

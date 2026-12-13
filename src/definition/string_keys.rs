@@ -32,10 +32,10 @@ pub(crate) fn resolve_string_key(
             .into_iter()
             .collect(),
         StringKeyKind::Section => {
-            backend.blade_block_definitions(uri, crate::blade::blocks::BlockKind::Section, key)
+            backend.blade_block_definitions(uri, crate::blade::BlockKind::Section, key)
         }
         StringKeyKind::Stack => {
-            backend.blade_block_definitions(uri, crate::blade::blocks::BlockKind::Stack, key)
+            backend.blade_block_definitions(uri, crate::blade::BlockKind::Stack, key)
         }
         StringKeyKind::Config
         | StringKeyKind::ConfigResource(_)
@@ -52,14 +52,9 @@ pub(crate) fn resolve_string_key(
         | StringKeyKind::MixAsset
         | StringKeyKind::ViteAsset
         | StringKeyKind::InertiaPage => {
-            crate::virtual_members::laravel::resolve_laravel_string_key(backend, kind, key, uri)
+            crate::laravel::resolve_laravel_string_key(backend, kind, key, uri)
         }
-        StringKeyKind::RateLimiter => backend
-            .cached_rate_limiters()
-            .location(key)
-            .cloned()
-            .into_iter()
-            .collect(),
+        StringKeyKind::RateLimiter => backend.rate_limiter_location(key).into_iter().collect(),
         StringKeyKind::Env => crate::dotenv::resolve_env_definitions(backend, key),
         StringKeyKind::LivewireComponent => backend
             .livewire_component_location(key)

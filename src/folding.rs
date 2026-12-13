@@ -51,11 +51,7 @@ impl Backend {
                 .filter_map(|r| self.translate_folding_range(uri, r))
                 .collect();
         }
-        if self.is_blade_file(uri)
-            && let Some(raw) = self.get_file_content_arc(uri)
-        {
-            collect_blade_native_folds(&raw, &self.blade.directives.read(), &mut ranges);
-        }
+        self.push_blade_native_folds(uri, &mut ranges);
 
         ranges.retain(|r| r.start_line < r.end_line);
         // An aliased path folds within its line, to the path it resolves
@@ -101,46 +97,11 @@ impl Backend {
     }
 }
 
-/// Add fold regions the underlying PHP has no concept of: block directives
-/// (`@if`/`@endif` and friends, `@section`/`@endsection`,
-/// `@push`/`@endpush`, …) and `<x-component>`…`</x-component>` tag bodies.
-/// Reads the raw Blade source directly, so ranges land in Blade
-/// coordinates without any translation.
-fn collect_blade_native_folds(
-    raw: &str,
-    known: &crate::blade::directives::BladeDirectives,
-    ranges: &mut Vec<FoldingRange>,
-) {
-    let idx = crate::text_position::LineIndex::new(raw);
-
-    for pair in crate::blade::balance::block_pairs(raw, known) {
-        ranges.push(range_from_offsets(
-            &idx,
-            pair.opener.start as u32,
-            pair.closer.end as u32,
-            None,
-        ));
-    }
-
-    // A tag with no closing tag of its own has no body to fold away.
-    for tag in crate::blade::component_tags::tag_spans(raw) {
-        if !tag.closed {
-            continue;
-        }
-        ranges.push(range_from_offsets(
-            &idx,
-            tag.span.start as u32,
-            tag.span.end as u32,
-            None,
-        ));
-    }
-}
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 /// Build a `FoldingRange` from byte-offset start/end (of the opening/closing
 /// delimiters).  `kind` is `None` for code regions.
-fn range_from_offsets(
+pub(crate) fn range_from_offsets(
     idx: &crate::text_position::LineIndex<'_>,
     start_offset: u32,
     end_offset: u32,

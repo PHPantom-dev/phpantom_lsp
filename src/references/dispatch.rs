@@ -8,11 +8,11 @@ use super::*;
 
 use tower_lsp_server::gen_lsp_types::{Location, Position};
 
+use crate::laravel;
 use crate::references::push_location;
 use crate::symbol_map::{DocblockMemberRef, SelfStaticParentKind, SymbolKind, SymbolSpan};
 use crate::text_position::offset_to_position;
 use crate::util::build_fqn;
-use crate::virtual_members::laravel;
 
 impl Backend {
     /// Entry point for `textDocument/references`.
@@ -207,7 +207,7 @@ impl Backend {
             return Some(locations);
         }
 
-        if self.resolved_class_cache.read().laravel().is_enabled()
+        if self.resolved_class_cache.read().is_laravel_enabled()
             && let Some(locations) = laravel::find_json_trans_references(
                 self,
                 uri,
@@ -221,7 +221,7 @@ impl Backend {
 
         // Fallback for declaration sites in config/*.php and routes/*.php
         let start_laravel = std::time::Instant::now();
-        if self.resolved_class_cache.read().laravel().is_enabled()
+        if self.resolved_class_cache.read().is_laravel_enabled()
             && let Some(mut locations) =
                 laravel::find_config_references(self, uri, content, position, include_declaration)
                     .or_else(|| {

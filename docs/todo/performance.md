@@ -41,40 +41,12 @@ a framework hook and gets nothing back when the framework is compiled
 out. That is also a clearer layout for the code than today's, where
 framework knowledge is reached into from everywhere.
 
-The work is split so two people can carry it in parallel:
+The remaining work is in two steps:
 
-1. P105 and P106 in parallel: move the remaining frameworks behind the
-   seam WordPress already uses (see
+1. P106: move the remaining frameworks behind the seam WordPress,
+   Inertia and Laravel already use (see
    [Framework Features](../ARCHITECTURE.md#framework-features)).
 2. P107: build the wasm module without them and measure.
-
-P105 and P106 both edit the core call sites in `completion/`,
-`diagnostics/`, `type_engine/` and `symbol_map/`, at different places.
-Land them one framework per PR and rebase often rather than keeping two
-long-lived branches.
-
----
-
-## P105. Put Laravel, Blade and Livewire behind Cargo features
-
-**Impact: Medium-High · Complexity: High**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Can be done in parallel with P106.
-
-Move Laravel (`backend/laravel`, `virtual_members/laravel`), Blade
-(`blade`, `formatting/blade`) and Livewire behind features using the seam
-WordPress and Inertia use. These are the most widely reached framework
-modules: Laravel is referenced from about 190 files outside its own modules
-and Blade from about 70. Laravel and Blade depend on each other, so decide
-whether they are one feature or `laravel` implies `blade`. The `inertia`
-feature builds on Laravel's string keys and config reading, so it should
-imply `laravel` once that is a feature. Make `sqlparser` optional under the
-feature that reads schema dumps. Gate the matching integration tests. One PR
-per framework where the dependencies allow it. `completion/laravel_string_keys/`
-also holds the string-key completion every framework shares (WordPress hook
-completion calls its `scalar_argument_at`, Inertia prop completion its
-`context` helpers), so that part stays in the core.
 
 ---
 
@@ -83,7 +55,6 @@ completion calls its `scalar_argument_at`, Inertia prop completion its
 **Impact: Medium-High · Complexity: High**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Can be done in parallel with P105.
 
 Move each remaining framework behind its own feature using the seam
 WordPress uses, with feature dependencies for the genuine links between them:
@@ -100,7 +71,7 @@ Symfony, which the others build on, for when its dependents are done.
 **Impact: Medium-High · Complexity: Medium**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P105 and P106.
+Needs P106.
 
 Build the wasm module with the framework features off, and check that
 the dependencies only frameworks need (`oxc_*`, `sqlparser`) no longer

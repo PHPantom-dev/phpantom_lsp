@@ -146,7 +146,7 @@ fn method_named(call: &MethodCall<'_>, name: &str) -> bool {
 /// whose name starts at `template_start`: the context argument of a
 /// `render()`, or for a templated email's `htmlTemplate()` and
 /// `textTemplate()` the `context()` earlier in the same chain.
-pub(in crate::symbol_map::extraction) fn record_twig_render_context(
+pub(crate) fn record_twig_render_context(
     receiver: ReceiverClass,
     object: &Expression<'_>,
     member_name: &str,
@@ -179,7 +179,7 @@ pub(in crate::symbol_map::extraction) fn record_twig_render_context(
 
 /// Record the context a templated email's `context([…])` hands the
 /// templates its chain named before it: `->htmlTemplate('…')->context([…])`.
-pub(in crate::symbol_map::extraction) fn record_twig_email_context(
+pub(crate) fn record_twig_email_context(
     object: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -208,10 +208,7 @@ pub(in crate::symbol_map::extraction) fn record_twig_email_context(
 /// Record the context a `#[Template]` action hands its template: the keys
 /// of the arrays it returns, or, when it returns none, its arguments (those
 /// the attribute's `vars` names, when it names any).
-pub(in crate::symbol_map::extraction) fn record_template_action_context(
-    method: &Method<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn record_template_action_context(method: &Method<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -292,10 +289,7 @@ pub(in crate::symbol_map::extraction) fn record_template_action_context(
 }
 
 /// Declare the globals an extension's `getGlobals()` returns the keys of.
-pub(in crate::symbol_map::extraction) fn emit_twig_global_declarations(
-    class: &Class<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
+pub(crate) fn emit_twig_global_declarations(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.twig {
         return;
     }

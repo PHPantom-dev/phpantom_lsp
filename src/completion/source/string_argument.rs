@@ -28,8 +28,10 @@ pub(crate) struct StringArgument {
     /// Its explicit parameter name, when passed by name.
     pub(crate) name: Option<String>,
     /// Total number of arguments, including those after the cursor.
+    #[cfg_attr(all(not(feature = "laravel"), not(test)), expect(dead_code))]
     pub(crate) count: usize,
     /// Whether the first argument is an array literal.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub(crate) first_is_array: bool,
     /// Whether the string is an argument, key, or array value.
     pub(crate) position: StringArgumentPosition,

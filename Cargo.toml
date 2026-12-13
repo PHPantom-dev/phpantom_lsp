@@ -20,7 +20,7 @@ oxc_allocator = { version = "0.161", optional = true }
 oxc_ast = { version = "0.161", optional = true }
 oxc_parser = { version = "0.161", default-features = false, optional = true }
 oxc_span = { version = "0.161", optional = true }
-sqlparser = "0.64"
+sqlparser = { version = "0.64", optional = true }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # tokio is declared per-target below: "full" on native, a slim feature set on
@@ -89,13 +89,17 @@ memchr = "2"
 # mimalloc is the default allocator on every shipped platform (see the
 # note on the target-specific dependency above). It is a feature so it
 # can be toggled off for benchmarking or debugging without editing code.
-default = ["mimalloc", "inertia", "wordpress"]
+default = ["mimalloc", "inertia", "laravel", "wordpress"]
 mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys", "dep:libc"]
 # Framework support. Each one can be left out of a build that does not need
 # it (the wasm module), and the core reaches it only through its facade
 # module, which finds nothing when the feature is off. See "Framework
 # Features" in docs/ARCHITECTURE.md.
-inertia = ["dep:oxc_allocator", "dep:oxc_ast", "dep:oxc_parser", "dep:oxc_span"]
+inertia = ["laravel", "dep:oxc_allocator", "dep:oxc_ast", "dep:oxc_parser", "dep:oxc_span"]
+# Laravel, with its Blade templates and Livewire components. They are one
+# feature because the support for each assumes the others (see "Framework
+# Features" in docs/ARCHITECTURE.md).
+laravel = ["dep:sqlparser"]
 wordpress = []
 # Deep-size accounting of the long-lived symbol stores, printed at the
 # end of `analyze` when PHPANTOM_MEM_AUDIT is set. Off by default: it
@@ -154,14 +158,17 @@ harness = false
 [[bench]]
 name = "laravel_completion"
 harness = false
+required-features = ["laravel"]
 
 [[bench]]
 name = "laravel_name_completion"
 harness = false
+required-features = ["laravel"]
 
 [[bench]]
 name = "custom_builder"
 harness = false
+required-features = ["laravel"]
 
 [[bench]]
 name = "symfony_completion"

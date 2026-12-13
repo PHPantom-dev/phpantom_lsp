@@ -611,6 +611,7 @@ fn tempest_query_patch_leaves_namesakes_and_corrected_annotations_unchanged() {
     assert!(function.parameters.is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_component_wrapper_keeps_an_upstream_generic_signature() {
     let mut class = empty_class(crate::blade::backing_class::INVOKABLE_VARIABLE);
@@ -767,6 +768,7 @@ fn query_builder_method(name: &str, params: &[(&str, &str)]) -> ClassInfo {
     class
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn query_builder_closures_get_the_query_they_are_called_with() {
     for (method, params, position, expected) in [

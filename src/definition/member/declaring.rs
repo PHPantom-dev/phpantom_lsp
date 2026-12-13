@@ -45,7 +45,7 @@ impl Backend {
     /// Interfaces are searched too, since one can declare `@method` /
     /// `@property` tags worth jumping to; `@mixin` classes come last, on
     /// the class itself and then on each ancestor.
-    pub(in crate::definition) fn find_declaring_class(
+    pub(crate) fn find_declaring_class(
         class: &ClassInfo,
         member_name: &str,
         class_loader: &ResolvedClassLoader<'_>,

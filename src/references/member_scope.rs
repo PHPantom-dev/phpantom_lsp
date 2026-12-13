@@ -12,10 +12,10 @@ use std::collections::HashMap;
 
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::ancestry::find_declaring_ancestor;
+use crate::laravel::custom_builder_fqn;
 use crate::names::resolve_to_fqn;
 use crate::symbol_map::{DocblockMemberRef, SymbolKind, SymbolSpan};
 use crate::types::{ClassInfo, ClassLikeKind, MethodInfo, Visibility};
-use crate::virtual_members::laravel::custom_builder_fqn;
 
 /// The class a member declared at `offset` belongs to.
 ///
@@ -64,7 +64,7 @@ struct MemberScopeInner {
 
 impl MemberScope {
     /// A scope that is exactly `fqns`, with no walk behind it.
-    pub(super) fn exact(fqns: HashSet<String>) -> Self {
+    pub(crate) fn exact(fqns: HashSet<String>) -> Self {
         Self(Arc::new(MemberScopeInner {
             indexed: fqns,
             roots: HashSet::new(),
@@ -84,12 +84,12 @@ impl MemberScope {
 
     /// The classes the scope holds without walking: what a caller that needs
     /// to enumerate the scope rather than test one class against it gets.
-    pub(super) fn indexed(&self) -> &HashSet<String> {
+    pub(crate) fn indexed(&self) -> &HashSet<String> {
         &self.0.indexed
     }
 
     /// Whether a receiver resolved to `fqn` carries the searched member.
-    pub(super) fn contains(&self, backend: &Backend, fqn: &str) -> bool {
+    pub(crate) fn contains(&self, backend: &Backend, fqn: &str) -> bool {
         let fqn = strip_fqn_prefix(fqn);
         if self.0.indexed.contains(fqn) {
             return true;
@@ -489,7 +489,7 @@ impl Backend {
 
     /// The type a member-access subject resolves to, through the shared
     /// subject-resolution utility.
-    pub(super) fn resolve_subject_type_at(
+    pub(crate) fn resolve_subject_type_at(
         &self,
         subject_text: &str,
         is_static: bool,
@@ -528,7 +528,7 @@ impl Backend {
     /// Normalize the class names a resolved type carries.  They are
     /// already FQNs, a bare one included (a global class), so they are
     /// not read through the file's imports again.
-    pub(super) fn class_names_to_fqns(names: Vec<String>) -> Vec<String> {
+    pub(crate) fn class_names_to_fqns(names: Vec<String>) -> Vec<String> {
         names.iter().map(|n| normalize_fqn(n)).collect()
     }
 
@@ -572,7 +572,7 @@ impl Backend {
     /// - All ancestor FQNs (parent chain, interfaces, traits)
     /// - All descendant FQNs (classes that extend/implement any class in
     ///   the hierarchy)
-    pub(super) fn collect_hierarchy_for_fqns(&self, seed_fqns: &[String]) -> MemberScope {
+    pub(crate) fn collect_hierarchy_for_fqns(&self, seed_fqns: &[String]) -> MemberScope {
         let mut hierarchy = HashSet::new();
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
@@ -640,7 +640,7 @@ impl Backend {
     }
 
     /// The scope of the classes that inherit the member from `roots`.
-    pub(super) fn descendant_scope(&self, roots: HashSet<String>) -> MemberScope {
+    pub(crate) fn descendant_scope(&self, roots: HashSet<String>) -> MemberScope {
         let indexed = self.descendants_closure(roots.iter().cloned());
         MemberScope::descendants_of(roots, indexed)
     }
@@ -709,7 +709,7 @@ impl Backend {
     ///
     /// A model with no custom builder uses the base Eloquent builder.
     fn models_built_by(&self, builders: &HashSet<String>) -> Vec<(String, String)> {
-        let base_builder = crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN;
+        let base_builder = crate::laravel::ELOQUENT_BUILDER_FQN;
         // Finding a model's builder loads its parents and traits, so the
         // index lock is released before that starts.
         let models: Vec<Arc<ClassInfo>> = self
@@ -845,7 +845,7 @@ impl Backend {
     }
 
     fn extend_laravel_member_roots(&self, roots: &mut HashSet<String>) {
-        if !self.resolved_class_cache.read().laravel().is_enabled() {
+        if !self.resolved_class_cache.read().is_laravel_enabled() {
             return;
         }
         let class_loader =
@@ -853,8 +853,8 @@ impl Backend {
         let initial_roots: Vec<String> = roots.iter().cloned().collect();
         let mut candidate_roots: HashSet<String> = initial_roots.iter().cloned().collect();
         let mut builder_roots: HashSet<String> = HashSet::new();
-        if candidate_roots.contains(crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN) {
-            builder_roots.insert(crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN.to_string());
+        if candidate_roots.contains(crate::laravel::ELOQUENT_BUILDER_FQN) {
+            builder_roots.insert(crate::laravel::ELOQUENT_BUILDER_FQN.to_string());
         }
 
         for fqn in &initial_roots {
@@ -874,7 +874,7 @@ impl Backend {
         // skipped unless one of the roots is the Eloquent builder or one of
         // its subclasses.
         let eloquent_builder: HashSet<String> =
-            HashSet::from([crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN.to_string()]);
+            HashSet::from([crate::laravel::ELOQUENT_BUILDER_FQN.to_string()]);
         let any_root_is_builder = candidate_roots.iter().any(|root| {
             eloquent_builder.contains(root) || self.inherits_from_any(root, &eloquent_builder)
         });
@@ -932,34 +932,6 @@ impl Backend {
         }
     }
 
-    /// The classes among `seed_fqns` and their ancestors that a Laravel macro
-    /// named `member_name` is registered on, or `None` when there are none.
-    pub(super) fn collect_macro_declaring_targets(
-        &self,
-        seed_fqns: &[String],
-        member_name: &str,
-    ) -> Option<Vec<String>> {
-        let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
-        let mut candidates = HashSet::new();
-        for seed in seed_fqns {
-            let normalized = normalize_fqn(seed);
-            if candidates.insert(normalized.clone()) {
-                self.collect_ancestors(&normalized, &class_loader, &mut candidates);
-            }
-        }
-        // Read only once the walk is done: loading a class reads the macro
-        // index too, and a reader queues behind a waiting writer, so a
-        // rebuild arriving mid-walk would wait on a guard held here while
-        // the walk waited on the rebuild.
-        let index = self.laravel.macros.read();
-        let targets: Vec<String> = candidates
-            .into_iter()
-            .filter(|candidate| index.has_macro(candidate, member_name))
-            .collect();
-        (!targets.is_empty()).then_some(targets)
-    }
-
     fn defines_member(
         &self,
         fqn: &str,
@@ -997,15 +969,13 @@ impl Backend {
             {
                 return true;
             }
-            if class_loader(Fqn::new(
-                crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN,
-            ))
-            .filter(|bc| {
-                bc.methods
-                    .iter()
-                    .any(|m| m.name.eq_ignore_ascii_case(name) && (!is_static || !m.is_static))
-            })
-            .is_some()
+            if class_loader(Fqn::new(crate::laravel::ELOQUENT_BUILDER_FQN))
+                .filter(|bc| {
+                    bc.methods
+                        .iter()
+                        .any(|m| m.name.eq_ignore_ascii_case(name) && (!is_static || !m.is_static))
+                })
+                .is_some()
             {
                 return true;
             }
@@ -1015,7 +985,7 @@ impl Backend {
     }
 
     /// Walk up the inheritance chain and collect all ancestor FQNs.
-    fn collect_ancestors(
+    pub(crate) fn collect_ancestors(
         &self,
         fqn: &str,
         class_loader: &ResolvedClassLoader<'_>,

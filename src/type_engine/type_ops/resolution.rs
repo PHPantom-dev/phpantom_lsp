@@ -18,10 +18,11 @@ use std::sync::Arc;
 use super::aliases::resolve_type_alias_typed;
 use crate::atom::atom;
 use crate::class_lookup::{ResolvedClassLoader, find_or_load_resolved};
+use crate::laravel;
 use crate::php_type::{PhpType, TypeKind, is_builtin_non_class_type};
 use crate::types::*;
 use crate::util::short_name;
-use crate::virtual_members::{self, laravel};
+use crate::virtual_members;
 
 /// Look up the class the resolved `name` names and return its declaration
 /// as written, with no generic substitution applied.

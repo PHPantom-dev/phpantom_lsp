@@ -32,7 +32,8 @@ use mixins::{
 };
 
 pub use mixins::resolve_template_param_mixins;
-pub(super) use mixins::uses_forwards_calls;
+#[cfg(feature = "laravel")]
+pub(crate) use mixins::uses_forwards_calls;
 
 /// Build a virtual [`PropertyInfo`] from a parsed `@property` tag,
 /// substituting template parameters in the declared type when `subs`

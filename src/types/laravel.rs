@@ -54,6 +54,7 @@ pub mod model_declaration {
 impl LaravelMetadata {
     /// Column-list entries with their effective property flags, after Laravel
     /// merges class attributes into the independently inherited properties.
+    #[cfg(feature = "laravel")]
     pub(crate) fn column_lists(&self) -> impl Iterator<Item = (&String, u16)> {
         use model_declaration::*;
         let source = |index: usize| {

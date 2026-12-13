@@ -344,6 +344,7 @@ fn binary_string_prefixes_do_not_enter_aliases_or_replacement_ranges() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn confirmed_alias_spans_preserve_literal_ranges_and_reference_semantics() {
     let content = "<?php $query->where('subject_type', B\"póst\");";

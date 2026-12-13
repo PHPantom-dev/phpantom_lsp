@@ -876,6 +876,7 @@ function f(): void {
 
 /// `@break($cond)` only breaks when its condition holds, so the rest of the
 /// loop body runs whenever it does not.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_blade_break_with_a_condition_does_not_kill_the_loop_body() {
     use crate::common::{LARAVEL_APP_COMPOSER, create_psr4_workspace, open_document};
@@ -901,6 +902,7 @@ async fn a_blade_break_with_a_condition_does_not_kill_the_loop_body() {
 }
 
 /// Blade raises a level below one to one, so `@break(0)` always breaks.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_blade_break_with_level_zero_always_breaks() {
     use crate::common::{LARAVEL_APP_COMPOSER, create_psr4_workspace, open_document};

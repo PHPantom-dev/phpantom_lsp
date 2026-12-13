@@ -6129,6 +6129,7 @@ function test(Builder $query, bool $onlyLuxury, ?string $name): void {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn conditionable_callbacks_only_see_the_value_half_that_runs_them() {
     let php = r#"<?php
@@ -6215,6 +6216,7 @@ function test(Builder $query, ?string $name): void {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn conditionable_default_callback_rejects_the_wrong_value_type() {
     let php = r#"<?php
@@ -9402,6 +9404,7 @@ function test(mixed $value): void {
 
 // ─── Framework testing mock() helper resolves to the mock intersection ──────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn testing_mock_helper_satisfies_array_and_typed_params() {
     // Laravel's `TestCase::mock()` is declared as returning a bare
@@ -9525,6 +9528,7 @@ function test(Fac $f): void
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn conditional_return_on_generic_class_uses_template_default() {
     let php = r#"<?php
@@ -9583,6 +9587,7 @@ function testFacade(): void
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn selecting_a_non_default_template_argument_overrides_the_default() {
     let php = r#"<?php
@@ -9648,6 +9653,7 @@ function testFacade(): void
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_facade_tag_that_drops_type_arguments_defers_to_the_concrete_return() {
     let php = r#"<?php
@@ -16103,6 +16109,7 @@ final class Scope {
 /// receives is fine; one typed with something unrelated is not. A
 /// parameter declared as the base collection still accepts one, since that
 /// is a demand on the caller rather than something Eloquent builds.
+#[cfg(feature = "laravel")]
 #[test]
 fn eloquent_chunk_callback_receives_the_models_collection() {
     let php = r#"<?php
@@ -16193,6 +16200,7 @@ namespace App {
 /// docblock. The bare `Builder` in that tag must not replace the builder of
 /// the model `query()` returns, or `each()` hands its callback the base
 /// `Model` and a callback typed with the model is reported (#623).
+#[cfg(feature = "laravel")]
 #[test]
 fn eloquent_query_method_tag_keeps_the_model_in_each_callback() {
     let php = r#"<?php
@@ -17537,6 +17545,7 @@ function f(Number $n): void {
 /// A scope called on a query is grafted onto the builder, but `self` and
 /// `static` in its signature still name the model that declares it, not
 /// the builder the call goes through.
+#[cfg(feature = "laravel")]
 #[test]
 fn scope_self_param_names_the_model_when_called_on_a_query() {
     let php = r#"<?php

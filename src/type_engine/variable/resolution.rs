@@ -75,7 +75,7 @@ pub(super) fn enrich_builder_type_in_scope(
     current_class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
-    use crate::virtual_members::laravel::{ELOQUENT_BUILDER_FQN, extends_eloquent_model};
+    use crate::laravel::{ELOQUENT_BUILDER_FQN, extends_eloquent_model};
 
     let is_convention_scope = method_name.starts_with("scope") && method_name.len() > 5;
     if !is_convention_scope && !has_scope_attr {

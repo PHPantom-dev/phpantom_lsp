@@ -151,7 +151,7 @@ pub(super) fn try_emit_string_callable_span(
 /// Add the spans held back for callables named by strings to the file's
 /// `spans`, sorted by start, keeping each only where no other span reaches
 /// into the strings it was read from.
-pub(in crate::symbol_map::extraction) fn merge_string_callable_spans(
+pub(crate) fn merge_string_callable_spans(
     spans: &mut Vec<SymbolSpan>,
     string_callables: &mut Vec<(SymbolSpan, (u32, u32))>,
 ) {

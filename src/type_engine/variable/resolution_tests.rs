@@ -51,6 +51,7 @@ fn model_loader(name: Fqn<'_>) -> Option<Arc<ClassInfo>> {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_method_with_builder_type() {
     let model = make_model("App\\Models\\User");
@@ -64,6 +65,7 @@ fn enrich_scope_method_with_builder_type() {
     assert_eq!(result, Some(PhpType::parse("Builder<App\\Models\\User>")));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_method_with_fqn_builder() {
     let model = make_model("App\\Models\\User");
@@ -147,6 +149,7 @@ fn enrich_skips_builder_with_existing_generics() {
     assert_eq!(result, None);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_multi_word_method_name() {
     let model = make_model("App\\Models\\User");
@@ -160,6 +163,7 @@ fn enrich_scope_multi_word_method_name() {
     assert_eq!(result, Some(PhpType::parse("Builder<App\\Models\\User>")));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_with_fqn_builder() {
     let model = make_model("App\\Models\\User");
@@ -180,6 +184,7 @@ fn enrich_scope_with_fqn_builder() {
 
 // ── #[Scope] attribute tests ────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_attribute_method_with_builder_type() {
     let model = make_model("App\\Models\\User");
@@ -193,6 +198,7 @@ fn enrich_scope_attribute_method_with_builder_type() {
     assert_eq!(result, Some(PhpType::parse("Builder<App\\Models\\User>")));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn enrich_scope_attribute_with_fqn_builder() {
     let model = make_model("App\\Models\\User");

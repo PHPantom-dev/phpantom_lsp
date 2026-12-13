@@ -11,9 +11,10 @@
 //! and [`super::component_tags`] do, so every span it reports is already
 //! in the template's own coordinates.
 
-use tower_lsp_server::gen_lsp_types::SymbolKind;
+use tower_lsp_server::gen_lsp_types::{DocumentSymbol, Range, SymbolKind};
 
 use crate::Backend;
+use crate::text_position::LineIndex;
 
 use super::balance::{Span, block_pairs};
 use super::blocks::{BlockRole, analyse};
@@ -40,6 +41,23 @@ pub(crate) struct OutlineEntry {
 }
 
 impl Backend {
+    /// The document symbols of the landmarks in the Blade template at
+    /// `uri`, flat, in the template's own coordinates.  Empty for any other
+    /// file.
+    pub(crate) fn blade_outline_symbols(&self, uri: &str) -> Vec<DocumentSymbol> {
+        if !self.is_blade_file(uri) {
+            return Vec::new();
+        }
+        let Some(content) = self.get_file_content_arc(uri) else {
+            return Vec::new();
+        };
+        let idx = LineIndex::new(&content);
+        self.blade_outline(&content)
+            .into_iter()
+            .map(|entry| entry_to_symbol(entry, &idx))
+            .collect()
+    }
+
     /// Every landmark in a Blade template, in document order.
     ///
     /// Sections and stacks come out as regions spanning their whole
@@ -135,6 +153,24 @@ fn named_block_entries(content: &str, known: &BladeDirectives) -> Vec<OutlineEnt
             }
         })
         .collect()
+}
+
+/// Build the symbol for one Blade outline entry.
+#[allow(deprecated)]
+fn entry_to_symbol(entry: OutlineEntry, idx: &LineIndex<'_>) -> DocumentSymbol {
+    DocumentSymbol {
+        name: entry.name,
+        detail: entry.detail,
+        kind: entry.kind,
+        tags: None,
+        deprecated: None,
+        range: Range::new(idx.position(entry.span.start), idx.position(entry.span.end)),
+        selection_range: Range::new(
+            idx.position(entry.selection.start),
+            idx.position(entry.selection.end),
+        ),
+        children: None,
+    }
 }
 
 #[cfg(test)]

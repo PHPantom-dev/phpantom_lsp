@@ -631,9 +631,9 @@ pub(crate) fn walk_closures_in_call_args<'b>(
     let mut next_positional = 0;
     for (arg_idx, arg) in arguments.iter().enumerate() {
         let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-        if let Some(entries) =
-            call.and_then(|call| eager_callback_arguments(call, arg_idx, outer_scope, ctx))
-        {
+        if let Some(entries) = call.and_then(|call| {
+            crate::laravel::eager_callback_arguments(call, arg_idx, outer_scope, ctx)
+        }) {
             for entry in entries {
                 walk_closures_in_expr(entry.expression, outer_scope, ctx, Some(&entry.parameters));
             }

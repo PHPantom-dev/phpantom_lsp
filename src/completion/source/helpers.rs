@@ -49,6 +49,7 @@ pub(crate) struct ArrayKeyCall<'a> {
     /// The source text before the callee, trimmed of trailing whitespace.
     /// Ends with `::` for a static call and `->` / `?->` for an instance
     /// call; callers inspect it to identify the receiver.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub before_callee: &'a str,
 }
 
@@ -109,6 +110,7 @@ pub(crate) fn split_trailing_ident(s: &str) -> (&str, &str) {
 }
 
 /// Split off a trailing class-name token (identifier plus `\` separators).
+#[cfg(feature = "laravel")]
 pub(crate) fn trailing_class_name(s: &str) -> &str {
     let s = s.trim_end();
     let bytes = s.as_bytes();

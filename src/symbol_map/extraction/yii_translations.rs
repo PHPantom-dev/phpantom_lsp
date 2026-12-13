@@ -18,7 +18,7 @@ use crate::yii::translations::{is_message_id, message_key};
 /// The category the translators of the code being extracted look IDs up in
 /// when a call names none.
 #[derive(Debug, Clone, Default)]
-pub(in crate::symbol_map::extraction) enum YiiCategory {
+pub(crate) enum YiiCategory {
     /// The default the DI configuration gives the translator.
     #[default]
     Default,
@@ -50,7 +50,7 @@ fn given_category<'a>(argument_list: &ArgumentList<'a>, content: &str) -> Option
 
 /// The category the `withDefaultCategory()` calls in `members` give the
 /// class's translators.
-pub(in crate::symbol_map::extraction) fn yii_class_category<'a>(
+pub(crate) fn yii_class_category<'a>(
     span: mago_span::Span,
     members: impl Iterator<Item = &'a ClassLikeMember<'a>>,
     ctx: &ExtractionCtx<'_>,
@@ -130,7 +130,7 @@ fn chain_category(object: &Expression<'_>, content: &str) -> Option<YiiCategory>
 /// Record the message ID a `translate()` call names, in the category it is
 /// looked up in, for the type engine to confirm that its receiver is a
 /// translator.  A call whose category cannot be told records none.
-pub(in crate::symbol_map::extraction) fn record_yii_translator_sites(
+pub(crate) fn record_yii_translator_sites(
     object: &Expression<'_>,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,

@@ -7,7 +7,7 @@
 //! the template with the scanner in [`super::use_directive`], and the
 //! import is written in that syntax.
 
-use tower_lsp_server::gen_lsp_types::{Position, Range, TextEdit};
+use tower_lsp_server::gen_lsp_types::Position;
 
 use super::directives::{DirectiveHead, directive_head};
 use super::source_map::BladeSourceMap;
@@ -15,117 +15,7 @@ use super::use_directive::{first_string_literal, imported_name, use_directives};
 use crate::completion::use_edit::{
     ExistingImport, FirstImport, UseBlockInfo, extract_use_sort_key,
 };
-
-/// Where a Blade template's imports go, in the virtual-PHP coordinates
-/// every edit is planned in.
-///
-/// A template imports with `@use('App\Models\Widget')` on a line of its
-/// own, and a new one is anchored at the **end** of the line it follows:
-/// the directive lowers to nothing, so the start of its line shares a
-/// virtual column with the text that comes after it and the trip back
-/// through the source map cannot tell the two apart.  The end of a line
-/// is unambiguous in both directions.
-#[derive(Debug, Clone)]
-pub(crate) struct TemplateUseBlock {
-    /// The end of the line each existing `@use` sits on, in the order
-    /// [`UseBlockInfo::existing`] lists them.
-    line_ends: Vec<Position>,
-    /// Where an import that precedes every existing one goes.
-    top: TemplateTop,
-}
-
-/// Where a template takes an import that precedes every `@use` it has.
-///
-/// Blade compiles `@use` to a PHP `use` statement where it stands, and PHP
-/// rejects one inside a block, so the import has to stay out of whatever
-/// the template's first line opens.
-#[derive(Debug, Clone, Copy)]
-enum TemplateTop {
-    /// A PHP template can always put a native import before its markup.
-    PhpTemplate,
-    /// The start of the template, which the import is written before.
-    LineStart(Position),
-    /// Just inside the `@php` / `<?php` block the template opens with,
-    /// where the import is a PHP `use` statement rather than a directive.
-    PhpBlock(Position),
-    /// The end of the line on which the directive the template opens with
-    /// closes: a directive that lowers to nothing at all (`@use`,
-    /// `@inject`) leaves no virtual column for the template's start, and
-    /// opens no block for the import to land in.
-    LineEnd(Position),
-}
-
-impl TemplateUseBlock {
-    /// Every position [`Self::import_edit`] may write an import at.
-    pub(crate) fn anchors(&self) -> impl Iterator<Item = Position> + '_ {
-        let top = match self.top {
-            TemplateTop::PhpTemplate => Position::default(),
-            TemplateTop::LineStart(at) | TemplateTop::PhpBlock(at) | TemplateTop::LineEnd(at) => at,
-        };
-        self.line_ends.iter().copied().chain(std::iter::once(top))
-    }
-
-    /// The edit that imports `import` (a name, or a name behind its
-    /// `function` / `const` modifier) as `@use('import')`, or under `alias`
-    /// as `@use('import', 'alias')`.
-    ///
-    /// `key` is the import's sort key, compared against the `existing`
-    /// imports' keys ([`UseBlockInfo::existing`]).  The import follows the
-    /// last directive it sorts behind, written at the end of that
-    /// directive's line, and goes to the top of the template when it sorts
-    /// before all of them.  Anchoring on the line that comes *before* the
-    /// new import rather than the one that comes after is what keeps the
-    /// position addressable in the virtual PHP.
-    pub(crate) fn import_edit(
-        &self,
-        existing: &[ExistingImport],
-        key: &str,
-        import: &str,
-        alias: Option<&str>,
-    ) -> TextEdit {
-        let directive = || match alias {
-            Some(alias) => format!("@use('{import}', '{alias}')"),
-            None => format!("@use('{import}')"),
-        };
-
-        let comes_before = |existing: &str| {
-            (UseBlockInfo::key_group(existing), existing) < (UseBlockInfo::key_group(key), key)
-        };
-        let anchor = existing
-            .iter()
-            .zip(&self.line_ends)
-            .filter(|(existing, _)| comes_before(&existing.key))
-            .map(|(_, end)| *end)
-            .next_back();
-
-        let (position, new_text) = match (anchor, self.top) {
-            (_, TemplateTop::PhpTemplate) => (
-                Position::default(),
-                format!(
-                    "<?php use {import}{}; ?>\n",
-                    alias.map_or_else(String::new, |alias| format!(" as {alias}"))
-                ),
-            ),
-            (Some(end), _) => (end, format!("\n{}", directive())),
-            (None, TemplateTop::LineStart(start)) => (start, format!("{}\n", directive())),
-            (None, TemplateTop::PhpBlock(inside)) => (
-                inside,
-                match alias {
-                    Some(alias) => format!("\nuse {import} as {alias};"),
-                    None => format!("\nuse {import};"),
-                },
-            ),
-            (None, TemplateTop::LineEnd(end)) => (end, format!("\n{}", directive())),
-        };
-        TextEdit {
-            range: Range {
-                start: position,
-                end: position,
-            },
-            new_text,
-        }
-    }
-}
+use crate::template::use_block::{TemplateTop, TemplateUseBlock};
 
 /// [`crate::completion::use_edit::analyze_use_block`] for a Blade
 /// template, read from the template's own text.
@@ -143,22 +33,10 @@ impl TemplateUseBlock {
 /// back into the template.  `map` is the template's source map, or `None`
 /// for a template that was never lowered, whose own coordinates are what
 /// the untranslated edit already names.
-pub(crate) fn analyze_template_use_block(
+pub(crate) fn analyze_blade_use_block(
     template: &str,
     map: Option<&BladeSourceMap>,
 ) -> UseBlockInfo {
-    if map.is_some_and(|map| map.copied.is_some()) {
-        return UseBlockInfo {
-            existing: Vec::new(),
-            fallback: FirstImport::Inline(Position::default()),
-            has_namespace: false,
-            indent: String::new(),
-            template: Some(TemplateUseBlock {
-                line_ends: Vec::new(),
-                top: TemplateTop::PhpTemplate,
-            }),
-        };
-    }
     let to_php = |position: Position| match map {
         Some(map) => map.blade_to_php(position),
         None => position,
@@ -263,6 +141,8 @@ mod tests {
     use crate::completion::use_edit::{
         build_aliased_use_edit, build_use_edit, build_use_function_edit,
     };
+    use crate::template::use_block::analyze_template_use_block;
+    use tower_lsp_server::gen_lsp_types::{Range, TextEdit};
 
     /// Apply the edits to the template they were planned against, which is
     /// what the editor does once the source map has moved them back.

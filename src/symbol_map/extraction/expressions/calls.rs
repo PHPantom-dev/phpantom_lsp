@@ -13,44 +13,8 @@ pub(super) fn extract_instantiation_expr<'a>(
     emit_class_expr_span(inst.class, ClassRefContext::New, ctx, scope_start);
     if let Some(ref args) = inst.argument_list {
         let class_text = expr_to_subject_text(inst.class);
-        // A mailable's `content()` returns
-        // `new Content(view: 'emails.shipped', with: [...])`, whose `view:`,
-        // `html:`, `text:`, and `markdown:` arguments each name a template.
-        // `Content` is too plain a class name to key on alone, so the short
-        // spelling is only read inside a mailable.
-        let clean_class = strip_fqn_prefix(&class_text);
-        if clean_class.eq_ignore_ascii_case("Illuminate\\Mail\\Mailables\\Content")
-            || (ctx.in_mailable && clean_class.eq_ignore_ascii_case("Content"))
-        {
-            try_emit_mailable_content_view_spans(args, ctx.content, &mut ctx.spans);
-        }
-        // A controller's static `middleware()` returns
-        // `new Middleware('auth', only: [...])`.
-        if let Expression::Identifier(ident) = inst.class
-            && is_laravel_controller_middleware_class(
-                ctx.resolved_name_at(ident.span().start.offset)
-                    .unwrap_or(&class_text),
-            )
-        {
-            try_emit_middleware_spans(args, ctx.content, MiddlewareSpans::Known(&mut ctx.spans));
-        }
+        emit_laravel_instantiation_spans(inst.class, &class_text, args, ctx);
         emit_symfony_instantiation_spans(inst.class, args, ctx);
-        if let Expression::Identifier(ident) = inst.class
-            && crate::virtual_members::laravel::rate_limiters::is_rate_limited_class(
-                ctx.resolved_name_at(ident.span().start.offset)
-                    .unwrap_or(&class_text),
-            )
-            && let Some(name) = argument_expr_for_parameter(args, "limiterName")
-        {
-            push_laravel_string_span(
-                crate::symbol_map::StringKeyKind::RateLimiter,
-                false,
-                false,
-                name,
-                ctx.content,
-                &mut ctx.spans,
-            );
-        }
         emit_twig_callable_instantiation(inst.class, args, ctx);
         emit_drupal_url_spans(inst.class, args, ctx);
         emit_drupal_route_permission_spans(inst.class, args, ctx);
@@ -388,101 +352,12 @@ fn extract_function_call<'a>(
                     is_callback: false,
                 },
             });
-            // `@yield`/`@section`/`@stack`/`@push` and their
-            // helpers lower to markers of their own, so the
-            // section or stack they name is extracted here.
-            try_emit_blade_block_span(
+            emit_laravel_function_call_spans(
                 name_clean,
+                ident.span().start.offset,
                 &func_call.argument_list,
-                ctx.content,
-                &mut ctx.spans,
+                ctx,
             );
-            // `@includeWhen` and `@includeUnless` name their view after
-            // the condition.
-            if name_clean.eq_ignore_ascii_case(crate::blade::markers::VIEW_WHEN) {
-                try_emit_laravel_view_span_at(
-                    1,
-                    false,
-                    &func_call.argument_list,
-                    ctx.content,
-                    &mut ctx.spans,
-                );
-            }
-            match helper_function_first_arg_kind(name_clean) {
-                // The `config()` helper both reads and writes.
-                Some(crate::symbol_map::StringKeyKind::Config) => {
-                    try_emit_laravel_config_helper_spans(
-                        &func_call.argument_list,
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
-                }
-                // `@can`, `@cannot` and `@canany` check the ability
-                // against the arguments that follow it.
-                Some(crate::symbol_map::StringKeyKind::GateAbility) => {
-                    try_emit_gate_ability_spans(
-                        &func_call.argument_list,
-                        0,
-                        Some(1),
-                        AbilityRole::Check,
-                        ctx.content,
-                        &mut ctx.spans,
-                        &mut ctx.gate_subjects,
-                    );
-                }
-                // `@includeFirst` and its `@componentFirst` /
-                // `@extendsFirst` siblings put their candidates in an
-                // array literal, so the compiled directive names several
-                // templates at once.
-                // `@includeIf` renders nothing when its view does not
-                // exist, so a name with no template is not reported.
-                Some(crate::symbol_map::StringKeyKind::View)
-                    if name_clean.eq_ignore_ascii_case(crate::blade::markers::VIEW_IF) =>
-                {
-                    try_emit_laravel_view_span_at(
-                        0,
-                        true,
-                        &func_call.argument_list,
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
-                }
-                Some(crate::symbol_map::StringKeyKind::View)
-                    if helper_function_accepts_name_list(name_clean) =>
-                {
-                    try_emit_laravel_view_span_at(
-                        0,
-                        false,
-                        &func_call.argument_list,
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
-                }
-                Some(crate::symbol_map::StringKeyKind::Env) if !ctx.laravel => {}
-                // `@vite(['resources/css/app.css', 'resources/js/app.js'])`
-                // names every entry point it loads.
-                Some(kind @ crate::symbol_map::StringKeyKind::ViteAsset) => {
-                    try_emit_laravel_string_spans_listed(
-                        kind,
-                        &func_call.argument_list,
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
-                }
-                // A second argument points `mix()` at the manifest of
-                // another build directory, which is not the one read.
-                Some(crate::symbol_map::StringKeyKind::MixAsset)
-                    if func_call.argument_list.arguments.len() > 1 => {}
-                Some(kind) => {
-                    try_emit_laravel_string_span(
-                        kind,
-                        &func_call.argument_list,
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
-                }
-                None => {}
-            }
             emit_symfony_function_call_span(
                 ident.span().start.offset,
                 &func_call.argument_list,
@@ -494,30 +369,6 @@ fn extract_function_call<'a>(
                 ctx.spans.push(span);
             }
             emit_drupal_function_permission_spans(raw, &func_call.argument_list, ctx);
-            if let Some(trigger) = crate::symbol_map::laravel_resources::auth_helper_trigger(
-                ctx.content,
-                name_clean,
-                ident.span().start.offset,
-                ctx.resolved_names,
-                None,
-            ) {
-                let span_start = ctx.spans.len();
-                try_emit_laravel_config_resource_span_for_parameter(
-                    trigger.kind,
-                    trigger.shape,
-                    trigger.access,
-                    &func_call.argument_list,
-                    trigger.argument,
-                    ctx.content,
-                    &mut ctx.spans,
-                );
-                if let Some(dependency) = ctx
-                    .resolved_name_at(ident.span().start.offset)
-                    .and_then(crate::symbol_map::StringKeyDependency::namespaced_auth)
-                {
-                    ctx.defer_string_key_spans_since(span_start, dependency);
-                }
-            }
         }
         _ => {
             extract_from_expression(func_call.function, ctx, scope_start);
@@ -562,6 +413,7 @@ fn extract_method_call<'a>(
     if let ClassLikeMemberSelector::Identifier(ident) = method {
         let member_name = crate::atom::atom_bytes(ident.value);
         emit_laravel_method_call_spans(object, &member_name, argument_list, ctx);
+        emit_laravel_route_group_spans(object, &member_name, argument_list, ctx);
         record_symfony_receiver_sites(object, &member_name, argument_list, ctx);
         record_magento_template_call(object, &member_name, argument_list, ctx);
         record_drupal_route_parameter_sites(&member_name, argument_list, ctx);
@@ -619,21 +471,6 @@ fn extract_method_call<'a>(
                 is_nullsafe,
             },
         });
-        // Laravel: if this is a ->group() call, check for
-        // ->controller(X::class) in the chain and emit MemberAccess
-        // spans for route method-name strings inside the closure.
-        if ident.value.eq_ignore_ascii_case(b"group")
-            && let Some(controller) = laravel_route_find_controller_in_chain(object)
-        {
-            for arg in argument_list.arguments.iter() {
-                laravel_route_scan_group_body(
-                    arg.value(),
-                    &controller,
-                    ctx.content,
-                    &mut ctx.spans,
-                );
-            }
-        }
     }
     extract_from_arguments(&argument_list.arguments, ctx, scope_start);
 }
@@ -662,13 +499,6 @@ fn extract_static_method_call<'a>(
             ctx,
             scope_start,
         );
-        if member_name.eq_ignore_ascii_case("macro") {
-            try_emit_laravel_macro_string_span(
-                &static_call.argument_list,
-                ctx.content,
-                &mut ctx.spans,
-            );
-        }
         emit_yii_form_property_spans(&member_name, &static_call.argument_list, ctx);
         emit_facade_mock_method_spans(
             static_call.class,
@@ -729,7 +559,7 @@ fn extract_static_method_call<'a>(
             && let Some(id) = static_call.argument_list.arguments.first()
         {
             // `hasService()` asks whether a service exists.
-            push_laravel_string_span(
+            push_string_key_span(
                 crate::symbol_map::StringKeyKind::ServiceId,
                 false,
                 member_name.eq_ignore_ascii_case("hasService"),
@@ -739,7 +569,7 @@ fn extract_static_method_call<'a>(
             );
         }
         if ctx.drupal && crate::drupal::is_config_lookup(semantic_subject, &member_name) {
-            try_emit_laravel_string_span(
+            try_emit_string_key_span(
                 crate::symbol_map::StringKeyKind::DrupalConfigName,
                 &static_call.argument_list,
                 ctx.content,
@@ -747,7 +577,7 @@ fn extract_static_method_call<'a>(
             );
         }
         if ctx.drupal && crate::drupal::is_entity_query(semantic_subject, &member_name) {
-            try_emit_laravel_string_span(
+            try_emit_string_key_span(
                 crate::symbol_map::StringKeyKind::DrupalEntityType,
                 &static_call.argument_list,
                 ctx.content,
@@ -851,6 +681,7 @@ pub(super) fn extract_partial_application_expr<'a>(
 #[cfg(test)]
 mod tests {
     use crate::names::OwnedResolvedNames;
+    #[cfg(feature = "laravel")]
     use crate::symbol_map::StringKeyDependency;
 
     /// The service IDs `\Drupal::service()` names in `php`, extracted for a
@@ -902,6 +733,7 @@ mod tests {
         assert!(drupal_service_ids(php, false).is_empty());
     }
 
+    #[cfg(feature = "laravel")]
     #[test]
     fn route_can_span_waits_for_the_root_alias_shadow_check() {
         let php = "<?php\nRoute::get('/posts/{post}', $action)->can('update', 'post');\n";

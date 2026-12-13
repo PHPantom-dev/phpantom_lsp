@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::blade::template_edits::TemplateText;
 use crate::completion::use_edit::{
     UseBlockInfo, build_aliased_typed_use_edit, build_aliased_use_edit, import_alias,
     import_name_taken,
 };
 use crate::symbol_map::{ClassRefContext, SymbolKind, SymbolMap, SymbolSpan};
+use crate::template::edits::TemplateText;
 use crate::text_position::position_to_byte_offset;
 use crate::types::{FileContext, NamespaceSpan};
 use crate::util::{short_name, strip_fqn_prefix};

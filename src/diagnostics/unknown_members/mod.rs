@@ -77,10 +77,9 @@
 //! only where a diagnostic would otherwise be reported, so a file
 //! with nothing wrong in it never pays for it.
 
-mod access;
+pub(crate) mod access;
 mod chains;
 mod doctrine;
-mod eloquent;
 mod magento;
 mod member_check;
 mod yii;
@@ -150,8 +149,8 @@ enum MemberCheckResult {
 type SubjectCache = HashMap<SubjectCacheKey, SubjectOutcome>;
 
 /// What one unknown-member pass over a file reads for every access.
-struct UnknownMemberPass<'a> {
-    backend: &'a Backend,
+pub(crate) struct UnknownMemberPass<'a> {
+    pub(crate) backend: &'a Backend,
     uri: &'a str,
     content: &'a str,
     loaders: FileLoaders<'a>,
@@ -168,7 +167,8 @@ struct UnknownMemberPass<'a> {
     report_subtype_members: bool,
     /// Whether the app makes a missing Eloquent attribute throw
     /// (`Model::preventAccessingMissingAttributes()`).
-    strict_attributes: bool,
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
+    pub(crate) strict_attributes: bool,
 }
 
 impl Backend {
@@ -211,10 +211,7 @@ impl Backend {
             report_unresolved: config.diagnostics.unresolved_member_access_enabled(),
             report_partial_union: config.diagnostics.partial_union_members_enabled(),
             report_subtype_members: config.diagnostics.subtype_members_enabled(),
-            strict_attributes: self
-                .laravel
-                .strict_attributes
-                .load(std::sync::atomic::Ordering::Relaxed),
+            strict_attributes: self.laravel_strict_attributes(),
         };
         let filters = AccessFilters {
             source,
@@ -290,7 +287,7 @@ impl Backend {
 }
 
 impl UnknownMemberPass<'_> {
-    fn class_loader(&self) -> &ResolvedClassLoader<'_> {
+    pub(crate) fn class_loader(&self) -> &ResolvedClassLoader<'_> {
         self.loaders.resolved_class_loader()
     }
 

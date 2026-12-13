@@ -3311,6 +3311,7 @@ class Seeder {
 
 // ─── Eloquent relationship property diagnostics ────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_diagnostic_for_relationship_property_on_model() {
     // When a model has a relationship method (e.g. translations() returning
@@ -3406,6 +3407,7 @@ class Service {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_diagnostic_for_has_one_relationship_property_on_model() {
     // HasOne relationship produces a virtual property typed as the related model.
@@ -3484,6 +3486,7 @@ class Handler {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_diagnostic_for_this_relationship_property_inside_model() {
     // Accessing $this->translations inside the model itself (e.g. in a
@@ -3736,6 +3739,7 @@ class Service {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_diagnostic_for_relationship_property_inferred_from_body() {
     // When a relationship method has no @return annotation but the body
@@ -3826,6 +3830,7 @@ class Handler {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn no_diagnostic_for_relationship_property_with_mixed_native_return() {
     // In real Laravel projects, relationship methods often declare `mixed`
@@ -14691,6 +14696,7 @@ class Service {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn guarded_relation_collection_index_resolves_through_relation_hops() {
     // The Eloquent shape of the same defect: `$sub->translations[0]` guarded
@@ -14977,6 +14983,7 @@ class Host extends Base
 /// `Relation::__call` is declared `@return mixed`, so a chain step whose
 /// type cannot be pinned down falls through to it and resolves to
 /// nothing, which is what this guards against.
+#[cfg(feature = "laravel")]
 #[test]
 fn chained_builder_method_on_a_relation_keeps_the_chain_resolvable() {
     let backend = create_test_backend();
@@ -18081,6 +18088,7 @@ namespace App {
 /// Only the method that carries `#[Scope]` is a query scope.  A method
 /// written next to one takes its `Builder` parameter as declared, the same
 /// way hover reads it.
+#[cfg(feature = "laravel")]
 #[test]
 fn scope_attribute_on_a_neighbouring_method_does_not_bind_the_builder() {
     let backend = create_test_backend();

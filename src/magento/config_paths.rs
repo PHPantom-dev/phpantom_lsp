@@ -875,7 +875,7 @@ impl Backend {
             .map(|(_, label)| label.map(str::to_string))
             .collect();
         let names = found.into_iter().map(|(name, _)| name).collect();
-        let mut response = crate::completion::laravel_string_keys::string_key_response(
+        let mut response = crate::completion::string_keys::string_key_response(
             names,
             tower_lsp_server::gen_lsp_types::CompletionItemKind::Field,
             content,

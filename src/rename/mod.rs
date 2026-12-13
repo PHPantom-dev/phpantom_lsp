@@ -34,7 +34,6 @@
 //!   files so the directory structure stays consistent.
 
 mod alias;
-mod blade;
 mod class;
 mod conflict;
 mod namespace;

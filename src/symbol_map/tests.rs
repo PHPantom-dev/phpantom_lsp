@@ -4925,6 +4925,7 @@ fn callable_string_shape_without_a_method_name_is_not_a_callable() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_framework_span_in_a_string_wins_over_a_callable_string() {
     // A namespaced view name has the shape of a callable string, but the
@@ -5026,10 +5027,7 @@ fn storage_disk_keys(map: &SymbolMap) -> Vec<(String, bool, bool)> {
                 is_write,
                 is_optional,
             } => Some((
-                crate::symbol_map::laravel_resources::config_key(
-                    LaravelConfigResource::StorageDisk,
-                    key,
-                ),
+                crate::laravel::resource_config_key(LaravelConfigResource::StorageDisk, key),
                 *is_write,
                 *is_optional,
             )),
@@ -5038,6 +5036,7 @@ fn storage_disk_keys(map: &SymbolMap) -> Vec<(String, bool, bool)> {
         .collect()
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn every_storage_disk_method_records_a_canonical_config_key() {
     for (method, is_write, is_optional) in [
@@ -5065,6 +5064,7 @@ fn every_storage_disk_method_records_a_canonical_config_key() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn storage_disk_methods_select_reordered_named_arguments() {
     let php = r#"<?php
@@ -5084,6 +5084,7 @@ Storage::forgetDisk(disk: 'forgotten');
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn forget_disk_accepts_scalar_and_both_array_spellings() {
     let php = r#"<?php
@@ -5103,6 +5104,7 @@ Storage::forgetDisk(array('legacy', 'label' => 'cold', $dynamic));
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn fully_qualified_storage_facade_records_a_disk_key() {
     let php = r#"<?php
@@ -5118,6 +5120,7 @@ fn fully_qualified_storage_facade_records_a_disk_key() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn imported_storage_facade_names_work_without_matching_a_local_homonym() {
     let imported = r#"<?php
@@ -5160,6 +5163,7 @@ namespace App;
 /// The completion side offers disk names for a group import, so the symbol
 /// map has to record them there too — otherwise the name it inserts has no
 /// hover, no definition and no references.
+#[cfg(feature = "laravel")]
 #[test]
 fn group_imported_storage_facades_and_attributes_record_a_disk_key() {
     let facade = r#"<?php
@@ -5222,6 +5226,7 @@ fn unreadable_storage_disk_arguments_name_no_disk() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn storage_container_attribute_records_a_canonical_config_key() {
     let php = r#"<?php
@@ -5252,6 +5257,7 @@ class OtherNamespace {}
     assert!(storage_disk_keys(&parse_and_extract_semantic(php)).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn generic_config_container_attribute_behavior_is_preserved() {
     let php = r#"<?php
@@ -5271,6 +5277,7 @@ class Service {}
     )));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn config_container_attribute_key_is_the_unescaped_value() {
     let php = r#"<?php
@@ -5311,6 +5318,7 @@ fn resource_keys(map: &SymbolMap, resource: LaravelConfigResource) -> Vec<(Strin
         .collect()
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn every_direct_resource_trigger_emits_its_short_name() {
     for (php, resource, expected) in [
@@ -5363,6 +5371,7 @@ fn every_direct_resource_trigger_emits_its_short_name() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn log_stack_emits_only_literal_values_from_both_array_spellings() {
     for php in [
@@ -5386,6 +5395,7 @@ fn log_stack_emits_only_literal_values_from_both_array_spellings() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn every_resource_container_attribute_selects_its_declared_parameter() {
     for (attribute, argument, resource) in [
@@ -5441,6 +5451,7 @@ fn a_bare_contextual_attribute_without_a_laravel_import_is_not_a_resource() {
     assert!(resource_keys(&map, LaravelConfigResource::CacheStore).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn auth_middleware_emits_each_guard_and_preserves_can_abilities() {
     let php = r#"<?php
@@ -5479,6 +5490,7 @@ Route::middleware(
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn auth_middleware_skips_variadic_values_in_both_array_spellings() {
     let php = r#"<?php
@@ -5494,6 +5506,7 @@ Route::middleware(array('label' => 'auth:api', ...$legacy));
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_route_middleware_chain_is_followed_only_within_the_depth_bound() {
     for (chain, expected) in [
@@ -5512,6 +5525,7 @@ fn a_route_middleware_chain_is_followed_only_within_the_depth_bound() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn semantic_facade_aliases_cover_every_resource_and_reject_local_homonyms() {
     let php = r#"<?php
@@ -5559,6 +5573,7 @@ DB::connection('bad'); Queue::connection('bad'); Mail::mailer('bad'); Broadcast:
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn semantic_attribute_aliases_select_named_arguments_and_reject_homonyms() {
     let php = r#"<?php
@@ -5593,6 +5608,7 @@ class Service {}
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn semantic_route_middleware_accepts_aliases_and_fqns_but_rejects_homonyms() {
     let php = r#"<?php
@@ -5618,6 +5634,7 @@ Route::get('/local')->middleware('auth:bad-chain');
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn semantic_auth_helper_preserves_global_fallback_and_rejects_shadows() {
     let global_fallback = r#"<?php
@@ -5675,6 +5692,7 @@ fn container_keys(map: &SymbolMap) -> Vec<(String, bool)> {
         .collect()
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_container_key_is_read_from_every_spelling_of_the_call() {
     for call in [
@@ -5695,6 +5713,7 @@ fn a_container_key_is_read_from_every_spelling_of_the_call() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_registration_marks_the_key_it_declares() {
     for call in [
@@ -5720,6 +5739,7 @@ fn a_registration_marks_the_key_it_declares() {
 /// `extend()` decorates whatever the key already holds, so it needs the key
 /// to exist rather than introducing it.  `resolved()` only asks a question
 /// about it.
+#[cfg(feature = "laravel")]
 #[test]
 fn decorating_or_querying_a_key_does_not_declare_it() {
     for call in [
@@ -5738,6 +5758,7 @@ fn decorating_or_querying_a_key_does_not_declare_it() {
 /// A container reached through the helper is only the container when the
 /// helper is called with no arguments: `app('a')->make('b')` asks for `a` and
 /// then calls `make` on whatever that is.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_helper_call_with_an_argument_is_not_the_container() {
     let map = parse_and_extract("<?php\napp('payments')->make('gateway');\n");
@@ -5746,6 +5767,7 @@ fn a_helper_call_with_an_argument_is_not_the_container() {
 
 /// The helper resolves the same written `\app()`, since a root-namespace
 /// qualifier changes nothing about which function is called.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_root_qualified_helper_still_names_the_container() {
     let map = parse_and_extract("<?php\n\\app('payments');\n\\app()->make('gateway');\n");
@@ -5781,6 +5803,7 @@ fn an_unrelated_method_on_the_container_names_no_key() {
 
 /// The `App` facade is the static spelling of the same calls; another facade
 /// with the same method name is not.
+#[cfg(feature = "laravel")]
 #[test]
 fn only_the_app_facade_names_container_keys_statically() {
     let map = parse_and_extract("<?php\nApp::make('payments');\n");
@@ -5830,6 +5853,7 @@ fn ability_keys(map: &SymbolMap) -> Vec<String> {
 
 /// `->can()` is far too ordinary a method name to claim on sight, so the
 /// receiver has to read as the authenticated user for the string to count.
+#[cfg(feature = "laravel")]
 #[test]
 fn can_is_an_ability_check_only_on_a_user_like_receiver() {
     for (receiver, expected) in [
@@ -5861,6 +5885,7 @@ fn can_is_an_ability_check_only_on_a_user_like_receiver() {
 
 /// The gate methods take either a single ability or a list of them, in both
 /// array spellings.
+#[cfg(feature = "laravel")]
 #[test]
 fn an_ability_list_records_one_span_per_entry() {
     for arg in ["['update', 'delete']", "array('update', 'delete')"] {
@@ -5898,6 +5923,7 @@ fn unreadable_gate_arguments_record_no_ability() {
 
 /// The model a check names is recorded so the ability can be judged against
 /// that model's policy — as a class name, a variable, or a fresh instance.
+#[cfg(feature = "laravel")]
 #[test]
 fn the_checked_model_is_recorded_in_each_spelling() {
     for (subject, text, is_static) in [
@@ -5926,6 +5952,7 @@ fn the_checked_model_is_recorded_in_each_spelling() {
 
 /// An argument that names no resolvable model leaves the ability judged
 /// against the project-wide set instead.
+#[cfg(feature = "laravel")]
 #[test]
 fn an_unresolvable_model_argument_is_not_recorded() {
     for subject in ["'post'", "[Post::class, $post]", "$post->id", "42"] {
@@ -5941,6 +5968,7 @@ fn an_unresolvable_model_argument_is_not_recorded() {
 
 /// A chain rooted at the `Gate` facade is an authorization check however many
 /// links it runs through — up to the bound that keeps the lookup linear.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_gate_chain_is_followed_to_its_root_within_the_depth_bound() {
     for (chain, expected) in [
@@ -5964,6 +5992,7 @@ fn a_gate_chain_is_followed_to_its_root_within_the_depth_bound() {
 
 /// `$this->authorizeForUser($user, 'ability', $model)` puts the user first,
 /// shifting the ability and the model along by one.
+#[cfg(feature = "laravel")]
 #[test]
 fn authorize_for_user_reads_its_shifted_arguments() {
     let php = "<?php\n$this->authorizeForUser($user, 'update-post', $post);\n";
@@ -5983,6 +6012,7 @@ fn authorize_for_user_reads_its_shifted_arguments() {
 
 /// A route registration's `->can()` names an ability, but its second argument
 /// is a route parameter rather than a model.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_route_can_records_the_ability_but_no_model() {
     let php = "<?php\nRoute::get('/posts/{post}', $action)->can('update', 'post');\n";
@@ -5996,6 +6026,7 @@ fn a_route_can_records_the_ability_but_no_model() {
 
 /// The `can:` middleware parameter carries the ability inside a larger
 /// string, in either the single or the list spelling.
+#[cfg(feature = "laravel")]
 #[test]
 fn the_can_middleware_parameter_is_read_from_its_string() {
     for arg in [
@@ -6025,6 +6056,7 @@ fn the_can_middleware_parameter_is_read_from_its_string() {
 }
 
 /// Middleware that is not a `can:` parameter records nothing.
+#[cfg(feature = "laravel")]
 #[test]
 fn other_middleware_records_no_ability() {
     for arg in [
@@ -6051,6 +6083,7 @@ fn other_middleware_records_no_ability() {
 
 /// `Gate::define()` declares the ability it names, so its span is marked as a
 /// write and never judged against the known set.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_gate_definition_is_recorded_as_a_write() {
     let php = "<?php\nGate::define('update-post', fn () => true);\n";
@@ -6096,6 +6129,7 @@ fn string_keys_of(map: &SymbolMap, wanted: StringKeyKind) -> Vec<String> {
 /// The signed-URL and redirect helpers name a route just as `route()` does,
 /// whether they are reached through a facade or through the helper call that
 /// returns the same object.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_route_name_is_read_from_every_helper_that_takes_one() {
     for call in [
@@ -6139,6 +6173,7 @@ fn a_route_method_on_an_unrelated_receiver_names_nothing() {
 /// The "is the current route named …?" predicates are variadic, so every
 /// argument names a route — and `$request->is()` reads URIs rather than
 /// names, so it names none.
+#[cfg(feature = "laravel")]
 #[test]
 fn every_argument_of_a_route_check_names_a_route() {
     let map = parse_and_extract("<?php\nRoute::is('admin.*', 'account.index');\n");
@@ -6159,6 +6194,7 @@ fn every_argument_of_a_route_check_names_a_route() {
 
 /// A form request's `#[RedirectToRoute]` names the route a failed validation
 /// bounces back to, but only where the file imports the Laravel attribute.
+#[cfg(feature = "laravel")]
 #[test]
 fn a_redirect_to_route_attribute_names_a_route() {
     let imported = "<?php\nuse Illuminate\\Foundation\\Http\\Attributes\\RedirectToRoute;\n\
@@ -6184,6 +6220,7 @@ fn a_redirect_to_route_attribute_names_a_route() {
 
 /// `getMany()` takes a list rather than one key, in either of the two
 /// spellings the repository reads it in.
+#[cfg(feature = "laravel")]
 #[test]
 fn get_many_names_every_config_key_it_lists() {
     let map = parse_and_extract("<?php\nConfig::getMany(['app.name', 'app.timezone' => 'UTC']);\n");
@@ -6201,6 +6238,7 @@ fn get_many_names_every_config_key_it_lists() {
 
 /// Every config key the map records, with whether the call declares it, in
 /// source order.
+#[cfg(feature = "laravel")]
 fn config_keys_written(map: &SymbolMap) -> Vec<(String, bool)> {
     map.spans
         .iter()
@@ -6218,6 +6256,7 @@ fn config_keys_written(map: &SymbolMap) -> Vec<(String, bool)> {
 
 /// The array form of a `set()`-shaped call declares every key it lists: the
 /// keys are on the left, and the value each is given says nothing.
+#[cfg(feature = "laravel")]
 #[test]
 fn the_array_form_of_a_config_write_declares_every_key_it_lists() {
     for call in [
@@ -6239,6 +6278,7 @@ fn the_array_form_of_a_config_write_declares_every_key_it_lists() {
 
 /// The single-key spellings are unchanged by the array form sharing their
 /// path: `config('app.name')` still reads, and `set()` still writes.
+#[cfg(feature = "laravel")]
 #[test]
 fn the_single_key_form_of_config_still_reads_and_writes() {
     assert_eq!(
@@ -6253,6 +6293,7 @@ fn the_single_key_form_of_config_still_reads_and_writes() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn runtime_config_writes_can_establish_an_entire_root() {
     for call in [
@@ -6269,6 +6310,7 @@ fn runtime_config_writes_can_establish_an_entire_root() {
 }
 
 /// `hasForLocale()` asks the same question of the same keys `has()` does.
+#[cfg(feature = "laravel")]
 #[test]
 fn has_for_locale_names_a_translation_key() {
     let map = parse_and_extract("<?php\nLang::hasForLocale('messages.saved', 'da');\n");
@@ -6279,6 +6321,7 @@ fn has_for_locale_names_a_translation_key() {
 }
 
 /// Both spellings of an environment read record the variable they name.
+#[cfg(feature = "laravel")]
 #[test]
 fn an_environment_variable_is_read_from_both_spellings() {
     for call in [

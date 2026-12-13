@@ -16,11 +16,7 @@ impl Backend {
         let uri = doc.uri.to_string();
         let text = Arc::new(doc.text);
 
-        // Track files opened with languageId "blade" so they get
-        // Blade preprocessing even without a .blade.php extension.
-        if doc.language_id.as_str() == "blade" && !crate::blade::is_blade_file(&uri) {
-            self.blade.uris.write().insert(uri.clone());
-        }
+        self.note_blade_language(&uri, doc.language_id.as_str());
 
         self.open_files
             .write()

@@ -214,7 +214,7 @@ pub(super) fn extract_class<'a>(
 
     let keyword_offset = class.class.span.start.offset;
     let content = doc_ctx.map(|c| c.content).unwrap_or("");
-    let laravel_metadata = crate::virtual_members::laravel::extract_laravel_metadata(
+    let laravel_metadata = crate::laravel::extract_laravel_metadata(
         class,
         &methods,
         &used_traits,
@@ -399,7 +399,7 @@ pub(super) fn extract_trait<'a>(
         &trait_def.attribute_lists,
         doc_ctx,
     );
-    let laravel = crate::virtual_members::laravel::extract_laravel_trait_metadata(
+    let laravel = crate::laravel::extract_laravel_trait_metadata(
         trait_def,
         &methods,
         doc_ctx.map_or("", |ctx| ctx.content),

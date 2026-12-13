@@ -171,7 +171,7 @@ pub(in crate::type_engine) fn walker_scope_types(
 /// Handles `$variable` (via the walker's scope, then a resolution of the
 /// variable) and delegates to `resolve_expression_type` for method calls, property
 /// access, etc.
-pub(in crate::type_engine) fn resolve_arg_raw_type<'b>(
+pub(crate) fn resolve_arg_raw_type<'b>(
     arg_expr: &'b Expression<'b>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpType> {

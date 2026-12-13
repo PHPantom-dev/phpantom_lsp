@@ -3,16 +3,14 @@
 //! Each function here is one arm of that method's `match callee`, which
 //! dispatches to them and does nothing else.
 
-use super::laravel::laravel_helper_call_class;
 use super::literals::resolve_hint_keywords;
 use super::*;
 use crate::class_lookup::Fqn;
+use crate::laravel::laravel_helper_call_class;
+use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
     facade_concrete_owner, is_reflected_property_call, is_reflected_property_class,
     resolve_reflected_property_at_call, resolve_reflected_property_at_new,
-};
-use crate::virtual_members::laravel::collection_projection::{
-    ProjectionMethod, collection_property_return,
 };
 
 impl Backend {
@@ -338,12 +336,9 @@ impl Backend {
         // Laravel factory count state: `create()`/`make()` build
         // a single model, or a collection of them when the chain
         // set a count (`factory(3)`, `count(3)`, `times(3)`).
-        if let Some((classes, hint)) = crate::virtual_members::laravel::resolve_factory_count_return(
-            base,
-            method_name,
-            &lhs_resolved,
-            ctx,
-        ) {
+        if let Some((classes, hint)) =
+            crate::laravel::resolve_factory_count_return(base, method_name, &lhs_resolved, ctx)
+        {
             if let Some(ref mut hint_out) = return_type_hint_out {
                 **hint_out = Some(hint);
             }

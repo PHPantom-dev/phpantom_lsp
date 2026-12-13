@@ -5,8 +5,8 @@
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use crate::Backend;
-use crate::completion::laravel_string_keys::{string_key_item_kind, string_key_response};
 use crate::completion::source::code_context::CodeContext;
+use crate::completion::string_keys::{string_key_item_kind, string_key_response};
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 

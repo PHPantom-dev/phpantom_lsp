@@ -8,7 +8,6 @@
 //! results before they publish.
 use std::sync::Arc;
 
-use crate::blade::call_site_inference::BladeScope;
 use crate::names::OwnedResolvedNames;
 
 use crate::Backend;
@@ -18,14 +17,14 @@ use super::index_update::{AstIndexParseResult, parse_with_errors, with_reusable_
 /// A template lowered to the virtual PHP everything else reads it as,
 /// with the source map that carries positions back to the template.
 pub(crate) struct TemplateLowering {
-    pub(super) virtual_php: Arc<String>,
-    pub(super) source_map: crate::template::source_map::TemplateSourceMap,
+    pub(crate) virtual_php: Arc<String>,
+    pub(crate) source_map: crate::template::source_map::TemplateSourceMap,
     /// The scope this lowering was seeded from, so a batch that outlives a
     /// newer scope written by call-site re-inference can be told apart from
     /// one still describing the current scope (see
     /// [`Backend::apply_ast_index_parse_results_batch`]).
-    scope: Option<BladeScope>,
-    tempest_scope: Option<Arc<crate::tempest::inference::Scope>>,
+    pub(crate) scope: Option<crate::blade::BladeScope>,
+    pub(crate) tempest_scope: Option<Arc<crate::tempest::inference::Scope>>,
 }
 
 impl Backend {
@@ -53,9 +52,7 @@ impl Backend {
             |lowering| Arc::clone(&lowering.virtual_php),
         );
 
-        self.invalidate_laravel_string_keys(uri, content);
-        self.refresh_blade_discovery(uri);
-        self.refresh_blade_block_index(uri, content);
+        self.refresh_laravel_before_parse(uri, content);
 
         // The mago-syntax parser contains `unreachable!()` and `.expect()`
         // calls that can panic on malformed PHP (e.g. partially-written
@@ -73,56 +70,13 @@ impl Backend {
             self.update_ast_inner(&uri_owned, content_owned, template, buffer)
         });
 
-        // The refreshes below that rebuild from the registered provider list
-        // share one read of it.
-        let providers = crate::backend::laravel::ProvidersOnce::new(self);
-
-        // Keep the Laravel macro index coherent with edits to files that
-        // register macros.  Cheap no-op for files without a `macro(` call.
-        self.refresh_laravel_macros(uri, content, &providers);
-
-        // Keep the filesystem disk type coherent with edits to `config/` and
-        // to files that register a `Storage::extend()` driver.
-        self.refresh_laravel_storage_drivers(uri, content);
+        self.refresh_laravel_after_parse(uri, content);
 
         // Keep the classes Drupal service providers give services, and the
         // services PHP code may define, coherent with edits to the files
         // that do.
         self.refresh_drupal_service_provider(uri, content);
         self.refresh_drupal_service_definitions(uri, content);
-
-        // Keep the reverse pivot index coherent with edits to files that
-        // declare (or previously declared) a many-to-many relationship.
-        self.refresh_laravel_pivots(uri, content);
-
-        // Keep the Artisan command index coherent with edits to command
-        // files.  Cheap no-op for files that are not (and were not) commands.
-        self.refresh_laravel_command_index(uri);
-
-        // Keep the Eloquent morph map coherent with edits to the provider that
-        // registers it.  Cheap no-op for files without a `morphMap(` call.
-        self.refresh_laravel_morph_map(uri, content);
-
-        // Keep the authorization gate index coherent with edits to the
-        // provider that registers abilities and policies.  Cheap no-op for
-        // files that mention neither `Gate` nor `$policies`.
-        self.refresh_laravel_gates(uri, content);
-
-        // Keep the listener and observer registrations coherent with edits
-        // to the providers that register them.  Cheap no-op for files that
-        // mention neither `listen` nor `observe`.
-        self.refresh_laravel_events(uri, content);
-
-        // Keep the middleware aliases and groups coherent with edits to the
-        // files that register them.  Cheap no-op for files that spell none
-        // of the registration methods or properties.
-        self.refresh_laravel_middleware(uri, content);
-
-        // Keep the container bindings, package config files, view and
-        // translation directories, route files, and component namespaces
-        // coherent with edits to the providers that register them.  Cheap
-        // no-op for every file that is not a registered service provider.
-        self.refresh_laravel_provider_resources(uri, content, &providers);
 
         // Keep the templates a Magento block names for itself coherent with
         // edits to it.  Cheap no-op outside a `Block` folder.
@@ -259,38 +213,7 @@ impl Backend {
                 tempest_scope: scope,
             });
         }
-        if !self.is_blade_file(uri) {
-            return None;
-        }
-
-        let injected = self
-            .blade
-            .injected_vars
-            .read()
-            .get(uri)
-            .cloned()
-            .unwrap_or_default();
-        let components = self.blade_component_resolver(&injected.components);
-        // Read under the guard rather than cloned: the set is small but
-        // this runs on every keystroke in a template, and nothing the
-        // preprocessor does can write it back.
-        let directives = self.blade.directives.read();
-        let own_class = crate::blade::template_component_class(uri, content);
-        let (virtual_php, source_map) = crate::blade::preprocessor::preprocess_template(
-            content,
-            &injected.vars,
-            crate::blade::template_kind(uri, content),
-            injected.this_class.as_deref(),
-            own_class.as_deref(),
-            Some(&components),
-            &directives,
-        );
-        Some(TemplateLowering {
-            virtual_php: Arc::new(virtual_php),
-            source_map,
-            scope: Some(injected),
-            tempest_scope: None,
-        })
+        self.lower_blade_template(uri, content)
     }
 
     pub(crate) fn parse_ast_index_update_for_index(
@@ -369,7 +292,6 @@ impl Backend {
         // was last published (the fresh re-inference pass, if one already
         // landed) until its own next parse computes a lowering against the
         // current scope.
-        let injected_vars = self.blade.injected_vars.read();
 
         let mut updates = Vec::new();
         let mut failures = Vec::new();
@@ -388,15 +310,10 @@ impl Backend {
                     {
                         continue;
                     }
-                    if let Some(scope) = update.template.as_ref().and_then(|t| t.scope.as_ref()) {
-                        let current = injected_vars.get(&update.uri);
-                        let stale = match current {
-                            Some(current) => current != scope,
-                            None => *scope != BladeScope::default(),
-                        };
-                        if stale {
-                            continue;
-                        }
+                    if let Some(scope) = update.template.as_ref().and_then(|t| t.scope.as_ref())
+                        && self.is_stale_blade_scope(&update.uri, scope)
+                    {
+                        continue;
                     }
                     updates.push(*update);
                 }
@@ -409,25 +326,12 @@ impl Backend {
             }
         }
         drop(open_uris);
-        drop(injected_vars);
 
         for (uri, errors) in failures {
             self.publish_parse_failure(&uri, errors);
         }
 
-        // Invalidate the reverse pivot index when a background-indexed file
-        // declares a many-to-many relationship, so its target models pick up
-        // its pivot accessors on the next class load.
-        if !self.laravel.pivots.is_dirty()
-            && updates.iter().any(|u| {
-                u.classes.iter().any(|class| {
-                    crate::virtual_members::laravel::class_declares_pivot_relationship(class)
-                })
-            })
-        {
-            self.laravel.pivots.mark_dirty();
-            self.clear_resolved_member_files();
-        }
+        self.note_indexed_pivot_relationships(&updates);
 
         self.apply_ast_index_updates_batch(updates)
     }

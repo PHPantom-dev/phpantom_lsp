@@ -4,6 +4,7 @@
 use mago_syntax::cst::*;
 
 /// The first argument of a call, when it is a plain string literal.
+#[cfg(feature = "laravel")]
 pub(crate) fn first_string_arg<'c>(args: &ArgumentList<'_>, content: &'c str) -> Option<&'c str> {
     args.arguments
         .iter()
@@ -67,6 +68,7 @@ pub(crate) fn resolved_string_literal_including_empty<'arena>(
 
 /// [`extract_string_literal`] in the shape a span-emitting caller wants:
 /// the literal's content and the offset it starts at, as a `u32`.
+#[cfg(feature = "laravel")]
 pub(crate) fn string_literal_at<'c>(
     expr: &Expression<'_>,
     content: &'c str,

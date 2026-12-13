@@ -17,6 +17,7 @@ pub(crate) fn strip_docblock_line_delimiters(trimmed: &str) -> &str {
 
 /// The byte offset and length of the first `@var` tag in `line`, in any of
 /// its spellings (`@var`, `@phpstan-var`, `@psalm-var`).
+#[cfg(feature = "laravel")]
 pub(crate) fn find_var_tag(line: &str) -> Option<(usize, usize)> {
     ["@phpstan-var", "@psalm-var", "@var"]
         .iter()

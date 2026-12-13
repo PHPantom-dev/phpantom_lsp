@@ -53,6 +53,7 @@ pub(crate) fn returned_exprs<'a>(program: &'a Program<'a>) -> Vec<&'a Expression
 /// The value of the `key` entry in an array a top-level `return [...]`
 /// hands back (`'providers' => [...]` in `config/app.php`), in either
 /// array syntax.
+#[cfg(feature = "laravel")]
 pub(crate) fn returned_array_entry<'ast, 'arena>(
     program: &'ast Program<'arena>,
     key: &str,
@@ -73,6 +74,7 @@ pub(crate) fn returned_array_entry<'ast, 'arena>(
     })
 }
 
+#[cfg(feature = "laravel")]
 fn is_string_literal(expr: &Expression<'_>, expected: &str) -> bool {
     matches!(
         expr,
@@ -82,6 +84,7 @@ fn is_string_literal(expr: &Expression<'_>, expected: &str) -> bool {
 
 /// Whether `expr` is an array as far as [`for_each_entry`] is concerned:
 /// an array literal, one in parentheses, or an `array_merge()` of such.
+#[cfg(feature = "laravel")]
 pub(crate) fn is_array_expr(expr: &Expression<'_>) -> bool {
     match expr {
         Expression::Array(_) | Expression::LegacyArray(_) => true,
@@ -164,6 +167,7 @@ fn walk_elements<'a>(
 
 /// The dotted key an entry path spells under `prefix`
 /// (`app` + `[mail, from]` → `app.mail.from`).
+#[cfg(feature = "laravel")]
 pub(crate) fn dotted_key(prefix: &str, path: &[String]) -> String {
     format!("{prefix}.{}", path.join("."))
 }

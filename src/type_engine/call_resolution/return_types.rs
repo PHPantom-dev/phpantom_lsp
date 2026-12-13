@@ -7,7 +7,6 @@
 
 mod call_arms;
 mod class_constants;
-mod laravel;
 mod literals;
 mod operands;
 
@@ -37,13 +36,13 @@ use super::target_cache::try_infer_body_return_type;
 
 pub(super) use operands::contains_top_level_pipe;
 
+use crate::laravel::{
+    replace_support_carbon_return, resolve_auth_user_at_call, resolve_request_accessor_at_call,
+    resolve_validated_shape_at_call,
+};
 pub(crate) use class_constants::{
     class_constant_type, enum_case_property_literal, global_constant_class_reference_type,
     global_constant_value_type, resolve_static_access_type,
-};
-use laravel::{
-    replace_support_carbon_return, resolve_auth_user_at_call, resolve_request_accessor_at_call,
-    resolve_validated_shape_at_call,
 };
 pub(crate) use literals::literal_arg_type;
 pub(super) use literals::{resolve_literal_type, resolve_operator_type};
@@ -291,9 +290,7 @@ impl Backend {
         let return_type = owner
             .get_method_ci(method_name)
             .and_then(|method| method.return_type.as_ref())?;
-        let date_class = class_loader(Fqn::new(
-            crate::virtual_members::laravel::CONFIGURED_DATE_CLASS_FQN,
-        ))?;
+        let date_class = class_loader(Fqn::new(crate::laravel::CONFIGURED_DATE_CLASS_FQN))?;
         let return_type = replace_support_carbon_return(return_type, date_class.fqn().as_str())?;
 
         Some((date_class, return_type))

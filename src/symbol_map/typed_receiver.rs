@@ -214,7 +214,7 @@ impl Backend {
         let _cache_guard =
             crate::virtual_members::with_active_resolved_class_cache(&self.resolved_class_cache);
         let laravel =
-            std::cell::LazyCell::new(|| self.resolved_class_cache.read().laravel().is_enabled());
+            std::cell::LazyCell::new(|| self.resolved_class_cache.read().is_laravel_enabled());
         let mut by_offset: Vec<&TypedReceiverSite> = Vec::with_capacity(sites.len());
         by_offset.extend(sites.iter().filter(|site| {
             !matches!(
@@ -901,9 +901,7 @@ impl<'ast, 'arena, 'w, 'sites>
         node: &'ast Assignment<'arena>,
         ctx: &mut CollectCtx<'w, 'ast, 'arena, 'sites>,
     ) {
-        let Some(receiver) =
-            crate::symbol_map::extraction::laravel::connection_assignment_receiver(node)
-        else {
+        let Some(receiver) = crate::laravel::connection_assignment_receiver(node) else {
             return;
         };
         let mut sites = Vec::new();

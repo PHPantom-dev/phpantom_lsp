@@ -15,7 +15,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::backend::file_access::ImportBlock;
-use crate::blade::use_directive::find_use_directive;
+use crate::blade::find_use_directive;
 use crate::symbol_map::SymbolKind;
 use crate::text_position::byte_range_to_lsp_range;
 

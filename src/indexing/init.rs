@@ -166,10 +166,7 @@ impl Backend {
         // members, config/view/route keys, contract bindings, patches) is
         // skipped when no Laravel/Illuminate dependency is present.
         let is_laravel = tool_packages().any(composer::is_laravel_project);
-        self.resolved_class_cache
-            .write()
-            .laravel_mut()
-            .set_enabled(is_laravel);
+        self.set_laravel_project(is_laravel);
         // A root that is no framework project of its own can still hold the
         // application in a nested project with its own dependencies.
         *self.workspace.app_roots.write() = AppRoots::detect(
@@ -215,10 +212,7 @@ impl Backend {
         // so the abilities this project uses are not written in its source and
         // the unknown-ability diagnostic has nothing to judge them against.
         let runtime_permissions = packages().any(composer::has_runtime_permission_package);
-        self.laravel
-            .gates
-            .write()
-            .set_runtime_permission_package(runtime_permissions);
+        self.set_runtime_permission_package(runtime_permissions);
 
         // The workspace folders beside this one join the walk of the
         // project's root when the strategy walks it, and are walked on
@@ -738,10 +732,7 @@ impl Backend {
             packages.push(composer_json);
         }
 
-        self.resolved_class_cache
-            .write()
-            .laravel_mut()
-            .set_enabled(any_laravel);
+        self.set_laravel_project(any_laravel);
         *self.workspace.app_roots.write() = AppRoots::detect(
             root,
             None,
@@ -758,10 +749,7 @@ impl Backend {
         self.set_is_tempest(any_tempest);
         self.set_is_tempest_database(any_tempest_database);
         self.set_phpunit_major(phpunit_major);
-        self.laravel
-            .gates
-            .write()
-            .set_runtime_permission_package(any_runtime_permissions);
+        self.set_runtime_permission_package(any_runtime_permissions);
 
         // ── Full-scan loose files ───────────────────────────────────
         // Walk the workspace for PHP files outside any subproject
@@ -829,10 +817,7 @@ impl Backend {
 
         // No composer.json means no Laravel/Illuminate dependency, so
         // Laravel-specific resolution is disabled.
-        self.resolved_class_cache
-            .write()
-            .laravel_mut()
-            .set_enabled(false);
+        self.set_laravel_project(false);
         *self.workspace.app_roots.write() = AppRoots::default();
 
         // Marked before the filters are read, as for a Composer project,

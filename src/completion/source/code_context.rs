@@ -67,6 +67,7 @@ pub(crate) struct Operator {
     /// `)` of a method/static call, e.g. the `->` before `only` in
     /// `$request->safe()->only(…)`.  Lets a consumer look through that one
     /// call to the receiver beneath it, and identify the call by name.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub(crate) hop: Option<Hop>,
 }
 
@@ -76,9 +77,12 @@ pub(crate) struct Operator {
 pub(crate) struct Hop {
     /// One past the last byte of code before the hopped-through call's own
     /// receiver, e.g. where `$request` ends in `$request->safe()->only(…)`.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub(crate) code_before: usize,
     /// Byte range of the hopped-through call's method name, e.g. `safe`.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub(crate) name_start: usize,
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub(crate) name_end: usize,
 }
 

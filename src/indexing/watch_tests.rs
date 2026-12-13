@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "laravel")]
 #[test]
 fn non_laravel_projects_ignore_schema_watch_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -62,6 +63,7 @@ fn created_event(path: &std::path::Path) -> DidChangeWatchedFilesParams {
 /// A template's lowered PHP and source map are recorded for every
 /// indexed template, not only the open ones, so a watched deletion has
 /// to drop them the way `did_close` does.
+#[cfg(feature = "laravel")]
 #[test]
 fn deleting_a_template_drops_its_lowered_php_and_source_map() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,6 +91,7 @@ fn deleting_a_template_drops_its_lowered_php_and_source_map() {
 /// The registrations a provider contributes are replaced when the file
 /// is parsed, which a file deleted from disk never is again, so the
 /// deletion itself has to take them away.
+#[cfg(feature = "laravel")]
 #[test]
 fn deleting_a_provider_drops_its_gate_and_macro_registrations() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,6 +153,7 @@ fn deleting_a_provider_drops_its_gate_and_macro_registrations() {
 /// on every request it serves; those events must not reach the
 /// indexes at all, or editor responsiveness is chained to the
 /// application's request traffic.
+#[cfg(feature = "laravel")]
 #[test]
 fn laravel_cache_artifact_events_are_ignored() {
     let dir = tempfile::tempdir().unwrap();
@@ -495,6 +499,7 @@ fn deleting_the_last_declaring_file_drops_the_class() {
 /// A non-Laravel project used to never reload its own `.phpantom.toml`
 /// on change: the reload was piggybacked on the Laravel schema watcher,
 /// which only fires for Laravel projects.
+#[cfg(feature = "laravel")]
 #[test]
 fn non_laravel_project_reloads_its_own_config_on_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -730,7 +735,7 @@ fn the_startup_watcher_registration_is_recorded_for_a_client_that_opted_in() {
         backend.registered_watcher_state.read().clone(),
         Some(crate::WatchedFileInputs {
             extra_extensions: Vec::new(),
-            is_laravel: true,
+            is_laravel: cfg!(feature = "laravel"),
             is_symfony: true,
             is_twig: true,
             is_tempest: true,
@@ -809,7 +814,7 @@ fn reload_config_updates_the_registered_watcher_state_for_a_new_extension() {
         backend.registered_watcher_state.read().clone(),
         Some(crate::WatchedFileInputs {
             extra_extensions: Vec::new(),
-            is_laravel: true,
+            is_laravel: cfg!(feature = "laravel"),
             is_symfony: true,
             is_twig: true,
             is_tempest: true,
@@ -829,7 +834,7 @@ fn reload_config_updates_the_registered_watcher_state_for_a_new_extension() {
         backend.registered_watcher_state.read().clone(),
         Some(crate::WatchedFileInputs {
             extra_extensions: vec!["module".to_string()],
-            is_laravel: true,
+            is_laravel: cfg!(feature = "laravel"),
             is_symfony: true,
             is_twig: true,
             is_tempest: true,
@@ -861,7 +866,7 @@ fn reload_config_leaves_the_registered_watcher_state_untouched_for_an_unrelated_
         backend.registered_watcher_state.read().clone(),
         Some(crate::WatchedFileInputs {
             extra_extensions: Vec::new(),
-            is_laravel: true,
+            is_laravel: cfg!(feature = "laravel"),
             is_symfony: true,
             is_twig: true,
             is_tempest: true,
@@ -1021,7 +1026,7 @@ fn a_client_extension_update_updates_the_registered_watcher_state() {
         backend.registered_watcher_state.read().clone(),
         Some(crate::WatchedFileInputs {
             extra_extensions: vec!["module".to_string()],
-            is_laravel: true,
+            is_laravel: cfg!(feature = "laravel"),
             is_symfony: true,
             is_twig: true,
             is_tempest: true,

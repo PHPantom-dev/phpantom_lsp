@@ -629,7 +629,7 @@ impl Backend {
     /// walked through [`resolve_member_receivers`](Self::resolve_member_receivers),
     /// which records the answer for the next search.  `None` only when the
     /// file cannot be read.
-    pub(super) fn member_receivers_for(
+    pub(crate) fn member_receivers_for(
         &self,
         file: &CandidateFile<'_>,
         symbol_map: &Arc<SymbolMap>,

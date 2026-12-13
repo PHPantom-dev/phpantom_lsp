@@ -1193,11 +1193,9 @@ impl Compat<'_> {
                     crate::virtual_members::active_resolved_class_cache(),
                 );
                 let found = resolved.properties.iter().any(|p| *p.name == *prop_name)
-                    || crate::virtual_members::laravel::where_property::collect_column_names(
-                        &resolved,
-                    )
-                    .iter()
-                    .any(|col| *col == *prop_name);
+                    || crate::laravel::collect_column_names(&resolved)
+                        .iter()
+                        .any(|col| *col == *prop_name);
                 return Some(found);
             }
             if arg_type.is_string_type() || arg_type.is_string_subtype() {

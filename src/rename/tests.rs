@@ -7,8 +7,9 @@
 //! public `Backend` API exposes.
 
 use crate::Backend;
+#[cfg(feature = "laravel")]
+use crate::laravel::virtual_members::extract_macro_registrations;
 use crate::text_position::apply_text_edits as apply_edits;
-use crate::virtual_members::laravel::extract_macro_registrations;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -62,6 +63,7 @@ async fn rename_result(
         .map_err(|e| e.message.to_string())
 }
 
+#[cfg(feature = "laravel")]
 fn seed_macro_index(backend: &Backend, uri: &Uri, text: &str) {
     let mut index = backend.laravel.macros.write();
     index.files.set_file(
@@ -72,6 +74,7 @@ fn seed_macro_index(backend: &Backend, uri: &Uri, text: &str) {
     backend.laravel.macros.set_has_any(!index.is_empty());
 }
 
+#[cfg(feature = "laravel")]
 fn line_char_of(haystack: &str, needle: &str) -> (u32, u32) {
     for (line_idx, line) in haystack.lines().enumerate() {
         if let Some(char_idx) = line.find(needle) {
@@ -351,6 +354,7 @@ async fn rename_class_move_into_global_namespace_refuses_a_shared_section() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn rename_macro_registration_string_updates_call_sites() {
     let backend = Backend::new_test();
@@ -396,6 +400,7 @@ async fn rename_macro_registration_string_updates_call_sites() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn rename_macro_call_site_updates_registration_string() {
     let backend = Backend::new_test();
@@ -443,6 +448,7 @@ async fn rename_macro_call_site_updates_registration_string() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn rename_macro_from_descendant_call_updates_ancestor_and_sibling_calls() {
     let backend = Backend::new_test();
@@ -502,6 +508,7 @@ async fn rename_macro_from_descendant_call_updates_ancestor_and_sibling_calls() 
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn rename_macro_registration_string_updates_unresolved_chain_call() {
     let backend = Backend::new_test();
@@ -545,6 +552,7 @@ async fn rename_macro_registration_string_updates_unresolved_chain_call() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn rename_macro_chain_call_updates_registration_string() {
     let backend = Backend::new_test();

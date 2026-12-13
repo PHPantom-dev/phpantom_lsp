@@ -1382,6 +1382,7 @@ namespace App\Models;
 
 // ─── Blade semantic token tests ─────────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 fn get_blade_tokens(blade: &str) -> Vec<DecodedToken> {
     let backend = create_test_backend();
     let mut config = Config::default();
@@ -1401,6 +1402,7 @@ fn get_blade_tokens(blade: &str) -> Vec<DecodedToken> {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_php_block_tokens_debug() {
     let blade = "@php\nuse Pdo\\Mysql;\n/** @var \\App\\Foo $x */\n@endphp";
@@ -1436,6 +1438,7 @@ fn blade_php_block_tokens_debug() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_keyword_tokens_real_world() {
     let blade = "@php\nuse Pdo\\Mysql;\n@endphp\n\n@foreach ($countries as $country)\n    {{ $country->code }}\n    {{ Mysql::ATTR_AUTOCOMMIT }}\n@endforeach";
@@ -1453,6 +1456,7 @@ fn blade_keyword_tokens_real_world() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_as_keyword_in_foreach() {
     let blade = "@foreach ($items as $item)\n@endforeach";
@@ -1472,6 +1476,7 @@ fn blade_as_keyword_in_foreach() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_cast_type_in_echo() {
     let blade = "{{ (string)$var }}";
@@ -1486,6 +1491,7 @@ fn blade_cast_type_in_echo() {
     assert_eq!(type_tok.unwrap().length, 6);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_directive_tokens() {
     let tokens = get_blade_tokens("@if($x)\n    <p>hello</p>\n@endif");
@@ -1510,6 +1516,7 @@ fn blade_directive_tokens() {
     assert_eq!(endif_tok.unwrap().length, 6); // @endif
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_echo_delimiter_tokens() {
     let tokens = get_blade_tokens("{{ $name }}");
@@ -1534,6 +1541,7 @@ fn blade_echo_delimiter_tokens() {
     assert_eq!(close.unwrap().length, 2);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_raw_echo_delimiter_tokens() {
     let tokens = get_blade_tokens("{!! $html !!}");
@@ -1562,6 +1570,7 @@ fn blade_raw_echo_delimiter_tokens() {
 /// literal `{`, a raw echo, and a literal `}`: only the raw echo's own
 /// delimiters are keywords, and an `@` in front of the braces escapes
 /// nothing.
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_raw_echo_inside_literal_braces_delimiter_tokens() {
     for (blade, expected) in [
@@ -1579,6 +1588,7 @@ fn blade_raw_echo_inside_literal_braces_delimiter_tokens() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_comment_delimiter_tokens() {
     let tokens = get_blade_tokens("{{-- this is a comment --}}");
@@ -1594,6 +1604,7 @@ fn blade_comment_delimiter_tokens() {
     assert_eq!(comment.unwrap().length, 27); // entire {{-- this is a comment --}}
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_foreach_directive_token() {
     let tokens = get_blade_tokens("@foreach ($items as $item)\n    {{ $item }}\n@endforeach");
@@ -1613,6 +1624,7 @@ fn blade_foreach_directive_token() {
     assert_eq!(endforeach_tok.unwrap().length, 11); // @endforeach
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_interpolation_token_aligns_with_source_column() {
     // src="{{ \App\Library\MyImage::get('foo.png') }}"
@@ -1630,6 +1642,7 @@ fn blade_interpolation_token_aligns_with_source_column() {
     assert_eq!(app_lib.character, 8);
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_foreach_variable_token_aligns_with_source_column() {
     // @foreach ($items as $item)

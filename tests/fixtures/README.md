@@ -38,6 +38,7 @@ $f-><>
 | `// expect_sig_active:` | no | no | **Signature help:** the expected active parameter index (0-based). |
 | `// expect_sig_param:` | no | yes | **Signature help:** expected parameter labels in order. |
 | `// ignore:` | no | no | Mark the test as ignored with a reason (e.g. `// ignore: needs todo.md §2`). |
+| `// requires:` | no | yes | A Cargo feature the test needs (`laravel`, `inertia`, `wordpress`); a build without it skips the test. The `bladestan/` and `larastan/` fixtures need `laravel` without saying so. |
 | `// php:` | no | no | Run on the full embedded stubs, for this PHP version (e.g. `// php: 8.5`). |
 | `// project:` | no | no | **Diagnostics, hover:** the fixture project the files are read in, relative to `tests/`. |
 | `// file:` | with a project | yes | **Diagnostics, hover:** a file of the project, relative to the project. |

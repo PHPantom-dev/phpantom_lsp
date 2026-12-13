@@ -9,7 +9,7 @@ use super::formatting::{format_native_params, format_visibility};
 
 impl Backend {
     /// What the hover of the `kind` callable `name` says below its name.
-    pub(super) fn twig_callable_detail(&self, kind: StringKeyKind, name: &str) -> String {
+    pub(crate) fn twig_callable_detail(&self, kind: StringKeyKind, name: &str) -> String {
         let callables = self.twig_callables();
         let Some(callable) = callables.matching(kind, name).into_iter().next() else {
             return "Not declared by any extension".to_string();

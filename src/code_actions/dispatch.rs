@@ -5,7 +5,7 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::blade::template_edits::TemplateText;
+use crate::template::edits::TemplateText;
 
 use super::{CodeActionData, visit_file_text_edits};
 

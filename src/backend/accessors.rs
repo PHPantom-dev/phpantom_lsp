@@ -90,6 +90,7 @@ impl Backend {
     }
 
     /// Lowered Blade templates whose inferred scope may need refreshing.
+    #[cfg(feature = "laravel")]
     pub(crate) fn lowered_blade_uris(&self) -> Vec<String> {
         self.files
             .read()
@@ -123,12 +124,19 @@ impl Backend {
         &self.workspace.psr4_mappings
     }
 
-    /// Borrow the configured Laravel date class (used by integration tests
-    /// to verify that provider edits keep the `Date::use()` selection
-    /// current).  The outer option is `None` until startup discovery runs;
-    /// the inner option is `None` when no project override was found.
-    pub fn laravel_date_class(&self) -> &RwLock<Option<Option<String>>> {
-        &self.laravel.date_class
+    /// Whether the workspace is an application rather than a library; see
+    /// [`Backend::is_application`](crate::Backend::is_application).
+    #[cfg(feature = "laravel")]
+    pub(crate) fn is_application_project(&self) -> bool {
+        self.is_application
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Record the application/library classification, once the workspace's
+    /// `composer.json` files have been read.
+    pub(crate) fn set_is_application(&self, is_application: bool) {
+        self.is_application
+            .store(is_application, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Borrow the set of parsed file URIs (used by integration tests to

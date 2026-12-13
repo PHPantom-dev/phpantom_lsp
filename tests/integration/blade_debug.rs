@@ -6,9 +6,13 @@
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "laravel")]
+    use crate::common::hover_response;
+    #[cfg(feature = "laravel")]
+    use crate::common::open_document;
     use crate::common::{
         complete_labels_at_opened_with_trigger, create_test_backend, goto_definition_at,
-        hover_response, hover_text_at, open_document, open_php,
+        hover_text_at, open_php,
     };
 
     use tower_lsp_server::gen_lsp_types::*;
@@ -42,6 +46,7 @@ class Carbon {
 
     // ── The Blade template under test ───────────────────────────────────
 
+    #[cfg(feature = "laravel")]
     const BLADE_TEMPLATE: &str = r#"{{-- PHPantom Laravel Demo: Blog Post Published Email --}}
 {{-- Demonstrates variable completion inside included partials --}}
 @php
@@ -78,6 +83,7 @@ echo e( config('app.name') ); echo e( date('Y') );
 
     // ── Helper: open either the Blade or PHP file ───────────────────────
 
+    #[cfg(feature = "laravel")]
     async fn open_blade(backend: &phpantom_lsp::Backend) -> String {
         let uri = "file:///resources/views/email.blade.php";
         open_document(backend, &Uri::parse(uri).unwrap(), "blade", BLADE_TEMPLATE).await;
@@ -125,6 +131,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_hover_author_blade() {
         let backend = create_test_backend();
@@ -166,6 +173,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_completion_author_blade() {
         let backend = create_test_backend();
@@ -201,6 +209,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         assert!(found, "PHP: GTD on ->name should resolve");
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_gtd_author_name_blade() {
         let backend = create_test_backend();
@@ -227,6 +236,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_hover_post_blade() {
         let backend = create_test_backend();
@@ -253,6 +263,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         assert!(found, "PHP: GTD on ->getTitle() should resolve");
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_gtd_get_title_blade() {
         let backend = create_test_backend();
@@ -281,6 +292,7 @@ echo e( config('app.name') ); echo e( date('Y') );
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_hover_chained_blade() {
         let backend = create_test_backend();
@@ -349,6 +361,7 @@ foreach ($users->active()->byName() as $user) {
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_foreach_var_blade() {
         let backend = create_test_backend();
@@ -390,6 +403,7 @@ foreach ($users->active()->byName() as $user) {
         );
     }
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_foreach_var_blade_with_bladestan_signature() {
         let backend = create_test_backend();
@@ -462,6 +476,7 @@ foreach ($users->active()->byName() as $user) {
 
     // ── Hover range is in Blade coordinate space ────────────────────────
 
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn test_hover_range_in_blade_space() {
         let backend = create_test_backend();

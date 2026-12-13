@@ -65,7 +65,6 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Range, Uri};
 
 use crate::types::ClassInfo;
 
-mod blade_component;
 mod declaration;
 mod global_symbols;
 pub(crate) mod implementation;

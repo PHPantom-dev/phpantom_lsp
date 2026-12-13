@@ -36,7 +36,7 @@ use std::collections::HashMap;
 
 mod anonymous;
 mod ast_helpers;
-mod ast_publish;
+pub(crate) mod ast_publish;
 mod ast_update;
 mod attributes;
 mod bracket_recovery;
@@ -60,8 +60,9 @@ mod stub_attributes;
 mod use_statements;
 
 pub(crate) use ast_helpers::*;
+pub(crate) use ast_update::TemplateLowering;
 pub(crate) use functions::scope_body_reads_func_args;
-pub(crate) use index_update::AstIndexParseResult;
+pub(crate) use index_update::{AstIndexParseResult, AstIndexUpdate};
 pub(crate) use params::*;
 pub(crate) use parse_cache::*;
 pub(crate) use string_literals::*;

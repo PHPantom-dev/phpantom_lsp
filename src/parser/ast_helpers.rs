@@ -140,6 +140,7 @@ pub(crate) fn array_element_key<'b>(
 /// `None` for an interface (whose methods have no body) and for every
 /// other node kind, which a walker treats as "nothing to descend into
 /// here".
+#[cfg(feature = "laravel")]
 pub(crate) fn class_like_members<'ast>(
     node: mago_syntax::cst::node::Node<'ast, 'ast>,
 ) -> Option<&'ast [mago_syntax::cst::class_like::member::ClassLikeMember<'ast>]> {
@@ -566,6 +567,7 @@ pub(crate) fn walk_nodes_with<'ast, 'arena, S: Copy>(
 
 /// What `pick` makes of the first node under `root`, `root` included and
 /// in source order, that it accepts.
+#[cfg(feature = "laravel")]
 pub(crate) fn find_node<'ast, 'arena, T>(
     root: mago_syntax::cst::Node<'ast, 'arena>,
     mut pick: impl FnMut(mago_syntax::cst::Node<'ast, 'arena>) -> Option<T>,
@@ -587,6 +589,7 @@ pub(crate) fn find_node<'ast, 'arena, T>(
 ///
 /// Start offsets are found the way [`innermost_node_at`] finds them, so a
 /// long operator chain costs linear rather than quadratic time.
+#[cfg(feature = "laravel")]
 pub(crate) fn walk_nodes_with_start<'ast, 'arena, S: Copy>(
     root: mago_syntax::cst::Node<'ast, 'arena>,
     state: S,
@@ -607,6 +610,7 @@ pub(crate) fn walk_nodes_with_start<'ast, 'arena, S: Copy>(
 
 /// The start offset of `child`, a child of `parent`, which starts at
 /// `parent_start`.  See [`child_span`].
+#[cfg(feature = "laravel")]
 fn child_start(
     parent: mago_syntax::cst::Node<'_, '_>,
     parent_start: u32,

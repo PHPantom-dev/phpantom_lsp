@@ -109,6 +109,7 @@ class Service
 }
 "#;
 
+#[cfg(feature = "laravel")]
 #[test]
 fn mass_assignment_refreshes_other_methods_when_the_guard_setting_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -494,6 +495,7 @@ class Service
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_declaration_read_out_of_a_body_runs_a_full_pass() {
     // The related model of a relationship comes from its body.
@@ -663,7 +665,7 @@ fn partial_passes_match_full_passes_on_a_project() {
                 .expect("a project with PHP files");
             let backend = project.backend;
             let files = crate::analyse::parse_user_files(&backend, &root, &project.files, false);
-            crate::analyse::discover_laravel_resources(&backend);
+            crate::laravel::discover_laravel_resources(&backend);
             verify_project(
                 &backend,
                 files

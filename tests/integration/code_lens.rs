@@ -1,6 +1,7 @@
+#[cfg(feature = "laravel")]
+use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace};
 use crate::common::{
-    LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace, create_psr4_workspace,
-    create_test_backend, open_document, open_php, references_response,
+    create_psr4_workspace, create_test_backend, open_document, open_php, references_response,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -666,6 +667,7 @@ async fn a_function_lens_ignores_the_case_a_call_is_spelled_with() {
 /// A method PHP or Laravel can reach through a static call is indexed under
 /// the static member key, so the lens must not answer a conclusive zero from
 /// the instance key alone.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn statically_forwarded_instance_method_is_not_reported_as_zero() {
     let (backend, dir) = create_psr4_workspace(
@@ -2032,6 +2034,7 @@ function persist(Order $order): void {
     assert_eq!(counted, "1 reference");
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn a_model_scope_or_accessor_lens_counts_the_name_it_is_used_by() {
     const MODEL_URI: &str = "file:///Author.php";
@@ -2502,6 +2505,7 @@ fn test_code_without_a_test_name_pairs_with_nothing() {
 
 // ─── Laravel routes ─────────────────────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 const ORDER_CONTROLLER: &str = "\
 <?php
 namespace App\\Http\\Controllers;
@@ -2513,6 +2517,7 @@ class OrderController {
 }
 ";
 
+#[cfg(feature = "laravel")]
 const ORDER_ROUTES: &str = "\
 <?php
 use App\\Http\\Controllers\\OrderController;
@@ -2526,6 +2531,7 @@ Route::post('/orders/{order}', [OrderController::class, 'show']);
 /// Each route that reaches a controller method gets a lens above it, with
 /// its verb, URI and name, that goes to where the route is registered.  A
 /// method no route reaches gets none.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn controller_methods_list_the_routes_that_reach_them() {
     let (backend, _dir, uri) = create_initialized_psr4_workspace(
@@ -2633,6 +2639,7 @@ async fn blade_template_lenses(
 /// A function a template declares gets its lens on the template line that
 /// declares it, listing the calls at their template positions, and the
 /// wrapper the lowering puts the template's body in gets none.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn blade_template_lenses_sit_on_the_template_lines() {
     let template = "<div>\n    <p>Hello</p>\n</div>\n@php\n    function format_price(int $cents): string { return ''; }\n@endphp\n<span>{{ format_price(100) }}</span>\n";

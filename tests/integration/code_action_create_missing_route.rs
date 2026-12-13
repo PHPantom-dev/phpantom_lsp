@@ -1,17 +1,22 @@
 //! Creating a named Laravel route through the editor's quick-fix edit.
 
+#[cfg(feature = "laravel")]
+use crate::common::with_code;
+use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace, position_of};
+#[cfg(feature = "laravel")]
 use crate::common::{
-    LARAVEL_SRC_COMPOSER, apply_edits, create_initialized_psr4_workspace, create_psr4_workspace,
-    edits_for_uri, initialize_with_options, open_document, open_php, position_of, with_code,
-    workspace_uri,
+    apply_edits, create_psr4_workspace, edits_for_uri, initialize_with_options, open_document,
+    open_php, workspace_uri,
 };
 use phpantom_lsp::Backend;
+#[cfg(feature = "laravel")]
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const ROUTES: &str = "<?php\nuse Illuminate\\Support\\Facades\\Route;\nRoute::get('/', fn () => 'home')->name('home');\n";
 const SOURCE: &str = "<?php\nroute('admin.users.export');\n";
 
+#[cfg(feature = "laravel")]
 fn diagnostics(backend: &Backend, uri: &Uri, source: &str) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     backend.collect_slow_diagnostics(uri.as_str(), source, &mut diagnostics);
@@ -55,6 +60,7 @@ fn actions(
     route_actions(backend.handle_code_action(uri.as_str(), source, &request(uri, diagnostics)))
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_appends_inferred_action_and_resolves_the_diagnostic() {
     let (backend, dir, uri) = create_initialized_psr4_workspace(
@@ -91,6 +97,7 @@ async fn create_missing_route_appends_inferred_action_and_resolves_the_diagnosti
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_preserves_unsaved_target_and_its_line_endings() {
     let (backend, _dir, uri) = create_initialized_psr4_workspace(
@@ -113,6 +120,7 @@ async fn create_missing_route_preserves_unsaved_target_and_its_line_endings() {
     assert!(!updated.replace("\r\n", "").contains('\n'));
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_creates_conventional_file_without_writing_it() {
     let (backend, dir, uri) = create_initialized_psr4_workspace(
@@ -135,6 +143,7 @@ async fn create_missing_route_creates_conventional_file_without_writing_it() {
     assert!(!dir.path().join("routes/web.php").exists());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_requires_the_matching_diagnostic_and_request_range() {
     let (backend, _dir, uri) = create_initialized_psr4_workspace(
@@ -153,6 +162,7 @@ async fn create_missing_route_requires_the_matching_diagnostic_and_request_range
     assert!(route_actions(backend.handle_code_action(uri.as_str(), SOURCE, &params)).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_inserts_php_before_a_closing_tag() {
     let routes = format!("{ROUTES}?>\n<p>preserved HTML</p>\n");
@@ -173,6 +183,7 @@ async fn create_missing_route_inserts_php_before_a_closing_tag() {
     assert!(updated.ends_with("?>\n<p>preserved HTML</p>\n"));
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_in_api_file_edits_that_file() {
     let source = format!("{ROUTES}route('users.index');\n");
@@ -203,6 +214,7 @@ async fn create_missing_route_in_api_file_edits_that_file() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_from_blade_keeps_diagnostic_coordinates() {
     let template = "<p>🥐</p>\n<a href=\"{{ route('admin.users.export') }}\">Export</a>\n";
@@ -267,6 +279,7 @@ async fn create_missing_route_ignores_declarations_optional_checks_and_patterns(
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_respects_file_creation_capability() {
     for existing in [false, true] {
@@ -303,6 +316,7 @@ async fn create_missing_route_does_not_offer_a_laravel_edit_in_a_plain_php_proje
     assert!(actions(&backend, &uri, SOURCE, vec![diagnostic]).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_uses_only_the_enclosing_api_resource_registration() {
     for (registration, expected_file) in [
@@ -344,6 +358,7 @@ async fn create_missing_route_uses_only_the_enclosing_api_resource_registration(
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_does_not_treat_a_declared_route_class_as_the_facade() {
     let source = "<?php\nclass Route { public static function apiResource($value) {} }\nRoute::apiResource(fn () => route('admin.users.export'));\n";
@@ -376,6 +391,7 @@ async fn create_missing_route_does_not_treat_a_declared_route_class_as_the_facad
     );
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_rejects_a_target_that_cannot_be_parsed_safely() {
     let (backend, _dir, uri) = create_initialized_psr4_workspace(
@@ -393,6 +409,7 @@ async fn create_missing_route_rejects_a_target_that_cannot_be_parsed_safely() {
     assert!(actions(&backend, &uri, SOURCE, diagnostics).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_rejects_stale_source_and_unavailable_workspace_context() {
     let (backend, _dir, uri) = create_initialized_psr4_workspace(
@@ -432,6 +449,7 @@ async fn create_missing_route_rejects_stale_source_and_unavailable_workspace_con
     assert!(actions(&backend, &uri, SOURCE, diagnostics).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_does_not_apply_one_diagnostic_to_another_reference() {
     let source = "<?php\nroute('users.export');\nroute('posts.export');\n";
@@ -449,6 +467,7 @@ async fn create_missing_route_does_not_apply_one_diagnostic_to_another_reference
     assert_eq!(fixes[0].title, "Create missing route 'users.export'");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_rejects_non_utf8_boundaries_from_an_older_index() {
     let (backend, _dir) = create_psr4_workspace(
@@ -467,8 +486,10 @@ async fn create_missing_route_rejects_non_utf8_boundaries_from_an_older_index() 
     assert!(actions(&backend, &uri, &changed, diagnostics).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 const BOOTSTRAP_GROUPS: &str = "<?php\nuse Illuminate\\Support\\Facades\\Route;\nreturn Application::configure(basePath: dirname(__DIR__))\n    ->withRouting(then: function () {\n        Route::name('api.')->group(base_path('routes/api.php'));\n        Route::name('admin.')->group(base_path('routes/web.php'));\n    })\n    ->create();\n";
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_strips_the_prefix_its_target_file_is_loaded_under() {
     let source = "<?php\nroute('api.users.index');\n";
@@ -499,6 +520,7 @@ async fn create_missing_route_strips_the_prefix_its_target_file_is_loaded_under(
     assert!(self::diagnostics(&backend, &uri, source).is_empty());
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_uses_the_other_file_when_the_prefix_does_not_fit() {
     // `routes/api.php` is the natural target from inside it, but it is loaded
@@ -530,6 +552,7 @@ async fn create_missing_route_uses_the_other_file_when_the_prefix_does_not_fit()
     assert!(updated.contains("->name('users.index');"), "{updated}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn create_missing_route_declines_when_no_route_file_prefix_fits() {
     let source = "<?php\nroute('users.index');\n";

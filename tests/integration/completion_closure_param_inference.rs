@@ -1005,6 +1005,7 @@ async fn test_explicit_bare_hint_via_static_call_chain_for_foreach() {
 ///   `BlogAuthor::where('active', true)->chunk(100, function (Collection $authors) {
 ///       foreach ($authors as $author) { $author->posts(); }
 ///   })`
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn test_inline_stubs_chunk_closure_foreach_resolution() {
     let backend = create_test_backend();
@@ -1150,6 +1151,7 @@ async fn test_inline_stubs_chunk_closure_foreach_resolution() {
 ///   1. `current_class` is `ClosureParamInferenceDemo`, not `BlogAuthor`
 ///   2. The explicit hint is the bare name `Collection`, relying on
 ///      inference to provide the FQN with generic args
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn test_example_php_exact_layout_chunk_foreach() {
     let backend = create_test_backend();
@@ -1990,6 +1992,7 @@ async fn test_cross_file_closure_param_inference_without_namespace() {
 /// are NOT defined directly on the user's model class. They come from the
 /// Eloquent Builder which is loaded from vendor and forwarded onto the model
 /// as static virtual methods by the LaravelModelProvider.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn test_cross_file_laravel_eloquent_builder_closure_param_inference() {
     let composer = r#"{

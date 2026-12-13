@@ -14,7 +14,9 @@ use crate::text_position::{offset_to_position, position_to_offset};
 use crate::types::FileContext;
 use crate::yii::queries::{QueryArgument, is_name, query_argument, takes_names};
 
-use super::eloquent_string::{extract_identifier_backwards, extract_receiver_subject};
+use crate::completion::source::string_call::{
+    extract_identifier_backwards, extract_receiver_subject,
+};
 
 /// A name to offer: its label, its detail, and its kind.
 type Candidate = (String, Option<String>, CompletionItemKind);

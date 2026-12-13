@@ -444,11 +444,8 @@ pub(super) fn resolve_owner_method_call(
             // Eloquent's own `get()`/`all()`/relation accessors are annotated
             // with the base `Collection<int, TModel>`; once TModel is concrete
             // we know which collection subclass the model really builds.
-            crate::virtual_members::laravel::replace_eloquent_collections_in_type(
-                &resolved,
-                ctx.file.class_loader,
-            )
-            .unwrap_or(resolved)
+            crate::laravel::replace_eloquent_collections_in_type(&resolved, ctx.file.class_loader)
+                .unwrap_or(resolved)
         });
 
     // Resolver from an argument's source text to its type, used to evaluate

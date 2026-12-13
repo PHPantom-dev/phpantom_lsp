@@ -270,7 +270,7 @@ pub(crate) fn infer_callable_params_from_receiver_fw(
 
     // For relation-query methods (whereHas, etc.), override the closure
     // parameter type with Builder<RelatedModel>.
-    if let Some(override_params) = infer_relation_callback_params(
+    if let Some(override_params) = crate::laravel::infer_relation_callback_params(
         &resolved_types,
         method_name,
         arg_idx,
@@ -350,11 +350,8 @@ fn handed_to_callback(params: Vec<PhpType>, ctx: &ForwardWalkCtx<'_>) -> Vec<Php
     params
         .into_iter()
         .map(|p| {
-            crate::virtual_members::laravel::replace_eloquent_collections_in_type(
-                &p,
-                ctx.file.class_loader,
-            )
-            .unwrap_or(p)
+            crate::laravel::replace_eloquent_collections_in_type(&p, ctx.file.class_loader)
+                .unwrap_or(p)
         })
         .collect()
 }
@@ -376,8 +373,8 @@ pub(crate) fn filter_resolvable_inferred_params(
     inferred
         .iter()
         .map(|ty| {
-            let ty = if crate::virtual_members::laravel::has_model_type_operator(ty) {
-                crate::virtual_members::laravel::expand_model_type(ty, ctx.file.class_loader)
+            let ty = if crate::laravel::has_model_type_operator(ty) {
+                crate::laravel::expand_model_type(ty, ctx.file.class_loader)
             } else {
                 ty.clone()
             };
@@ -650,8 +647,8 @@ fn callable_params_on_static_owner(
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<PhpType> {
     // For relation-query methods, override with Builder<RelatedModel>.
-    if crate::virtual_members::laravel::relation_query_method(method_name).is_some()
-        && let Some(override_params) = infer_relation_callback_params(
+    if crate::laravel::relation_query_method(method_name).is_some()
+        && let Some(override_params) = crate::laravel::infer_relation_callback_params(
             &[ResolvedType::from_arc(Arc::clone(owner))],
             method_name,
             arg_idx,

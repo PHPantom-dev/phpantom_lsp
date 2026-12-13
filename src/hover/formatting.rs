@@ -37,7 +37,7 @@ pub(crate) fn make_hover(contents: String) -> Hover {
 /// can hold anything: the fence grows past the longest run of backticks in
 /// it, a leading or trailing backtick is padded away from the fence, and a
 /// line break (which would end the span) becomes a space.
-pub(super) fn inline_code(value: &str) -> String {
+pub(crate) fn inline_code(value: &str) -> String {
     let flat = value.replace(['\r', '\n'], " ");
     let longest_run = flat
         .split(|c| c != '`')
@@ -121,7 +121,7 @@ pub(super) fn constant_declaration(constant: &ConstantInfo) -> String {
 ///
 /// Used inside `<?php` code blocks so the displayed declaration matches
 /// what the actual PHP source code looks like.
-pub(super) fn format_native_params(params: &[ParameterInfo]) -> String {
+pub(crate) fn format_native_params(params: &[ParameterInfo]) -> String {
     format_params_inner(params, true)
 }
 
@@ -372,7 +372,7 @@ pub(crate) fn hover_for_function(
 }
 
 /// The Markdown of [`hover_for_function`].
-pub(super) fn function_markdown(
+pub(crate) fn function_markdown(
     func: &FunctionInfo,
     resolved_see: Option<&[ResolvedSeeRef]>,
     provenance: Option<String>,
@@ -670,10 +670,7 @@ pub(crate) fn shorten_php_type(ty: &PhpType) -> String {
         return shorten_type_string_fallback(&ty.to_string());
     }
     let shortened = ty.shorten().to_string();
-    shortened.replace(
-        crate::virtual_members::laravel::CONFIGURED_DATE_CLASS_FQN,
-        "Carbon",
-    )
+    shortened.replace(crate::laravel::CONFIGURED_DATE_CLASS_FQN, "Carbon")
 }
 
 /// Fallback character-by-character shortener for type strings that

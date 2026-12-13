@@ -6,12 +6,13 @@ use tower_lsp_server::gen_lsp_types::{
 };
 
 use crate::Backend;
-use crate::completion::laravel_string_keys::context::{
-    ArgumentSlot, array_argument_at, resolve_known_class_reference, semantic_class_reference,
-};
 use crate::completion::source::code_context::CodeContext;
 use crate::completion::source::helpers::trailing_class_name;
 use crate::completion::source::string_argument::{StringArgumentPosition, inspect_string_argument};
+use crate::completion::string_keys::{ArgumentSlot, array_argument_at};
+use crate::laravel::completion::string_keys::context::{
+    resolve_known_class_reference, semantic_class_reference,
+};
 use crate::types::FileContext;
 
 impl Backend {

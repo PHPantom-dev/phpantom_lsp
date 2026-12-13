@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::PhpType;
-use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
-use crate::virtual_members::laravel::{
+use crate::laravel::{
     declared_model_factory, extends_eloquent_model, inherit_model_column_attributes,
     is_has_factory_trait, model_to_factory_fqn,
 };
+use crate::php_type::PhpType;
+use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
 use crate::virtual_members::{
     TransformFingerprint, intern_transformed_method, intern_transformed_property,
 };

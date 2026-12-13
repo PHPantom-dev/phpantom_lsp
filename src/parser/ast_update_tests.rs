@@ -1,3 +1,4 @@
+#[cfg(feature = "laravel")]
 use std::collections::HashSet;
 
 use super::*;
@@ -40,6 +41,7 @@ fn reference_index_has_config_resource(
         .is_some_and(|entries| entries.keys().any(|entry_uri| entry_uri.as_ref() == uri))
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn namespaced_auth_candidates_follow_cross_file_function_lifecycle() {
     use crate::symbol_map::LaravelConfigResource::AuthGuard;
@@ -154,6 +156,7 @@ fn prospective_batch_functions_shadow_auth_candidates() {
     ));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn root_facade_candidates_follow_global_class_lifecycle() {
     use crate::symbol_map::LaravelConfigResource::{CacheStore, StorageDisk};
@@ -232,6 +235,7 @@ fn root_facade_candidates_follow_global_class_lifecycle() {
     ));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn batch_publication_indexes_runtime_writes_without_opening_the_writer() {
     let backend = Backend::new_test();
@@ -270,6 +274,7 @@ fn batch_publication_indexes_runtime_writes_without_opening_the_writer() {
     assert!(!writes.contains_key(reader_uri));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn runtime_writes_follow_cross_file_facade_shadows() {
     for (facade, call, key) in [
@@ -309,6 +314,7 @@ fn runtime_writes_follow_cross_file_facade_shadows() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn discovery_refresh_reconciles_runtime_writes_with_facade_aliases() {
     let backend = Backend::new_test();
@@ -337,6 +343,7 @@ fn discovery_refresh_reconciles_runtime_writes_with_facade_aliases() {
     assert!(!backend.refresh_all_published_laravel_candidates());
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn controller_middleware_does_not_claim_auth_guards_without_a_typed_receiver() {
     use crate::symbol_map::LaravelConfigResource::AuthGuard;
@@ -375,6 +382,7 @@ fn controller_middleware_does_not_claim_auth_guards_without_a_typed_receiver() {
 /// and the symbol map must all come from the same parse, or every
 /// offset in the map points at the wrong text and every position
 /// translated back to the template is off by the prologue difference.
+#[cfg(feature = "laravel")]
 #[test]
 fn racing_template_parses_leave_one_consistent_lowering() {
     let backend = Backend::new_test();
@@ -423,6 +431,7 @@ fn racing_template_parses_leave_one_consistent_lowering() {
 /// applies, the batch's lowering describes variables the template no
 /// longer has and must be dropped rather than published over the fresh
 /// state.
+#[cfg(feature = "laravel")]
 #[test]
 fn stale_scope_batch_does_not_clobber_a_fresher_reinference() {
     let backend = Backend::new_test();

@@ -4,11 +4,12 @@
 //! lookups hover and go-to-definition rely on. Several cases are adapted
 //! from laravel-lsp's MIT-licensed test suite.
 
+#[cfg(feature = "laravel")]
+use crate::common::complete_labels_at_opened_with_trigger;
 use crate::common::{
-    LARAVEL_APP_COMPOSER, complete_at, complete_labels_at_opened_with_trigger,
-    create_initialized_psr4_workspace, create_test_backend, definition_locations,
-    goto_definition_at, hover_text_at, method_names, open_document, open_php, position_after,
-    position_of, property_names,
+    LARAVEL_APP_COMPOSER, complete_at, create_initialized_psr4_workspace, create_test_backend,
+    definition_locations, goto_definition_at, hover_text_at, method_names, open_document, open_php,
+    position_after, position_of, property_names,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -459,6 +460,7 @@ async fn reference_ranges_on_crlf_lines_are_not_shifted_by_the_carriage_return()
     assert_eq!(found, vec![(5, 4, 8), (5, 16, 20)], "got: {locations:?}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_member_in_a_crlf_blade_template_leads_to_its_declaration() {
     let backend = create_test_backend();
@@ -631,6 +633,7 @@ async fn form_view() -> (Backend, Uri) {
     (backend, uri)
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn hover_anywhere_on_an_echoed_variable_reads_it() {
     let (backend, uri) = form_view().await;
@@ -644,6 +647,7 @@ async fn hover_anywhere_on_an_echoed_variable_reads_it() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn hover_on_an_echoed_property_reads_the_property() {
     let (backend, uri) = form_view().await;
@@ -679,6 +683,7 @@ async fn hover_past_the_end_of_an_echo_line_reads_nothing() {
     assert!(!hover.contains("Form"), "got: {hover}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_bare_dollar_in_an_echo_offers_the_templates_variables() {
     let (backend, uri) = form_view().await;

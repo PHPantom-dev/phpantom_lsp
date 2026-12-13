@@ -263,7 +263,7 @@ fn config_path(expr: &Expression<'_>, content: &str, root: &Path) -> Option<Path
     if name.eq_ignore_ascii_case("realpath") {
         return config_path(argument?.value(), content, root);
     }
-    let base = crate::virtual_members::laravel::path_helper_base(root, name)?;
+    let base = crate::laravel::virtual_members::path_helper_base(root, name)?;
     let Some(argument) = argument else {
         return Some(base);
     };

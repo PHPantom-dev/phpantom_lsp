@@ -49,7 +49,6 @@
 //! ```
 
 pub mod cache;
-pub mod laravel;
 mod member_pool;
 pub mod phpdoc;
 pub mod resolve;
@@ -61,12 +60,14 @@ pub use cache::{
 pub(crate) use cache::{
     TransformFingerprint, intern_transformed_method, intern_transformed_property,
 };
+#[cfg(feature = "laravel")]
+pub(crate) use resolve::resolve_class_base_cached;
+pub(crate) use resolve::resolve_class_for_field_type_hint;
 pub use resolve::{
     populate_from_sorted, property_write_is_magic, resolve_class_for_type_hint,
     resolve_class_fully, resolve_class_fully_cached, resolve_class_fully_maybe_cached,
     resolve_class_fully_with_generics, resolve_class_fully_with_type_args,
 };
-pub(crate) use resolve::{resolve_class_base_cached, resolve_class_for_field_type_hint};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -447,13 +448,18 @@ pub fn apply_virtual_members(
 /// interface's own `@method __get` tag would win.
 pub fn default_providers(is_laravel: bool, is_drupal: bool) -> Vec<Box<dyn VirtualMemberProvider>> {
     let mut providers: Vec<Box<dyn VirtualMemberProvider>> = Vec::new();
+    // Without Laravel support there are no Laravel providers to add.
+    #[cfg(not(feature = "laravel"))]
+    let _ = is_laravel;
+    #[cfg(feature = "laravel")]
     if is_laravel {
-        providers.push(Box::new(laravel::LaravelModelProvider));
-        providers.push(Box::new(laravel::LaravelFactoryProvider));
+        providers.push(Box::new(crate::laravel::LaravelModelProvider));
+        providers.push(Box::new(crate::laravel::LaravelFactoryProvider));
     }
     providers.push(Box::new(phpdoc::PHPDocProvider));
+    #[cfg(feature = "laravel")]
     if is_laravel {
-        providers.push(Box::new(laravel::LaravelFacadeProvider));
+        providers.push(Box::new(crate::laravel::LaravelFacadeProvider));
     }
     if is_drupal {
         providers.push(Box::new(crate::drupal::fields::FieldableEntityProvider));

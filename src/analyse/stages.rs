@@ -175,7 +175,7 @@ pub(super) fn index_project(
     let parse_elapsed = parse_t0.elapsed();
     let populate_t0 = Instant::now();
 
-    super::discover_laravel_resources(backend);
+    crate::laravel::discover_laravel_resources(backend);
 
     // The toposorted FQN list is snapshotted while holding the
     // uri_classes_index read lock, then the lock is dropped before
@@ -211,7 +211,7 @@ pub(super) fn index_project(
     // YAML and XML configuration, a project's Twig templates are found
     // only by that walk, and a Yii project's routes are declared in its
     // `config/`, which no autoloader names.
-    if backend.resolved_class_cache.read().laravel().is_enabled()
+    if backend.resolved_class_cache.read().is_laravel_enabled()
         || backend.reads_service_container()
         || backend.is_twig_project()
         || backend.is_yii_project()
@@ -302,6 +302,7 @@ mod tests {
     /// index has to be complete before the pass starts, even when the run
     /// is limited to one file, so no diagnostic worker builds it (and
     /// re-types the Blade templates) while others are diagnosing.
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn laravel_index_is_settled_before_diagnostics() {
         let dir = tempfile::tempdir().unwrap();

@@ -19,7 +19,9 @@ use crate::yii::active_record::{
 };
 use crate::yii::relations::relation_owners;
 
-use super::eloquent_string::{extract_identifier_backwards, extract_receiver_subject};
+use crate::completion::source::string_call::{
+    extract_identifier_backwards, extract_receiver_subject,
+};
 
 impl Backend {
     /// Complete the attribute or relation an Active Record call's string

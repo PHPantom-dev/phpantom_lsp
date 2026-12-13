@@ -20,7 +20,7 @@ use mago_syntax::cst::*;
 
 use crate::Backend;
 use crate::array_file::returned_array_entry;
-use crate::virtual_members::laravel::{PathContext, resolve_path_arg};
+use crate::laravel::virtual_members::{PathContext, resolve_path_arg};
 
 const LOCATIONS_KEY: &str = "component_locations";
 const NAMESPACES_KEY: &str = "component_namespaces";

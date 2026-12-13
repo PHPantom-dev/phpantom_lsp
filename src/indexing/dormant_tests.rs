@@ -89,6 +89,7 @@ async fn an_installed_package_file_keeps_no_parse_once_indexed() {
     }
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn a_search_reads_a_dormant_file_again() {
     let dir = tempfile::tempdir().unwrap();

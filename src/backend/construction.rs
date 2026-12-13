@@ -24,11 +24,12 @@ use crate::{
 /// tables into, which is how the facade virtual member provider maps a
 /// container-binding accessor to its concrete class: a provider is handed
 /// the cache but never the `Backend`.
+#[cfg(feature = "laravel")]
 fn new_alias_slot_and_cache() -> (
-    virtual_members::laravel::LaravelAliasSlot,
+    crate::laravel::LaravelAliasSlot,
     virtual_members::ResolvedClassCache,
 ) {
-    let slot = virtual_members::laravel::new_alias_slot();
+    let slot = crate::laravel::new_alias_slot();
     let cache = virtual_members::new_resolved_class_cache();
     cache.write().laravel_mut().set_aliases(Arc::clone(&slot));
     (slot, cache)
@@ -74,7 +75,10 @@ impl BackendState {
     /// workspace environment and standard library from the arguments.
     /// Each public constructor customises only the fields that differ.
     fn defaults_with(workspace: WorkspaceEnv, stubs: StubIndices) -> Self {
+        #[cfg(feature = "laravel")]
         let (laravel_aliases, resolved_class_cache) = new_alias_slot_and_cache();
+        #[cfg(not(feature = "laravel"))]
+        let resolved_class_cache = virtual_members::new_resolved_class_cache();
         let is_doctrine = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let doctrine_mapping_files = crate::doctrine::new_mapping_file_index();
         resolved_class_cache
@@ -123,7 +127,9 @@ impl BackendState {
             has_external_stubs: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             class_overrides: Arc::default(),
             resolved_class_cache,
-            laravel: crate::backend::laravel::LaravelState::new(laravel_aliases),
+            #[cfg(feature = "laravel")]
+            laravel: crate::laravel::LaravelState::new(laravel_aliases),
+            #[cfg(feature = "laravel")]
             blade: blade::state::BladeState::default(),
             typed_receivers: crate::symbol_map::TypedReceiverState::default(),
             tempest: crate::tempest::TempestState::default(),

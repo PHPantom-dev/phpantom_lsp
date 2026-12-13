@@ -59,7 +59,7 @@ fn push_template_span(value: &Expression<'_>, module: Option<&str>, ctx: &mut Ex
 /// Record the module name a `registration.php` registers a module as: the
 /// second argument of `ComponentRegistrar::register()` when the first is
 /// `ComponentRegistrar::MODULE`.
-pub(in crate::symbol_map::extraction) fn record_magento_module_registration(
+pub(crate) fn record_magento_module_registration(
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -98,7 +98,7 @@ pub(in crate::symbol_map::extraction) fn record_magento_module_registration(
 
 /// Record the module names the `modules` entry of `app/etc/config.php`
 /// lists: an array of module names, each switched on or off by an integer.
-pub(in crate::symbol_map::extraction) fn emit_magento_enabled_modules(
+pub(crate) fn emit_magento_enabled_modules(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -152,7 +152,7 @@ pub(in crate::symbol_map::extraction) fn emit_magento_enabled_modules(
 }
 
 /// Record the template a `setTemplate()` call names.
-pub(in crate::symbol_map::extraction) fn record_magento_template_call(
+pub(crate) fn record_magento_template_call(
     object: &Expression<'_>,
     member_name: &str,
     argument_list: &ArgumentList<'_>,
@@ -173,7 +173,7 @@ pub(in crate::symbol_map::extraction) fn record_magento_template_call(
 }
 
 /// Record the template the default of a `$_template` property names.
-pub(in crate::symbol_map::extraction) fn record_magento_template_property(
+pub(crate) fn record_magento_template_property(
     property: &Property<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -198,7 +198,7 @@ pub(in crate::symbol_map::extraction) fn record_magento_template_property(
 /// Record the configuration path a class constant named the way Magento
 /// names the ones that hold one (`XML_PATH_…`) holds, and the ACL resource
 /// an `ADMIN_RESOURCE` constant holds.
-pub(in crate::symbol_map::extraction) fn record_magento_string_constant(
+pub(crate) fn record_magento_string_constant(
     constant: &ClassLikeConstant<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {

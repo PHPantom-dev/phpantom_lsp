@@ -39,7 +39,7 @@ use super::yii_active_record::literal_range;
 use super::*;
 
 /// Read the query chain whose outermost call is `chain`.
-pub(in crate::symbol_map::extraction) fn record_yii_query_chain<'a>(
+pub(crate) fn record_yii_query_chain<'a>(
     chain: &'a Expression<'a>,
     ctx: &mut ExtractionCtx<'a>,
     scope_start: u32,
@@ -134,7 +134,7 @@ pub(in crate::symbol_map::extraction) fn record_yii_query_chain<'a>(
 
 /// The tables the queries a variable has held name, so far in the function
 /// whose scope starts at `scope_start`.
-pub(in crate::symbol_map::extraction) struct YiiQueryVar {
+pub(crate) struct YiiQueryVar {
     scope_start: u32,
     /// The variable's name, with its `$`.
     name: String,
@@ -144,7 +144,7 @@ pub(in crate::symbol_map::extraction) struct YiiQueryVar {
 /// What a query names about the tables it reads from, as a
 /// [`YiiQuerySite`] keeps it.
 #[derive(Clone)]
-pub(in crate::symbol_map::extraction) struct NamedTables {
+pub(crate) struct NamedTables {
     tables: Vec<YiiQueryTable>,
     sets_from: bool,
     alias: Option<Atom>,
@@ -176,7 +176,7 @@ impl NamedTables {
 
 /// `$query = <a query chain>`, or `$copy = $query`: the variable holds the
 /// query's tables from here on.
-pub(in crate::symbol_map::extraction) fn note_yii_query_assignment<'a>(
+pub(crate) fn note_yii_query_assignment<'a>(
     assign: &'a Assignment<'a>,
     ctx: &mut ExtractionCtx<'a>,
     scope_start: u32,

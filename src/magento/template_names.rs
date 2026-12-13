@@ -443,17 +443,17 @@ impl Backend {
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let (quote, _) = code.open_string?;
         let literal_start = quote + 1;
-        let names_template =
-            crate::completion::eloquent_string::detect_string_call_context(content, cursor, code)
-                .is_some_and(|call| {
-                    call.arg_index == 0
-                        && !call.is_static
-                        && call.method_name.eq_ignore_ascii_case("setTemplate")
-                })
-                || code
-                    .code_before
-                    .strip_suffix('=')
-                    .is_some_and(|before| before.trim_end().ends_with("$_template"));
+        let names_template = crate::completion::source::string_call::detect_string_call_context(
+            content, cursor, code,
+        )
+        .is_some_and(|call| {
+            call.arg_index == 0
+                && !call.is_static
+                && call.method_name.eq_ignore_ascii_case("setTemplate")
+        }) || code
+            .code_before
+            .strip_suffix('=')
+            .is_some_and(|before| before.trim_end().ends_with("$_template"));
         if !names_template {
             return None;
         }

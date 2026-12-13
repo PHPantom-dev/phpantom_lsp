@@ -4,7 +4,11 @@
 
 use std::ops::ControlFlow;
 
-use crate::parser::{innermost_node_at, walk_nodes_with_start};
+#[cfg(feature = "laravel")]
+use crate::parser::innermost_node_at;
+#[cfg(feature = "laravel")]
+use crate::parser::walk_nodes_with_start;
+#[cfg(feature = "laravel")]
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
 
@@ -15,6 +19,7 @@ use mago_syntax::cst::*;
 ///
 /// The visitor returns `ControlFlow::Continue(())` to keep walking or
 /// `ControlFlow::Break(())` to stop early (e.g. after finding a match).
+#[cfg(feature = "laravel")]
 pub(crate) fn walk_all_php_expressions(
     content: &str,
     visitor: &mut impl FnMut(&Expression<'_>) -> ControlFlow<()>,
@@ -41,6 +46,7 @@ pub(crate) fn walk_program_expressions(
 /// Like [`walk_program_expressions`], but rooted at a single expression the
 /// caller already holds (e.g. one argument of a call it matched), descending
 /// into closure and arrow-function bodies the same way.
+#[cfg(feature = "laravel")]
 pub(crate) fn walk_expression_tree(
     expr: &Expression<'_>,
     visitor: &mut impl FnMut(&Expression<'_>) -> ControlFlow<()>,
@@ -64,6 +70,7 @@ pub(crate) fn walk_block_expressions(
 // ─── Scope walking ──────────────────────────────────────────────────────────
 
 /// Whether `span` covers `offset`, inclusive at both ends.
+#[cfg(feature = "laravel")]
 pub(crate) fn covers(span: Span, offset: u32) -> bool {
     offset >= span.start.offset && offset <= span.end.offset
 }
@@ -80,6 +87,7 @@ pub(crate) fn covers(span: Span, offset: u32) -> bool {
 /// subtree that does not cover the offset cannot hold the body that does.
 /// That keeps the search proportional to nesting depth rather than to file
 /// size.
+#[cfg(feature = "laravel")]
 pub(crate) fn enclosing_body<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     offset: u32,
@@ -111,6 +119,7 @@ pub(crate) fn enclosing_body<'ast, 'arena>(
 /// Callers are looking for a construct that *completes* before the cursor,
 /// and one cannot end before the cursor without starting before it, so
 /// subtrees that begin at or after the cursor are skipped rather than walked.
+#[cfg(feature = "laravel")]
 pub(crate) fn walk_before_cursor<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     cursor: u32,
@@ -128,6 +137,7 @@ pub(crate) fn walk_before_cursor<'ast, 'arena>(
 /// function-like body encloses: a route file registers its routes at the top
 /// level of the script, so a `$path = …` written inside a function or closure
 /// further up the file says nothing about the value in force there.
+#[cfg(feature = "laravel")]
 pub(crate) fn walk_file_scope_before_cursor<'ast, 'arena>(
     root: Node<'ast, 'arena>,
     cursor: u32,
@@ -140,6 +150,7 @@ pub(crate) fn walk_file_scope_before_cursor<'ast, 'arena>(
 
 /// Whether a node's body runs with a fresh set of local variables rather than
 /// the ones its surroundings hold.
+#[cfg(feature = "laravel")]
 fn opens_variable_scope(node: Node<'_, '_>) -> bool {
     matches!(
         node,
@@ -154,6 +165,7 @@ fn opens_variable_scope(node: Node<'_, '_>) -> bool {
 /// Whether a construct ending at `end` is a better candidate than the one
 /// already in `best`: it has to finish before the cursor, and later beats
 /// earlier so the nearest preceding construct wins.
+#[cfg(feature = "laravel")]
 pub(crate) fn beats_best<T>(best: &Option<(u32, T)>, end: u32, cursor: u32) -> bool {
     end <= cursor && best.as_ref().is_none_or(|(seen, _)| end >= *seen)
 }
@@ -449,6 +461,6 @@ fn walk_array_el_depth(
     ControlFlow::Continue(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "laravel"))]
 #[path = "expr_walker_tests.rs"]
 mod tests;

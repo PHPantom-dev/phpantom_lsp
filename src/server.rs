@@ -253,7 +253,7 @@ impl Backend {
         // Pint or blade-formatter when the project formats Blade with one,
         // the built-in reindenter otherwise.
         let is_blade = self.is_blade_file(&uri);
-        let blade_options = formatting::blade::options_from_lsp(options);
+        let blade_options = crate::blade::formatting::options_from_lsp(options);
 
         // Resolving the strategy reads composer.json and running it may
         // spawn an external tool, so all of it stays off the async runtime.

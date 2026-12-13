@@ -636,6 +636,7 @@ pub(crate) enum SymbolKind {
     ///
     /// The span covers the string content inside the quotes so find-references
     /// and rename can link the registration site with macro call sites.
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     LaravelMacroString {
         /// Macro method name, e.g. `"sumPrices"`.
         name: String,
@@ -647,6 +648,7 @@ pub(crate) enum SymbolKind {
     /// The span covers the string content inside the quotes.  Hover and
     /// diagnostics resolve it against the enclosing command class's parsed
     /// `$signature` (looked up on demand via the span offset).
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     CommandOwnParam {
         /// The parameter name, e.g. `"user"` or `"queue"`.
         name: String,

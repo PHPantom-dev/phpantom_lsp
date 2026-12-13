@@ -82,7 +82,7 @@ pub(crate) enum AstIndexParseResult {
 pub(crate) struct AstIndexUpdate {
     pub(super) uri: String,
     pub(super) parse_errors: Vec<ParseErrorEntry>,
-    pub(super) classes: Vec<Arc<ClassInfo>>,
+    pub(crate) classes: Vec<Arc<ClassInfo>>,
     pub(super) use_map: HashMap<String, String>,
     pub(super) symbol_imports: crate::types::SymbolImports,
     pub(super) resolved_names: Arc<OwnedResolvedNames>,
@@ -346,7 +346,7 @@ impl Backend {
                 content,
                 &owned_resolved,
                 crate::symbol_map::extraction::Frameworks {
-                    laravel: self.resolved_class_cache.read().laravel().is_enabled(),
+                    laravel: self.resolved_class_cache.read().is_laravel_enabled(),
                     symfony: self.is_symfony_project(),
                     service_container: self.reads_service_container(),
                     drupal: self.is_drupal_project(),

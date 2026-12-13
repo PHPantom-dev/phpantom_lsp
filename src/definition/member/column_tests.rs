@@ -1,5 +1,7 @@
+#[cfg(feature = "laravel")]
 use crate::Backend;
 
+#[cfg(feature = "laravel")]
 #[test]
 fn missing_column_declarations_terminate_across_shared_and_unresolved_traits() {
     let backend = Backend::new_test();
@@ -20,6 +22,7 @@ class Customer extends Base { use First, Second, Unavailable; }
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn missing_column_declarations_terminate_on_cyclic_inheritance() {
     let backend = Backend::new_test();

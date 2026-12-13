@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::Backend;
+use crate::laravel::virtual_members::canonical_view_name;
 use crate::symbol_map::{StringKeyKind, SymbolKind};
-use crate::virtual_members::laravel::canonical_view_name;
 
 use super::call_site_inference::{BladeCallerSnapshot, BladeScope, ViewCallerSnapshot};
 

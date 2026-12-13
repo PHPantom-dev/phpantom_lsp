@@ -8,22 +8,29 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(feature = "laravel")]
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use crate::Backend;
+#[cfg(feature = "laravel")]
 use crate::completion::source::code_context::CodeContext;
+#[cfg(feature = "laravel")]
 use crate::types::FileContext;
 
+#[cfg(feature = "laravel")]
 pub(crate) fn is_render_call(_clean_subject: &str, _member_name: &str) -> bool {
     false
 }
 
+#[cfg(feature = "laravel")]
 pub(crate) fn is_render_function(_name: &str) -> bool {
     false
 }
 
+#[cfg(feature = "laravel")]
 pub(crate) const ROUTE_PAGE_ARG: usize = 1;
 
+#[cfg(feature = "laravel")]
 pub(crate) fn is_route_call(_clean_subject: &str, _member_name: &str) -> bool {
     false
 }
@@ -33,10 +40,12 @@ pub(crate) fn is_route_call(_clean_subject: &str, _member_name: &str) -> bool {
 pub(crate) struct InertiaPages;
 
 impl InertiaPages {
+    #[cfg(feature = "laravel")]
     pub(crate) fn page_file(&self, _name: &str) -> Option<PathBuf> {
         None
     }
 
+    #[cfg(feature = "laravel")]
     pub(crate) fn has_page(&self, _name: &str) -> Option<bool> {
         None
     }
@@ -55,6 +64,7 @@ impl Backend {
         Arc::default()
     }
 
+    #[cfg(feature = "laravel")]
     pub(crate) fn inertia_prop_completion(
         &self,
         _content: &str,

@@ -1181,6 +1181,7 @@ pub(crate) fn code_follows_on_line(content: &str, offset: usize) -> bool {
 /// Whether the file declares a namespace.  An unqualified name in a file
 /// without one resolves in the global namespace, where Laravel's class
 /// aliases live.
+#[cfg(feature = "laravel")]
 pub(crate) fn source_declares_namespace(content: &str) -> bool {
     content.lines().any(|line| {
         let mut line = line.trim_start();

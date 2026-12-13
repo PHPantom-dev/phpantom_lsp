@@ -125,7 +125,7 @@ fn property_type_hint_in(
     // `$model->orderproducts` flows through `__get()` → `isRelation()` →
     // `method_exists()`, so a relation-backed virtual property matches the
     // relationship regardless of the case used at the access site.
-    if crate::virtual_members::laravel::class_has_relation_method_ci(merged, prop_name)
+    if crate::laravel::class_has_relation_method_ci(merged, prop_name)
         && let Some(hint) = merged
             .properties
             .iter()

@@ -265,11 +265,11 @@ pub(crate) fn is_subtype_of_typed(
         return true;
     }
 
-    if crate::virtual_members::laravel::has_model_type_operator(subtype)
-        || crate::virtual_members::laravel::has_model_type_operator(supertype)
+    if crate::laravel::has_model_type_operator(subtype)
+        || crate::laravel::has_model_type_operator(supertype)
     {
-        let sub = crate::virtual_members::laravel::expand_model_type(subtype, class_loader);
-        let sup = crate::virtual_members::laravel::expand_model_type(supertype, class_loader);
+        let sub = crate::laravel::expand_model_type(subtype, class_loader);
+        let sup = crate::laravel::expand_model_type(supertype, class_loader);
         if &sub != subtype || &sup != supertype {
             return is_subtype_of_typed(&sub, &sup, class_loader);
         }
@@ -592,11 +592,9 @@ pub(crate) fn is_subtype_of_typed(
                 crate::virtual_members::active_resolved_class_cache(),
             );
             return resolved.properties.iter().any(|p| *p.name == *prop_name)
-                || crate::virtual_members::laravel::where_property::collect_column_names(
-                    &resolved,
-                )
-                .iter()
-                .any(|col| *col == *prop_name);
+                || crate::laravel::collect_column_names(&resolved)
+                    .iter()
+                    .any(|col| *col == *prop_name);
         }
         return true;
     }

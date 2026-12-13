@@ -7,10 +7,14 @@
 
 use std::fs;
 
+#[cfg(feature = "laravel")]
 use crate::common::{
-    ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB, complete_labels_at_opened,
-    complete_labels_at_opened_with_trigger, create_psr4_workspace, open_document,
-    open_initialized_php, open_php_at, position_after, workspace_uri,
+    ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB, complete_labels_at_opened_with_trigger,
+    open_document, workspace_uri,
+};
+use crate::common::{
+    complete_labels_at_opened, create_psr4_workspace, open_initialized_php, open_php_at,
+    position_after,
 };
 
 /// Open `content` at `path` in a workspace laid out by `composer_json` and
@@ -310,6 +314,7 @@ class Consumer {
 /// A namespace spread over the directories of an array mapping is found
 /// in each of them: component classes under either `app/` or `src/`
 /// answer to their tags.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn components_in_every_directory_of_an_array_mapping_resolve() {
     let composer = r#"{"autoload": {"psr-4": {

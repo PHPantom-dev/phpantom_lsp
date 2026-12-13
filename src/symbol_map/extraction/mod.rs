@@ -34,290 +34,292 @@ use crate::util::strip_fqn_prefix;
 /// them here eliminates the `#[allow(clippy::too_many_arguments)]` annotations
 /// that were required on 19 functions and makes it trivial to add new
 /// accumulated data in the future without touching every call site.
-struct ExtractionCtx<'a> {
+pub(crate) struct ExtractionCtx<'a> {
     /// Navigable symbol spans (class refs, member accesses, variables, …).
-    spans: Vec<SymbolSpan>,
+    pub(crate) spans: Vec<SymbolSpan>,
     /// Start offsets of the docblocks the AST walk has already extracted
     /// symbols from, so the sweep for floating docblocks does not parse
     /// them a second time.
-    walked_docblocks: Vec<u32>,
+    pub(crate) walked_docblocks: Vec<u32>,
     /// Variable definition sites (assignments, parameters, foreach, …).
-    var_defs: Vec<VarDefSite>,
+    pub(crate) var_defs: Vec<VarDefSite>,
     /// Scope ranges `(start, end)` for functions, methods, closures, etc.
-    scopes: Vec<(u32, u32)>,
+    pub(crate) scopes: Vec<(u32, u32)>,
     /// Scope start offsets of arrow functions (inheriting scopes).
-    arrow_fn_scopes: Vec<u32>,
+    pub(crate) arrow_fn_scopes: Vec<u32>,
     /// Body boundaries `(body_start, body_end)` for closures and arrow fns.
     /// For closures the body start is the `{` offset; for arrow functions
     /// it is the `=>` token offset.  Used by signature help suppression.
-    body_scopes: Vec<(u32, u32)>,
+    pub(crate) body_scopes: Vec<(u32, u32)>,
     /// `(name token, body start)` for every named function-like this file
     /// declares.  A function's parameters sit between the two, and a closure
     /// written in a parameter's default value opens a scope in that stretch
     /// too, so pairing the two is what tells one function's parameter list
     /// from the next function's.
-    named_function_bodies: Vec<(u32, u32)>,
+    pub(crate) named_function_bodies: Vec<(u32, u32)>,
     /// Narrowing block boundaries `(start, end)` for if-body, elseif-body,
     /// else-body, match-arm, and switch-case blocks.  Used by the
     /// diagnostic subject cache to determine whether two variable accesses
     /// are in the same narrowing context.  Accesses in the same block get
     /// the same instanceof narrowing applied and can share a cache entry.
-    narrowing_blocks: Vec<(u32, u32)>,
+    pub(crate) narrowing_blocks: Vec<(u32, u32)>,
     /// Offsets of `assert($var instanceof ...)` expression statements.
     /// Used as sequential narrowing boundaries in the diagnostic cache.
-    assert_narrowing_offsets: Vec<u32>,
+    pub(crate) assert_narrowing_offsets: Vec<u32>,
     /// `@template` parameter definitions with their scoping ranges.
-    template_defs: Vec<TemplateParamDef>,
+    pub(crate) template_defs: Vec<TemplateParamDef>,
     /// Call-site records for signature help and conditional return types.
-    call_sites: CallSites,
+    pub(crate) call_sites: CallSites,
     /// `(start, args_start)` of each call written as a statement of its own.
-    discarded_calls: Vec<(u32, u32)>,
+    pub(crate) discarded_calls: Vec<(u32, u32)>,
     /// `(start, args_start)` of each function, method, and static method
     /// call.
-    value_calls: Vec<(u32, u32)>,
+    pub(crate) value_calls: Vec<(u32, u32)>,
     /// `args_start` of each call whose value nothing reads.
-    unused_result_calls: Vec<u32>,
+    pub(crate) unused_result_calls: Vec<u32>,
     /// Ranges where `break` is valid (loops and `switch`).
-    breakable_scopes: Vec<(u32, u32)>,
+    pub(crate) breakable_scopes: Vec<(u32, u32)>,
     /// Ranges where `continue` is valid (loops only).
-    loop_scopes: Vec<(u32, u32)>,
+    pub(crate) loop_scopes: Vec<(u32, u32)>,
     /// Ranges of `switch` bodies (where `case/default` labels are valid).
-    switch_scopes: Vec<(u32, u32)>,
+    pub(crate) switch_scopes: Vec<(u32, u32)>,
     /// Ranges of static method bodies `(start_offset, end_offset)`.
     /// Used to detect whether `$this` is unavailable at a given offset.
-    static_method_scopes: Vec<(u32, u32)>,
+    pub(crate) static_method_scopes: Vec<(u32, u32)>,
     /// Ranges of non-static (instance) method bodies.
-    instance_method_scopes: Vec<(u32, u32)>,
+    pub(crate) instance_method_scopes: Vec<(u32, u32)>,
     /// Trivia (comments, whitespace) from the parsed program.
-    trivias: &'a [Trivia<'a>],
+    pub(crate) trivias: &'a [Trivia<'a>],
     /// The full source text of the file being extracted.
-    content: &'a str,
+    pub(crate) content: &'a str,
     /// Semantic names resolved by `mago-names` for this file. Production
     /// indexing supplies this so Laravel-specific syntax does not guess from
     /// an alias or a namespace-local homonym. Syntax-only tests omit it.
-    resolved_names: Option<&'a OwnedResolvedNames>,
+    pub(crate) resolved_names: Option<&'a OwnedResolvedNames>,
     /// String keys whose meaning depends on a workspace symbol being
     /// absent. They are activated after the batch publishes its declarations.
-    conditional_string_key_spans: Vec<super::ConditionalStringKeySpan>,
+    pub(crate) conditional_string_key_spans: Vec<super::ConditionalStringKeySpan>,
     /// Closures and arrow functions passed as arguments to callable-typed
     /// parameters, used by inlay hints.
-    untyped_closure_sites: Vec<UntypedClosureSite>,
+    pub(crate) untyped_closure_sites: Vec<UntypedClosureSite>,
     /// String keys whose receiver only a type settles, left for
     /// `Backend::typed_receiver_spans_for` to confirm.
-    typed_receiver_sites: Vec<TypedReceiverSite>,
+    pub(crate) typed_receiver_sites: Vec<TypedReceiverSite>,
     /// Possible morph aliases whose model and type column are resolved lazily.
-    morph_column_sites: Vec<MorphColumnSite>,
+    pub(crate) morph_column_sites: Vec<MorphColumnSite>,
     /// The model argument of each authorization check that named one.
-    gate_subjects: Vec<crate::symbol_map::GateSubject>,
+    pub(crate) gate_subjects: Vec<crate::symbol_map::GateSubject>,
     /// The Messenger handlers the file's `#[AsMessageHandler]` attributes
     /// register.
-    messenger_handlers: Vec<crate::symbol_map::MessengerHandlerSite>,
+    pub(crate) messenger_handlers: Vec<crate::symbol_map::MessengerHandlerSite>,
     /// The event subscriptions keyed by a class constant.
-    event_constant_keys: Vec<crate::symbol_map::EventConstantKey>,
+    pub(crate) event_constant_keys: Vec<crate::symbol_map::EventConstantKey>,
     /// The event subscriptions that list other than one listener.
-    event_listener_lists: Vec<(u32, u32)>,
+    pub(crate) event_listener_lists: Vec<(u32, u32)>,
     /// The Twig filters and functions the file declares.
-    twig_callables: Vec<crate::symbol_map::TwigCallableSite>,
+    pub(crate) twig_callables: Vec<crate::symbol_map::TwigCallableSite>,
     /// The variables the file's renders hand Twig templates.
-    twig_contexts: Vec<crate::symbol_map::TwigContextSite>,
+    pub(crate) twig_contexts: Vec<crate::symbol_map::TwigContextSite>,
     /// What the file's PHP configurator calls declare a service or a
     /// parameter as.
-    container_values: Vec<crate::symbol_map::ContainerValueSite>,
+    pub(crate) container_values: Vec<crate::symbol_map::ContainerValueSite>,
     /// The services the file's PHP configurator calls say decorate another.
-    service_decorations: Vec<crate::symbol_map::ServiceDecoration>,
+    pub(crate) service_decorations: Vec<crate::symbol_map::ServiceDecoration>,
     /// The entity types the file's entity classes declare.
-    entity_types: Vec<crate::symbol_map::EntityTypeSite>,
-    drupal_base_field_methods: Vec<crate::symbol_map::BaseFieldMethodSite>,
-    drupal_field_items: Vec<crate::symbol_map::FieldItemSite>,
+    pub(crate) entity_types: Vec<crate::symbol_map::EntityTypeSite>,
+    pub(crate) drupal_base_field_methods: Vec<crate::symbol_map::BaseFieldMethodSite>,
+    pub(crate) drupal_field_items: Vec<crate::symbol_map::FieldItemSite>,
     /// The classes the file's Drupal plugin declarations are written on.
-    drupal_plugin_classes: Vec<crate::symbol_map::PluginClassSite>,
-    drupal_plugin_managers: Vec<crate::symbol_map::PluginManagerSite>,
-    drupal_plugins: Vec<crate::symbol_map::PluginDeclarationSite>,
+    pub(crate) drupal_plugin_classes: Vec<crate::symbol_map::PluginClassSite>,
+    pub(crate) drupal_plugin_managers: Vec<crate::symbol_map::PluginManagerSite>,
+    pub(crate) drupal_plugins: Vec<crate::symbol_map::PluginDeclarationSite>,
     /// Whether the file is a Drupal site's and says `#type`, the key a
     /// render array names its element under.  Spares every other file's
     /// arrays and assignments the look.
-    drupal_type_keys: bool,
+    pub(crate) drupal_type_keys: bool,
     /// Likewise for `#theme`, the key a render array names its theme hook
     /// under, which `#theme_wrappers` starts with.
-    drupal_theme_keys: bool,
+    pub(crate) drupal_theme_keys: bool,
     /// Likewise for the keys a form or render array holds its callbacks
     /// under, such as `#submit` and `#pre_render`.
-    drupal_callback_keys: bool,
-    drupal_route_patterns: Vec<String>,
-    drupal_route_aliases: Vec<String>,
+    pub(crate) drupal_callback_keys: bool,
+    pub(crate) drupal_route_patterns: Vec<String>,
+    pub(crate) drupal_route_aliases: Vec<String>,
     /// The Drupal routes the file's `#[Route]` attributes declare.
-    drupal_routes: Vec<crate::symbol_map::DrupalRouteSite>,
-    drupal_hooks: Vec<crate::symbol_map::HookSite>,
-    drupal_computed_hooks: Vec<crate::symbol_map::ComputedHookSite>,
-    drupal_callbacks: Vec<crate::symbol_map::DrupalCallbackSite>,
+    pub(crate) drupal_routes: Vec<crate::symbol_map::DrupalRouteSite>,
+    pub(crate) drupal_hooks: Vec<crate::symbol_map::HookSite>,
+    pub(crate) drupal_computed_hooks: Vec<crate::symbol_map::ComputedHookSite>,
+    pub(crate) drupal_callbacks: Vec<crate::symbol_map::DrupalCallbackSite>,
     /// What the file holds of Drupal hooks, which its path says.
-    drupal_file: crate::drupal::hooks::DrupalFile,
+    pub(crate) drupal_file: crate::drupal::hooks::DrupalFile,
     /// A procedural function with `#[ProceduralHookScanStop]` was read:
     /// Drupal's hook collector reads no function after it.
-    drupal_hook_scan_stopped: bool,
+    pub(crate) drupal_hook_scan_stopped: bool,
     /// Current conditional nesting depth (if/else, switch, while, for, etc.).
     /// Incremented when entering a conditional block, decremented when leaving.
-    cond_nesting_depth: u16,
+    pub(crate) cond_nesting_depth: u16,
     /// Stack of block-end offsets for each conditional nesting level.
     /// The top of the stack is the end of the innermost conditional block.
-    cond_block_end_stack: Vec<u32>,
+    pub(crate) cond_block_end_stack: Vec<u32>,
     /// Whether the file imports from `Illuminate\Container\Attributes\`
     /// (checked once lazily, cached for all attribute inspections).
-    has_laravel_container_attrs: Option<bool>,
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
+    pub(crate) has_laravel_container_attrs: Option<bool>,
     /// Whether the file imports from `PHPUnit\Framework\Attributes\`, cached
     /// the same way as [`Self::has_laravel_container_attrs`].
-    has_phpunit_attrs: Option<bool>,
+    pub(crate) has_phpunit_attrs: Option<bool>,
     /// Whether the file imports from `Codeception\Attribute\`, cached the
     /// same way.
-    has_codeception_attrs: Option<bool>,
+    pub(crate) has_codeception_attrs: Option<bool>,
     /// Whether the file imports from `Illuminate\Foundation\Http\Attributes\`,
     /// cached the same way.  Gates recognition of a short `#[RedirectToRoute]`
     /// as a route-name reference.
-    has_laravel_http_attrs: Option<bool>,
+    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
+    pub(crate) has_laravel_http_attrs: Option<bool>,
     /// Whether the members currently being extracted belong to a class that
     /// syntactically extends an Artisan console command (or is `#[AsCommand]`
     /// decorated).  Gates recognition of `$this->call('cmd')` /
     /// `$this->callSilently('cmd')` as command-name references.
-    in_console_command: bool,
+    pub(crate) in_console_command: bool,
     /// Whether the members currently being extracted belong to a class that
     /// syntactically extends `Illuminate\Mail\Mailable`.  Gates recognition
     /// of `$this->view('emails.shipped')` and of `new Content(view: …)` as
     /// view-name references.
-    in_mailable: bool,
+    pub(crate) in_mailable: bool,
     /// The `@coversDefaultClass` of the class whose members are currently
     /// being extracted.  It is what gives `@covers ::name` on a test method
     /// a subject; without one that shape names a global function.
-    covers_default_class: Option<crate::atom::Atom>,
+    pub(crate) covers_default_class: Option<crate::atom::Atom>,
     /// Whether the project builds a Symfony service container.  Gates the
     /// container calls recorded for the type engine to confirm, which
     /// `get()` and `set()` would otherwise record all over any other
     /// project.
-    symfony: bool,
+    pub(crate) symfony: bool,
     /// Whether the project uses Laravel.  Gates the `env()` reads, the
     /// view-receiver sites and the morph column sites, which every plain
     /// `->make('x')` or `$x->prop === 'literal'` would otherwise record.
-    laravel: bool,
+    pub(crate) laravel: bool,
     /// Whether the project builds a Symfony service container, as Symfony
     /// and Drupal both do.  Gates the container lookups recorded for the
     /// type engine to confirm as naming a service or a parameter.
-    service_container: bool,
+    pub(crate) service_container: bool,
     /// Whether the project is a Drupal site.  Gates the lookups only
     /// Drupal makes, such as `\Drupal::service()`, the entity types an
     /// entity class declares, and the entity type IDs its manager reads.
-    drupal: bool,
+    pub(crate) drupal: bool,
     /// Whether the project is a Magento project.  Gates the event names
     /// recorded for the type engine to confirm as dispatched by its event
     /// manager, and the template names a block's `setTemplate()` and
     /// `$_template` read.
-    magento: bool,
+    pub(crate) magento: bool,
     /// Whether the file is a Drupal site's and says `#attached`, the only
     /// key of a render array its libraries are attached under.  Spares
     /// every other file's arrays and assignments the look.
-    drupal_attached: bool,
+    pub(crate) drupal_attached: bool,
     /// Whether the project uses Twig, outside Symfony too.  Gates the
     /// `render()` calls recorded for the type engine to confirm as naming
     /// a template.
-    twig: bool,
+    pub(crate) twig: bool,
     /// The directory of the file, when the project is a Yii application.
     /// Gates the render calls recorded as naming a view, and is what a
     /// path built from `__DIR__` evaluates against.
-    yii_dir: Option<&'a std::path::Path>,
+    pub(crate) yii_dir: Option<&'a std::path::Path>,
     /// What a view name in the code being extracted is relative to.
-    yii_view_scope: YiiViewScope,
+    pub(crate) yii_view_scope: YiiViewScope,
     /// The category the translators of the class being extracted look
     /// message IDs up in when a call names none.
-    yii_category: YiiCategory,
+    pub(crate) yii_category: YiiCategory,
     /// Where the name of the class being extracted is written, for the
     /// controller a renderer's `withController($this)` names and the class a
     /// Twig extension's `[$this, 'method']` callable calls.
-    class_name_offset: Option<u32>,
+    pub(crate) class_name_offset: Option<u32>,
     /// Whether the file names anything from Symfony's container
     /// configurator namespace, checked once lazily.
-    uses_symfony_configurators: Option<bool>,
+    pub(crate) uses_symfony_configurators: Option<bool>,
     /// Likewise for Symfony's routing configurator namespace.
-    uses_symfony_routing_configurators: Option<bool>,
+    pub(crate) uses_symfony_routing_configurators: Option<bool>,
     /// Whether the file imports the class of Symfony's `@Route` docblock
     /// annotation, checked once lazily.
-    uses_route_annotations: Option<bool>,
+    pub(crate) uses_route_annotations: Option<bool>,
     /// The parameters typed as Symfony's routing configurator, by name,
     /// whose `import()` loads routes from elsewhere.
-    routing_configurator_params: Vec<String>,
+    pub(crate) routing_configurator_params: Vec<String>,
     /// The variables holding a routing configurator, by name, with the
     /// name prefix the routes added on them take, or `None` when it is
     /// not written as a literal.  The latest assignment of a name wins.
-    route_prefix_vars: Vec<(String, Option<String>)>,
+    pub(crate) route_prefix_vars: Vec<(String, Option<String>)>,
     /// The routes the file loads from elsewhere, each with the offset of
     /// the `import()` call a later `namePrefix()` finds it by.
-    route_imports: Vec<(u32, crate::symbol_map::RouteImport)>,
+    pub(crate) route_imports: Vec<(u32, crate::symbol_map::RouteImport)>,
     /// The `try` blocks whose `catch` copes with a missing name, by byte
     /// range, with the kinds of name it copes with (see
     /// [`crate::symbol_map::LookupGuards`]).
-    lookup_guards: Vec<(u32, u32, u8)>,
+    pub(crate) lookup_guards: Vec<(u32, u32, u8)>,
     /// The variables and properties the file assigns a router or a Twig
     /// environment it builds itself, by their text, with the kind of name
     /// they hold as a guard bit (see [`crate::symbol_map::LookupGuards`]).
-    own_receivers: Vec<(String, u8)>,
+    pub(crate) own_receivers: Vec<(String, u8)>,
     /// Where the name of each lookup on something that may be one of
     /// [`Self::own_receivers`] starts, with the text of the receiver and the
     /// kind of name it looks up as a guard bit.
-    own_receiver_lookups: Vec<(u32, String, u8)>,
+    pub(crate) own_receiver_lookups: Vec<(u32, String, u8)>,
     /// Whether the file declares a Twig loader class of its own.
-    declares_twig_loader: bool,
+    pub(crate) declares_twig_loader: bool,
     /// Whether the file sets parameters every Yii view shares in a way that
     /// cannot be read.
-    sets_unread_yii_view_parameters: bool,
+    pub(crate) sets_unread_yii_view_parameters: bool,
     /// Whether the project is a Yii application, which [`Self::yii_dir`]
     /// says.  Gates the route definitions, the route arguments, and the URL
     /// generator calls recorded for the type engine to confirm.
-    yii: bool,
+    pub(crate) yii: bool,
     /// Whether the file names anything from Yii's router, checked once
     /// lazily.
-    names_yii_router: Option<bool>,
+    pub(crate) names_yii_router: Option<bool>,
     /// The byte ranges of the `Route` and `Group` chains read, whose inner
     /// calls the walk reaches afterwards (some more than once) and must not
     /// read again.
-    yii_read_chains: Vec<(u32, u32)>,
+    pub(crate) yii_read_chains: Vec<(u32, u32)>,
     /// The routes the file declares.
-    routes: Vec<crate::symbol_map::RouteSite>,
+    pub(crate) routes: Vec<crate::symbol_map::RouteSite>,
     /// Whether the project uses Tempest.  Gates the route attributes
     /// recorded for the type engine to confirm.
-    tempest: bool,
+    pub(crate) tempest: bool,
     /// Method attributes that may declare a Tempest route.
-    tempest_routes: Vec<crate::tempest::routes::RouteAttribute>,
+    pub(crate) tempest_routes: Vec<crate::tempest::routes::RouteAttribute>,
     /// Argument-list starts of calls to Tempest's `uri()` helper.
-    tempest_uri_calls: Vec<u32>,
+    pub(crate) tempest_uri_calls: Vec<u32>,
     /// The classes the file's DI definitions bind and build.
-    yii_definitions: Vec<crate::symbol_map::YiiDefinitionSite>,
+    pub(crate) yii_definitions: Vec<crate::symbol_map::YiiDefinitionSite>,
     /// The file's DI definition arrays that build a known class.
-    yii_definition_bodies: Vec<crate::symbol_map::YiiDefinitionBody>,
+    pub(crate) yii_definition_bodies: Vec<crate::symbol_map::YiiDefinitionBody>,
     /// The relations the file's Active Record calls name.
-    yii_relations: Vec<crate::symbol_map::YiiRelationSite>,
+    pub(crate) yii_relations: Vec<crate::symbol_map::YiiRelationSite>,
     /// The `yiisoft/db` query chains the file writes, and the table and
     /// column names they write.
-    yii_queries: Vec<crate::symbol_map::YiiQuerySite>,
-    yii_query_names: Vec<crate::symbol_map::YiiQueryName>,
+    pub(crate) yii_queries: Vec<crate::symbol_map::YiiQuerySite>,
+    pub(crate) yii_query_names: Vec<crate::symbol_map::YiiQueryName>,
     /// The tables the queries held in each variable have named so far.
-    yii_query_vars: Vec<YiiQueryVar>,
+    pub(crate) yii_query_vars: Vec<YiiQueryVar>,
     /// Whether the file is handed the Yii `$params` (see
     /// [`Frameworks::yii_params`]).
-    yii_params: bool,
+    pub(crate) yii_params: bool,
     /// Whether the project uses Doctrine, which gates reading DQL.
-    doctrine: bool,
+    pub(crate) doctrine: bool,
     /// The DQL variables and fields read so far (see [`doctrine_dql`]).
     dql: doctrine_dql::DqlPending<'a>,
     /// The DQL variables settled once the file is read.
-    dql_aliases: Vec<crate::symbol_map::DqlAliasSite>,
+    pub(crate) dql_aliases: Vec<crate::symbol_map::DqlAliasSite>,
     /// Where the DQL the file holds stops following the grammar.
-    dql_syntax_errors: Vec<crate::symbol_map::DqlSyntaxSite>,
+    pub(crate) dql_syntax_errors: Vec<crate::symbol_map::DqlSyntaxSite>,
     /// DQL class names and fields, and the calls their meaning depends on.
-    dql_spans: Vec<crate::symbol_map::DqlSpanSite>,
+    pub(crate) dql_spans: Vec<crate::symbol_map::DqlSpanSite>,
     /// What each method declares on the builders it hands on.
-    dql_builder_methods: Vec<crate::symbol_map::DqlBuilderMethod>,
+    pub(crate) dql_builder_methods: Vec<crate::symbol_map::DqlBuilderMethod>,
     /// The DQL variables declared in each body whose undeclared variables
     /// wait on other methods.
-    dql_bodies: Vec<crate::symbol_map::DqlBody>,
+    pub(crate) dql_bodies: Vec<crate::symbol_map::DqlBody>,
     /// The `getQuery()` calls made on builders other methods hand on.
-    dql_runs: Vec<crate::symbol_map::DqlRun>,
+    pub(crate) dql_runs: Vec<crate::symbol_map::DqlRun>,
     /// The subject texts of the method chains read so far.
     spine_texts: SpineTexts,
     /// The methods `'Class::method'` strings and `['Class', 'method']`
@@ -325,7 +327,7 @@ struct ExtractionCtx<'a> {
     /// framework reads into the same strings (a view name, a column list)
     /// wins over the guess.  Each is the span with the extent of the
     /// strings it was read from.
-    string_callables: Vec<(SymbolSpan, (u32, u32))>,
+    pub(crate) string_callables: Vec<(SymbolSpan, (u32, u32))>,
 }
 
 /// A variable token's name without its `$`.
@@ -337,7 +339,7 @@ fn bare_variable_name(raw: &[u8]) -> String {
 /// Whether a string literal's `name` is a plain PHP identifier, so that
 /// prose such as `[$a, 'some text']` or `#[CoversMethod(Foo::class, 'not a
 /// name')]` is not turned into a symbol.
-fn is_identifier(name: &str) -> bool {
+pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
         .next()
@@ -378,7 +380,7 @@ impl<'a> ExtractionCtx<'a> {
         extract_docblock_symbols(&docblock.text, docblock.offset, &mut self.spans)
     }
 
-    fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
+    pub(crate) fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
         self.resolved_names.and_then(|names| names.get(offset))
     }
 
@@ -431,7 +433,8 @@ impl<'a> ExtractionCtx<'a> {
     /// Move string-key spans emitted since `start` into the dormant
     /// candidate list. The tail is normally one span, so removing in place
     /// avoids allocating a temporary vector on this already-rare path.
-    fn defer_string_key_spans_since(
+    #[cfg(feature = "laravel")]
+    pub(crate) fn defer_string_key_spans_since(
         &mut self,
         start: usize,
         dependency: super::StringKeyDependency,
@@ -452,11 +455,11 @@ mod doctrine_fields;
 mod drupal;
 mod expressions;
 mod keywords;
-pub(crate) mod laravel;
 mod magento;
 mod mock_methods;
 mod phpunit;
 mod statements;
+pub(crate) mod string_spans;
 mod subject_text;
 mod symfony;
 mod tempest;
@@ -470,6 +473,11 @@ mod yii_queries;
 mod yii_routes;
 mod yii_translations;
 
+use crate::laravel::{
+    emit_laravel_assignment_spans, emit_laravel_attribute_spans, emit_laravel_function_call_spans,
+    emit_laravel_instantiation_spans, emit_laravel_method_call_spans,
+    emit_laravel_route_group_spans, emit_laravel_static_call_spans, record_connection_property,
+};
 use class_like::*;
 use codeception::*;
 use doctrine_dql::*;
@@ -479,11 +487,12 @@ pub(crate) use drupal::name_shape;
 use drupal::*;
 use expressions::*;
 use keywords::*;
-use laravel::*;
 use magento::*;
 use mock_methods::*;
 use phpunit::*;
 use statements::*;
+use string_spans::*;
+pub(crate) use subject_text::expr_to_subject_text;
 use subject_text::*;
 use symfony::*;
 use twig::*;
@@ -592,7 +601,7 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
     content: &str,
     resolved_names: &OwnedResolvedNames,
 ) -> SymbolMap {
-    let mut map = extract_symbol_map_inner(
+    let map = extract_symbol_map_inner(
         program,
         content,
         Some(resolved_names),
@@ -600,7 +609,12 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
         None,
         crate::drupal::hooks::DrupalFile::Other,
     );
-    map.refresh_conditional_string_key_spans(None, |_| false);
+    #[cfg(feature = "laravel")]
+    let map = {
+        let mut map = map;
+        map.refresh_conditional_string_key_spans(None, |_| false);
+        map
+    };
     map
 }
 

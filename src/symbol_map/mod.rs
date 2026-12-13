@@ -38,7 +38,6 @@
 mod call_sites;
 pub(crate) mod docblock;
 pub(crate) mod extraction;
-pub(crate) mod laravel_resources;
 mod laravel_spans;
 mod map;
 mod morph_columns;
@@ -51,7 +50,9 @@ pub(crate) use call_sites::*;
 pub(crate) use extraction::extract_symbol_map;
 pub(crate) use laravel_spans::*;
 pub(crate) use map::*;
-pub(crate) use morph_columns::{MorphColumnReceiver, MorphColumnSite};
+#[cfg(feature = "laravel")]
+pub(crate) use morph_columns::MorphColumnReceiver;
+pub(crate) use morph_columns::MorphColumnSite;
 pub(crate) use span::*;
 pub(crate) use string_keys::*;
 pub(crate) use typed_receiver::TypedReceiverState;

@@ -40,7 +40,7 @@ impl<'a> BodyOwner<'a> {
         Self {
             method_name: Some(bytes_to_str(method.name.value)),
             is_static: method.modifiers.contains_static(),
-            has_scope_attr: crate::virtual_members::laravel::has_scope_attribute(method),
+            has_scope_attr: crate::laravel::has_scope_attribute(method),
             returns_by_reference: method.ampersand.is_some(),
         }
     }

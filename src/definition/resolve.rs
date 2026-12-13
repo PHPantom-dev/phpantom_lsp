@@ -22,11 +22,11 @@ use super::{class_keyword_location, point_location};
 use crate::Backend;
 use crate::class_lookup::find_class_by_fqn;
 use crate::composer;
+use crate::laravel;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SelfStaticParentKind, SymbolKind, SymbolSpan};
 use crate::text_position::position_to_offset;
 use crate::types::AccessKind;
-use crate::virtual_members::laravel;
 
 impl Backend {
     /// Handle a "go to definition" request.
@@ -97,7 +97,7 @@ impl Backend {
         }
 
         // Laravel config fallback: declaration sites in config/*.php
-        if self.resolved_class_cache.read().laravel().is_enabled()
+        if self.resolved_class_cache.read().is_laravel_enabled()
             && let Some(loc) =
                 laravel::resolve_config_key_definition_fallback(self, uri, content, position)
         {

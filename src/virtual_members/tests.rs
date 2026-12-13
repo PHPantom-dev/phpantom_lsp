@@ -815,12 +815,14 @@ fn merge_docblock_tag_does_not_override_real_property() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn trait_property_tag_beats_schema_column_end_to_end() {
     // Full resolution pipeline: a model whose table schema types
     // `published_at` as `string|null` but whose used trait declares
     // `@property Carbon $published_at` resolves to Carbon (issue #306).
-    use crate::virtual_members::laravel::database_schema::{SchemaIndex, parse_schema_dump};
+    #[cfg(feature = "laravel")]
+    use crate::laravel::virtual_members::database_schema::{SchemaIndex, parse_schema_dump};
 
     let mut publishes = make_class("App\\Models\\Concerns\\Publishes");
     publishes.kind = ClassLikeKind::Trait;
@@ -1189,6 +1191,7 @@ fn apply_providers_same_specificity_preserves_high_priority() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn default_providers_has_laravel_and_phpdoc() {
     let providers = default_providers(true, false);
@@ -2009,6 +2012,7 @@ fn resolve_class_fully_merges_transitive_interface_constants() {
 /// `Illuminate\Contracts\View\View` gets its concrete class bound as a
 /// mixin while it is being fully resolved, so a merge that skipped the
 /// full resolution when the cache was cold saw the bare contract.
+#[cfg(feature = "laravel")]
 #[test]
 fn interface_merge_matches_with_and_without_a_warm_cache() {
     let mut contract = make_class("Illuminate\\Contracts\\View\\View");

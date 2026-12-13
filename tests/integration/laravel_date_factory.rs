@@ -42,6 +42,7 @@ class AppServiceProvider {
 ///
 /// `None` means discovery has not run; `Some(None)` means no project override
 /// was found; `Some(Some(fqn))` is the selected class.
+#[cfg(feature = "laravel")]
 fn configured_date_class(backend: &phpantom_lsp::Backend) -> Option<Option<String>> {
     backend.laravel_date_class().read().clone()
 }

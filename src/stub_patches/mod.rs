@@ -220,10 +220,9 @@
 //! own annotations produce the same result.
 
 mod active_record;
-mod classes;
+pub(crate) mod classes;
 mod drupal;
 mod functions;
-mod laravel;
 mod magento;
 mod mockery;
 

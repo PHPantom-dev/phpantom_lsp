@@ -279,7 +279,7 @@ pub(crate) fn directive_head<'a>(
 
 /// A directive a service provider registered on top of the ones Blade
 /// compiles itself, as the provider scan recorded it (see
-/// `crate::virtual_members::laravel::ProviderResources::custom_directives`).
+/// `crate::laravel::virtual_members::ProviderResources::custom_directives`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomDirective {
     /// The registered name, without the leading `@`.

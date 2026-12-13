@@ -701,6 +701,7 @@ class Foo {
 
 // ── Blade templates ─────────────────────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 #[test]
 fn blade_template_imports_are_fixed_against_the_template() {
     let backend = create_test_backend();
@@ -731,6 +732,7 @@ use App\Models\Post;
 /// A template's `@use` directives are hoisted out of the virtual PHP it
 /// lowers to, so the fixer removes an unused one from the template's own
 /// text: the whole directive, or the one member of a group it lists.
+#[cfg(feature = "laravel")]
 #[test]
 fn unused_use_directives_are_removed_from_the_template() {
     let dir = tempfile::tempdir().expect("failed to create temp dir");
@@ -929,6 +931,7 @@ echo add(1, 2);
 
 /// A template's calls are found in the PHP it lowers to and rewritten in
 /// the template's own text.
+#[cfg(feature = "laravel")]
 #[test]
 fn replaces_deprecated_calls_in_a_template() {
     let backend = create_test_backend();

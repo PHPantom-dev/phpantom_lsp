@@ -62,7 +62,7 @@ impl Backend {
         // what it found. Outside the framework a candidate belongs to it can
         // never be confirmed, so skip it there.
         let frameworks = ReceiverFrameworks {
-            laravel: self.resolved_class_cache.read().laravel().is_enabled(),
+            laravel: self.resolved_class_cache.read().is_laravel_enabled(),
             symfony: self.is_symfony_project(),
             service_container: self.reads_service_container(),
             twig: self.is_twig_project(),

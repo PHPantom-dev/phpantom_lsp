@@ -32,14 +32,13 @@
 mod classes;
 mod covers;
 mod dispatch;
-mod eloquent;
 mod events;
 mod functions;
 mod labels;
 mod magento_extension_attributes;
 mod magento_plugins;
 mod magento_routes;
-mod member_scope;
+pub(crate) mod member_scope;
 mod members;
 mod receivers;
 mod string_keys;
@@ -103,6 +102,7 @@ impl Backend {
     }
 
     /// User-file symbol maps that mention a method in any PHP-valid casing.
+    #[cfg(feature = "laravel")]
     pub(crate) fn user_file_symbol_maps_for_methods(
         &self,
         names: &[&str],
@@ -119,6 +119,7 @@ impl Backend {
     /// typing or deadlock a parse worker.  Before the reference index
     /// is built the candidate filter is unavailable, so this falls
     /// back to every parsed user file.
+    #[cfg(feature = "laravel")]
     pub(crate) fn user_file_symbol_maps_for_reference_keys_nonblocking(
         &self,
         keys: &[ReferenceIndexKey],
@@ -363,7 +364,7 @@ impl<'a> SpanFqnResolver<'a> {
 }
 
 /// Normalise a class FQN: strip leading `\` if present.
-pub(super) fn normalize_fqn(fqn: &str) -> String {
+pub(crate) fn normalize_fqn(fqn: &str) -> String {
     strip_fqn_prefix(fqn).to_string()
 }
 
@@ -526,7 +527,7 @@ pub(super) fn member_candidate_keys(
 /// the top, which makes a busy file quadratic in its own size.
 ///
 /// [`offset_to_position`]: crate::text_position::offset_to_position
-pub(super) struct CandidateFile<'a> {
+pub(crate) struct CandidateFile<'a> {
     backend: &'a Backend,
     uri: &'a str,
     url: std::cell::OnceCell<Option<Uri>>,

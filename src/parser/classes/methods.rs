@@ -6,15 +6,13 @@ use mago_syntax::cst::*;
 
 use crate::atom::{Atom, AtomMap, atom, atom_bytes, bytes_to_str};
 use crate::docblock;
+use crate::laravel::{has_scope_attribute, relationship_has_default, relationship_return_type};
 use crate::parser::signature::{Signature, extract_signature, template_bounds_in_scope};
 use crate::parser::{
     DocblockCtx, declares_parameter, extract_hint_type, extract_visibility, merge_deprecation_info,
 };
 use crate::php_type::PhpType;
 use crate::types::*;
-use crate::virtual_members::laravel::{
-    has_scope_attribute, relationship_has_default, relationship_return_type,
-};
 
 use super::resolve_written_class;
 
@@ -80,11 +78,8 @@ pub(super) fn extract_method<'a>(
     let return_type =
         crate::yii::active_record::relation_getter_return_type(return_type, method, doc_ctx);
     let relation_has_default = relationship_has_default(return_type.as_ref(), method);
-    let has_attribute_setter = crate::virtual_members::laravel::has_attribute_setter(
-        return_type.as_ref(),
-        method,
-        doc_ctx,
-    );
+    let has_attribute_setter =
+        crate::laravel::has_attribute_setter(return_type.as_ref(), method, doc_ctx);
 
     // Merge `@param` docblock types into parameter type hints so that
     // callable signatures like `callable(User): void` are preserved.  This

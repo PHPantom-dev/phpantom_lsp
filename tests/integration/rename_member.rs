@@ -1040,6 +1040,7 @@ async fn rename_unit_enum_case() {
 
 // ─── Eloquent magic members ─────────────────────────────────────────────────
 
+#[cfg(feature = "laravel")]
 const ELOQUENT_MODEL: &str = r#"<?php
 namespace Illuminate\Database\Eloquent {
     abstract class Model {}
@@ -1054,6 +1055,7 @@ namespace App {
 }
 "#;
 
+#[cfg(feature = "laravel")]
 const ELOQUENT_USAGE: &str = r#"<?php
 namespace App;
 function show(Author $author): void {
@@ -1065,6 +1067,7 @@ function show(Author $author): void {
 "#;
 
 /// Open the model and a file that uses it, returning both URIs.
+#[cfg(feature = "laravel")]
 async fn open_eloquent_files(backend: &phpantom_lsp::Backend) -> (Uri, Uri) {
     let model_uri = Uri::parse("file:///Author.php").unwrap();
     let usage_uri = Uri::parse("file:///usage.php").unwrap();
@@ -1073,6 +1076,7 @@ async fn open_eloquent_files(backend: &phpantom_lsp::Backend) -> (Uri, Uri) {
     (model_uri, usage_uri)
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn renaming_a_scope_renames_its_calls_under_the_scope_name() {
     let backend = create_test_backend();
@@ -1088,6 +1092,7 @@ async fn renaming_a_scope_renames_its_calls_under_the_scope_name() {
     assert!(usage.contains("Author::recent();"), "{usage}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn renaming_an_accessor_renames_its_property_reads() {
     let backend = create_test_backend();
@@ -1106,6 +1111,7 @@ async fn renaming_an_accessor_renames_its_property_reads() {
     assert!(usage.contains("$author->full_name;"), "{usage}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn renaming_a_relationship_renames_its_calls_and_property_reads() {
     let backend = create_test_backend();
@@ -1122,6 +1128,7 @@ async fn renaming_a_relationship_renames_its_calls_and_property_reads() {
     assert!(usage.contains("count($author->articles);"), "{usage}");
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn renaming_a_scope_out_of_its_convention_is_refused() {
     let backend = create_test_backend();

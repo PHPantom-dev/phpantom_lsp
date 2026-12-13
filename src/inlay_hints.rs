@@ -833,6 +833,7 @@ mod tests {
     /// A template's symbol map is built from its virtual PHP, which always
     /// agrees with itself, so the template's own lowering is what must
     /// describe the buffer.
+    #[cfg(feature = "laravel")]
     #[tokio::test]
     async fn a_template_edited_since_its_lowering_answers_content_modified() {
         let backend = Backend::new_test();

@@ -119,7 +119,6 @@
 //! For PHPStan quickfixes, resolve also eagerly clears the matched
 //! diagnostic from the cache and pushes updated diagnostics.
 
-mod add_component_prop;
 mod add_magento_view_model;
 mod change_visibility;
 mod convert_switch_to_match;
@@ -130,9 +129,7 @@ mod convert_to_interpolation;
 mod create_magento_hook;
 mod create_magento_preference;
 mod create_magento_service_interface;
-mod create_missing_component;
-mod create_missing_route;
-mod create_missing_view;
+pub(crate) mod create_missing_view;
 mod create_test;
 pub(crate) mod cursor_context;
 mod data_provider_fixes;
@@ -155,11 +152,10 @@ mod import_all_classes;
 mod import_class;
 mod inline_method;
 mod inline_variable;
-mod insert_translation_key;
 pub(crate) mod magento_webapi_docblock;
 mod magento_webapi_route;
 mod mago;
-mod naming;
+pub(crate) mod naming;
 mod override_magento_layout;
 mod override_magento_template;
 mod parent_call_fixes;
@@ -175,15 +171,13 @@ mod replace_fqcn;
 mod simplify_null;
 mod sort_use_statements;
 mod update_docblock;
-mod use_line_deletion;
+pub(crate) mod use_line_deletion;
 mod yii_definition_keys;
-pub(crate) use use_line_deletion::{
-    build_line_deletion_edit, build_use_directive_deletion_edit, range_touches_use_import,
-};
+pub(crate) use use_line_deletion::{build_line_deletion_edit, range_touches_use_import};
 
 mod dispatch;
 mod docblock_edit;
-mod helpers;
+pub(crate) mod helpers;
 
 pub(crate) use docblock_edit::{
     DocblockAbove, FunctionDocblock, find_docblock_above_line, function_docblock_at_line,

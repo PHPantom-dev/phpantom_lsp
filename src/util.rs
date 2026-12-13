@@ -159,6 +159,7 @@ pub(crate) fn path_to_url(path: &Path) -> Option<Uri> {
 /// The `file://` URL of the directory `path`, with the trailing `/` that
 /// makes relative URLs resolve inside it, or `None` when the path is not
 /// absolute.
+#[cfg(feature = "laravel")]
 pub(crate) fn dir_path_to_url(path: &Path) -> Option<Uri> {
     Uri::from_directory_path(path).ok()
 }

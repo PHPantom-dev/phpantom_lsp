@@ -3,6 +3,7 @@ use crate::Backend;
 /// A `belongsToMany` body with `->as(...)`, `->using(...)`, and
 /// `->withPivot(...)` must populate `belongs_to_many_pivots`, with the
 /// pivot class resolved to an FQN.
+#[cfg(feature = "laravel")]
 #[test]
 fn parses_pivot_accessor_using_and_columns_from_relationship_body() {
     let backend = Backend::new_test();
@@ -44,6 +45,7 @@ public function roles(): BelongsToMany {
 
 /// An opened model's imported `#[Table]` and `#[Connection]` attributes are
 /// read through the file's imports, as the lazily loaded copy's are.
+#[cfg(feature = "laravel")]
 #[test]
 fn reads_imported_table_and_connection_attributes() {
     let backend = Backend::new_test();
@@ -69,6 +71,7 @@ class Flight extends Model {}
     assert_eq!(laravel.connection_name.as_deref(), Some("archive"));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn marks_dynamic_pivot_accessor_as_unknown() {
     let backend = Backend::new_test();

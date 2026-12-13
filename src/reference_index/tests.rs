@@ -3,10 +3,11 @@ use std::sync::atomic::Ordering;
 
 use super::*;
 use crate::Backend;
-use crate::symbol_map::{
-    LaravelConfigResource, SelfStaticParentKind, SymbolKind, SymbolMap, SymbolSpan,
-};
+#[cfg(feature = "laravel")]
+use crate::symbol_map::LaravelConfigResource;
+use crate::symbol_map::{SelfStaticParentKind, SymbolKind, SymbolMap, SymbolSpan};
 
+#[cfg(feature = "laravel")]
 #[test]
 fn method_candidates_match_arbitrary_case_without_changing_member_keys() {
     let mut index = ReferenceIndexInner::default();
@@ -51,6 +52,7 @@ fn method_candidates_match_arbitrary_case_without_changing_member_keys() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn candidate_lookup_is_disabled_until_workspace_is_indexed() {
     let backend = Backend::new_test();
@@ -71,6 +73,7 @@ fn candidate_lookup_is_disabled_until_workspace_is_indexed() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn candidate_lookup_is_disabled_when_reference_indexing_is_skipped() {
     let mut backend = Backend::new_test();
@@ -122,6 +125,8 @@ fn reference_index_populates_candidates_from_parsed_file() {
         },
         uri,
     );
+    // `config()` keys are recorded by the Laravel support.
+    #[cfg(feature = "laravel")]
     assert_candidate_contains(
         &backend,
         ReferenceIndexKey::StringKey {
@@ -132,6 +137,7 @@ fn reference_index_populates_candidates_from_parsed_file() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn config_resources_and_generic_config_keys_share_one_canonical_candidate_key() {
     let backend = Backend::new_test();
@@ -186,6 +192,7 @@ fn config_resources_and_generic_config_keys_share_one_canonical_candidate_key() 
     assert_eq!(index.uri_keys.get(queue_uri).map(Vec::len), Some(1));
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn non_config_laravel_string_keys_keep_their_original_identity() {
     assert_eq!(
@@ -421,6 +428,7 @@ fn typed_receiver_candidates_file_only_enabled_kinds() {
     );
 }
 
+#[cfg(feature = "laravel")]
 #[test]
 fn queue_name_completion_indexes_a_candidate_file_once_and_evicts_it_on_edit() {
     let backend = Backend::new_test();
@@ -643,6 +651,7 @@ fn class_declaration_symbol_map(name: &str) -> Arc<SymbolMap> {
     })
 }
 
+#[cfg(feature = "laravel")]
 fn string_key_map(kind: StringKeyKind, key: &str) -> Arc<SymbolMap> {
     Arc::new(SymbolMap {
         spans: vec![SymbolSpan {

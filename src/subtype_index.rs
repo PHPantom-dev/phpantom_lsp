@@ -130,9 +130,11 @@ impl SubtypeMembers {
             self.methods
                 .entry(fold(&method.name).into_owned())
                 .or_insert(index);
-            if method.return_type.as_ref().is_some_and(|rt| {
-                crate::virtual_members::laravel::classify_relationship_typed(rt).is_some()
-            }) {
+            if method
+                .return_type
+                .as_ref()
+                .is_some_and(|rt| crate::laravel::classify_relationship_typed(rt).is_some())
+            {
                 self.relations
                     .entry(fold(&method.name).into_owned())
                     .or_insert(index);

@@ -248,7 +248,7 @@ pub(crate) fn has_get_defined_vars(body: ScopeBody<'_, '_>) -> bool {
 /// compiles them to a render that is handed `get_defined_vars()`, so the
 /// child template can read any variable the parent has in scope. The
 /// preprocessor lowers exactly those directives to the markers
-/// [`crate::blade::markers::forwards_scope`] recognises.
+/// [`crate::blade::forwards_scope`] recognises.
 ///
 /// Offsets are collected rather than a single flag because the caller
 /// needs to know which frame's scope each import sits in, and unlike the
@@ -272,7 +272,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Vec<u32>> for ImportWalker {
 
     fn walk_in_function_call(&self, node: &'ast FunctionCall<'arena>, context: &mut Vec<u32>) {
         if let Expression::Identifier(ident) = node.function
-            && crate::blade::markers::forwards_scope(crate::util::strip_fqn_prefix(
+            && crate::blade::forwards_scope(crate::util::strip_fqn_prefix(
                 crate::atom::bytes_to_str(ident.value()),
             ))
         {

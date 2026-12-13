@@ -342,34 +342,7 @@ pub(super) fn extract_from_attribute_lists<'a>(
                 let semantic_class_name = ctx
                     .resolved_name_at(attr.name.span().start.offset)
                     .unwrap_or(class_name);
-                if let Some(attribute) = resolve_laravel_container_attr(
-                    semantic_class_name,
-                    ctx.resolved_names.is_none(),
-                    &mut ctx.has_laravel_container_attrs,
-                    ctx.content,
-                ) {
-                    match attribute {
-                        LaravelContainerAttribute::Resource(trigger) => {
-                            try_emit_laravel_config_resource_span_partial_for_parameter(
-                                trigger.kind,
-                                trigger.access,
-                                arg_list,
-                                trigger.argument,
-                                ctx.content,
-                                &mut ctx.spans,
-                            );
-                        }
-                        LaravelContainerAttribute::Config => {
-                            try_emit_laravel_string_span_partial_for_parameter(
-                                crate::symbol_map::StringKeyKind::Config,
-                                arg_list,
-                                "key",
-                                ctx.content,
-                                &mut ctx.spans,
-                            );
-                        }
-                    }
-                }
+                emit_laravel_attribute_spans(class_name, semantic_class_name, arg_list, ctx);
 
                 // `#[Autowire(service: 'app.mailer')]` and
                 // `#[Autowire(param: 'app.sender')]` inject a service or a
@@ -392,36 +365,6 @@ pub(super) fn extract_from_attribute_lists<'a>(
                         crate::symfony::serializer::groups_attribute(semantic_class_name)
                 {
                     emit_serializer_group_spans(attribute, arg_list, ctx);
-                }
-
-                // `#[Middleware('auth')]` on a controller or an action names
-                // the middleware it runs, `#[WithoutMiddleware]` the
-                // middleware it leaves out.
-                if is_laravel_middleware_attr(semantic_class_name)
-                    && let Some(middleware) =
-                        partial_argument_expr_for_parameter(arg_list, "middleware")
-                {
-                    emit_middleware_value_spans(
-                        middleware,
-                        ctx.content,
-                        MiddlewareSpans::Known(&mut ctx.spans),
-                    );
-                }
-
-                // `#[RedirectToRoute('login')]` on a form request names the
-                // route a failed validation bounces back to.
-                if is_laravel_redirect_route_attr(
-                    class_name,
-                    &mut ctx.has_laravel_http_attrs,
-                    ctx.content,
-                ) {
-                    try_emit_laravel_string_span_partial_for_parameter(
-                        crate::symbol_map::StringKeyKind::Route,
-                        arg_list,
-                        "route",
-                        ctx.content,
-                        &mut ctx.spans,
-                    );
                 }
 
                 // PHPUnit metadata attributes: #[CoversMethod(Foo::class,

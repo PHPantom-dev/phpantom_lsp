@@ -125,6 +125,7 @@ fn uri(relative: &str) -> Uri {
     .unwrap()
 }
 
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn tempest_view_paths_are_not_judged_as_laravel_view_names() {
     use crate::common::{LARAVEL_APP_COMPOSER, create_psr4_workspace, with_code, workspace_uri};

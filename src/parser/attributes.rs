@@ -3,7 +3,7 @@
 //!
 //! This is unrelated to Laravel's model attributes (`#[Connection]`,
 //! `#[Table]`, etc., handled in
-//! [`crate::virtual_members::laravel::model_extraction`]) — it is PHP's own
+//! [`crate::laravel::virtual_members::model_extraction`]) — it is PHP's own
 //! `Attribute::TARGET_*` mechanism for restricting where a user-defined
 //! attribute class may be applied.
 

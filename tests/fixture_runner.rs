@@ -168,6 +168,9 @@ struct TestMeta {
     expect_sig_params: Vec<String>,
     /// If set, the test should be ignored with this reason.
     ignore: Option<String>,
+    /// The Cargo features the test needs (from `// requires:`); it is
+    /// skipped in a build without one of them.
+    requires: Vec<String>,
     /// The fixture project the files are analysed in, relative to `tests/`
     /// (from `// project:`).
     project: Option<String>,
@@ -339,6 +342,7 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
     let mut expect_sig_active = None;
     let mut expect_sig_params = Vec::new();
     let mut ignore = None;
+    let mut requires = Vec::new();
     let mut project = None;
     let mut project_files = Vec::new();
     let mut codes = Vec::new();
@@ -383,6 +387,10 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
             expect_sig_params.push(val.trim().to_string());
         } else if let Some(val) = line.strip_prefix("// ignore:") {
             ignore = Some(val.trim().to_string());
+        } else if let Some(val) = line.strip_prefix("// requires:") {
+            let feature = val.trim();
+            feature_enabled(feature)?;
+            requires.push(feature.to_string());
         } else if let Some(val) = line.strip_prefix("// project:") {
             project = Some(val.trim().to_string());
         } else if let Some(val) = line.strip_prefix("// file:") {
@@ -462,6 +470,7 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
         expect_sig_active,
         expect_sig_params,
         ignore,
+        requires,
         project,
         project_files,
         codes,
@@ -676,6 +685,17 @@ fn parse_caret_line(line: &str) -> Option<(usize, usize, String)> {
 
 // ─── Test execution ─────────────────────────────────────────────────────────
 
+/// Whether this build has `feature`, one a fixture can name in
+/// `// requires:`.
+fn feature_enabled(feature: &str) -> Result<bool, String> {
+    match feature {
+        "laravel" => Ok(cfg!(feature = "laravel")),
+        "inertia" => Ok(cfg!(feature = "inertia")),
+        "wordpress" => Ok(cfg!(feature = "wordpress")),
+        other => Err(format!("Unknown feature in `// requires:`: {other}")),
+    }
+}
+
 fn run_fixture(path: &Path, content: String) -> datatest_stable::Result<()> {
     let fixture =
         parse_fixture(&content).map_err(|e| format!("Failed to parse {}: {e}", path.display()))?;
@@ -683,6 +703,23 @@ fn run_fixture(path: &Path, content: String) -> datatest_stable::Result<()> {
     // Handle ignored fixtures.
     if let Some(reason) = &fixture.meta.ignore {
         eprintln!("IGNORED: {reason}");
+        return Ok(());
+    }
+
+    // The `bladestan/` and `larastan/` fixtures test Laravel support
+    // throughout, so they need the feature without each saying so.
+    let in_laravel_dir = path
+        .components()
+        .any(|part| matches!(part.as_os_str().to_str(), Some("bladestan" | "larastan")));
+    if let Some(missing) = fixture
+        .meta
+        .requires
+        .iter()
+        .map(String::as_str)
+        .chain(in_laravel_dir.then_some("laravel"))
+        .find(|feature| feature_enabled(feature) == Ok(false))
+    {
+        eprintln!("SKIPPED: needs the `{missing}` feature");
         return Ok(());
     }
 

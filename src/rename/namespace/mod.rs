@@ -203,7 +203,7 @@ impl Backend {
             if self.is_blade_file(file_uri)
                 && let Some(template) = self.get_file_content(file_uri)
             {
-                super::blade::collect_use_directive_edits(
+                crate::blade::collect_use_directive_edits(
                     &template,
                     &|name| moved_name(name, old_prefix, new_prefix),
                     &mut file_edits,

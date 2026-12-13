@@ -18,7 +18,7 @@ use crate::type_engine::subject_expr::{BracketSegment, SubjectExpr};
 /// (`SubjectExpr::parse`) from drifting apart.  Expressions with no subject
 /// representation (dynamic member names on nested chains, unsupported forms)
 /// lower to `None` and render as the empty string.
-pub(super) fn expr_to_subject_text(expr: &Expression<'_>) -> String {
+pub(crate) fn expr_to_subject_text(expr: &Expression<'_>) -> String {
     expr_to_subject_expr(expr)
         .map(|se| se.to_subject_text())
         .unwrap_or_default()

@@ -1758,6 +1758,7 @@ async fn param_doc_class_string_effective_type() {
 /// This mirrors the hover cache-poisoning test
 /// (`hover_scope_survives_builder_cache_poisoning`) but exercises the
 /// `resolve_instance_method_callable` path used by signature help.
+#[cfg(feature = "laravel")]
 #[tokio::test]
 async fn sig_help_scope_survives_builder_cache_poisoning() {
     let backend = create_test_backend();

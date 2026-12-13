@@ -17,10 +17,10 @@ use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast;
 use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
 
-use super::laravel_calls::{try_resolve_config_method_type, try_resolve_trans_method_type};
 use super::method_calls::{resolve_named_member_call, selected_member_names};
 use super::owner_method_call::resolve_owner_method_call;
 use super::{resolve_rhs_expression, resolve_var_types};
+use crate::laravel::{try_resolve_config_method_type, try_resolve_trans_method_type};
 
 /// The parts of a static method call its resolution reads: what names the
 /// class, the method, and the arguments when there are any.  A first-class
@@ -383,7 +383,7 @@ fn static_call_on_class(
         let resolved = resolve_rhs_expression(arg.value(), ctx);
         (!resolved.is_empty()).then(|| ResolvedType::types_joined(&resolved))
     };
-    crate::virtual_members::laravel::tag_static_factory_call(
+    crate::laravel::tag_static_factory_call(
         &mut results,
         method_name,
         arg_refs.first().copied(),
