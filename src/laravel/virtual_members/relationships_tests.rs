@@ -195,6 +195,20 @@ fn non_relation_method_is_not_matched() {
 
 // ── build_property_type ─────────────────────────────────────────────
 
+fn no_classes(_: Fqn<'_>) -> Option<std::sync::Arc<crate::types::ClassInfo>> {
+    None
+}
+
+/// A loader that knows `App\Collections\PostCollection` as a collection
+/// taking a key and a value.
+fn post_collection(fqn: Fqn<'_>) -> Option<std::sync::Arc<crate::types::ClassInfo>> {
+    (fqn.as_str() == "App\\Collections\\PostCollection").then(|| {
+        let mut class = make_class("PostCollection");
+        class.template_params = vec![atom("TKey"), atom("TModel")];
+        std::sync::Arc::new(class)
+    })
+}
+
 #[test]
 fn singular_with_related() {
     assert_eq!(
@@ -202,7 +216,8 @@ fn singular_with_related() {
             RelationshipKind::Singular,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             None,
-            false
+            false,
+            &no_classes
         ),
         Some(PhpType::nullable(PhpType::named(atom("App\\Models\\Post"))))
     );
@@ -215,7 +230,8 @@ fn singular_with_default_is_not_nullable() {
             RelationshipKind::Singular,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             None,
-            true
+            true,
+            &no_classes
         ),
         Some(PhpType::named(atom("App\\Models\\Post")))
     );
@@ -224,7 +240,13 @@ fn singular_with_default_is_not_nullable() {
 #[test]
 fn singular_without_related() {
     assert_eq!(
-        build_property_type(RelationshipKind::Singular, None::<&PhpType>, None, false),
+        build_property_type(
+            RelationshipKind::Singular,
+            None::<&PhpType>,
+            None,
+            false,
+            &no_classes
+        ),
         None
     );
 }
@@ -236,11 +258,12 @@ fn collection_with_related() {
             RelationshipKind::Collection,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             None,
-            false
+            false,
+            &no_classes
         ),
         Some(PhpType::generic(
             "Illuminate\\Database\\Eloquent\\Collection",
-            vec![PhpType::named(atom("App\\Models\\Post"))],
+            vec![PhpType::int(), PhpType::named(atom("App\\Models\\Post"))],
         ))
     );
 }
@@ -248,12 +271,19 @@ fn collection_with_related() {
 #[test]
 fn collection_without_related_uses_model() {
     assert_eq!(
-        build_property_type(RelationshipKind::Collection, None::<&PhpType>, None, false),
+        build_property_type(
+            RelationshipKind::Collection,
+            None::<&PhpType>,
+            None,
+            false,
+            &no_classes
+        ),
         Some(PhpType::generic(
             "Illuminate\\Database\\Eloquent\\Collection",
-            vec![PhpType::named(atom(
-                "Illuminate\\Database\\Eloquent\\Model"
-            ))],
+            vec![
+                PhpType::int(),
+                PhpType::named(atom("Illuminate\\Database\\Eloquent\\Model"))
+            ],
         ))
     );
 }
@@ -261,7 +291,13 @@ fn collection_without_related_uses_model() {
 #[test]
 fn morph_to_without_targets_returns_model() {
     assert_eq!(
-        build_property_type(RelationshipKind::MorphTo, None::<&PhpType>, None, false),
+        build_property_type(
+            RelationshipKind::MorphTo,
+            None::<&PhpType>,
+            None,
+            false,
+            &no_classes
+        ),
         Some(PhpType::named(atom(
             "Illuminate\\Database\\Eloquent\\Model"
         )))
@@ -272,7 +308,13 @@ fn morph_to_without_targets_returns_model() {
 fn morph_to_with_targets_returns_nullable_targets() {
     let targets = PhpType::parse("App\\Models\\Post|App\\Models\\Video");
     assert_eq!(
-        build_property_type(RelationshipKind::MorphTo, Some(&targets), None, false),
+        build_property_type(
+            RelationshipKind::MorphTo,
+            Some(&targets),
+            None,
+            false,
+            &no_classes
+        ),
         Some(PhpType::parse("App\\Models\\Post|App\\Models\\Video|null"))
     );
 }
@@ -284,27 +326,29 @@ fn collection_with_custom_collection() {
             RelationshipKind::Collection,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             Some("App\\Collections\\PostCollection"),
-            false
+            false,
+            &post_collection
         ),
         Some(PhpType::generic(
             "App\\Collections\\PostCollection",
-            vec![PhpType::named(atom("App\\Models\\Post"))],
+            vec![PhpType::int(), PhpType::named(atom("App\\Models\\Post"))],
         ))
     );
 }
 
 #[test]
-fn collection_custom_collection_canonical() {
+fn collection_with_unloadable_custom_collection_keeps_its_arguments() {
     assert_eq!(
         build_property_type(
             RelationshipKind::Collection,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             Some("App\\Collections\\PostCollection"),
-            false
+            false,
+            &no_classes
         ),
         Some(PhpType::generic(
             "App\\Collections\\PostCollection",
-            vec![PhpType::named(atom("App\\Models\\Post"))],
+            vec![PhpType::int(), PhpType::named(atom("App\\Models\\Post"))],
         ))
     );
 }
@@ -316,7 +360,8 @@ fn singular_ignores_custom_collection() {
             RelationshipKind::Singular,
             Some(&PhpType::named(atom("App\\Models\\Post"))),
             Some("App\\Collections\\PostCollection"),
-            false
+            false,
+            &no_classes
         ),
         Some(PhpType::nullable(PhpType::named(atom("App\\Models\\Post"))))
     );
@@ -329,7 +374,8 @@ fn morph_to_ignores_custom_collection() {
             RelationshipKind::MorphTo,
             Some(&PhpType::named(atom("App\\Models\\Foo"))),
             Some("App\\Collections\\FooCollection"),
-            false
+            false,
+            &no_classes
         ),
         Some(PhpType::nullable(PhpType::named(atom("App\\Models\\Foo"))))
     );

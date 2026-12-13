@@ -1360,7 +1360,7 @@ async fn relationship_hover_names_the_related_model_the_body_passes() {
     assert_mentions(
         &magic_hover("posts;").await,
         &[
-            "`Collection<Post>`",
+            "`Collection<int, Post>`",
             "relationship `posts`",
             "The posts this user wrote.",
         ],

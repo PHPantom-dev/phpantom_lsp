@@ -17,7 +17,11 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
         "IteratorIterator" => patch_iterator_iterator(class),
         "RecursiveIteratorIterator" => patch_recursive_iterator_iterator(class),
         "RecursiveArrayIterator" => patch_recursive_array_iterator(class),
-        "ArrayObject" => patch_array_object(class),
+        "ArrayObject" => {
+            patch_array_object(class);
+            patch_wrapped_array_offset_get(class);
+        }
+        "ArrayIterator" => patch_wrapped_array_offset_get(class),
         "FilterIterator" => patch_filter_iterator(class),
         "NoRewindIterator" => patch_no_rewind_iterator(class),
         "CachingIterator" => patch_caching_iterator(class),
@@ -1024,6 +1028,14 @@ fn patch_array_object(class: &mut ClassInfo) {
         bind_ctor_template(&mut ctor, &class.template_params, atom(template), param);
     }
     class.methods.make_mut()[ctor_idx] = std::sync::Arc::new(ctor);
+}
+
+/// `ArrayObject` and `ArrayIterator` read an offset of the array they wrap,
+/// and a missing key warns just as it does on the array. phpstorm-stubs
+/// declare `offsetGet()` as `TValue|null` for that miss, which an array
+/// read does not admit, so the read is typed as the array's would be.
+fn patch_wrapped_array_offset_get(class: &mut ClassInfo) {
+    patch_method_return_type(class, "offsetGet", PhpType::named(atom("TValue")));
 }
 
 /// Override a method's return type on a class.

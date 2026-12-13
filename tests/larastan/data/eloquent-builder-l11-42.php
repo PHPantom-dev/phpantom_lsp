@@ -198,13 +198,13 @@ function test(
     assertType('App\PostBuilder<App\Post>', $post->newQueryWithoutScope('foo')); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
     assertType('App\PostBuilder<App\Post>', $post->newQueryForRestoration([1])); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
 
-    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQuery()); // SKIP: a call on an intersection with a model keeps only the model
-    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newModelQuery()); // SKIP: a call on an intersection with a model keeps only the model
+    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQuery());
+    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newModelQuery());
     assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQueryWithoutRelationships());
-    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQueryWithoutScopes()); // SKIP: a call on an intersection with a model keeps only the model
+    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQueryWithoutScopes());
     assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQueryWithoutScope('foo'));
     assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth->newQueryForRestoration([1]));
-    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth::query()); // SKIP: a call on an intersection with a model keeps only the model
+    assertType('Illuminate\Database\Eloquent\Builder<App\User&EloquentBuilder\OnlyUsers>', $userAndAuth::query());
 
     assertType('Illuminate\Support\LazyCollection<int, App\User>', User::query()->lazy());
     assertType('Illuminate\Support\LazyCollection<int, App\User>', User::query()->lazyById());
@@ -339,7 +339,7 @@ class TestModel extends Model
     public function test(): void
     {
         assertType('Illuminate\Database\Eloquent\Collection<int, EloquentBuilder\TestModel>', $this->where('email', 1)->get());
-        assertType('Illuminate\Database\Eloquent\Builder<EloquentBuilder\TestModel>', static::query()->where('email', 'bar'));
+        assertType('Illuminate\Database\Eloquent\Builder<static(EloquentBuilder\TestModel)>', static::query()->where('email', 'bar'));
         assertType('Illuminate\Database\Eloquent\Builder<EloquentBuilder\TestModel>', $this->where('email', 'bar'));
     }
 }

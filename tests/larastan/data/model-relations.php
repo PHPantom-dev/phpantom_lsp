@@ -115,7 +115,7 @@ function test(
     assertType('Illuminate\Database\Eloquent\Builder<App\User>', $users->getRelationExistenceCountQuery(User::query(), Post::query()));
     assertType('App\PostBuilder<App\Post>', $appUser->posts()->getRelationExistenceCountQuery(Post::query(), User::query())); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
     assertType('App\User', $users->make());
-    assertType('Illuminate\Database\Eloquent\Relations\BelongsTo<App\Group, App\Account>|Illuminate\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $union->group()); // SKIP: a call on a union of models uses one member
+    assertType('Illuminate\Database\Eloquent\Relations\BelongsTo<App\Group, App\Account>|Illuminate\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $union->group());
     assertType("Illuminate\Database\Eloquent\Relations\BelongsToMany<App\Post, App\Account, Illuminate\Database\Eloquent\Relations\Pivot, 'pivot'>|Illuminate\Database\Eloquent\Relations\BelongsToMany<App\Post, App\User, Illuminate\Database\Eloquent\Relations\Pivot, 'pivot'>", $union->posts()); // SKIP: a template's default is not applied when a generic type omits it
 
     assertType('App\Account', $appUser->accounts()->sole());
@@ -124,7 +124,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\MorphMany<App\Address, App\User>', $user->address());
     assertType('Illuminate\Database\Eloquent\Collection<int, App\Address>', $user->address()->getResults());
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Address>', $user->address); // SKIP: a relation property's collection drops its key type
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Address>', $user->address);
     assertType('Illuminate\Database\Eloquent\Collection<int, App\Address>', $user->address()->get());
     assertType('App\Address', $user->address()->make());
     assertType('App\Address', $user->address()->create());
@@ -139,7 +139,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $user->accountsCamel());
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->getResults());
-    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel); // SKIP: a relation property's collection drops its key type
+    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel);
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->makeMany([]));
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createMany([]));
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createManyQuietly([]));
@@ -150,7 +150,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\BelongsToMany<App\Role, App\User, Illuminate\Database\Eloquent\Relations\Pivot, \'pivot\'>', $user->roles()); // SKIP: a template's default is not applied when a generic type omits it
     assertType('App\RoleCollection<int, App\Role>', $user->roles()->getResults()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles); // SKIP: a relation property's collection drops its key type
+    assertType('App\RoleCollection<int, App\Role>', $user->roles);
     assertType('App\RoleCollection<int, App\Role>', $user->roles()->find([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
     assertType('App\RoleCollection<int, App\Role>', $user->roles()->findMany([1, 2, 3])); // SKIP: the pivot accessor template in an object shape key is not substituted
     assertType('App\RoleCollection<int, App\Role>', $user->roles()->findOrNew([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
@@ -206,7 +206,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\HasManyThrough<App\Part, App\Mechanic, App\User>', $user->parts());
     assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $user->parts()->getResults());
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $user->parts); // SKIP: a relation property's collection drops its key type
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $user->parts);
     assertType('Illuminate\Database\Eloquent\Relations\HasOneThrough<App\Part, App\Mechanic, App\User>', $user->firstPart());
 
     assertType('Illuminate\Database\Eloquent\Relations\BelongsTo<App\User, App\Post>', $post->user());
@@ -226,7 +226,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\MorphMany<App\Comment, App\Post>', $post->comments());
     assertType('Illuminate\Database\Eloquent\Collection<int, App\Comment>', $post->comments()->getResults());
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Comment>', $post->comments); // SKIP: a relation property's collection drops its key type
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Comment>', $post->comments);
     assertType('Illuminate\Database\Eloquent\Relations\MorphOne<App\Comment, App\Post>', $post->latestComment());
 
     assertType('Illuminate\Database\Eloquent\Relations\MorphTo<Illuminate\Database\Eloquent\Model, App\Comment>', $comment->commentable());
@@ -239,7 +239,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Relations\MorphToMany<App\Tag, App\Post, Illuminate\Database\Eloquent\Relations\MorphPivot, \'pivot\'>', $post->tags()); // SKIP: a template's default is not applied when a generic type omits it
     assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag>', $post->tags()->getResults()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag>', $post->tags); // SKIP: a relation property's collection drops its key type
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag>', $post->tags);
 
     $user->roles()->where(function (Builder $query) {
         assertType('Illuminate\Database\Eloquent\Builder<App\Role>', $query);
@@ -397,38 +397,38 @@ function chunkCallbacks(User $user): void
         assertType('int', $page);
     });
     $user->roles()->each(function ($role, $key) {
-        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
         assertType('int', $key);
     });
     $user->roles()->eachById(function ($role, $key) {
-        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
         assertType('int', $key);
     });
     $user->posts()->where('id', '>', 1)->chunk(10, function ($posts) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $posts); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $posts); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
     });
 
     $user->parts()->chunk(10, function ($parts, $page) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts);
         assertType('int', $page);
     });
     $user->parts()->chunkById(10, function ($parts, $page) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts);
         assertType('int', $page);
     });
     $user->parts()->chunkByIdDesc(10, function ($parts, $page) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Part>', $parts);
         assertType('int', $page);
     });
     $user->parts()->each(function ($part, $key) {
-        assertType('App\Part', $part); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('App\Part', $part);
         assertType('int', $key);
     });
     $user->parts()->eachById(function ($part, $key) {
-        assertType('App\Part', $part); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('App\Part', $part);
         assertType('int', $key);
     });
     $user->car()->chunk(10, function ($cars) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Car>', $cars); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Car>', $cars);
     });
 }

@@ -267,13 +267,15 @@ pub(super) fn custom_collection_for_model(
 }
 
 /// Build the replacement type for a custom collection class, matching its
-/// generic arity to the class's own template parameters.
+/// generic arity to the class's own template parameters. A class that does
+/// not load keeps every argument, since nothing says it takes fewer.
 pub(super) fn collection_type_for(
     collection: &str,
     base_args: &[PhpType],
     class_loader: &ResolvedClassLoader<'_>,
 ) -> PhpType {
-    let arity = class_loader(Fqn::new(collection)).map_or(0, |c| c.template_params.len());
+    let arity =
+        class_loader(Fqn::new(collection)).map_or(base_args.len(), |c| c.template_params.len());
     match arity {
         0 => PhpType::named(atom(collection)),
         1 => PhpType::generic(

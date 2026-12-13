@@ -93,8 +93,8 @@ class Ancestors extends HasMany
 
 function test(Foo $foo, Bar $bar, Account $account): void
 {
-    assertType('Illuminate\Database\Eloquent\Collection<int, ModelPropertiesRelations\Bar>', $foo->hasManyRelation); // SKIP: a relation property's collection drops its key type
-    assertType('Illuminate\Database\Eloquent\Collection<int, ModelPropertiesRelations\Bar>', $foo->hasManyThroughRelation); // SKIP: a relation property's collection drops its key type
+    assertType('Illuminate\Database\Eloquent\Collection<int, ModelPropertiesRelations\Bar>', $foo->hasManyRelation);
+    assertType('Illuminate\Database\Eloquent\Collection<int, ModelPropertiesRelations\Bar>', $foo->hasManyThroughRelation);
     assertType('ModelPropertiesRelations\Baz|null', $foo->hasOneThroughRelation);
     assertType('ModelPropertiesRelations\Foo', $bar->belongsToRelation); // SKIP: a `BelongsTo` relation with `withDefault()` is not typed as non-nullable
     assertType('Illuminate\Database\Eloquent\Model|null', $bar->morphToRelation);

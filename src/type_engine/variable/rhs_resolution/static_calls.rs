@@ -12,10 +12,8 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
-use crate::type_engine::call_resolution::MethodReturnCtx;
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast;
-use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
 
 use super::method_calls::{resolve_named_member_call, selected_member_names};
 use super::owner_method_call::resolve_owner_method_call;
@@ -58,7 +56,7 @@ pub(super) fn resolve_rhs_static_call(
     let mut results: Vec<ResolvedType> = Vec::new();
     for name in &names {
         for rt in resolve_named_static_call(&static_call, name, ctx) {
-            ResolvedType::push_unique(&mut results, rt);
+            ResolvedType::push_union_member(&mut results, rt);
         }
     }
     results
@@ -88,7 +86,9 @@ fn resolve_named_static_call(
             [only] => {
                 return static_call_on_class(only, only, None, method_name, static_call, ctx);
             }
-            _ => return static_call_on_class_strings(&targets, method_name, static_call, ctx),
+            _ => {
+                return static_call_on_class_strings(&targets, method_name, static_call, ctx, true);
+            }
         }
     }
 
@@ -140,7 +140,7 @@ fn resolve_named_static_call(
                         ctx,
                     )
                 }
-                _ => static_call_on_class_strings(&targets, method_name, static_call, ctx),
+                _ => static_call_on_class_strings(&targets, method_name, static_call, ctx, false),
             };
         }
     };
@@ -589,100 +589,24 @@ fn bind_static_results_to_caller(
 }
 
 /// `$var::method()` where `$var` may hold any of several class-strings:
-/// the method resolved on each class, joined.
+/// the call resolved on each class, as [`static_call_on_class`] resolves
+/// it, joined. `bound` says the targets are the classes a closure's
+/// `$this` is bound to, so each is also the class the call is made from.
 fn static_call_on_class_strings(
     targets: &[Arc<ClassInfo>],
     method_name: &str,
     static_call: &StaticCallParts<'_>,
     ctx: &VarResolutionCtx<'_>,
+    bound: bool,
 ) -> Vec<ResolvedType> {
-    let arg_texts = static_arg_texts(static_call, ctx);
-    let arg_refs: Vec<&str> = arg_texts.iter().map(|s| s.as_str()).collect();
-    let text_args = arg_texts.join(", ");
-    let rctx = ctx.as_resolution_ctx();
-    let var_resolver = build_var_resolver_from_ctx(ctx);
-    let arg_ty_resolver = |t: &str| Backend::resolve_arg_text_to_type(t, &rctx);
-    let default_ty_resolver = |t: &str, namespace: Option<&str>| {
-        Backend::resolve_arg_text_to_type(t, &rctx.written_in(namespace))
-    };
-    let mut union_types: Vec<PhpType> = Vec::new();
-    let mut union_classes: Vec<ResolvedType> = Vec::new();
+    let mut results: Vec<ResolvedType> = Vec::new();
     for target in targets {
-        let template_subs =
-            Backend::build_method_template_subs(target, method_name, &arg_refs, &rctx);
-        // Get the method's return type string.
-        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-            target,
-            ctx.file.class_loader,
-            ctx.resolved_class_cache,
-        );
-        let method_ref = target
-            .get_method_ci(method_name)
-            .or_else(|| merged.get_method_ci(method_name));
-        if let Some(m) = method_ref {
-            if let Some(ref ret) = m.return_type {
-                let substituted = if !template_subs.is_empty() {
-                    crate::type_engine::call_resolution::substitute_call_return(
-                        ret,
-                        &template_subs,
-                        m.template_params(),
-                        m.template_param_bounds(),
-                    )
-                } else {
-                    ret.clone()
-                };
-                // Each target is a concrete class-string, so late static
-                // binding has nothing left to resolve on this branch.
-                union_types.push(substituted.replace_self_bound(&target.fqn(), None));
-            }
-            continue;
-        }
-        let mr_ctx = MethodReturnCtx {
-            all_classes: ctx.file.all_classes,
-            class_loader: ctx.file.class_loader,
-            backend: ctx.file.backend,
-            template_subs: &template_subs,
-            var_resolver: Some(&var_resolver),
-            arg_type_resolver: Some(&arg_ty_resolver),
-            default_type_resolver: Some(&default_ty_resolver),
-            cache: ctx.resolved_class_cache,
-            calling_class_name: Some(ctx.current_class.fqn().as_str()),
-            written_class: Some(&|name: &str| ctx.written_names().resolve_class(name)),
-            is_static: true,
-            // Only reached when the target has no such method, so the
-            // call resolves through a magic method with no parameters to
-            // seed.
-            call_args: None,
-        };
-        let results = Backend::resolve_method_return_types_with_args(
-            target,
-            method_name,
-            &text_args,
-            &mr_ctx,
-        );
-        for r in results {
-            union_classes.push(ResolvedType::from_both_arc(PhpType::named(r.fqn()), r));
+        let caller = if bound { target } else { ctx.current_class };
+        for rt in static_call_on_class(target, caller, None, method_name, static_call, ctx) {
+            ResolvedType::push_union_member(&mut results, rt);
         }
     }
-    if union_types.is_empty() {
-        // Either no target yielded a return type, or every one answered
-        // through a magic method.
-        return union_classes;
-    }
-    // Build a unified type from all resolved return types, including the
-    // class each target that only has a magic method for the call returns.
-    union_types.extend(union_classes.into_iter().map(|rt| rt.type_string));
-    let combined = PhpType::union(union_types);
-    let resolved_classes = crate::type_engine::type_resolution::type_hint_to_classes_typed(
-        &combined,
-        &ctx.current_class.fqn(),
-        ctx.file.all_classes,
-        ctx.file.class_loader,
-    );
-    if !resolved_classes.is_empty() {
-        return ResolvedType::from_classes_with_hint(resolved_classes, combined);
-    }
-    vec![ResolvedType::from_type_string(combined)]
+    results
 }
 
 /// `$obj::method()` where `$obj` holds an object rather than a class-string.

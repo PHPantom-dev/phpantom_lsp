@@ -25,10 +25,10 @@ class AbstractModel extends Model
 
     public function newQueryKeepsStatic(): void
     {
-        assertType('Illuminate\Database\Eloquent\Builder<Model\AbstractModel>', $this->newQuery());
-        assertType('Illuminate\Database\Eloquent\Builder<Model\AbstractModel>', $this->newModelQuery());
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newQuery());
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newModelQuery());
         assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newQueryWithoutRelationships());
-        assertType('Illuminate\Database\Eloquent\Builder<Model\AbstractModel>', $this->newQueryWithoutScopes());
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newQueryWithoutScopes());
         assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newQueryWithoutScope('foo'));
         assertType('Illuminate\Database\Eloquent\Builder<static(Model\AbstractModel)>', $this->newQueryForRestoration([1]));
     }
@@ -60,13 +60,14 @@ class Bar extends Model
 
     public function test(): void
     {
-        assertType('Illuminate\Database\Eloquent\Builder<Model\Bar>', self::query());
-        assertType('Illuminate\Database\Eloquent\Builder<Model\Bar>', static::query());
+        // Larastan says `Builder<Model\Bar>`; `self::` forwards late static binding as `static::` does.
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\Bar)>', self::query());
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\Bar)>', static::query());
 
         assertType('Model\Bar|null', self::query()->first());
         assertType('Model\Bar|null', static::query()->first());
-        assertType('Illuminate\Database\Eloquent\Builder<Model\Bar>', static::query()->orWhere('foo', 'bar'));
-        assertType('Illuminate\Database\Eloquent\Builder<Model\Bar>', static::query()->select('foo'));
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\Bar)>', static::query()->orWhere('foo', 'bar'));
+        assertType('Illuminate\Database\Eloquent\Builder<static(Model\Bar)>', static::query()->select('foo'));
     }
 }
 
@@ -104,12 +105,12 @@ function test(
 
     assertType('App\User|null', User::find(1));
     assertType('Model\Bar|null', Bar::findByHashId('1'));
-    assertType('Illuminate\Database\Eloquent\Model|null', $model::find(1)); // SKIP: a static call on a class-string variable or union is not resolved
-    assertType('Illuminate\Database\Eloquent\Model|null', $modelClass::find(1)); // SKIP: a static call on a class-string variable or union is not resolved
-    assertType('App\Post|App\User|null', $userOrPostClass::find(1)); // SKIP: a static call on a class-string variable or union is not resolved
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Post>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrPostClass::find([1, 2, 3])); // SKIP: a static call on a class-string variable or union is not resolved
-    assertType('App\AccountCollection<int, App\Account>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrAccountClass::find([1, 2, 3])); // SKIP: a static call on a class-string variable or union is not resolved
-    assertType('App\AccountCollection<int, App\Account>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrAccountClass::all()); // SKIP: a static call on a class-string variable or union is not resolved
+    assertType('Illuminate\Database\Eloquent\Model|null', $model::find(1));
+    assertType('Illuminate\Database\Eloquent\Model|null', $modelClass::find(1));
+    assertType('App\Post|App\User|null', $userOrPostClass::find(1));
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Post>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrPostClass::find([1, 2, 3]));
+    assertType('App\AccountCollection<int, App\Account>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrAccountClass::find([1, 2, 3])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\AccountCollection<int, App\Account>|Illuminate\Database\Eloquent\Collection<int, App\User>', $userOrAccountClass::all());
 
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', User::find([1, 2, 3]));
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', User::findMany([1, 2, 3]));

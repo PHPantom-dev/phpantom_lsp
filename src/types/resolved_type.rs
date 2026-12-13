@@ -245,6 +245,29 @@ impl ResolvedType {
         }
     }
 
+    /// [`push_unique`](Self::push_unique) for one alternative of a union:
+    /// what a call returns for each member of a union receiver. Two
+    /// instances of one generic class with different arguments are
+    /// different alternatives (`BelongsTo<Group, User>|BelongsTo<Group,
+    /// Account>`), so both are kept rather than one speaking for the other.
+    pub(crate) fn push_union_member(results: &mut Vec<ResolvedType>, rt: ResolvedType) {
+        let distinct_instance = |existing: &ResolvedType| {
+            matches!(
+                (existing.type_string.kind(), rt.type_string.kind()),
+                (TypeKind::Generic(a), TypeKind::Generic(b)) if a.name == b.name && a.args != b.args
+            )
+        };
+        if !results
+            .iter()
+            .any(|existing| existing.type_string == rt.type_string)
+            && results.iter().any(distinct_instance)
+        {
+            results.push(rt);
+        } else {
+            Self::push_unique(results, rt);
+        }
+    }
+
     /// Extend `results` with entries from `new`, skipping duplicates.
     pub(crate) fn extend_unique(results: &mut Vec<ResolvedType>, new: Vec<ResolvedType>) {
         for rt in new {

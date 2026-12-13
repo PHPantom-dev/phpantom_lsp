@@ -52,7 +52,7 @@ fn model_query_factories_preserve_declaration_metadata() {
         factory.return_type,
         Some(PhpType::generic(
             ELOQUENT_BUILDER_FQN,
-            vec![PhpType::named(atom("App\\Team"))]
+            vec![PhpType::static_()]
         ))
     );
     for name in ["query", "newQuery", "newModelQuery"] {

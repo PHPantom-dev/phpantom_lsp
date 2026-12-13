@@ -43,13 +43,28 @@ pub(crate) fn custom_builder_fqn(
             .laravel()
             .and_then(|l| l.custom_builder.as_ref())
             .and_then(|b| b.base_name());
-        if declares_new_eloquent_builder(candidate) {
-            return declared.map(str::to_string);
-        }
-        trait_builder_fqn(candidate, class_loader).or_else(|| declared.map(str::to_string))
+        let found = if declares_new_eloquent_builder(candidate) {
+            declared.map(str::to_string)
+        } else {
+            trait_builder_fqn(candidate, class_loader).or_else(|| declared.map(str::to_string))
+        };
+        found.filter(|fqn| is_eloquent_builder(fqn, class_loader))
     };
     level(raw.as_deref().unwrap_or(class))
         .or_else(|| ancestors(class, class_loader).find_map(|(_, parent)| level(&parent)))
+}
+
+/// Whether a model's custom builder names an Eloquent builder. Laravel
+/// ignores any other class and constructs its own builder instead. A class
+/// that does not load is given the benefit of the doubt: the callers fall
+/// back to Eloquent's builder for it already.
+fn is_eloquent_builder(fqn: &str, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    match class_loader(Fqn::new(fqn)) {
+        Some(class) => {
+            crate::class_lookup::is_subtype_of(&class, ELOQUENT_BUILDER_FQN, class_loader)
+        }
+        None => true,
+    }
 }
 
 const NEW_ELOQUENT_BUILDER: &str = "newEloquentBuilder";
@@ -238,6 +253,10 @@ pub(super) fn build_builder_forwarded_methods(
         methods.push(forwarded);
     }
 
+    // The query factories build a query for the model they are called on,
+    // so the model is late-bound: an `OnlyUsers&User` receiver gets a
+    // `Builder<User&OnlyUsers>`.
+    let query_type = PhpType::generic(&builder_fqn, vec![PhpType::static_()]);
     let query_fp = crate::virtual_members::TransformFingerprint::new(
         Some(&subs),
         None,
@@ -268,14 +287,14 @@ pub(super) fn build_builder_forwarded_methods(
                 query_fp,
                 || {
                     let mut method = (*original).clone();
-                    method.return_type = Some(builder_self_type.clone());
+                    method.return_type = Some(query_type.clone());
                     method
                 },
             ));
         } else {
             methods.push(Arc::new(MethodInfo {
                 is_static: name == "query",
-                ..MethodInfo::virtual_method_typed(name, Some(&builder_self_type))
+                ..MethodInfo::virtual_method_typed(name, Some(&query_type))
             }));
         }
     }

@@ -1137,6 +1137,7 @@ fn apply_post_merge_stages(
 
             merge_interface_members_into(
                 merged,
+                &iface,
                 ClassInfo::clone(&resolved_iface),
                 &iface_subs,
                 class_loader,
@@ -1197,6 +1198,7 @@ fn apply_post_merge_stages(
 /// Members that don't already exist on the class are added directly.
 fn merge_interface_members_into(
     merged: &mut ClassInfo,
+    iface: &ClassInfo,
     mut resolved_iface: ClassInfo,
     iface_subs: &HashMap<String, PhpType>,
     class_loader: &ResolvedClassLoader<'_>,
@@ -1272,6 +1274,8 @@ fn merge_interface_members_into(
         }
     }
 
+    bind_interface_mixins(merged, iface, &mut resolved_iface, class_loader);
+
     // For small method counts, linear scan is cheaper than building a
     // HashMap (avoids N String allocations for the keys).  The threshold
     // is chosen so that the HashMap overhead is amortised by the number
@@ -1331,6 +1335,74 @@ fn merge_interface_members_into(
             merged.constants.push(constant);
         }
     }
+}
+
+/// Bind the members an interface mixes in without type arguments to the
+/// arguments the implementing class gives the same `@mixin`.
+///
+/// Laravel's relations implement the Eloquent builder contract, which
+/// declares a bare `@mixin Builder`, and themselves declare `@mixin
+/// Builder<TRelatedModel>`. The contract's members are the builder's with
+/// `TModel` unbound; read through the class's own mixin they are the
+/// builder of the related model, which is what a relation method that
+/// forwards to its query and states no types of its own inherits.
+fn bind_interface_mixins(
+    merged: &ClassInfo,
+    iface: &ClassInfo,
+    resolved_iface: &mut ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    let bare_mixins = iface.mixins.iter().filter(|mixin| {
+        !iface
+            .mixin_generics
+            .iter()
+            .any(|(name, args)| name == *mixin && !args.is_empty())
+    });
+    let mut class_generics = None;
+    let mut subs: HashMap<String, PhpType> = HashMap::new();
+    for mixin in bare_mixins {
+        let class_generics = class_generics
+            .get_or_insert_with(|| super::phpdoc::class_mixin_generics(merged, class_loader));
+        let Some((_, args)) = class_generics
+            .iter()
+            .find(|(name, args)| name == mixin && !args.is_empty())
+        else {
+            continue;
+        };
+        let Some(mixin_class) = class_loader(Fqn::new(mixin)) else {
+            continue;
+        };
+        for (param, arg) in mixin_class.template_params.iter().zip(args) {
+            subs.entry(param.to_string()).or_insert_with(|| arg.clone());
+        }
+    }
+    if subs.is_empty() {
+        return;
+    }
+    let keys: Vec<String> = subs.keys().cloned().collect();
+    for method in resolved_iface.methods.make_mut().iter_mut() {
+        if crate::inheritance::method_references_params(method, &keys)
+            && !interface_declares(iface, &method.name, class_loader)
+        {
+            let mut bound = (**method).clone();
+            apply_substitution_to_method(&mut bound, &subs);
+            *method = Arc::new(bound);
+        }
+    }
+}
+
+/// Whether `iface` declares `method`: as a method of its own or of an
+/// interface it extends, or in a `@method` tag. A member it reaches only
+/// through a `@mixin` is not a declaration.
+fn interface_declares(
+    iface: &ClassInfo,
+    method: &str,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    iface.doc_methods().iter().any(|m| m.name == method)
+        || resolve_class_base_cached(iface, class_loader)
+            .get_method(method)
+            .is_some()
 }
 
 /// Build a substitution map for an interface based on collected

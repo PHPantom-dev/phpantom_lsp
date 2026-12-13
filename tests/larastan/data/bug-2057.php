@@ -100,7 +100,7 @@ function test(Category $category): void
     assertType('Bug2057\TreeLikeCollection<Bug2057\Category>&Illuminate\Database\Eloquent\Collection<int, Bug2057\Category>', Category::all()); // SKIP: the collection type a model's `newCollection()` declares is not used
     assertType('Bug2057\TreeLikeCollection<Bug2057\Category>&Illuminate\Database\Eloquent\Collection<int, Bug2057\Category>', Category::query()->get()); // SKIP: the collection type a model's `newCollection()` declares is not used
     assertType('Bug2057\TreeLikeCollection<Bug2057\Category>&Illuminate\Database\Eloquent\Collection<int, Bug2057\Category>', $category->children()->get()); // SKIP: the collection type a model's `newCollection()` declares is not used
-    assertType('Bug2057\TreeLikeCollection<Bug2057\Category>&Illuminate\Database\Eloquent\Collection<int, Bug2057\Category>', $category->children); // SKIP: a relation property's collection drops its key type
+    assertType('Bug2057\TreeLikeCollection<Bug2057\Category>&Illuminate\Database\Eloquent\Collection<int, Bug2057\Category>', $category->children); // SKIP: the collection type a model's `newCollection()` declares is not used
 
     assertType('Bug2057\FlatCollection<int, Bug2057\Tag>|Bug2057\TreeCollection<int, Bug2057\Tag>', Tag::all()); // SKIP: the collection type a model's `newCollection()` declares is not used
     assertType('Bug2057\FlatCollection<int, Bug2057\Tag>|Bug2057\TreeCollection<int, Bug2057\Tag>', Tag::query()->get()); // SKIP: the collection type a model's `newCollection()` declares is not used

@@ -103,8 +103,8 @@ function test(): void
     assertType('App\AccountCollection<int, App\Account>', (new User)->accounts()->active()->get());
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children()->active()->get());
 
-    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts); // SKIP: a relation property's collection drops its key type
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children); // SKIP: a relation property's collection drops its key type
+    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts);
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children);
     assertType('App\NonGenericCollection', (new User)->modelsWithNonGenericCollection); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
     assertType('App\OnlyValueGenericCollection<App\ModelWithOnlyValueGenericCollection>', (new User)->modelsWithOnlyValueGenericCollection);
 
@@ -136,9 +136,9 @@ function test(): void
     assertType('App\Account', (new Group)->accounts()->findOrFail(1));
     assertType('App\AccountCollection<int, App\Account>', (new Group)->accounts()->findMany([1, 2]));
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children()->findMany([1, 2]));
-    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts->where('active', true)); // SKIP: a relation property's collection drops its key type
-    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts->filterByActive()); // SKIP: a relation property's collection drops its key type
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children->where('active', true)); // SKIP: a relation property's collection drops its key type
+    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts->where('active', true));
+    assertType('App\AccountCollection<int, App\Account>', (new User)->accounts->filterByActive());
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', (new User)->children->where('active', true));
 }
 
 /**

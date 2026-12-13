@@ -802,12 +802,21 @@ impl Backend {
                 // `static`/`self` name is replaced, so
                 // `static<array-key, string>` keeps its bound
                 // arguments instead of collapsing to a bare class
-                // name.
+                // name. A call on a class written by name is made on
+                // exactly that class, so `static` is no longer late-bound.
+                let named_class =
+                    !class.eq_ignore_ascii_case("self") && !class.eq_ignore_ascii_case("static");
                 **hint_out = Some(resolve_hint_keywords(
                     substituted,
                     &merged,
                     ctx.file.class_loader,
-                    |s| s.replace_self(&merged.fqn()),
+                    |s| {
+                        if named_class {
+                            s.replace_self_bound(&merged.fqn(), None)
+                        } else {
+                            s.replace_self(&merged.fqn())
+                        }
+                    },
                 ));
             }
 
@@ -1578,6 +1587,31 @@ pub(crate) fn first_literal_text_arg<'t>(text_args: &'t str, name: &str) -> Opti
     crate::text_scan::unquote_php_string(first.trim())
 }
 
+/// The intersection a `static` or `$this` return of `method_name` names
+/// when the receiver `rt` is one, or `None` for any other receiver or
+/// return type.
+fn late_bound_intersection(
+    owner: &ClassInfo,
+    method_name: &str,
+    rt: &ResolvedType,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    if !matches!(rt.type_string.kind(), TypeKind::Intersection(_)) {
+        return None;
+    }
+    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+        owner,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let ret = merged.get_method_ci(method_name)?.return_type.as_ref()?;
+    if !ret.is_self_like() {
+        return None;
+    }
+    let late_bound = ret.replace_self_over_type(&owner.fqn(), &rt.type_string);
+    matches!(late_bound.kind(), TypeKind::Intersection(_)).then_some(late_bound)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::Backend;
@@ -1633,29 +1667,4 @@ mod tests {
             "{hint:?}"
         );
     }
-}
-
-/// The intersection a `static` or `$this` return of `method_name` names
-/// when the receiver `rt` is one, or `None` for any other receiver or
-/// return type.
-fn late_bound_intersection(
-    owner: &ClassInfo,
-    method_name: &str,
-    rt: &ResolvedType,
-    ctx: &ResolutionCtx<'_>,
-) -> Option<PhpType> {
-    if !matches!(rt.type_string.kind(), TypeKind::Intersection(_)) {
-        return None;
-    }
-    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-        owner,
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
-    );
-    let ret = merged.get_method_ci(method_name)?.return_type.as_ref()?;
-    if !ret.is_self_like() {
-        return None;
-    }
-    let late_bound = ret.replace_self_over_type(&owner.fqn(), &rt.type_string);
-    matches!(late_bound.kind(), TypeKind::Intersection(_)).then_some(late_bound)
 }

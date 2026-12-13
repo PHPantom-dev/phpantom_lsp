@@ -16684,7 +16684,8 @@ return [
 
     let roles = hover_at(7).await;
     assert!(
-        roles.contains("Collection<App\\Models\\Role>") || roles.contains("Collection<Role>"),
+        roles.contains("Collection<int, App\\Models\\Role>")
+            || roles.contains("Collection<int, Role>"),
         "roles should load the configured Role model, got: {roles}"
     );
     // An `env()` override could name any class at runtime, so the relation

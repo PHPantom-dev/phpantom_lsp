@@ -302,8 +302,9 @@ fn eloquent_model_type() -> PhpType {
 ///
 /// - Singular relationships → the related type, nullable unless the
 ///   relationship supplies a default model (`withDefault()`).
-/// - Collection relationships → the custom collection class (if set) or
-///   `Illuminate\Database\Eloquent\Collection`, parameterised with `<TRelated>`.
+/// - Collection relationships → `Illuminate\Database\Eloquent\Collection<int, TRelated>`,
+///   or the custom collection class (if set) with as many of those
+///   arguments as it takes, the collection the relation's `get()` returns.
 /// - MorphTo → like a singular relationship when the return type names the
 ///   possible targets (`MorphTo<Post|Video, $this>`), otherwise
 ///   `Illuminate\Database\Eloquent\Model`.
@@ -312,6 +313,7 @@ pub(super) fn build_property_type(
     related_type: Option<&PhpType>,
     custom_collection: Option<&str>,
     has_default: bool,
+    class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
     match kind {
         RelationshipKind::MorphTo if related_type.is_none() => Some(eloquent_model_type()),
@@ -323,8 +325,13 @@ pub(super) fn build_property_type(
         }
         RelationshipKind::Collection => {
             let inner = related_type.cloned().unwrap_or_else(eloquent_model_type);
-            let collection_class = custom_collection.unwrap_or(ELOQUENT_COLLECTION_FQN);
-            Some(PhpType::generic(collection_class, vec![inner]))
+            let args = [PhpType::int(), inner];
+            Some(match custom_collection {
+                Some(collection) => {
+                    super::collections::collection_type_for(collection, &args, class_loader)
+                }
+                None => PhpType::generic(ELOQUENT_COLLECTION_FQN, args.to_vec()),
+            })
         }
     }
 }

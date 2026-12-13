@@ -691,7 +691,9 @@ pub(super) fn resolve_named_member_call<'b>(
             }
             continue;
         }
-        ResolvedType::extend_unique(&mut union_results, owner_results);
+        for rt in owner_results {
+            ResolvedType::push_union_member(&mut union_results, rt);
+        }
     }
     if receiver_is_intersection {
         return intersect_owner_results(intersected_results);

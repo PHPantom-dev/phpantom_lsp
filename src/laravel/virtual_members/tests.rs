@@ -289,7 +289,7 @@ fn synthesizes_has_many_property() {
         .unwrap();
     assert_eq!(
         rel_prop.type_hint_str().as_deref(),
-        Some("Illuminate\\Database\\Eloquent\\Collection<Post>")
+        Some("Illuminate\\Database\\Eloquent\\Collection<int, Post>")
     );
     assert_eq!(rel_prop.visibility, Visibility::Public);
     assert!(!rel_prop.is_static);
@@ -728,7 +728,7 @@ fn synthesizes_belongs_to_many_property() {
         .unwrap();
     assert_eq!(
         rel_prop.type_hint_str().as_deref(),
-        Some("Illuminate\\Database\\Eloquent\\Collection<Role>")
+        Some("Illuminate\\Database\\Eloquent\\Collection<int, Role>")
     );
 }
 
@@ -908,7 +908,7 @@ fn handles_fqn_relationship_return_types() {
         .unwrap();
     assert_eq!(
         rel_prop.type_hint_str().as_deref(),
-        Some("Illuminate\\Database\\Eloquent\\Collection<Post>")
+        Some("Illuminate\\Database\\Eloquent\\Collection<int, Post>")
     );
     assert!(result.properties.iter().any(|p| p.name == "posts_count"));
 }
@@ -956,7 +956,9 @@ fn collection_relationship_without_generics_uses_model_fallback() {
         .unwrap();
     assert_eq!(
         rel_prop.type_hint_str().as_deref(),
-        Some("Illuminate\\Database\\Eloquent\\Collection<Illuminate\\Database\\Eloquent\\Model>")
+        Some(
+            "Illuminate\\Database\\Eloquent\\Collection<int, Illuminate\\Database\\Eloquent\\Model>"
+        )
     );
     assert!(result.properties.iter().any(|p| p.name == "posts_count"));
 }
@@ -995,7 +997,7 @@ fn provides_fqn_related_type_in_collection() {
         .unwrap();
     assert_eq!(
         rel_prop.type_hint_str().as_deref(),
-        Some("Illuminate\\Database\\Eloquent\\Collection<\\App\\Models\\Post>")
+        Some("Illuminate\\Database\\Eloquent\\Collection<int, \\App\\Models\\Post>")
     );
     assert!(result.properties.iter().any(|p| p.name == "posts_count"));
 }

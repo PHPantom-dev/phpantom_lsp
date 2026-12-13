@@ -175,6 +175,20 @@ pub(super) fn template_bound_ancestors(
     levels
 }
 
+/// The generic arguments `class` gives the `@mixin` declarations it makes
+/// itself or inherits from its parents, nearest first, in terms of
+/// `class`'s own template parameters.
+pub(crate) fn class_mixin_generics(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Vec<(Atom, Vec<PhpType>)> {
+    let mut generics = class.mixin_generics.clone();
+    for (parent, level_subs) in template_bound_ancestors(class, class_loader) {
+        generics.extend(substituted_mixin_generics(&parent, &level_subs));
+    }
+    generics
+}
+
 /// The generic arguments of `owner`'s `@mixin` declarations, with `subs`
 /// replacing the template parameters they name.
 fn substituted_mixin_generics(

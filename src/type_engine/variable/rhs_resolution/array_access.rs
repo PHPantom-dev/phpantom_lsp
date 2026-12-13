@@ -391,6 +391,16 @@ fn index_segment(
         _ => {}
     }
 
+    // A read of an `ArrayAccess` object calls its `offsetGet()`, whose
+    // return type can say more than the generic arguments do: a
+    // paginator's `TValue|null` admits a missing item.
+    if let TypeKind::Generic(generic) = base.kind()
+        && !crate::php_type::is_array_like_name(&generic.name)
+        && let Some(value) = generic_offset_get_return(base, ctx)
+    {
+        return Some(value);
+    }
+
     // Try pure-type extraction first (array shapes, generics).
     let extracted = match seg {
         // An optional entry (`array{0?: string}`, which is what a branch
@@ -732,4 +742,28 @@ pub(super) fn class_string_inner_from_type(ty: &PhpType) -> Option<PhpType> {
         }
         _ => None,
     }
+}
+
+/// The return type of `offsetGet()` on the generic class instance `base`,
+/// with the instance's arguments substituted, when it is a concrete answer.
+/// `None` when the class does not implement `ArrayAccess`, or its
+/// `offsetGet()` is untyped, `mixed`, or still names a template parameter,
+/// leaving the read to the generic arguments.
+fn generic_offset_get_return(base: &PhpType, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    let loader = ctx.file.class_loader;
+    let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed(
+        base,
+        &ctx.current_class.map(|cls| cls.fqn()).unwrap_or_default(),
+        ctx.file.all_classes,
+        loader,
+    );
+    let class = classes.first()?;
+    if !crate::class_lookup::is_subtype_of(class, "ArrayAccess", loader) {
+        return None;
+    }
+    let ret = crate::inheritance::resolve_method_return_type(class, "offsetGet", loader)?;
+    if ret.is_mixed() || ret.references_any_name(&class.template_params) {
+        return None;
+    }
+    Some(ret.replace_self_declared(&class.fqn()))
 }

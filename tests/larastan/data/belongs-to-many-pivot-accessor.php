@@ -52,11 +52,11 @@ function test(Member $member, string $name, bool $condition): void
     assertType('Illuminate\Support\LazyCollection<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}>', $member->podcasts()->cursor()); // SKIP: the pivot accessor template in an object shape key is not substituted
 
     $member->podcasts()->each(function ($podcast) {
-        assertType('BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}', $podcast); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}', $podcast); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
     });
 
     $member->podcasts()->chunk(10, function ($podcasts) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}>', $podcasts); // SKIP: a closure a relation forwards to its builder keeps `TModel`
+        assertType('Illuminate\Database\Eloquent\Collection<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}>', $podcasts); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
     });
 
     assertType('(BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription})|null', $member->belongsToMany(Podcast::class, 'a')->as('subscription')->using(Subscription::class)->first()); // SKIP: the pivot accessor template in an object shape key is not substituted

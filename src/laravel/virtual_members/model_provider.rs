@@ -179,9 +179,11 @@ fn accessor_property(
 }
 
 impl VirtualMemberProvider for LaravelModelProvider {
-    /// Returns `true` if the class extends `Illuminate\Database\Eloquent\Model`.
+    /// Returns `true` for `Illuminate\Database\Eloquent\Model` and every
+    /// class extending it: `Model::find()` forwards to `Builder<Model>`
+    /// just as a subclass's static call forwards to its own builder.
     fn applies_to(&self, class: &ClassInfo, class_loader: &ResolvedClassLoader<'_>) -> bool {
-        extends_eloquent_model(class, class_loader)
+        class.fqn() == ELOQUENT_MODEL_FQN || extends_eloquent_model(class, class_loader)
     }
 
     /// Scan the class's methods for Eloquent relationship return types,
@@ -557,6 +559,7 @@ impl<'a> ModelMembers<'a> {
             related_type,
             custom_collection.as_deref(),
             has_default,
+            self.class_loader,
         )?;
 
         // Attach any pivot configuration recovered from the relationship

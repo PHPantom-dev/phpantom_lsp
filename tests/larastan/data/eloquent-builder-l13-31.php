@@ -18,7 +18,7 @@ function test(): void
     assertType('EloquentBuilderL1331\BaseBuilder<EloquentBuilderL1331\TraitParentChild>', TraitParentChild::query()); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
     assertType('EloquentBuilderL1331\VideoBuilder<EloquentBuilderL1331\TraitChild>', TraitChild::query()); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
     assertType('Illuminate\Database\Eloquent\Builder<EloquentBuilderL1331\NestedTraitModel>', NestedTraitModel::query());
-    assertType('Illuminate\Database\Eloquent\Builder<EloquentBuilderL1331\InvalidBuilderChild>', InvalidBuilderChild::query()); // SKIP: `#[UseEloquentBuilder]` naming a non-builder breaks `query()`
+    assertType('Illuminate\Database\Eloquent\Builder<EloquentBuilderL1331\InvalidBuilderChild>', InvalidBuilderChild::query());
 }
 
 #[UseEloquentBuilder(BaseBuilder::class)]

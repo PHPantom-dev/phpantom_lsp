@@ -299,7 +299,12 @@ fn an_unrecognised_method_resolves_to_mixed() {
 fn eloquent_loader(name: Fqn<'_>) -> Option<Arc<ClassInfo>> {
     let name = name.as_str();
     let class = match name {
-        ELOQUENT_COLLECTION_FQN => make_class(ELOQUENT_COLLECTION_FQN),
+        ELOQUENT_COLLECTION_FQN => {
+            let mut collection = make_class(ELOQUENT_COLLECTION_FQN);
+            collection.template_params =
+                vec![crate::atom::atom("TKey"), crate::atom::atom("TModel")];
+            collection
+        }
         ELOQUENT_MODEL => make_class(ELOQUENT_MODEL),
         USER => {
             let mut user = make_class(USER);

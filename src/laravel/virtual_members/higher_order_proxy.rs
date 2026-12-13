@@ -37,6 +37,7 @@
 //! framework's own `TKey` / `TValue` keep their positions and are
 //! substituted exactly as before.
 
+use std::borrow::Cow;
 use std::sync::{Arc, LazyLock};
 
 use crate::atom::{Atom, AtomMap, atom};
@@ -90,12 +91,27 @@ pub(crate) fn tag_higher_order_proxy_properties(class: &mut ClassInfo, fqn: &str
     }
 
     let owner = PhpType::named(atom(fqn));
+    let owner_key = collection_key(class);
     for property in class.properties.make_mut() {
-        let Some(tagged) = tagged_hint(property, fqn, &owner) else {
+        let Some(tagged) = tagged_hint(property, fqn, &owner, &owner_key) else {
             continue;
         };
         Arc::make_mut(property).type_hint = Some(tagged);
     }
+}
+
+/// The key type of the collection `class`, for a proxy declared without
+/// one: its own key template, which substitution later binds, or the key
+/// its `@extends` gives the parent collection.
+fn collection_key(class: &ClassInfo) -> PhpType {
+    if class.template_params.len() >= 2 {
+        return PhpType::named(class.template_params[0]);
+    }
+    class
+        .extends_generics
+        .iter()
+        .find(|(_, args)| args.len() >= 2)
+        .map_or_else(|| ARRAY_KEY.clone(), |(_, args)| args[0].clone())
 }
 
 /// The up-to-date tag for `property`, or `None` when it is not a proxy
@@ -104,9 +120,19 @@ pub(crate) fn tag_higher_order_proxy_properties(class: &mut ClassInfo, fqn: &str
 /// Reading the tag and rewriting it are one step so that a property is
 /// parsed once per pass: this runs for every property of every resolved
 /// class.
-fn tagged_hint(property: &PropertyInfo, owner_fqn: &str, owner: &PhpType) -> Option<PhpType> {
+fn tagged_hint(
+    property: &PropertyInfo,
+    owner_fqn: &str,
+    owner: &PhpType,
+    owner_key: &PhpType,
+) -> Option<PhpType> {
     let (name, args) = untagged_proxy(property, owner_fqn)?;
-    let key = args.first().cloned().unwrap_or_else(|| ARRAY_KEY.clone());
+    // Larastan's stubs declare the proxy `<'method', TValue, static>`, with
+    // no key: its first argument is the method name.
+    let key = match args.first() {
+        Some(first) if literal_text(first).is_none() => first.clone(),
+        _ => owner_key.clone(),
+    };
     let value = args.get(1).cloned().unwrap_or_else(PhpType::mixed);
     Some(PhpType::generic_atom(
         name,
@@ -241,6 +267,7 @@ pub(crate) fn inject_higher_order_proxy_members(
     };
 
     let ctx = ProxyContext::new(&generic_args[0], value, method, collection, class_loader);
+    let value_fqn = value_class.fqn();
 
     // Index the proxy's existing members once.  A value type can carry
     // hundreds of members, and a scan per member would make grafting them
@@ -267,13 +294,19 @@ pub(crate) fn inject_higher_order_proxy_members(
         if property.is_static || property.visibility != Visibility::Public {
             continue;
         }
-        let member = property
-            .type_hint
-            .as_ref()
-            .or(property.native_type_hint.as_ref());
+        let member = read_on_value(
+            property
+                .type_hint
+                .as_ref()
+                .or(property.native_type_hint.as_ref()),
+            &value_fqn,
+        );
         let proxied = PropertyInfo {
             description: property.description.clone(),
-            ..PropertyInfo::virtual_property_typed(&property.name, Some(&ctx.result_type(member)))
+            ..PropertyInfo::virtual_property_typed(
+                &property.name,
+                Some(&ctx.result_type(member.as_deref())),
+            )
         };
         upsert_property(result, &mut property_slots, proxied);
     }
@@ -285,14 +318,17 @@ pub(crate) fn inject_higher_order_proxy_members(
         {
             continue;
         }
-        let member = method_info
-            .return_type
-            .as_ref()
-            .or(method_info.native_return_type.as_ref());
+        let member = read_on_value(
+            method_info
+                .return_type
+                .as_ref()
+                .or(method_info.native_return_type.as_ref()),
+            &value_fqn,
+        );
         let proxied = MethodInfo {
             parameters: method_info.parameters.clone(),
             description: method_info.description.clone(),
-            return_type: Some(ctx.result_type(member)),
+            return_type: Some(ctx.result_type(member.as_deref())),
             extras: MethodExtras {
                 deprecation_message: method_info.deprecation_message().map(str::to_owned),
                 ..Default::default()
@@ -302,6 +338,17 @@ pub(crate) fn inject_higher_order_proxy_members(
         };
         upsert_method(result, &mut method_slots, proxied);
     }
+}
+
+/// A value-type member's type as read on an item: its `static` and `$this`
+/// name the item, not the proxy the member is grafted onto.
+fn read_on_value<'t>(member: Option<&'t PhpType>, value_fqn: &str) -> Option<Cow<'t, PhpType>> {
+    let member = member?;
+    Some(if member.contains_self_ref() {
+        Cow::Owned(member.replace_self_declared(value_fqn))
+    } else {
+        Cow::Borrowed(member)
+    })
 }
 
 /// The interned name of a plain named type, or `None` for anything else.
@@ -366,7 +413,7 @@ impl<'a> ProxyContext<'a> {
         collection: Atom,
         class_loader: &'a ResolvedClassLoader<'a>,
     ) -> Self {
-        let result = plan_result(method, key, value, collection);
+        let result = plan_result(method, key, value, collection, class_loader);
         // Only the two shapes that build a collection around the member can
         // outgrow an Eloquent collection's `TModel of Model` bound, so the
         // parent-chain walk is worth paying for only then.
@@ -463,8 +510,22 @@ impl<'a> ProxyContext<'a> {
 /// framework annotates the aggregates `mixed`, so there is no annotation to
 /// mirror for those — the types here are derived from the reductions the
 /// methods actually perform.
-fn plan_result(method: &str, key: &PhpType, value: &PhpType, collection: Atom) -> ProxiedResult {
-    let same_collection = || PhpType::generic_atom(collection, vec![key.clone(), value.clone()]);
+fn plan_result(
+    method: &str,
+    key: &PhpType,
+    value: &PhpType,
+    collection: Atom,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> ProxiedResult {
+    // A collection taking fewer templates than `<key, value>` keeps as many
+    // of them as it declares: a non-generic subclass is its bare name.
+    let same_collection = || {
+        super::collections::collection_type_for(
+            &collection,
+            &[key.clone(), value.clone()],
+            class_loader,
+        )
+    };
 
     let fixed = match method {
         // `static` — the collection, unchanged.
