@@ -1286,17 +1286,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1108-class-constants-are-offered-through-mixin" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1108. Class constants are offered through <code>@mixin</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2199,17 +2188,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1108-class-constants-are-offered-through-mixin" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1108. Class constants are offered through <code>@mixin</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2603,20 +2581,6 @@ its file (<code>PHP_INT_MAX</code> and <code>FILTER_VALIDATE_BOOLEAN</code> were
 that run). Load a constant's stub through the same claimed, cached parse
 as a class or function from that file, so a stub file is published once
 under one URI.</p>
-<h3 id="b1108-class-constants-are-offered-through-mixin">B1108. Class constants are offered through <code>@mixin</code><a class="headerlink" href="#b1108-class-constants-are-offered-through-mixin" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">/** @mixin ShoppingCart */</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x">class CurrentCart {}</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x">CurrentCart::MAX_ITEMS;   // completes, but PHP has no way to reach it</span>
-</code></pre></div>
-<p>A <code>@mixin</code> stands for members forwarded at runtime by <code>__call</code>,
-<code>__callStatic</code> and <code>__get</code>, and none of those can forward a class
-constant, so PHPStan merges only a mixin's methods and properties. PHPantom
-merges its constants too: completion offers them after <code>::</code>, and hover and
-definition follow them. <code>test_completion_mixin_constants_available_via_double_colon</code>
-in <code>tests/integration/completion_mixins.rs</code> asserts the wrong behaviour and
-flips with the fix.</p>
 
 
 
