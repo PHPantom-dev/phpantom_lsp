@@ -549,6 +549,7 @@ mod signature_change_detection;
 mod signature_from_call_site;
 mod signature_help;
 mod smoke;
+mod stub_path_overlays;
 mod stub_paths;
 mod symbol_reference;
 #[cfg(feature = "symfony")]
