@@ -1,0 +1,23 @@
+// test: `parent::m()` applies the parent's self-out, not that of the override it bypasses
+// feature: hover
+// expect: function onlyReady
+---
+<?php
+
+class Base {
+    /** @phpstan-self-out Ready */
+    public function init(): void {}
+}
+
+class Ready extends Base {
+    public function onlyReady(): void {}
+}
+
+class Child extends Base {
+    public function init(): void {}
+
+    public function setup(): void {
+        parent::init();
+        $this->only<>Ready();
+    }
+}

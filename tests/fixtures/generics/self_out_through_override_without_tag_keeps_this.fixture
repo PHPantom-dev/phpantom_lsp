@@ -1,0 +1,23 @@
+// test: `$this->m()` on an override without a self-out leaves `$this` unchanged
+// feature: hover
+// expect: function onlyChild
+---
+<?php
+
+class Base {
+    /** @phpstan-self-out Ready */
+    public function init(): void {}
+}
+
+class Ready extends Base {}
+
+class Child extends Base {
+    public function init(): void {}
+
+    public function onlyChild(): void {}
+
+    public function setup(): void {
+        $this->init();
+        $this->only<>Child();
+    }
+}

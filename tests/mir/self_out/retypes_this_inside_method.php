@@ -15,7 +15,7 @@ class MaybeString {
 
     public function chain(): void {
         $this->withValue("x");
-        assertType('ReadyString', $this); // SKIP `@psalm-self-out` on `$this` is not applied through `parent::` or `static::`, and intersects instead of replacing (PHPantom gives `$this(MaybeString)&ReadyString`)
+        assertType('ReadyString', $this);
         $_ = 1;
     }
 }

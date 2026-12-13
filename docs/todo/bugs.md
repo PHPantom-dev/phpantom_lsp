@@ -327,6 +327,27 @@ the class template of the receiver or of a static factory, or `static`
 reaches the caller unsubstituted: the variable gets no type, or `static`.
 Found by six mir cases in `tests/mir/param_out/`.
 
+### B1134. A static method does not bind its class's templates from its arguments
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @template T */
+class Box {
+    /** @param T $v @return static<T> */
+    public static function make($v) { return new static(); }
+}
+
+Box::make('x');   // `Box<mixed>`, should be `Box<string>`
+```
+
+A class `@template` that a static method's parameters name is bound only
+from a receiver, which a static call does not have, so it stays unbound
+in the return type and in a `@psalm-self-out` type. PHPStan and Psalm
+infer it from the arguments, as for a method's own templates. Found by
+two mir cases in `tests/mir/self_out/` that reach a self-out through
+`static::`.
+
 ## Framework names in strings
 
 No outstanding items.
@@ -383,23 +404,3 @@ $h->factory;              // `Container`, should be `ReadyFactory`
 A self-out applies to a variable receiver but not to a property, a chain
 of properties, a static property or a nullsafe property receiver. Found by
 mir's four `*_receiver_retypes_property.phpt` (`tests/mir/self_out/`).
-
-### B1125. `@psalm-self-out` on `$this` is not applied through `parent::` or `static::`, and intersects instead of replacing
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-class Child extends Base {
-    public function setup(): void {
-        parent::init();   // `@psalm-self-out Ready`
-        $this;            // `$this(Child)`, should be `Ready`
-    }
-}
-```
-
-A self-out reached through `parent::` or `static::` leaves `$this`
-unchanged, and one reached through `$this->m()` intersects the new type
-with the old (`$this(MaybeString)&ReadyString`) where a variable receiver
-is replaced, as PHPStan and Psalm do. Found by four mir cases in
-`tests/mir/self_out/`.
-

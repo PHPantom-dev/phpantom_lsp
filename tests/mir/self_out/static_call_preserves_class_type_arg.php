@@ -23,7 +23,7 @@ class Box {
 
     public function useReset(): void {
         static::reset("hello");
-        assertType('Box<string>', $this); // SKIP `@psalm-self-out` on `$this` is not applied through `parent::` or `static::`, and intersects instead of replacing (PHPantom gives `$this(Box)`)
+        assertType('Box<string>', $this); // SKIP A static method does not bind its class's templates from its arguments (PHPantom gives `$this(Box<T>)&static(Box<T>)`)
         $_ = 1;
     }
 }

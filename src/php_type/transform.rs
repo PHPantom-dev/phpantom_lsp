@@ -906,6 +906,12 @@ impl PhpType {
         self.contains_name_where(&|name, _| pred(name))
     }
 
+    /// Whether `static` or `$this`, bare or with type arguments, appears
+    /// anywhere in this type tree.
+    pub(crate) fn contains_late_bound(&self) -> bool {
+        self.contains_name_matching(&is_late_bound_name)
+    }
+
     /// Whether a late-bound class written with type arguments (`static<T>`,
     /// `$this<T>`) appears anywhere in this type tree.
     pub(crate) fn contains_late_bound_generic(&self) -> bool {

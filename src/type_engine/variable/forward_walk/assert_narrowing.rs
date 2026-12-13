@@ -430,9 +430,11 @@ pub(crate) fn process_assert_narrowing<'b>(
 /// the same expression or after it.
 ///
 /// Only fires for a receiver that is a plain variable already in scope
-/// with a resolved class.  On the enclosing class's own `$this` the
-/// object is still the instance the method runs on, so its late-bound type
-/// stays beside the new one (see [`this_after_self_out`]).
+/// with a resolved class, or for `$this` through `parent::`, `self::` or
+/// `static::`.  The self-out type replaces the receiver's, except that on
+/// the enclosing class's own `$this` a self-out naming `static` or `$this`
+/// is still the instance the method runs on, so its late-bound type stays
+/// beside the new one (see [`this_after_self_out`]).
 ///
 /// [`this_after_self_out`]: crate::type_engine::variable::resolution::this_after_self_out
 pub(crate) fn process_self_out_narrowing<'b>(
@@ -440,18 +442,32 @@ pub(crate) fn process_self_out_narrowing<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let (object, method, argument_list) = match expr {
-        Expression::Call(Call::Method(mc)) => (mc.object, &mc.method, &mc.argument_list),
-        Expression::Call(Call::NullSafeMethod(mc)) => (mc.object, &mc.method, &mc.argument_list),
+    // `parent::m()`, `self::m()` and `static::m()` act on `$this`.
+    let (var_name, method, argument_list, via_parent) = match expr {
+        Expression::Call(Call::Method(mc)) => {
+            let Expression::Variable(Variable::Direct(dv)) = mc.object else {
+                return;
+            };
+            (bytes_to_str(dv.name), &mc.method, &mc.argument_list, false)
+        }
+        Expression::Call(Call::NullSafeMethod(mc)) => {
+            let Expression::Variable(Variable::Direct(dv)) = mc.object else {
+                return;
+            };
+            (bytes_to_str(dv.name), &mc.method, &mc.argument_list, false)
+        }
+        Expression::Call(Call::StaticMethod(sc)) => match sc.class {
+            Expression::Parent(_) => ("$this", &sc.method, &sc.argument_list, true),
+            Expression::Self_(_) | Expression::Static(_) => {
+                ("$this", &sc.method, &sc.argument_list, false)
+            }
+            _ => return,
+        },
         _ => return,
     };
     let ClassLikeMemberSelector::Identifier(ident) = method else {
         return;
     };
-    let Expression::Variable(Variable::Direct(dv)) = object else {
-        return;
-    };
-    let var_name = bytes_to_str(dv.name);
     // A trait's `$this` is whichever class uses it, which has no single
     // late-bound type to keep beside the new one.
     let this_class = (var_name == "$this").then_some(ctx.current_class);
@@ -485,12 +501,34 @@ pub(crate) fn process_self_out_narrowing<'b>(
             }
         }
     }
+    // `parent::m()` runs the parent's `m`, not an override the receiver has.
+    let parent_owner = if via_parent {
+        let Some(parent) = ctx
+            .current_class
+            .parent_class
+            .and_then(|name| (ctx.file.class_loader)(crate::Fqn::new(&name)))
+        else {
+            return;
+        };
+        Some(crate::virtual_members::resolve_class_fully_maybe_cached(
+            &parent,
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        ))
+    } else {
+        None
+    };
+    fn owner_of<'a>(
+        parent_owner: &'a Option<std::sync::Arc<crate::types::ClassInfo>>,
+        rt: &'a ResolvedType,
+    ) -> Option<&'a std::sync::Arc<crate::types::ClassInfo>> {
+        parent_owner.as_ref().or(rt.class_info.as_ref())
+    }
     // Cheap check before the template substitution machinery below runs:
     // bail out unless at least one branch's class actually declares a
     // self-out type for this method.
     if !before.iter().any(|rt| {
-        rt.class_info
-            .as_ref()
+        owner_of(&parent_owner, rt)
             .and_then(|c| c.get_method_ci(&method_name))
             .is_some_and(|m| m.self_out().is_some())
     }) {
@@ -516,7 +554,7 @@ pub(crate) fn process_self_out_narrowing<'b>(
     let mut changed = false;
     let mut results: Vec<ResolvedType> = Vec::with_capacity(before.len());
     for rt in &before {
-        let mutated = rt.class_info.as_ref().and_then(|owner| {
+        let mutated = owner_of(&parent_owner, rt).and_then(|owner| {
             let method = owner.get_method_ci(&method_name)?;
             method.self_out()?;
             let mut template_subs = crate::type_engine::call_resolution::build_call_template_subs(
@@ -562,16 +600,17 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 &template_subs,
                 &var_ctx,
             )?;
+            let late_bound = substituted.contains_late_bound();
             let final_ty = if substituted.contains_self_ref() {
                 substituted.replace_self_with_type(&rt.type_string)
             } else {
                 substituted
             };
             let final_ty = match this_class {
-                Some(class) => {
+                Some(class) if late_bound => {
                     crate::type_engine::variable::resolution::this_after_self_out(class, final_ty)
                 }
-                None => final_ty,
+                _ => final_ty,
             };
             // Re-resolve the class for the new type rather than keeping the
             // receiver's existing `class_info`: that one still carries the

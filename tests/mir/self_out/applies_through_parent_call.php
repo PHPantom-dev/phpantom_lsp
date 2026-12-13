@@ -18,7 +18,7 @@ class Ready extends Base {}
 class Child extends Base {
     public function setup(): void {
         parent::init();
-        assertType('Ready', $this); // SKIP `@psalm-self-out` on `$this` is not applied through `parent::` or `static::`, and intersects instead of replacing (PHPantom gives `$this(Child)`)
+        assertType('Ready', $this);
         $_ = 1;
     }
 }

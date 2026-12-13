@@ -107,7 +107,7 @@ pub(in crate::type_engine::variable) fn class_template_markers(
 }
 
 /// What `$this` is inside `class` once a `@phpstan-self-out` method called
-/// on it has left it a `self_out`.
+/// on it has left it a `self_out` that names `static` or `$this`.
 ///
 /// The object is still the instance the method runs on, so the late-bound
 /// `$this`, carrying the templates it was created with, stays beside the
@@ -135,7 +135,11 @@ pub(in crate::type_engine::variable) fn this_after_self_out(
                 .collect(),
         )
     };
-    PhpType::intersection(vec![PhpType::this_of(&bound), self_out])
+    let this = PhpType::this_of(&bound);
+    if self_out == this {
+        return self_out;
+    }
+    PhpType::intersection(vec![this, self_out])
 }
 
 /// Mark the bounded `@template`s of `class` that `ty` names, as
