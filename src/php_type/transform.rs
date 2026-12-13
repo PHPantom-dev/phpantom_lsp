@@ -1317,6 +1317,12 @@ impl PhpType {
                     }
                 }
                 if substituted {
+                    // An object shape whose properties all dropped out
+                    // says only "an object", which its partners already do.
+                    let empty_shape = |t: &PhpType| matches!(t.kind(), TypeKind::ObjectShape(entries) if entries.is_empty());
+                    if flat.iter().any(empty_shape) && !flat.iter().all(empty_shape) {
+                        flat.retain(|t| !empty_shape(t));
+                    }
                     absorb_intersection_supertypes(&mut flat);
                 }
                 match flat.len() {
@@ -1354,6 +1360,41 @@ impl PhpType {
             TypeKind::ValueOf(inner) => evaluate_value_of(&inner.substitute(subs)),
             TypeKind::IndexAccess(base, index) => {
                 evaluate_index_access(&base.substitute(subs), &index.substitute(subs))
+            }
+
+            // A property name can be a template (`object{TAccessor: T}`),
+            // standing for the string literal it is bound to, or for the
+            // template it is handed on to (a subclass's `@extends`). Bound
+            // to anything wider, the object has no property the shape can
+            // name, so the entry drops out.
+            TypeKind::ObjectShape(entries)
+                if entries
+                    .iter()
+                    .any(|e| e.key.as_deref().is_some_and(|k| subs.contains_key(k))) =>
+            {
+                let entries = entries
+                    .iter()
+                    .filter_map(|entry| {
+                        let key = match entry.key.as_deref().and_then(|k| subs.get(k)) {
+                            Some(bound) => Some(match bound.raw_kind() {
+                                TypeKind::TemplateParam(name, _) => name.to_string(),
+                                TypeKind::Named(name)
+                                    if !name.contains('\\') && !is_keyword_type(name) =>
+                                {
+                                    name.to_string()
+                                }
+                                _ => bound.as_literal()?.string_content()?.into_owned(),
+                            }),
+                            None => entry.key.clone(),
+                        };
+                        Some(ShapeEntry {
+                            key,
+                            value_type: entry.value_type.substitute(subs),
+                            optional: entry.optional,
+                        })
+                    })
+                    .collect();
+                PhpType::object_shape(entries)
             }
 
             // A callable's own templates shadow the same names outside it.

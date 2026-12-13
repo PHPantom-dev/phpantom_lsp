@@ -3230,6 +3230,42 @@ fn substitute_intersection() {
 }
 
 #[test]
+fn substitute_object_shape_key_takes_the_literal_bound_to_it() {
+    let ty = PhpType::parse("TModel&object{TAccessor: TPivot}");
+    let subs = make_subs(&[
+        ("TModel", "Role"),
+        ("TAccessor", "'membership'"),
+        ("TPivot", "Pivot"),
+    ]);
+    assert_eq!(
+        ty.substitute(&subs).to_string(),
+        "Role&object{membership: Pivot}"
+    );
+}
+
+#[test]
+fn substitute_object_shape_key_handed_on_to_another_template() {
+    let ty = PhpType::parse("object{TAccessor: Pivot}");
+    let subs = make_subs(&[("TAccessor", "TNewAccessor")]);
+    assert_eq!(
+        ty.substitute(&subs).to_string(),
+        "object{TNewAccessor: Pivot}"
+    );
+}
+
+#[test]
+fn substitute_object_shape_key_bound_wider_than_a_literal_drops_out() {
+    let ty = PhpType::parse("Role&object{TAccessor: Pivot}");
+    for bound in ["string", "'a'|'b'"] {
+        let subs = make_subs(&[("TAccessor", bound)]);
+        assert_eq!(ty.substitute(&subs).to_string(), "Role", "bound to {bound}");
+    }
+    let ty = PhpType::parse("Role&object{TAccessor: Pivot, id: int}");
+    let subs = make_subs(&[("TAccessor", "string")]);
+    assert_eq!(ty.substitute(&subs).to_string(), "Role&object{id: int}");
+}
+
+#[test]
 fn substitute_intersection_keeps_the_narrower_scalar() {
     let ty = PhpType::parse("TFirst&TSecond");
     let subs = make_subs(&[("TFirst", "string"), ("TSecond", "lowercase-string")]);

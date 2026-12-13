@@ -120,26 +120,7 @@ incremental.
 
 ## Laravel
 
-### B1113. A many-to-many relation's models lack the pivot accessor outside `get()`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$user->roles;                                      // RoleCollection<int, Role>, should be RoleCollection<int, Role&object{pivot: Pivot}>
-$user->roles()->each(function ($role) {});         // $role: Role, should be Role&object{pivot: Pivot}
-$user->posts()->chunk(10, function ($posts) {});   // $posts: Collection<int, Post>, should hold Post&object{pivot: Pivot}
-```
-
-The models a `BelongsToMany` or `MorphToMany` relation hands back carry
-the pivot under its accessor (`pivot`, or the name `as()` gives it), and
-the relation's `get()` says so through its result type. The property the
-relation adds is built from the related model alone, and the relation's
-own `chunk()`, `each()` and their kin state no callback types, so they
-take the builder's, which knows nothing of the pivot. Both should hand out
-the relation's result type. Depends on a template in an object-shape key
-being substituted (see `type-inference.md`). Marked ``// SKIP: a
-many-to-many relation's models lack the pivot accessor outside `get()` ``
-in `tests/larastan/`.
+No outstanding items.
 
 ## Blade
 
@@ -147,7 +128,29 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B1114. A string handed to a `class-string<T>|U` parameter binds `T` to a class of that name
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/**
+ * @template TPivotModel of Pivot = Pivot
+ * @template TPivotTable of string|null
+ * @param  class-string<TPivotModel>|TPivotTable  $table
+ * @return BelongsToMany<TRelatedModel, $this, TPivotModel>
+ */
+public function belongsToMany($related, $table = null) {}
+
+$member->belongsToMany(Podcast::class, 'podcast_member');   // BelongsToMany<Podcast, Member, podcast_member>, should be BelongsToMany<Podcast, Member, Pivot>
+```
+
+A string literal that names no class is read as the class `T` stands for,
+though the union offers it to `U` as it is. A literal should bind
+`class-string<T>` only when it names a class (`Podcast::class`, or a
+string of a class that loads), and otherwise go to the other member,
+leaving `T` to its default. Marked ``// SKIP: a string handed to a
+`class-string<T>|U` parameter binds `T` to a class of that name`` in
+`tests/larastan/`.
 
 ## Framework names in strings
 

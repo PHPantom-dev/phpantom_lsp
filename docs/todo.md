@@ -286,7 +286,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T80 | [`template-type<T, Class, 'Name'>` is not supported](todo/type-inference.md#t80-template-typet-class-name-is-not-supported) | Low | Low-Medium |
 | T81 | [`@psalm-yield` is not read](todo/type-inference.md#t81-psalm-yield-is-not-read) | Low | Low |
 | T77 | [Templates in an object-shape parameter are not bound from the argument's properties](todo/type-inference.md#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties) | Low | Medium |
-| T84 | [A template in an object-shape key is not substituted](todo/type-inference.md#t84-a-template-in-an-object-shape-key-is-not-substituted) | Medium | Low-Medium |
 | T85 | [A template's default is not applied when a generic type omits it](todo/type-inference.md#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it) | Low-Medium | Low |
 | T98 | [A pipe into a type check does not narrow](todo/type-inference.md#t98-a-pipe-into-a-type-check-does-not-narrow) | Low | Low |
 | T90 | [Recursive `@phpstan-type` aliases](todo/type-inference.md#t90-recursive-phpstan-type-aliases) | Medium | Low-Medium |

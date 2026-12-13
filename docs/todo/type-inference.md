@@ -1101,31 +1101,6 @@ with it.
 
 ---
 
-## T84. A template in an object-shape key is not substituted
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/**
- * @template TAccessor of string = 'pivot'
- * @extends Relation<TRelatedModel, TDeclaringModel, Collection<int, TRelatedModel&object{TAccessor: TPivotModel}>>
- */
-class BelongsToMany extends Relation {}
-
-$user->roles()->first();   // Role&object{TAccessor: Pivot}, should be Role&object{pivot: Pivot}
-```
-
-Laravel's `BelongsToMany` names the pivot accessor with a template
-(`as('subscription')` changes it), and every row the relation returns is
-the related model with an object shape keyed by that template. The key is
-read as the literal name `TAccessor`. A shape key that names a template
-whose argument is a string literal should take the literal's value. With
-T85 (the template's default), this is what types `$role->pivot` on every
-many-to-many relation. Marked `// SKIP: the pivot accessor template in an
-object shape key is not substituted`.
-
----
-
 ## T85. A template's default is not applied when a generic type omits it
 
 **Impact: Low-Medium · Complexity: Low**

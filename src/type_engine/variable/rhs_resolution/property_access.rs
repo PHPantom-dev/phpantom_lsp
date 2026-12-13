@@ -511,6 +511,9 @@ struct PropertyReceiver {
     /// The enum cases the receiver is, when it is nothing but cases: each
     /// one's enum and the case's name.
     enum_cases: Option<Vec<(Arc<ClassInfo>, Atom)>>,
+    /// Whether the owners are the parts of one intersection, every one of
+    /// which the receiver is at once, rather than alternatives.
+    intersection: bool,
 }
 
 impl PropertyReceiver {
@@ -522,6 +525,7 @@ impl PropertyReceiver {
             is_this: false,
             nullability: ReceiverNullability::Never,
             enum_cases: None,
+            intersection: false,
         };
         receiver.owners = match object {
             Expression::Variable(Variable::Direct(dv))
@@ -588,6 +592,11 @@ impl PropertyReceiver {
             self.nullability = ReceiverNullability::of(&resolved);
         }
         self.enum_cases = held_enum_cases(&resolved);
+        self.intersection = resolved.len() > 1
+            && matches!(resolved[0].type_string.kind(), TypeKind::Intersection(_))
+            && resolved
+                .iter()
+                .all(|rt| rt.type_string == resolved[0].type_string);
         self.lsb_open |= resolved.iter().any(|rt| {
             matches!(
                 rt.type_string.kind(),
@@ -666,8 +675,34 @@ impl PropertyReceiver {
                 }
             }
         }
+        if self.intersection && all_resolved.len() > 1 {
+            narrowest_of_intersection_parts(&mut all_resolved, ctx.file.class_loader);
+        }
         all_resolved
     }
+}
+
+/// Drop each property type another part of an intersection receiver
+/// narrows. The value is every part at once, so its property holds what
+/// each part declares together: a model reached through a many-to-many
+/// relation is `Podcast&object{pivot: Pivot}`, and the `Subscription` the
+/// model's own `$pivot` names is the pivot it has.
+fn narrowest_of_intersection_parts(
+    resolved: &mut Vec<ResolvedType>,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    use crate::class_lookup::is_subtype_of_typed;
+    let keep: Vec<bool> = (0..resolved.len())
+        .map(|index| {
+            let wider = &resolved[index].type_string;
+            !resolved.iter().enumerate().any(|(other, rt)| {
+                other != index
+                    && is_subtype_of_typed(&rt.type_string, wider, class_loader)
+                    && !is_subtype_of_typed(wider, &rt.type_string, class_loader)
+            })
+        })
+        .collect();
+    crate::util::retain_by_mask(resolved, &keep);
 }
 
 /// The enum cases `resolved` holds, when every alternative it has is one,

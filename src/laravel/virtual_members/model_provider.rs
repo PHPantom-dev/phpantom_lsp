@@ -23,7 +23,7 @@ use super::collections::custom_collection_for_model;
 use super::database_schema::SchemaTable;
 use super::relationships::{
     RelationshipKind, build_property_type, classify_relationship_typed, count_property_name,
-    extract_pivot_accessor_typed, extract_related_type_typed,
+    extract_pivot_accessor_typed, extract_related_type_typed, relation_result_model_type,
 };
 use super::scopes::{build_scope_methods, is_scope_method, rebind_scope_builder_return};
 use super::table_names::model_schema_table;
@@ -554,9 +554,16 @@ impl<'a> ModelMembers<'a> {
             .extras
             .as_ref()
             .is_some_and(|extras| extras.relation_has_default);
+        // The property holds what the relation's `getResults()` returns,
+        // which for a many-to-many relation is more than the related model.
+        let result_model = if kind == RelationshipKind::Collection && related_type.is_some() {
+            relation_result_model_type(return_type, self.class_loader)
+        } else {
+            None
+        };
         let type_hint = build_property_type(
             kind,
-            related_type,
+            result_model.as_ref().or(related_type),
             custom_collection.as_deref(),
             has_default,
             self.class_loader,

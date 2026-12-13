@@ -293,6 +293,58 @@ pub(crate) fn extract_pivot_accessor_typed(return_type: &PhpType) -> Option<crat
     Some(atom(&accessor))
 }
 
+/// The model a collection relation's `getResults()` hands back, read off
+/// the relation class with `return_type`'s arguments (and its templates'
+/// defaults) bound. A many-to-many relation declares its rows as the
+/// related model carrying the pivot under its accessor
+/// (`TRelatedModel&object{TAccessor: TPivotModel}`), which the related
+/// model alone does not say. `None` when the relation names no related
+/// model or its `getResults()` returns no generic collection.
+pub(super) fn relation_result_model_type(
+    return_type: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    use crate::inheritance::{ancestors, build_generic_subs, extends_type_args};
+
+    let TypeKind::Generic(g) = return_type.kind() else {
+        return None;
+    };
+    let base = g.name.trim_start_matches('\\');
+    let relation = if base.contains('\\') {
+        class_loader(Fqn::new(base))
+    } else {
+        class_loader(Fqn::new(&format!("{ELOQUENT_RELATIONS_NS}{base}")))
+    }?;
+
+    // `MorphToMany` inherits `getResults()`, so the arguments are carried
+    // up through each `@extends` until a class declares it.
+    let mut subs = build_generic_subs(&relation, &g.args);
+    let mut declaring = relation.clone();
+    let mut parents = ancestors(&relation, class_loader);
+    let declared = loop {
+        if let Some(declared) = declaring
+            .get_method("getResults")
+            .and_then(|m| m.return_type.as_ref())
+        {
+            break declared.clone();
+        }
+        let (_, parent) = parents.next()?;
+        let args: Vec<PhpType> = extends_type_args(&declaring, &parent)?
+            .iter()
+            .map(|arg| arg.substitute(&subs))
+            .collect();
+        subs = build_generic_subs(&parent, &args);
+        declaring = parent;
+    };
+    let TypeKind::Generic(collection) = declared.kind() else {
+        return None;
+    };
+    if subs.is_empty() {
+        return None;
+    }
+    Some(collection.args.last()?.substitute(&subs))
+}
+
 /// Pre-built `Illuminate\Database\Eloquent\Model` type for fallback related types.
 fn eloquent_model_type() -> PhpType {
     PhpType::named(atom("Illuminate\\Database\\Eloquent\\Model"))

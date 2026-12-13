@@ -31,7 +31,7 @@ function test(
 ): void {
     assertType('App\Account', $appUser->accounts()->firstOrCreate([]));
     assertType('App\Account', $appUser->accounts()->createOrFirst([]));
-    assertType('App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->posts()->create()); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->posts()->create());
     assertType('App\Account', $appUser->accounts()->create());
     assertType('App\Account', $appUser->syncableRelation()->create());
     assertType('int', $appUser->accounts()->increment('id'));
@@ -45,7 +45,9 @@ function test(
     );
     assertType('Illuminate\Database\Eloquent\Relations\MorphMany<App\Address, App\User>', $appUser->address()->where('name', 'bar'));
     assertType('Illuminate\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $appUser->accounts()->active());
-    assertType('App\RoleCollection<int, App\Role>', $appUser->roles()->get()); // SKIP: the pivot accessor template in an object shape key is not substituted
+    // Larastan says `App\RoleCollection<int, App\Role>` here and below; the
+    // relation's `get()` declares each row with the pivot under its accessor.
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->get()); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
     /** @var Group $group */
     $group = $appUser->group;
 
@@ -53,20 +55,20 @@ function test(
 
     assertType('App\AccountCollection<int, App\Account>', $group->accounts()->where('active', 1)->get());
     assertType('App\Account', $appUser->accounts()->make());
-    assertType('App\RoleCollection<int, App\Role>', $appUser->roles()->find([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $appUser->roles()->findMany([1, 2, 3])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $appUser->roles()->findOrNew([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $appUser->roles()->findOrFail([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|App\RoleCollection<int, App\Role>', $appUser->roles()->findOr([1], fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|App\RoleCollection<int, App\Role>', $appUser->roles()->findOr([1], callback: fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->roles()->findOrNew(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->roles()->findOrFail(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->find(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->find([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->findMany([1, 2, 3])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->findOrNew([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->findOrFail([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('42|App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->findOr([1], fn () => 42)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('42|App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $appUser->roles()->findOr([1], callback: fn () => 42)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->roles()->findOrNew(1));
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $appUser->roles()->findOrFail(1));
+    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->find(1));
 //    assertType('App\Role|int', $appUser->roles()->findOr(1, fn () => 42));
 //    assertType('App\Role|int', $appUser->roles()->findOr(1, callback: fn () => 42));
-    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->first()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $appUser->roles()->firstOr(fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $appUser->roles()->firstOr(callback: fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->first());
+    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $appUser->roles()->firstOr(fn () => 42));
+    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $appUser->roles()->firstOr(callback: fn () => 42));
     assertType('Illuminate\Database\Eloquent\Relations\HasMany<App\Account, App\User>', (new User())->accounts()->where('name', 'bar'));
     assertType('Illuminate\Database\Eloquent\Relations\HasMany<App\Account, App\User>', (new User())->accounts()->whereIn('id', [1, 2, 3]));
     assertType('Illuminate\Database\Eloquent\Relations\HasMany<App\Account, App\User>', (new User())->accounts()->whereActive(true));
@@ -110,7 +112,9 @@ function test(
 
     $users = (new Post())->users();
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', $users->getEager());
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', $users->get()); // SKIP: the pivot accessor template in an object shape key is not substituted
+    // Larastan says `Collection<int, App\User>`; the relation's `get()`
+    // declares each row with the pivot under its accessor.
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\User&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $users->get());
     assertType('Illuminate\Database\Eloquent\Builder<App\User>', $users->getQuery());
     assertType('Illuminate\Database\Eloquent\Builder<App\User>', $users->getRelationExistenceCountQuery(User::query(), Post::query()));
     assertType('App\PostBuilder<App\Post>', $appUser->posts()->getRelationExistenceCountQuery(Post::query(), User::query())); // SKIP: a model's custom builder is not substituted where the framework returns `Eloquent\Builder`
@@ -149,43 +153,45 @@ function test(
     assertType('App\Account|false', $user->accountsCamel()->saveQuietly(new Account()));
 
     assertType('Illuminate\Database\Eloquent\Relations\BelongsToMany<App\Role, App\User, Illuminate\Database\Eloquent\Relations\Pivot, \'pivot\'>', $user->roles()); // SKIP: a template's default is not applied when a generic type omits it
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->getResults()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles);
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->find([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->findMany([1, 2, 3])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->findOrNew([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->findOrFail([1])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|App\RoleCollection<int, App\Role>', $user->roles()->findOr([1], fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|App\RoleCollection<int, App\Role>', $user->roles()->findOr([1], callback: fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->findOrNew(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->findOrFail(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->find(1)); // SKIP: the pivot accessor template in an object shape key is not substituted
+    // Larastan says the related model alone in the relation's collections;
+    // its `get()` declares each row with the pivot under its accessor.
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->getResults()); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles);
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->find([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->findMany([1, 2, 3])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->findOrNew([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->findOrFail([1])); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('42|App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->findOr([1], fn () => 42)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('42|App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->findOr([1], callback: fn () => 42)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->findOrNew(1));
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->findOrFail(1));
+    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->find(1));
 //    assertType('int|App\Role', $user->roles()->findOr(1, fn () => 42));
 //    assertType('int|App\Role', $user->roles()->findOr(1, callback: fn () => 42));
-    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->first()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $user->roles()->firstOr(fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $user->roles()->firstOr(callback: fn () => 42)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->firstWhere('foo')); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrNew()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrFail()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrCreate()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->create()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->createOrFirst()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->updateOrCreate([])); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->save(new Role())); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->saveQuietly(new Role())); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->first());
+    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $user->roles()->firstOr(fn () => 42));
+    assertType('42|(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})', $user->roles()->firstOr(callback: fn () => 42));
+    assertType('(App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->roles()->firstWhere('foo'));
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrNew());
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrFail());
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->firstOrCreate());
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->create());
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->createOrFirst());
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->updateOrCreate([]));
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->save(new Role()));
+    assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $user->roles()->saveQuietly(new Role()));
     $roles = $user->roles()->getResults();
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->saveMany($roles)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('array<int, App\Role>', $user->roles()->saveMany($roles->all())); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('App\RoleCollection<int, App\Role>', $user->roles()->saveManyQuietly($roles)); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('array<int, App\Role>', $user->roles()->saveManyQuietly($roles->all())); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('array<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->createMany($roles)); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('array<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles->all()));
+    assertType('App\RoleCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveManyQuietly($roles)); // SKIP: a model's custom collection is not substituted where the framework returns `Eloquent\Collection`
+    assertType('array<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveManyQuietly($roles->all()));
+    assertType('array<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->createMany($roles));
     assertType('array{attached: array, detached: array, updated: array}', $user->roles()->sync($roles));
     assertType('array{attached: array, detached: array, updated: array}', $user->roles()->syncWithoutDetaching($roles));
     assertType('array{attached: array, detached: array, updated: array}', $user->roles()->syncWithPivotValues($roles, []));
-    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazy()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazyById()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->cursor()); // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazy());
+    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazyById());
+    assertType('Illuminate\Support\LazyCollection<int, App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $user->roles()->cursor());
 
     assertType('Illuminate\Database\Eloquent\Relations\HasOneThrough<App\Car, App\Mechanic, App\User>', $user->car());
     assertType('App\Car|null', $user->car()->getResults());
@@ -238,8 +244,10 @@ function test(
     assertType('App\Comment', $comment->commentable()->dissociate());
 
     assertType('Illuminate\Database\Eloquent\Relations\MorphToMany<App\Tag, App\Post, Illuminate\Database\Eloquent\Relations\MorphPivot, \'pivot\'>', $post->tags()); // SKIP: a template's default is not applied when a generic type omits it
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag>', $post->tags()->getResults()); // SKIP: the pivot accessor template in an object shape key is not substituted
-    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag>', $post->tags);
+    // Larastan says the related model alone in these two; the relation's
+    // `get()` declares each row with the pivot under its accessor.
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag&object{pivot: Illuminate\Database\Eloquent\Relations\MorphPivot}>', $post->tags()->getResults());
+    assertType('Illuminate\Database\Eloquent\Collection<int, App\Tag&object{pivot: Illuminate\Database\Eloquent\Relations\MorphPivot}>', $post->tags);
 
     $user->roles()->where(function (Builder $query) {
         assertType('Illuminate\Database\Eloquent\Builder<App\Role>', $query);
@@ -358,7 +366,7 @@ class CustomBuilderHasManyThrough extends \Illuminate\Database\Eloquent\Relation
 
 function firstWhereCallbacks(User $user, string|null $operator): void
 {
-    assertType('(App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->posts()->firstWhere(function ($query) { // SKIP: the pivot accessor template in an object shape key is not substituted
+    assertType('(App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot})|null', $user->posts()->firstWhere(function ($query) {
         assertType('App\PostBuilder<App\Post>', $query); // SKIP: the `$query` a `firstWhere()` closure receives is not typed
     }));
 
@@ -397,15 +405,15 @@ function chunkCallbacks(User $user): void
         assertType('int', $page);
     });
     $user->roles()->each(function ($role, $key) {
-        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
+        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role);
         assertType('int', $key);
     });
     $user->roles()->eachById(function ($role, $key) {
-        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
+        assertType('App\Role&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}', $role);
         assertType('int', $key);
     });
     $user->posts()->where('id', '>', 1)->chunk(10, function ($posts) {
-        assertType('Illuminate\Database\Eloquent\Collection<int, App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $posts); // SKIP: a many-to-many relation's models lack the pivot accessor outside `get()`
+        assertType('Illuminate\Database\Eloquent\Collection<int, App\Post&object{pivot: Illuminate\Database\Eloquent\Relations\Pivot}>', $posts);
     });
 
     $user->parts()->chunk(10, function ($parts, $page) {
