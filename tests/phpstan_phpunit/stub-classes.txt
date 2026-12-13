@@ -23,6 +23,7 @@ PHPUnit\Framework\MockObject\Rule\InvokedCount
 PHPUnit\Framework\MockObject\Stub
 PHPUnit\Framework\MockObject\Stub\Stub
 Mockery
+file: mockery/mockery/library/helpers.php
 Mockery\Adapter\Phpunit\MockeryTestCase
 Mockery\CompositeExpectation
 Mockery\Expectation

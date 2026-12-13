@@ -5,5 +5,4 @@
 // project: phpstan_phpunit
 // file: rules/Mockery/DifferentNamespaceTest.php
 // codes: unknown_member, type_mismatch_argument, type_mismatch_property, argument_count_mismatch
-// false_positive: 20: Mockery::mock() does not keep the mocked class, since Mockery 1.6.13 declares no template on it
 ---

@@ -140,6 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Mockery mocks keep the mocked class on every Mockery version.** `Mockery::mock()`, `spy()`, `namedMock()` and the `mock()` helpers now give the classes their arguments name, also on Mockery 1.6.13 and later, so the mock is accepted where the class is expected and its methods are checked. A string naming several classes, an `alias:` or `overload:` mock and a partial mock's `[method]` list are read too.
+- **`static` on an intersection keeps every part.** A method returning `static`, such as a mock's `makePartial()`, called on a `Foo&MockInterface` value now returns `Foo&MockInterface` instead of the interface alone.
+- **An empty array is a `list{}`.** A conditional return type asking whether an argument is `list{}` now takes its branch for `[]`, so a Mockery mock's `allows()` returns the message proxy when called without arguments.
 - **A `setUp()` that always ends the test no longer needs the parent's.** A hook whose every path skips, fails or throws, through `markTestSkipped()`, `markTestIncomplete()`, `fail()` or a `throw`, is no longer told to call `parent::setUp()`.
 - **`@covers` and `@see` can name a namespaced function.** `@covers \App\formatPrice` now navigates to the function and is no longer reported as an unknown class.
 - **An unknown property on an object shape names the shape.** The diagnostic now reads `object{id: string}::$emial` instead of naming an internal class.

@@ -559,6 +559,18 @@ pub(super) fn resolve_owner_method_call(
         call_args: Some(&call_args),
     };
 
+    // A late-bound return on an intersection receiver is every member of
+    // it, not only the class that declares the method, which is all the
+    // class lookup below can answer with.
+    if let Some(ret) = &ret_type_string
+        && matches!(ret.kind(), TypeKind::Intersection(_))
+        && method_ref
+            .and_then(|m| m.return_type.as_ref())
+            .is_some_and(PhpType::contains_self_ref)
+    {
+        return resolve_return_type(ret.clone(), ctx);
+    }
+
     let results =
         Backend::resolve_method_return_types_with_args(owner, method_name, &text_args, &mr_ctx);
     if !results.is_empty() {

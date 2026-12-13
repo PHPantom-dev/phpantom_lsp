@@ -69,6 +69,8 @@
 //!   whose result depends on the property name passed at the call site.
 //! - [`closure_invoke`]: what `->__invoke()` and `->call()` return on a
 //!   value typed with a closure signature.
+//! - [`mockery`]: the classes a Mockery mock is of, from the arguments of
+//!   the factory call that creates it.
 mod arg_text_types;
 mod arg_type_resolution;
 mod array_callable;
@@ -78,6 +80,7 @@ mod closure_returns;
 mod constant_operands;
 mod facade_owner;
 mod if_this_is;
+pub(crate) mod mockery;
 mod named_arguments;
 mod out_param;
 mod reflection;

@@ -405,7 +405,9 @@ fn shape_condition_result(
         None => all_hold = false,
     };
 
-    if cond.is_list && !arg.is_list {
+    // A sealed `array{}` has no keys to break a list with.
+    let arg_is_list = arg.is_list || (arg.entries.is_empty() && arg.tail.is_none());
+    if cond.is_list && !arg_is_list {
         note(None);
     }
     for entry in cond.entries {

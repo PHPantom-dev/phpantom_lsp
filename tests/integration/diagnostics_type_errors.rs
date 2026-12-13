@@ -17807,9 +17807,19 @@ join_parts('a', 1);
 
 #[test]
 fn mockery_constructor_arguments_are_not_checked_against_the_mocked_class() {
+    // Strict, or the int would coerce to the string a class name is.
     let php = r#"<?php
+declare(strict_types=1);
+
+namespace Mockery {
 interface LegacyMockInterface {}
-interface MockInterface {}
+interface MockInterface extends LegacyMockInterface {}
+}
+
+namespace {
+use Mockery\LegacyMockInterface;
+use Mockery\MockInterface;
+
 class Connector { public function __construct(string $key) {} }
 
 class Mockery
@@ -17840,6 +17850,7 @@ function test(): void
     takes(Mockery::mock(Connector::class, ['api_key']));
     takes(spy(Connector::class, ['api_key']));
     Mockery::mock(Connector::class, 42);
+}
 }
 "#;
     let diags = collect(php);

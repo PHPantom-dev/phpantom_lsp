@@ -497,6 +497,11 @@ impl Backend {
                             ctx.file.class_loader,
                             |s| match &rt.type_string.kind() {
                                 TypeKind::Generic(_) => s.replace_self_with_type(&rt.type_string),
+                                // `static` on an intersection receiver is
+                                // the whole intersection.
+                                TypeKind::Intersection(_) => {
+                                    s.replace_self_over_type(&owner.fqn(), &rt.type_string)
+                                }
                                 _ => s.replace_self(&owner.fqn()),
                             },
                         ));
@@ -539,6 +544,20 @@ impl Backend {
                         &mr_ctx,
                     ),
                 );
+                // A late-bound return on an intersection receiver is every
+                // member of it, where the classes above only name the one
+                // that declares the method.
+                if let Some(late_bound) = late_bound_intersection(&owner, method_name, rt, ctx) {
+                    ClassInfo::extend_unique_arc(
+                        &mut results,
+                        crate::type_engine::type_resolution::type_hint_to_classes_typed(
+                            &late_bound,
+                            "",
+                            ctx.file.all_classes,
+                            ctx.file.class_loader,
+                        ),
+                    );
+                }
             }
         }
         results
@@ -1614,4 +1633,29 @@ mod tests {
             "{hint:?}"
         );
     }
+}
+
+/// The intersection a `static` or `$this` return of `method_name` names
+/// when the receiver `rt` is one, or `None` for any other receiver or
+/// return type.
+fn late_bound_intersection(
+    owner: &ClassInfo,
+    method_name: &str,
+    rt: &ResolvedType,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    if !matches!(rt.type_string.kind(), TypeKind::Intersection(_)) {
+        return None;
+    }
+    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+        owner,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let ret = merged.get_method_ci(method_name)?.return_type.as_ref()?;
+    if !ret.is_self_like() {
+        return None;
+    }
+    let late_bound = ret.replace_self_over_type(&owner.fqn(), &rt.type_string);
+    matches!(late_bound.kind(), TypeKind::Intersection(_)).then_some(late_bound)
 }

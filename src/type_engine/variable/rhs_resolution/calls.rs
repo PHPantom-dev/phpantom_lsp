@@ -59,6 +59,23 @@ pub(crate) fn build_function_template_subs(
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
 ) -> HashMap<String, PhpType> {
     let arg_refs: Vec<&str> = arg_texts.iter().map(|s| s.as_str()).collect();
+    if func_info.namespace.is_none()
+        && crate::stub_patches::mockery::is_mock_helper(&func_info.name)
+        && crate::stub_patches::mockery::is_patched(
+            &func_info.template_params,
+            &func_info.template_bindings,
+        )
+    {
+        return crate::type_engine::call_resolution::mockery::mock_template_subs(
+            &func_info.name,
+            &arg_refs,
+            |text| {
+                walker_types
+                    .and_then(|lookup| lookup(text))
+                    .or_else(|| crate::Backend::resolve_arg_text_to_type(text, rctx))
+            },
+        );
+    }
     let callee = crate::type_engine::call_resolution::TemplateCallee::of_function(func_info);
     let mut subs = crate::type_engine::call_resolution::bind_template_args(
         &callee,

@@ -144,11 +144,10 @@
 //! project or its vendor tree, so they match on an exact FQN (and, for
 //! functions, the docblock shape) and leave everything else alone. They
 //! cover a few `@phpstan-assert-if-true` promises PHPStan's own classes
-//! leave undeclared, the `$args` docblock of Mockery's mock factories,
-//! whose `array<TMock>` alternative is really constructor arguments, the
-//! record class a `yiisoft/active-record` query is for (see
-//! `active_record.rs`), the model class accepted by Tempest's `query()`,
-//! and the return types Drupal core declares wider than the call (see
+//! leave undeclared, the signature of Mockery's mock factories, whose
+//! mocked classes the call site decides from the arguments, the record
+//! class a `yiisoft/active-record` query is for (see `active_record.rs`),
+//! the model class accepted by Tempest's `query()`, and the return types Drupal core declares wider than the call (see
 //! `drupal.rs`): the URL methods that return a plain string unless asked
 //! for bubbleable metadata, and a query's `extend()`, which returns the
 //! extender it is given. Laravel's query builder documents its closure
@@ -224,7 +223,7 @@ pub(crate) mod classes;
 mod drupal;
 mod functions;
 mod magento;
-mod mockery;
+pub(crate) mod mockery;
 
 pub use classes::{apply_class_stub_patches, apply_third_party_class_patches};
 pub use functions::{apply_function_stub_patches, apply_third_party_function_patches};

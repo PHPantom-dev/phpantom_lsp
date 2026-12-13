@@ -167,14 +167,9 @@ fn mark_benevolent(return_type: &mut Option<PhpType>) {
 ///
 /// Separate from [`apply_function_stub_patches`], which is confined to the
 /// embedded stubs. Mockery's mock helpers and Tempest's `query()` are
-/// recognised by their names and the incorrect parameter annotation.
+/// recognised by their names and signatures.
 pub fn apply_third_party_function_patches(func: &mut FunctionInfo) {
-    if func.namespace.is_none()
-        && super::mockery::is_mock_helper(&func.name)
-        && super::mockery::declares_mock_args(&func.parameters, &func.template_params)
-    {
-        super::mockery::widen_mock_args(func.parameters.make_mut(), &func.template_params);
-    }
+    super::mockery::patch_function(func);
     if func.name.eq_ignore_ascii_case("query")
         && func
             .namespace

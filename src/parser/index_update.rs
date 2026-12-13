@@ -210,10 +210,6 @@ impl Backend {
                 crate::stub_patches::apply_class_stub_patches(cls);
                 cls.from_unbundled_extension = unbundled;
             }
-        } else if !self.is_external_stub_uri(uri) {
-            for func in &mut functions {
-                crate::stub_patches::apply_third_party_function_patches(func);
-            }
         }
 
         for func in &mut functions {
@@ -227,6 +223,14 @@ impl Backend {
             &decls.symbol_imports.constants,
             &decls.namespace,
         );
+
+        // A third-party correction is recognised by the classes the
+        // function's signature names, so it waits for them to be resolved.
+        if !self.is_phpstorm_stubs_uri(uri) && !self.is_external_stub_uri(uri) {
+            for func in &mut functions {
+                crate::stub_patches::apply_third_party_function_patches(func);
+            }
+        }
 
         // Extract define() constants from the already-parsed AST and
         // store them in the global_defines map so they appear in

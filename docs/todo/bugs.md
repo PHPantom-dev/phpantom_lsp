@@ -356,29 +356,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on
-
-**Impact: Medium-High · Complexity: Medium**
-
-```php
-$repo = Mockery::mock(OrderRepository::class);
-$repo->shouldReceive('findOpne');   // not reported
-new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface
-```
-
-`Mockery::mock()`, `spy()` and `namedMock()`, and the `mock()` helpers,
-keep the mocked class only through the `@template TMock` docblock Mockery
-1.5 to 1.6.12 declared on them. Mockery 1.6.13 dropped it and returns plain
-`MockInterface`, so on the current release a mock is not the class it
-mocks: passing it where the class is expected is a type mismatch, its
-methods are unknown, and the method an expectation names is checked
-against nothing. PHPStan's Mockery extension decides the type from the
-arguments instead (`MockDynamicReturnTypeExtension`): every `::class` or
-class-name string before the first array or closure, a string that lists
-several (`Foo::class . ', ' . Bar::class`), with an `alias:` or `overload:`
-prefix or a `[method]` suffix removed, and for `namedMock()` all but the
-first. Decide it the same way for every Mockery version, which also covers
-the spellings the template never did. The ported Mockery fixtures in
-`tests/fixtures/phpstan_phpunit/` (`mockery`, `mockery_bar`,
-`mockery_different_namespace`, `mockery_isolated`) mark every report this
-causes as a false positive.
+No outstanding items.

@@ -83,6 +83,20 @@ impl Backend {
             _ => return HashMap::new(),
         };
 
+        if crate::stub_patches::mockery::is_mock_factory_method(
+            class_info.fqn().as_str(),
+            &method.name,
+        ) && crate::stub_patches::mockery::is_patched(
+            method.template_params(),
+            method.template_bindings(),
+        ) {
+            return super::mockery::mock_template_subs(&method.name, arg_texts, |text| {
+                walker_types
+                    .and_then(|lookup| lookup(text))
+                    .or_else(|| Backend::resolve_arg_text_to_type(text, ctx))
+            });
+        }
+
         let self_class = method_self_class(class_info, &method, ctx);
         let callee = super::TemplateCallee {
             self_class: self_class.as_ref().map(Atom::as_str),
