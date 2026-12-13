@@ -4,7 +4,7 @@
 //! hover.  The receiver has to be a tag.
 use crate::common::{
     completion_response, hover_response, hover_text, initialize_with_options, offset_position,
-    open_document, response_items,
+    open_document, response_items, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -96,17 +96,6 @@ fn at(content: &str, needle: &str, inside: usize) -> Position {
         content,
         content.find(needle).expect("needle should exist") + inside,
     )
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
 }
 
 /// The file and the line of each definition.

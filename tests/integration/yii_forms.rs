@@ -3,8 +3,8 @@
 //! navigate to the property, complete from the object's properties, rename
 //! with it, and are reported when the object has no such property.
 use crate::common::{
-    completion_response, edits_for_uri, initialize_with_options, message_text, offset_position,
-    open_document, rename, response_labels,
+    completion_response, edits_for_uri, initialize_with_options, message_text, open_document,
+    position_in, rename, response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -211,18 +211,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
         }
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 /// Where go-to-definition from `inside` bytes into `needle` in the file

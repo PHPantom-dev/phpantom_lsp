@@ -5,10 +5,10 @@
 //! not public.
 
 use crate::common::{
-    completion_response, edits_for_uri, hover_text_at, initialize_with_options, message_text,
-    open_document, rename, response_items,
+    completion_response, edits_for_uri, hover_text_at, initialize_with_options, line_of,
+    message_text, open_document, position_in, rename, response_items, uri_for,
 };
-use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -130,10 +130,6 @@ fn places(
         .collect();
     found.sort();
     found
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 async fn definition(

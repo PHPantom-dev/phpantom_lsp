@@ -1,10 +1,10 @@
 //! Drupal's route names: the keys a routing file declares, read by the
 //! calls that build a URL or a redirect to a route.
 
-use crate::common::{completion_response, hover_text_at, open_document, response_labels};
-use crate::drupal_services::{
-    definitions_at, position_in, references_at, uri_for, workspace, workspace_in,
+use crate::common::{
+    completion_response, hover_text_at, open_document, position_in, response_labels, uri_for,
 };
+use crate::drupal_services::{definitions_at, references_at, workspace, workspace_in};
 use tower_lsp_server::gen_lsp_types::Position;
 
 /// Just enough of core's routing API, where Composer would put core.

@@ -4,10 +4,10 @@
 //! project declares renames them together.
 
 use crate::common::{
-    completion_response, edits_for_uri, hover_text_at, initialize_with_options, open_document,
-    prepare_rename, rename, rename_result, response_labels,
+    completion_response, edits_for_uri, hover_text_at, initialize_with_options, line_of,
+    open_document, position_in, prepare_rename, rename, rename_result, response_labels, uri_for,
 };
-use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -131,11 +131,6 @@ fn found_in(dir: &tempfile::TempDir, found: &[(Uri, u32)]) -> Vec<(String, u32)>
             (relative, *line)
         })
         .collect()
-}
-
-/// The line `needle` is on in `content`.
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 /// The text each edit of `edits` writes, and where in `content` it starts.

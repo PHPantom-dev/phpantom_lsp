@@ -3,9 +3,10 @@
 //! or cannot call.
 
 use crate::common::{
-    edits_for_uri, hover_text_at, initialize_with_options, message_text, open_document, rename,
+    edits_for_uri, hover_text_at, initialize_with_options, line_of, message_text, open_document,
+    position_in, rename, uri_for,
 };
-use crate::navigation_helpers::{position_in, references_at, uri_for};
+use crate::navigation_helpers::references_at;
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -216,10 +217,6 @@ fn plugin_diagnostics(
         .filter(|d| matches!(&d.code, Some(Code::String(code)) if code == "invalid_magento_plugin"))
         .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
         .collect()
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 #[tokio::test]

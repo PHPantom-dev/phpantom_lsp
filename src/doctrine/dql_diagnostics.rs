@@ -196,8 +196,14 @@ impl Backend {
                 };
                 if !bodies.is_empty() {
                     for found in &calls.found {
-                        let methods =
-                            self.call_targets(found, &loaders, content, uri, &ctx.symbol_map);
+                        let methods = self.call_targets(
+                            found,
+                            &loaders,
+                            content,
+                            uri,
+                            &ctx.symbol_map,
+                            &mut providers.maps,
+                        );
                         providers.insert(&own, found.call, methods);
                     }
                 }
@@ -543,6 +549,7 @@ impl Providers<'_> {
         let file_ctx = backend.file_context(file);
         let loaders = backend.file_loaders(&file_ctx);
         let no_bodies = HashSet::new();
+        let maps = &mut self.maps;
         let found: Vec<(u32, Option<Vec<ProvidingMethod>>)> =
             with_parsed_program(&content, "dql_providers", |program, content| {
                 let mut calls = Calls {
@@ -560,7 +567,7 @@ impl Providers<'_> {
                     .map(|found| {
                         (
                             found.call,
-                            backend.call_targets(found, &loaders, content, file, &map),
+                            backend.call_targets(found, &loaders, content, file, &map, maps),
                         )
                     })
                     .collect()
@@ -573,7 +580,8 @@ impl Providers<'_> {
 
 impl Backend {
     /// The methods the call `found`, read from `content` of the file at
-    /// `uri`, reaches.
+    /// `uri`, reaches.  `maps` holds the symbol maps the pass has found so
+    /// far (see [`Backend::provider_map`]).
     fn call_targets(
         &self,
         found: &FoundCall<'_, '_>,
@@ -581,6 +589,7 @@ impl Backend {
         content: &str,
         uri: &str,
         map: &Arc<SymbolMap>,
+        maps: &mut HashMap<Arc<str>, Arc<SymbolMap>>,
     ) -> Option<Vec<ProvidingMethod>> {
         let (expr, class) = match found.receiver {
             Receiver::Object(expr) => (expr, false),
@@ -607,7 +616,14 @@ impl Backend {
                 expr, &var_ctx,
             )?,
         };
-        self.providing_methods(&ty, found.method, uri, map, loaders.resolved_class_loader())
+        self.providing_methods(
+            &ty,
+            found.method,
+            uri,
+            map,
+            maps,
+            loaders.resolved_class_loader(),
+        )
     }
 
     /// The method `method` of each class `receiver` may be, with the symbol
@@ -619,6 +635,7 @@ impl Backend {
         method: &str,
         uri: &str,
         own_map: &Arc<SymbolMap>,
+        maps: &mut HashMap<Arc<str>, Arc<SymbolMap>>,
         class_loader: &crate::class_lookup::ResolvedClassLoader<'_>,
     ) -> Option<Vec<ProvidingMethod>> {
         let classes = crate::type_engine::type_ops::resolution::type_hint_to_classes_typed(
@@ -648,27 +665,45 @@ impl Backend {
                     return None;
                 }
                 let file = self.find_class_file_uri(&declaring.fqn(), uri)?;
-                let map = if file == uri {
-                    Arc::clone(own_map)
+                let (file, map) = if file == uri {
+                    (Arc::from(file), Arc::clone(own_map))
                 } else {
-                    self.wake_dormant_files(std::iter::once(file.as_str()));
-                    match self.symbol_map_for(&file) {
-                        Some(map) => map,
-                        // A file loaded only for its classes is read for
-                        // its methods' builders alone.
-                        None => Arc::new(read_dql_builder_methods(
-                            &file,
-                            &self.get_file_content_arc(&file)?,
-                        )),
-                    }
+                    self.provider_map(&file, maps)?
                 };
                 Some(ProvidingMethod {
-                    file: Arc::from(file),
+                    file,
                     map,
                     name_offset,
                 })
             })
             .collect()
+    }
+
+    /// The symbol map of the file at `file`, which declares a method a
+    /// builder is handed through, taken from `maps` when the pass has
+    /// already found it and recorded there otherwise, so each file is read
+    /// at most once per pass.
+    fn provider_map(
+        &self,
+        file: &str,
+        maps: &mut HashMap<Arc<str>, Arc<SymbolMap>>,
+    ) -> Option<(Arc<str>, Arc<SymbolMap>)> {
+        if let Some((file, map)) = maps.get_key_value(file) {
+            return Some((Arc::clone(file), Arc::clone(map)));
+        }
+        self.wake_dormant_files(std::iter::once(file));
+        let map = match self.symbol_map_for(file) {
+            Some(map) => map,
+            // A file loaded only for its classes is read for its methods'
+            // builders alone.
+            None => Arc::new(read_dql_builder_methods(
+                file,
+                &self.get_file_content_arc(file)?,
+            )),
+        };
+        let file: Arc<str> = Arc::from(file);
+        maps.insert(Arc::clone(&file), Arc::clone(&map));
+        Some((file, map))
     }
 }
 
@@ -806,5 +841,32 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, Calls<'w, 'ast,
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unpublished_provider_file_is_read_once_per_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("EntityRepository.php");
+        std::fs::write(
+            &path,
+            "<?php\nnamespace Doctrine\\ORM;\nclass EntityRepository {\n    public function createQueryBuilder(string $alias): QueryBuilder {\n        return $this->em->createQueryBuilder()->select($alias)->from('E', $alias);\n    }\n}\n",
+        )
+        .unwrap();
+        let path = dunce::canonicalize(&path).unwrap();
+        let uri = crate::util::path_to_uri(&path);
+        let backend = Backend::new_test();
+        assert!(backend.published_symbol_map(&uri).is_none());
+
+        let mut maps = HashMap::new();
+        let (first_file, first) = backend.provider_map(&uri, &mut maps).unwrap();
+        let (second_file, second) = backend.provider_map(&uri, &mut maps).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(Arc::ptr_eq(&first_file, &second_file));
+        assert_eq!(maps.len(), 1);
     }
 }

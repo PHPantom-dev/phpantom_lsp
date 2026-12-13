@@ -66,36 +66,13 @@ pub(crate) fn try_resolve_query_result_type(
     if !query::carries_result(&receiver) {
         return None;
     }
-    let mode = argument_at(argument_list, index, HYDRATION_MODE_PARAMETER)
-        .map(|value| expression_type(value, ctx).and_then(|ty| query::hydration_mode(&ty)));
+    let mode =
+        crate::call_args::argument_at(argument_list, index, HYDRATION_MODE_PARAMETER.as_bytes())
+            .map(|value| expression_type(value, ctx).and_then(|ty| query::hydration_mode(&ty)));
     let loader = ctx.file.class_loader;
     let is_class = |name: &str| loader(crate::class_lookup::Fqn::new(name)).is_some();
     let ty = query::hydrated_result(method_name, &receiver, mode, &is_class)?;
     Some(resolved(ty, ctx))
-}
-
-/// The argument bound to the parameter at `index`, named `name`.
-fn argument_at<'b>(
-    argument_list: &ArgumentList<'b>,
-    index: usize,
-    name: &str,
-) -> Option<&'b Expression<'b>> {
-    let mut position = 0;
-    for argument in argument_list.arguments.iter() {
-        match argument {
-            Argument::Positional(positional) => {
-                if position == index {
-                    return Some(positional.value);
-                }
-                position += 1;
-            }
-            Argument::Named(named) if bytes_to_str(named.name.value) == name => {
-                return Some(named.value);
-            }
-            Argument::Named(_) => {}
-        }
-    }
-    None
 }
 
 /// What the call of `method_name` on `receiver` gives when the receiver is

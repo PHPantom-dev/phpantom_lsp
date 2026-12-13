@@ -2,7 +2,7 @@
 //! that fire them, and the names core builds at runtime.
 
 use crate::common::{
-    completion_response, create_psr4_workspace, offset_position, open_document, response_items,
+    completion_response, create_psr4_workspace, open_document, position_in, response_items, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -51,18 +51,6 @@ async fn workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
         open_document(&backend, &uri_for(&dir, path), "php", content).await;
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 fn text_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {

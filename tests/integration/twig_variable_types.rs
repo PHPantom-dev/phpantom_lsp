@@ -1,8 +1,8 @@
 //! The types of Twig template variables: what the renders pass them, what
 //! the template sets them to, and the attributes read off them.
 use crate::common::{
-    completion_response, create_psr4_workspace, hover_text, offset_position, open_document,
-    response_labels,
+    completion_response, create_psr4_workspace, hover_text, line_of, open_document, position_in,
+    response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -142,24 +142,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
-}
-
 async fn hover(backend: &Backend, uri: &Uri, position: Position) -> String {
     let hover = backend
         .hover(HoverParams {
@@ -195,10 +177,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(S
             (file, location.range.start.line)
         })
         .collect()
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 #[tokio::test]

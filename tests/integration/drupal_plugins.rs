@@ -2,8 +2,8 @@
 //! by their constructors, and the plugin IDs their classes declare, read by
 //! a manager's lookups and by the field API's calls that name a plugin.
 
-use crate::common::{completion_response, response_labels};
-use crate::drupal_services::{definitions_at, position_in, references_at, uri_for, workspace_in};
+use crate::common::{completion_response, position_in, response_labels, uri_for};
+use crate::drupal_services::{definitions_at, references_at, workspace_in};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

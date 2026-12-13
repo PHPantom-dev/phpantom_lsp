@@ -2,10 +2,8 @@
 //! document them, and the implementations that `#[Hook]` attributes and
 //! procedural function names make.
 
-use crate::common::hover_text_at;
-use crate::drupal_services::{
-    definitions_at, position_in, references_at, uri_for, workspace_in, workspace_opened_early,
-};
+use crate::common::{hover_text_at, position_in, uri_for};
+use crate::drupal_services::{definitions_at, references_at, workspace_in, workspace_opened_early};
 
 const FORM_API: &str = "<?php\n/**\n * Perform alterations before a form is rendered.\n */\nfunction hook_form_alter(&$form, \\Drupal\\Core\\Form\\FormStateInterface $form_state, $form_id) {\n}\n\nfunction hook_cron() {\n}\n";
 const FORM_API_PATH: &str = "web/core/lib/Drupal/Core/Form/form.api.php";

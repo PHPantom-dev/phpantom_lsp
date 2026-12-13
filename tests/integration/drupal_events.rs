@@ -3,8 +3,11 @@
 //! or builds it by assignment, and the event names its keys declare for
 //! the dispatcher calls that name them.
 
-use crate::common::{completion_response, hover_text_at, message_text, rename, response_labels};
-use crate::drupal_services::{definitions_at, position_in, references_at, uri_for, workspace_in};
+use crate::common::{
+    completion_response, hover_text_at, line_of, message_text, position_in, rename,
+    response_labels, uri_for,
+};
+use crate::drupal_services::{definitions_at, references_at, workspace_in};
 use tower_lsp_server::gen_lsp_types::*;
 
 /// Just enough of Symfony's event dispatcher, where the Drupal walk reads
@@ -124,11 +127,6 @@ async fn site(files: &[(&str, &str)]) -> (phpantom_lsp::Backend, tempfile::TempD
     // A test backend has no client, so `initialized` leaves the index out.
     backend.ensure_workspace_indexed();
     (backend, dir)
-}
-
-/// The line `needle` first appears on.
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 /// The messages of the unknown-member warnings in `content`.

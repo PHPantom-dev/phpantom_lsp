@@ -3,9 +3,10 @@
 //! that name them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, open_document, response_labels,
+    completion_response, hover_text_at, initialize_with_options, line_of, open_document,
+    position_in, response_labels, uri_for,
 };
-use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -80,10 +81,6 @@ fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
         .unwrap()
         .to_string_lossy()
         .replace('\\', "/")
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 /// The position just inside the item name after the `::` in `needle`.

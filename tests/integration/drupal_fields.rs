@@ -1,10 +1,10 @@
 //! Drupal's entity fields: what reading a property on a content entity
 //! gives, on the entity class and on the interfaces it implements.
 
-use crate::common::{hover_at, hover_text, initialize_with_options, open_document};
-use crate::drupal_services::{
-    definitions_at, position_in, uri_for, workspace, workspace_opened_early,
+use crate::common::{
+    hover_at, hover_text, initialize_with_options, line_of, open_document, position_in, uri_for,
 };
+use crate::drupal_services::{definitions_at, workspace, workspace_opened_early};
 use phpantom_lsp::Backend;
 
 /// Just enough of core's entity interfaces and classes.
@@ -2102,11 +2102,6 @@ fn named_site_at(
     inside: usize,
 ) -> tower_lsp_server::gen_lsp_types::Position {
     position_in(content, call, call.find('\'').unwrap() + 1 + inside)
-}
-
-/// The line of `call` in `content`.
-fn line_of(content: &str, call: &str) -> u32 {
-    position_in(content, call, 0).line
 }
 
 /// Completion, go-to-definition, hover, and references work on each call

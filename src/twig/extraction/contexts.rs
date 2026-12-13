@@ -12,6 +12,7 @@
 //! receiver site, since only the receiver's type tells), and the keys of an
 //! extension's `getGlobals()`.
 
+use crate::call_args::argument_at;
 use crate::parser::resolved_string_literal;
 use crate::symbol_map::extraction::prelude::*;
 use crate::symbol_map::extraction::{attribute_arguments, attributes_named};
@@ -34,25 +35,6 @@ fn context_argument(member_name: &str) -> Option<(usize, &'static [&'static str]
     } else {
         None
     }
-}
-
-/// The argument a call passes at `index` or by one of `names`.
-fn argument_at<'e, 'a>(
-    argument_list: &'e ArgumentList<'a>,
-    index: usize,
-    names: &[&str],
-) -> Option<&'e Expression<'a>> {
-    argument_list
-        .arguments
-        .iter()
-        .enumerate()
-        .find_map(|(position, argument)| match argument {
-            Argument::Positional(positional) if position == index => Some(positional.value),
-            Argument::Named(named) if names.contains(&bytes_to_str(named.name.value)) => {
-                Some(named.value)
-            }
-            _ => None,
-        })
 }
 
 /// What a context expression hands a template: the string keys of an array
@@ -161,7 +143,10 @@ pub(crate) fn record_twig_render_context(
             let Some((index, names)) = context_argument(member_name) else {
                 return;
             };
-            match argument_at(argument_list, index, names) {
+            match names
+                .iter()
+                .find_map(|name| argument_at(argument_list, index, name.as_bytes()))
+            {
                 Some(context) => vec![context_of(context, ctx)],
                 None => return,
             }
@@ -169,7 +154,7 @@ pub(crate) fn record_twig_render_context(
         ReceiverClass::TemplatedEmail => chain_calls(object)
             .into_iter()
             .filter(|call| method_named(call, "context"))
-            .filter_map(|call| argument_at(&call.argument_list, 0, &["context"]))
+            .filter_map(|call| argument_at(&call.argument_list, 0, b"context"))
             .map(|context| context_of(context, ctx))
             .collect(),
         _ => return,
@@ -189,13 +174,13 @@ pub(crate) fn record_twig_email_context(
     if !ctx.twig {
         return;
     }
-    let Some(context) = argument_at(argument_list, 0, &["context"]) else {
+    let Some(context) = argument_at(argument_list, 0, b"context") else {
         return;
     };
     let templates: Vec<usize> = chain_calls(object)
         .into_iter()
         .filter(|call| method_named(call, "htmlTemplate") || method_named(call, "textTemplate"))
-        .filter_map(|call| argument_at(&call.argument_list, 0, &["template"]))
+        .filter_map(|call| argument_at(&call.argument_list, 0, b"template"))
         .filter_map(|name| resolved_string_literal(name, ctx.content).map(|(_, start, _)| start))
         .collect();
     if templates.is_empty() {

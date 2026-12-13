@@ -3,8 +3,8 @@
 //! or calls a method jumps to it, and the getters are typed by the value
 //! the path reaches.
 use crate::common::{
-    completion_response, hover_on, initialize_with_options, offset_position, open_document,
-    response_labels,
+    completion_response, hover_on, initialize_with_options, open_document, position_in,
+    response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -129,18 +129,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
         }
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 /// The labels completion offers in `content` once `typed` replaces

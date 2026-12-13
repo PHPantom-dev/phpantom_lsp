@@ -4,7 +4,7 @@
 //! declares them, and read as the type of the value declared.
 use crate::common::{
     completion_response, initialize_with_options, markup_hover_at, message_text, offset_position,
-    open_document, response_labels,
+    open_document, position_in, response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -150,18 +150,6 @@ fn content_of(path: &str) -> &'static str {
         .find(|(file, _)| *file == path)
         .unwrap()
         .1
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<Location> {

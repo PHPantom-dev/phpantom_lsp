@@ -2,8 +2,8 @@
 //! `#[FormElement]` class (or its annotation) declares, read by the `#type`
 //! of a render array.
 
-use crate::common::{completion_response, hover_text_at, response_labels};
-use crate::drupal_services::{definitions_at, position_in, uri_for, workspace_in};
+use crate::common::{completion_response, hover_text_at, position_in, response_labels, uri_for};
+use crate::drupal_services::{definitions_at, workspace_in};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

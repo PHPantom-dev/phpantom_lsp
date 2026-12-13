@@ -3,8 +3,11 @@
 //! a URL is a plain string unless the caller asks for its bubbleable
 //! metadata.
 
-use crate::common::{completion_response, message_text, response_labels, slow_diagnostic_messages};
-use crate::drupal_services::{position_in, uri_for, workspace_in};
+use crate::common::{
+    completion_response, message_text, position_in, response_labels, slow_diagnostic_messages,
+    uri_for,
+};
+use crate::drupal_services::workspace_in;
 use tower_lsp_server::gen_lsp_types::*;
 
 /// Just enough of core's query builder, where Composer would put core.

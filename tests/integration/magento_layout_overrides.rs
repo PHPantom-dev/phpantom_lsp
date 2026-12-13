@@ -1,8 +1,8 @@
 //! "Extend layout in theme" and "Override layout in theme" for a Magento
 //! layout file.
 
-use crate::common::{find_actions_containing, get_code_actions_at, open_document};
-use crate::navigation_helpers::uri_for;
+use crate::common::{find_actions_containing, get_code_actions_at, open_document, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

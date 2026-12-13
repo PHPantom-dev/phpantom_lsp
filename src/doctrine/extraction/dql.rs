@@ -795,7 +795,10 @@ pub(crate) fn record_dql_call<'a>(
     };
     let create_query = method.eq_ignore_ascii_case("createQuery");
     if create_query || method.eq_ignore_ascii_case("setDQL") {
-        let Some(argument) = argument_at(arguments, 0, "dql") else {
+        let Some(argument) = crate::call_args::argument_for_parameter(arguments, 0, b"dql")
+            .filter(|argument| !argument.is_unpacked())
+            .map(Argument::value)
+        else {
             return;
         };
         let span = argument.span();
@@ -1094,26 +1097,6 @@ pub(crate) fn record_dql_passes<'a>(
             });
         }
     }
-}
-
-/// The argument at `index`, or the one named `name`.
-fn argument_at<'a>(
-    arguments: &'a ArgumentList<'a>,
-    index: usize,
-    name: &str,
-) -> Option<&'a Expression<'a>> {
-    for (i, argument) in arguments.arguments.iter().enumerate() {
-        match argument {
-            Argument::Positional(positional) if positional.ellipsis.is_none() && i == index => {
-                return Some(positional.value);
-            }
-            Argument::Named(named) if named.name.value == name.as_bytes() => {
-                return Some(named.value);
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn string_literal_text<'a>(expr: &Expression<'a>) -> Option<&'a str> {

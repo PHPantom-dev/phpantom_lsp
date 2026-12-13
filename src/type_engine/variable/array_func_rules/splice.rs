@@ -108,7 +108,7 @@ fn splice_shape(
     // The entries the call removes, keys kept, each paired with whether it
     // may be missing from them.
     let removed: Vec<(String, bool)> =
-        super::slice_entries(entries.clone(), offset_arg, length_arg, true)
+        super::slice::slice_entries(entries.clone(), offset_arg, length_arg, true)
             .and_then(|extract| explicit_key_shape_entries(&extract))?
             .into_iter()
             .filter_map(|entry| Some((entry.key?, entry.optional)))

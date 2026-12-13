@@ -3,8 +3,10 @@
 //! with no docblock, no `@return` it can find, or a `@param` type that
 //! starts with `null`.
 
-use crate::common::{apply_edits, initialize_with_options, message_text, open_document, with_code};
-use crate::navigation_helpers::uri_for;
+use crate::common::{
+    apply_edits, initialize_with_options, line_of, message_text, open_document, uri_for, with_code,
+};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -150,12 +152,6 @@ async fn store() -> (Backend, tempfile::TempDir) {
     let backend = Backend::new_test();
     initialize_with_options(&backend, dir.path(), None).await;
     (backend, dir)
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    content[..content.find(needle).expect("needle should exist")]
-        .matches('\n')
-        .count() as u32
 }
 
 /// The diagnostics the PHP file at `path` gets, opened with `content`.

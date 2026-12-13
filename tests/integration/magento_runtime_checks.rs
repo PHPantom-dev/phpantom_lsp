@@ -3,8 +3,8 @@
 //! implements no resolver interface, and a `module.xml` whose module name
 //! differs from the one its `registration.php` registers.
 
-use crate::common::{initialize_with_options, message_text, open_document};
-use crate::navigation_helpers::{position_in, uri_for};
+use crate::common::{initialize_with_options, message_text, open_document, position_in, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 

@@ -3,10 +3,11 @@
 //! a class name joined to `'::method'`, `'service:method'`, or a function
 //! name.
 
-use crate::common::{apply_edits, edits_for_uri, hover_text_at, prepare_rename, rename};
-use crate::drupal_services::{
-    definitions_at, position_in, references_at, uri_for, workspace, workspace_in,
+use crate::common::{
+    apply_edits, edits_for_uri, hover_text_at, line_of, position_in, prepare_rename, rename,
+    uri_for,
 };
+use crate::drupal_services::{definitions_at, references_at, workspace, workspace_in};
 use tower_lsp_server::gen_lsp_types::*;
 
 const FORM_INTERFACE_PATH: &str = "web/core/lib/Drupal/Core/Form/FormInterface.php";
@@ -146,13 +147,6 @@ async fn site() -> (phpantom_lsp::Backend, tempfile::TempDir) {
     .await;
     backend.ensure_workspace_indexed();
     (backend, dir)
-}
-
-/// The zero-based line of the first occurrence of `needle` in `content`.
-fn line_of(content: &str, needle: &str) -> u32 {
-    content[..content.find(needle).expect("needle should exist")]
-        .matches('\n')
-        .count() as u32
 }
 
 /// The files and lines the definitions at `inside` bytes into the first

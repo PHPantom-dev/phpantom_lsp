@@ -1,8 +1,8 @@
 //! Twig filters and functions: from a template's `|price` and `icon()` to the
 //! PHP behind them, in the project's extensions and in Twig's own.
 use crate::common::{
-    completion_response, hover_text, initialize_with_options, message_text, offset_position,
-    open_document, response_labels,
+    completion_response, hover_text, initialize_with_options, line_of, message_text, open_document,
+    position_in, response_labels, text_document_position,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -123,26 +123,6 @@ async fn workspace(files: &[&[(&str, &str)]]) -> (Backend, tempfile::TempDir) {
 
 fn page_uri(dir: &tempfile::TempDir) -> Uri {
     Uri::from_file_path(dir.path().join("templates/page.html.twig")).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-/// The line `needle` is first found on.
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
 }
 
 fn named(locations: Vec<Location>) -> Vec<(String, u32)> {

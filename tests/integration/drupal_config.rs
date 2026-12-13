@@ -4,9 +4,10 @@
 //! config form's editable names, and a form element's `#config_target`.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, offset_position, response_labels,
+    completion_response, hover_text_at, initialize_with_options, offset_position, position_in,
+    response_labels, uri_for,
 };
-use crate::drupal_services::{definitions_at, position_in, references_at, uri_for, workspace_in};
+use crate::drupal_services::{definitions_at, references_at, workspace_in};
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 

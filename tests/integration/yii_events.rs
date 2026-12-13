@@ -4,8 +4,8 @@
 //! reported, and an event class goes to the listeners the project and the
 //! installed packages attach to it.
 use crate::common::{
-    completion_response, edits_for_uri, initialize_with_options, message_text, offset_position,
-    open_document, rename, response_labels,
+    completion_response, edits_for_uri, initialize_with_options, message_text, open_document,
+    position_in, rename, response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -135,25 +135,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
         }
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
 }
 
 /// The diagnostics with `code` the file at `rel` gets, as their messages

@@ -5,8 +5,9 @@
 
 use crate::common::{
     complete_labels_at, hover_text_at, initialize_with_options, message_text, open_document,
+    position_in, uri_for,
 };
-use crate::navigation_helpers::{position_in, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::Uri;
 

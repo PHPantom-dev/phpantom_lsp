@@ -1,23 +1,9 @@
 //! Helpers the tests of the declarations frameworks read from resource
-//! files share: positions in a document, and the references and
-//! definitions found there.
+//! files share: the references and definitions found at a position.
 
-use crate::common::offset_position;
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
-
-pub(crate) fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-pub(crate) fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
 
 /// Every reference to the name at `position`, declarations included, as
 /// files and lines.

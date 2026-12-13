@@ -2,8 +2,8 @@
 //! module's template file, copying the version each of the project's own
 //! themes renders into the theme.
 
-use crate::common::{find_actions, get_code_actions_at, open_document};
-use crate::navigation_helpers::{position_in, uri_for};
+use crate::common::{find_actions, get_code_actions_at, open_document, position_in, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

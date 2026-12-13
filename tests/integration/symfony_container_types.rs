@@ -2,7 +2,7 @@
 //! by its ID, a container parameter, and what a query bus's
 //! `HandleTrait::handle()` gets back from the message's handler.
 
-use crate::common::{create_psr4_workspace, hover_text_at, open_document, split_cursor};
+use crate::common::{create_psr4_workspace, hover_text_at, open_document, split_cursor, uri_for};
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -252,10 +252,6 @@ async fn replace_text(backend: &phpantom_lsp::Backend, uri: &Uri, text: &str) {
             ],
         })
         .await;
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
 }
 
 /// Whether a variable's hover shows it typed as exactly `ty`.

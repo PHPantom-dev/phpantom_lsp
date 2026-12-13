@@ -6,7 +6,7 @@
 //! there.
 use crate::common::{
     completion_response, hover_response, hover_text, initialize_with_options, message_text,
-    offset_position, open_document, response_labels,
+    open_document, position_in, response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -208,28 +208,6 @@ fn content_of(path: &str) -> &'static str {
         .1
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    let path = dir.path().join(rel);
-    let path = dunce::canonicalize(&path)
-        .unwrap_or_else(|_| dunce::canonicalize(dir.path()).unwrap().join(rel));
-    Uri::from_file_path(path).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
-}
-
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<Uri> {
     let response = backend
         .goto_definition(DefinitionParams {
@@ -323,7 +301,7 @@ async fn symlinked_views_with_an_extension_navigate_to_the_canonical_template() 
     let position = position_in(&content, "render('index.php", 9);
     assert_eq!(
         definitions(&backend, &controller, position).await,
-        vec![uri_for(&dir, "resources/views/blog/index.php")]
+        vec![uri_for(&dir, "resources/templates/blog/index.php")]
     );
     let hover = hover_response(&backend, &controller, position.line, position.character)
         .await

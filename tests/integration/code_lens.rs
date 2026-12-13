@@ -1,5 +1,5 @@
 #[cfg(feature = "laravel")]
-use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace};
+use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace, uri_for};
 use crate::common::{
     create_psr4_workspace, create_test_backend, open_document, open_php, references_response,
 };
@@ -2100,10 +2100,6 @@ const DOCTRINE_COMPOSER: &str = r#"{
 }"#;
 
 const SERVICE_ENTITY_REPOSITORY: &str = "<?php\nnamespace Doctrine\\Bundle\\DoctrineBundle\\Repository;\nclass ServiceEntityRepository {}\n";
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
 
 /// The lenses of the classes in `rel`, after opening every file in `files`.
 async fn doctrine_lens_titles(files: &[(&str, &str)], rel: &str) -> Vec<String> {

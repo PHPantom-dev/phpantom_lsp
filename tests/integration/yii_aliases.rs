@@ -2,8 +2,8 @@
 //! configuration that declares it, completes from the declared names, and
 //! the rest of the string links to the file or directory it names.
 use crate::common::{
-    completion_response, hover_response, hover_text, initialize_with_options, offset_position,
-    open_document, response_labels,
+    completion_response, hover_response, hover_text, initialize_with_options, open_document,
+    position_in, response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -85,25 +85,6 @@ fn content_of(path: &str) -> &'static str {
         .find(|(file, _)| *file == path)
         .unwrap()
         .1
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
 }
 
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<Location> {

@@ -3,8 +3,8 @@
 //! is looked up in, completes from that category's IDs, shows the default
 //! locale's message on hover, and is reported when no file declares it.
 use crate::common::{
-    completion_response, initialize_with_options, markup_hover_at, message_text, offset_position,
-    open_document, response_labels,
+    completion_response, initialize_with_options, markup_hover_at, message_text, open_document,
+    position_in, response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -204,19 +204,6 @@ fn content_of(path: &str) -> &'static str {
         .find(|(file, _)| *file == path)
         .unwrap()
         .1
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    let path = dir.path().join(rel);
-    Uri::from_file_path(dunce::canonicalize(&path).unwrap_or(path)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<Location> {
@@ -445,15 +432,21 @@ async fn symlinked_message_directories_navigate_and_refresh_at_the_canonical_pat
     let home = uri_for(&dir, "src/HomeController.php");
     open_document(&backend, &home, "php", HOME_CONTROLLER_PHP).await;
     let position = position_in(HOME_CONTROLLER_PHP, "'home.title')", 3);
+    // The entries are found at the symlink's target.
+    let canonical = |locale: &str| Location {
+        uri: uri_for(&dir, &format!("resources/catalogue/{locale}/site.php")),
+        ..entry(
+            &dir,
+            &format!("resources/messages/{locale}/site.php"),
+            "'home.title'",
+        )
+    };
     assert_eq!(
         definitions(&backend, &home, position).await,
-        vec![
-            entry(&dir, "resources/messages/de/site.php", "'home.title'"),
-            entry(&dir, "resources/messages/en/site.php", "'home.title'"),
-        ]
+        vec![canonical("de"), canonical("en")]
     );
 
-    let message = uri_for(&dir, "resources/messages/en/site.php");
+    let message = uri_for(&dir, "resources/catalogue/en/site.php");
     std::fs::write(
         target.join("en/site.php"),
         EN_SITE_PHP.replace("Welcome", "Welcome back"),

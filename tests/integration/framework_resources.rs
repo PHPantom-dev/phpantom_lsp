@@ -1,4 +1,6 @@
-use crate::common::{create_psr4_workspace, edits_for_uri, initialize_with_resource_operations};
+use crate::common::{
+    create_psr4_workspace, edits_for_uri, initialize_with_resource_operations, uri_for,
+};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -18,10 +20,6 @@ async fn open_doc(backend: &Backend, uri: Uri, language_id: &str, text: &str) {
             },
         })
         .await;
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
 }
 
 fn edit_texts_for_uri(edit: &WorkspaceEdit, uri: &Uri) -> Vec<String> {

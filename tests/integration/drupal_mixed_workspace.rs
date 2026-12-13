@@ -9,8 +9,8 @@
 //! without Drupal does not get is checked in a workspace of its own.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, offset_position, open_document,
-    response_labels,
+    completion_labels, hover_text_at, initialize_with_options, line_of, open_document, position_in,
+    uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -388,23 +388,6 @@ async fn workspace(files: &[(String, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-/// The 0-based line of the first occurrence of `needle`.
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
-}
-
 /// The definitions of the name at `position`, as files and lines.
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
     let response = backend
@@ -453,12 +436,6 @@ async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Ur
         .collect();
     found.sort();
     found
-}
-
-async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
-    response_labels(
-        completion_response(backend, uri, position.line, position.character, None).await,
-    )
 }
 
 async fn hover_at(backend: &Backend, uri: &Uri, position: Position) -> String {

@@ -4,8 +4,8 @@
 use crate::common::message_text;
 
 use crate::common::{
-    completion_response, create_psr4_workspace, edits_for_uri, get_code_actions_at,
-    markup_hover_at, offset_position, open_document, rename, response_labels,
+    completion_labels, create_psr4_workspace, edits_for_uri, get_code_actions_at, markup_hover_at,
+    open_document, position_in, rename, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -253,25 +253,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
-}
-
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, Position)> {
     let response = backend
         .goto_definition(DefinitionParams {
@@ -312,12 +293,6 @@ async fn implementations(backend: &Backend, uri: &Uri, position: Position) -> Ve
         .into_iter()
         .map(|location| (location.uri, location.range.start.line))
         .collect()
-}
-
-async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
-    response_labels(
-        completion_response(backend, uri, position.line, position.character, None).await,
-    )
 }
 
 /// The messages of the diagnostics with `code` the file at `rel` gets.

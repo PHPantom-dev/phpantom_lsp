@@ -3,10 +3,11 @@
 //! route's `_permission` requirement, and an entity type's
 //! `admin_permission`.
 
-use crate::common::{completion_response, hover_text_at, initialize_with_options, response_labels};
-use crate::drupal_services::{
-    definitions_at, position_in, references_at, uri_for, workspace, workspace_in,
+use crate::common::{
+    completion_response, hover_text_at, initialize_with_options, position_in, response_labels,
+    uri_for,
 };
+use crate::drupal_services::{definitions_at, references_at, workspace, workspace_in};
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 

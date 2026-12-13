@@ -2,7 +2,8 @@
 //! XML services files and Drupal's `*.services.yml`.
 
 use crate::common::{
-    completion_response, create_psr4_workspace, offset_position, open_document, response_labels,
+    completion_response, create_psr4_workspace, open_document, position_in, response_labels,
+    uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -67,18 +68,6 @@ async fn symfony_workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDi
         open_document(&backend, &uri_for(&dir, path), language, content).await;
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
 }
 
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {

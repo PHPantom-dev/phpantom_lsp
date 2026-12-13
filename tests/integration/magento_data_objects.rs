@@ -4,9 +4,9 @@
 
 use crate::common::{
     completion_response, initialize_with_options, markup_hover_at, message_text, open_document,
-    response_labels,
+    position_in, response_labels, uri_for,
 };
-use crate::navigation_helpers::{position_in, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::Uri;
 

@@ -3,9 +3,10 @@
 //! but found where Drupal keeps them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, open_document, response_labels,
+    completion_response, hover_text_at, initialize_with_options, open_document, position_in,
+    response_labels, uri_for,
 };
-pub(crate) use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
+pub(crate) use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

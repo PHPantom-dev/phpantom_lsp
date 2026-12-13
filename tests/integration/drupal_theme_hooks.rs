@@ -2,8 +2,8 @@
 //! declares, the templates that draw them, and the render arrays that name
 //! them in `#theme` and `#theme_wrappers`.
 
-use crate::common::{completion_response, hover_text_at, response_labels};
-use crate::drupal_services::{definitions_at, position_in, uri_for, workspace_in};
+use crate::common::{completion_response, hover_text_at, position_in, response_labels, uri_for};
+use crate::drupal_services::{definitions_at, workspace_in};
 use tower_lsp_server::gen_lsp_types::*;
 
 const HOOK_ATTRIBUTE: (&str, &str) = (

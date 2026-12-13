@@ -4,8 +4,7 @@
 use crate::common::message_text;
 
 use crate::common::{
-    completion_response, create_psr4_workspace, markup_hover_at, offset_position, open_document,
-    response_labels,
+    completion_labels, create_psr4_workspace, markup_hover_at, open_document, position_in, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -131,18 +130,6 @@ async fn workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, Position)> {
     let response = backend
         .goto_definition(DefinitionParams {
@@ -188,12 +175,6 @@ async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Ur
         .collect();
     found.sort();
     found
-}
-
-async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
-    response_labels(
-        completion_response(backend, uri, position.line, position.character, None).await,
-    )
 }
 
 async fn hover_text(backend: &Backend, uri: &Uri, position: Position) -> String {

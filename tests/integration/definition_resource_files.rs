@@ -1,5 +1,5 @@
 use crate::common::{
-    create_psr4_workspace, goto_definition_at, open_document, references_response,
+    create_psr4_workspace, goto_definition_at, open_document, position_in, references_response,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -8,17 +8,6 @@ use tower_lsp_server::gen_lsp_types::*;
 const COMPOSER: &str = r#"{
     "autoload": { "psr-4": { "App\\": "src/" } }
 }"#;
-
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    let offset = content.find(needle).expect("needle should exist") + inside;
-    let prefix = &content[..offset];
-    Position::new(
-        prefix.bytes().filter(|byte| *byte == b'\n').count() as u32,
-        prefix
-            .rsplit_once('\n')
-            .map_or(prefix.len(), |(_, line)| line.len()) as u32,
-    )
-}
 
 async fn definition_at(
     backend: &Backend,

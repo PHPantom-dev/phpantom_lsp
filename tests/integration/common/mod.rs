@@ -1314,6 +1314,42 @@ pub fn position_of_last(content: &str, needle: &str) -> Position {
     offset_position(content, offset)
 }
 
+/// The position `inside` bytes into the first occurrence of `needle` in
+/// `content`, in LSP coordinates.
+pub fn position_in(content: &str, needle: &str, inside: usize) -> Position {
+    offset_position(
+        content,
+        content.find(needle).expect("needle should exist") + inside,
+    )
+}
+
+/// The line of the first occurrence of `needle` in `content`.
+pub fn line_of(content: &str, needle: &str) -> u32 {
+    position_in(content, needle, 0).line
+}
+
+/// The URI of `rel` under the workspace `dir`, spelled the way the index
+/// stores it: canonicalized, so a temp dir handed back under a short or
+/// symlinked name still matches.
+pub fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
+    Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
+}
+
+/// The request parameters naming `position` in the document at `uri`.
+pub fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
+    TextDocumentPositionParams {
+        text_document: TextDocumentIdentifier { uri: uri.clone() },
+        position,
+    }
+}
+
+/// The labels of the completion items offered at `position` in `uri`.
+pub async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
+    response_labels(
+        completion_response(backend, uri, position.line, position.character, None).await,
+    )
+}
+
 /// The LSP position of the byte `offset` in `content`.
 pub fn offset_position(content: &str, offset: usize) -> Position {
     let before = &content[..offset];

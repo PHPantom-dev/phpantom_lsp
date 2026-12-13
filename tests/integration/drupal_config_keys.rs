@@ -2,8 +2,10 @@
 //! declares, read by the object's `get()`, `set()`, and `clear()`, the key
 //! of a `#config_target`, and a `ConfigTarget`'s property path.
 
-use crate::common::{completion_response, hover_text_at, offset_position, response_labels};
-use crate::drupal_services::{definitions_at, uri_for, workspace_in};
+use crate::common::{
+    completion_response, hover_text_at, offset_position, response_labels, uri_for,
+};
+use crate::drupal_services::{definitions_at, workspace_in};
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 

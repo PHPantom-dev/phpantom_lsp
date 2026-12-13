@@ -4,6 +4,7 @@
 
 use crate::common::{
     completion_response, create_psr4_workspace, offset_position, open_document, response_labels,
+    uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
@@ -90,10 +91,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
         open_document(&backend, &uri_for(&dir, path), language, content).await;
     }
     (backend, dir)
-}
-
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
 }
 
 /// The unknown-option diagnostics reported in the mapping at `rel`, each

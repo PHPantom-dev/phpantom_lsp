@@ -2,10 +2,8 @@
 //! that declare them to the PHP and Twig that translate them.
 
 #[cfg(feature = "twig")]
-use crate::common::{completion_response, response_labels};
-use crate::common::{
-    create_psr4_workspace, hover_on, message_text, offset_position, open_document,
-};
+use crate::common::{completion_labels, position_in, uri_for};
+use crate::common::{create_psr4_workspace, hover_on, message_text, open_document};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -115,18 +113,6 @@ async fn workspace_with_catalogues(files: &[(&str, &str)]) -> (Backend, tempfile
     workspace(&all).await
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
     let response = backend
         .goto_definition(DefinitionParams {
@@ -179,13 +165,6 @@ async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Ur
 fn sorted(mut locations: Vec<(Uri, u32)>) -> Vec<(Uri, u32)> {
     locations.sort();
     locations
-}
-
-#[cfg(feature = "twig")]
-async fn completion_labels(backend: &Backend, uri: &Uri, position: Position) -> Vec<String> {
-    response_labels(
-        completion_response(backend, uri, position.line, position.character, None).await,
-    )
 }
 
 #[tokio::test]

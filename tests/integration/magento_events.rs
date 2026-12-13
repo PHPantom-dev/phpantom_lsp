@@ -4,10 +4,10 @@
 //! observer, and the observers Magento cannot run.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, message_text, open_document,
-    rename, rename_result, response_labels,
+    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
+    open_document, position_in, rename, rename_result, response_labels, uri_for,
 };
-use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -172,10 +172,6 @@ fn relative(dir: &tempfile::TempDir, location: &Location) -> String {
         .unwrap()
         .to_string_lossy()
         .replace('\\', "/")
-}
-
-fn line_of(content: &str, needle: &str) -> u32 {
-    position_in(content, needle, 0).line
 }
 
 #[tokio::test]

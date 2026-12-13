@@ -1,10 +1,8 @@
 //! Drupal's entity types: the IDs an entity class's attribute or annotation
 //! declares, read by the entity type manager.
 
-use crate::common::{completion_response, response_labels};
-use crate::drupal_services::{
-    definitions_at, position_in, references_at, uri_for, workspace, workspace_in,
-};
+use crate::common::{completion_response, position_in, response_labels, uri_for};
+use crate::drupal_services::{definitions_at, references_at, workspace, workspace_in};
 
 const NOTE: &str = r#"<?php
 namespace Drupal\acme\Entity;

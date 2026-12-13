@@ -3,7 +3,7 @@
 //! hover, and are checked against it, as is what the call leaves out.
 use crate::common::{
     completion_response, hover_response, hover_text, initialize_with_options, message_text,
-    offset_position, open_document, response_labels,
+    open_document, position_in, response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -282,28 +282,6 @@ fn content_of(path: &str) -> &'static str {
         .1
 }
 
-fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    let path = dir.path().join(rel);
-    let path = dunce::canonicalize(&path)
-        .unwrap_or_else(|_| dunce::canonicalize(dir.path()).unwrap().join(rel));
-    Uri::from_file_path(path).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
-fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
-    TextDocumentPositionParams {
-        text_document: TextDocumentIdentifier { uri: uri.clone() },
-        position,
-    }
-}
-
 /// The view parameter diagnostics `file` gets, as `code: message`.
 fn diagnostics(backend: &Backend, dir: &tempfile::TempDir, file: &str) -> Vec<String> {
     let mut diagnostics = Vec::new();
@@ -378,7 +356,7 @@ async fn symlinked_templates_use_unsaved_parameters_from_the_canonical_file() {
     let target = dir.path().join("resources/templates");
     std::fs::rename(&source, &target).unwrap();
     std::os::unix::fs::symlink(&target, &source).unwrap();
-    let template = uri_for(&dir, "resources/views/blog/post.php");
+    let template = uri_for(&dir, "resources/templates/blog/post.php");
     let updated = POST_TEMPLATE_PHP.replace("@var Post $post", "@var string $post");
     open_document(&backend, &template, "php", &updated).await;
     let controller = uri_for(&dir, "src/Web/Blog/PostController.php");

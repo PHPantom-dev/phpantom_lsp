@@ -2,8 +2,8 @@
 //! the project's own, its registration in the module's `di.xml`, and the
 //! module's `<sequence>` when the preference in effect would win over it.
 
-use crate::common::{find_actions, get_code_actions_at, open_document};
-use crate::navigation_helpers::{position_in, uri_for};
+use crate::common::{find_actions, get_code_actions_at, open_document, position_in, uri_for};
+
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
