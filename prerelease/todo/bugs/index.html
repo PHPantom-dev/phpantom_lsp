@@ -1141,6 +1141,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1134. A static method does not bind its class's templates from its arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1224,17 +1235,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1124. <code>@psalm-self-out</code> does not retype a property receiver
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1125-psalm-self-out-on-this-is-not-applied-through-parent-or-static-and-intersects-instead-of-replacing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1125. <code>@psalm-self-out</code> on <code>$this</code> is not applied through <code>parent::</code> or <code>static::</code>, and intersects instead of replacing
       </span>
     </span>
   </a>
@@ -1998,6 +1998,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1134. A static method does not bind its class's templates from its arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2081,17 +2092,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1124. <code>@psalm-self-out</code> does not retype a property receiver
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1125-psalm-self-out-on-this-is-not-applied-through-parent-or-static-and-intersects-instead-of-replacing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1125. <code>@psalm-self-out</code> on <code>$this</code> is not applied through <code>parent::</code> or <code>static::</code>, and intersects instead of replacing
       </span>
     </span>
   </a>
@@ -2366,6 +2366,22 @@ mir's <code>foreach_template_binding_collision_by_owner.phpt</code> and
 the class template of the receiver or of a static factory, or <code>static</code>
 reaches the caller unsubstituted: the variable gets no type, or <code>static</code>.
 Found by six mir cases in <code>tests/mir/param_out/</code>.</p>
+<h3 id="b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments">B1134. A static method does not bind its class's templates from its arguments<a class="headerlink" href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @template T */</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">class Box {</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">    /** @param T $v @return static&lt;T&gt; */</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">    public static function make($v) { return new static(); }</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">}</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">Box::make('x');   // `Box&lt;mixed&gt;`, should be `Box&lt;string&gt;`</span>
+</code></pre></div>
+<p>A class <code>@template</code> that a static method's parameters name is bound only
+from a receiver, which a static call does not have, so it stays unbound
+in the return type and in a <code>@psalm-self-out</code> type. PHPStan and Psalm
+infer it from the arguments, as for a method's own templates. Found by
+two mir cases in <code>tests/mir/self_out/</code> that reach a self-out through
+<code>static::</code>.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
@@ -2385,12 +2401,12 @@ declares should be indexed as ordinary vendor code.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back">B1122. A by-reference argument through a first-class callable or an invokable object is not written back<a class="headerlink" href="#b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @param-out int $n */</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">function nextId(mixed &amp;$n): void {}</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">$gen = nextId(...);</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">$gen($id);</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">$id;   // nothing, should be `int`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/** @param-out int $n */</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">function nextId(mixed &amp;$n): void {}</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">$gen = nextId(...);</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">$gen($id);</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">$id;   // nothing, should be `int`</span>
 </code></pre></div>
 <p>A call through a first-class callable (of a function, a method or a
 static method) or through an object's <code>__invoke()</code> does not write the
@@ -2398,26 +2414,12 @@ callee's by-reference parameters back to the caller's variables. Found by
 four mir cases in <code>tests/mir/param_out/</code>.</p>
 <h3 id="b1124-psalm-self-out-does-not-retype-a-property-receiver">B1124. <code>@psalm-self-out</code> does not retype a property receiver<a class="headerlink" href="#b1124-psalm-self-out-does-not-retype-a-property-receiver" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">$h-&gt;factory-&gt;prepare();   // `@psalm-self-out ReadyFactory`</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">$h-&gt;factory;              // `Container`, should be `ReadyFactory`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">$h-&gt;factory-&gt;prepare();   // `@psalm-self-out ReadyFactory`</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">$h-&gt;factory;              // `Container`, should be `ReadyFactory`</span>
 </code></pre></div>
 <p>A self-out applies to a variable receiver but not to a property, a chain
 of properties, a static property or a nullsafe property receiver. Found by
 mir's four <code>*_receiver_retypes_property.phpt</code> (<code>tests/mir/self_out/</code>).</p>
-<h3 id="b1125-psalm-self-out-on-this-is-not-applied-through-parent-or-static-and-intersects-instead-of-replacing">B1125. <code>@psalm-self-out</code> on <code>$this</code> is not applied through <code>parent::</code> or <code>static::</code>, and intersects instead of replacing<a class="headerlink" href="#b1125-psalm-self-out-on-this-is-not-applied-through-parent-or-static-and-intersects-instead-of-replacing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">class Child extends Base {</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">    public function setup(): void {</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">        parent::init();   // `@psalm-self-out Ready`</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">        $this;            // `$this(Child)`, should be `Ready`</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">    }</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>A self-out reached through <code>parent::</code> or <code>static::</code> leaves <code>$this</code>
-unchanged, and one reached through <code>$this-&gt;m()</code> intersects the new type
-with the old (<code>$this(MaybeString)&amp;ReadyString</code>) where a variable receiver
-is replaced, as PHPStan and Psalm do. Found by four mir cases in
-<code>tests/mir/self_out/</code>.</p>
 
 
 
