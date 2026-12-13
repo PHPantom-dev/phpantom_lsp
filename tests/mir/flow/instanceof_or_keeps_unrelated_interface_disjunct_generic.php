@@ -21,7 +21,7 @@ interface Other {}
 /** @param Box<int> $b */
 function f(Box $b): void {
     if ($b instanceof SubBox || $b instanceof Other) {
-        assertType('SubBox|Box<int>&Other', $b); // SKIP `instanceof` drops part of a subject an earlier check narrowed (PHPantom gives `SubBox|Box<int>`; mir says `SubBox<int>|…`, but `SubBox` declares no template)
+        assertType('SubBox|Box<int>&Other', $b);
         echo 1;
     }
 }

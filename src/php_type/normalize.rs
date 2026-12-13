@@ -1451,6 +1451,36 @@ fn unrefined_base(ty: &PhpType) -> Option<PhpType> {
 /// adds nothing. `PhpType::is_subtype_of` already resolves an intersection
 /// self-type this way (any member suffices), so this only has to route
 /// intersection members through it against their union siblings.
+impl PhpType {
+    /// This union with every intersection member another member subsumes
+    /// dropped (`(A&I)|A` → `A`), or `None` when there is none to drop.
+    ///
+    /// The cheap, top-level half of [`PhpType::simplified`], for callers
+    /// that split a union into one entry per class and would otherwise
+    /// let the intersection's classes speak for the wider member.
+    pub(crate) fn without_subsumed_intersections(&self) -> Option<PhpType> {
+        let TypeKind::Union(members) = self.kind() else {
+            return None;
+        };
+        if !members
+            .iter()
+            .any(|m| matches!(m.kind(), TypeKind::Intersection(_)))
+        {
+            return None;
+        }
+        let mut kept = members.to_vec();
+        absorb_subsumed_intersections(&mut kept);
+        if kept.len() == members.len() {
+            return None;
+        }
+        Some(if kept.len() == 1 {
+            kept.pop().unwrap()
+        } else {
+            PhpType::union(kept)
+        })
+    }
+}
+
 pub(crate) fn absorb_subsumed_intersections(types: &mut Vec<PhpType>) {
     if types.len() < 2
         || !types

@@ -316,11 +316,22 @@ impl ResolvedType {
             .iter()
             .map(|rt| {
                 let class = rt.class_info.as_ref()?;
+                let fqn = class.fqn();
+                // The class keeps the type arguments its entry spelled it
+                // with: `Box<int>` intersected with `Other` is
+                // `Box<int>&Other`, not the raw `Box&Other`.
+                let generic_form = || {
+                    rt.type_string.intersection_members().into_iter().find(|m| {
+                        matches!(m.kind(), TypeKind::Generic(_))
+                            && m.base_name().is_some_and(|n| n.eq_ignore_ascii_case(&fqn))
+                    })
+                };
                 Some(
                     rt.type_string
-                        .late_bound_form_of(&class.fqn())
+                        .late_bound_form_of(&fqn)
+                        .or_else(generic_form)
                         .cloned()
-                        .unwrap_or_else(|| PhpType::named(class.fqn())),
+                        .unwrap_or_else(|| PhpType::named(fqn)),
                 )
             })
             .collect::<Option<Vec<_>>>()
@@ -342,9 +353,35 @@ impl ResolvedType {
     /// `type_hint_to_classes_typed`), each class uses its own name as the
     /// type string because the hint was already split into parts.
     pub(crate) fn from_classes_with_hint(
-        classes: Vec<Arc<ClassInfo>>,
+        mut classes: Vec<Arc<ClassInfo>>,
         type_hint: PhpType,
     ) -> Vec<ResolvedType> {
+        // `(A&I)|A` is `A`: the intersection would otherwise tag the `A`
+        // entry with itself below and read the whole value back as `A&I`.
+        // The classes only the dropped intersection named go with it.
+        if classes.len() > 1
+            && let Some(wider) = type_hint.without_subsumed_intersections()
+        {
+            let names = |ty: &PhpType| -> Vec<String> {
+                ty.union_members()
+                    .into_iter()
+                    .flat_map(|m| m.intersection_members())
+                    .filter_map(|p| p.base_name().map(str::to_string))
+                    .collect()
+            };
+            let kept = names(&wider);
+            let dropped: Vec<String> = names(&type_hint)
+                .into_iter()
+                .filter(|n| !kept.contains(n))
+                .collect();
+            let named_by = |c: &ClassInfo, list: &[String]| {
+                let fqn = c.fqn();
+                list.iter()
+                    .any(|n| *n == *fqn || crate::util::short_name(&fqn) == n)
+            };
+            classes.retain(|c| !named_by(c, &dropped) || named_by(c, &kept));
+            return Self::from_classes_with_hint(classes, wider);
+        }
         if classes.len() > 1
             && let Some(expanded) = intersect_trait_requirements(&type_hint, &classes)
         {

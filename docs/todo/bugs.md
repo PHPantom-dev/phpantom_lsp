@@ -57,26 +57,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1114. `instanceof` drops part of a subject an earlier check narrowed
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @param Box<int> $x */
-function f($x): void {
-    if ($x instanceof Quacks) {
-        if ($x instanceof SubBox) { $x; }   // `SubBox`, should be `Quacks&SubBox`
-    }
-}
-```
-
-Narrowing an intersection keeps only the class just checked, and an `||`
-of two `instanceof` checks on a union, an intersection or a generic
-subject loses one disjunct: `Box<int>` checked against `SubBox || Other`
-gives `SubBox|Box<int>` without the `&Other`, and `(Ext&Other)|Ext`
-checked against `Sub || Other` gives `Ext&Other` without the `Sub`. Found
-by three mir cases in `tests/mir/flow/` and `tests/mir/generics/`.
-
 ### B1120. A `match (true)` arm listing several conditions narrows to `never`
 
 **Impact: Medium · Complexity: Low**

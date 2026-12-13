@@ -719,6 +719,36 @@ pub(super) fn commit_instanceof_narrowing(
         return;
     }
 
+    // An intersection value checked against a subclass of one of its
+    // classes trades that class for the subclass and keeps the rest:
+    // `Box<int>&Quacks` that passes `instanceof SubBox` is
+    // `SubBox&Quacks`.  Alternatives from a `||` chain would each need
+    // their own copy of the rest, so only a single checked class (or
+    // classes the check proved all at once) is folded in here.
+    if (intersected || narrowed.len() == 1) && is_one_intersection_value(existing) {
+        let mut both: Vec<ResolvedType> = existing
+            .iter()
+            .filter(|rt| {
+                rt.class_info.as_ref().is_some_and(|cls| {
+                    !narrowed_fqns.iter().any(|checked| {
+                        crate::class_lookup::is_subtype_of_names(
+                            checked,
+                            &cls.fqn(),
+                            ctx.file.class_loader,
+                        )
+                    })
+                })
+            })
+            .cloned()
+            .collect();
+        if !both.is_empty() {
+            ResolvedType::extend_unique(&mut both, narrowed);
+            ResolvedType::tag_as_intersection(&mut both);
+            scope.set(var_name, with_string_alt(both));
+            return;
+        }
+    }
+
     let results = include_checked_classes(
         existing,
         &narrowed_fqns,

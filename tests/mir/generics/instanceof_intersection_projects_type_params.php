@@ -32,7 +32,7 @@ interface Quacks {}
 function narrowsIntersection($x): void {
     if ($x instanceof Quacks) {
         if ($x instanceof SubBox) {
-            assertType('Quacks&SubBox', $x); // SKIP `instanceof` drops part of a subject an earlier check narrowed (PHPantom gives `SubBox`; mir says `Box<int>&Quacks&SubBox<int>`, but `SubBox` declares no template)
+            assertType('Quacks&SubBox', $x);
             $_ = $x;
         }
     }

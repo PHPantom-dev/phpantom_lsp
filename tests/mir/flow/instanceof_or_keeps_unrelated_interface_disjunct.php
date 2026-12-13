@@ -31,7 +31,7 @@ function g(Ext $e): void {
 /** @param (Ext&Other)|Ext $e */
 function h(object $e): void {
     if ($e instanceof Sub || $e instanceof Other) {
-        assertType('Ext&Other|Sub', $e); // SKIP `instanceof` drops part of a subject an earlier check narrowed (PHPantom gives `Ext&Other`)
+        assertType('Ext&Other|Sub', $e);
         echo 1;
     }
 }
