@@ -72,6 +72,74 @@ impl Backend {
         old_prefix: &str,
         new_prefix: &str,
     ) -> RenameOutcome {
+        // The directory only moves when the client can rename files, so the
+        // resource paths that point into it are rewritten only then.
+        let psr4_rename_ops = self
+            .caps()
+            .file_rename
+            .then(|| self.build_namespace_psr4_rename_ops(old_prefix, new_prefix))
+            .flatten()
+            .unwrap_or_default();
+        let Some(changes) =
+            self.namespace_move_changes(old_prefix, new_prefix, &psr4_rename_ops)?
+        else {
+            return Ok(None);
+        };
+
+        // PSR-4 directory rename: if a mapping exists, emit RenameFile
+        // operations to move the directory.
+        if !psr4_rename_ops.is_empty() {
+            let ops = psr4_rename_ops;
+            let renames = ops.iter().map(|(old_uri, new_uri)| {
+                DocumentChange::RenameFile(RenameFile {
+                    old_uri: old_uri.clone(),
+                    new_uri: new_uri.clone(),
+                    options: None,
+                    annotation_id: None,
+                })
+            });
+
+            // A directory operation carries every file beneath it, so its
+            // edits have to follow.  The remainder has to start at a path
+            // separator or `src/Internal` would also claim
+            // `src/InternalOther/Thing.php`.  A per-file operation matches
+            // outright and leaves the remainder empty; a file no operation
+            // names keeps its own URI, which is what leaves a skipped file
+            // edited in place.
+            let edits = changes.into_iter().map(|(uri, edits)| {
+                let target_uri = ops
+                    .iter()
+                    .find_map(|(old_u, new_u)| {
+                        let rest = uri.as_str().strip_prefix(old_u.as_str())?;
+                        if !rest.is_empty() && !rest.starts_with('/') {
+                            return None;
+                        }
+                        crate::util::parse_url(&format!("{}{}", new_u.as_str(), rest))
+                    })
+                    .unwrap_or(uri);
+                (target_uri, edits)
+            });
+
+            return Ok(Some(document_changes_edit(renames, edits)));
+        }
+
+        Ok(Some(multi_file_edit(changes)))
+    }
+
+    /// The edits of a namespace move, by file, each against the file as
+    /// it is before anything moves.
+    ///
+    /// `directory_moves` are the directories that move with the namespace,
+    /// whoever moves them, so the framework resource paths pointing into
+    /// them can follow.  `Ok(None)` when the move changes nothing or was
+    /// planned against a file that changed under it; `Err` is a refusal to
+    /// show the user.
+    pub(in crate::rename) fn namespace_move_changes(
+        &self,
+        old_prefix: &str,
+        new_prefix: &str,
+        directory_moves: &[(Uri, Uri)],
+    ) -> Result<Option<HashMap<Uri, Vec<TextEdit>>>, String> {
         // A namespace spread over several PSR-4 roots has no single
         // directory to move, so refuse before planning anything.
         if let Some(conflict) = self.namespace_psr4_root_conflict(old_prefix, new_prefix) {
@@ -228,58 +296,9 @@ impl Backend {
 
         self.collect_framework_namespace_edits(old_prefix, new_prefix, &mut changes);
 
-        // The directory only moves when the client can rename files, so the
-        // resource paths that point into it are rewritten only then.
-        let psr4_rename_ops = self
-            .caps()
-            .file_rename
-            .then(|| self.build_namespace_psr4_rename_ops(old_prefix, new_prefix))
-            .flatten()
-            .unwrap_or_default();
-        self.collect_framework_path_edits_for_directory_renames(&psr4_rename_ops, &mut changes);
+        self.collect_framework_path_edits_for_directory_renames(directory_moves, &mut changes);
 
-        if changes.is_empty() {
-            return Ok(None);
-        }
-
-        // PSR-4 directory rename: if a mapping exists, emit RenameFile
-        // operations to move the directory.
-        if !psr4_rename_ops.is_empty() {
-            let ops = psr4_rename_ops;
-            let renames = ops.iter().map(|(old_uri, new_uri)| {
-                DocumentChange::RenameFile(RenameFile {
-                    old_uri: old_uri.clone(),
-                    new_uri: new_uri.clone(),
-                    options: None,
-                    annotation_id: None,
-                })
-            });
-
-            // A directory operation carries every file beneath it, so its
-            // edits have to follow.  The remainder has to start at a path
-            // separator or `src/Internal` would also claim
-            // `src/InternalOther/Thing.php`.  A per-file operation matches
-            // outright and leaves the remainder empty; a file no operation
-            // names keeps its own URI, which is what leaves a skipped file
-            // edited in place.
-            let edits = changes.into_iter().map(|(uri, edits)| {
-                let target_uri = ops
-                    .iter()
-                    .find_map(|(old_u, new_u)| {
-                        let rest = uri.as_str().strip_prefix(old_u.as_str())?;
-                        if !rest.is_empty() && !rest.starts_with('/') {
-                            return None;
-                        }
-                        crate::util::parse_url(&format!("{}{}", new_u.as_str(), rest))
-                    })
-                    .unwrap_or(uri);
-                (target_uri, edits)
-            });
-
-            return Ok(Some(document_changes_edit(renames, edits)));
-        }
-
-        Ok(Some(multi_file_edit(changes)))
+        Ok((!changes.is_empty()).then_some(changes))
     }
 
     /// Collect text edits for `namespace` declaration lines where the

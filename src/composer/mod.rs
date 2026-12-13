@@ -65,6 +65,7 @@ pub use psr4::{
 pub(crate) use psr4::{
     conventional_test_files, conventional_test_subjects, new_test_file, psr4_class_files,
     psr4_directories_for_namespace, psr4_directory_for_namespace, psr4_path_for_class,
+    resolve_namespace_from_directory,
 };
 
 /// Parse a `composer.json` file at the given workspace root and extract all

@@ -32,10 +32,14 @@
 //!   references across the workspace are updated.  When a PSR-4
 //!   mapping exists, `RenameFile` operations are emitted to move
 //!   files so the directory structure stays consistent.
+//! - File-tree moves: `workspace/willRenameFiles` plans the class or
+//!   namespace move a renamed file or directory stands for.  See
+//!   [`file_operations`].
 
 mod alias;
 mod class;
 mod conflict;
+mod file_operations;
 mod namespace;
 mod prepare;
 mod validate;

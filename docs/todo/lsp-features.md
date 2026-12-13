@@ -180,35 +180,6 @@ existing `\n`.
 
 ---
 
-## F17. Wire class move to `workspace/willRenameFiles`
-
-**Impact: Medium · Complexity: Medium**
-
-Renaming a class's FQN via `textDocument/rename` already moves the file
-and rewrites references across the project: renaming a class's
-declaration accepts the full FQCN so it can move between namespaces in
-one step, and renaming a namespace segment rewrites every affected
-`namespace` declaration, `use` statement, and FQN reference while
-moving the PSR-4 directories to match (see `build_class_move_edit` in
-`src/rename/class/` and `build_namespace_rename_edit` in
-`src/rename/namespace/`). What's still missing is the editor-triggered
-path: when the user renames or moves a PHP file in the editor's file
-tree (rather than through the LSP rename command), nothing updates the
-file's `namespace` declaration or the workspace's `use` imports.
-
-Wire the existing move logic to `workspace/willRenameFiles` (declared
-via server capabilities `workspace.fileOperations.willRename`): on a
-file-tree rename/move, recompute the namespace from the destination
-path using the PSR-4 autoload map, and reuse the same reference-rewrite
-machinery to produce the `WorkspaceEdit`. The companion
-`workspace/willCreateFiles` can then insert a PSR-4-derived `namespace`
-+ class stub into newly created files.
-
-**References:**
-- Phpactor: `MoveClass` refactoring in the class-mover package.
-
----
-
 ## F22. Merge a namespace onto one that shares a class name
 
 **Impact: Low-Medium · Complexity: Medium-High**
@@ -1719,3 +1690,26 @@ parameter-name hints skip obvious arguments. Emission goes beside the
 closure hints in `src/inlay_hints.rs`. The example above, with `make()`
 returning `static` and `copy()` returning `self`, is a test case another
 PHP language server has for this hint, worth porting as a fixture.
+
+---
+
+## F98. Stub a new PHP file from its PSR-4 path
+
+**Impact: Medium · Complexity: Low-Medium**
+
+A PHP file renamed or moved in the editor's file tree now moves its
+class or namespace (`workspace/willRenameFiles`), but a file created
+there still starts empty. Answer `workspace/willCreateFiles` (or
+`didCreateFiles` followed by `workspace/applyEdit`) with `<?php`, the
+`namespace` PSR-4 gives the new path, and a class named after the file.
+
+Which of the two requests to answer has to be settled against real
+editors first. `willCreateFiles` is sent before the file exists, so its
+edit targets a file that is not there yet, and how a client applies
+that (or whether it creates the file twice) varies. The `didCreate`
+path edits a file that exists but has to confirm it is still empty, so
+a file created by a copy or a generator is left alone.
+
+**Where to look:** `src/rename/file_operations.rs` (the
+`willRenameFiles` handler and its PSR-4 path helpers),
+`crate::composer::resolve_namespace_from_path`.

@@ -258,6 +258,31 @@ impl Backend {
                         supported: Some(true),
                         change_notifications: Some(ChangeNotifications::Bool(true)),
                     }),
+                    // A PHP file renamed in the file tree moves its class,
+                    // and a directory moves its namespace.
+                    file_operations: Some(FileOperationOptions {
+                        will_rename: Some(FileOperationRegistrationOptions {
+                            filters: vec![
+                                FileOperationFilter {
+                                    scheme: Some("file".to_string()),
+                                    pattern: FileOperationPattern {
+                                        glob: "**/*.php".to_string(),
+                                        matches: Some(FileOperationPatternKind::File),
+                                        options: None,
+                                    },
+                                },
+                                FileOperationFilter {
+                                    scheme: Some("file".to_string()),
+                                    pattern: FileOperationPattern {
+                                        glob: "**".to_string(),
+                                        matches: Some(FileOperationPatternKind::Folder),
+                                        options: None,
+                                    },
+                                },
+                            ],
+                        }),
+                        ..FileOperationOptions::default()
+                    }),
                     ..WorkspaceOptions::default()
                 }),
                 ..ServerCapabilities::default()

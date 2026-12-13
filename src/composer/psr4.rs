@@ -339,6 +339,21 @@ pub fn resolve_namespace_from_path(
     Some((namespace, class_name))
 }
 
+/// The namespace PSR-4 gives the files directly inside `directory`, or
+/// `None` when no mapping covers it.
+///
+/// `Some(None)` is a directory a mapping with an empty prefix covers at
+/// its root: its files are in the global namespace.
+pub(crate) fn resolve_namespace_from_directory(
+    mappings: &[Psr4Mapping],
+    workspace_root: &Path,
+    directory: &Path,
+) -> Option<Option<String>> {
+    // Any file name will do: only the directory part decides the namespace.
+    resolve_namespace_from_path(mappings, workspace_root, &directory.join("_.php"))
+        .map(|(namespace, _)| namespace)
+}
+
 /// The mapping whose directory holds `file_path`, the most specific when
 /// several do, with the file's path below that directory in `/` form.
 fn psr4_mapping_for_path<'a>(

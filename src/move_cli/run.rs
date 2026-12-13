@@ -259,10 +259,9 @@ fn class_fqn_from_path(backend: &Backend, root: &Path, path: &Path) -> Result<St
 }
 
 fn namespace_from_dir(backend: &Backend, root: &Path, path: &Path) -> Result<String, String> {
-    let marker = path.join("__PHPantomNamespace.php");
     let mappings = backend.psr4_mappings().read();
-    let (namespace, _) = composer::resolve_namespace_from_path(&mappings, root, &marker)
-        .ok_or_else(|| {
+    let namespace =
+        composer::resolve_namespace_from_directory(&mappings, root, path).ok_or_else(|| {
             format!(
                 "{} is not a directory under a PSR-4 mapping",
                 path.display()

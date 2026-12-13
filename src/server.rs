@@ -954,6 +954,33 @@ impl LanguageServer for Backend {
         }
     }
 
+    async fn will_rename_files(&self, params: RenameFilesParams) -> Result<Option<WorkspaceEdit>> {
+        let backend = self.clone_for_blocking();
+        let outcome = run_blocking_cancel_safe("will_rename_files", move || {
+            // The move reaches every reference in the workspace, so the
+            // whole of it has to be indexed first, as for a cross-file
+            // rename.
+            backend.ensure_workspace_index_ready_for_request();
+            backend.ensure_workspace_indexed_for_request();
+            backend.handle_will_rename_files(&params.files)
+        })
+        .await;
+        let Some(outcome) = outcome else {
+            return Ok(None);
+        };
+        // The editor moves the files whatever this answers, so a refusal
+        // is shown as a warning beside the move rather than failing it.
+        if !outcome.refusals.is_empty()
+            && let Some(client) = &self.client
+        {
+            for message in outcome.refusals {
+                self.log(MessageType::Warning, message.clone()).await;
+                client.show_message(MessageType::Warning, message).await;
+            }
+        }
+        Ok(outcome.edit)
+    }
+
     async fn document_symbol(
         &self,
         params: DocumentSymbolParams,

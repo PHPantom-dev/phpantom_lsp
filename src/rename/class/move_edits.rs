@@ -26,6 +26,17 @@ impl Backend {
     /// Plan a class move without requiring an LSP cursor position.
     pub(crate) fn plan_class_move(&self, old_fqn: &str, new_fqn: &str) -> RenameOutcome {
         let old_fqn = strip_fqn_prefix(old_fqn);
+        let locations = self.class_move_locations(old_fqn)?;
+        self.build_class_move_edit(old_fqn, new_fqn, &locations)
+    }
+
+    /// Every reference a move of `old_fqn` rewrites, found from the class's
+    /// declaration rather than from a cursor.
+    ///
+    /// `Err` when the class cannot be moved at all: it is not declared in
+    /// the workspace, it belongs to an installed package, or its file
+    /// changed while the references were being collected.
+    pub(crate) fn class_move_locations(&self, old_fqn: &str) -> Result<Vec<Location>, String> {
         let definition_uri = self
             .symbols
             .fqn_uri_index
@@ -64,7 +75,7 @@ impl Backend {
                 "The workspace changed while `{old_fqn}` was being indexed; retry the move."
             ));
         }
-        self.build_class_move_edit(old_fqn, new_fqn, &locations)
+        Ok(locations)
     }
 
     /// Build a `WorkspaceEdit` that moves a class to a new FQN.
@@ -78,6 +89,28 @@ impl Backend {
         new_fqn_raw: &str,
         locations: &[Location],
     ) -> RenameOutcome {
+        let old_fqn = strip_fqn_prefix(old_fqn);
+        let new_fqn = strip_fqn_prefix(new_fqn_raw);
+        let Some(changes) = self.class_move_changes(old_fqn, new_fqn, locations)? else {
+            return Ok(None);
+        };
+        let file_move = self.compute_class_file_move(old_fqn, new_fqn);
+        Ok(Some(Self::class_rename_workspace_edit(changes, file_move)))
+    }
+
+    /// The edits of a class move, by file, without the move of the file
+    /// that declares the class: every reference and import rewritten, the
+    /// declaring file's `namespace` statement brought to the destination,
+    /// and the imports former namespace-siblings then need.
+    ///
+    /// `Ok(None)` when the move changes nothing or was planned against a
+    /// file that changed under it; `Err` is a refusal to show the user.
+    pub(in crate::rename) fn class_move_changes(
+        &self,
+        old_fqn: &str,
+        new_fqn_raw: &str,
+        locations: &[Location],
+    ) -> Result<Option<HashMap<Uri, Vec<TextEdit>>>, String> {
         let old_fqn = strip_fqn_prefix(old_fqn);
         let new_fqn = strip_fqn_prefix(new_fqn_raw);
         let old_short_name = crate::util::short_name(old_fqn);
@@ -128,12 +161,7 @@ impl Backend {
         self.collect_framework_class_edits(old_fqn, new_fqn, &mut changes);
         self.collect_magento_object_type_string_edits(old_fqn, new_fqn, &mut changes);
 
-        if changes.is_empty() {
-            return Ok(None);
-        }
-
-        let file_move = self.compute_class_file_move(old_fqn, new_fqn);
-        Ok(Some(Self::class_rename_workspace_edit(changes, file_move)))
+        Ok((!changes.is_empty()).then_some(changes))
     }
 
     /// Plan one file's part of a class move: its rewritten references,
