@@ -1,0 +1,26 @@
+// test: a conditional self-out type an argument settles neither way leaves both branches
+// feature: hover
+// expect: $items = Items<string|int, int>
+// expect: $items = Items<string, int>
+---
+<?php
+
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Items {
+    /**
+     * @param TValue $value
+     * @param TKey|null $key
+     * @return $this
+     * @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this)
+     */
+    public function prepend($value, $key = null) { return $this; }
+}
+
+/** @param Items<string, int> $items */
+function run(Items $items, ?string $key): void {
+    $items->prepend(1, $key);
+    echo $it<>ems;
+}

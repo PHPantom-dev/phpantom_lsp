@@ -52,24 +52,6 @@ variable as the parameter's name only when the token after it is `,`, `)` or
 fixture `tests/psalm_assertions/callable.php` marks it with this entry's
 title.
 
-### B1091. A conditional `@phpstan-this-out` type is not decided
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-/** @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this) */
-public function prepend($value, $key = null) {}
-
-$items->prepend(0);
-$items;   // `$key is null ? Collection<int, int> : Collection<int, int>`
-```
-
-A conditional return type is decided against the call's arguments, an
-omitted one by its default; a conditional `@phpstan-this-out` is not, so
-the variable takes the unresolved conditional as its type. Decide it the
-way a conditional return is. Found by the ported Larastan fixtures, which
-mark it with this entry's title.
-
 ## Standard-library return types
 
 No outstanding items.

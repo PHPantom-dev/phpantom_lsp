@@ -502,6 +502,7 @@ pub(crate) fn process_self_out_narrowing<'b>(
         ctx.file.content,
     );
     let arg_refs: Vec<&str> = arg_texts.iter().map(|s| s.as_str()).collect();
+    let text_args = arg_texts.join(", ");
 
     let scope_resolver = scope.snapshot_resolver();
     let var_ctx = ctx.var_ctx_for_with_scope(
@@ -554,8 +555,13 @@ pub(crate) fn process_self_out_narrowing<'b>(
             } else {
                 method
             };
-            let substituted =
-                crate::type_engine::call_resolution::substituted_self_out(method, &template_subs)?;
+            let substituted = crate::type_engine::variable::rhs_resolution::self_out_for_call(
+                owner,
+                method,
+                &text_args,
+                &template_subs,
+                &var_ctx,
+            )?;
             let final_ty = if substituted.contains_self_ref() {
                 substituted.replace_self_with_type(&rt.type_string)
             } else {

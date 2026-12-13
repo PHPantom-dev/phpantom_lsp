@@ -91,6 +91,7 @@ mod static_calls;
 mod unary_prefix;
 
 pub(crate) use magic_constants::file_magic_constant_type;
+pub(in crate::type_engine) use owner_method_call::self_out_for_call;
 pub(crate) use scalar_fold::{
     concat_result, is_literal_string_type, php_strings_of_type, widen_grown_strings,
 };

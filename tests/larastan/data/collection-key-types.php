@@ -77,9 +77,9 @@ function mutations(
     assertType('Illuminate\Support\Collection<int|string, int>', $appended);
 
     $prepended->prepend(1, 'key');
-    assertType('Illuminate\Support\Collection<string, int>', $prepended); // SKIP: a conditional `@phpstan-this-out` type is not decided
+    assertType('Illuminate\Support\Collection<string, int>', $prepended);
     $prepended->prepend(1);
-    assertType('Illuminate\Support\Collection<int|string, int>', $prepended); // SKIP: a conditional `@phpstan-this-out` type is not decided
+    assertType('Illuminate\Support\Collection<int|string, int>', $prepended);
 
     $pushedArrayKeys->add(1);
     assertType('Illuminate\Support\Collection<(int|string), mixed>', $pushedArrayKeys);

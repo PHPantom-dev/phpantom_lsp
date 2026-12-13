@@ -50,53 +50,22 @@ pub(super) fn resolve_conditional_return_for_call(
     // `static` to, so the keywords are bound before the condition is read.
     let self_bound = cond.contains_self_ref().then(|| replace_self(cond));
     let cond = self_bound.as_ref().unwrap_or(cond);
-    let bound_cond = crate::type_engine::conditional_resolution::bind_callable_condition_templates(
-        cond,
+    let site = CallConditionSite {
+        text_args,
+        var_resolver,
+        call_site,
+        owner,
+        class_loader,
         template_subs,
-    );
-    let cond = bound_cond.as_ref().unwrap_or(cond);
-    let params = method.parameters.as_slice();
-    let declaring_fqn = owner.fqn();
-    let class_ctx = crate::type_engine::conditional_resolution::ConditionalClassContext {
-        declaring: Some(declaring_fqn.as_str()),
-        namespace: method.default_namespace(),
-        ..call_site
-    };
-    let class_values =
-        crate::inheritance::class_scoped_template_values(template_subs, method.template_params());
-    // A receiver narrowed below its class (an enum down to some of its
-    // cases) decides a `$this is self::A` condition by what it narrowed to.
-    let this_type = receiver_type.cloned().unwrap_or_else(|| {
-        crate::type_engine::conditional_resolution::receiver_type_for_condition(
-            declaring_fqn.as_str(),
-            &owner.template_params,
-            template_subs,
-        )
-    });
-    // A template the call's own arguments bound is judged by that binding,
-    // which splits an argument the condition leaves open between the
-    // branches.  One whose argument was left out is decided by the
-    // parameter's default instead, so it is not handed over.
-    let argument_subs = argument_bound_template_subs(method, text_args, template_subs);
-    let tpl = crate::type_engine::conditional_resolution::TemplateContext {
-        defaults: Some(class_values.as_ref()),
-        params: method.template_params(),
-        bindings: method.template_bindings(),
         arg_type_resolver,
         default_type_resolver,
-        this_type: Some(&this_type),
-        subs: argument_subs.as_ref(),
+        receiver_type,
     };
-    let resolved =
-        crate::type_engine::conditional_resolution::resolve_conditional_with_text_args_and_defaults(
-            cond,
-            params,
-            text_args,
-            var_resolver,
-            class_ctx,
-            class_loader,
-            &tpl,
-        )?;
+    let resolved = site.decide(method, cond)?;
+    let params = method.parameters.as_slice();
+    let class_ctx = site.class_ctx(method);
+    let class_values = site.class_values(method);
+    let this_type = site.this_type();
     let substituted = if template_subs.is_empty() {
         resolved
     } else {
@@ -131,6 +100,162 @@ pub(super) fn resolve_conditional_return_for_call(
         substituted
     };
     Some(collapsed)
+}
+
+/// What a call site offers for deciding a conditional type the called
+/// method declares: its arguments, the owner it was resolved against, and
+/// the template bindings the call made.
+struct CallConditionSite<'a> {
+    text_args: &'a str,
+    var_resolver: crate::type_engine::conditional_resolution::VarClassStringResolver<'a>,
+    call_site: crate::type_engine::conditional_resolution::ConditionalClassContext<'a>,
+    owner: &'a ClassInfo,
+    class_loader: &'a ResolvedClassLoader<'a>,
+    template_subs: &'a HashMap<String, PhpType>,
+    arg_type_resolver: crate::type_engine::conditional_resolution::ArgTypeResolver<'a>,
+    default_type_resolver: crate::type_engine::conditional_resolution::DefaultTypeResolver<'a>,
+    receiver_type: Option<&'a PhpType>,
+}
+
+impl<'a> CallConditionSite<'a> {
+    fn class_ctx(
+        &self,
+        method: &'a MethodInfo,
+    ) -> crate::type_engine::conditional_resolution::ConditionalClassContext<'a> {
+        crate::type_engine::conditional_resolution::ConditionalClassContext {
+            declaring: Some(self.owner.fqn().as_str()),
+            namespace: method.default_namespace(),
+            ..self.call_site
+        }
+    }
+
+    fn class_values(&self, method: &MethodInfo) -> std::borrow::Cow<'a, HashMap<String, PhpType>> {
+        crate::inheritance::class_scoped_template_values(
+            self.template_subs,
+            method.template_params(),
+        )
+    }
+
+    /// A receiver narrowed below its class (an enum down to some of its
+    /// cases) decides a `$this is self::A` condition by what it narrowed to.
+    fn this_type(&self) -> PhpType {
+        self.receiver_type.cloned().unwrap_or_else(|| {
+            crate::type_engine::conditional_resolution::receiver_type_for_condition(
+                self.owner.fqn().as_str(),
+                &self.owner.template_params,
+                self.template_subs,
+            )
+        })
+    }
+
+    /// The branch of `cond`, a conditional `method` declares, that the
+    /// call's arguments select (an omitted one by its default), before the
+    /// call's template bindings are substituted into it.  `None` when they
+    /// settle neither branch.
+    fn decide(&self, method: &'a MethodInfo, cond: &PhpType) -> Option<PhpType> {
+        let bound_cond =
+            crate::type_engine::conditional_resolution::bind_callable_condition_templates(
+                cond,
+                self.template_subs,
+            );
+        let cond = bound_cond.as_ref().unwrap_or(cond);
+        let class_values = self.class_values(method);
+        let this_type = self.this_type();
+        // A template the call's own arguments bound is judged by that
+        // binding, which splits an argument the condition leaves open
+        // between the branches.  One whose argument was left out is decided
+        // by the parameter's default instead, so it is not handed over.
+        let argument_subs =
+            argument_bound_template_subs(method, self.text_args, self.template_subs);
+        let tpl = crate::type_engine::conditional_resolution::TemplateContext {
+            defaults: Some(class_values.as_ref()),
+            params: method.template_params(),
+            bindings: method.template_bindings(),
+            arg_type_resolver: self.arg_type_resolver,
+            default_type_resolver: self.default_type_resolver,
+            this_type: Some(&this_type),
+            subs: argument_subs.as_ref(),
+        };
+        crate::type_engine::conditional_resolution::resolve_conditional_with_text_args_and_defaults(
+            cond,
+            &method.parameters,
+            self.text_args,
+            self.var_resolver,
+            self.class_ctx(method),
+            self.class_loader,
+            &tpl,
+        )
+    }
+
+    /// `ty` with every conditional in it replaced by the branch the call
+    /// selects, or by the union of both branches where it selects neither.
+    fn decide_all(&self, method: &'a MethodInfo, ty: &PhpType) -> PhpType {
+        if !ty.contains_conditional() {
+            return ty.clone();
+        }
+        match ty.raw_kind() {
+            TypeKind::Conditional(_) => match self.decide(method, ty) {
+                Some(branch) if branch != *ty => self.decide_all(method, &branch),
+                _ => ty.conditionals_as_branch_unions(),
+            },
+            _ => ty.map_children(&|inner| self.decide_all(method, inner)),
+        }
+    }
+}
+
+/// The type `method`'s `@phpstan-self-out` / `@psalm-this-out` leaves the
+/// object it is called on with after this call, made on `owner` with
+/// `argument_list`: a conditional in it is decided against the arguments
+/// the way a conditional return type is, then the call's template bindings
+/// are substituted in (see [`substituted_self_out`]).  A `self` / `static`
+/// in it is left for the caller to bind to the receiver.
+///
+/// [`substituted_self_out`]: crate::type_engine::call_resolution::substituted_self_out
+pub(in crate::type_engine) fn self_out_for_call(
+    owner: &ClassInfo,
+    method: &MethodInfo,
+    text_args: &str,
+    template_subs: &HashMap<String, PhpType>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<PhpType> {
+    let self_out = method.self_out()?;
+    if !self_out.contains_conditional() {
+        return Some(crate::type_engine::call_resolution::substituted_self_out(
+            method,
+            self_out,
+            template_subs,
+        ));
+    }
+    let rctx = ctx.as_resolution_ctx();
+    let var_resolver = build_var_resolver_from_ctx(ctx);
+    let written = |name: &str| ctx.written_names().resolve_class(name);
+    let arg_ty_resolver = |t: &str| Backend::resolve_arg_text_to_type(t, &rctx);
+    let default_ty_resolver = |t: &str, namespace: Option<&str>| {
+        Backend::resolve_arg_text_to_type(t, &rctx.written_in(namespace))
+    };
+    let current_class_fqn = ctx.current_class.fqn();
+    let site = CallConditionSite {
+        text_args,
+        var_resolver: Some(&var_resolver),
+        call_site: crate::type_engine::conditional_resolution::ConditionalClassContext {
+            calling: Some(current_class_fqn.as_str()),
+            declaring: None,
+            written_class: Some(&written),
+            namespace: None,
+        },
+        owner,
+        class_loader: ctx.file.class_loader,
+        template_subs,
+        arg_type_resolver: Some(&arg_ty_resolver),
+        default_type_resolver: Some(&default_ty_resolver),
+        receiver_type: None,
+    };
+    let decided = site.decide_all(method, self_out);
+    Some(crate::type_engine::call_resolution::substituted_self_out(
+        method,
+        &decided,
+        template_subs,
+    ))
 }
 
 /// What a call knows about the object it was made on, for
@@ -391,8 +516,7 @@ pub(super) fn resolve_owner_method_call(
             .return_type
             .as_ref()
             .is_some_and(|ret| ret.is_named("$this"))
-        && let Some(self_out) =
-            crate::type_engine::call_resolution::substituted_self_out(method, template_subs)
+        && let Some(self_out) = self_out_for_call(owner, method, &text_args, template_subs, ctx)
     {
         let self_out = if self_out.contains_self_ref() {
             self_replace(&self_out)

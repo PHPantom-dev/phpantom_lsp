@@ -77,11 +77,13 @@ function mutations(): void
 
     $prepended = collect([1, 2, 3]);
     $prepended->prepend(0);
-    assertType('Illuminate\Support\Collection<int, 0|1|2|3>', $prepended); // SKIP: a conditional `@phpstan-this-out` type is not decided
+    // Larastan says `Illuminate\Support\Collection<int, 0|1|2|3>`. PHPantom generalizes the values of an array literal bound to a template, as PHPStan does without bleeding edge.
+    assertType('Illuminate\Support\Collection<int, int>', $prepended);
 
     $prependedWithKey = collect(['a' => 1]);
     $prependedWithKey->prepend(0, 'b');
-    assertType("Illuminate\Support\Collection<'a'|'b', 0|1>", $prependedWithKey); // SKIP: a conditional `@phpstan-this-out` type is not decided
+    // Larastan says `Illuminate\Support\Collection<'a'|'b', 0|1>`. PHPantom generalizes the values of an array literal bound to a template, as PHPStan does without bleeding edge.
+    assertType('Illuminate\Support\Collection<string, int>', $prependedWithKey);
 
     $unshifted = collect([1, 2, 3]);
     $unshifted->unshift(0);

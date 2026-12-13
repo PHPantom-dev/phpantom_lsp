@@ -1,0 +1,25 @@
+// test: a conditional self-out type is decided by an omitted argument's default
+// feature: hover
+// expect: $items = Items<string|int, int>
+---
+<?php
+
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Items {
+    /**
+     * @param TValue $value
+     * @param TKey|null $key
+     * @return $this
+     * @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this)
+     */
+    public function prepend($value, $key = null) { return $this; }
+}
+
+/** @param Items<string, int> $items */
+function run(Items $items): void {
+    $items->prepend(1);
+    echo $it<>ems;
+}

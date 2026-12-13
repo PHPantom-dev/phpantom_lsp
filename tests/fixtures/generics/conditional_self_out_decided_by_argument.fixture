@@ -1,0 +1,25 @@
+// test: a `@return $this` call returns the receiver as its conditional self-out type leaves it
+// feature: hover
+// expect: $next = Items<string, int>
+---
+<?php
+
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Items {
+    /**
+     * @param TValue $value
+     * @param TKey|null $key
+     * @return $this
+     * @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this)
+     */
+    public function prepend($value, $key = null) { return $this; }
+}
+
+/** @param Items<string, int> $items */
+function run(Items $items): void {
+    $next = $items->prepend(1, 'key');
+    echo $ne<>xt;
+}
