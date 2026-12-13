@@ -1748,8 +1748,10 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
 
         // Class names start with uppercase; function names start with
         // lowercase.  PHP convention, not enforced, but a good heuristic.
-        let first_char = clean.chars().next().unwrap_or('a');
-        if first_char.is_ascii_uppercase() {
+        // It reads the short name: the namespace in `App\formatPrice` is
+        // capitalised whichever kind of symbol it holds.
+        let short_name = clean.rsplit('\\').next().unwrap_or(clean);
+        if short_name.starts_with(|c: char| c.is_ascii_uppercase()) {
             let start = file_offset;
             let end = file_offset + reference.len() as u32 - prefix_len;
             spans.push(class_ref_span_ctx(

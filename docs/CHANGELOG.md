@@ -141,6 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A `setUp()` that always ends the test no longer needs the parent's.** A hook whose every path skips, fails or throws, through `markTestSkipped()`, `markTestIncomplete()`, `fail()` or a `throw`, is no longer told to call `parent::setUp()`.
+- **`@covers` and `@see` can name a namespaced function.** `@covers \App\formatPrice` now navigates to the function and is no longer reported as an unknown class.
 - **An unknown property on an object shape names the shape.** The diagnostic now reads `object{id: string}::$emial` instead of naming an internal class.
 - **A stub class also holds in the file that declares the class it corrects.** A call made in that file, through a parameter or `$this`, now returns the type the stub gives the method instead of a mix of the stub's and the file's own.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.

@@ -382,18 +382,3 @@ the spellings the template never did. The ported Mockery fixtures in
 `tests/fixtures/phpstan_phpunit/` (`mockery`, `mockery_bar`,
 `mockery_different_namespace`, `mockery_isolated`) mark every report this
 causes as a false positive.
-
-### B1098. `@covers` naming a namespaced function is read as a class
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @covers \App\formatPrice */
-final class FormatPriceTest extends TestCase {}
-```
-
-Up to PHPUnit 9, `@covers` without `::` names a function as well as a
-class, and PHPUnit tries both. PHPantom emits the name as a class
-reference only, so it reports `Class App\formatPrice not found` and does
-not navigate to the function. The ported `class_covers_exists` fixture
-marks it as a false positive.

@@ -175,6 +175,36 @@ class HelperTest
 }
 
 #[tokio::test]
+async fn covers_namespaced_function_annotation_jumps_to_function() {
+    let functions = r#"<?php
+namespace App;
+
+function formatPrice(int $cents): string
+{
+    return (string) $cents;
+}
+"#;
+    let (backend, dir) = create_psr4_workspace(COMPOSER, &[("src/functions.php", functions)]);
+    let functions_uri = Uri::from_file_path(dir.path().join("src/functions.php")).unwrap();
+    open_php(&backend, &functions_uri, functions).await;
+    let test_path = dir.path().join("tests/FormatPriceTest.php");
+    let uri = Uri::from_file_path(&test_path).unwrap();
+    let source = r#"<?php
+namespace Tests;
+
+/**
+ * @covers \App\formatPrice
+ */
+class FormatPriceTest
+{
+}
+"#;
+    open_php(&backend, &uri, source).await;
+
+    assert_line(goto_definition_at(&backend, &uri, 4, 20).await, 3);
+}
+
+#[tokio::test]
 async fn covers_default_class_makes_bare_member_a_method() {
     let (backend, dir) = create_psr4_workspace(COMPOSER, &[("src/Calculator.php", SUBJECT)]);
     let test_path = dir.path().join("tests/CalculatorTest.php");

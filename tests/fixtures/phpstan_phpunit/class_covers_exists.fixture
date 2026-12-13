@@ -7,7 +7,6 @@
 // codes: unknown_class, unknown_function, unknown_member
 // expect_diagnostic: 6: Class Not\A\Class not found
 // expect_diagnostic: 23: @coversDefaultClass is defined multiple times. // SKIP: a repeated @coversDefaultClass is not reported
-// false_positive: 28: `@covers` naming a namespaced function is read as a class
 // expect_diagnostic: 29: Class Not\A\Class not found
 // expect_diagnostic: 43: @covers value does not specify anything. // SKIP: an empty @covers is not reported
 // expect_diagnostic: 48: Class ClassCoverage\NotFullyQualified not found
