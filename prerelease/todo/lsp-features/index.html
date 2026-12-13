@@ -1253,17 +1253,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#f17-wire-class-move-to-workspacewillrenamefiles" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        F17. Wire class move to <code>workspace/willRenameFiles</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#f22-merge-a-namespace-onto-one-that-shares-a-class-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1739,17 +1728,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#f17-wire-class-move-to-workspacewillrenamefiles" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        F17. Wire class move to <code>workspace/willRenameFiles</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#f22-merge-a-namespace-onto-one-that-shares-a-class-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2017,29 +1995,6 @@ de-indenting the closing brace to match its opening <code>{</code>.</p>
 <p>This is a pure text-based operation — no AST needed. Register <code>}</code> as
 an additional <code>on_type_formatting_trigger_character</code> alongside the
 existing <code>\n</code>.</p>
-<hr />
-<h2 id="f17-wire-class-move-to-workspacewillrenamefiles">F17. Wire class move to <code>workspace/willRenameFiles</code><a class="headerlink" href="#f17-wire-class-move-to-workspacewillrenamefiles" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>Renaming a class's FQN via <code>textDocument/rename</code> already moves the file
-and rewrites references across the project: renaming a class's
-declaration accepts the full FQCN so it can move between namespaces in
-one step, and renaming a namespace segment rewrites every affected
-<code>namespace</code> declaration, <code>use</code> statement, and FQN reference while
-moving the PSR-4 directories to match (see <code>build_class_move_edit</code> in
-<code>src/rename/class/</code> and <code>build_namespace_rename_edit</code> in
-<code>src/rename/namespace/</code>). What's still missing is the editor-triggered
-path: when the user renames or moves a PHP file in the editor's file
-tree (rather than through the LSP rename command), nothing updates the
-file's <code>namespace</code> declaration or the workspace's <code>use</code> imports.</p>
-<p>Wire the existing move logic to <code>workspace/willRenameFiles</code> (declared
-via server capabilities <code>workspace.fileOperations.willRename</code>): on a
-file-tree rename/move, recompute the namespace from the destination
-path using the PSR-4 autoload map, and reuse the same reference-rewrite
-machinery to produce the <code>WorkspaceEdit</code>. The companion
-<code>workspace/willCreateFiles</code> can then insert a PSR-4-derived <code>namespace</code>
-+ class stub into newly created files.</p>
-<p><strong>References:</strong>
-- Phpactor: <code>MoveClass</code> refactoring in the class-mover package.</p>
 <hr />
 <h2 id="f22-merge-a-namespace-onto-one-that-shares-a-class-name">F22. Merge a namespace onto one that shares a class name<a class="headerlink" href="#f22-merge-a-namespace-onto-one-that-shares-a-class-name" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
@@ -3199,6 +3154,23 @@ parameter-name hints skip obvious arguments. Emission goes beside the
 closure hints in <code>src/inlay_hints.rs</code>. The example above, with <code>make()</code>
 returning <code>static</code> and <code>copy()</code> returning <code>self</code>, is a test case another
 PHP language server has for this hint, worth porting as a fixture.</p>
+<hr />
+<h2 id="f98-stub-a-new-php-file-from-its-psr-4-path">F98. Stub a new PHP file from its PSR-4 path<a class="headerlink" href="#f98-stub-a-new-php-file-from-its-psr-4-path" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<p>A PHP file renamed or moved in the editor's file tree now moves its
+class or namespace (<code>workspace/willRenameFiles</code>), but a file created
+there still starts empty. Answer <code>workspace/willCreateFiles</code> (or
+<code>didCreateFiles</code> followed by <code>workspace/applyEdit</code>) with <code>&lt;?php</code>, the
+<code>namespace</code> PSR-4 gives the new path, and a class named after the file.</p>
+<p>Which of the two requests to answer has to be settled against real
+editors first. <code>willCreateFiles</code> is sent before the file exists, so its
+edit targets a file that is not there yet, and how a client applies
+that (or whether it creates the file twice) varies. The <code>didCreate</code>
+path edits a file that exists but has to confirm it is still empty, so
+a file created by a copy or a generator is left alone.</p>
+<p><strong>Where to look:</strong> <code>src/rename/file_operations.rs</code> (the
+<code>willRenameFiles</code> handler and its PSR-4 path helpers),
+<code>crate::composer::resolve_namespace_from_path</code>.</p>
 
 
 
