@@ -6692,6 +6692,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A stub class also holds in the file that declares the class it corrects.</strong> A call made in that file, through a parameter or <code>$this</code>, now returns the type the stub gives the method instead of a mix of the stub's and the file's own.</li>
 <li><strong>Class constants are no longer offered through <code>@mixin</code>.</strong> A mixin forwards only methods and properties, so <code>Foo::</code> no longer completes the constants of a <code>@mixin</code> class, and hover and go-to-definition no longer follow them.</li>
 <li><strong>A trait method that implements another trait's abstract one.</strong> When one used trait declares a method abstract and another, or a parent class, implements it, hover, go-to-definition and the inferred return type now follow the implementation, as PHP does, whatever the order of the <code>use</code> list.</li>
 <li><strong>Stopping a project tool stops everything it started.</strong> When PHPStan, PHP_CodeSniffer, PHPMD, Mago or an external formatter times out or is cancelled, the processes it started, such as the PHP process behind a wrapper script or PHPStan's parallel workers, now stop with it instead of running on in the background.</li>
