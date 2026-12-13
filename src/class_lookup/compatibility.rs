@@ -228,13 +228,13 @@ fn shape_keys(entries: &[ShapeEntry]) -> Vec<String> {
         .map(|entry| match &entry.key {
             Some(key) => {
                 if let Ok(index) = key.parse::<i64>() {
-                    next_index = next_index.max(index + 1);
+                    next_index = next_index.max(index.saturating_add(1));
                 }
                 key.clone()
             }
             None => {
                 let key = next_index.to_string();
-                next_index += 1;
+                next_index = next_index.saturating_add(1);
                 key
             }
         })

@@ -235,7 +235,7 @@ pub(crate) fn walk_top_level_statements<'a, 'b: 'a>(
 
     let mut top_level_scope = ScopeState::new();
 
-    seed_top_level(&mut top_level_scope, &ctx);
+    seed_top_level(&mut top_level_scope, &statements, &ctx);
 
     walk_top_level_block(statements, default_class, diag_ctx, &mut top_level_scope);
 }

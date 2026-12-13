@@ -816,6 +816,12 @@ fn a_global_statement_imports_its_variables() {
 }
 
 #[test]
+fn global_this_imports_nothing() {
+    let globals = globals_of(b"<?php\nfunction f() {\n    global $this, $thisOne;\n}\n");
+    assert_eq!(globals.imported, vec!["$thisOne"]);
+}
+
+#[test]
 fn a_top_level_assignment_may_write_a_global() {
     let globals = globals_of(
         b"<?php\n$CFG = new stdClass();\nif (true) {\n    $SITE ??= null;\n    $x .= 'a';\n}\n$a == $b;\n$c => 1;\n$d <= 2;\n$e->f = 3;\n",

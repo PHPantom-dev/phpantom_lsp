@@ -996,7 +996,8 @@ fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
         while *i < content.len() && is_variable_name_byte(content[*i]) {
             *i += 1;
         }
-        if *i > start && !content[start].is_ascii_digit() {
+        // PHP refuses to compile `global $this`, so it imports nothing.
+        if *i > start && !content[start].is_ascii_digit() && &content[start..*i] != b"this" {
             let name = String::from_utf8_lossy(&content[start - 1..*i]);
             if !names.iter().any(|seen| *seen == name) {
                 names.push(name.into_owned());

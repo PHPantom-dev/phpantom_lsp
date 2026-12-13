@@ -1562,3 +1562,36 @@ function f(int $i): void {
         ],
     );
 }
+
+/// No element can follow a `PHP_INT_MAX` key, since PHP has no next
+/// integer to give it.  Working out the next key must not overflow.
+#[test]
+fn an_element_after_the_largest_int_key_does_not_overflow() {
+    let content = r#"<?php
+/** @return array<int, int> */
+function implicitAfterMax(): array
+{
+    return [9223372036854775807 => 1, 2];
+}
+
+function byReference(int $x): void
+{
+    $a = [9223372036854775807 => 1, &$x];
+    echo count($a);
+    $b = [9223372036854775806 => 1, &$x];
+    echo /*BELOW*/$b;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[(
+            "BELOW",
+            "array{9223372036854775806: 1, 9223372036854775807: int}",
+        )],
+    );
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///array_key_types.php";
+    backend.update_ast(uri, content);
+    let mut diagnostics = Vec::new();
+    backend.collect_slow_diagnostics(uri, content, &mut diagnostics);
+}

@@ -357,7 +357,19 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1133. A real class shipped inside a stub package is not found
+
+**Impact: Low · Complexity: Low**
+
+`jetbrains/phpstorm-stubs` is recognised as a stub package, so its
+declarations describe PHP itself. It also ships one ordinary class,
+`JetBrains\PHPStormStub\PhpStormStubsMap`, which Composer loads through
+its `files` autoload. That class is reported as not found
+(`unknown_class`, then `unresolved_member_access` on its constants), as in
+PHPStan's `tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php`.
+A run can still find it by accident when an unrelated lookup parses its
+file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
+declares should be indexed as ordinary vendor code.
 
 ## Code actions
 

@@ -6,6 +6,9 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use mago_span::HasSpan;
+use mago_syntax::cst::Statement;
+
 use crate::Backend;
 use crate::names::qualify_written_type_names;
 use crate::php_type::PhpType;
@@ -238,27 +241,38 @@ impl Backend {
         found
     }
 
-    /// The type of every global `content` names that a tag documents or a
-    /// function assigns (see [`load_top_level_global_type`](Self::load_top_level_global_type)),
+    /// The type of every global the top-level `statements` of `content`
+    /// name that a tag documents or a function assigns (see
+    /// [`load_top_level_global_type`](Self::load_top_level_global_type)),
     /// each once, for a file's top level, which is global scope.
     ///
     /// Only names a tag documents or a `global` statement imports are
     /// looked up, so a project without globals pays one check of an empty
-    /// index.
-    pub(crate) fn top_level_global_types(&self, content: &str) -> Vec<(String, PhpType)> {
+    /// index.  The bodies of the file's classes and functions have scopes
+    /// of their own, so a variable they name is not looked up.
+    pub(crate) fn top_level_global_types(
+        &self,
+        statements: &[&Statement<'_>],
+        content: &str,
+    ) -> Vec<(String, PhpType)> {
         let names: Vec<String> = {
             let globals = self.symbols.global_tags.read();
             if globals.is_empty() {
                 return Vec::new();
             }
             let mut names: Vec<String> = Vec::new();
-            for name in variable_names(content) {
-                if (globals.files(name).is_some() || globals.writers(name).is_some())
-                    && !names.iter().any(|seen| seen == name)
-                {
-                    names.push(name.to_owned());
+            for_each_top_level_code(statements.iter().copied(), &mut |start, end| {
+                let Some(code) = content.get(start as usize..end as usize) else {
+                    return;
+                };
+                for name in variable_names(code) {
+                    if (globals.files(name).is_some() || globals.writers(name).is_some())
+                        && !names.iter().any(|seen| seen == name)
+                    {
+                        names.push(name.to_owned());
+                    }
                 }
-            }
+            });
             names
         };
         names
@@ -277,6 +291,31 @@ impl Backend {
 fn joined(mut types: Vec<ResolvedType>) -> Option<PhpType> {
     types.retain(|ty| !ty.type_string.is_untyped() && !ty.type_string.is_mixed());
     (!types.is_empty()).then(|| ResolvedType::types_joined(&types))
+}
+
+/// The byte range of each of `statements` that runs at the top level,
+/// leaving out class-like and function declarations, and looking inside
+/// `namespace` blocks, which share the file's global scope.
+fn for_each_top_level_code<'b>(
+    statements: impl Iterator<Item = &'b Statement<'b>>,
+    on_code: &mut impl FnMut(u32, u32),
+) {
+    for statement in statements {
+        match statement {
+            Statement::Namespace(namespace) => {
+                for_each_top_level_code(namespace.statements().iter(), on_code);
+            }
+            Statement::Class(_)
+            | Statement::Interface(_)
+            | Statement::Trait(_)
+            | Statement::Enum(_)
+            | Statement::Function(_) => {}
+            _ => {
+                let span = statement.span();
+                on_code(span.start.offset, span.end.offset);
+            }
+        }
+    }
 }
 
 /// Every `$name` written in `content`, with its `$`, in order and with

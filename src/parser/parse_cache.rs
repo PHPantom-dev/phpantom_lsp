@@ -122,6 +122,10 @@ struct CachedFile {
     /// the guard that added it, whose lifetime keeps the borrowed text
     /// alive and unchanged, so an address match here is a content match.
     aliases: RefCell<Vec<(usize, usize)>>,
+    /// How many live [`ParseCacheGuard`]s registered this file.  A pinned
+    /// file is not evicted: its guard's caller is still reading it, and
+    /// every lookup it makes would otherwise parse the file again.
+    pins: std::cell::Cell<u32>,
 }
 
 impl CachedFile {
@@ -134,6 +138,7 @@ impl CachedFile {
             docblock_type_names: std::cell::OnceCell::new(),
             comments: std::cell::OnceCell::new(),
             aliases: RefCell::new(Vec::new()),
+            pins: std::cell::Cell::new(0),
         })
     }
 
@@ -179,14 +184,16 @@ impl ParseCache {
     }
 
     /// Make `content` available to the pass, evicting the oldest other
-    /// file when that leaves too many.
+    /// file no guard pins when that leaves too many.
     fn register(&mut self, content: &str, to_arc: impl FnOnce() -> Arc<String>) -> Rc<CachedFile> {
         let file = match self.files.iter().position(|file| file.holds(content)) {
             Some(0) => return Rc::clone(&self.files[0]),
             Some(index) => self.files.remove(index),
             None => {
-                if self.files.len() > MAX_CACHED_OTHER_FILES {
-                    self.files.remove(1);
+                if self.files.len() > MAX_CACHED_OTHER_FILES
+                    && let Some(index) = self.files[1..].iter().position(|f| f.pins.get() == 0)
+                {
+                    self.files.remove(index + 1);
                 }
                 CachedFile::new(to_arc())
             }
@@ -224,11 +231,17 @@ pub(crate) struct ParseCacheGuard<'a> {
     /// The text `alias` names, when the guard has to keep it alive itself.
     /// Dropped after the alias is withdrawn.
     _aliased_text: Option<Arc<String>>,
+    /// The file a nested guard registered, pinned against eviction until
+    /// the guard drops.
+    pinned: Option<Rc<CachedFile>>,
     _content: std::marker::PhantomData<&'a str>,
 }
 
 impl Drop for ParseCacheGuard<'_> {
     fn drop(&mut self) {
+        if let Some(file) = self.pinned.take() {
+            file.pins.set(file.pins.get() - 1);
+        }
         if let Some((file, address)) = self.alias.take()
             && let Some(file) = file.upgrade()
         {
@@ -322,7 +335,11 @@ fn install_parse_cache<'a>(
     PARSE_CACHE.with(|cell| {
         let mut cache = cell.borrow_mut();
         let (file, owns_cache) = match cache.as_mut() {
-            Some(cache) => (cache.register(content, to_arc), false),
+            Some(cache) => {
+                let file = cache.register(content, to_arc);
+                file.pins.set(file.pins.get() + 1);
+                (file, false)
+            }
             None => {
                 // Store only the content.  The parse is deferred until the
                 // first `with_parsed_program` call that asks for it.
@@ -337,6 +354,7 @@ fn install_parse_cache<'a>(
             owns_cache,
             alias: None,
             _aliased_text: None,
+            pinned: (!owns_cache).then(|| Rc::clone(&file)),
             _content: std::marker::PhantomData,
         };
         (guard, file)
@@ -809,5 +827,28 @@ mod with_parsed_program_tests {
                 .is_some_and(|cache| !cache.files.iter().any(|file| file.holds(&first[1])))
         });
         assert!(evicted, "the least recently used file went instead");
+    }
+
+    #[test]
+    fn a_file_whose_guard_is_live_is_not_evicted() {
+        let own = "<?php class Own {}";
+        let _guard = with_parse_cache(own);
+
+        let reading = "<?php $f = strlen(...); $f('a');";
+        let _reading = super::with_parse_cache(reading);
+        let reading_program = program_address(reading);
+        // Reading it loads more files than the cache keeps besides it.
+        let others: Vec<String> = (0..=super::MAX_CACHED_OTHER_FILES + 1)
+            .map(|i| format!("<?php class Other{i} {{}}"))
+            .collect();
+        for other in &others {
+            let _nested = super::with_parse_cache(other);
+        }
+
+        assert_eq!(
+            program_address(reading),
+            reading_program,
+            "the file being read keeps its parse"
+        );
     }
 }

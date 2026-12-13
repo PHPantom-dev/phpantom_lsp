@@ -1287,7 +1287,10 @@ fn bind_array_literal_references<'b>(
                             slot: Some(index), ..
                         } = &key
                         {
-                            *next_index = next_index.map(|next| next.max(*index as i64 + 1));
+                            // Past `PHP_INT_MAX` no element can be appended.
+                            *next_index = next_index
+                                .zip((*index as i64).checked_add(1))
+                                .map(|(next, after)| next.max(after));
                         }
                         key
                     };
@@ -2113,9 +2116,16 @@ pub(crate) fn seed_superglobals(scope: &mut ScopeState) {
 /// assigning holds what the bootstrap it included left there.  A file
 /// included from inside a function shares that function's scope instead,
 /// which makes the tag's type a best guess for it rather than a fact.
-pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+///
+/// `statements` are the file's top-level statements, whose code is where
+/// the globals are looked for.
+pub(crate) fn seed_top_level(
+    scope: &mut ScopeState,
+    statements: &[&Statement<'_>],
+    ctx: &ForwardWalkCtx<'_>,
+) {
     if let Some(backend) = ctx.file.backend {
-        for (name, php_type) in backend.top_level_global_types(ctx.file.content) {
+        for (name, php_type) in backend.top_level_global_types(statements, ctx.file.content) {
             scope.set(&name, ctx.resolved_types_for(php_type));
         }
     }
