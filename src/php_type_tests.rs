@@ -5202,6 +5202,21 @@ mod simplification_tests {
         assert_eq!(joined.union_members().len(), 2);
     }
 
+    /// A shape with optional entries is several shapes folded into one, so
+    /// it counts against the limit even alone, and folds past it.
+    #[test]
+    fn runtime_join_folds_a_lone_shape_with_optional_entries_past_the_value_limit() {
+        let shape = |optional: &str| {
+            let entries: Vec<String> = (0..300).map(|i| format!("k{i}{optional}: int")).collect();
+            PhpType::parse(&format!("array{{{}}}", entries.join(", ")))
+        };
+        assert_eq!(
+            PhpType::join_runtime_value_types(vec![shape("?"), PhpType::null()]).to_string(),
+            "array<string, int>|null"
+        );
+        assert!(!shapes_exceed_join_limit(&[shape("")]));
+    }
+
     /// An array holding itself under two keys, forty levels deep, spells out
     /// a trillion entries and is built from forty shapes. Counting what it
     /// holds visits each of those once.

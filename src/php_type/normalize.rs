@@ -1032,15 +1032,22 @@ fn listing_alternatives(ty: &PhpType) -> usize {
 /// A shape counts for its entries where it is one of two or more shapes a
 /// union keeps apart, at whatever depth that union sits: the shapes being
 /// joined, the shapes one of their entries holds, and so on down. A shape
-/// alone in its place counts for nothing itself, being one value written
-/// out in source however large it is, but what its entries hold is counted
-/// the same way.
+/// alone in its place, listing only required entries, counts for nothing
+/// itself, being one value written out in source however large it is, but
+/// what its entries hold is counted the same way.
 ///
 /// Counting every level against the one limit is what keeps a nested array
 /// in check. The shapes kept apart under one key are values of the shapes
 /// around them, where every combination of what the keys hold is a shape of
 /// its own, so levels that each stayed under a limit of their own would
 /// still multiply.
+///
+/// A shape with an optional entry counts for its entries wherever it sits,
+/// alone or not. It is what the shapes of a join merge into when they
+/// differ only in which keys they have, so it stands for several shapes
+/// just as a union keeping them apart does. An array appended to itself
+/// under a condition is one such shape at every level, each holding the
+/// previous one under every key, and nothing would count it otherwise.
 ///
 /// PHPStan's `TypeCombinator::countConstantArrayValueTypes()` counts every
 /// nested shape, alone or not. That folds an array as soon as it has two
@@ -1067,7 +1074,9 @@ impl<'a> ShapeValueBudget<'a> {
     /// when it holds two or more, and everything `ty` holds. `false` once
     /// the budget has run out.
     fn spend_alternative(&mut self, ty: &'a PhpType, apart: bool) -> bool {
-        if apart && let Some(shape) = listing_shape(ty) {
+        if let Some(shape) = listing_shape(ty)
+            && (apart || shape.entries.iter().any(|entry| entry.optional))
+        {
             match self.left.checked_sub(shape.entries.len()) {
                 Some(left) => self.left = left,
                 None => return false,
@@ -1141,14 +1150,13 @@ impl<'a> ShapeValueBudget<'a> {
 
 /// Whether the array shapes among `types`, the alternatives of one join,
 /// spell out more values between them than [`SHAPE_JOIN_VALUE_LIMIT`], so
-/// that [`generalize_oversized_shapes`] folds them. A lone shape never does.
+/// that [`generalize_oversized_shapes`] folds them. A lone shape counts only
+/// for the shapes with an optional entry it is or holds.
 pub(crate) fn shapes_exceed_join_limit(types: &[PhpType]) -> bool {
     let shapes = || types.iter().filter(|ty| listing_shape(ty).is_some());
-    if shapes().nth(1).is_none() {
-        return false;
-    }
+    let apart = shapes().nth(1).is_some();
     let mut budget = ShapeValueBudget::new();
-    !shapes().all(|ty| budget.spend_alternative(ty, true))
+    !shapes().all(|ty| budget.spend_alternative(ty, apart))
 }
 
 /// Whether `types` holds more array shapes than [`SHAPE_JOIN_VALUE_LIMIT`]
@@ -1190,8 +1198,10 @@ pub(super) fn shapes_outnumber_join_limit(types: &[PhpType]) -> bool {
 /// key of the general array leaves one, and they would otherwise pile up
 /// where the sealed shapes did.
 ///
-/// A lone shape is left as it is, however large: it is one value spelled
-/// out in source, not a union that grows.
+/// A lone shape listing only required entries, and holding no shapes that
+/// count, is left as it is, however large: it is one value spelled out in
+/// source, not a union that grows. A lone shape with optional entries is
+/// what a join already folded several shapes into, and folds like them.
 pub(super) fn generalize_oversized_shapes(types: &mut Vec<PhpType>) {
     if !shapes_exceed_join_limit(types) {
         return;
@@ -1235,7 +1245,7 @@ pub(super) fn generalize_oversized_shapes(types: &mut Vec<PhpType>) {
     let first = types
         .iter()
         .position(|ty| listing_shape(ty).is_some())
-        .expect("counted at least two shapes");
+        .expect("counted a shape");
     let mut index = 0;
     types.retain(|ty| {
         index += 1;

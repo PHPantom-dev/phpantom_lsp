@@ -136,6 +136,44 @@ fn match_over_large_enum_regression() {
     );
 }
 
+/// An array appended to itself under a condition, again and again, nests
+/// every earlier version of itself under each key it gains: PHPStan's
+/// `bug-6948.php` benchmark. The joins must fold it into a general array
+/// once it spells out too many values, or the type grows factorially.
+#[test]
+fn conditional_self_append_regression() {
+    let mut php =
+        String::from("<?php\nclass Probe {}\nfunction build(): void {\n    $row = [1];\n");
+    for _ in 0..18 {
+        php.push_str("    if (rand()) {\n        $row[] = $row;\n    }\n");
+    }
+    php.push_str("    (new Probe())->nope();\n}\n");
+
+    let uri = "file:///test/self_append.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    // The unknown method after the last `if` is reported, which proves the
+    // walk reached it.
+    let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:?}");
+    assert!(messages[0].contains("nope"), "got: {messages:?}");
+
+    // Ten of these `if`s took two minutes in debug before the joins folded
+    // the array; eighteen now take a few milliseconds.
+    let budget_secs = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "Analysing 18 conditional self-appends took {elapsed:.3?}, over the \
+         {budget_secs:.0} s budget",
+    );
+}
+
 /// Verify that a variable chain within the backward scanner's depth limit
 /// resolves correctly for diagnostics.
 ///

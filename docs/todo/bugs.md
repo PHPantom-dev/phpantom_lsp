@@ -99,26 +99,7 @@ entry's title.
 
 ## Array types
 
-### B1102. An array appended to itself under a condition hangs analysis
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$row = [1];
-if (rand()) { $row[] = $row; }
-if (rand()) { $row[] = $row; }
-// … repeated
-```
-
-Each conditional self-append nests the previous type inside the new one
-and unions it with the old, so the type grows exponentially, and something
-that walks or compares it grows faster still. On a debug build, `analyze`
-takes 0.16s for six such statements, 1.3s for eight and 118s for ten, and
-PHPStan's 18-statement benchmark (`tests/bench/data/bug-6948.php`) does
-not finish. PHPStan bounds the nesting depth of a constant array it builds;
-find which step goes superexponential first (the union, the shape's
-printing, or a comparison that re-walks it) and fix that rather than
-capping the depth to hide it.
+No outstanding items.
 
 ## Enums
 
