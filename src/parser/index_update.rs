@@ -27,6 +27,7 @@ use crate::Backend;
 
 use super::DocblockCtx;
 use super::ast_update::TemplateLowering;
+use super::file_declarations::FileDeclarations;
 
 /// The longest source whose parse reuses the thread-local arena; see
 /// [`with_reusable_arena`].
@@ -126,17 +127,27 @@ impl Backend {
         })
     }
 
-    /// Whether `uri` is where a constant's embedded stub is parsed
-    /// (`phpantom-stub://const/NAME`) and that stub is a bundled
-    /// extension's, so its `@since` tags name PHP versions.
+    /// The `define()` and top-level `const` constants an embedded stub file
+    /// declares, read as `uri` for the constant lookup that loads it.
     ///
-    /// The text this parse is handed is a copy, so the stub file is found
-    /// again through the constant it was loaded for.
-    fn is_bundled_constant_stub_uri(&self, uri: &str) -> bool {
-        uri.strip_prefix(crate::stubs::STUB_URI_PREFIX)
-            .and_then(|rest| rest.strip_prefix("const/"))
-            .and_then(|name| self.stub_constant_index.read().get(name).copied())
-            .is_some_and(crate::stubs::is_bundled_extension_stub_file)
+    /// Only the constants: the file's classes and functions are loaded by
+    /// their own lookups, under their own URIs, and publishing them a
+    /// second time under this one would make them look redeclared.
+    pub(crate) fn parse_stub_defines(&self, uri: &str, content: &str) -> Vec<(String, DefineInfo)> {
+        with_reusable_arena(content.len(), |arena| {
+            let (_, program) = parse_with_errors(arena, content);
+            let doc_ctx = DocblockCtx {
+                trivias: program.trivia.as_slice(),
+                content,
+                php_version: Some(self.php_version()),
+                // A bundled extension's `@since` tags name PHP versions.
+                reads_since: crate::stubs::is_bundled_extension_stub_file(content),
+                use_map: HashMap::new(),
+                namespace: None,
+            };
+            let decls = Self::collect_file_declarations(program, &doc_ctx);
+            file_defines(program, content, uri, &decls, &doc_ctx)
+        })
     }
 
     /// The index update for `program`, the parse of `content`, with `arena`
@@ -162,7 +173,7 @@ impl Backend {
             trivias: program.trivia.as_slice(),
             content,
             php_version: Some(self.php_version()),
-            reads_since: self.is_bundled_constant_stub_uri(uri),
+            reads_since: false,
             use_map: HashMap::new(),
             namespace: None,
         };
@@ -182,17 +193,12 @@ impl Backend {
             functions.retain(|func| !crate::blade::is_synthetic_function(&func.name));
         }
 
-        // Apply stub patches when parsing embedded stub content
-        // (e.g. a constant lookup routes its stub source through
-        // `update_ast` under a `phpantom-stub://const/…` URI).  The
-        // same stub file often defines functions and classes too;
-        // without patching here, those register with unpatched
-        // signatures and overwrite (or preempt) the patched entries
-        // from the stub-function and stub-class loaders — silently
-        // dropping e.g. `array_map`'s template parameters and
+        // Apply stub patches when parsing phpstorm-stubs.  Without them
+        // the functions and classes register with unpatched signatures,
+        // silently dropping e.g. `array_map`'s template parameters and
         // breaking closure parameter inference for the rest of the
         // session.  A phpstorm-stubs checkout under a stub path has the
-        // same gaps, so it is corrected the same way.
+        // same gaps as the embedded copy, so it is corrected the same way.
         if self.is_phpstorm_stubs_uri(uri) {
             let unbundled = crate::stubs::is_unbundled_extension_stub(uri, content);
             for func in &mut functions {
@@ -225,64 +231,7 @@ impl Backend {
         // store them in the global_defines map so they appear in
         // completions.  This reuses the parse pass above rather than
         // doing a separate regex scan over the raw content.
-        let mut define_entries = Vec::new();
-        Self::extract_defines_from_statements(
-            program.statements.iter(),
-            &mut define_entries,
-            content,
-            None,
-            Some(&doc_ctx),
-        );
-        // A value is read wherever the constant is, so the names in it are
-        // qualified against the block that wrote it, as a class constant's
-        // are.
-        let multi_block = decls.namespace_spans.len() > 1;
-        let defines: Vec<(String, DefineInfo)> = define_entries
-            .into_iter()
-            .map(|(name, offset, value)| {
-                let block = NamespaceSpan::containing(&decls.namespace_spans, offset)
-                    .filter(|_| multi_block);
-                let (use_map, constant_imports, namespace) = match block {
-                    Some(span) => (
-                        &span.use_map,
-                        &span.symbol_imports.constants,
-                        &span.namespace,
-                    ),
-                    None => (
-                        &decls.use_map,
-                        &decls.symbol_imports.constants,
-                        &decls.namespace,
-                    ),
-                };
-                let value = value.map(|value| {
-                    let value =
-                        super::initializers::expand_file_constants(&value, uri).unwrap_or(value);
-                    super::name_resolution::qualify_initializer(
-                        &value,
-                        use_map,
-                        constant_imports,
-                        namespace,
-                    )
-                    .unwrap_or(value)
-                });
-                (
-                    name,
-                    DefineInfo {
-                        file_uri: uri.to_string(),
-                        name_offset: offset,
-                        namespace: namespace
-                            .as_deref()
-                            .filter(|_| {
-                                value
-                                    .as_deref()
-                                    .is_some_and(super::initializers::names_unqualified_constant)
-                            })
-                            .map(atom),
-                        value,
-                    },
-                )
-            })
-            .collect();
+        let defines = file_defines(program, content, uri, &decls, &doc_ctx);
         let class_aliases = crate::class_aliases::extract_class_aliases(program.statements.iter());
 
         // Post-process: resolve parent_class short names to fully-qualified
@@ -442,6 +391,75 @@ impl Backend {
                 .iter()
                 .any(|prefix| uri.starts_with(prefix.as_str()))
     }
+}
+
+/// The `define()` and top-level `const` constants `program`, the parse of
+/// `content` at `uri`, declares.
+fn file_defines(
+    program: &mago_syntax::cst::Program<'_>,
+    content: &str,
+    uri: &str,
+    decls: &FileDeclarations,
+    doc_ctx: &DocblockCtx<'_>,
+) -> Vec<(String, DefineInfo)> {
+    let mut define_entries = Vec::new();
+    Backend::extract_defines_from_statements(
+        program.statements.iter(),
+        &mut define_entries,
+        content,
+        None,
+        Some(doc_ctx),
+    );
+    // A value is read wherever the constant is, so the names in it are
+    // qualified against the block that wrote it, as a class constant's
+    // are.
+    let multi_block = decls.namespace_spans.len() > 1;
+    define_entries
+        .into_iter()
+        .map(|(name, offset, value)| {
+            let block =
+                NamespaceSpan::containing(&decls.namespace_spans, offset).filter(|_| multi_block);
+            let (use_map, constant_imports, namespace) = match block {
+                Some(span) => (
+                    &span.use_map,
+                    &span.symbol_imports.constants,
+                    &span.namespace,
+                ),
+                None => (
+                    &decls.use_map,
+                    &decls.symbol_imports.constants,
+                    &decls.namespace,
+                ),
+            };
+            let value = value.map(|value| {
+                let value =
+                    super::initializers::expand_file_constants(&value, uri).unwrap_or(value);
+                super::name_resolution::qualify_initializer(
+                    &value,
+                    use_map,
+                    constant_imports,
+                    namespace,
+                )
+                .unwrap_or(value)
+            });
+            (
+                name,
+                DefineInfo {
+                    file_uri: uri.to_string(),
+                    name_offset: offset,
+                    namespace: namespace
+                        .as_deref()
+                        .filter(|_| {
+                            value
+                                .as_deref()
+                                .is_some_and(super::initializers::names_unqualified_constant)
+                        })
+                        .map(atom),
+                    value,
+                },
+            )
+        })
+        .collect()
 }
 
 /// Parse `content`, returning the syntax errors of the text as written and

@@ -1,11 +1,12 @@
 //! Publishing standalone functions and `define()` constants.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::Backend;
 use crate::atom::Atom;
 use crate::ci_map::CiMap;
-use crate::types::FunctionInfo;
+use crate::indexing::stub_paths::ExternalStubIndex;
+use crate::types::{DefineInfo, FunctionInfo};
 
 use super::PreparedAstIndexUpdate;
 
@@ -306,53 +307,13 @@ impl Backend {
                 if update.defines.is_empty() && update.old_define_names.is_empty() {
                     continue;
                 }
-
-                let from_stub = !stubs.is_empty() && stubs.contains_uri(&update.uri);
-                let from_embedded_stub = crate::stubs::is_embedded_stub_uri(&update.uri);
-                for (name, define) in std::mem::take(&mut update.defines) {
-                    // Parsing an embedded stub publishes every constant
-                    // the file declares, not just the one looked up.  One
-                    // the target PHP version does not have yet keeps the
-                    // project's own declaration, its polyfill.
-                    if from_embedded_stub
-                        && dmap
-                            .get(&name)
-                            .is_some_and(|held| !crate::stubs::is_embedded_stub_uri(&held.file_uri))
-                        && self
-                            .newer_stub_version(crate::stubs::StubSymbolKind::Constant, &name)
-                            .is_some()
-                    {
-                        continue;
-                    }
-                    // A constant a stub path declares keeps the stub's
-                    // declaration: that is the one its lookup reads back.
-                    if !from_stub
-                        && !stubs.is_empty()
-                        && dmap.get(&name).is_some_and(|held| {
-                            held.file_uri != update.uri && stubs.contains_uri(&held.file_uri)
-                        })
-                    {
-                        continue;
-                    }
-                    // Overwrite rather than `or_insert_with` so edits to an
-                    // existing `define`/`const` propagate: changing the value
-                    // updates hover, and inserting lines above it updates the
-                    // go-to-definition offset.
-                    update.new_define_names.push(name.clone());
-                    dmap.insert(name, define);
-                }
-
-                // Evict names this file used to contribute but no longer
-                // does, guarding on the stored URI so a constant redefined
-                // in another file is not clobbered.
-                for old_name in &update.old_define_names {
-                    if update.new_define_names.contains(old_name) {
-                        continue;
-                    }
-                    if dmap.get(old_name).is_some_and(|d| d.file_uri == update.uri) {
-                        dmap.remove(old_name);
-                    }
-                }
+                update.new_define_names = self.publish_file_defines(
+                    &mut dmap,
+                    &stubs,
+                    &update.uri,
+                    std::mem::take(&mut update.defines),
+                    &update.old_define_names,
+                );
             }
         }
 
@@ -377,5 +338,83 @@ impl Backend {
         }
 
         any_function_changed
+    }
+
+    /// Publish the constants an embedded stub file declares, parsed as
+    /// `uri` by the lookup of one of them, and nothing else the file
+    /// declares.
+    pub(crate) fn publish_stub_defines(&self, uri: &str, defines: Vec<(String, DefineInfo)>) {
+        let stubs = self.external_stubs();
+        let names = {
+            let mut dmap = self.symbols.global_defines.write();
+            self.publish_file_defines(&mut dmap, &stubs, uri, defines, &[])
+        };
+        if !names.is_empty() {
+            self.symbols
+                .uri_globals_index
+                .write()
+                .insert(uri.to_owned(), (Vec::new(), names));
+        }
+    }
+
+    /// Put the constants `uri` declares into `dmap`, withdrawing those of
+    /// `old_names`, what it declared before, that it no longer does, and
+    /// return the names it now holds.
+    fn publish_file_defines(
+        &self,
+        dmap: &mut HashMap<String, DefineInfo>,
+        stubs: &ExternalStubIndex,
+        uri: &str,
+        defines: Vec<(String, DefineInfo)>,
+        old_names: &[String],
+    ) -> Vec<String> {
+        let from_stub = !stubs.is_empty() && stubs.contains_uri(uri);
+        let from_embedded_stub = crate::stubs::is_embedded_stub_uri(uri);
+        let mut new_names = Vec::with_capacity(defines.len());
+        for (name, define) in defines {
+            // Parsing an embedded stub publishes every constant the file
+            // declares, not just the one looked up.  One the target PHP
+            // version does not have yet keeps the project's own
+            // declaration, its polyfill.
+            if from_embedded_stub
+                && dmap
+                    .get(&name)
+                    .is_some_and(|held| !crate::stubs::is_embedded_stub_uri(&held.file_uri))
+                && self
+                    .newer_stub_version(crate::stubs::StubSymbolKind::Constant, &name)
+                    .is_some()
+            {
+                continue;
+            }
+            // A constant a stub path declares keeps the stub's
+            // declaration: that is the one its lookup reads back.
+            if !from_stub
+                && !stubs.is_empty()
+                && dmap
+                    .get(&name)
+                    .is_some_and(|held| held.file_uri != uri && stubs.contains_uri(&held.file_uri))
+            {
+                continue;
+            }
+            // Overwrite rather than `or_insert_with` so edits to an
+            // existing `define`/`const` propagate: changing the value
+            // updates hover, and inserting lines above it updates the
+            // go-to-definition offset.
+            new_names.push(name.clone());
+            dmap.insert(name, define);
+        }
+
+        // Evict names this file used to contribute but no longer does,
+        // guarding on the stored URI so a constant redefined in another
+        // file is not clobbered.
+        for old_name in old_names {
+            if new_names.contains(old_name) {
+                continue;
+            }
+            if dmap.get(old_name).is_some_and(|d| d.file_uri == uri) {
+                dmap.remove(old_name);
+            }
+        }
+        new_names
     }
 }

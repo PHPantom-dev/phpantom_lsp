@@ -9,6 +9,8 @@ use crate::Backend;
 use crate::php_type::PhpType;
 use crate::types::{DefineInfo, PhpVersion};
 
+use super::inflight::InflightGuard;
+
 /// How far [`Backend::find_or_load_define`] looks for a declaration.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DefineSearch {
@@ -159,8 +161,8 @@ impl Backend {
     /// Searches project and vendor code the way
     /// [`Self::find_or_load_define`] does, exhaustively, then
     /// `stub_constant_index` (built-in PHP constants from stubs), lazily
-    /// parsing the stub file via `update_ast` (which populates
-    /// `global_defines`) and re-checking.
+    /// loading the stub file's constants into `global_defines` and
+    /// re-checking.
     ///
     /// Returns `Some(Some(val))` when the constant exists with a known
     /// value, `Some(None)` when it exists but the value is unknown, and
@@ -234,11 +236,10 @@ impl Backend {
                 Some(self.qualify_value_constants(value, &namespace))
             }
             FoundConstant::Declared((value, _)) => value,
-            // Parsing the stub puts its constants in `global_defines`.  One
+            // Loading the stub puts its constants in `global_defines`.  One
             // the stub index lists exists even when its value is unknown.
             FoundConstant::Embedded(source) => {
-                let stub_uri = format!("{}const/{}", crate::stubs::STUB_URI_PREFIX, name);
-                self.update_ast(&stub_uri, source);
+                self.load_stub_constants(name, source);
                 self.symbols
                     .global_defines
                     .read()
@@ -246,6 +247,33 @@ impl Backend {
                     .and_then(|info| info.value.clone())
             }
         })
+    }
+
+    /// Publish the constants of `source`, the embedded stub file that
+    /// declares the constant `name`, sharing the work with any thread
+    /// already loading it.
+    ///
+    /// The file's classes and functions are left to their own lookups: a
+    /// class lookup may already have published them under the class's stub
+    /// URI, and publishing them again under this one would make every
+    /// class the file declares look redeclared, evicting everything
+    /// resolved against it.
+    fn load_stub_constants(&self, name: &str, source: &'static str) {
+        let uri = format!("{}const/{}", crate::stubs::STUB_URI_PREFIX, name);
+        if !self.parse_inflight.try_claim(&uri) {
+            self.parse_inflight.wait_until_released(&uri);
+            return;
+        }
+        let _guard = InflightGuard {
+            inflight: &self.parse_inflight,
+            uri: uri.clone(),
+        };
+        // Loaded by another thread between this one's miss and its claim.
+        if self.symbols.global_defines.read().contains_key(name) {
+            return;
+        }
+        let defines = self.parse_stub_defines(&uri, source);
+        self.publish_stub_defines(&uri, defines);
     }
 
     /// `value`, a constant's initializer written in `namespace`, with each
