@@ -408,6 +408,14 @@ pub(crate) fn process_assignment_expr<'b>(
         // `$count = count($list)` makes `$count` stand for whether `$list`
         // is empty.
         condition_proofs.extend(length_implications(&lhs_name, assignment.rhs, scope, ctx));
+        // `$name = $input ?? ''` makes `$name` stand for `$input` wherever
+        // it is not the fallback.
+        condition_proofs.extend(coalesce_fallback_implications(
+            &lhs_name,
+            assignment.rhs,
+            scope,
+            ctx,
+        ));
         // `$case = $parent` copies the value, so until either is written
         // again a check that rules an alternative out of one rules it out
         // of the other.
@@ -1033,10 +1041,16 @@ fn ternary_arm_implications<'b>(
         if types.is_empty() {
             return None;
         }
+        let coalesced = coalesce_fallback_implications(lhs_name, expr, arm_scope, ctx);
         let mut arm_scope = arm_scope.clone();
         arm_scope.invalidate_dependent_keys(lhs_name);
         arm_scope.invalidate_proofs(lhs_name);
         arm_scope.set(lhs_name, types);
+        if !coalesced.is_empty() {
+            arm_scope
+                .implied_narrowings
+                .update(atom(lhs_name), |proofs| proofs.extend(coalesced));
+        }
         Some(arm_scope)
     };
     let mut joined = arm(condition.truthy(ctx), then_expr)?;

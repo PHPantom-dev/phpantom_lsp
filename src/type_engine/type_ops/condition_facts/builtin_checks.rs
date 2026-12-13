@@ -5,7 +5,7 @@
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::ci_map::fold;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::types::{ClassInfo, ClassLikeKind, ResolvedType};
 
 use mago_syntax::cst::*;
@@ -1377,10 +1377,14 @@ fn narrow_to_callable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> Optio
             continue;
         }
         if member.is_subtype_of(&PhpType::string()) {
+            // The type-only filter would drop a string literal as not
+            // callable, so keeping one is a refinement too.
+            refined = true;
             if matches!(member.kind(), TypeKind::Literal(_)) {
-                kept.push(member);
+                if !names_instance_method(&member, class_loader) {
+                    kept.push(member);
+                }
             } else {
-                refined = true;
                 kept.push(PhpType::callable_string());
             }
             continue;
@@ -1428,8 +1432,21 @@ fn narrow_to_callable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> Optio
 
 /// Whether `class`, a trait it uses, or an ancestor declares `__invoke`.
 pub(crate) fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_>) -> bool {
-    if class.get_method_ci("__invoke").is_some() {
-        return true;
+    find_through_ancestors(class, loader, |cls| {
+        cls.get_method_ci("__invoke").is_some().then_some(())
+    })
+    .is_some()
+}
+
+/// The first answer `find` gives for `class`, a trait it uses, or an
+/// ancestor, nearest first.
+fn find_through_ancestors<T>(
+    class: &ClassInfo,
+    loader: &ResolvedClassLoader<'_>,
+    mut find: impl FnMut(&ClassInfo) -> Option<T>,
+) -> Option<T> {
+    if let Some(found) = find(class) {
+        return Some(found);
     }
     let mut seen: Vec<Atom> = Vec::new();
     let mut pending: Vec<Atom> = class
@@ -1446,8 +1463,8 @@ pub(crate) fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_
         let Some(cls) = loader(Fqn::new(&name)) else {
             continue;
         };
-        if cls.get_method_ci("__invoke").is_some() {
-            return true;
+        if let Some(found) = find(&cls) {
+            return Some(found);
         }
         pending.extend(
             cls.parent_class
@@ -1456,7 +1473,31 @@ pub(crate) fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_
                 .copied(),
         );
     }
-    false
+    None
+}
+
+/// Whether the string literal `ty` names an instance method as
+/// `'Class::method'`, which `is_callable()` rejects: such a string only
+/// calls a static method.
+///
+/// A class that does not load, or a method it does not declare (which a
+/// `__callStatic` may still answer), leaves the string undecided.
+fn names_instance_method(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> bool {
+    let Some(loader) = class_loader else {
+        return false;
+    };
+    let Some(text) = ty.as_literal().and_then(LiteralValue::string_content) else {
+        return false;
+    };
+    let Some((class_name, method)) = text.split_once("::") else {
+        return false;
+    };
+    let Some(class) = loader(Fqn::new(class_name.trim_start_matches('\\'))) else {
+        return false;
+    };
+    find_through_ancestors(&class, loader, |cls| {
+        cls.get_method_ci(method).map(|found| found.is_static)
+    }) == Some(false)
 }
 
 /// Expand compound pseudo-types into unions of their constituent scalar

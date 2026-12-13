@@ -57,45 +57,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1113. A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
-
-**Impact: Low · Complexity: Low**
-
-```php
-function foo(?string $x, int|string|null $z) {
-    if (is_callable($x ?? 1)) { $x; }                     // string|null, should be callable-string
-    if (!is_array($z ?? [])) { $z; }                      // int|string|null, should be int|string
-    if (!in_array($x ?? '', ['', 'foo'], true)) { $x; }  // string|null, should be non-empty-string
-}
-```
-
-A comparison of `$x ?? <fallback>` against a value narrows `$x` when the
-fallback cannot give the branch's outcome (the condition is narrowed as if
-written against `$x`, which is also not `null`). A type check or an
-`in_array` whose argument is the coalesce does not: decide the check on the
-fallback the same way, in `cond_narrowing/coalesce_comparison.rs`. The
-ported `tests/phpstan_nsrt/bug-15748.php` marks the four cases with this
-entry's title.
-
-### B1114. Checking a value assigned from `$x ?? <fallback>` does not narrow `$x`
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function foo(?string $x, bool $c) {
-    $w = $x ?? '';
-    if ($w !== '') { $x; }   // string|null, should be non-empty-string
-    $u = $c ? '' : ($x ?? '');
-    if ($u !== '') { $x; }   // string|null, should be non-empty-string
-}
-```
-
-Written directly as `($x ?? '') !== ''` the check narrows `$x`, but once the
-coalesce is stored in a variable the check narrows only that variable. The
-assignment has to remember that `$w` is the fallback only where `$x` is
-unset or `null`, the way PHPStan's conditional expression holders do. The
-ported `tests/phpstan_nsrt/bug-15748.php` marks the ternary case with this
-entry's title.
+No outstanding items.
 
 ## Array types
 

@@ -658,10 +658,12 @@ fn recorded_narrows_current(
             _ => false,
         }
     };
-    let identical = recorded.len() == current.len()
-        && recorded
+    let identical = recorded
+        .iter()
+        .all(|r| current.iter().any(|c| c.type_string == r.type_string))
+        && current
             .iter()
-            .all(|r| current.iter().any(|c| c.type_string == r.type_string));
+            .all(|c| recorded.iter().any(|r| r.type_string == c.type_string));
     !identical
         && recorded
             .iter()

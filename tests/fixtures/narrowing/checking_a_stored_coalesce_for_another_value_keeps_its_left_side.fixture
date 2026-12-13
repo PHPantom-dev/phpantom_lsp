@@ -1,0 +1,12 @@
+// test: a check on a stored coalesce that the fallback can pass leaves the coalesced variable alone
+// feature: hover
+// expect: $x = ?string
+---
+<?php
+
+function show(?string $x): void {
+    $w = $x ?? '';
+    if ($w !== 'abc') {
+        $<>x;
+    }
+}

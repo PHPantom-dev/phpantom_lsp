@@ -1,0 +1,11 @@
+// test: a type check on a coalesce whose fallback passes it leaves the coalesced variable alone
+// feature: hover
+// expect: $x = ?string
+---
+<?php
+
+function show(?string $x): void {
+    if (is_string($x ?? 'none')) {
+        $<>x;
+    }
+}

@@ -1,0 +1,12 @@
+// test: ruling the fallback out of a variable assigned from a coalesce narrows the coalesced variable
+// feature: hover
+// expect: $x = non-empty-string
+---
+<?php
+
+function show(?string $x): void {
+    $w = $x ?? '';
+    if ($w !== '') {
+        $<>x;
+    }
+}

@@ -1,0 +1,15 @@
+// test: ruling the fallback out of a ternary whose arm coalesces a variable split by an earlier join narrows that variable
+// feature: hover
+// expect: $x = non-empty-string
+---
+<?php
+
+function show(?string $x, bool $c): void {
+    if ((($x ?? '') === '') !== true) {
+        echo 1;
+    }
+    $w = $c ? '' : ($x ?? '');
+    if ($w !== '') {
+        $<>x;
+    }
+}

@@ -423,6 +423,17 @@ pub(super) fn strip_literal_from_type(ty: &PhpType, excluded: &PhpType) -> Optio
             PhpType::true_()
         });
     }
+    // Ruling out `''` leaves the non-empty counterpart of a string type,
+    // as `$x !== ''` does.
+    if ty.is_subtype_of(&PhpType::string())
+        && excluded
+            .as_literal()
+            .and_then(LiteralValue::string_content)
+            .as_deref()
+            == Some("")
+    {
+        return refine_non_empty_type(ty, EmptyValue::String);
+    }
     (!ty.is_subtype_of(excluded)).then(|| ty.clone())
 }
 

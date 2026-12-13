@@ -59,7 +59,7 @@ function analogous(array $a, ?string $x, ?int $i, ?bool $b, ?Foo $o) {
 		assertType('true', $b);
 	}
 	if (!in_array($x ?? '', ['', 'foo'], true)) {
-		assertType('non-empty-string', $x); // SKIP: A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
+		assertType('non-empty-string', $x);
 	}
 	if (($o?->bar ?? '') !== '') {
 		assertType('Bug15748\Foo', $o);
@@ -76,13 +76,13 @@ function analogous(array $a, ?string $x, ?int $i, ?bool $b, ?Foo $o) {
 /** @param int|string|null $z */
 function typeSpecifyingExtensions(?string $x, $z) {
 	if (is_callable($x ?? 1)) {
-		assertType('callable-string', $x); // SKIP: A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
+		assertType('callable-string', $x);
 	}
 	if (is_callable($x ?? 'strlen') !== true) {
-		assertType('string', $x); // SKIP: A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
+		assertType('string', $x);
 	}
 	if (!is_array($z ?? [])) {
-		assertType('int|string', $z); // SKIP: A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
+		assertType('int|string', $z);
 	}
 }
 
@@ -92,6 +92,6 @@ function negatedTrueContext(?string $x, bool $c) {
 	}
 	$w = $c ? '' : ($x ?? '');
 	if ($w !== '') {
-		assertType('non-empty-string', $x); // SKIP: Checking a value assigned from `$x ?? <fallback>` does not narrow `$x`
+		assertType('non-empty-string', $x);
 	}
 }

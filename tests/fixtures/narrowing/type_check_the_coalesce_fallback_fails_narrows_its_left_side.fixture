@@ -1,0 +1,12 @@
+// test: a type check on a coalesce failing where the fallback and null would both fail it narrows the coalesced variable
+// feature: hover
+// expect: $z = int|string|null
+---
+<?php
+
+/** @param int|string|array<int>|null $z */
+function show($z): void {
+    if (!is_array($z ?? 1)) {
+        $<>z;
+    }
+}

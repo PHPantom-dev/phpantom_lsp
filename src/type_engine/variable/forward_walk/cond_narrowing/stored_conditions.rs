@@ -175,6 +175,71 @@ pub(crate) fn length_implications<'b>(
     .collect()
 }
 
+/// What a value coalesced onto a literal proves about the coalesced
+/// subject, so that ruling the fallback out of the variable the value was
+/// stored in narrows the subject the way checking the coalesce would have.
+///
+/// ```php
+/// $name = $input ?? '';
+/// if ($name !== '') { $input; } // non-empty-string
+/// ```
+///
+/// The variable holds the fallback wherever the subject is unset or
+/// `null`, so once it is shown to be some other value the subject was set,
+/// not `null`, and held that same value, which is not the fallback either.
+/// Writing either one afterwards drops the proof, the same as for every
+/// other proof.
+pub(crate) fn coalesce_fallback_implications<'b>(
+    lhs_name: &str,
+    rhs: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ImpliedNarrowing> {
+    let Expression::Binary(coalesce) = unwrap_parens(rhs) else {
+        return Vec::new();
+    };
+    if !coalesce.operator.is_null_coalesce() {
+        return Vec::new();
+    }
+    let Some(fallback) = literal_comparand_type(coalesce.rhs).filter(is_single_value) else {
+        return Vec::new();
+    };
+    let Some(subject) = condition_facts::expr_to_subject_key(coalesce.lhs) else {
+        return Vec::new();
+    };
+    // `$x = $x ?? ''` leaves the value where the subject was.
+    if subject == lhs_name
+        || condition_facts::is_call_key(&subject)
+        || condition_facts::key_reads_variable(&subject, lhs_name)
+    {
+        return Vec::new();
+    }
+    let read = super::super::resolve_rhs_with_scope(coalesce.lhs, scope, ctx);
+    // Entries the read kept apart (`?string` beside `non-empty-string`)
+    // can come out the same, and a repeat would read as a different list.
+    let mut types: Vec<ResolvedType> = Vec::new();
+    for rt in read.iter().filter(|rt| !rt.type_string.is_null()) {
+        let set = rt
+            .type_string
+            .non_null_type()
+            .unwrap_or_else(|| rt.type_string.clone());
+        let Some(left) = strip_literal_from_type(&set, &fallback) else {
+            continue;
+        };
+        let mut rt = rt.clone();
+        rt.type_string = left;
+        ResolvedType::push_unique(&mut types, rt);
+    }
+    if types.is_empty() || same_types(&types, &read) {
+        return Vec::new();
+    }
+    vec![ImpliedNarrowing {
+        trigger: ProofTrigger::Outside(vec![ResolvedType::from_type_string(fallback)]),
+        key: atom(&subject),
+        types,
+    }]
+}
+
 /// Whether narrowing `before` to `after` ruled out an alternative.
 ///
 /// Joining the legs of an `||` hands back every leg's answer, and a leg
