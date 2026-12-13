@@ -40,7 +40,7 @@ impl Backend {
                 // layout's imports, so each class name is read the way the
                 // layout reads it and then written fully qualified.
                 let ty = crate::names::qualify_written_type_names(&ty, None, &imports);
-                vars.push((name, self.docblock_type(Some(&ty))));
+                vars.push((name, super::backing_class::absolute_type_string(&ty)));
             }
         }
         vars

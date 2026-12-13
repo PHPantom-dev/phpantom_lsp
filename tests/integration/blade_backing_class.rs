@@ -44,6 +44,7 @@ mod tests {
                      use App\\Models\\Order;\n\
                      use Illuminate\\View\\Component;\n\
                      class OrderCard extends Component {\n\
+                         public ?self $next = null;\n\
                          public function __construct(public Order $order, public string $label = 'Order') {}\n\
                          public function currentOrder(): Order { return $this->order; }\n\
                          /** @return list<Order> */\n\
@@ -184,6 +185,20 @@ mod tests {
             completion_response(&backend, &uri, 3, "{{ $sameCard()->".len() as u32, None).await,
         );
         assert!(labels.iter().any(|l| l == "label"), "{labels:?}");
+    }
+
+    /// The view has no class of its own, so `self` in a property's type
+    /// names the component.
+    #[tokio::test]
+    async fn a_property_typed_self_names_the_component() {
+        let (backend, _dir) = component_workspace("{{ $next->label }}\n");
+        let uri =
+            open_blade_template(&backend, "resources/views/components/order-card.blade.php").await;
+        let labels = response_labels(
+            completion_response(&backend, &uri, 0, "{{ $next->".len() as u32, None).await,
+        );
+        assert!(labels.iter().any(|l| l == "label"), "{labels:?}");
+        assert!(labels.iter().any(|l| l == "currentOrder()"), "{labels:?}");
     }
 
     /// Laravel hands the view the component itself, never a specialisation

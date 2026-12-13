@@ -471,10 +471,11 @@ impl Backend {
             {
                 continue;
             }
-            vars.push((
-                property.name.to_string(),
-                self.docblock_type(property.type_hint.as_ref()),
-            ));
+            let ty = match &property.type_hint {
+                Some(ty) => component_type_in_view(ty.clone(), class),
+                None => "mixed".to_string(),
+            };
+            vars.push((property.name.to_string(), ty));
         }
 
         if !exposure.merges_methods() {
@@ -522,19 +523,28 @@ impl Backend {
             .chain(resolved.methods.iter().map(|method| method.name))
             .collect()
     }
+}
 
-    /// A member's type as a docblock string, with class names fully
-    /// qualified so it resolves from the template's namespace-less scope.
-    pub(crate) fn docblock_type(&self, ty: Option<&PhpType>) -> String {
-        let Some(ty) = ty else {
-            return "mixed".to_string();
-        };
-        ty.resolve_names(&|name: &str| match self.find_or_load_class(name) {
-            Some(class) => format!("\\{}", class.fqn()),
-            None => name.to_string(),
-        })
+/// A component member's type as the view's prologue writes it. The view
+/// has no class for `self`, `static` or `parent` to name, so they are read
+/// against the component.
+fn component_type_in_view(ty: PhpType, class: &ClassInfo) -> String {
+    let ty = if ty.contains_relative_class_ref() {
+        ty.resolve_self_refs(&class.fqn(), class.parent_class.as_deref())
+    } else {
+        ty
+    };
+    absolute_type_string(&ty)
+}
+
+/// `ty` as a docblock string with every class name written absolutely.
+///
+/// The names were already resolved where the type was declared, so they
+/// need no second lookup, only a leading `\` so that neither the
+/// prologue's lack of a namespace nor imports in the view can redirect them.
+pub(super) fn absolute_type_string(ty: &PhpType) -> String {
+    ty.resolve_names(&|name| format!("\\{}", name.trim_start_matches('\\')))
         .to_reparseable_string()
-    }
 }
 
 /// Laravel only wraps a method with zero declared parameters. A method
@@ -543,18 +553,7 @@ fn component_method_variable_type(method: &MethodInfo, class: &ClassInfo) -> Str
     let returned = method.return_type.clone().unwrap_or_else(PhpType::mixed);
     // Nothing in the view binds the method's own `@template`s.
     let unbound = crate::inheritance::method_template_fallbacks(method);
-    // Class names were resolved where the method was declared. Spell them
-    // absolutely so imports in the view cannot redirect them.
-    let in_view = |ty: PhpType| {
-        let ty = ty.substitute(&unbound);
-        let ty = if ty.contains_relative_class_ref() {
-            ty.resolve_self_refs(&class.fqn(), class.parent_class.as_deref())
-        } else {
-            ty
-        };
-        ty.resolve_names(&|name| format!("\\{}", name.trim_start_matches('\\')))
-            .to_reparseable_string()
-    };
+    let in_view = |ty: PhpType| component_type_in_view(ty.substitute(&unbound), class);
     if method.parameters.is_empty() {
         format!("\\{INVOKABLE_VARIABLE}<{}>", in_view(returned))
     } else {
