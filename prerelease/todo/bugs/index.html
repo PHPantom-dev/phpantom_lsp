@@ -1308,17 +1308,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1110. A timed-out or cancelled external tool leaves its child processes running
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2243,17 +2232,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1110. A timed-out or cancelled external tool leaves its child processes running
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2676,17 +2654,6 @@ the concrete one whatever the order of the <code>use</code> list. Trait merging
 docblock, definition goes to it, and a body-inferred return type is lost.
 Let a concrete trait method replace an abstract one already merged; an
 explicit <code>insteadof</code> still decides on its own.</p>
-<h3 id="b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running">B1110. A timed-out or cancelled external tool leaves its child processes running<a class="headerlink" href="#b1110-a-timed-out-or-cancelled-external-tool-leaves-its-child-processes-running" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p><code>run_command_with_timeout</code> in <code>src/process.rs</code> stops an external tool
-(PHPStan, PHPCS, PHPMD, Mago, a formatter) that runs past its timeout or
-is cancelled with <code>child.kill()</code>, which ends only the process PHPantom
-started. Anything that process started survives it: the PHP process behind
-a shell-script wrapper, or the workers of PHPStan's parallel analysis. They
-keep using CPU and memory after the editor has given up on the result. Start each tool in its
-own process group (<code>process_group(0)</code> on Unix) and kill the group
-(<code>killpg</code>); on Windows, put the child in a job object that kills its
-members when closed.</p>
 
 
 
