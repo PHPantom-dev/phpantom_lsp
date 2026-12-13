@@ -3,8 +3,8 @@
 //! is looked up in, completes from that category's IDs, shows the default
 //! locale's message on hover, and is reported when no file declares it.
 use crate::common::{
-    completion_response, initialize_with_options, markup_hover_at, message_text, open_document,
-    position_in, response_labels, uri_for,
+    canonical_uri_for as uri_for, completion_response, initialize_with_options, markup_hover_at,
+    message_text, open_document, position_in, response_labels,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

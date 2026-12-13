@@ -3,8 +3,8 @@
 //! complete from the source directory, a `$group` goes to the group it
 //! names and a path to its file, and a path with no file is reported.
 use crate::common::{
-    completion_response, initialize_with_options, message_text, open_document, position_in,
-    response_labels, uri_for,
+    canonical_uri_for as uri_for, completion_response, initialize_with_options, message_text,
+    open_document, position_in, response_labels,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

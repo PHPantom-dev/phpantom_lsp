@@ -3,8 +3,8 @@
 //! or calls a method jumps to it, and the getters are typed by the value
 //! the path reaches.
 use crate::common::{
-    completion_response, hover_on, initialize_with_options, open_document, position_in,
-    response_labels, uri_for,
+    canonical_uri_for as uri_for, completion_response, hover_on, initialize_with_options,
+    open_document, position_in, response_labels,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

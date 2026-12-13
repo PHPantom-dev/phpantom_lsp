@@ -2,8 +2,9 @@
 //! `@var` block the template opens with, navigate to it, show its type on
 //! hover, and are checked against it, as is what the call leaves out.
 use crate::common::{
-    completion_response, hover_response, hover_text, initialize_with_options, message_text,
-    open_document, position_in, response_labels, text_document_position, uri_for,
+    canonical_uri_for as uri_for, completion_response, hover_response, hover_text,
+    initialize_with_options, message_text, open_document, position_in, response_labels,
+    text_document_position,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

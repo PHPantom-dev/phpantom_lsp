@@ -4,8 +4,8 @@
 //! reported, and an event class goes to the listeners the project and the
 //! installed packages attach to it.
 use crate::common::{
-    completion_response, edits_for_uri, initialize_with_options, message_text, open_document,
-    position_in, rename, response_labels, text_document_position, uri_for,
+    canonical_uri_for as uri_for, completion_response, edits_for_uri, initialize_with_options,
+    message_text, open_document, position_in, rename, response_labels, text_document_position,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

@@ -3,8 +3,8 @@
 //! navigate to the property, complete from the object's properties, rename
 //! with it, and are reported when the object has no such property.
 use crate::common::{
-    completion_response, edits_for_uri, initialize_with_options, message_text, open_document,
-    position_in, rename, response_labels, uri_for,
+    canonical_uri_for as uri_for, completion_response, edits_for_uri, initialize_with_options,
+    message_text, open_document, position_in, rename, response_labels,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;

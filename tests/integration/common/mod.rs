@@ -1328,10 +1328,17 @@ pub fn line_of(content: &str, needle: &str) -> u32 {
     position_in(content, needle, 0).line
 }
 
-/// The URI of `rel` under the workspace `dir`, spelled the way the index
-/// stores it: canonicalized, so a temp dir handed back under a short or
-/// symlinked name still matches.
+/// The URI of `rel` under the workspace `dir`, spelled the way the client
+/// names the workspace root. Files the server reaches by walking that root
+/// keep its spelling, which on Windows can be an 8.3 short name.
 pub fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
+    Uri::from_file_path(dir.path().join(rel)).unwrap()
+}
+
+/// The URI of `rel` under the workspace `dir`, canonicalized, for files the
+/// server stores canonicalized (a temp dir handed back under a short or
+/// symlinked name spells them differently from [`uri_for`]).
+pub fn canonical_uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
     Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
 }
 

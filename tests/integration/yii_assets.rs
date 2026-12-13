@@ -3,8 +3,8 @@
 //! from the files there, and is reported when no file is there.  An entry
 //! that is a URL is left alone.
 use crate::common::{
-    completion_response, hover_response, hover_text, initialize_with_options, message_text,
-    open_document, position_in, response_labels, uri_for,
+    canonical_uri_for as uri_for, completion_response, hover_response, hover_text,
+    initialize_with_options, message_text, open_document, position_in, response_labels,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
