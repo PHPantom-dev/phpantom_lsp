@@ -1726,6 +1726,39 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T103. A call to a method that writes other properties drops every narrowed property
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T104. A check on a property or array element does not prove its container exists
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t105-class-name-checks-narrow-only-some-subjects-and-spellings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T105. Class-name checks narrow only some subjects and spellings
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2361,6 +2394,39 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T103. A call to a method that writes other properties drops every narrowed property
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T104. A check on a property or array element does not prove its container exists
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t105-class-name-checks-narrow-only-some-subjects-and-spellings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T105. Class-name checks narrow only some subjects and spellings
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2544,9 +2610,19 @@ that is set and never null (a non-nullable parameter, a required shape
 key) the fallback can never be assigned, so <code>$string ??= 1</code> is still
 <code>string</code>. Today the fallback is always added; the assertions in
 <code>tests/phpstan_nsrt/coalesce-assign.php</code> are <code>// SKIP</code> against this item.</p>
+<p>A definition guarded by a condition should count as definite where the
+same condition holds again: after <code>if (isset($a['k'])) { $x = 1; }</code>,
+<code>$x</code> is set inside a later <code>if (isset($a['k']))</code>, and after
+<code>if ($row) { $found = true; $id = $row-&gt;id; }</code> inside <code>if ($found)</code>.
+Two branches under complementary conditions (<code>!empty(…)</code> then
+<code>empty(…)</code>) together define it. A write to anything the condition reads
+in between drops the proof.</p>
 <p><strong>References:</strong>
 - Psalm: <code>Context::$vars_in_scope</code> and <code>Context::$vars_possibly_in_scope</code>
-  (<code>Psalm\Context</code>)</p>
+  (<code>Psalm\Context</code>)
+- mir: <code>assigned_vars</code>/<code>possibly_assigned_vars</code> in
+  <code>crates/mir-analyzer/src/flow_state.rs</code>, with the flag-guarded case in
+  its <code>tests/fixtures/flow/guarded_def_*.phpt</code></p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 3 assertions): <code>bug-2816.php</code> (3).</p>
 <h2 id="t46-template-arguments-are-not-inferred-from-how-the-object-is-used-later">T46. Template arguments are not inferred from how the object is used later<a class="headerlink" href="#t46-template-arguments-are-not-inferred-from-how-the-object-is-used-later" title="Permanent link">&para;</a></h2>
@@ -2948,7 +3024,9 @@ that class, a <code>class-string&lt;C&gt;</code> gives <code>C</code>, anything 
 assertions of the WordPress stubs fixtures (<code>tests/wordpress_stubs/</code>)
 are marked with this, and three of Mago's
 (<code>tests/mago/new_and_template_type.php</code>), which cover <code>new&lt;Foo::class&gt;</code>,
-<code>new&lt;class-string&lt;Bar&gt;&gt;</code> and <code>new&lt;class-string&gt;</code> written outright.</p>
+<code>new&lt;class-string&lt;Bar&gt;&gt;</code> and <code>new&lt;class-string&gt;</code> written outright.
+mir resolves it at the call site (<code>crates/mir-analyzer/src/subtype.rs</code>),
+beside Mago and PHPStan as a reference.</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 4 assertions): <code>bug-9704.php</code> (4).</p>
 <h2 id="t59-tk-on-a-class-template-is-not-resolved">T59. <code>T[K]</code> on a class template is not resolved<a class="headerlink" href="#t59-tk-on-a-class-template-is-not-resolved" title="Permanent link">&para;</a></h2>
@@ -2976,7 +3054,10 @@ template is bound, and array access on the object (through
 its value type. The offset should read the bound array's value type for
 the key, or the union of its values for a key it does not declare. A REST
 API endpoint that types its request this way gets every parameter wrong.
-8 assertions of the WordPress stubs fixtures.</p>
+8 assertions of the WordPress stubs fixtures. mir has a compact
+implementation of <code>T[K]</code>, <code>new&lt;C&gt;</code> and <code>template-type</code> together
+(<code>crates/mir-analyzer/src/subtype.rs</code>, parsed in
+<code>src/parser/docblock/types.rs</code>).</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 3 assertions): <code>offset-access.php</code> (3).</p>
 <h2 id="t62-a-sealed-hierarchy-is-not-narrowed-by-ruling-out-its-other-members">T62. A sealed hierarchy is not narrowed by ruling out its other members<a class="headerlink" href="#t62-a-sealed-hierarchy-is-not-narrowed-by-ruling-out-its-other-members" title="Permanent link">&para;</a></h2>
@@ -3064,6 +3145,14 @@ Found by Phoxite's <code>phpunit_set_up_fields</code>,
 <code>the_container_makes_what_a_class_string_names</code>; the ported cases in
 <code>tests/phoxite/resolver_chains.php</code> and
 <code>tests/phoxite/untyped_properties.php</code> are skipped for this.</p>
+<p>mir has the resolver-backed half: a property with no type and no <code>@var</code>
+gets the union of what its constructor assigns, worked out on first read
+by running the normal body analysis over <code>__construct</code>, so method and
+function calls resolve (<code>crates/mir-analyzer/src/db/inferred_types.rs</code>
+<code>inferred_property_type_demand</code>, read in <code>src/expr/objects.rs</code>
+<code>effective_property_ty</code>). A property assigned on only one branch gets
+nothing. It reads only the constructor; this item still needs <code>setUp()</code>
+and the other methods, element writes and the default.</p>
 <hr />
 <h2 id="t75-a-function-that-calls-itself-returns-nothing-from-its-body">T75. A function that calls itself returns nothing from its body<a class="headerlink" href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -3084,6 +3173,18 @@ returns don't), giving <code>1</code> here, with mutual recursion (<code>e()</co
 <code>f()</code> calling <code>e()</code>) settling the same way. Found by Phoxite's
 <code>cycles_end</code>; two ported cases in
 <code>tests/phoxite/resolver_chains.php</code> are skipped for this.</p>
+<p>A single round under-answers a return that wraps the recursive call
+(<code>return [$this-&gt;f()];</code>): the first round sees no value for the inner
+call, so the wrapper never gets its element type. mir settles both by
+iterating to a fixed point. The cycle head starts from an empty result,
+the cycle re-runs until the inferred types stop changing, and anything
+still changing after three rounds widens to <code>mixed</code>
+(<code>crates/mir-analyzer/src/db/scopes.rs</code> <code>infer_scope</code>/<code>infer_member</code>,
+<code>src/db/inferred_types.rs</code> <code>widen_unstable</code>). Our re-entry guard already
+identifies the head; it needs to hold a provisional value and loop until
+stable. mir's <code>tests/fixtures/by-kind/infer_convergence/</code>
+(<code>cross_file_return_cycle.phpt</code>, <code>recursive_return_growth_widens.phpt</code>)
+are the cases to port with it.</p>
 <hr />
 <h2 id="t76-templates-are-not-bound-through-callables-other-than-closures">T76. Templates are not bound through callables other than closures<a class="headerlink" href="#t76-templates-are-not-bound-through-callables-other-than-closures" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: High</strong></p>
@@ -3205,7 +3306,9 @@ that type's <code>@extends</code>/<code>@implements</code> chain up to the named
 reading the template there, the way a member's return type is substituted.
 Mago's <code>new_and_template_type_utilities.php</code> (<code>tests/mago/</code>) has seven
 lines skipped for this, and PHPStan's <code>bug-15971.php</code> is not ported because
-of it.</p>
+of it. mir resolves it through <code>@extends</code> too
+(<code>crates/mir-analyzer/src/subtype.rs</code>); its
+<code>tests/fixtures/by-kind/generics/template_type_*.phpt</code> are more cases.</p>
 <hr />
 <h2 id="t81-psalm-yield-is-not-read">T81. <code>@psalm-yield</code> is not read<a class="headerlink" href="#t81-psalm-yield-is-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
@@ -3229,7 +3332,7 @@ such code leaves as <code>mixed</code>. When the yielded value's class (or one i
 implements) carries the tag, the <code>yield</code> expression should take the tag's
 type with the object's template arguments substituted, ahead of the declared
 send type. Mago's <code>issue_2944.php</code> (<code>tests/mago/psalm_yield.php</code>) is skipped
-for this.</p>
+for this, and mir's <code>psalm_yield_types_yield_result.phpt</code> is one more case.</p>
 <hr />
 <h2 id="t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping">T82. An untyped Doctrine entity property is not typed from its mapping<a class="headerlink" href="#t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
@@ -3533,7 +3636,9 @@ declaration in a key position. PHPStan supports both (90b17f01c). The
 ported <code>tests/psalm_assertions/template_class_string_map.php</code> covers only
 the method returns around such a map, not the map itself. PHPStan's
 <code>class-string-map-outer-templates.php</code> (0 of 4 lines pass) and
-<code>array-shape-template-key.php</code> (1 of 34 pass) are the fixtures to port.</p>
+<code>array-shape-template-key.php</code> (1 of 34 pass) are the fixtures to port,
+and mir's <code>tests/fixtures/by-kind/invalid_argument/class_string_map_*.phpt</code>
+(implementation in <code>crates/mir-analyzer/src/parser/docblock/types.rs</code>).</p>
 <hr />
 <h2 id="t97-phpstan-assert-on-a-property-hook">T97. <code>@phpstan-assert</code> on a property hook<a class="headerlink" href="#t97-phpstan-assert-on-a-property-hook" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
@@ -3586,7 +3691,11 @@ the template arguments the variable carried are lost. Psalm (91e9ccdd2d,
 arguments back through the child's <code>@extends</code>/<code>@implements</code> when the
 child passes its own templates straight through to the parent, giving
 <code>ArrayCollection&lt;int, User&gt;</code>. A child that fixes or reorders them in a
-way that cannot be inverted keeps the bare type.</p>
+way that cannot be inverted keeps the bare type. mir does the same
+(<code>crates/mir-analyzer/src/narrowing/instanceof_core.rs</code>
+<code>project_type_params_onto_subclass</code>), direct parent or interface only.
+It also maps the arguments across when the child has no clause but the
+same number of templates; that is a guess, don't copy it.</p>
 <hr />
 <h2 id="t100-overloaded-signatures-from-psalm-overload-and-repeated-method-tags">T100. Overloaded signatures from <code>@psalm-overload</code> and repeated <code>@method</code> tags<a class="headerlink" href="#t100-overloaded-signatures-from-psalm-overload-and-repeated-method-tags" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -3634,6 +3743,84 @@ so a named function or a first-class callable passed to <code>array_filter()</co
 gives nothing; the SKIPs in <code>tests/mago/array_filter_predicates.php</code> are
 this item. PHPStan does not do this, so it is a convenience beyond the
 reference checkers rather than a gap against them.</p>
+<hr />
+<h2 id="t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property">T103. A call to a method that writes other properties drops every narrowed property<a class="headerlink" href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="x">private ?string $reference = null;</span>
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="x">private ?int $depth = null;</span>
+<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a>
+<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="x">public function dump(): string</span>
+<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="x">{</span>
+<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="x">    $this-&gt;reference = '';</span>
+<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a><span class="x">    $this-&gt;depth = 0;</span>
+<a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a><span class="x">    $this-&gt;writeNode();   // writes only `$this-&gt;name`</span>
+<a id="__codelineno-44-9" name="__codelineno-44-9" href="#__codelineno-44-9"></a><span class="x">    $this-&gt;reference;     // ?string, should be ''</span>
+<a id="__codelineno-44-10" name="__codelineno-44-10" href="#__codelineno-44-10"></a><span class="x">}</span>
+</code></pre></div>
+<p>A call that returns nothing on <code>$this</code> is a <code>CallEffect::Changes</code>
+(<code>src/type_engine/variable/forward_walk/receiver_mutation.rs</code>), so every
+narrowed property of <code>$this</code> goes back to its declared type, whatever the
+callee writes. mir (<code>crates/mir-analyzer/src/call/method.rs</code> around line
+1808, <code>flow_state.rs</code> <code>invalidate_written_props</code>) records at scan time
+which <code>$this</code> properties each method writes, following the methods it
+calls, and invalidates only those: one only appended to with <code>.=</code> widens
+to its base type, one assigned otherwise falls back to its declared type,
+and the rest keep their narrowing. A body it cannot summarise (a dynamic
+call, <code>$this</code> handed to another object, a variable property name) drops
+everything, as we do now. The SKIPs in
+<code>tests/mir/property_narrowing_invalidation/</code> are this item.</p>
+<hr />
+<h2 id="t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists">T104. A check on a property or array element does not prove its container exists<a class="headerlink" href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="x">function f(?Bag $x, ?array $a): void</span>
+<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="x">{</span>
+<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="x">    if (count($x-&gt;items) &gt; 0) {</span>
+<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="x">        $x;   // ?Bag, should be Bag</span>
+<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="x">    }</span>
+<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a><span class="x">    if (in_array('k', $a, true)) {</span>
+<a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a><span class="x">        $a;   // ?array, should be array</span>
+<a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a><span class="x">    }</span>
+<a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a><span class="x">}</span>
+</code></pre></div>
+<p>Reading a property of <code>null</code> gives <code>null</code> with a warning, so a check that
+can only pass on a real value proves the object was there: a comparison
+with a non-null value, <code>isset()</code>, <code>is_null()</code> in its false branch,
+<code>str_contains()</code>, <code>is_a()</code>, <code>get_debug_type()</code> and the other checks that
+narrow a variable. Likewise <code>count()</code>, <code>strlen()</code>, <code>in_array()</code>,
+<code>array_key_exists()</code> and <code>array_key_first()</code> throw a <code>TypeError</code> on
+<code>null</code>, so getting past one proves its array or string argument is not
+<code>null</code>. The same holds through nullsafe chains (<code>$x?-&gt;a?-&gt;b === 'v'</code>
+proves <code>$x</code> and <code>$x-&gt;a</code>) and for the argument an <code>@psalm-assert-if-true</code>
+names. We narrow the property or the element but never its container.
+The SKIPs in <code>tests/mir/type_check_mismatch/</code> naming this item cover the
+cases.</p>
+<hr />
+<h2 id="t105-class-name-checks-narrow-only-some-subjects-and-spellings">T105. Class-name checks narrow only some subjects and spellings<a class="headerlink" href="#t105-class-name-checks-narrow-only-some-subjects-and-spellings" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="x">function f(Foo|Bar $x): void</span>
+<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="x">{</span>
+<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="x">    if (get_class($x) == 'Foo') { $x; }   // Foo|Bar, should be Foo</span>
+<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="x">    if ($x::class === 'Foo') { $x; }      // Foo|Bar, should be Foo</span>
+<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>get_class($x) === Foo::class</code> and <code>$x::class === Foo::class</code> narrow a
+local variable (<code>src/type_engine/type_ops/condition_facts/class_checks.rs</code>),
+but several spellings and subjects of the same check do not:</p>
+<ul>
+<li>a loose <code>==</code> or <code>!=</code>, a class name written as a string, or a reversed
+  comparison;</li>
+<li>a property or static property as the subject, for <code>get_class()</code>,
+  <code>::class</code>, <code>gettype()</code> and <code>get_debug_type()</code>;</li>
+<li><code>get_parent_class($x) === Foo::class</code>, which proves a strict subclass;</li>
+<li><code>array_key_exists(Foo::class, class_implements($x))</code> and
+  <code>class_parents()</code>;</li>
+<li><code>is_a($c, Foo::class, true)</code> and <code>is_subclass_of()</code> on a
+  <code>class-string</code>, which should give <code>class-string&lt;Foo&gt;</code>;</li>
+<li>a loose <code>==</code> against an enum case, and the false branch of a check
+  against <code>self</code>, <code>static</code> or <code>parent</code> in a final class.</li>
+</ul>
+<p>The SKIPs in <code>tests/mir/type_check_mismatch/</code> naming this item are the
+cases.</p>
 
 
 
