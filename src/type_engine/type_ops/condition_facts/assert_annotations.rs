@@ -1392,6 +1392,9 @@ pub(in crate::type_engine) fn assertion_subject_key(
     info: &CallAssertionInfo<'_>,
 ) -> Option<String> {
     let Some(split) = param_name.find(['-', '[', ':']) else {
+        if param_name == "$this" {
+            return info.receiver_key.clone();
+        }
         return find_assertion_arg_variable(info.argument_list, param_name, &info.parameters);
     };
     let (root, rest) = param_name.split_at(split);

@@ -43,7 +43,7 @@ final class Other {
 
 function unrelated(ManyToOne|Other $m): void {
     if ($m->isOwningSide()) {
-        assertType('ManyToOne', $m); // SKIP An assertion on `$this` is not intersected with the receiver (PHPantom gives `Inverse`; mir says `ManyToOne|Other`, but `Other`'s assertion names a final class it cannot be)
+        assertType('ManyToOne', $m); // mir says `ManyToOne|Other`, but `Other`'s assertion names a final class it cannot be
         echo 1;
     }
 }

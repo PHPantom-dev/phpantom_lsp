@@ -1,0 +1,17 @@
+// test: an unconditional @phpstan-assert on $this narrows the variable the method was called on
+// feature: hover
+// expect: $m = Mapping&ManyToMany
+---
+<?php
+
+interface ManyToMany {}
+
+abstract class Mapping {
+    /** @phpstan-assert ManyToMany $this */
+    public function assertManyToMany(): void {}
+}
+
+function f(Mapping $m): void {
+    $m->assertManyToMany();
+    echo $<>m;
+}

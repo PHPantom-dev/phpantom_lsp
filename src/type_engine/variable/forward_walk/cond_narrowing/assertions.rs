@@ -1082,9 +1082,31 @@ pub(crate) fn narrow_to_assertion(
                 condition_facts::apply_instanceof_exclusion(asserted_type, &var_ctx, classes)
             });
         } else {
+            // A subject no instance of the asserted class could be (two
+            // unrelated classes, one of them final) holds nothing on the
+            // path the assertion describes.
+            let checked = condition_facts::resolve_narrowing_target(asserted_type, &var_ctx);
+            if checked.len() == 1
+                && condition_facts::instance_check_rules_out_all(
+                    results,
+                    checked.iter().map(|c| &**c),
+                    false,
+                    ctx.file.class_loader,
+                )
+            {
+                results.clear();
+                return true;
+            }
+            // A class the subject's one class does not implement is kept
+            // beside it, which is the value being both: `Mapping` asserted
+            // `ManyToMany` is `Mapping&ManyToMany`, not a choice of the two.
+            let before = results.len();
             ResolvedType::apply_narrowing(results, |classes| {
                 condition_facts::apply_instanceof_inclusion(asserted_type, false, &var_ctx, classes)
             });
+            if before <= 1 && results.len() > before {
+                ResolvedType::tag_as_intersection(results);
+            }
             narrow_type_arguments(asserted_type, results, ctx);
         }
     }

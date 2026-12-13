@@ -35,7 +35,7 @@ function viaAssert(Mapping $m): void {
 
 function viaIf(Mapping $m): void {
     if ($m->isManyToMany()) {
-        assertType('Mapping&ManyToMany', $m); // SKIP An assertion on `$this` is not intersected with the receiver (PHPantom gives `Mapping|ManyToMany`)
+        assertType('Mapping&ManyToMany', $m);
         take($m);
     }
 }

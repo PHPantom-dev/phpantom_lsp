@@ -57,32 +57,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1113. An assertion on `$this` is not intersected with the receiver
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-interface ManyToMany {}
-abstract class Mapping {
-    /** @phpstan-assert-if-true ManyToMany $this */
-    public function isManyToMany(): bool {}
-}
-
-function f(Mapping $m, ManyToOne|Other $u): void {
-    if ($m->isManyToMany()) { $m; }   // `Mapping|ManyToMany`, should be `Mapping&ManyToMany`
-    if ($u->isOwningSide()) { $u; }   // `Inverse`, should be `ManyToOne`
-}
-```
-
-An `@phpstan-assert-if-true … $this` naming an interface unrelated to the
-receiver's class gives a union of the two instead of their intersection.
-On a union receiver whose members each declare their own assertion, one
-member's assertion is applied to the whole union; each member should
-take its own (`ManyToOne`'s says `Owning`, which it is, and `Other`'s
-names a final class it cannot be, so only `ManyToOne` is left). Found by
-mir's `assert_if_true_this_intersects_receiver.phpt` and
-`assert_if_true_this_on_union_receiver.phpt` (`tests/mir/flow/`).
-
 ### B1114. `instanceof` drops part of a subject an earlier check narrowed
 
 **Impact: Medium · Complexity: Low-Medium**

@@ -1,0 +1,19 @@
+// test: @phpstan-assert-if-true naming an interface the argument's class does not implement gives the intersection
+// feature: hover
+// expect: $m = Mapping&ManyToMany
+// expect_absent: Mapping|ManyToMany
+---
+<?php
+
+interface ManyToMany {}
+
+abstract class Mapping {}
+
+/** @phpstan-assert-if-true ManyToMany $m */
+function isManyToMany(Mapping $m): bool { return $m instanceof ManyToMany; }
+
+function f(Mapping $m): void {
+    if (isManyToMany($m)) {
+        echo $<>m;
+    }
+}

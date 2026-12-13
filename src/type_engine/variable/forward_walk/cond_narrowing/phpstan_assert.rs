@@ -315,8 +315,15 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                         asserted_type
                     };
                     if assertion.param_name == "$this" {
-                        // Narrows the receiver variable itself.
-                        to_apply.push((resolved_type, should_exclude, receiver_var.clone()));
+                        // Narrows the receiver itself, as far as this entry
+                        // goes: on `ManyToOne|Other` each class's own tag
+                        // speaks for the path where the receiver was it.
+                        per_entry.push((
+                            entry,
+                            resolved_type,
+                            should_exclude,
+                            receiver_var.clone(),
+                        ));
                     } else if let Some(member) = assertion.param_name.strip_prefix("$this->") {
                         // `@phpstan-assert-if-true !null
                         // $this->getTraitReflection()` on `isInTrait()` is a
@@ -365,7 +372,14 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                         .map(|(_, asserted, exclude, target)| (asserted, exclude, target)),
                 );
             } else {
-                apply_per_class_assertions(per_entry, class_entries, scope, ctx, &scope_resolver);
+                apply_per_class_assertions(
+                    per_entry,
+                    class_entries,
+                    (&receiver_var, &receiver_types),
+                    scope,
+                    ctx,
+                    &scope_resolver,
+                );
             }
         }
     }
@@ -391,13 +405,6 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
     }
 }
 
-/// Narrow each member or argument a union receiver's classes promise
-/// something about by what every class promises, joined.
-///
-/// `per_entry` pairs each conclusion with the receiver entry whose class
-/// drew it.  A subject that some class promises nothing about keeps what it
-/// held, since the receiver may have been that class; one that every class
-/// speaks for holds what any of them left it.
 /// What a `str_contains()`, `str_starts_with()` or `str_ends_with()` that
 /// returned `true` proves about its haystack, as the assertion and the
 /// subject it is about.
@@ -465,9 +472,17 @@ fn substring_check_subject(
     ))
 }
 
+/// Narrow each member or argument a union receiver's classes promise
+/// something about by what every class promises, joined.
+///
+/// `per_entry` pairs each conclusion with the receiver entry whose class
+/// drew it.  A subject that some class promises nothing about keeps what it
+/// held, since the receiver may have been that class; one that every class
+/// speaks for holds what any of them left it.
 fn apply_per_class_assertions(
     per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)>,
     class_entries: usize,
+    (receiver, receiver_types): (&str, &[ResolvedType]),
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
@@ -490,12 +505,32 @@ fn apply_per_class_assertions(
         }
         let mut joined: Vec<ResolvedType> = Vec::new();
         for entry in entries {
-            let mut branch = scope.clone();
             let mut conclusions: Vec<_> = per_entry
                 .iter()
                 .filter(|(e, _, _, t)| *e == entry && t == target)
                 .collect();
             conclusions.sort_by_key(|(_, _, exclude, _)| *exclude);
+            // A promise about the receiver itself is about the one class
+            // this entry stands for, not the whole union, and a class it
+            // rules out leaves nothing of that entry: `SystemActor|Visitor`
+            // where `isSystem()` failed is the `Visitor` alone.
+            if target == receiver {
+                let mut narrowed = vec![receiver_types[entry].clone()];
+                for (_, asserted, exclude, _) in conclusions {
+                    narrow_to_assertion(
+                        target,
+                        &mut narrowed,
+                        asserted,
+                        *exclude,
+                        ctx,
+                        scope_resolver,
+                    );
+                }
+                narrowed.retain(|rt| !rt.type_string.is_never());
+                ResolvedType::extend_unique(&mut joined, narrowed);
+                continue;
+            }
+            let mut branch = scope.clone();
             for (_, asserted, exclude, _) in conclusions {
                 apply_assertion_to_key(
                     target,
