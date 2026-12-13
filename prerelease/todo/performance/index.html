@@ -1102,28 +1102,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#framework-support-behind-cargo-features" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Framework support behind Cargo features
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p107-build-the-wasm-module-without-framework-support" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P107. Build the wasm module without framework support
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1444,28 +1422,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#framework-support-behind-cargo-features" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Framework support behind Cargo features
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p107-build-the-wasm-module-without-framework-support" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P107. Build the wasm module without framework support
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1613,44 +1569,6 @@ against that bar.</p>
 </tr>
 </tbody>
 </table>
-<hr />
-<h2 id="framework-support-behind-cargo-features">Framework support behind Cargo features<a class="headerlink" href="#framework-support-behind-cargo-features" title="Permanent link">&para;</a></h2>
-<p>The wasm module (<code>docs/wasm.md</code>) is 4.22 MiB with Brotli, against 1.92 MiB
-for the first wasm build in May 2026. The embedded stubs barely changed
-in between; the code section grew from 3.56 MiB to 14.3 MiB. At least
-4.95 MiB of that code belongs to framework support a plain-PHP host such
-as the PHPStan playground never uses: Laravel (with Blade, Livewire and
-Inertia), Symfony (with Twig and Doctrine), Drupal, Magento, Tempest, Yii
-and WordPress, plus the dependencies only they need (<code>oxc_*</code> for Inertia
-pages, <code>sqlparser</code> for schema dumps). Leaving them out should
-take roughly 1 MiB off the Brotli size.</p>
-<p>The goal is a Cargo feature per framework, all of them on by default so
-native builds do not change, and a wasm module built without them.
-Framework code is called from the core (the parser, the type engine,
-virtual members, completion, hover), so a feature should switch off a
-module behind one seam, not a <code>#[cfg]</code> at every call site: the core asks
-a framework hook and gets nothing back when the framework is compiled
-out. That is also a clearer layout for the code, with
-framework knowledge kept in each framework's own module.</p>
-<p>Every framework is now behind its own feature, using the seam described
-in <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>. What
-remains is P107: build the wasm module without them and measure.</p>
-<hr />
-<h2 id="p107-build-the-wasm-module-without-framework-support">P107. Build the wasm module without framework support<a class="headerlink" href="#p107-build-the-wasm-module-without-framework-support" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
-<p>Build the wasm module with the framework features off, and check that
-the dependencies only frameworks need (<code>oxc_*</code>, <code>sqlparser</code>) no longer
-appear in it. Measure the module raw, gzipped and with Brotli before and
-after, record the result in <code>docs/wasm.md</code>, and run
-<code>scripts/wasm-smoke-test.mjs</code>.</p>
-<p>The 4.95 MiB estimate above comes from an unstripped <code>wasm-release</code> build
-(<code>CARGO_PROFILE_WASM_RELEASE_STRIP=false</code>), summing the code-section
-bodies of functions whose demangled names (from the <code>name</code> section)
-mention a framework module or one of those dependencies. It is a lower
-bound: framework logic inside shared <code>Backend</code> methods is not counted.
-If the module is still well above the estimate afterwards, the same
-method run again shows which framework logic is left in the core.</p>
 <hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>

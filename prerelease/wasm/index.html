@@ -1379,13 +1379,13 @@ Build it yourself if you want to run against unreleased changes.</p>
 <h2 id="build">Build<a class="headerlink" href="#build" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>rustup<span class="w"> </span>target<span class="w"> </span>add<span class="w"> </span>wasm32-wasip1
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cargo<span class="w"> </span>rustc<span class="w"> </span>--lib<span class="w"> </span>--crate-type<span class="w"> </span>cdylib<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cargo<span class="w"> </span>rustc<span class="w"> </span>--lib<span class="w"> </span>--crate-type<span class="w"> </span>cdylib<span class="w"> </span>--no-default-features<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span>--profile<span class="w"> </span>wasm-release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip1
 </code></pre></div>
 <p>The module lands in <code>target/wasm32-wasip1/wasm-release/phpantom_lsp.wasm</code>. It is
-around 25 MiB raw, 4.2 MiB compressed with Brotli. The embedded phpstorm-stubs
-account for about 1.1 MiB of the Brotli size.</p>
-<p>Two things about that command are deliberate:</p>
+around 18.4 MiB raw, 4.3 MiB compressed with gzip and 3.0 MiB with Brotli. The
+embedded phpstorm-stubs account for about 1.1 MiB of the Brotli size.</p>
+<p>Three things about that command are deliberate:</p>
 <ul>
 <li><strong><code>--crate-type cdylib</code> on the command line</strong> rather than a <code>crate-type</code>
   entry in <code>Cargo.toml</code>. Declaring <code>cdylib</code> in the manifest would make every
@@ -1394,6 +1394,13 @@ account for about 1.1 MiB of the Brotli size.</p>
 <li><strong><code>--profile wasm-release</code></strong> rather than <code>--profile release</code>. It inherits
   from <code>release</code> but optimizes for size (<code>opt-level = "s"</code>), which is the right
   trade in a browser.</li>
+<li><strong><code>--no-default-features</code></strong> leaves out framework support (Laravel, Symfony,
+  Doctrine, Drupal, Magento, Tempest, Twig, WordPress and Yii), along with the
+  JavaScript and SQL parsers only Laravel needs. A plain-PHP host never uses
+  it, and it is about 30% of the module: built with the default features, the
+  module is 25 MiB raw, 6.2 MiB with gzip and 4.2 MiB with Brotli. A host that
+  wants one framework adds it back with <code>--features</code>, e.g.
+  <code>--features laravel</code>.</li>
 </ul>
 <h2 id="target-choice-wasi-not-wasm32-unknown-unknown">Target choice: WASI, not <code>wasm32-unknown-unknown</code><a class="headerlink" href="#target-choice-wasi-not-wasm32-unknown-unknown" title="Permanent link">&para;</a></h2>
 <p>The build targets <code>wasm32-wasip1</code>, so the standard library's filesystem, clock
@@ -1478,6 +1485,8 @@ absent, because they depend on things wasm does not have:</p>
 <li><strong>Parallel project indexing.</strong> The <code>analyze</code> and <code>fix</code> batch paths spawn OS
   worker threads. That is project indexing, not what an editor needs per
   keystroke.</li>
+<li><strong>Framework support.</strong> The build command above turns the framework
+  features off (see <a href="../ARCHITECTURE/#framework-features">Framework Features</a>).</li>
 </ul>
 <p>Diagnostics are not routed by the dispatcher either. <code>Backend::collect_slow_diagnostics</code> is synchronous and does work
 in wasm, so wiring <code>textDocument/publishDiagnostics</code> is a matter of adding a
