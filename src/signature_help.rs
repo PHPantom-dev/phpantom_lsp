@@ -11,6 +11,7 @@
 //! recover an unclosed paren), we fall back to text-based backward
 //! scanning so that signature help still works on incomplete code.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::*;
@@ -281,17 +282,22 @@ pub(crate) struct FccAssignment {
     /// The partial application assigned, or `None` when the variable is
     /// assigned some other value and no longer holds it.
     callable: Option<AssignedCallable>,
-    /// The span of the innermost function, method, closure or arrow
-    /// function the assignment sits in, or `None` at file scope.  It is only visible from that scope
-    /// itself, not from a function or method declared inside it.
-    scope: Option<(u32, u32)>,
+    /// The index in [`FccAssignments::scopes`] of the innermost function,
+    /// method, closure or arrow function the assignment sits in, or `None`
+    /// at file scope.  It is only visible from that scope itself, not from
+    /// a function or method declared inside it.
+    scope: Option<usize>,
 }
 
 /// A file's [`FccAssignment`]s, with every function-like body, so a lookup
 /// can tell file scope from a body that assigns none.
 #[derive(Default)]
 pub(crate) struct FccAssignments {
+    /// Sorted by variable, then scope, then end, so the assignments one
+    /// body makes to one variable form a run a lookup can binary search.
+    /// Within a body they never nest, so that run is in source order.
     assignments: Vec<FccAssignment>,
+    /// In source order of their start, which the walk visits them in.
     scopes: Vec<FccScope>,
 }
 
@@ -346,6 +352,7 @@ pub(crate) fn collect_fcc_assignments(
         vars.map(|v| bytes_to_str(v.name).into()).collect()
     };
     let mut out = FccAssignments::default();
+    let mut held_callable: HashSet<Box<str>> = HashSet::new();
     for stmt in statements {
         crate::parser::walk_nodes_with(Node::Statement(stmt), None, |node, scope| {
             let captures = match node {
@@ -360,13 +367,14 @@ pub(crate) fn collect_fcc_assignments(
                     &mut arrow.parameter_list.parameters.iter().map(|p| &p.variable),
                 ))),
                 Node::ExpressionStatement(expr_stmt) => {
-                    let at = scope.map(|i: usize| out.scopes[i].span);
-                    if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, at, content)
+                    if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, scope, content)
                         // Another value only matters to a variable that held
                         // a callable, so the rest are not recorded.
-                        && (found.callable.is_some()
-                            || out.assignments.iter().any(|a| a.var_name == found.var_name))
+                        && (found.callable.is_some() || held_callable.contains(&found.var_name))
                     {
+                        if found.callable.is_some() && !held_callable.contains(&found.var_name) {
+                            held_callable.insert(found.var_name.clone());
+                        }
                         out.assignments.push(found);
                     }
                     None
@@ -385,6 +393,9 @@ pub(crate) fn collect_fcc_assignments(
             Some(scope)
         });
     }
+    debug_assert!(out.scopes.is_sorted_by_key(|s| s.span.0));
+    out.assignments
+        .sort_by(|a, b| (&a.var_name, a.scope, a.end).cmp(&(&b.var_name, b.scope, b.end)));
     out
 }
 
@@ -398,22 +409,27 @@ fn find_fcc_target(
     var_name: &str,
     cursor_offset: u32,
 ) -> Option<AssignedCallable> {
-    // Bodies nest, so the innermost one holding the cursor starts last.
-    let mut scope = assignments
-        .scopes
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| cursor_offset >= s.span.0 && cursor_offset <= s.span.1)
-        .max_by_key(|(_, s)| s.span.0)
-        .map(|(i, _)| i);
+    // Bodies nest, so every body holding the cursor encloses the last one
+    // to start before it, and the innermost is the first on its way out.
+    let scopes = &assignments.scopes;
+    let mut scope = scopes
+        .partition_point(|s| s.span.0 <= cursor_offset)
+        .checked_sub(1);
+    while let Some(i) = scope
+        && scopes[i].span.1 < cursor_offset
+    {
+        scope = scopes[i].parent;
+    }
     let mut before = cursor_offset;
     loop {
-        let span = scope.map(|i| assignments.scopes[i].span);
-        if let Some(found) = assignments
-            .assignments
-            .iter()
-            .rev()
-            .find(|a| &*a.var_name == var_name && a.end <= before && a.scope == span)
+        let key = (var_name, scope);
+        let list = &assignments.assignments;
+        let run_end =
+            list.partition_point(|a| (&*a.var_name, a.scope, a.end) <= (var_name, scope, before));
+        if let Some(found) = run_end
+            .checked_sub(1)
+            .map(|i| &list[i])
+            .filter(|a| (&*a.var_name, a.scope) == key)
         {
             return found.callable.clone();
         }
@@ -430,7 +446,7 @@ fn find_fcc_target(
 /// application it assigns (`$fn = target(...)`), if any.
 fn fcc_assignment_in_expr(
     expr: &Expression<'_>,
-    scope: Option<(u32, u32)>,
+    scope: Option<usize>,
     content: &str,
 ) -> Option<FccAssignment> {
     let Expression::Assignment(assignment) = expr else {
