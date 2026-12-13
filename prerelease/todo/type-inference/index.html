@@ -3037,14 +3037,14 @@ for this.</p>
 </code></pre></div>
 <p>A lookup of a service that a services file or a PHP configurator
 decorates is typed as the decorator's class too (<code>service_decorators</code> in
-<code>src/symfony/container.rs</code>, fed by <code>SymbolMap::service_decorations</code>).
+<code>src/symfony/container.rs</code>, fed by <code>symfony::FileFacts::service_decorations</code>).
 A class that the resource loader registers and that decorates a service
 with Symfony's <code>#[AsDecorator]</code> attribute is not read, though that is how
 most applications decorate. Record a <code>ServiceDecoration</code> for the
 attribute's <code>decorates</code> argument (a string or <code>Foo::class</code>) with the
 class as the decorator, where <code>#[AsMessageHandler]</code> is read in
-<code>src/symbol_map/extraction/symfony.rs</code>, and count the file as one that
-declares in <code>declares_symfony_keys</code>.</p>
+<code>src/symfony/extraction/mod.rs</code>, and count the file as one that
+declares in <code>FileFacts::declares_names</code>.</p>
 <hr />
 <h2 id="t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it">T74. An untyped property is only typed from some of what is assigned to it<a class="headerlink" href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
@@ -3298,7 +3298,7 @@ this.</p>
 <p>Symfony's <code>#[AsAlias]</code> on a class the resource loader registers aliases an
 ID, or an interface, to that class. It is not read, so the ID is unknown
 and a lookup by the interface stays the interface. Read it where
-<code>#[AsMessageHandler]</code> is read (<code>src/symbol_map/extraction/symfony.rs</code>),
+<code>#[AsMessageHandler]</code> is read (<code>src/symfony/extraction/mod.rs</code>),
 following Symfony's own rules: with no ID the alias is the class's only
 interface, and there is none when the class implements several or has a
 parent; an attribute with a <code>target:</code> or a <code>when:</code> registers no plain

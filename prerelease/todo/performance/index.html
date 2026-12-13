@@ -1113,17 +1113,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p106-put-symfony-behind-a-cargo-feature" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P106. Put Symfony behind a Cargo feature
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p107-build-the-wasm-module-without-framework-support" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1466,17 +1455,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p106-put-symfony-behind-a-cargo-feature" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P106. Put Symfony behind a Cargo feature
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p107-build-the-wasm-module-without-framework-support" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1652,30 +1630,15 @@ Framework code is called from the core (the parser, the type engine,
 virtual members, completion, hover), so a feature should switch off a
 module behind one seam, not a <code>#[cfg]</code> at every call site: the core asks
 a framework hook and gets nothing back when the framework is compiled
-out. That is also a clearer layout for the code than today's, where
-framework knowledge is reached into from everywhere.</p>
-<p>The remaining work is in two steps:</p>
-<ol>
-<li>P106: move Symfony behind the seam the other frameworks already use
-   (see <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>).</li>
-<li>P107: build the wasm module without them and measure.</li>
-</ol>
-<hr />
-<h2 id="p106-put-symfony-behind-a-cargo-feature">P106. Put Symfony behind a Cargo feature<a class="headerlink" href="#p106-put-symfony-behind-a-cargo-feature" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: High</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
-<p>Move Symfony behind its own feature using the seam the other frameworks
-use, with feature dependencies for the genuine links: Symfony on Twig (its
-translation and configuration readers read templates), and Drupal on
-Symfony (its container and routes). Gate the matching integration tests.
-Once <code>symfony</code> requires <code>twig</code>, <code>twig::syntax</code> can go behind the <code>twig</code>
-feature with the rest of the module, and Symfony's readers of templates no
-longer need to allow <code>dead_code</code> without it.</p>
+out. That is also a clearer layout for the code, with
+framework knowledge kept in each framework's own module.</p>
+<p>Every framework is now behind its own feature, using the seam described
+in <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>. What
+remains is P107: build the wasm module without them and measure.</p>
 <hr />
 <h2 id="p107-build-the-wasm-module-without-framework-support">P107. Build the wasm module without framework support<a class="headerlink" href="#p107-build-the-wasm-module-without-framework-support" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Needs P106.</p>
+<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
 <p>Build the wasm module with the framework features off, and check that
 the dependencies only frameworks need (<code>oxc_*</code>, <code>sqlparser</code>) no longer
 appear in it. Measure the module raw, gzipped and with Brotli before and

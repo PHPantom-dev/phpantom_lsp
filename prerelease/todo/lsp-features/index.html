@@ -2147,7 +2147,7 @@ reading from the AST where the receiver is confirmed as a configurator
 feeding to the framework index the YAML occurrences are kept in. Sidux's</p>
 <h1 id="398-did-this-by-scanning-the-php-text">398 did this by scanning the PHP text.<a class="headerlink" href="#398-did-this-by-scanning-the-php-text" title="Permanent link">&para;</a></h1>
 <p><strong>Where to look:</strong> <code>src/framework.rs</code> (<code>FrameworkReference</code>,
-<code>collect_framework_name_edits</code>), <code>src/symbol_map/extraction/symfony.rs</code>,
+<code>collect_framework_name_edits</code>), <code>src/symfony/extraction/mod.rs</code>,
 <code>src/symbol_map/typed_receiver.rs</code>.</p>
 <hr />
 <h2 id="f27-symfony-route-parameters">F27. Symfony route parameters<a class="headerlink" href="#f27-symfony-route-parameters" title="Permanent link">&para;</a></h2>
@@ -2174,7 +2174,7 @@ configurator's second argument, and the class-level prefix in front of a
 method's path), and the parameter array of each <code>generateUrl()</code>,
 <code>redirectToRoute()</code>, <code>generate()</code>, <code>path()</code>, and <code>url()</code> call read against
 it.</p>
-<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/symfony.rs</code>
+<p><strong>Where to look:</strong> <code>src/symfony/extraction/mod.rs</code>
 (<code>emit_symfony_route_spans</code>), <code>src/symfony/routes.rs</code>, and the Yii side
 of the same design: <code>src/yii/extraction/routes.rs</code>, <code>src/yii/routes.rs</code>,
 <code>src/yii/completion/route_params.rs</code>.</p>
@@ -2206,7 +2206,7 @@ from is read from <code>framework.translator</code> in the YAML under
 <code>config/packages/</code>; a configuration in PHP or XML that names the translator
 leaves every domain unjudged.</p>
 <p><strong>Where to look:</strong> <code>src/symfony/translations.rs</code>,
-<code>src/symbol_map/extraction/symfony.rs</code> (<code>push_translatable_spans</code>).</p>
+<code>src/symfony/extraction/mod.rs</code> (<code>push_translatable_spans</code>).</p>
 <hr />
 <h2 id="f31-symfony-twig-templates-outside-templates">F31. Symfony Twig templates outside <code>templates/</code><a class="headerlink" href="#f31-symfony-twig-templates-outside-templates" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -2310,8 +2310,8 @@ The literal parts already narrow it to the templates that fit
 exact two. TwigStan's ported <code>RenderPoints</code> fixtures render
 <code>self::class . '.html.twig'</code>, a name built from the class's own name, so
 the template it names gets no context from that render either.</p>
-<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/symfony.rs</code>
-(<code>symfony_receiver_method</code>), how <code>view-string</code> parameters are read for
+<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/receiver_sites.rs</code>
+(<code>receiver_method</code>), how <code>view-string</code> parameters are read for
 Laravel views. TwigStan's context collectors (the ones that find
 <code>render()</code> calls and <code>#[Template]</code> returns) show which call shapes it
 recognises as rendering a template.</p>
@@ -2623,7 +2623,7 @@ way the Messenger lenses link a message and its handlers.</p>
 complete: the framework's events (<code>kernel.request</code>, <code>console.command</code>,
 <code>security.interactive_login</code>) are declared by the installed bundles'
 subscribers, which are not read.</p>
-<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/symfony.rs</code>
+<p><strong>Where to look:</strong> <code>src/symfony/extraction/mod.rs</code>
 (<code>emit_symfony_listener_spans</code>), <code>src/symfony/messenger.rs</code> (the handler
 side table to mirror), and <code>references/symfony-language-tools</code>
 (<code>docs/features/events.rst</code>).</p>
@@ -2736,7 +2736,7 @@ configuration: parse the expression, give each variable its class, and
 hand the member chains to the shared type engine. A per-project rule
 language for custom attributes was proposed and declined, since it does
 nothing for a project until someone writes its rules.</p>
-<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/symfony.rs</code>, and Symfony's
+<p><strong>Where to look:</strong> <code>src/symfony/extraction/mod.rs</code>, and Symfony's
 <code>ExpressionLanguage</code> component (<code>Lexer</code>, <code>Parser</code>) for the grammar.</p>
 <hr />
 <h2 id="f56-live-components">F56. Live components<a class="headerlink" href="#f56-live-components" title="Permanent link">&para;</a></h2>

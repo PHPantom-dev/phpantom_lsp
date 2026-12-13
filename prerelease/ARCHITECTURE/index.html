@@ -3645,53 +3645,54 @@ sit next to.</p>
 <a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>├── hover/                  # Hover: symbol-map dispatch, type/signature/docblock formatting
 <a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>├── definition/             # Go-to-definition (resolve, member, variable/, implementation, declaration, type_definition)
 <a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>├── resource_index.rs       # Resource documents' symbol maps and what they declare to the framework indexes
-<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>├── resource_navigation.rs  # Schema-free PHP class/member scanning and navigation in YAML/XML
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>├── laravel/                # Laravel and Livewire behind the `laravel` feature: Eloquent and other virtual members, routes, config, translations, gates, the string-key judgements and completions of Laravel's kinds; mod.rs is the facade, disabled.rs its twin
-<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>├── blade/                  # Blade templates behind the same feature: preprocessing to virtual PHP, components, directives, sections, Blade diagnostics, completion, formatting; mod.rs is the facade, disabled.rs its twin
-<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>├── symfony/                # Symfony service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners, declaring files
-<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
-<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
-<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>├── stylesheets.rs          # CSS class selectors of the workspace's `.css`, `.scss`, and `.less` files, which the class names a Yii tag's `class()` and `addClass()` take resolve against
-<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>├── references/, rename/, highlight/
-<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>├── signature_help.rs, semantic_tokens.rs, inlay_hints.rs, folding.rs, code_lens.rs
-<a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>├── document_symbols.rs, document_links.rs, workspace_symbols.rs, formatting/
-<a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>├── selection_range.rs, type_hierarchy.rs
-<a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>│
-<a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>│   # Diagnostics
-<a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>├── diagnostics/
-<a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>│   ├── mod.rs              # Module map, code naming rules, shared range helpers
-<a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>│   ├── collect.rs          # Running the fast and slow collectors over one file
-<a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>│   ├── delivery.rs         # Debounced scheduling, two-phase publish, push and pull delivery, the worker
-<a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>│   ├── external/           # PHPStan / PHPCS / PHPMD / Mago subprocess pipelines
-<a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>│   ├── stale.rs, suppression.rs, helpers.rs, ignore_rules.rs, workspace.rs
-<a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>│   └── &lt;collector&gt;.rs      # One module per diagnostic (unknown_classes, unknown_functions,
-<a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>│                           #   unknown_members/, undefined_variables/, argument_count, type_errors/, …)
-<a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>│
-<a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>│   # External tools &amp; CLI subcommands
-<a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>├── phpstan.rs, phpcs.rs, phpmd.rs, mago.rs, phpstan_ignore.rs   # External analyzer integrations
-<a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>├── analyse/                # `analyze` CLI subcommand (batch diagnostics, output formatting)
-<a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>├── fix.rs                  # `fix` CLI subcommand (automated code fixes)
-<a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>├── move_cli/               # `move` CLI subcommand (class/namespace refactoring)
-<a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>├── self_update.rs          # Binary self-update
-<a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>│
-<a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>│   # Templates &amp; shared utilities
-<a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>├── blade/                  # Laravel Blade template support (directives, preprocessor)
-<a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>├── tempest/                # Tempest templates, routes, and model property names
-<a id="__codelineno-0-90" name="__codelineno-0-90" href="#__codelineno-0-90"></a>├── template/               # Shared virtual PHP source maps and LSP coordinate translation, and what any template language reads alike: signature docblocks, call-site data, attribute names
-<a id="__codelineno-0-91" name="__codelineno-0-91" href="#__codelineno-0-91"></a>├── expr_walker.rs, array_file/, dotenv.rs   # Visiting every expression of a file; the array a PHP configuration file returns; dotenv files
-<a id="__codelineno-0-92" name="__codelineno-0-92" href="#__codelineno-0-92"></a>└── util.rs, text_position.rs, text_scan.rs, atom.rs, call_args.rs, return_collection.rs, toposort.rs, ci_map.rs, process.rs, progress.rs
-<a id="__codelineno-0-93" name="__codelineno-0-93" href="#__codelineno-0-93"></a>
-<a id="__codelineno-0-94" name="__codelineno-0-94" href="#__codelineno-0-94"></a>build.rs                    # Parses PhpStormStubsMap.php, generates the stub index at build time
-<a id="__codelineno-0-95" name="__codelineno-0-95" href="#__codelineno-0-95"></a>stubs/                      # Composer vendor dir for jetbrains/phpstorm-stubs
-<a id="__codelineno-0-96" name="__codelineno-0-96" href="#__codelineno-0-96"></a>tests/
-<a id="__codelineno-0-97" name="__codelineno-0-97" href="#__codelineno-0-97"></a>├── integration/            # One file per feature area (completion_*, definition_*, code_action_*, diagnostics_*, hover, …); shared helpers in common/mod.rs
-<a id="__codelineno-0-98" name="__codelineno-0-98" href="#__codelineno-0-98"></a>├── unit/                   # Unit tests (composer, docblock, named args, …)
-<a id="__codelineno-0-99" name="__codelineno-0-99" href="#__codelineno-0-99"></a>├── fixtures/               # Fixtures driven by fixture_runner.rs
-<a id="__codelineno-0-100" name="__codelineno-0-100" href="#__codelineno-0-100"></a>├── psalm_assertions/, phpstan_nsrt/, phpstan_data/   # `$var =&gt; 'ExpectedType'` assertion suites ported from Psalm / PHPStan
-<a id="__codelineno-0-101" name="__codelineno-0-101" href="#__codelineno-0-101"></a>├── phpstan_symfony/, phpstan_doctrine/, phpstan_phpunit/   # Projects the PHPStan Symfony, Doctrine, PHPUnit and Mockery extensions' type and rule tests run in
-<a id="__codelineno-0-102" name="__codelineno-0-102" href="#__codelineno-0-102"></a>├── larastan/               # The project Larastan's type and rule tests run in
-<a id="__codelineno-0-103" name="__codelineno-0-103" href="#__codelineno-0-103"></a>├── support/                # Code both runners share (the fixture projects' backend)
-<a id="__codelineno-0-104" name="__codelineno-0-104" href="#__codelineno-0-104"></a>└── assert_type_runner.rs, fixture_runner.rs
+<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>├── declarations.rs         # The files that declare a framework's string-key names, and the names read out of them
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>├── resource_navigation.rs  # Schema-free PHP class/member scanning and navigation in YAML/XML
+<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>├── laravel/                # Laravel and Livewire behind the `laravel` feature: Eloquent and other virtual members, routes, config, translations, gates, the string-key judgements and completions of Laravel's kinds; mod.rs is the facade, disabled.rs its twin
+<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>├── blade/                  # Blade templates behind the same feature: preprocessing to virtual PHP, components, directives, sections, Blade diagnostics, completion, formatting; mod.rs is the facade, disabled.rs its twin
+<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>├── symfony/                # Symfony behind the `symfony` feature: service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners
+<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
+<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
+<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>├── stylesheets.rs          # CSS class selectors of the workspace's `.css`, `.scss`, and `.less` files, which the class names a Yii tag's `class()` and `addClass()` take resolve against
+<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>├── references/, rename/, highlight/
+<a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>├── signature_help.rs, semantic_tokens.rs, inlay_hints.rs, folding.rs, code_lens.rs
+<a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>├── document_symbols.rs, document_links.rs, workspace_symbols.rs, formatting/
+<a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>├── selection_range.rs, type_hierarchy.rs
+<a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>│
+<a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>│   # Diagnostics
+<a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>├── diagnostics/
+<a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>│   ├── mod.rs              # Module map, code naming rules, shared range helpers
+<a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>│   ├── collect.rs          # Running the fast and slow collectors over one file
+<a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>│   ├── delivery.rs         # Debounced scheduling, two-phase publish, push and pull delivery, the worker
+<a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>│   ├── external/           # PHPStan / PHPCS / PHPMD / Mago subprocess pipelines
+<a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>│   ├── stale.rs, suppression.rs, helpers.rs, ignore_rules.rs, workspace.rs
+<a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>│   └── &lt;collector&gt;.rs      # One module per diagnostic (unknown_classes, unknown_functions,
+<a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>│                           #   unknown_members/, undefined_variables/, argument_count, type_errors/, …)
+<a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>│
+<a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>│   # External tools &amp; CLI subcommands
+<a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>├── phpstan.rs, phpcs.rs, phpmd.rs, mago.rs, phpstan_ignore.rs   # External analyzer integrations
+<a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>├── analyse/                # `analyze` CLI subcommand (batch diagnostics, output formatting)
+<a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>├── fix.rs                  # `fix` CLI subcommand (automated code fixes)
+<a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>├── move_cli/               # `move` CLI subcommand (class/namespace refactoring)
+<a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>├── self_update.rs          # Binary self-update
+<a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>│
+<a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>│   # Templates &amp; shared utilities
+<a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>├── blade/                  # Laravel Blade template support (directives, preprocessor)
+<a id="__codelineno-0-90" name="__codelineno-0-90" href="#__codelineno-0-90"></a>├── tempest/                # Tempest templates, routes, and model property names
+<a id="__codelineno-0-91" name="__codelineno-0-91" href="#__codelineno-0-91"></a>├── template/               # Shared virtual PHP source maps and LSP coordinate translation, and what any template language reads alike: signature docblocks, call-site data, attribute names
+<a id="__codelineno-0-92" name="__codelineno-0-92" href="#__codelineno-0-92"></a>├── expr_walker.rs, array_file/, dotenv.rs   # Visiting every expression of a file; the array a PHP configuration file returns; dotenv files
+<a id="__codelineno-0-93" name="__codelineno-0-93" href="#__codelineno-0-93"></a>└── util.rs, text_position.rs, text_scan.rs, atom.rs, call_args.rs, return_collection.rs, toposort.rs, ci_map.rs, process.rs, progress.rs
+<a id="__codelineno-0-94" name="__codelineno-0-94" href="#__codelineno-0-94"></a>
+<a id="__codelineno-0-95" name="__codelineno-0-95" href="#__codelineno-0-95"></a>build.rs                    # Parses PhpStormStubsMap.php, generates the stub index at build time
+<a id="__codelineno-0-96" name="__codelineno-0-96" href="#__codelineno-0-96"></a>stubs/                      # Composer vendor dir for jetbrains/phpstorm-stubs
+<a id="__codelineno-0-97" name="__codelineno-0-97" href="#__codelineno-0-97"></a>tests/
+<a id="__codelineno-0-98" name="__codelineno-0-98" href="#__codelineno-0-98"></a>├── integration/            # One file per feature area (completion_*, definition_*, code_action_*, diagnostics_*, hover, …); shared helpers in common/mod.rs
+<a id="__codelineno-0-99" name="__codelineno-0-99" href="#__codelineno-0-99"></a>├── unit/                   # Unit tests (composer, docblock, named args, …)
+<a id="__codelineno-0-100" name="__codelineno-0-100" href="#__codelineno-0-100"></a>├── fixtures/               # Fixtures driven by fixture_runner.rs
+<a id="__codelineno-0-101" name="__codelineno-0-101" href="#__codelineno-0-101"></a>├── psalm_assertions/, phpstan_nsrt/, phpstan_data/   # `$var =&gt; 'ExpectedType'` assertion suites ported from Psalm / PHPStan
+<a id="__codelineno-0-102" name="__codelineno-0-102" href="#__codelineno-0-102"></a>├── phpstan_symfony/, phpstan_doctrine/, phpstan_phpunit/   # Projects the PHPStan Symfony, Doctrine, PHPUnit and Mockery extensions' type and rule tests run in
+<a id="__codelineno-0-103" name="__codelineno-0-103" href="#__codelineno-0-103"></a>├── larastan/               # The project Larastan's type and rule tests run in
+<a id="__codelineno-0-104" name="__codelineno-0-104" href="#__codelineno-0-104"></a>├── support/                # Code both runners share (the fixture projects' backend)
+<a id="__codelineno-0-105" name="__codelineno-0-105" href="#__codelineno-0-105"></a>└── assert_type_runner.rs, fixture_runner.rs
 </code></pre></div>
 <p><strong>The shared type engine lives under <code>type_engine/</code>.</strong> <code>type_engine/resolver/</code>,
 <code>type_engine/variable/</code> (including the <code>forward_walk/</code> forward walker),
@@ -3859,8 +3860,8 @@ equivalent:</p>
 <li><strong>Yii DI definitions</strong> (<code>yii.definitions</code>): each class a Yii DI definition binds (<code>MailerInterface::class =&gt; [...]</code>) or builds (<code>'class' =&gt; Mailer::class</code>), by the range of the class's name. A definition is recognised by its shape wherever it is written (<code>yii/extraction/definitions.rs</code>). Its <code>'name()'</code> and <code>'$name'</code> keys are ordinary <code>MemberAccess</code> spans on the class (<code>DocblockMemberRef::YiiDefinition</code>), so the member machinery navigates, renames, and checks them, and the arguments a method key passes by name are <code>YiiDefinitionArgument</code> string keys. The files holding a definition are among the declaring files, which is how go-to-implementation and the CodeLens on a class find the definitions that bind it. Each definition array that builds a known class is also kept by where it starts (<code>yii.definition_bodies</code>), so <code>yii/diagnostics/definitions.rs</code> can find it in the AST and check its keys and values against the class, feeding the arguments through the call argument check.</li>
 <li><strong>Yii Active Record relations</strong> (<code>yii.relations</code>): each relation a record's <code>relation()</code> family or a query's <code>with()</code> and <code>joinWith()</code> names, one per segment of a path (<code>'author.profile'</code>), with the call's receiver and the segments before it (<code>yii/extraction/active_record.rs</code>). A relation is not a member of the record, so it is kept beside the spans: the parser reads the arms of a record's <code>relationQuery()</code> onto the method (<code>MethodExtras::record_relations</code>), and <code>yii/active_record.rs</code> lists them with the <code>get{Name}Query()</code> getters of a record that uses <code>MagicRelationsTrait</code>. An attribute the record's <code>get()</code> family names is an ordinary <code>MemberAccess</code> span on the receiver (<code>DocblockMemberRef::YiiAttribute</code>), so the member machinery navigates, renames, and checks it on the records among the receiver's classes. A record that declares no properties reads its attributes from its table's columns instead: <code>yii/migrations.rs</code> applies the <code>up()</code> methods of the migrations the <code>yiisoft/db-migration</code> params point at, in file name order, into a schema cached on the backend, and the parser keeps a <code>tableName()</code> that returns a literal on the method (<code>MethodExtras::record_table</code>). The record a query is for comes from the type engine: a third-party patch makes the package's queries generic over their model (<code>stub_patches/active_record.rs</code>).</li>
 <li><strong>Yii queries</strong> (<code>yii.queries</code>, <code>yii.query_names</code>): each <code>yiisoft/db</code> query chain that names tables or columns, read whole from its outermost call (<code>yii/extraction/queries.rs</code>), with the receiver of its first such call and the tables its <code>from()</code> and joins name, aliases included, plus those the earlier chains on the same variable in the same function named, and each table and column name it writes as a string, keyed to its chain. The extractor cannot see types, so <code>yii/queries.rs</code> resolves the receiver, keeps only a query, adds the table of the record an Active Record query is for, and reads the names against the schema <code>yii/migrations.rs</code> builds. A table named by a class constant (<code>Table::POST . ' p'</code>) is kept as the constant and read from the class when the chain is resolved; the migrations read theirs the same way, and the schema is forgotten when the class's file changes.</li>
-<li><strong>Messenger handlers</strong> (<code>messenger_handlers</code>): each method a Symfony <code>#[AsMessageHandler]</code> registers, with the message class it receives, read from the attribute's <code>handles:</code> or the method's first parameter type. A handler is a fact about a class rather than a string at a cursor, so it is a side table rather than a span. The files holding one are among the Symfony declaring files (<code>symfony/mod.rs</code>), which is how the CodeLens on a message class finds the handlers that receive it.</li>
-<li><strong>Event subscriptions keyed by a constant</strong> (<code>event_constant_keys</code>, <code>event_listener_lists</code>): each key of a subscriber's <code>getSubscribedEvents()</code> map written as a class constant (<code>KernelEvents::REQUEST</code>), with the class resolved at extraction and the constant's name. The event name is the constant's value, which only loading the class gives, so the Symfony declaration lookup (<code>symfony/mod.rs</code>) reads it, inherited constants included, when names are asked for, and the reference index never does. Beside them, the subscriptions whose value lists other than one listener are kept by where their key starts, for the listener count hover shows.</li>
+<li><strong>Messenger handlers</strong> (<code>symfony.messenger_handlers</code>): each method a Symfony <code>#[AsMessageHandler]</code> registers, with the message class it receives, read from the attribute's <code>handles:</code> or the method's first parameter type. A handler is a fact about a class rather than a string at a cursor, so it is a side table rather than a span. The files holding one are among the declaring files (<code>declarations.rs</code>), which is how the CodeLens on a message class finds the handlers that receive it.</li>
+<li><strong>Event subscriptions keyed by a constant</strong> (<code>symfony.event_constant_keys</code>, <code>symfony.event_listener_lists</code>): each key of a subscriber's <code>getSubscribedEvents()</code> map written as a class constant (<code>KernelEvents::REQUEST</code>), with the class resolved at extraction and the constant's name. The event name is the constant's value, which only loading the class gives, so the Symfony declaration lookup (<code>symfony/project.rs</code>) reads it, inherited constants included, when names are asked for, and the reference index never does. Beside them, the subscriptions whose value lists other than one listener are kept by where their key starts, for the listener count hover shows.</li>
 </ul>
 <h3 id="tier-2-stored-byte-offsets-cross-file-jumps">Tier 2: Stored Byte Offsets (cross-file jumps)<a class="headerlink" href="#tier-2-stored-byte-offsets-cross-file-jumps" title="Permanent link">&para;</a></h3>
 <p><code>MethodInfo</code>, <code>PropertyInfo</code>, <code>ConstantInfo</code>, and <code>FunctionInfo</code> each carry a <code>name_offset: u32</code> field recording the byte offset of the member's name token in the source file. <code>ClassInfo</code> carries <code>keyword_offset: u32</code> for the <code>class</code>/<code>interface</code>/<code>trait</code>/<code>enum</code> keyword. These are populated during parsing.</p>
@@ -3888,7 +3889,7 @@ emits it.</p>
 <p>The spans come from two places, and nowhere else:</p>
 <ul>
 <li><strong>PHP</strong> is read from the AST during symbol-map extraction
-  (<code>symbol_map/extraction/laravel/</code>, <code>symbol_map/extraction/symfony.rs</code>,
+  (<code>laravel/symbol_map/extraction/</code>, <code>symfony/extraction/</code>,
   <code>yii/extraction/views.rs</code>, and <code>yii/extraction/routes.rs</code>).
   A function, an attribute, or a <code>new</code> is recognised by its resolved name.
   A method call whose name is too common to claim on sight (<code>get()</code>,
@@ -3908,11 +3909,11 @@ emits it.</p>
   <code>Backend::is_resource_uri</code>, not the URI alone.</li>
 </ul>
 <p>Completion asks the same questions: it judges the call under the cursor
-with the predicates extraction uses (<code>symfony_receiver_method</code>, the
+with the predicates extraction uses (<code>receiver_method</code>, the
 attribute checks), and a configuration file through the same scan, so
 completion and navigation cannot disagree about which strings name what.</p>
 <p>A Symfony name is declared by a span with <code>is_write</code> set, so there is no
-separate table of declarations. <code>symfony/mod.rs</code> only tracks which files
+separate table of declarations. <code>declarations.rs</code> only tracks which files
 hold one (the configuration, the controllers with <code>#[Route]</code>s, the
 listeners, the catalogues), and reads the declared names out of those
 files' symbol maps on demand. The maps are kept current by the ordinary
@@ -3933,8 +3934,9 @@ itself declares nothing: the CodeLens at its top runs the same search.</p>
 (the wasm module) does not carry it. Each framework is a Cargo feature, on
 by default, and its module is the only way the core reaches it. WordPress
 (<code>src/wordpress/</code>), Inertia (<code>src/inertia/</code>), Laravel, Doctrine
-(<code>src/doctrine/</code>), Drupal (<code>src/drupal/</code>), Magento (<code>src/magento/</code>), Tempest
-(<code>src/tempest/</code>), Twig (<code>src/twig/</code>) and Yii (<code>src/yii/</code>) follow the pattern,
+(<code>src/doctrine/</code>), Drupal (<code>src/drupal/</code>), Magento (<code>src/magento/</code>), Symfony
+(<code>src/symfony/</code>), Tempest (<code>src/tempest/</code>), Twig (<code>src/twig/</code>) and Yii
+(<code>src/yii/</code>) follow the pattern,
 described here for WordPress:</p>
 <ul>
 <li><strong>The module root is a facade.</strong> <code>wordpress/mod.rs</code> declares its
@@ -3980,14 +3982,16 @@ described here for WordPress:</p>
 code reaches them today, so they are compiled in or out together;
 <code>inertia</code> requires <code>laravel</code>. Blade without Laravel (as BladeOne runs it)
 would be a later split, the way Twig works without Symfony.</p>
-<p>Twig is its own feature because it is used outside Symfony, and <code>drupal</code>
-requires it, since Drupal's templates are Twig. Symfony is not behind a
-feature yet, so it still reads templates itself, with the lexical helpers
-in <code>twig::syntax</code>, which are compiled in every build, and its few readers
-of templates allow <code>dead_code</code> without <code>twig</code>. Shared
+<p>Twig is its own feature because it is used outside Symfony. <code>symfony</code>
+requires it, since Symfony reads its route and translation names out of
+templates too, and <code>drupal</code> requires both, since Drupal's templates are
+Twig and its container and routes are Symfony's. Shared
 machinery a framework feature drives but that is not framework-shaped
 stays in the core: the template layer (<code>src/template/</code>, which Tempest
-views use too), and the string-key passes, whose core half judges every
+views use too), the index of the files that declare a framework's names
+(<code>src/declarations.rs</code>, which every framework with string keys feeds), the
+typed-receiver sites extraction records for any framework
+(<code>symbol_map/extraction/receiver_sites.rs</code>), and the string-key passes, whose core half judges every
 framework's keys and hands only Laravel's kinds to <code>src/laravel/</code>. A core
 helper only Laravel calls carries <code>#[cfg(feature = "laravel")]</code>, and a
 shared field or enum variant only Laravel reads or builds carries
