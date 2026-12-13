@@ -874,7 +874,9 @@ impl TextArgs<'_> {
         // preserves surrounding structure like `T&MockInterface`
         // instead of collapsing it to bare `T`. The substituted
         // branch can itself be a conditional (`(B is 0|1 ? C :
-        // C|null)`), so it is resolved in turn.
+        // C|null)`), so it is resolved in turn. A bare `class-string`
+        // binds nothing, so any class the argument names just takes the
+        // then branch.
         let substitute_bound = |resolved_ty: PhpType| -> Option<PhpType> {
             match class_string_bound_name {
                 Some(bound_name) if bound_is_template => {
@@ -882,7 +884,7 @@ impl TextArgs<'_> {
                         std::collections::HashMap::from([(bound_name.to_string(), resolved_ty)]);
                     self.resolve(&cond.then_type.substitute(&subs))
                 }
-                _ => Some(resolved_ty),
+                _ => choose_branch(true),
             }
         };
 

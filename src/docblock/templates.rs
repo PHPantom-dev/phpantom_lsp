@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use super::tag_kind::TagKind;
 
 use super::parser::{DocblockInfo, TagInfo, TagValueInfo, parse_docblock_for_tags};
+use crate::atom::atom;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{TemplateVariance, TypeAliasDef};
 use crate::util::strip_fqn_prefix;
@@ -466,11 +467,12 @@ pub fn synthesize_template_conditional_from_info(
     }
     let param_name = param_names.into_iter().next()?;
 
+    let template = PhpType::named(atom(stripped_name));
     Some(PhpType::conditional(
         format!("${param_name}"),
         false,
-        PhpType::class_string(None),
-        PhpType::mixed(),
+        PhpType::class_string(Some(template.clone())),
+        template,
         PhpType::mixed(),
     ))
 }

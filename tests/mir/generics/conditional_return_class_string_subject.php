@@ -14,7 +14,7 @@ class Foo {}
 function pick(string|int $c) { return is_string($c) ? 1 : ''; }
 
 $a = pick(Foo::class);
-assertType('int', $a); // SKIP A conditional return on `class-string` gives the class for a `Foo::class` argument (PHPantom gives `Foo`)
+assertType('int', $a);
 echo $a;
 $b = pick(1);
 assertType('string', $b);

@@ -51,23 +51,6 @@ Once a release includes it, bump the mago pins and drop the SKIP on the
 ported Psalm fixture `tests/psalm_assertions/callable.php`, which marks it
 with this entry's title and passes against the patched parser.
 
-### B1117. A conditional return on `class-string` gives the class for a `Foo::class` argument
-
-**Impact: Medium · Complexity: Low**
-
-```php
-/** @return ($c is class-string ? int : string) */
-function pick(string|int $c) {}
-
-pick(Foo::class);   // `Foo`, should be `int`
-```
-
-The condition is read as if it were `class-string<T>` binding a template,
-so the call answers with the class the argument names instead of
-evaluating the conditional. A plain `pick(1)` gives `string` as it should.
-Found by mir's `conditional_return_class_string_subject.phpt`
-(`tests/mir/generics/`).
-
 ## Standard-library return types
 
 ### B1132. `count_chars()` does not take its return type from the mode

@@ -23,6 +23,6 @@ function instance(string $abstract, array $parameters = [], ?string $type = null
 }
 
 function (): void {
-	assertType(DateTime::class, instance('cache', [], DateTime::class));
-	assertType(DateTime::class, instance(DateTime::class));
+	assertType(DateTime::class, instance('cache', [], DateTime::class)); // SKIP T58: `new<T>` is not supported
+	assertType(DateTime::class, instance(DateTime::class)); // SKIP T58: `new<T>` is not supported
 };

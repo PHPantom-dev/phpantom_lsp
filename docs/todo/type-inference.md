@@ -690,7 +690,9 @@ that class, a `class-string<C>` gives `C`, anything else `object`. 21
 assertions of the WordPress stubs fixtures (`tests/wordpress_stubs/`)
 are marked with this, and three of Mago's
 (`tests/mago/new_and_template_type.php`), which cover `new<Foo::class>`,
-`new<class-string<Bar>>` and `new<class-string>` written outright.
+`new<class-string<Bar>>` and `new<class-string>` written outright, and
+both of PHPStan's `tests/phpstan_nsrt/bug-11188.php` (`new<T>` in the
+then branch of a `class-string` conditional).
 mir resolves it at the call site (`crates/mir-analyzer/src/subtype.rs`),
 beside Mago and PHPStan as a reference.
 
