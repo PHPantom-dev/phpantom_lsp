@@ -967,23 +967,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1102. An array appended to itself under a condition hangs analysis
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1652,23 +1635,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1102. An array appended to itself under a condition hangs analysis
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1856,22 +1822,7 @@ unset or <code>null</code>, the way PHPStan's conditional expression holders do.
 ported <code>tests/phpstan_nsrt/bug-15748.php</code> marks the ternary case with this
 entry's title.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis">B1102. An array appended to itself under a condition hangs analysis<a class="headerlink" href="#b1102-an-array-appended-to-itself-under-a-condition-hangs-analysis" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$row = [1];</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">if (rand()) { $row[] = $row; }</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">if (rand()) { $row[] = $row; }</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">// … repeated</span>
-</code></pre></div>
-<p>Each conditional self-append nests the previous type inside the new one
-and unions it with the old, so the type grows exponentially, and something
-that walks or compares it grows faster still. On a debug build, <code>analyze</code>
-takes 0.16s for six such statements, 1.3s for eight and 118s for ten, and
-PHPStan's 18-statement benchmark (<code>tests/bench/data/bug-6948.php</code>) does
-not finish. PHPStan bounds the nesting depth of a constant array it builds;
-find which step goes superexponential first (the union, the shape's
-printing, or a comparison that re-walks it) and fix that rather than
-capping the depth to hide it.</p>
+<p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
