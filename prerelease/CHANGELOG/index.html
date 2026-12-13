@@ -6692,6 +6692,9 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A <code>setUp()</code> that always ends the test no longer needs the parent's.</strong> A hook whose every path skips, fails or throws, through <code>markTestSkipped()</code>, <code>markTestIncomplete()</code>, <code>fail()</code> or a <code>throw</code>, is no longer told to call <code>parent::setUp()</code>.</li>
+<li><strong><code>@covers</code> and <code>@see</code> can name a namespaced function.</strong> <code>@covers \App\formatPrice</code> now navigates to the function and is no longer reported as an unknown class.</li>
+<li><strong>An unknown property on an object shape names the shape.</strong> The diagnostic now reads <code>object{id: string}::$emial</code> instead of naming an internal class.</li>
 <li><strong>A stub class also holds in the file that declares the class it corrects.</strong> A call made in that file, through a parameter or <code>$this</code>, now returns the type the stub gives the method instead of a mix of the stub's and the file's own.</li>
 <li><strong>Class constants are no longer offered through <code>@mixin</code>.</strong> A mixin forwards only methods and properties, so <code>Foo::</code> no longer completes the constants of a <code>@mixin</code> class, and hover and go-to-definition no longer follow them.</li>
 <li><strong>A trait method that implements another trait's abstract one.</strong> When one used trait declares a method abstract and another, or a parent class, implements it, hover, go-to-definition and the inferred return type now follow the implementation, as PHP does, whatever the order of the <code>use</code> list.</li>

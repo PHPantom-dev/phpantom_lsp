@@ -1231,39 +1231,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1098. <code>@covers</code> naming a namespaced function is read as a class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1099. A <code>setUp()</code> that always ends the test is told to call the parent's
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2111,39 +2078,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1098. <code>@covers</code> naming a namespaced function is read as a class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1099. A <code>setUp()</code> that always ends the test is told to call the parent's
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2456,43 +2390,6 @@ the spellings the template never did. The ported Mockery fixtures in
 <code>tests/fixtures/phpstan_phpunit/</code> (<code>mockery</code>, <code>mockery_bar</code>,
 <code>mockery_different_namespace</code>, <code>mockery_isolated</code>) mark every report this
 causes as a false positive.</p>
-<h3 id="b1098-covers-naming-a-namespaced-function-is-read-as-a-class">B1098. <code>@covers</code> naming a namespaced function is read as a class<a class="headerlink" href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/** @covers \App\formatPrice */</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
-</code></pre></div>
-<p>Up to PHPUnit 9, <code>@covers</code> without <code>::</code> names a function as well as a
-class, and PHPUnit tries both. PHPantom emits the name as a class
-reference only, so it reports <code>Class App\formatPrice not found</code> and does
-not navigate to the function. The ported <code>class_covers_exists</code> fixture
-marks it as a false positive.</p>
-<h3 id="b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents">B1099. A <code>setUp()</code> that always ends the test is told to call the parent's<a class="headerlink" href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">protected function setUp(): void</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">{</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>A hook whose every path ends the test, through <code>markTestSkipped()</code>,
-<code>markTestIncomplete()</code>, <code>fail()</code> or a <code>throw</code>, never lets the parent's
-hook matter, and PHPStan does not report it. <code>missing_parent_calls()</code>
-(<code>src/diagnostics/parent_calls.rs</code>) does. Skip a body whose end
-<code>body_end_is_reachable()</code> finds unreachable with typed flow facts, as
-<code>missing_return.rs</code> builds them, and that holds no <code>return</code>. The ported
-<code>should_call_parent_methods</code> fixture marks the six cases as false
-positives.</p>
-<h3 id="b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class">B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class<a class="headerlink" href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">function f(object $u): void {</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>An object shape resolves to a synthetic <code>__object_shape</code> class
-(<code>src/types/resolved_type.rs</code>), and the unknown-member diagnostic prints
-that class name as the owner. The user never wrote it and cannot look it
-up. Name the shape as written, the way PHPStan does
-(<code>object{id: string, email: string|null}::$emial</code>).</p>
 
 
 
