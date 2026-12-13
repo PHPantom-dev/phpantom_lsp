@@ -1,7 +1,8 @@
 #[cfg(feature = "laravel")]
-use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace, uri_for};
+use crate::common::{LARAVEL_SRC_COMPOSER, create_initialized_psr4_workspace};
 use crate::common::{
     create_psr4_workspace, create_test_backend, open_document, open_php, references_response,
+    uri_for,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
