@@ -1117,23 +1117,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Blade">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1095-a-multi-file-livewire-components-view-does-not-read-its-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1095. A multi-file Livewire component's view does not read its class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1919,23 +1902,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Blade">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1095-a-multi-file-livewire-components-view-does-not-read-its-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1095. A multi-file Livewire component's view does not read its class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2203,27 +2169,7 @@ PHPantom takes any class it names (<code>extract_customisation</code> in
 belongs where the custom builder is resolved, since extraction does not
 load classes.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<h3 id="b1095-a-multi-file-livewire-components-view-does-not-read-its-class">B1095. A multi-file Livewire component's view does not read its class<a class="headerlink" href="#b1095-a-multi-file-livewire-components-view-does-not-read-its-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium (Livewire 4 projects) · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>resources/views/components/⚡counter/counter.php
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>resources/views/components/⚡counter/counter.blade.php
-</code></pre></div>
-<p>A Livewire 4 multi-file component writes its class as <code>new class extends
-Component { … };</code> in <code>name.php</code> beside its view <code>name.blade.php</code>, and
-Livewire renders the view with that class bound to <code>$this</code> and its public
-properties as variables, as it does for a single-file component. The PHP
-file is parsed as an ordinary file, so the class is anonymous and only
-reachable from inside the file: the view's <code>$this</code> is untyped, its
-properties are reported undefined, its <code>wire:</code> values are not checked or
-completed, and a <code>&lt;livewire:counter&gt;</code> tag offers no attributes. The class
-needs a project-wide name, derived from its path the way a single-file
-component's is (<code>view_component_class_name</code> in <code>src/blade/mod.rs</code>), so the
-view can be wrapped in a method of it (<code>template_component_scope</code> in
-<code>src/blade/backing_class.rs</code>) and <code>livewire_target_class</code> in
-<code>src/blade/discovery.rs</code> can resolve a <code>LivewireTarget::File</code> naming the
-PHP file. Naming the anonymous class where the parser extracts it
-(<code>src/parser/anonymous.rs</code>) breaks the <code>__anonymous@</code> lookups that find
-<code>$this</code> inside it, so the name has to be given without losing those.</p>
+<p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
