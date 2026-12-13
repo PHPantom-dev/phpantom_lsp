@@ -3024,7 +3024,9 @@ that class, a <code>class-string&lt;C&gt;</code> gives <code>C</code>, anything 
 assertions of the WordPress stubs fixtures (<code>tests/wordpress_stubs/</code>)
 are marked with this, and three of Mago's
 (<code>tests/mago/new_and_template_type.php</code>), which cover <code>new&lt;Foo::class&gt;</code>,
-<code>new&lt;class-string&lt;Bar&gt;&gt;</code> and <code>new&lt;class-string&gt;</code> written outright.
+<code>new&lt;class-string&lt;Bar&gt;&gt;</code> and <code>new&lt;class-string&gt;</code> written outright, and
+both of PHPStan's <code>tests/phpstan_nsrt/bug-11188.php</code> (<code>new&lt;T&gt;</code> in the
+then branch of a <code>class-string</code> conditional).
 mir resolves it at the call site (<code>crates/mir-analyzer/src/subtype.rs</code>),
 beside Mago and PHPStan as a reference.</p>
 <hr />
