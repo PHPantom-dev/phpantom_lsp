@@ -514,10 +514,11 @@ impl Backend {
         match target {
             LivewireTarget::Class(fqn) => Some(fqn),
             LivewireTarget::File(path) => {
-                if !path.to_string_lossy().ends_with(".blade.php") {
-                    return None;
-                }
-                let fqn = super::view_component_class_name_for_path(&path);
+                let fqn = if path.to_string_lossy().ends_with(".blade.php") {
+                    super::view_component_class_name_for_path(&path)
+                } else {
+                    self.register_multi_file_class(&path)
+                };
                 self.find_or_load_class(&fqn)?;
                 Some(fqn)
             }

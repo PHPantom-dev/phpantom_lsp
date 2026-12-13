@@ -45,7 +45,14 @@ impl Backend {
                 // since changed.  Comparing signatures is not worth it here:
                 // the name is already offset-specific, so an edit that reaches
                 // one at all has almost certainly changed it.
-                for fqn in &update.old_anon_fqns {
+                // So does the name a multi-file Livewire component's class
+                // is known by beyond its file.
+                let named = if update.old_anon_fqns.is_empty() {
+                    Vec::new()
+                } else {
+                    self.multi_file_class_names_in(&update.uri)
+                };
+                for fqn in update.old_anon_fqns.iter().chain(&named) {
                     changed_names.push(crate::resolution_deps::dep_key(fqn));
                     evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
                     any_signature_changed = true;

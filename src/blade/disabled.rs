@@ -204,6 +204,14 @@ impl Backend {
 
     pub(crate) fn forget_blade_uri(&self, _uri: &str) {}
 
+    pub(crate) fn multi_file_class_names_in(&self, _uri: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub(crate) fn multi_file_class_uri(&self, _name: &str) -> Option<String> {
+        None
+    }
+
     pub(crate) fn lower_blade_template(
         &self,
         _uri: &str,

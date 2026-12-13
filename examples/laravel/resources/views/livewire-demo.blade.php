@@ -8,6 +8,11 @@
          component, whose class sits at the top of its template. --}}
     <livewire:todo-list />
 
+    {{-- Try: Ctrl+Click `livewire:checklist` to open the multi-file
+         component's class, or type a space after the name to list the
+         properties it takes. --}}
+    <livewire:checklist />
+
     {{-- Try: hover `livewire:countr` to see it reported as an unknown
          component. --}}
     <livewire:countr />

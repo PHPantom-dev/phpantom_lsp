@@ -143,18 +143,21 @@ impl Backend {
         }
     }
 
-    /// The variables a single-file Livewire component written in the
-    /// template at `uri` hands the rest of the template, and the name its
-    /// class is declared under, which the template's `$this` is bound to.
+    /// The variables the class of the view-based Livewire component whose
+    /// template is at `uri` hands the template, and the name the class is
+    /// known by, which the template's `$this` is bound to: the class a
+    /// single-file component writes in the template itself, or the one a
+    /// multi-file component writes in the PHP file beside it.
     ///
-    /// The class is read from the template's own last parse, so before
-    /// that only the name is known.
+    /// A single-file component's class is read from the template's own
+    /// last parse, so before that only the name is known.
     pub(crate) fn template_component_scope(
         &self,
         uri: &str,
         content: &str,
     ) -> Option<(InjectedVars, String)> {
-        let fqn = crate::blade::template_component_class(uri, content)?;
+        let fqn = crate::blade::template_component_class(uri, content)
+            .or_else(|| self.multi_file_view_class(uri))?;
         let vars = self
             .find_or_load_class(&fqn)
             .filter(|class| class.fqn().eq_ignore_ascii_case(&fqn))

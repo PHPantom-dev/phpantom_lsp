@@ -16,7 +16,7 @@ use crate::types::{ClassInfo, FacadeAccessor};
 /// Laravel's part in class loading.
 pub(crate) const CLASS_LOAD_HOOKS: ClassLoadHooks = ClassLoadHooks {
     claim_name: claim_laravel_name,
-    fallback: Backend::resolve_laravel_alias,
+    fallback: laravel_fallback,
     refine: refine_laravel_class,
     refine_generation: laravel_refine_generation,
 };
@@ -42,6 +42,14 @@ fn claim_laravel_name(backend: &Backend, name: &str) -> Option<Option<Arc<ClassI
         return Some(backend.resolve_laravel_alias(name));
     }
     None
+}
+
+/// The class for a name nothing declares: the class of a multi-file
+/// Livewire component, or what a Laravel alias stands for.
+fn laravel_fallback(backend: &Backend, name: &str) -> Option<Arc<ClassInfo>> {
+    backend
+        .multi_file_component_class(name)
+        .or_else(|| backend.resolve_laravel_alias(name))
 }
 
 /// The sum of the generations of every index [`refine_laravel_class`] reads.

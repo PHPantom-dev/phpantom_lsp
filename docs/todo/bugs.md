@@ -258,31 +258,7 @@ load classes.
 
 ## Blade
 
-### B1095. A multi-file Livewire component's view does not read its class
-
-**Impact: Low-Medium (Livewire 4 projects) · Complexity: Medium**
-
-```
-resources/views/components/⚡counter/counter.php
-resources/views/components/⚡counter/counter.blade.php
-```
-
-A Livewire 4 multi-file component writes its class as `new class extends
-Component { … };` in `name.php` beside its view `name.blade.php`, and
-Livewire renders the view with that class bound to `$this` and its public
-properties as variables, as it does for a single-file component. The PHP
-file is parsed as an ordinary file, so the class is anonymous and only
-reachable from inside the file: the view's `$this` is untyped, its
-properties are reported undefined, its `wire:` values are not checked or
-completed, and a `<livewire:counter>` tag offers no attributes. The class
-needs a project-wide name, derived from its path the way a single-file
-component's is (`view_component_class_name` in `src/blade/mod.rs`), so the
-view can be wrapped in a method of it (`template_component_scope` in
-`src/blade/backing_class.rs`) and `livewire_target_class` in
-`src/blade/discovery.rs` can resolve a `LivewireTarget::File` naming the
-PHP file. Naming the anonymous class where the parser extracts it
-(`src/parser/anonymous.rs`) breaks the `__anonymous@` lookups that find
-`$this` inside it, so the name has to be given without losing those.
+No outstanding items.
 
 ## Templates
 

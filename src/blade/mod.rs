@@ -51,6 +51,8 @@ mod lowering;
 #[cfg(feature = "laravel")]
 pub(crate) mod markers;
 #[cfg(feature = "laravel")]
+pub(crate) mod multi_file;
+#[cfg(feature = "laravel")]
 pub(crate) mod outline;
 #[cfg(feature = "laravel")]
 pub(crate) mod pairing;

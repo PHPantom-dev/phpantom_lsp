@@ -51,9 +51,11 @@ pub fn is_scope_class(name: &str) -> bool {
 /// single-file Livewire component carries in its template.
 const VIEW_COMPONENT_PREFIX: &str = "__livewire_view_";
 
-/// The name the anonymous class written in the template at `path` is
-/// declared under, so the template's body, the tags that render it, and
-/// the `wire:` attributes in it can all name the class.
+/// The name the anonymous class of a view-based component is known by
+/// across the project, derived from the file it is written in: the
+/// template of a single-file component, the PHP file of a multi-file one.
+/// The template's body, the tags that render the component, and the
+/// `wire:` attributes in its view can then all name the class.
 ///
 /// The file's stem keeps the name readable where it surfaces (a hover on
 /// `$this`); a hash of the whole path keeps two components with the same
@@ -62,7 +64,10 @@ const VIEW_COMPONENT_PREFIX: &str = "__livewire_view_";
 fn view_component_class_name(path: &str) -> String {
     let path = path.replace('\\', "/");
     let file = path.rsplit('/').next().unwrap_or(&path);
-    let stem = file.strip_suffix(".blade.php").unwrap_or(file);
+    let stem = file
+        .strip_suffix(".blade.php")
+        .or_else(|| file.strip_suffix(".php"))
+        .unwrap_or(file);
     let stem = super::discovery::strip_zap(stem);
     // FNV-1a: stable across runs and platforms, unlike the std hasher.
     let mut hash: u32 = 0x811c_9dc5;
@@ -107,6 +112,43 @@ pub fn is_view_component_class(name: &str) -> bool {
 /// under, when the template carries one.
 pub(crate) fn template_component_class(uri: &str, content: &str) -> Option<String> {
     super::discovery::leading_class_block(content).then(|| view_component_class_name_for_uri(uri))
+}
+
+/// The PHP file holding the class of the Livewire 4 multi-file component
+/// whose view is the template at `view`, when it is one: the two sit side
+/// by side in a directory named after them (`⚡counter/counter.php` beside
+/// `⚡counter/counter.blade.php`).
+pub(crate) fn multi_file_component_php(view: &std::path::Path) -> Option<std::path::PathBuf> {
+    let stem = view.file_name()?.to_str()?.strip_suffix(".blade.php")?;
+    if !in_component_dir(view, stem) {
+        return None;
+    }
+    let php = view.with_file_name(format!("{stem}.php"));
+    php.is_file().then_some(php)
+}
+
+/// The view of the Livewire 4 multi-file component whose class the PHP
+/// file at `php` holds, when it holds one (see [`multi_file_component_php`]).
+pub(crate) fn multi_file_component_view(php: &std::path::Path) -> Option<std::path::PathBuf> {
+    let file = php.file_name()?.to_str()?;
+    if file.ends_with(".blade.php") {
+        return None;
+    }
+    let stem = file.strip_suffix(".php")?;
+    if !in_component_dir(php, stem) {
+        return None;
+    }
+    let view = php.with_file_name(format!("{stem}.blade.php"));
+    view.is_file().then_some(view)
+}
+
+/// Whether the file at `path` sits in the directory a multi-file component
+/// named `stem` keeps its files in, Livewire's marker on it or not.
+fn in_component_dir(path: &std::path::Path, stem: &str) -> bool {
+    path.parent()
+        .and_then(std::path::Path::file_name)
+        .and_then(|dir| dir.to_str())
+        .is_some_and(|dir| super::discovery::strip_zap(dir) == stem)
 }
 
 /// The contents of the plain string literal `text` starts with, as a

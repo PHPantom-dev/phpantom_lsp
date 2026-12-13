@@ -240,13 +240,17 @@ pub(crate) struct WireCandidate {
 impl Backend {
     /// The Livewire component class the template at `uri` renders with.
     ///
-    /// A single-file component's is the class the template carries.
+    /// A single-file component's is the class the template carries, and a
+    /// multi-file component's the one the PHP file beside it declares.
     /// Otherwise it is read from the template's cached scope when a refresh
     /// pass built one, and worked out from its view names when not.
     pub(crate) fn livewire_view_component(&self, uri: &str) -> Option<Arc<ClassInfo>> {
         if let Some(content) = self.get_file_content_arc(uri)
             && let Some(fqn) = crate::blade::template_component_class(uri, &content)
         {
+            return self.find_or_load_class(&fqn);
+        }
+        if let Some(fqn) = self.multi_file_view_class(uri) {
             return self.find_or_load_class(&fqn);
         }
         let cached = self

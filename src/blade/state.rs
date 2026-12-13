@@ -23,6 +23,9 @@ pub(crate) struct BladeState {
     /// class `$this` is bound to.  Lets re-inference passes skip templates
     /// whose scope is unchanged.
     pub(crate) injected_vars: RwLock<HashMap<String, super::call_site_inference::BladeScope>>,
+    /// The names given to the classes of multi-file Livewire components,
+    /// each with the PHP file declaring it (see [`super::multi_file`]).
+    pub(crate) multi_file_classes: RwLock<HashMap<String, super::multi_file::MultiFileClass>>,
 }
 
 impl crate::Backend {

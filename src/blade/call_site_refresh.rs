@@ -256,6 +256,20 @@ impl Backend {
             self.refresh_blade_layout_children(caller_uri);
             return;
         }
+        // The class of a multi-file component is the scope of the view
+        // beside it.
+        if let Some(view) = crate::util::uri_to_path(caller_uri)
+            .and_then(|php| crate::blade::multi_file_component_view(&php))
+        {
+            let view_uri = crate::util::path_to_uri(&view);
+            if self.template_virtual_php_arc(&view_uri).is_some()
+                && let Some(content) = self.get_file_content(&view_uri)
+                && self.reinfer_and_reparse_blade(&view_uri, &content)
+            {
+                self.schedule_diagnostics(view_uri.clone());
+                self.refresh_blade_render_targets(vec![view_uri]);
+            }
+        }
         let Some(map) = self.symbol_map_for(caller_uri) else {
             return;
         };

@@ -119,6 +119,7 @@ impl Backend {
                 crate::composer::resolve_class_path(&mappings, &workspace_root, class_name)?;
             Some(crate::util::path_to_uri(&file_path))
         })
+        .or_else(|| self.multi_file_class_uri(class_name))
     }
 
     /// Find the position of `class`'s member declaration (method,

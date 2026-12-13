@@ -579,3 +579,106 @@ async fn a_tag_naming_a_single_file_component_offers_its_properties() {
     assert!(labels.contains(&"name"), "{labels:?}");
     assert!(labels.contains(&":name"), "{labels:?}");
 }
+
+// ─── A multi-file component's class ─────────────────────────────────────────
+
+const STEPS_CLASS_PATH: &str = "resources/views/components/\u{26A1}steps/steps.php";
+
+const STEPS_VIEW_PATH: &str = "resources/views/components/\u{26A1}steps/steps.blade.php";
+
+const STEPS_CLASS: &str = "<?php\n\
+use Livewire\\Component;\n\
+\n\
+new class extends Component {\n\
+    /** @var list<string> */ public array $steps = [];\n\
+\n\
+    public function add(): void { $this->steps[] = ''; }\n\
+};\n";
+
+const STEPS_VIEW: &str = "<button wire:click=\"add\">Add</button>\n\
+<button wire:click=\"remove\">Remove</button>\n\
+@foreach ($steps as $step) {{ $step }} @endforeach\n\
+{{ count($this->steps) }}\n";
+
+/// [`LIVEWIRE_4`] and [`VIEW_BASED`], with the class of the multi-file
+/// component `steps`, whose view each test writes itself.
+fn with_steps() -> Vec<(&'static str, &'static str)> {
+    let mut files = LIVEWIRE_4.to_vec();
+    files.extend_from_slice(&VIEW_BASED);
+    files.push((STEPS_CLASS_PATH, STEPS_CLASS));
+    files
+}
+
+/// The view renders with the class the PHP file beside it declares bound
+/// to `$this` and its public properties as variables, as a single-file
+/// component's template does with its own.
+#[tokio::test]
+async fn a_multi_file_component_view_renders_with_its_class() {
+    let (backend, dir, uri) = start(&with_steps(), (STEPS_VIEW_PATH, "blade", STEPS_VIEW)).await;
+    assert_eq!(
+        reports(
+            &backend,
+            &uri,
+            STEPS_VIEW,
+            &[
+                "_variable",
+                "_member_access",
+                "_property",
+                "_action",
+                "_class"
+            ]
+        )
+        .into_iter()
+        .map(|(code, message, line, _)| (code, message, line))
+        .collect::<Vec<_>>(),
+        vec![(
+            "invalid_livewire_action".to_string(),
+            "Public method 'remove' not found on the Livewire component".to_string(),
+            1
+        )]
+    );
+    assert_eq!(labels(&complete(&backend, &uri, 0, 20).await), vec!["add"]);
+    let hover = hover_on(&backend, &uri, STEPS_VIEW, "$step }}").await;
+    assert!(hover.contains("$step = string"), "{hover}");
+    assert_eq!(
+        definition(&backend, &dir, &uri, 0, 21).await,
+        Some((STEPS_CLASS_PATH.to_string(), 6))
+    );
+}
+
+/// An edit to the class reaches the view.
+#[tokio::test]
+async fn a_multi_file_component_view_follows_its_class() {
+    let (backend, _dir, uri) = start(&with_steps(), (STEPS_VIEW_PATH, "blade", STEPS_VIEW)).await;
+    assert_eq!(reports(&backend, &uri, STEPS_VIEW, &["_action"]).len(), 1);
+
+    let class_uri = workspace_uri(&backend, STEPS_CLASS_PATH);
+    let edited = STEPS_CLASS.replace(
+        "public function add",
+        "public function remove(): void {}\n    public function add",
+    );
+    open_document(&backend, &class_uri, "php", &edited).await;
+    assert_eq!(
+        reports(&backend, &uri, STEPS_VIEW, &["_action"]),
+        Vec::<(String, String, u32, u32)>::new()
+    );
+}
+
+/// A `<livewire:…>` tag naming a multi-file component takes its public
+/// properties as attributes.
+#[tokio::test]
+async fn a_tag_naming_a_multi_file_component_offers_its_properties() {
+    let template = "<livewire:steps  />\n";
+    let mut files = with_steps();
+    files.push((STEPS_VIEW_PATH, STEPS_VIEW));
+    let (backend, _dir, uri) = start(
+        &files,
+        ("resources/views/page.blade.php", "blade", template),
+    )
+    .await;
+    let items = complete(&backend, &uri, 0, 16).await;
+    let labels = labels(&items);
+    assert!(labels.contains(&"steps"), "{labels:?}");
+    assert!(labels.contains(&":steps"), "{labels:?}");
+    assert!(reports(&backend, &uri, template, &["_class"]).is_empty());
+}

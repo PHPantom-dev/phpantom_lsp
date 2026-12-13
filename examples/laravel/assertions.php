@@ -2726,6 +2726,27 @@ check(
     ! str_contains($todoListSource, 'new class')
 );
 
+// resources/views/livewire/⚡checklist/ is a multi-file component: Livewire's
+// finder reaches the directory by name, and the class file beside the view
+// declares the members the view uses.
+$checklistPath = $livewireViews->resolveMultiFileComponentPath('checklist');
+check(
+    "Livewire's finder resolves 'checklist' to its directory",
+    $checklistPath === __DIR__ . "/resources/views/livewire/\u{26A1}checklist"
+);
+$checklist = new ReflectionClass(eval(preg_replace(
+    '/^new class/m',
+    'return new class',
+    substr(trim(file_get_contents($checklistPath . '/checklist.php')), 5)
+)));
+check(
+    'The checklist class declares the members its view uses',
+    $checklist->isSubclassOf(\Livewire\Component::class)
+        && $checklist->getMethod('add')->isPublic()
+        && $checklist->getProperty('items')->isPublic()
+        && $checklist->getProperty('draft')->isPublic()
+);
+
 // ─── Summary ────────────────────────────────────────────────────────────────
 
 echo "\n";
