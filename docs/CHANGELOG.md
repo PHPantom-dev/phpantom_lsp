@@ -140,6 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`self::` constants passed to a function in an anonymous class.** `array_flip(self::PREFIXES)` and other calls whose return type follows their argument now read the constant inside an anonymous class, such as a Laravel migration, as they already did in a named class, instead of falling back to the function's declared return type.
+- **Code read from a file that is not open uses that file's imports.** The variables an included file assigns, what a file assigns a global, and what a function leaves in a by-reference argument now resolve the class names in that file's code against its own namespace and `use` statements, also before indexing has finished and for library files outside the workspace.
 - **Mockery mocks keep the mocked class on every Mockery version.** `Mockery::mock()`, `spy()`, `namedMock()` and the `mock()` helpers now give the classes their arguments name, also on Mockery 1.6.13 and later, so the mock is accepted where the class is expected and its methods are checked. A string naming several classes, an `alias:` or `overload:` mock and a partial mock's `[method]` list are read too.
 - **`static` on an intersection keeps every part.** A method returning `static`, such as a mock's `makePartial()`, called on a `Foo&MockInterface` value now returns `Foo&MockInterface` instead of the interface alone.
 - **An empty array is a `list{}`.** A conditional return type asking whether an argument is `list{}` now takes its branch for `[]`, so a Mockery mock's `allows()` returns the message proxy when called without arguments.

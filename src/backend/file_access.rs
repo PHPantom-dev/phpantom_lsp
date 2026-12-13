@@ -271,6 +271,26 @@ impl Backend {
         }
     }
 
+    /// [`file_context`](Self::file_context) for a file whose source is
+    /// `content`, with its namespace and imports read from the source
+    /// itself when the file has no parse state.  A file loaded on demand
+    /// (PSR-4, the class map, a vendor package) records only its classes,
+    /// so the names its code is written with would otherwise resolve as
+    /// global ones.
+    pub(crate) fn file_context_in(&self, uri: &str, content: &str) -> FileContext {
+        if self.files.read().contains_key(uri) {
+            return self.file_context(uri);
+        }
+        let scope = Self::file_scope_in_source(content);
+        FileContext {
+            use_map: scope.use_map,
+            symbol_imports: scope.symbol_imports,
+            namespace: scope.namespace,
+            namespace_spans: scope.namespace_spans,
+            ..self.file_context(uri)
+        }
+    }
+
     /// What the last parse of `uri` published, or `None` when it has never
     /// been parsed.
     pub(crate) fn file_state(&self, uri: &str) -> Option<Arc<FileState>> {

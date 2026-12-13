@@ -381,7 +381,7 @@ fn read_out_type(
 ) -> Option<PhpType> {
     crate::type_engine::body_reads::record(uri, name_offset);
     let content = backend.get_file_content_arc(uri)?;
-    let file_ctx = backend.file_context(uri);
+    let file_ctx = backend.file_context_in(uri, &content);
     // A file may declare several `namespace` blocks; the callee's names
     // resolve against the namespace and imports of the one its declaration
     // sits in.

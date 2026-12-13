@@ -294,61 +294,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1104. `array_flip(self::CONST)` in an anonymous class loses the constant's type
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-return new class extends Migration {
-    /** @var array<string, string> */
-    private const array PREFIXES = ['App\A\\' => 'App\B\\'];
-
-    public function down(): void
-    {
-        self::PREFIXES;              // array{'App\\A\\\\': 'App\B\\'}
-        array_flip(self::PREFIXES);  // array<int|string, int|string>
-    }
-};
-```
-
-In a named class the same call gives `array<'App\B\\', 'App\\A\\\\'>`,
-and `self::PREFIXES` on its own resolves in both. So the path that reads
-a call's arguments to work out its return type resolves `self` some other
-way, one that cannot find an anonymous class, and falls back to the
-function's declared signature. Passing the result to an
-`array<string, string>` parameter is then reported as a type mismatch.
-Laravel migrations, which are anonymous classes, are where this shows up.
-Find where the argument-dependent return types resolve `self` and route it
-through the enclosing class the forward walker already knows.
-
-### B1106. A file nothing has fully parsed is read without its namespace and imports
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-// main.php
-require_once __DIR__ . '/boot.php';
-echo $thing;                  // Thing, expected Other\Thing
-
-// boot.php, not open and not yet indexed
-namespace Lib;
-use Other\Thing;
-$thing = new Thing();
-```
-
-Reading another file's code to type something here (the variables an
-include leaves in `includes.rs`, what a file assigns a global in
-`global_assignments.rs`) builds its loaders from `Backend::file_context`.
-The namespace and imports in that context come from the file's
-`FileState`, which only `update_ast` stores: a lazy
-`parse_and_cache_file` publishes the file's classes but no state, so the
-names in its code resolve as global ones. Once the workspace index has
-parsed the file the answer is right, so this shows up before indexing
-finishes and for library files outside it. `update_ast` cannot simply be
-called there, since a file the class loader already parsed takes its
-re-parse branch and evicts the resolved classes that depend on it in the
-middle of a pass. Have the lazy parse keep the state `file_context` reads,
-or build it from the content for these readers.
+No outstanding items.
 
 ## Code actions
 

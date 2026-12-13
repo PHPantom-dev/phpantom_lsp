@@ -113,8 +113,9 @@ impl Backend {
     }
 
     /// Parse the file at `path`, whose URI is `uri`, unless it has been,
-    /// so that its [`file_context`](Self::file_context) holds what only a
-    /// parse reads: its classes, namespaces and imports.
+    /// so that its [`file_context`](Self::file_context) holds its classes.
+    /// The namespaces and imports a lazy parse does not keep come from
+    /// [`file_context_in`](Self::file_context_in).
     pub(crate) fn ensure_parsed(&self, path: &Path, uri: &str) {
         if !self.parsed_uris.read().contains(uri) {
             self.parse_and_cache_file(path);

@@ -35,7 +35,8 @@ pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) 
         return AssignedTypes::default();
     };
     backend.ensure_parsed(path, &uri);
-    let file_ctx = backend.file_context(&uri);
+    let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
+    let file_ctx = backend.file_context_in(&uri, &content);
     let loaders = backend.file_loaders(&file_ctx);
 
     // The scope cache and the chain cache both key on offsets alone, and
@@ -45,7 +46,6 @@ pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) 
         suspend_diagnostic_scope(),
         crate::type_engine::resolver::with_isolated_chain_cache(),
     );
-    let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
 
     crate::parser::with_parsed_program(&content, "global_assignments", |program, content| {
         let mut sites = Sites::default();

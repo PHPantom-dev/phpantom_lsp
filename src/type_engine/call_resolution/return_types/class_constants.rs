@@ -106,12 +106,19 @@ fn resolve_enum_case_property_text(text: &str, ctx: &ResolutionCtx<'_>) -> Optio
 /// `static` and `parent` the way they read inside the current class, and
 /// any other name as a class named in code.
 fn static_access_class(class_part: &str, ctx: &ResolutionCtx<'_>) -> Option<Arc<ClassInfo>> {
-    let class_name = if is_self_or_static(class_part) {
-        ctx.file
-            .resolve_class_keyword(class_part, ctx.current_class)?
-    } else {
-        ctx.written_names().resolve_class(class_part)
-    };
+    if is_self_or_static(class_part) {
+        // An anonymous class has no name the class loader can find it by,
+        // so the keyword is looked up among the file's own classes too.
+        let class_name = ctx
+            .file
+            .resolve_class_keyword(class_part, ctx.current_class)?;
+        return crate::class_lookup::find_or_load_resolved(
+            &class_name,
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        );
+    }
+    let class_name = ctx.written_names().resolve_class(class_part);
     (ctx.file.class_loader)(Fqn::new(
         class_name.strip_prefix('\\').unwrap_or(&class_name),
     ))

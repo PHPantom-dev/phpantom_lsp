@@ -312,3 +312,36 @@ fn an_include_read_for_its_value_or_once_keeps_the_locals() {
         );
     }
 }
+
+#[test]
+fn an_included_file_nothing_has_parsed_reads_its_names_in_its_own_namespace() {
+    let main = r#"<?php
+require_once __DIR__ . '/boot.php';
+echo $thing;
+"#;
+    let boot = r#"<?php
+namespace Lib;
+use Other\Thing;
+$thing = new Thing();
+"#;
+    let thing = "<?php\nnamespace Other;\nclass Thing {}\n";
+    let dir = tempfile::tempdir().expect("failed to create temp dir");
+    let files = [("main.php", main), ("boot.php", boot), ("Thing.php", thing)];
+    let mut uris = Vec::new();
+    for (rel_path, content) in files {
+        let full = dir.path().join(rel_path);
+        std::fs::write(&full, content).unwrap();
+        uris.push(crate::common::file_uri(&full));
+    }
+    let backend = create_test_backend();
+    // `boot.php` is left for the include to read off the disk.
+    backend.update_ast(&uris[0], main);
+    backend.update_ast(&uris[2], thing);
+    let hover = hover_at(&backend, &uris[0], main, 2, 7)
+        .map(|h| hover_text(&h).to_string())
+        .expect("hover on $thing");
+    assert!(
+        hover.contains("namespace Other;\n$thing = Thing"),
+        "got: {hover}"
+    );
+}

@@ -502,3 +502,35 @@ async fn an_assignment_is_read_with_its_own_files_names() {
     let hover = hover_on(&backend, &uri, main, "    $acme_db;").await;
     assert!(hover.contains("namespace Lib;\n$acme_db = Db\n"), "{hover}");
 }
+
+/// A library file the assignment is read from is parsed only for what it
+/// declares, and the names in its code still resolve against its own
+/// namespace and imports.
+#[tokio::test]
+async fn an_assignment_in_library_code_reads_its_names_in_its_own_namespace() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        (".phpantom.toml", "[indexing]\ninclude = [\"../core\"]\n"),
+        (
+            "../core/thing.php",
+            "<?php\nnamespace Other;\nclass Thing {}\n",
+        ),
+        (
+            "../core/boot.php",
+            "<?php\nnamespace Lib;\nuse Other\\Thing;\n$thing = new Thing();\n",
+        ),
+    ];
+    let main = "<?php
+function anywhere(): void
+{
+    global $thing;
+    $thing;
+}
+";
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "    $thing;").await;
+    assert!(
+        hover.contains("namespace Other;\n$thing = Thing\n"),
+        "{hover}"
+    );
+}

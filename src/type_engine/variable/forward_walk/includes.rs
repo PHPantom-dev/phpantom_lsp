@@ -224,7 +224,8 @@ fn walk_included_file(
     // An edit to the included file changes what the including files read.
     crate::type_engine::body_reads::record(&uri, 0);
     let content = backend.get_file_content_arc(&uri)?;
-    let file_ctx = backend.file_context(&uri);
+    let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
+    let file_ctx = backend.file_context_in(&uri, &content);
     let loaders = backend.file_loaders(&file_ctx);
 
     // The scope cache and the chain cache both key on offsets alone, and
@@ -234,7 +235,6 @@ fn walk_included_file(
         suspend_diagnostic_scope(),
         crate::type_engine::resolver::with_isolated_chain_cache(),
     );
-    let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
 
     let locals =
         crate::parser::with_parsed_program(&content, "include_locals", |program, content| {

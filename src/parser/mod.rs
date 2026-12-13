@@ -113,6 +113,15 @@ pub(crate) struct DocblockCtx<'a> {
     pub namespace: Option<String>,
 }
 
+/// A file's namespace and imports, from [`Backend::file_scope_in_source`].
+#[derive(Default)]
+pub(crate) struct SourceFileScope {
+    pub(crate) use_map: HashMap<String, String>,
+    pub(crate) symbol_imports: crate::types::SymbolImports,
+    pub(crate) namespace: Option<String>,
+    pub(crate) namespace_spans: Option<Vec<NamespaceSpan>>,
+}
+
 impl Backend {
     /// Parse PHP source text and extract class information.
     /// Returns a Vec of ClassInfo for all classes found in the file.
@@ -231,6 +240,31 @@ impl Backend {
                 use_map,
                 symbol_imports,
                 range: None,
+            }
+        })
+    }
+
+    /// The namespace and imports of `content`, read from the source itself,
+    /// in the shape a [`FileContext`](crate::types::FileContext) holds them:
+    /// every block's imports in one table, the first block's namespace, and
+    /// the blocks themselves only when there are several.  For a file whose
+    /// parse left no state behind (one loaded on demand through PSR-4 or
+    /// the class map).
+    pub(crate) fn file_scope_in_source(content: &str) -> SourceFileScope {
+        with_parsed_program(content, "file_scope_in_source", |program, _content| {
+            let mut use_map = HashMap::new();
+            let mut symbol_imports = crate::types::SymbolImports::default();
+            Self::extract_use_statements_from_statements(
+                program.statements.iter(),
+                &mut use_map,
+                Some(&mut symbol_imports),
+            );
+            let blocks = Self::namespace_blocks(program);
+            SourceFileScope {
+                use_map,
+                symbol_imports,
+                namespace: Self::extract_namespace_from_statements(program.statements.iter()),
+                namespace_spans: (!blocks.is_empty()).then_some(blocks),
             }
         })
     }
