@@ -37,11 +37,14 @@ contributor even though it's short.
 
 ## Sprint 10 — Refactorings
 
-| #   | Item                                                                                                                                                            | Impact      | Complexity  |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-|     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| F98 | [Stub a new PHP file from its PSR-4 path](todo/lsp-features.md#f98-stub-a-new-php-file-from-its-psr-4-path) | Medium | Low-Medium |
-| F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
+| #    | Item                                                                                                                                                                      | Impact      | Complexity  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+|      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                | —           | —           |
+| F98  | [Stub a new PHP file from its PSR-4 path](todo/lsp-features.md#f98-stub-a-new-php-file-from-its-psr-4-path)                                                               | Medium      | Low-Medium  |
+| F82  | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings)                                                                               | Medium      | Medium      |
+| T99  | [`instanceof` a subclass drops the generic parent's type arguments](todo/type-inference.md#t99-instanceof-a-subclass-drops-the-generic-parents-type-arguments)            | Medium      | Low-Medium  |
+| T75  | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body)                       | Low-Medium  | Medium      |
+| T74  | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium      | Medium-High |
 
 # Feature Sets
 
@@ -299,6 +302,9 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T95 | [A variable assigned from a ternary does not narrow when its condition is checked later](todo/type-inference.md#t95-a-variable-assigned-from-a-ternary-does-not-narrow-when-its-condition-is-checked-later) | Low-Medium | Medium |
 | T100 | [Overloaded signatures from `@psalm-overload` and repeated `@method` tags](todo/type-inference.md#t100-overloaded-signatures-from-psalm-overload-and-repeated-method-tags) | Low-Medium | Medium |
 | T101 | [A function whose body is a single type check does not narrow its argument](todo/type-inference.md#t101-a-function-whose-body-is-a-single-type-check-does-not-narrow-its-argument) | Low-Medium | Medium |
+| T103 | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium | Medium |
+| T104 | [A check on a property or array element does not prove its container exists](todo/type-inference.md#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists) | Medium | Medium |
+| T105 | [Class-name checks narrow only some subjects and spellings](todo/type-inference.md#t105-class-name-checks-narrow-only-some-subjects-and-spellings) | Low-Medium | Medium |
 | T97 | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook) | Low | Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | T91 | [A closure held in a variable and bound later does not get that `$this`](todo/type-inference.md#t91-a-closure-held-in-a-variable-and-bound-later-does-not-get-that-this) | Medium | Medium-High |

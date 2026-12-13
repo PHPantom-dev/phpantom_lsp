@@ -175,9 +175,20 @@ key) the fallback can never be assigned, so `$string ??= 1` is still
 `string`. Today the fallback is always added; the assertions in
 `tests/phpstan_nsrt/coalesce-assign.php` are `// SKIP` against this item.
 
+A definition guarded by a condition should count as definite where the
+same condition holds again: after `if (isset($a['k'])) { $x = 1; }`,
+`$x` is set inside a later `if (isset($a['k']))`, and after
+`if ($row) { $found = true; $id = $row->id; }` inside `if ($found)`.
+Two branches under complementary conditions (`!empty(…)` then
+`empty(…)`) together define it. A write to anything the condition reads
+in between drops the proof.
+
 **References:**
 - Psalm: `Context::$vars_in_scope` and `Context::$vars_possibly_in_scope`
   (`Psalm\Context`)
+- mir: `assigned_vars`/`possibly_assigned_vars` in
+  `crates/mir-analyzer/src/flow_state.rs`, with the flag-guarded case in
+  its `tests/fixtures/flow/guarded_def_*.phpt`
 
 ---
 
@@ -680,6 +691,8 @@ assertions of the WordPress stubs fixtures (`tests/wordpress_stubs/`)
 are marked with this, and three of Mago's
 (`tests/mago/new_and_template_type.php`), which cover `new<Foo::class>`,
 `new<class-string<Bar>>` and `new<class-string>` written outright.
+mir resolves it at the call site (`crates/mir-analyzer/src/subtype.rs`),
+beside Mago and PHPStan as a reference.
 
 ---
 
@@ -714,7 +727,10 @@ template is bound, and array access on the object (through
 its value type. The offset should read the bound array's value type for
 the key, or the union of its values for a key it does not declare. A REST
 API endpoint that types its request this way gets every parameter wrong.
-8 assertions of the WordPress stubs fixtures.
+8 assertions of the WordPress stubs fixtures. mir has a compact
+implementation of `T[K]`, `new<C>` and `template-type` together
+(`crates/mir-analyzer/src/subtype.rs`, parsed in
+`src/parser/docblock/types.rs`).
 
 ---
 
@@ -824,6 +840,15 @@ Found by Phoxite's `phpunit_set_up_fields`,
 `tests/phoxite/resolver_chains.php` and
 `tests/phoxite/untyped_properties.php` are skipped for this.
 
+mir has the resolver-backed half: a property with no type and no `@var`
+gets the union of what its constructor assigns, worked out on first read
+by running the normal body analysis over `__construct`, so method and
+function calls resolve (`crates/mir-analyzer/src/db/inferred_types.rs`
+`inferred_property_type_demand`, read in `src/expr/objects.rs`
+`effective_property_ty`). A property assigned on only one branch gets
+nothing. It reads only the constructor; this item still needs `setUp()`
+and the other methods, element writes and the default.
+
 ---
 
 ## T75. A function that calls itself returns nothing from its body
@@ -849,6 +874,19 @@ returns don't), giving `1` here, with mutual recursion (`e()` calling
 `f()` calling `e()`) settling the same way. Found by Phoxite's
 `cycles_end`; two ported cases in
 `tests/phoxite/resolver_chains.php` are skipped for this.
+
+A single round under-answers a return that wraps the recursive call
+(`return [$this->f()];`): the first round sees no value for the inner
+call, so the wrapper never gets its element type. mir settles both by
+iterating to a fixed point. The cycle head starts from an empty result,
+the cycle re-runs until the inferred types stop changing, and anything
+still changing after three rounds widens to `mixed`
+(`crates/mir-analyzer/src/db/scopes.rs` `infer_scope`/`infer_member`,
+`src/db/inferred_types.rs` `widen_unstable`). Our re-entry guard already
+identifies the head; it needs to hold a provisional value and loop until
+stable. mir's `tests/fixtures/by-kind/infer_convergence/`
+(`cross_file_return_cycle.phpt`, `recursive_return_growth_widens.phpt`)
+are the cases to port with it.
 
 ---
 
@@ -1000,7 +1038,9 @@ that type's `@extends`/`@implements` chain up to the named class and
 reading the template there, the way a member's return type is substituted.
 Mago's `new_and_template_type_utilities.php` (`tests/mago/`) has seven
 lines skipped for this, and PHPStan's `bug-15971.php` is not ported because
-of it.
+of it. mir resolves it through `@extends` too
+(`crates/mir-analyzer/src/subtype.rs`); its
+`tests/fixtures/by-kind/generics/template_type_*.phpt` are more cases.
 
 ---
 
@@ -1030,7 +1070,7 @@ such code leaves as `mixed`. When the yielded value's class (or one it
 implements) carries the tag, the `yield` expression should take the tag's
 type with the object's template arguments substituted, ahead of the declared
 send type. Mago's `issue_2944.php` (`tests/mago/psalm_yield.php`) is skipped
-for this.
+for this, and mir's `psalm_yield_types_yield_result.phpt` is one more case.
 
 ---
 
@@ -1419,7 +1459,9 @@ declaration in a key position. PHPStan supports both (90b17f01c). The
 ported `tests/psalm_assertions/template_class_string_map.php` covers only
 the method returns around such a map, not the map itself. PHPStan's
 `class-string-map-outer-templates.php` (0 of 4 lines pass) and
-`array-shape-template-key.php` (1 of 34 pass) are the fixtures to port.
+`array-shape-template-key.php` (1 of 34 pass) are the fixtures to port,
+and mir's `tests/fixtures/by-kind/invalid_argument/class_string_map_*.phpt`
+(implementation in `crates/mir-analyzer/src/parser/docblock/types.rs`).
 
 ---
 
@@ -1490,7 +1532,11 @@ the template arguments the variable carried are lost. Psalm (91e9ccdd2d,
 arguments back through the child's `@extends`/`@implements` when the
 child passes its own templates straight through to the parent, giving
 `ArrayCollection<int, User>`. A child that fixes or reorders them in a
-way that cannot be inverted keeps the bare type.
+way that cannot be inverted keeps the bare type. mir does the same
+(`crates/mir-analyzer/src/narrowing/instanceof_core.rs`
+`project_type_params_onto_subclass`), direct parent or interface only.
+It also maps the arguments across when the child has no clause but the
+same number of templates; that is a guess, don't copy it.
 
 ---
 
@@ -1550,3 +1596,99 @@ so a named function or a first-class callable passed to `array_filter()`
 gives nothing; the SKIPs in `tests/mago/array_filter_predicates.php` are
 this item. PHPStan does not do this, so it is a convenience beyond the
 reference checkers rather than a gap against them.
+
+---
+
+## T103. A call to a method that writes other properties drops every narrowed property
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+private ?string $reference = null;
+private ?int $depth = null;
+
+public function dump(): string
+{
+    $this->reference = '';
+    $this->depth = 0;
+    $this->writeNode();   // writes only `$this->name`
+    $this->reference;     // ?string, should be ''
+}
+```
+
+A call that returns nothing on `$this` is a `CallEffect::Changes`
+(`src/type_engine/variable/forward_walk/receiver_mutation.rs`), so every
+narrowed property of `$this` goes back to its declared type, whatever the
+callee writes. mir (`crates/mir-analyzer/src/call/method.rs` around line
+1808, `flow_state.rs` `invalidate_written_props`) records at scan time
+which `$this` properties each method writes, following the methods it
+calls, and invalidates only those: one only appended to with `.=` widens
+to its base type, one assigned otherwise falls back to its declared type,
+and the rest keep their narrowing. A body it cannot summarise (a dynamic
+call, `$this` handed to another object, a variable property name) drops
+everything, as we do now. The SKIPs in
+`tests/mir/property_narrowing_invalidation/` are this item.
+
+---
+
+## T104. A check on a property or array element does not prove its container exists
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+function f(?Bag $x, ?array $a): void
+{
+    if (count($x->items) > 0) {
+        $x;   // ?Bag, should be Bag
+    }
+    if (in_array('k', $a, true)) {
+        $a;   // ?array, should be array
+    }
+}
+```
+
+Reading a property of `null` gives `null` with a warning, so a check that
+can only pass on a real value proves the object was there: a comparison
+with a non-null value, `isset()`, `is_null()` in its false branch,
+`str_contains()`, `is_a()`, `get_debug_type()` and the other checks that
+narrow a variable. Likewise `count()`, `strlen()`, `in_array()`,
+`array_key_exists()` and `array_key_first()` throw a `TypeError` on
+`null`, so getting past one proves its array or string argument is not
+`null`. The same holds through nullsafe chains (`$x?->a?->b === 'v'`
+proves `$x` and `$x->a`) and for the argument an `@psalm-assert-if-true`
+names. We narrow the property or the element but never its container.
+The SKIPs in `tests/mir/type_check_mismatch/` naming this item cover the
+cases.
+
+---
+
+## T105. Class-name checks narrow only some subjects and spellings
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+function f(Foo|Bar $x): void
+{
+    if (get_class($x) == 'Foo') { $x; }   // Foo|Bar, should be Foo
+    if ($x::class === 'Foo') { $x; }      // Foo|Bar, should be Foo
+}
+```
+
+`get_class($x) === Foo::class` and `$x::class === Foo::class` narrow a
+local variable (`src/type_engine/type_ops/condition_facts/class_checks.rs`),
+but several spellings and subjects of the same check do not:
+
+- a loose `==` or `!=`, a class name written as a string, or a reversed
+  comparison;
+- a property or static property as the subject, for `get_class()`,
+  `::class`, `gettype()` and `get_debug_type()`;
+- `get_parent_class($x) === Foo::class`, which proves a strict subclass;
+- `array_key_exists(Foo::class, class_implements($x))` and
+  `class_parents()`;
+- `is_a($c, Foo::class, true)` and `is_subclass_of()` on a
+  `class-string`, which should give `class-string<Foo>`;
+- a loose `==` against an enum case, and the false branch of a check
+  against `self`, `static` or `parent` in a final class.
+
+The SKIPs in `tests/mir/type_check_mismatch/` naming this item are the
+cases.

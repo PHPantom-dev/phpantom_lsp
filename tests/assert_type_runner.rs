@@ -19,7 +19,7 @@
 //! `datatest_stable`. Lines containing `assertNativeType` are ignored
 //! (PHPantom does not track native vs PHPDoc types separately).
 //! Fixtures ported from other analysers' test suites live in
-//! `tests/phoxite/`, `tests/mago/` and `tests/pun/`, each with a README
+//! `tests/phoxite/`, `tests/mago/`, `tests/mir/` and `tests/pun/`, each with a README
 //! saying where they came from.
 //!
 //! The fixtures ported from PHPStan's Symfony, Doctrine, and PHPUnit
@@ -1835,6 +1835,7 @@ fn main() -> std::process::ExitCode {
         "tests/phpstan_phpunit/data",
         "tests/phoxite",
         "tests/mago",
+        "tests/mir",
         "tests/pun",
     ];
     if cfg!(feature = "doctrine") {
