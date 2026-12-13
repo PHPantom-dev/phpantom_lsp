@@ -665,6 +665,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A private method a test annotation names is used.** A private data provider or Cest hook named only in a docblock, such as `@dataProvider rows` or `@before login`, is no longer reported as unused.
 - **A missing coverage target is reported as a method.** `@covers \App\Calculator::add` naming a method that does not exist was reported as a missing constant.
 - **A parent hook called only from a closure is not called.** A `setUp()` or `tearDown()` whose only `parent::setUp()` sits in a closure or arrow function is now reported as skipping the parent's, since the closure may never run.
+- **`count_chars()` takes its return type from the mode.** `count_chars($s, 3)` and mode 4 are a `string`, and the other modes, including the default, are `array<int, int>`.
 - **Brace offsets in PHP 7 code.** `$s{0}` and `$a{'key'}` are read as `$s[0]` and `$a['key']` instead of being reported as a syntax error that also hid the rest of the function.
 - **Very long expressions no longer crash.** A file with a string concatenation or method chain tens of thousands of links long, such as a generated table, no longer aborts the server or `analyze` with a stack overflow.
 

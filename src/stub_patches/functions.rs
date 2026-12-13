@@ -14,6 +14,7 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
     match func.name.as_str() {
         "range" => patch_range(func),
         "str_word_count" => patch_str_word_count(func),
+        "count_chars" => patch_count_chars(func),
         "stream_bucket_make_writeable" => patch_stream_bucket_make_writeable(func),
         "array_map" => patch_array_map(func),
         "array_filter" => patch_array_filter(func),
@@ -687,6 +688,25 @@ fn patch_pow(func: &mut FunctionInfo) {
             UndecidedReading::ElseBranch,
         ),
         UndecidedReading::ElseBranch,
+    ));
+}
+
+/// Patch `count_chars()` to take its return type from `$mode`.
+///
+/// Modes 0 to 2 (0 is the default) map each byte value to a count, and
+/// modes 3 and 4 return a string of the bytes used or unused. A `$mode` that
+/// isn't a literal leaves the union of both.
+fn patch_count_chars(func: &mut FunctionInfo) {
+    let counts = PhpType::generic_array(PhpType::int(), PhpType::int());
+    let bytes = PhpType::string();
+    let unknown_mode = PhpType::union(vec![counts.clone(), bytes.clone()]);
+
+    func.conditional_return = Some(PhpType::conditional(
+        "$mode",
+        false,
+        PhpType::parse("0|1|2"),
+        counts,
+        PhpType::conditional("$mode", false, PhpType::parse("3|4"), bytes, unknown_mode),
     ));
 }
 

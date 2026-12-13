@@ -148,6 +148,19 @@ fn range_gets_conditional_return() {
 }
 
 #[test]
+fn count_chars_gets_conditional_return() {
+    let mut func = empty_function("count_chars");
+    apply_function_stub_patches(&mut func);
+    let cond = func
+        .conditional_return
+        .expect("count_chars() should have a conditional return type after patching");
+    assert_eq!(
+        cond.to_string(),
+        "$mode is 0|1|2 ? array<int, int> : $mode is 3|4 ? string : array<int, int>|string"
+    );
+}
+
+#[test]
 fn str_word_count_gets_conditional_return() {
     let mut func = empty_function("str_word_count");
     apply_function_stub_patches(&mut func);

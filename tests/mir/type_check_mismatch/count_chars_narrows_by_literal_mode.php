@@ -24,30 +24,30 @@ function unique_chars(string $s): string {
 
 function test_mode3_is_string(string $s): void {
     $v = count_chars($s, 3);
-    assertType('string', $v); // SKIP `count_chars()` does not take its return type from the mode (PHPantom gives `array<int>|string`)
+    assertType('string', $v);
     $_ = $v;
 }
 
 function test_mode4_is_string(string $s): void {
     $v = count_chars($s, 4);
-    assertType('string', $v); // SKIP `count_chars()` does not take its return type from the mode (PHPantom gives `array<int>|string`)
+    assertType('string', $v);
     $_ = $v;
 }
 
 function test_mode0_is_array(string $s): void {
     $v = count_chars($s, 0);
-    assertType('array<int|string, int>', $v); // SKIP `count_chars()` does not take its return type from the mode (PHPantom gives `array<int>|string`)
+    assertType('array<int, int>', $v);
     $_ = $v;
 }
 
 function test_default_mode_is_array(string $s): void {
     $v = count_chars($s);
-    assertType('array<int|string, int>', $v); // SKIP `count_chars()` does not take its return type from the mode (PHPantom gives `array<int>|string`)
+    assertType('array<int, int>', $v);
     $_ = $v;
 }
 
 function test_dynamic_mode_falls_back_to_stub(string $s, int $mode): void {
     $v = count_chars($s, $mode);
-    assertType('array<int|string, int>|string', $v);
+    assertType('array<int, int>|string', $v);
     $_ = $v;
 }

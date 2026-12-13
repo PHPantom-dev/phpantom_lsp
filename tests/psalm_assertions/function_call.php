@@ -316,11 +316,11 @@ namespace PsalmTest_function_call_54 {
     $d = count_chars("foo", 3);
     $e = count_chars("foo", 4);
 
-    assertType('array<int, int>', $a); // SKIP: `count_chars()` is not decided by its mode
-    assertType('array<int, int>', $b); // SKIP: `count_chars()` is not decided by its mode
-    assertType('array<int, int>', $c); // SKIP: `count_chars()` is not decided by its mode
-    assertType('string', $d); // SKIP: `count_chars()` is not decided by its mode
-    assertType('string', $e); // SKIP: `count_chars()` is not decided by its mode
+    assertType('array<int, int>', $a);
+    assertType('array<int, int>', $b);
+    assertType('array<int, int>', $c);
+    assertType('string', $d);
+    assertType('string', $e);
 }
 
 // Test: getHeadersAssociativeIn8x

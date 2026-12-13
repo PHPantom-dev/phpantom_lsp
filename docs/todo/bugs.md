@@ -53,14 +53,7 @@ with this entry's title and passes against the patched parser.
 
 ## Standard-library return types
 
-### B1132. `count_chars()` does not take its return type from the mode
-
-**Impact: Low · Complexity: Low**
-
-`count_chars($s, 3)` and mode 4 return a `string`; modes 0 to 2 (the
-default is 0) return `array<int, int>`. Every call gives
-`array<int>|string`. A literal mode should pick one. Found by mir's
-`count_chars_narrows_by_literal_mode.phpt`.
+No outstanding items.
 
 ## Narrowing
 
