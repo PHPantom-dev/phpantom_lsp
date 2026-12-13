@@ -416,6 +416,13 @@ pub(super) fn strip_literal_from_type(ty: &PhpType, excluded: &PhpType) -> Optio
     if let Some(kept) = strip_int_literal_from_range_edge(ty, excluded) {
         return kept;
     }
+    if ty.is_bool() && (excluded.is_true() || excluded.is_false()) {
+        return Some(if excluded.is_true() {
+            PhpType::false_()
+        } else {
+            PhpType::true_()
+        });
+    }
     (!ty.is_subtype_of(excluded)).then(|| ty.clone())
 }
 

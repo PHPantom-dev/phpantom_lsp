@@ -104,6 +104,9 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     ctx: &ForwardWalkCtx<'_>,
     conjoined: &[String],
 ) -> Vec<String> {
+    if let Some(pinned) = narrow_coalesced_comparison(condition, scope, ctx, true, conjoined) {
+        return pinned;
+    }
     let chains = short_circuit_chains(condition);
     if chains.is_empty() {
         return narrow_leaf_truthy_members_read(condition, scope, ctx, conjoined);
@@ -646,6 +649,9 @@ pub(crate) fn narrow_leaf_falsey<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    if narrow_coalesced_comparison(condition, scope, ctx, false, &[]).is_some() {
+        return;
+    }
     let chains = short_circuit_chains(condition);
     if chains.is_empty() {
         narrow_leaf_falsey_members_read(condition, scope, ctx);

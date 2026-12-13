@@ -1,0 +1,15 @@
+// test: a null check on a key of a nullable shape keeps the shape's other keys after a join
+// feature: hover
+// expect: $run = array{status: 'computing', at: string, counts?: array{skipped: int}}
+---
+<?php
+
+/** @param array{status: 'computing'|'completed', at: string, counts?: array{skipped: int}}|null $run */
+function show(?array $run): void {
+    if ($run['status'] === 'computing') {
+        echo 1;
+    }
+    if (($run['status'] ?? null) === 'computing') {
+        $<>run;
+    }
+}

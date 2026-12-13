@@ -593,6 +593,8 @@ fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState, ctx: &F
         levels.push(level);
         current = level;
     }
+    // An offset of `null` reads `null`, so the root is not `null` either.
+    strip_null_from_scope(root, scope);
     mark_array_non_empty(root, scope);
     for level in levels.into_iter().rev() {
         seed_synthetic_key_if_needed(level, scope, ctx);

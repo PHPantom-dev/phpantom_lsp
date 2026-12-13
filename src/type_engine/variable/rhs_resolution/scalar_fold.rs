@@ -911,6 +911,73 @@ pub(super) fn fold_spaceship(lhs: &Scalar, rhs: &Scalar) -> Option<PhpType> {
     Some(PhpType::literal_int(value.to_string()))
 }
 
+/// Whether the comparison `lhs <operator> rhs` holds between two types that
+/// each pin one value, a scalar or the empty array, or `None` when either
+/// does not or the operator is not a comparison that answers with a `bool`.
+pub(crate) fn fold_scalar_comparison(
+    operator: &mago_syntax::cst::BinaryOperator<'_>,
+    lhs: &PhpType,
+    rhs: &PhpType,
+) -> Option<bool> {
+    use mago_syntax::cst::BinaryOperator as Op;
+    let lhs = ComparedValue::from_type(lhs)?;
+    let rhs = ComparedValue::from_type(rhs)?;
+    let ordering = || lhs.compare(&rhs);
+    Some(match operator {
+        Op::Identical(_) => lhs.identical_to(&rhs),
+        Op::NotIdentical(_) => !lhs.identical_to(&rhs),
+        Op::Equal(_) => ordering()? == Ordering::Equal,
+        Op::NotEqual(_) | Op::AngledNotEqual(_) => ordering()? != Ordering::Equal,
+        Op::LessThan(_) => ordering()? == Ordering::Less,
+        Op::LessThanOrEqual(_) => ordering()? != Ordering::Greater,
+        Op::GreaterThan(_) => ordering()? == Ordering::Greater,
+        Op::GreaterThanOrEqual(_) => ordering()? != Ordering::Less,
+        _ => return None,
+    })
+}
+
+/// One operand of [`fold_scalar_comparison`].
+enum ComparedValue {
+    Scalar(Scalar),
+    EmptyArray,
+}
+
+impl ComparedValue {
+    fn from_type(ty: &PhpType) -> Option<Self> {
+        if matches!(ty.kind(), TypeKind::ArrayShape(entries, _) if entries.is_empty()) {
+            return Some(ComparedValue::EmptyArray);
+        }
+        Scalar::from_type(ty).map(ComparedValue::Scalar)
+    }
+
+    fn identical_to(&self, other: &ComparedValue) -> bool {
+        match (self, other) {
+            (ComparedValue::EmptyArray, ComparedValue::EmptyArray) => true,
+            (ComparedValue::Scalar(a), ComparedValue::Scalar(b)) => {
+                std::mem::discriminant(a) == std::mem::discriminant(b)
+                    && compare(a, b) == Some(Ordering::Equal)
+            }
+            _ => false,
+        }
+    }
+
+    /// PHP 8's ordering: an array against `null` or a `bool` compares as two
+    /// bools, and is greater than any other scalar.
+    fn compare(&self, other: &ComparedValue) -> Option<Ordering> {
+        match (self, other) {
+            (ComparedValue::Scalar(a), ComparedValue::Scalar(b)) => compare(a, b),
+            (ComparedValue::EmptyArray, ComparedValue::EmptyArray) => Some(Ordering::Equal),
+            (ComparedValue::EmptyArray, ComparedValue::Scalar(scalar)) => Some(match scalar {
+                Scalar::Null | Scalar::Bool(_) => false.cmp(&scalar.truthiness()),
+                _ => Ordering::Greater,
+            }),
+            (ComparedValue::Scalar(_), ComparedValue::EmptyArray) => {
+                other.compare(self).map(Ordering::reverse)
+            }
+        }
+    }
+}
+
 fn compare(lhs: &Scalar, rhs: &Scalar) -> Option<Ordering> {
     use Scalar::{Bool, Float, Int, Null, String};
     match (lhs, rhs) {

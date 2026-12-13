@@ -45,12 +45,11 @@ with a variable as an untyped named parameter (`callable($x)`), so the
 conditional's `is` comes where it expects `,` or `)` and the whole type
 fails to parse. 1.64 parsed it as a conditional type.
 
-**Fix:** in `parse_callable_type_specifications`
-(`mago-phpdoc-syntax/src/parser/internal/type/callable.rs`), treat a leading
-variable as the parameter's name only when the token after it is `,`, `)` or
-`=`, and parse a type otherwise. Upstream, then bump. The ported Psalm
-fixture `tests/psalm_assertions/callable.php` marks it with this entry's
-title.
+**Fix:** submitted upstream as
+[carthage-software/mago#3112](https://github.com/carthage-software/mago/pull/3112).
+Once a release includes it, bump the mago pins and drop the SKIP on the
+ported Psalm fixture `tests/psalm_assertions/callable.php`, which marks it
+with this entry's title and passes against the patched parser.
 
 ## Standard-library return types
 
@@ -58,27 +57,45 @@ No outstanding items.
 
 ## Narrowing
 
-### B1111. A loose or non-string comparison of `$x ?? <fallback>` does not narrow `$x`
+### B1113. A type check or `in_array` on `$x ?? <fallback>` does not narrow `$x`
 
 **Impact: Low · Complexity: Low**
 
 ```php
-function foo(?string $x) {
-    if (($x ?? '') == '') { return null; }
-    $x;   // string|null, should be non-empty-string
-}
-function bar(?int $i) {
-    if (($i ?? 0) > 0) { $i; }   // int|null, should be int<1, max>
+function foo(?string $x, int|string|null $z) {
+    if (is_callable($x ?? 1)) { $x; }                     // string|null, should be callable-string
+    if (!is_array($z ?? [])) { $z; }                      // int|string|null, should be int|string
+    if (!in_array($x ?? '', ['', 'foo'], true)) { $x; }  // string|null, should be non-empty-string
 }
 ```
 
-A strict `===` or `!==` between `$x ?? ''` and a string rules out the
-fallback and so `null`, but the same comparison written with `==`, `!=`, a
-relational operator, or against an `int`, `bool` or object fallback (or an
-offset or nullsafe read on the left) leaves `$x` as it was. Apply the
-narrowing for every comparison whose outcome the fallback cannot satisfy.
-PHPStan's `bug-15748.php` (`tests/PHPStan/Analyser/nsrt/`) is the spec and
-ports once this is fixed.
+A comparison of `$x ?? <fallback>` against a value narrows `$x` when the
+fallback cannot give the branch's outcome (the condition is narrowed as if
+written against `$x`, which is also not `null`). A type check or an
+`in_array` whose argument is the coalesce does not: decide the check on the
+fallback the same way, in `cond_narrowing/coalesce_comparison.rs`. The
+ported `tests/phpstan_nsrt/bug-15748.php` marks the four cases with this
+entry's title.
+
+### B1114. Checking a value assigned from `$x ?? <fallback>` does not narrow `$x`
+
+**Impact: Low · Complexity: Medium**
+
+```php
+function foo(?string $x, bool $c) {
+    $w = $x ?? '';
+    if ($w !== '') { $x; }   // string|null, should be non-empty-string
+    $u = $c ? '' : ($x ?? '');
+    if ($u !== '') { $x; }   // string|null, should be non-empty-string
+}
+```
+
+Written directly as `($x ?? '') !== ''` the check narrows `$x`, but once the
+coalesce is stored in a variable the check narrows only that variable. The
+assignment has to remember that `$w` is the fallback only where `$x` is
+unset or `null`, the way PHPStan's conditional expression holders do. The
+ported `tests/phpstan_nsrt/bug-15748.php` marks the ternary case with this
+entry's title.
 
 ## Array types
 

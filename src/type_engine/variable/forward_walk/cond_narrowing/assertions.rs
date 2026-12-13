@@ -281,6 +281,11 @@ pub(super) fn mark_key_present_on_open_arrays(
 /// `ty`, an array that does not list its keys, as one known to hold
 /// `key_name`, or `None` when it is something else or cannot hold the key.
 fn open_array_holding_key(ty: &PhpType, key_name: &str) -> Option<PhpType> {
+    // `?array{…}` is one member that `union_members()` does not split, and
+    // the shape inside it lists its keys.
+    if let TypeKind::Nullable(inner) = ty.raw_kind() {
+        return open_array_holding_key(inner, key_name).map(PhpType::nullable);
+    }
     let index = key_name.parse::<usize>().ok();
     if let Some(unsealed) = ty.as_unsealed_shape() {
         let TypeKind::ArrayShape(entries, _) = unsealed.shape.kind() else {

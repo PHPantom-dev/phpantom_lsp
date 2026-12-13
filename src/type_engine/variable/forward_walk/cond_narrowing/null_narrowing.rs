@@ -28,20 +28,12 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
             strip_null_from_subject(&var_name, scope, ctx);
         }
     }
-    // `($x ?? null) !== null` proves the same of `$x`.
-    if let Some(var_name) = extract_coalesced_non_null_check_var(condition) {
-        strip_null_from_subject(&var_name, scope, ctx);
-    }
     // Check for `$x !== false` or `false !== $x` — the truthy branch
     // rules out `false` alone, which is what the `T|false` handle idiom
     // (`fopen()`, `finfo_open()`, `strpos()`, …) is written to do.
     if let Some(var_name) = extract_non_false_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         strip_false_from_scope(&var_name, scope);
-    }
-    // `($x ?? false) !== false` rules out an unset or `null` `$x` as well.
-    if let Some(var_name) = extract_coalesced_non_false_check_var(condition) {
-        strip_null_and_false_from_subject(&var_name, scope, ctx);
     }
     // `isset($x)` — truthy branch means $x is not null: strip null.
     // Handles multiple args: `isset($a, $b)` strips null from both.
@@ -65,11 +57,6 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
         } else {
             narrow_to_null_in_scope(&var_name, scope);
         }
-    }
-    // `($x ?? '') !== ''` — `$x` is set and not empty.
-    if let Some((var_name, empty, true)) = extract_coalesced_empty_value_check(condition) {
-        strip_null_from_subject(&var_name, scope, ctx);
-        refine_non_empty_in_scope(&var_name, empty, scope);
     }
     // `$x !== ''` / `$x !== []` — refine to the non-empty counterpart, and
     // `$x === ''` to the empty one.
@@ -188,10 +175,6 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
             strip_null_from_subject(&var_name, scope, ctx);
         }
     }
-    // And failing `($x ?? null) === null` proves the same of `$x`.
-    if let Some(var_name) = extract_coalesced_null_equality_check_var(condition) {
-        strip_null_from_subject(&var_name, scope, ctx);
-    }
     // When the condition is `$x !== null`, the inverse (else/guard)
     // means $x IS null — narrow to null only.  Failing `$x != null`
     // leaves whatever compares equal to null.
@@ -219,11 +202,6 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     if let Some(var_name) = extract_false_equality_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         strip_false_from_scope(&var_name, scope);
-    }
-    // And failing `($x ?? false) === false` rules out an unset or `null` `$x`
-    // as well.
-    if let Some(var_name) = extract_coalesced_false_equality_check_var(condition) {
-        strip_null_and_false_from_subject(&var_name, scope, ctx);
     }
     // When the condition is `$x !== false`, the inverse (else/guard)
     // means $x IS false — narrow to false only.  Failing `$x != false`
@@ -302,11 +280,6 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     if let Some(var_name) = expr_to_subject(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         narrow_to_falsy_in_scope(&var_name, scope);
-    }
-    // `($x ?? '') === ''` failing — `$x` is set and not empty.
-    if let Some((var_name, empty, false)) = extract_coalesced_empty_value_check(condition) {
-        strip_null_from_subject(&var_name, scope, ctx);
-        refine_non_empty_in_scope(&var_name, empty, scope);
     }
     // `isset($x)` — inverse (else) means $x was null: narrow to null.  With
     // several arguments only one of them need have been.
@@ -544,16 +517,4 @@ fn record_one_of_unset(
             })
         });
     }
-}
-
-/// Strip both `null` and `false` from a subject a coalesce onto `false`
-/// proved set and non-false.
-fn strip_null_and_false_from_subject(
-    var_name: &str,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
-    strip_null_from_subject(var_name, scope, ctx);
-    seed_synthetic_key_if_needed(var_name, scope, ctx);
-    strip_false_from_scope(var_name, scope);
 }
