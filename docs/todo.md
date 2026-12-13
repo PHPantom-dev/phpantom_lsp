@@ -33,7 +33,6 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) | Medium-High | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

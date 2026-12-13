@@ -20,55 +20,6 @@ against that bar.
 
 ---
 
-## Framework support behind Cargo features
-
-The wasm module (`docs/wasm.md`) is 4.22 MiB with Brotli, against 1.92 MiB
-for the first wasm build in May 2026. The embedded stubs barely changed
-in between; the code section grew from 3.56 MiB to 14.3 MiB. At least
-4.95 MiB of that code belongs to framework support a plain-PHP host such
-as the PHPStan playground never uses: Laravel (with Blade, Livewire and
-Inertia), Symfony (with Twig and Doctrine), Drupal, Magento, Tempest, Yii
-and WordPress, plus the dependencies only they need (`oxc_*` for Inertia
-pages, `sqlparser` for schema dumps). Leaving them out should
-take roughly 1 MiB off the Brotli size.
-
-The goal is a Cargo feature per framework, all of them on by default so
-native builds do not change, and a wasm module built without them.
-Framework code is called from the core (the parser, the type engine,
-virtual members, completion, hover), so a feature should switch off a
-module behind one seam, not a `#[cfg]` at every call site: the core asks
-a framework hook and gets nothing back when the framework is compiled
-out. That is also a clearer layout for the code, with
-framework knowledge kept in each framework's own module.
-
-Every framework is now behind its own feature, using the seam described
-in [Framework Features](../ARCHITECTURE.md#framework-features). What
-remains is P107: build the wasm module without them and measure.
-
----
-
-## P107. Build the wasm module without framework support
-
-**Impact: Medium-High · Complexity: Medium**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-
-Build the wasm module with the framework features off, and check that
-the dependencies only frameworks need (`oxc_*`, `sqlparser`) no longer
-appear in it. Measure the module raw, gzipped and with Brotli before and
-after, record the result in `docs/wasm.md`, and run
-`scripts/wasm-smoke-test.mjs`.
-
-The 4.95 MiB estimate above comes from an unstripped `wasm-release` build
-(`CARGO_PROFILE_WASM_RELEASE_STRIP=false`), summing the code-section
-bodies of functions whose demangled names (from the `name` section)
-mention a framework module or one of those dependencies. It is a lower
-bound: framework logic inside shared `Backend` methods is not counted.
-If the module is still well above the estimate afterwards, the same
-method run again shows which framework logic is left in the core.
-
----
-
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

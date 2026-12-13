@@ -275,7 +275,7 @@ jobs:
         env:
           PHPANTOM_GIT_VERSION: ${{ env.RELEASE_TAG }}
         run: |
-          cargo rustc --lib --crate-type cdylib \
+          cargo rustc --lib --crate-type cdylib --no-default-features \
             --profile wasm-release --target wasm32-wasip1
 
       - uses: actions/setup-node@v4
@@ -285,8 +285,8 @@ jobs:
       - name: Smoke-test the wasm reactor
         run: node scripts/wasm-smoke-test.mjs
 
-      # Brotli rather than gzip: the module is about 30% smaller (4.2 MiB
-      # against 6.1 MiB), and a host can serve the file as it is with
+      # Brotli rather than gzip: the module is about 30% smaller (3.0 MiB
+      # against 4.3 MiB), and a host can serve the file as it is with
       # `Content-Encoding: br`. Node's zlib does it, so the runner needs no
       # `brotli` package. A 16 MiB window (24 bits) is the largest that
       # HTTP decoders must accept. The round trip guards the upload.

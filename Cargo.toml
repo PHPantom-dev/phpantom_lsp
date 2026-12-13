@@ -139,7 +139,7 @@ offline-stubs = []
 # Brotli size, but makes completion, hover and definition 2-3x slower and the
 # build four times longer, so it is not worth it.
 #
-#   cargo rustc --lib --crate-type cdylib \
+#   cargo rustc --lib --crate-type cdylib --no-default-features \
 #       --profile wasm-release --target wasm32-wasip1
 [profile.wasm-release]
 inherits = "release"

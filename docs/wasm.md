@@ -20,15 +20,15 @@ Build it yourself if you want to run against unreleased changes.
 ```bash
 rustup target add wasm32-wasip1
 
-cargo rustc --lib --crate-type cdylib \
+cargo rustc --lib --crate-type cdylib --no-default-features \
     --profile wasm-release --target wasm32-wasip1
 ```
 
 The module lands in `target/wasm32-wasip1/wasm-release/phpantom_lsp.wasm`. It is
-around 25 MiB raw, 4.2 MiB compressed with Brotli. The embedded phpstorm-stubs
-account for about 1.1 MiB of the Brotli size.
+around 18.4 MiB raw, 4.3 MiB compressed with gzip and 3.0 MiB with Brotli. The
+embedded phpstorm-stubs account for about 1.1 MiB of the Brotli size.
 
-Two things about that command are deliberate:
+Three things about that command are deliberate:
 
 - **`--crate-type cdylib` on the command line** rather than a `crate-type`
   entry in `Cargo.toml`. Declaring `cdylib` in the manifest would make every
@@ -37,6 +37,13 @@ Two things about that command are deliberate:
 - **`--profile wasm-release`** rather than `--profile release`. It inherits
   from `release` but optimizes for size (`opt-level = "s"`), which is the right
   trade in a browser.
+- **`--no-default-features`** leaves out framework support (Laravel, Symfony,
+  Doctrine, Drupal, Magento, Tempest, Twig, WordPress and Yii), along with the
+  JavaScript and SQL parsers only Laravel needs. A plain-PHP host never uses
+  it, and it is about 30% of the module: built with the default features, the
+  module is 25 MiB raw, 6.2 MiB with gzip and 4.2 MiB with Brotli. A host that
+  wants one framework adds it back with `--features`, e.g.
+  `--features laravel`.
 
 ## Target choice: WASI, not `wasm32-unknown-unknown`
 
@@ -118,6 +125,8 @@ absent, because they depend on things wasm does not have:
 - **Parallel project indexing.** The `analyze` and `fix` batch paths spawn OS
   worker threads. That is project indexing, not what an editor needs per
   keystroke.
+- **Framework support.** The build command above turns the framework
+  features off (see [Framework Features](ARCHITECTURE.md#framework-features)).
 
 Diagnostics are not routed by the dispatcher either. `Backend::collect_slow_diagnostics` is synchronous and does work
 in wasm, so wiring `textDocument/publishDiagnostics` is a matter of adding a

@@ -358,10 +358,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: wasm
-      - run: cargo clippy --locked --lib --target wasm32-wasip1 -- -D warnings
+      # Built without framework support, like the module a release ships.
+      - run: cargo clippy --locked --lib --target wasm32-wasip1 --no-default-features -- -D warnings
       - name: Build the wasm reactor
         run: |
-          cargo rustc --locked --lib --crate-type cdylib \
+          cargo rustc --locked --lib --crate-type cdylib --no-default-features \
             --profile wasm-release --target wasm32-wasip1
       - uses: actions/setup-node@v4
         with:
