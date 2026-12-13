@@ -1217,23 +1217,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2064,23 +2047,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2368,28 +2334,7 @@ or build it from the content for these readers.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on">B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on<a class="headerlink" href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
-</code></pre></div>
-<p><code>Mockery::mock()</code>, <code>spy()</code> and <code>namedMock()</code>, and the <code>mock()</code> helpers,
-keep the mocked class only through the <code>@template TMock</code> docblock Mockery
-1.5 to 1.6.12 declared on them. Mockery 1.6.13 dropped it and returns plain
-<code>MockInterface</code>, so on the current release a mock is not the class it
-mocks: passing it where the class is expected is a type mismatch, its
-methods are unknown, and the method an expectation names is checked
-against nothing. PHPStan's Mockery extension decides the type from the
-arguments instead (<code>MockDynamicReturnTypeExtension</code>): every <code>::class</code> or
-class-name string before the first array or closure, a string that lists
-several (<code>Foo::class . ', ' . Bar::class</code>), with an <code>alias:</code> or <code>overload:</code>
-prefix or a <code>[method]</code> suffix removed, and for <code>namedMock()</code> all but the
-first. Decide it the same way for every Mockery version, which also covers
-the spellings the template never did. The ported Mockery fixtures in
-<code>tests/fixtures/phpstan_phpunit/</code> (<code>mockery</code>, <code>mockery_bar</code>,
-<code>mockery_different_namespace</code>, <code>mockery_isolated</code>) mark every report this
-causes as a false positive.</p>
+<p>No outstanding items.</p>
 
 
 
