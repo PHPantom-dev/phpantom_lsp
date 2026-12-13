@@ -119,6 +119,7 @@ pub(crate) fn argument_expr_for_parameter<'a>(
         })
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony"))]
 pub(crate) fn partial_argument_expr_for_parameter<'a>(
     argument_list: &PartialArgumentList<'a>,
     parameter: &str,
@@ -293,6 +294,7 @@ fn normalised_key(kind: crate::symbol_map::StringKeyKind, key: &str) -> String {
     }
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony"))]
 /// Attribute counterpart of [`try_emit_string_key_span`]: the key is the
 /// argument named for `parameter`, else the first positional one, as in
 /// `#[Config('app.timezone')]` and `#[RedirectToRoute(route: 'login')]`.

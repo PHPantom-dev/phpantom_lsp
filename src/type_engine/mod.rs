@@ -89,6 +89,10 @@ pub(crate) enum MemoScope {
     Shared,
     /// Set it aside for a fresh one until the guard drops: for a pass
     /// whose answers may differ from the outer pass's for the same keys.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        expect(dead_code, reason = "only Symfony support isolates a pass")
+    )]
     Isolated,
 }
 

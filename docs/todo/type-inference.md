@@ -768,14 +768,14 @@ $container->get('app.mailer')->sentCount(); // Method Mailer::sentCount() not fo
 
 A lookup of a service that a services file or a PHP configurator
 decorates is typed as the decorator's class too (`service_decorators` in
-`src/symfony/container.rs`, fed by `SymbolMap::service_decorations`).
+`src/symfony/container.rs`, fed by `symfony::FileFacts::service_decorations`).
 A class that the resource loader registers and that decorates a service
 with Symfony's `#[AsDecorator]` attribute is not read, though that is how
 most applications decorate. Record a `ServiceDecoration` for the
 attribute's `decorates` argument (a string or `Foo::class`) with the
 class as the decorator, where `#[AsMessageHandler]` is read in
-`src/symbol_map/extraction/symfony.rs`, and count the file as one that
-declares in `declares_symfony_keys`.
+`src/symfony/extraction/mod.rs`, and count the file as one that
+declares in `FileFacts::declares_names`.
 
 ---
 
@@ -1089,7 +1089,7 @@ $container->get(MailerInterface::class);    // MailerInterface, should be SmtpMa
 Symfony's `#[AsAlias]` on a class the resource loader registers aliases an
 ID, or an interface, to that class. It is not read, so the ID is unknown
 and a lookup by the interface stays the interface. Read it where
-`#[AsMessageHandler]` is read (`src/symbol_map/extraction/symfony.rs`),
+`#[AsMessageHandler]` is read (`src/symfony/extraction/mod.rs`),
 following Symfony's own rules: with no ID the alias is the class's only
 interface, and there is none when the class implements several or has a
 parent; an attribute with a `target:` or a `when:` registers no plain

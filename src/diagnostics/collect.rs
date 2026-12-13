@@ -344,9 +344,7 @@ impl Backend {
         self.is_twig_template_uri(uri)
             || self.is_yii_config_plugin_uri(uri)
             || (self.is_symfony_project()
-                && crate::symfony::validation::is_validation_mapping_uri(
-                    &self.symfony_config_uri(uri),
-                ))
+                && crate::symfony::is_validation_mapping_uri(&self.symfony_config_uri(uri)))
             || self.reads_drupal_libraries(uri)
             || self.magento_judges_xml(uri)
             || self.magento_judges_string_keys(uri)

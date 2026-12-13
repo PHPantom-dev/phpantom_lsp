@@ -299,6 +299,7 @@ pub mod composer;
 pub mod config;
 mod container_calls;
 mod copy_reference;
+mod declarations;
 mod definition;
 pub mod diagnostics;
 pub mod docblock;
@@ -307,6 +308,7 @@ mod document_links;
 mod document_symbols;
 mod dotenv;
 mod drupal;
+#[cfg(any(feature = "laravel", feature = "symfony"))]
 pub(crate) mod expr_walker;
 mod file_state;
 pub mod fix;
@@ -616,9 +618,13 @@ pub struct BackendState {
     /// service IDs and container parameters are read in.  See
     /// [`crate::composer::is_symfony_project`].  Starts `true` so a
     /// workspace with no `composer.json` to classify behaves as before.
+    #[cfg(feature = "symfony")]
     pub(crate) is_symfony: Arc<std::sync::atomic::AtomicBool>,
-    /// The files that declare Symfony service IDs or container parameters.
+    /// What Symfony support keeps for the project.
+    #[cfg(feature = "symfony")]
     pub(crate) symfony: symfony::SymfonyState,
+    /// The files that declare a name some framework reads as a string.
+    pub(crate) declarations: declarations::DeclarationIndex,
     /// Whether the project uses Twig, which template names are read in.
     /// See [`crate::composer::is_twig_project`].  Starts `true` so a
     /// workspace with no `composer.json` to classify behaves as before.

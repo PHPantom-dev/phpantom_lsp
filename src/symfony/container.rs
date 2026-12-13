@@ -14,11 +14,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::{Mutex, RwLock};
 
+use super::{ContainerValue, ServiceDecoration};
 use crate::Backend;
 use crate::atom::{Atom, AtomMap};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::PhpType;
-use crate::symbol_map::{ContainerValue, ServiceDecoration, StringKeyKind, SymbolKind, SymbolMap};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap};
 use crate::types::ClassInfo;
 
 /// What each service ID and container parameter is declared with, and the
@@ -89,9 +90,10 @@ impl Contribution {
     fn of(map: &SymbolMap) -> Self {
         let values_at = |start: u32| -> Vec<ContainerValue> {
             let at = map
+                .symfony
                 .container_values
                 .partition_point(|site| site.start < start);
-            map.container_values[at..]
+            map.symfony.container_values[at..]
                 .iter()
                 .take_while(|site| site.start == start)
                 .map(|site| site.value.clone())
@@ -119,7 +121,7 @@ impl Contribution {
         Self {
             declarations,
             typed,
-            decorations: map.service_decorations.clone(),
+            decorations: map.symfony.service_decorations.clone(),
         }
     }
 
@@ -392,7 +394,7 @@ impl Backend {
     fn build_container_index(&self, generation: u64, is_symfony: bool) -> Arc<ContainerIndex> {
         #[cfg(test)]
         BUILDS.set(BUILDS.get() + 1);
-        let mut uris: Vec<String> = self.symfony.declaring_uris.read().iter().cloned().collect();
+        let mut uris: Vec<String> = self.declarations.uris.read().iter().cloned().collect();
         uris.sort_unstable();
         let maps: Vec<(String, Arc<SymbolMap>)> = uris
             .into_iter()
@@ -404,7 +406,7 @@ impl Backend {
 
         let mut decorators: AtomMap<Vec<Atom>> = AtomMap::default();
         let mut visit = |map: &SymbolMap| {
-            for decoration in &map.service_decorations {
+            for decoration in &map.symfony.service_decorations {
                 push_unique(
                     decorators.entry(decoration.decorated).or_default(),
                     decoration.decorator,
@@ -538,11 +540,12 @@ impl Backend {
             let mut push = |map: &SymbolMap, start: u32, declared: &str| {
                 let values = values.entry(crate::atom::atom(declared)).or_default();
                 let at = map
+                    .symfony
                     .container_values
                     .partition_point(|site| site.start < start);
                 let before = values.len();
                 values.extend(
-                    map.container_values[at..]
+                    map.symfony.container_values[at..]
                         .iter()
                         .take_while(|site| site.start == start)
                         .map(|site| Some(site.value.clone())),
@@ -700,7 +703,7 @@ impl Backend {
         if !self.reads_service_container() {
             return None;
         }
-        let (receiver, _) = crate::symbol_map::extraction::symfony_receiver_method(method_name, 0)?;
+        let (receiver, _) = crate::symbol_map::extraction::receiver_method(method_name, 0)?;
         let (_, kind) = receiver
             .targets()
             .iter()
@@ -1025,7 +1028,7 @@ mod tests {
         AFTER_GENERATION_MOVES.set(Some(|backend| {
             backend.container_index();
         }));
-        backend.note_symfony_declarations(uri, &map);
+        backend.note_declarations(uri, &map);
         assert!(AFTER_GENERATION_MOVES.take().is_none());
         assert!(
             backend

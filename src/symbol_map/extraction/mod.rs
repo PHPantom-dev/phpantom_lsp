@@ -119,20 +119,10 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) morph_column_sites: Vec<MorphColumnSite>,
     /// The model argument of each authorization check that named one.
     pub(crate) gate_subjects: Vec<crate::symbol_map::GateSubject>,
-    /// The Messenger handlers the file's `#[AsMessageHandler]` attributes
-    /// register.
-    pub(crate) messenger_handlers: Vec<crate::symbol_map::MessengerHandlerSite>,
-    /// The event subscriptions keyed by a class constant.
-    pub(crate) event_constant_keys: Vec<crate::symbol_map::EventConstantKey>,
-    /// The event subscriptions that list other than one listener.
-    pub(crate) event_listener_lists: Vec<(u32, u32)>,
+    /// What the walk keeps for Symfony while it reads the file.
+    pub(crate) symfony_state: crate::symfony::ExtractionState,
     /// What the file records for Twig.
     pub(crate) twig_facts: crate::twig::FileFacts,
-    /// What the file's PHP configurator calls declare a service or a
-    /// parameter as.
-    pub(crate) container_values: Vec<crate::symbol_map::ContainerValueSite>,
-    /// The services the file's PHP configurator calls say decorate another.
-    pub(crate) service_decorations: Vec<crate::symbol_map::ServiceDecoration>,
     /// What the walk keeps for Drupal while it reads the file.
     pub(crate) drupal_state: crate::drupal::ExtractionState,
     /// Current conditional nesting depth (if/else, switch, while, for, etc.).
@@ -202,24 +192,6 @@ pub(crate) struct ExtractionCtx<'a> {
     /// controller a renderer's `withController($this)` names and the class a
     /// Twig extension's `[$this, 'method']` callable calls.
     pub(crate) class_name_offset: Option<u32>,
-    /// Whether the file names anything from Symfony's container
-    /// configurator namespace, checked once lazily.
-    pub(crate) uses_symfony_configurators: Option<bool>,
-    /// Likewise for Symfony's routing configurator namespace.
-    pub(crate) uses_symfony_routing_configurators: Option<bool>,
-    /// Whether the file imports the class of Symfony's `@Route` docblock
-    /// annotation, checked once lazily.
-    pub(crate) uses_route_annotations: Option<bool>,
-    /// The parameters typed as Symfony's routing configurator, by name,
-    /// whose `import()` loads routes from elsewhere.
-    pub(crate) routing_configurator_params: Vec<String>,
-    /// The variables holding a routing configurator, by name, with the
-    /// name prefix the routes added on them take, or `None` when it is
-    /// not written as a literal.  The latest assignment of a name wins.
-    pub(crate) route_prefix_vars: Vec<(String, Option<String>)>,
-    /// The routes the file loads from elsewhere, each with the offset of
-    /// the `import()` call a later `namePrefix()` finds it by.
-    pub(crate) route_imports: Vec<(u32, crate::symbol_map::RouteImport)>,
     /// The `try` blocks whose `catch` copes with a missing name, by byte
     /// range, with the kinds of name it copes with (see
     /// [`crate::symbol_map::LookupGuards`]).
@@ -261,7 +233,7 @@ pub(crate) struct ExtractionCtx<'a> {
 }
 
 /// A variable token's name without its `$`.
-fn bare_variable_name(raw: &[u8]) -> String {
+pub(crate) fn bare_variable_name(raw: &[u8]) -> String {
     let name = bytes_to_str(raw);
     name.strip_prefix('$').unwrap_or(name).to_string()
 }
@@ -496,10 +468,10 @@ mod expressions;
 mod keywords;
 mod mock_methods;
 mod phpunit;
+mod receiver_sites;
 mod statements;
 pub(crate) mod string_spans;
 mod subject_text;
-pub(crate) mod symfony;
 
 use crate::doctrine::{
     emit_entity_field_spans, finish_dql, note_dql_body, note_dql_method, record_dql_call,
@@ -528,9 +500,16 @@ use crate::laravel::{
     emit_laravel_instantiation_spans, emit_laravel_method_call_spans,
     emit_laravel_route_group_spans, emit_laravel_static_call_spans, record_connection_property,
 };
+use crate::symfony::{
+    emit_symfony_attribute_spans, emit_symfony_class_spans, emit_symfony_function_call_span,
+    emit_symfony_instantiation_spans, note_route_configurator_assignment,
+    note_routing_configurator_parameter, record_symfony_call_sites, record_symfony_declared_value,
+    record_symfony_unreadable_routes, symfony_route_name_prefix, uses_symfony_configurators,
+};
 use crate::twig::{
     emit_twig_callable_attributes, emit_twig_callable_instantiation, emit_twig_global_declarations,
-    record_template_action_context, record_twig_email_context, record_twig_render_context,
+    note_twig_loader_class, record_template_action_context, record_twig_email_context,
+    record_twig_render_context,
 };
 use class_like::*;
 use codeception::*;
@@ -538,18 +517,17 @@ use expressions::*;
 use keywords::*;
 use mock_methods::*;
 use phpunit::*;
+use receiver_sites::*;
 use statements::*;
 use string_spans::*;
 pub(crate) use subject_text::expr_to_subject_text;
 use subject_text::*;
-use symfony::*;
 
-pub(crate) use symfony::{
-    configurator_function_kind, is_autowire_attribute, is_bus_name_stamp,
-    is_event_listener_attribute, is_message_handler_attribute, is_template_attribute,
-    is_translatable_message, is_translate_function, placeholder_arguments_from,
-    symfony_receiver_method,
-};
+pub(crate) use receiver_sites::receiver_method;
+#[cfg(any(feature = "symfony", feature = "twig"))]
+pub(crate) use receiver_sites::{attribute_arguments, attributes_named};
+#[cfg(feature = "symfony")]
+pub(crate) use receiver_sites::{hint_classes, literal_name_prefix};
 
 /// Descend generically through a node the typed dispatchers have no arm for,
 /// re-entering the typed extractors at the next expression or statement
@@ -655,6 +633,13 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
     map
 }
 
+#[cfg(any(
+    feature = "doctrine",
+    feature = "symfony",
+    feature = "twig",
+    feature = "wordpress",
+    feature = "yii"
+))]
 /// Build a semantic map while retaining workspace-dependent Laravel spans as
 /// dormant candidates for the publication lifecycle to settle.
 ///
@@ -744,12 +729,8 @@ fn extract_symbol_map_inner(
         typed_receiver_sites: Vec::new(),
         morph_column_sites: Vec::new(),
         gate_subjects: Vec::new(),
-        messenger_handlers: Vec::new(),
-        event_constant_keys: Vec::new(),
-        event_listener_lists: Vec::new(),
+        symfony_state: Default::default(),
         twig_facts: Default::default(),
-        container_values: Vec::new(),
-        service_decorations: Vec::new(),
         drupal_state: crate::drupal::ExtractionState::new(drupal, content, drupal_file),
         cond_nesting_depth: 0,
         cond_block_end_stack: Vec::new(),
@@ -766,12 +747,6 @@ fn extract_symbol_map_inner(
         drupal,
         magento,
         twig,
-        uses_symfony_configurators: None,
-        uses_symfony_routing_configurators: None,
-        uses_route_annotations: None,
-        routing_configurator_params: Vec::new(),
-        route_prefix_vars: Vec::new(),
-        route_imports: Vec::new(),
         lookup_guards: Vec::new(),
         own_receivers: Vec::new(),
         own_receiver_lookups: Vec::new(),
@@ -919,7 +894,6 @@ fn extract_symbol_map_inner(
     ctx.static_method_scopes.sort_by_key(|s| s.0);
     ctx.typed_receiver_sites.sort_by_key(|s| s.start);
     ctx.morph_column_sites.sort_by_key(|s| s.start);
-    ctx.container_values.sort_by_key(|s| s.start);
     ctx.routes.shrink_to_fit();
 
     let mut map = SymbolMap {
@@ -948,23 +922,14 @@ fn extract_symbol_map_inner(
         typed_receiver_sites: ctx.typed_receiver_sites,
         morph_column_sites: ctx.morph_column_sites,
         gate_subjects: ctx.gate_subjects,
-        messenger_handlers: ctx.messenger_handlers,
-        event_constant_keys: ctx.event_constant_keys,
-        event_listener_lists: ctx.event_listener_lists,
+        symfony: ctx.symfony_state.finish(),
         twig: ctx.twig_facts,
-        container_values: ctx.container_values,
-        service_decorations: ctx.service_decorations,
         drupal: ctx.drupal_state.finish(program, content),
         routes: ctx.routes,
         tempest_routes: ctx.tempest_routes.finish(),
         doctrine: ctx.doctrine_state.finish(),
         declares_twig_loader: ctx.declares_twig_loader,
         yii: ctx.yii_state.finish(),
-        route_imports: ctx
-            .route_imports
-            .into_iter()
-            .map(|(_, import)| import)
-            .collect(),
         source_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
         source_hash: None,
     };

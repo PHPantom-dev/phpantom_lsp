@@ -551,17 +551,27 @@ mod signature_help;
 mod smoke;
 mod stub_paths;
 mod symbol_reference;
+#[cfg(feature = "symfony")]
 mod symfony_constraint_options;
+#[cfg(feature = "symfony")]
 mod symfony_container;
+#[cfg(feature = "symfony")]
 mod symfony_container_types;
+#[cfg(feature = "symfony")]
 mod symfony_events;
+#[cfg(feature = "symfony")]
 mod symfony_form_options;
+#[cfg(feature = "symfony")]
 mod symfony_forms;
+#[cfg(feature = "symfony")]
 mod symfony_routes;
+#[cfg(feature = "symfony")]
 mod symfony_serializer_groups;
+#[cfg(feature = "symfony")]
 mod symfony_service_calls;
-#[cfg(feature = "twig")]
+#[cfg(feature = "symfony")]
 mod symfony_templates;
+#[cfg(feature = "symfony")]
 mod symfony_translations;
 #[cfg(feature = "tempest")]
 mod tempest;

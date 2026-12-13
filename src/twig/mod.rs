@@ -13,9 +13,9 @@
 //! reaches it through the items this module exports and the `Backend`
 //! methods named `*twig*`, never through its submodules.  With the feature
 //! off they come from `disabled.rs`, with the same signatures, and find
-//! nothing, so no call site needs a `#[cfg]` of its own.  See "Framework
-//! Features" in `docs/ARCHITECTURE.md`.  [`syntax`] is the exception, since
-//! Symfony's readers of templates share it.
+//! nothing, so no call site needs a `#[cfg]` of its own.  Symfony and
+//! Drupal, which require the feature, read templates with [`syntax`] too.
+//! See "Framework Features" in `docs/ARCHITECTURE.md`.
 
 #[cfg(feature = "twig")]
 pub(crate) mod block_navigation;
@@ -35,6 +35,7 @@ mod project;
 pub(crate) mod roots;
 #[cfg(feature = "twig")]
 pub(crate) mod sites;
+#[cfg(feature = "twig")]
 pub(crate) mod syntax;
 #[cfg(feature = "twig")]
 pub(crate) mod templates;
@@ -45,10 +46,13 @@ pub(crate) mod variables;
 
 #[cfg(feature = "twig")]
 pub(crate) use callables::TwigCallables;
+#[cfg(feature = "symfony")]
+pub(crate) use extraction::TEMPLATE_ATTRIBUTE;
 #[cfg(feature = "twig")]
 pub(crate) use extraction::{
     emit_twig_callable_attributes, emit_twig_callable_instantiation, emit_twig_global_declarations,
-    record_template_action_context, record_twig_email_context, record_twig_render_context,
+    note_twig_loader_class, record_template_action_context, record_twig_email_context,
+    record_twig_render_context,
 };
 #[cfg(feature = "twig")]
 pub(crate) use project::TwigState;

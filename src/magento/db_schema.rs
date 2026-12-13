@@ -483,7 +483,7 @@ impl Backend {
         position: Position,
     ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
         let table = first_argument_before(content, literal_start.checked_sub(1)?)?;
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoTableColumn,
             self.magento_table_column_names(table),
             content,
@@ -510,7 +510,7 @@ impl Backend {
             StringKeyKind::MagentoTable => self.magento_table_names(),
             _ => self.magento_table_column_names(&table?),
         };
-        self.symfony_names_response(kind, names, content, start, cursor, position)
+        self.string_key_names_response(kind, names, content, start, cursor, position)
     }
 }
 

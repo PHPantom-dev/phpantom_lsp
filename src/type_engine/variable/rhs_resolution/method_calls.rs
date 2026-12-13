@@ -18,12 +18,12 @@ use super::calls::any_argument_is_never;
 use super::function_calls::{callable_return_resolution, closure_call_return};
 use super::owner_method_call::resolve_owner_method_call;
 use super::scope_reads::{narrowed_subject_from_scope, no_this_outside_walk};
-use super::symfony_calls::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
 use super::{resolve_rhs_expression, resolve_var_types};
 use crate::laravel::{
     try_resolve_command_accessor_type, try_resolve_config_method_type,
     try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
 };
+use crate::symfony::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
 
 /// A method call's receiver, already resolved: the candidate owner classes
 /// plus the `ResolvedType` values they came from.

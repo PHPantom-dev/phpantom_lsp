@@ -186,7 +186,7 @@ impl Backend {
     /// description, whether it is restricted, and the file declaring it.
     pub(crate) fn drupal_permission_detail(&self, name: &str) -> String {
         let mut declared: Option<String> = None;
-        self.visit_symfony_declarations(StringKeyKind::DrupalPermission, |uri, _, _, _, key| {
+        self.visit_declarations(StringKeyKind::DrupalPermission, |uri, _, _, _, key| {
             if declared.is_none() && key == name {
                 declared = Some(uri.to_string());
             }

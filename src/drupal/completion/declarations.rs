@@ -4,9 +4,10 @@
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use crate::Backend;
-use crate::completion::symfony_string_keys::{OfferedMethods, resource_key_at};
+use crate::completion::framework_string_keys::OfferedMethods;
 use crate::drupal::DeclarationFile;
 use crate::symbol_map::StringKeyKind;
+use crate::symfony::completion::resource_key_at;
 
 impl Backend {
     /// Whether `uri` is a Drupal libraries file or info file, whose library

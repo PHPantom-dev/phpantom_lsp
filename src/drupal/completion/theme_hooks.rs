@@ -40,7 +40,7 @@ impl Backend {
                     .last()
                     .is_some_and(|bracket| names_theme_hook(&content[..bracket.code_before])));
         if names_hook {
-            return self.symfony_names_response(
+            return self.string_key_names_response(
                 StringKeyKind::DrupalThemeHook,
                 self.drupal_theme_hook_names(),
                 content,

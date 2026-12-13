@@ -17,7 +17,9 @@ use crate::types::AccessKind;
 #[cfg(feature = "laravel")]
 use mago_syntax::cst::{ArgumentList, Call, ClassLikeMemberSelector, Program};
 use mago_syntax::cst::{Binary, Expression};
-use mago_syntax::walker::{MutWalker, Walker};
+#[cfg(feature = "symfony")]
+use mago_syntax::walker::MutWalker;
+use mago_syntax::walker::Walker;
 
 /// Emit a `walk_binary` override that walks operator chains without a
 /// stack frame per operator, by calling [`walk_binary`].
@@ -79,6 +81,7 @@ pub(crate) fn visit_method_calls<'a>(
     }
 }
 
+#[cfg(feature = "symfony")]
 /// The [`MutWalker`] counterpart of [`iterative_binary_walk!`].
 macro_rules! iterative_binary_walk_mut {
     ($ctx:ty) => {
@@ -91,6 +94,7 @@ macro_rules! iterative_binary_walk_mut {
         }
     };
 }
+#[cfg(feature = "symfony")]
 pub(crate) use iterative_binary_walk_mut;
 
 /// Walk `binary` with exactly the hook calls mago's default
@@ -143,6 +147,7 @@ pub(crate) fn walk_binary_descending<'ast, 'arena, C, W>(
     walker.walk_out_binary(binary, context);
 }
 
+#[cfg(feature = "symfony")]
 /// The [`MutWalker`] counterpart of [`walk_binary`].
 pub(crate) fn walk_binary_mut<'ast, 'arena, C, W>(
     walker: &mut W,

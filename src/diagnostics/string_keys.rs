@@ -226,7 +226,7 @@ struct DeclaredKeys<'a> {
     symfony_routes: Vec<String>,
     /// What the Symfony routes were read from, which tells which names can
     /// be judged.
-    symfony_route_world: Option<crate::symfony::route_world::RouteWorld>,
+    symfony_route_world: Option<crate::symfony::RouteWorld>,
     /// The Symfony translation keys the project's catalogues declare, each
     /// with its domain, sorted.
     symfony_translations: Vec<String>,
@@ -290,7 +290,7 @@ impl<'a> DeclaredKeys<'a> {
             names(|kind| kind == CheckedStringKind::DrupalRenderElement);
         let has_drupal_library = names(|kind| kind == CheckedStringKind::DrupalLibrary);
         let services = if has_service && !in_drupal_site {
-            backend.symfony_project_declared_names(crate::symbol_map::StringKeyKind::ServiceId)
+            backend.project_declared_names(crate::symbol_map::StringKeyKind::ServiceId)
         } else {
             Vec::new()
         };
@@ -305,9 +305,7 @@ impl<'a> DeclaredKeys<'a> {
             )
         });
         let parameters = if has_parameter {
-            backend.symfony_project_declared_names(
-                crate::symbol_map::StringKeyKind::ContainerParameter,
-            )
+            backend.project_declared_names(crate::symbol_map::StringKeyKind::ContainerParameter)
         } else {
             Vec::new()
         };
@@ -325,32 +323,32 @@ impl<'a> DeclaredKeys<'a> {
         let symfony_translations = if judged_translation_domains.is_empty() {
             Vec::new()
         } else {
-            backend.symfony_declared_names(crate::symbol_map::StringKeyKind::SymfonyTranslation)
+            backend.declared_names(crate::symbol_map::StringKeyKind::SymfonyTranslation)
         };
         // A loader of the project's own can serve any name, so none is
         // missing.
         let twig_templates = if has_twig_template && !backend.declares_twig_loader() {
-            backend.symfony_declared_names(crate::symbol_map::StringKeyKind::TwigTemplate)
+            backend.declared_names(crate::symbol_map::StringKeyKind::TwigTemplate)
         } else {
             Vec::new()
         };
         let twig_callables = has_twig_callable.then(|| backend.twig_callables());
 
         let messenger_buses = if has_messenger_bus {
-            backend.symfony_declared_names(crate::symbol_map::StringKeyKind::MessengerBus)
+            backend.declared_names(crate::symbol_map::StringKeyKind::MessengerBus)
         } else {
             Vec::new()
         };
 
         let yii_routes = if has_yii_route {
-            backend.symfony_declared_names(crate::symbol_map::StringKeyKind::YiiRoute)
+            backend.declared_names(crate::symbol_map::StringKeyKind::YiiRoute)
         } else {
             Vec::new()
         };
 
         let (drupal_routes, drupal_route_patterns, drupal_route_aliases) = if has_drupal_route {
             (
-                backend.symfony_declared_names(crate::symbol_map::StringKeyKind::DrupalRoute),
+                backend.declared_names(crate::symbol_map::StringKeyKind::DrupalRoute),
                 backend.drupal_route_patterns(),
                 backend.drupal_route_aliases(),
             )
@@ -362,7 +360,7 @@ impl<'a> DeclaredKeys<'a> {
         // the workspace index has read the folders `.gitignore` leaves out.
         let drupal_render_elements = if has_drupal_render_element {
             backend.ensure_workspace_index_ready_for_request();
-            backend.symfony_declared_names(crate::symbol_map::StringKeyKind::DrupalRenderElement)
+            backend.declared_names(crate::symbol_map::StringKeyKind::DrupalRenderElement)
         } else {
             Vec::new()
         };
@@ -373,7 +371,7 @@ impl<'a> DeclaredKeys<'a> {
         let (drupal_libraries, drupal_library_builders) = if has_drupal_library {
             backend.ensure_workspace_index_ready_for_request();
             (
-                backend.symfony_declared_names(crate::symbol_map::StringKeyKind::DrupalLibrary),
+                backend.declared_names(crate::symbol_map::StringKeyKind::DrupalLibrary),
                 backend.drupal_library_builders(),
             )
         } else {
@@ -530,8 +528,8 @@ impl<'a> DeclaredKeys<'a> {
     /// [`Backend::symfony_judged_translation_domains`]), and only when it is
     /// spelled like a key.
     fn judge_symfony_translation(&self, key: &str) -> Verdict {
-        let (domain, message) = crate::symfony::translations::split_translation_key(key);
-        if !crate::symfony::translations::is_dotted_key(message)
+        let (domain, message) = crate::symfony::split_translation_key(key);
+        if !crate::text_scan::is_dotted_key(message)
             || self
                 .judged_translation_domains
                 .binary_search_by(|judged| judged.as_str().cmp(domain))
@@ -552,7 +550,7 @@ impl<'a> DeclaredKeys<'a> {
     /// file is read (see [`crate::yii::translations::Messages::declares`]).
     fn judge_yii_translation(&self, key: &str) -> Verdict {
         let (category, id) = crate::yii::translations::split_message_key(key);
-        if !crate::symfony::translations::is_dotted_key(id) {
+        if !crate::text_scan::is_dotted_key(id) {
             return None;
         }
         let declared = self.backend.yii_message_declared(category, id)?;
@@ -974,8 +972,7 @@ impl Backend {
                         format!("Unknown {label} '{id}' of {manager}")
                     }
                     CheckedStringKind::SymfonyTranslation => {
-                        let (domain, message) =
-                            crate::symfony::translations::split_translation_key(key);
+                        let (domain, message) = crate::symfony::split_translation_key(key);
                         format!("Unknown {label} '{message}' in domain '{domain}'")
                     }
                     CheckedStringKind::YiiTranslation => {

@@ -10,7 +10,7 @@
 use crate::parser::resolved_string_literal;
 use crate::symbol_map::StringKeyKind;
 use crate::symbol_map::extraction::prelude::*;
-use crate::symbol_map::extraction::symfony::{attribute_arguments, attributes_named};
+use crate::symbol_map::extraction::{attribute_arguments, attributes_named};
 use crate::twig::sites::{TwigCallableSite, TwigCallableTarget};
 
 const TWIG_FILTER: &str = "Twig\\TwigFilter";

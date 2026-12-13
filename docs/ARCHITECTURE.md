@@ -114,10 +114,11 @@ src/
 ├── hover/                  # Hover: symbol-map dispatch, type/signature/docblock formatting
 ├── definition/             # Go-to-definition (resolve, member, variable/, implementation, declaration, type_definition)
 ├── resource_index.rs       # Resource documents' symbol maps and what they declare to the framework indexes
+├── declarations.rs         # The files that declare a framework's string-key names, and the names read out of them
 ├── resource_navigation.rs  # Schema-free PHP class/member scanning and navigation in YAML/XML
 ├── laravel/                # Laravel and Livewire behind the `laravel` feature: Eloquent and other virtual members, routes, config, translations, gates, the string-key judgements and completions of Laravel's kinds; mod.rs is the facade, disabled.rs its twin
 ├── blade/                  # Blade templates behind the same feature: preprocessing to virtual PHP, components, directives, sections, Blade diagnostics, completion, formatting; mod.rs is the facade, disabled.rs its twin
-├── symfony/                # Symfony service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners, declaring files
+├── symfony/                # Symfony behind the `symfony` feature: service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners
 ├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
 ├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
 ├── stylesheets.rs          # CSS class selectors of the workspace's `.css`, `.scss`, and `.less` files, which the class names a Yii tag's `class()` and `addClass()` take resolve against
@@ -276,8 +277,8 @@ The symbol map also stores:
 - **Yii DI definitions** (`yii.definitions`): each class a Yii DI definition binds (`MailerInterface::class => [...]`) or builds (`'class' => Mailer::class`), by the range of the class's name. A definition is recognised by its shape wherever it is written (`yii/extraction/definitions.rs`). Its `'name()'` and `'$name'` keys are ordinary `MemberAccess` spans on the class (`DocblockMemberRef::YiiDefinition`), so the member machinery navigates, renames, and checks them, and the arguments a method key passes by name are `YiiDefinitionArgument` string keys. The files holding a definition are among the declaring files, which is how go-to-implementation and the CodeLens on a class find the definitions that bind it. Each definition array that builds a known class is also kept by where it starts (`yii.definition_bodies`), so `yii/diagnostics/definitions.rs` can find it in the AST and check its keys and values against the class, feeding the arguments through the call argument check.
 - **Yii Active Record relations** (`yii.relations`): each relation a record's `relation()` family or a query's `with()` and `joinWith()` names, one per segment of a path (`'author.profile'`), with the call's receiver and the segments before it (`yii/extraction/active_record.rs`). A relation is not a member of the record, so it is kept beside the spans: the parser reads the arms of a record's `relationQuery()` onto the method (`MethodExtras::record_relations`), and `yii/active_record.rs` lists them with the `get{Name}Query()` getters of a record that uses `MagicRelationsTrait`. An attribute the record's `get()` family names is an ordinary `MemberAccess` span on the receiver (`DocblockMemberRef::YiiAttribute`), so the member machinery navigates, renames, and checks it on the records among the receiver's classes. A record that declares no properties reads its attributes from its table's columns instead: `yii/migrations.rs` applies the `up()` methods of the migrations the `yiisoft/db-migration` params point at, in file name order, into a schema cached on the backend, and the parser keeps a `tableName()` that returns a literal on the method (`MethodExtras::record_table`). The record a query is for comes from the type engine: a third-party patch makes the package's queries generic over their model (`stub_patches/active_record.rs`).
 - **Yii queries** (`yii.queries`, `yii.query_names`): each `yiisoft/db` query chain that names tables or columns, read whole from its outermost call (`yii/extraction/queries.rs`), with the receiver of its first such call and the tables its `from()` and joins name, aliases included, plus those the earlier chains on the same variable in the same function named, and each table and column name it writes as a string, keyed to its chain. The extractor cannot see types, so `yii/queries.rs` resolves the receiver, keeps only a query, adds the table of the record an Active Record query is for, and reads the names against the schema `yii/migrations.rs` builds. A table named by a class constant (`Table::POST . ' p'`) is kept as the constant and read from the class when the chain is resolved; the migrations read theirs the same way, and the schema is forgotten when the class's file changes.
-- **Messenger handlers** (`messenger_handlers`): each method a Symfony `#[AsMessageHandler]` registers, with the message class it receives, read from the attribute's `handles:` or the method's first parameter type. A handler is a fact about a class rather than a string at a cursor, so it is a side table rather than a span. The files holding one are among the Symfony declaring files (`symfony/mod.rs`), which is how the CodeLens on a message class finds the handlers that receive it.
-- **Event subscriptions keyed by a constant** (`event_constant_keys`, `event_listener_lists`): each key of a subscriber's `getSubscribedEvents()` map written as a class constant (`KernelEvents::REQUEST`), with the class resolved at extraction and the constant's name. The event name is the constant's value, which only loading the class gives, so the Symfony declaration lookup (`symfony/mod.rs`) reads it, inherited constants included, when names are asked for, and the reference index never does. Beside them, the subscriptions whose value lists other than one listener are kept by where their key starts, for the listener count hover shows.
+- **Messenger handlers** (`symfony.messenger_handlers`): each method a Symfony `#[AsMessageHandler]` registers, with the message class it receives, read from the attribute's `handles:` or the method's first parameter type. A handler is a fact about a class rather than a string at a cursor, so it is a side table rather than a span. The files holding one are among the declaring files (`declarations.rs`), which is how the CodeLens on a message class finds the handlers that receive it.
+- **Event subscriptions keyed by a constant** (`symfony.event_constant_keys`, `symfony.event_listener_lists`): each key of a subscriber's `getSubscribedEvents()` map written as a class constant (`KernelEvents::REQUEST`), with the class resolved at extraction and the constant's name. The event name is the constant's value, which only loading the class gives, so the Symfony declaration lookup (`symfony/project.rs`) reads it, inherited constants included, when names are asked for, and the reference index never does. Beside them, the subscriptions whose value lists other than one listener are kept by where their key starts, for the listener count hover shows.
 
 ### Tier 2: Stored Byte Offsets (cross-file jumps)
 
@@ -315,7 +316,7 @@ emits it.
 The spans come from two places, and nowhere else:
 
 - **PHP** is read from the AST during symbol-map extraction
-  (`symbol_map/extraction/laravel/`, `symbol_map/extraction/symfony.rs`,
+  (`laravel/symbol_map/extraction/`, `symfony/extraction/`,
   `yii/extraction/views.rs`, and `yii/extraction/routes.rs`).
   A function, an attribute, or a `new` is recognised by its resolved name.
   A method call whose name is too common to claim on sight (`get()`,
@@ -335,12 +336,12 @@ The spans come from two places, and nowhere else:
   `Backend::is_resource_uri`, not the URI alone.
 
 Completion asks the same questions: it judges the call under the cursor
-with the predicates extraction uses (`symfony_receiver_method`, the
+with the predicates extraction uses (`receiver_method`, the
 attribute checks), and a configuration file through the same scan, so
 completion and navigation cannot disagree about which strings name what.
 
 A Symfony name is declared by a span with `is_write` set, so there is no
-separate table of declarations. `symfony/mod.rs` only tracks which files
+separate table of declarations. `declarations.rs` only tracks which files
 hold one (the configuration, the controllers with `#[Route]`s, the
 listeners, the catalogues), and reads the declared names out of those
 files' symbol maps on demand. The maps are kept current by the ordinary
@@ -364,8 +365,9 @@ Framework support can be compiled out, so a host that only needs plain PHP
 (the wasm module) does not carry it. Each framework is a Cargo feature, on
 by default, and its module is the only way the core reaches it. WordPress
 (`src/wordpress/`), Inertia (`src/inertia/`), Laravel, Doctrine
-(`src/doctrine/`), Drupal (`src/drupal/`), Magento (`src/magento/`), Tempest
-(`src/tempest/`), Twig (`src/twig/`) and Yii (`src/yii/`) follow the pattern,
+(`src/doctrine/`), Drupal (`src/drupal/`), Magento (`src/magento/`), Symfony
+(`src/symfony/`), Tempest (`src/tempest/`), Twig (`src/twig/`) and Yii
+(`src/yii/`) follow the pattern,
 described here for WordPress:
 
 - **The module root is a facade.** `wordpress/mod.rs` declares its
@@ -412,14 +414,16 @@ code reaches them today, so they are compiled in or out together;
 `inertia` requires `laravel`. Blade without Laravel (as BladeOne runs it)
 would be a later split, the way Twig works without Symfony.
 
-Twig is its own feature because it is used outside Symfony, and `drupal`
-requires it, since Drupal's templates are Twig. Symfony is not behind a
-feature yet, so it still reads templates itself, with the lexical helpers
-in `twig::syntax`, which are compiled in every build, and its few readers
-of templates allow `dead_code` without `twig`. Shared
+Twig is its own feature because it is used outside Symfony. `symfony`
+requires it, since Symfony reads its route and translation names out of
+templates too, and `drupal` requires both, since Drupal's templates are
+Twig and its container and routes are Symfony's. Shared
 machinery a framework feature drives but that is not framework-shaped
 stays in the core: the template layer (`src/template/`, which Tempest
-views use too), and the string-key passes, whose core half judges every
+views use too), the index of the files that declare a framework's names
+(`src/declarations.rs`, which every framework with string keys feeds), the
+typed-receiver sites extraction records for any framework
+(`symbol_map/extraction/receiver_sites.rs`), and the string-key passes, whose core half judges every
 framework's keys and hands only Laravel's kinds to `src/laravel/`. A core
 helper only Laravel calls carries `#[cfg(feature = "laravel")]`, and a
 shared field or enum variant only Laravel reads or builds carries

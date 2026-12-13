@@ -136,7 +136,7 @@ impl Backend {
         // An answer worked out from a partial one is partial too (the count
         // has already moved for whoever reads it further up), and so is one
         // worked out against a container index still being built.
-        if partial_answers() != partial_before || crate::symfony::container::building_index() {
+        if partial_answers() != partial_before || crate::symfony::building_container_index() {
             return spans;
         }
         let mut cache = self.typed_receivers.spans_cache.write();
@@ -182,6 +182,7 @@ impl Backend {
             .or_else(|| self.get_file_content_arc(uri))
     }
 
+    #[cfg(feature = "symfony")]
     /// [`Self::confirm_typed_receiver_sites`] for `sites`, some of the
     /// candidate sites of the file at `uri` whose symbol map is `map`,
     /// worked out afresh and not cached.  `None` when the file's text no
@@ -679,7 +680,7 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Forwarded<'ast, 'ar
                 Expression::Variable(Variable::Direct(variable)) if variable.name == self.parameter
             );
             if passes_parameter
-                && crate::symbol_map::extraction::symfony_receiver_method(callee, index)
+                && crate::symbol_map::extraction::receiver_method(callee, index)
                     .is_some_and(|(receiver, _)| receiver == self.receiver)
             {
                 found.push((node.object, callee, index));
@@ -752,6 +753,7 @@ pub(crate) fn partial_answers() -> u64 {
     PARTIAL_ANSWERS.with(std::cell::Cell::get)
 }
 
+#[cfg(feature = "symfony")]
 /// Whether the sites of the file at `uri` are being confirmed on this
 /// thread.
 pub(crate) fn is_confirming(uri: &str) -> bool {
@@ -941,6 +943,6 @@ impl<'ast, 'arena, 'w, 'sites>
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "symfony"))]
 #[path = "typed_receiver_tests.rs"]
 mod tests;

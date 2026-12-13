@@ -451,7 +451,7 @@ impl Backend {
     pub(crate) fn drupal_service_ids(&self) -> DrupalServiceIds {
         self.ensure_workspace_index_ready_for_request();
         DrupalServiceIds {
-            declared: self.symfony_declared_names(crate::symbol_map::StringKeyKind::ServiceId),
+            declared: self.declared_names(crate::symbol_map::StringKeyKind::ServiceId),
             php: self.drupal_php_service_ids(),
         }
     }

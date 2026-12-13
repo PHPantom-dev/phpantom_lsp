@@ -10,31 +10,41 @@
 //! the `#[Autowire]`, `#[Route]`, `#[Template]`, `#[AsEventListener]`,
 //! `#[AsMessageHandler]`, and serializer `#[Groups]` and `#[Context]`
 //! attributes, `TranslatableMessage`, `BusNameStamp`,
-//! and `t()` are recognised by their resolved name.
-//! A method call names one only on the right receiver: `get()` on a
-//! container, `set()` on a configurator, `register()` on a container
-//! builder, `generate()` on a URL generator,
-//! `trans()` on a translator, `render()` on a controller or Twig,
-//! `dispatch()` on an event dispatcher.  Those names are far too common to
-//! claim on sight, and the receiver's spelling does not settle what it is
-//! (`$container` may be anything), so each call is recorded as a
-//! [`TypedReceiverSite`] for the type engine to confirm (see
-//! [`symfony_receiver_method`]).
+//! and `t()` are recognised by their resolved name.  A method call names
+//! one only on the right receiver, which the type engine confirms (see
+//! [`crate::symbol_map::extraction::receiver_method`]); what a declaring
+//! call says its name is, and the calls whose arguments only Symfony reads
+//! (`trans()`, a configurator's `class()`, `import()`, `namePrefix()`), are
+//! recorded here.
 
-use super::*;
-use crate::parser::{resolved_string_literal, string_literal_at_range};
-use crate::symbol_map::{
-    ContainerValue, ContainerValueSite, MessengerHandlerSite, ReceiverClass, ReceiverFrameworks,
-    RouteImport, SYMFONY_CONTAINER_CONFIGURATOR_NS, SYMFONY_ROUTING_CONFIGURATOR,
-    ServiceDecoration, StringKeyKind,
+use mago_span::HasSpan;
+use mago_syntax::cst::*;
+
+use super::facts::{
+    ContainerValue, ContainerValueSite, EventConstantKey, FileFacts, MessengerHandlerSite,
+    RouteImport, ServiceDecoration,
 };
-use crate::symfony::translations::{DEFAULT_DOMAIN, is_domain_name, translation_key};
+use super::translations::{DEFAULT_DOMAIN, is_domain_name, translation_key};
+use crate::atom::bytes_to_str;
+use crate::parser::{resolved_string_literal, string_literal_at_range};
+use crate::symbol_map::docblock::get_docblock_text_with_offset;
+use crate::symbol_map::extraction::string_spans::{
+    push_string_key_span, try_emit_string_key_span_partial_for_parameter,
+};
+use crate::symbol_map::extraction::{
+    ExtractionCtx, attribute_arguments, attributes_named, bare_variable_name, hint_classes,
+    is_identifier, literal_name_prefix,
+};
+use crate::symbol_map::{
+    DocblockMemberRef, ReceiverClass, SYMFONY_CONTAINER_CONFIGURATOR_NS,
+    SYMFONY_ROUTING_CONFIGURATOR, StringKeyKind, SubjectText, SymbolKind, SymbolSpan,
+    TypedReceiverSite,
+};
 
 const CONFIGURATOR_NS: &str = SYMFONY_CONTAINER_CONFIGURATOR_NS;
 const DEFINITION: &str = "Symfony\\Component\\DependencyInjection\\Definition";
 const CHILD_DEFINITION: &str = "Symfony\\Component\\DependencyInjection\\ChildDefinition";
 const AUTOWIRE_ATTRIBUTE: &str = "Symfony\\Component\\DependencyInjection\\Attribute\\Autowire";
-pub(crate) const TEMPLATE_ATTRIBUTE: &str = "Symfony\\Bridge\\Twig\\Attribute\\Template";
 const TRANSLATABLE_MESSAGE: &str = "Symfony\\Component\\Translation\\TranslatableMessage";
 const TRANSLATE_FUNCTION: &str = "Symfony\\Component\\Translation\\t";
 const AS_EVENT_LISTENER: &str = "Symfony\\Component\\EventDispatcher\\Attribute\\AsEventListener";
@@ -62,591 +72,163 @@ const ROUTE_ANNOTATIONS: [&str; 2] = [
     "Sensio\\Bundle\\FrameworkExtraBundle\\Configuration\\Route",
 ];
 
-/// What a method call names in its positional argument `index`, when its
-/// receiver turns out to be the right class: the receiver it needs, and
-/// whether the call declares the name rather than reading it.
-///
-/// Shared by the symbol map and completion, so the two cannot disagree
-/// about which calls name what.  Kept allocation-free: it runs on every
-/// method call in every file of a Symfony project.
-pub(crate) fn symfony_receiver_method(
-    member_name: &str,
-    index: usize,
-) -> Option<(ReceiverClass, bool)> {
-    // Every name below starts with one of these, so most method calls are
-    // turned away on a single byte.
-    if !matches!(
-        member_name.as_bytes().first().map(u8::to_ascii_lowercase),
-        Some(
-            b'g' | b'h'
-                | b's'
-                | b'a'
-                | b'd'
-                | b'r'
-                | b't'
-                | b'p'
-                | b'f'
-                | b'c'
-                | b'l'
-                | b'i'
-                | b'_'
-        )
-    ) {
-        return None;
-    }
-    let is = |name: &str| member_name.eq_ignore_ascii_case(name);
-    match index {
-        0 if is("get") || is("has") => Some((ReceiverClass::ContainerLookup, false)),
-        0 if is("register") || is("autowire") || is("setDefinition") || is("setAlias") => {
-            Some((ReceiverClass::ContainerBuilder, true))
+/// What the walk keeps for Symfony while it reads a file.
+#[derive(Default)]
+pub(crate) struct ExtractionState {
+    /// The Messenger handlers the file's `#[AsMessageHandler]` attributes
+    /// register.
+    pub(crate) messenger_handlers: Vec<MessengerHandlerSite>,
+    /// The event subscriptions keyed by a class constant.
+    pub(crate) event_constant_keys: Vec<EventConstantKey>,
+    /// The event subscriptions that list other than one listener.
+    pub(crate) event_listener_lists: Vec<(u32, u32)>,
+    /// What the file's PHP configurator calls declare a service or a
+    /// parameter as.
+    pub(crate) container_values: Vec<ContainerValueSite>,
+    /// The services the file's PHP configurator calls say decorate another.
+    pub(crate) service_decorations: Vec<ServiceDecoration>,
+    /// Whether the file names anything from Symfony's container
+    /// configurator namespace, checked once lazily.
+    pub(crate) uses_configurators: Option<bool>,
+    /// Likewise for Symfony's routing configurator namespace.
+    pub(crate) uses_routing_configurators: Option<bool>,
+    /// Whether the file imports the class of Symfony's `@Route` docblock
+    /// annotation, checked once lazily.
+    pub(crate) uses_route_annotations: Option<bool>,
+    /// The parameters typed as Symfony's routing configurator, by name,
+    /// whose `import()` loads routes from elsewhere.
+    pub(crate) routing_configurator_params: Vec<String>,
+    /// The variables holding a routing configurator, by name, with the
+    /// name prefix the routes added on them take, or `None` when it is
+    /// not written as a literal.  The latest assignment of a name wins.
+    pub(crate) route_prefix_vars: Vec<(String, Option<String>)>,
+    /// The routes the file loads from elsewhere, each with the offset of
+    /// the `import()` call a later `namePrefix()` finds it by.
+    pub(crate) route_imports: Vec<(u32, RouteImport)>,
+}
+
+impl ExtractionState {
+    /// What the file's symbol map records for Symfony, once the walk is
+    /// done.
+    pub(crate) fn finish(mut self) -> FileFacts {
+        self.container_values.sort_by_key(|site| site.start);
+        FileFacts {
+            messenger_handlers: self.messenger_handlers,
+            event_constant_keys: self.event_constant_keys,
+            event_listener_lists: self.event_listener_lists,
+            container_values: self.container_values,
+            service_decorations: self.service_decorations,
+            route_imports: self
+                .route_imports
+                .into_iter()
+                .map(|(_, import)| import)
+                .collect(),
         }
-        1 if is("setAlias") => Some((ReceiverClass::ContainerBuilder, false)),
-        // Symfony's container builder and Drupal's entity type manager both
-        // have these two, each for its own kind of name.
-        0 if is("getDefinition") || is("hasDefinition") => {
-            Some((ReceiverClass::DefinitionLookup, false))
-        }
-        0 if is("findDefinition")
-            || is("removeDefinition")
-            || is("getAlias")
-            || is("hasAlias")
-            || is("removeAlias") =>
-        {
-            Some((ReceiverClass::ContainerBuilder, false))
-        }
-        0 if is("generateUrl") || is("redirectToRoute") => {
-            Some((ReceiverClass::ControllerRouting, false))
-        }
-        0 if is("generate") || is("generateAbsolute") || is("generateFromRoute") => {
-            Some((ReceiverClass::UrlGenerator, false))
-        }
-        0 if is("setRedirect") => Some((ReceiverClass::FormRedirect, false)),
-        0 if is("redirect") => Some((ReceiverClass::RouteRedirect, false)),
-        0 if is("checkNamedRoute") => Some((ReceiverClass::AccessCheck, false)),
-        0 if is("getRouteByName") => Some((ReceiverClass::RouteLookup, false)),
-        3 if is("generateFromCurrent") => Some((ReceiverClass::UrlGenerator, false)),
-        0 if is("add") => Some((ReceiverClass::RoutingConfigurator, true)),
-        0 if is("getParameter") || is("hasParameter") => {
-            Some((ReceiverClass::ParameterHolder, false))
-        }
-        0 if is("setParameter") => Some((ReceiverClass::ParameterHolder, true)),
-        0 if is("set") => Some((ReceiverClass::ConfiguratorSet, true)),
-        // `alias('app.mailer', 'app.smtp_mailer')` declares the first name
-        // as another one for the second, a service or a route.
-        0 if is("alias") => Some((ReceiverClass::ConfiguratorAlias, true)),
-        1 if is("alias") => Some((ReceiverClass::ConfiguratorAlias, false)),
-        0 if is("decorate") || is("parent") => Some((ReceiverClass::ServiceConfigurator, false)),
-        0 if is("trans") => Some((ReceiverClass::Translator, false)),
-        2 if is("trans") => Some((ReceiverClass::TranslatorDomain, false)),
-        0 if is("translate") => Some((ReceiverClass::YiiTranslator, false)),
-        0 if is("render")
-            || is("renderView")
-            || is("renderBlock")
-            || is("renderBlockView")
-            || is("stream")
-            || is("display") =>
-        {
-            Some((ReceiverClass::TemplateRenderer, false))
-        }
-        0 if is("addGlobal") => Some((ReceiverClass::TwigGlobals, true)),
-        0 if is("htmlTemplate") || is("textTemplate") => {
-            Some((ReceiverClass::TemplatedEmail, false))
-        }
-        1 if is("dispatch") => Some((ReceiverClass::EventDispatcher, false)),
-        0 if is("dispatch") => Some((ReceiverClass::MagentoEventManager, false)),
-        0 if is("getValue") || is("isSetFlag") => Some((ReceiverClass::MagentoScopeConfig, false)),
-        0 if is("getUrl") => Some((ReceiverClass::MagentoUrlBuilder, false)),
-        0 if is("setPath") => Some((ReceiverClass::MagentoRedirect, false)),
-        0 if is("_redirect") => Some((ReceiverClass::MagentoActionRedirect, false)),
-        0 if is("getBlock") => Some((ReceiverClass::MagentoLayout, false)),
-        0 if is("getChildBlock") => Some((ReceiverClass::MagentoChildBlock, false)),
-        1 if is("getChildBlock") => Some((ReceiverClass::MagentoLayoutChild, false)),
-        0 if is("getChildHtml") => Some((ReceiverClass::MagentoChildHtml, false)),
-        0 if is("addHandle") => Some((ReceiverClass::MagentoLayoutHandles, false)),
-        0 if is("isEnabled") || is("isOutputEnabled") || is("getDir") => {
-            Some((ReceiverClass::MagentoModules, false))
-        }
-        1 if is("getModuleDir") => Some((ReceiverClass::MagentoModules, false)),
-        0 if is("isAllowed") => Some((ReceiverClass::MagentoAuthorization, false)),
-        0 if is("getTable") || is("getTableName") => Some((ReceiverClass::MagentoTables, false)),
-        0 if is("_init") => Some((ReceiverClass::MagentoResourceTable, false)),
-        0 if is("create") => Some((ReceiverClass::MagentoObjectManager, false)),
-        1 if is("_init") => Some((ReceiverClass::MagentoResourceIdField, false)),
-        0 if is("getStorage")
-            || is("getAccessControlHandler")
-            || is("getViewBuilder")
-            || is("getListBuilder")
-            || is("getFormObject")
-            || is("getRouteProviders")
-            || is("hasHandler")
-            || is("getHandler") =>
-        {
-            Some((ReceiverClass::EntityTypeManager, false))
-        }
-        0 if is("hasPermission") => Some((ReceiverClass::PermissionCheck, false)),
-        0 if is("createInstance") => Some((ReceiverClass::PluginManager, false)),
-        0 if is("addConstraint") => Some((ReceiverClass::ConstraintTarget, false)),
-        0 if is("getEditable") || is("loadMultiple") => Some((ReceiverClass::ConfigFactory, false)),
-        0 if is("config") => Some((ReceiverClass::ConfigShortcut, false)),
-        0 if is("grantPermission") || is("revokePermission") => {
-            Some((ReceiverClass::RolePermissions, false))
-        }
-        0 if is("addListener") => Some((ReceiverClass::EventListeners, true)),
-        0 if is("removeListener")
-            || is("hasListeners")
-            || is("getListeners")
-            || is("getListenerPriority") =>
-        {
-            Some((ReceiverClass::EventListeners, false))
-        }
-        _ => None,
     }
 }
 
-/// Record the service IDs and parameter names a method call may name, for
-/// the type engine to confirm against its receiver, and what a configurator
-/// call declares one as.
-pub(crate) fn record_symfony_receiver_sites(
+/// Record what a method call names that only Symfony reads from its
+/// arguments: a translator's `trans()`, a configurator's `class()`,
+/// `parent()` and `decorate()`, a routing configurator's `import()` and
+/// `namePrefix()`, and the serializer groups and `%name%` placeholders an
+/// argument holds.  Whether the call is done with, so the table of
+/// receivers is not asked about it.
+pub(crate) fn record_symfony_call_sites(
     object: &Expression<'_>,
     member_name: &str,
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
-) {
-    if !ctx.service_container && !ctx.twig && !ctx.yii && !ctx.magento {
-        return;
+) -> bool {
+    if !ctx.symfony {
+        return false;
     }
-    // Only Drupal's config factory has a method starting with `l` the
-    // table names, so elsewhere the one byte still turns those away.
-    if !ctx.drupal && matches!(member_name.as_bytes().first(), Some(b'l' | b'L')) {
-        return;
-    }
-    // A Yii translator's ID is recorded with the category it is looked up
-    // in, which the table below cannot read.
-    if ctx.yii && member_name.eq_ignore_ascii_case("translate") {
-        record_yii_translator_sites(object, argument_list, ctx);
-        return;
-    }
-    if ctx.symfony && member_name.eq_ignore_ascii_case("trans") {
+    if member_name.eq_ignore_ascii_case("trans") {
         record_translator_sites(argument_list, ctx);
-        return;
+        return true;
     }
-    if ctx.symfony && member_name.eq_ignore_ascii_case("class") {
+    if member_name.eq_ignore_ascii_case("class") {
         record_configured_class(object, argument_list, ctx);
-        return;
+        return true;
     }
-    if ctx.symfony && member_name.eq_ignore_ascii_case("import") {
+    if member_name.eq_ignore_ascii_case("import") {
         record_route_import(object, argument_list, ctx);
-        return;
+        return true;
     }
-    if ctx.symfony && member_name.eq_ignore_ascii_case("namePrefix") {
+    if member_name.eq_ignore_ascii_case("namePrefix") {
         record_route_name_prefix(object, argument_list, ctx);
-        return;
+        return true;
     }
-    if member_name.eq_ignore_ascii_case("context") {
-        record_twig_email_context(object, argument_list, ctx);
-        return;
+    record_serializer_context_sites(member_name, argument_list, ctx);
+    record_configurator_placeholders(member_name, argument_list, ctx);
+    if member_name.eq_ignore_ascii_case("parent") {
+        record_configured_parent(object, argument_list, ctx);
+    } else if member_name.eq_ignore_ascii_case("decorate") {
+        record_configured_decoration(object, argument_list, ctx);
     }
-    if ctx.symfony {
-        record_serializer_context_sites(member_name, argument_list, ctx);
-        record_configurator_placeholders(member_name, argument_list, ctx);
-        if member_name.eq_ignore_ascii_case("parent") {
-            record_configured_parent(object, argument_list, ctx);
-        } else if member_name.eq_ignore_ascii_case("decorate") {
-            record_configured_decoration(object, argument_list, ctx);
-        }
-    }
-    // A Yii `generateFromCurrent()` takes its fallback route fourth.
-    for (index, argument) in argument_list.arguments.iter().take(4).enumerate() {
-        let Argument::Positional(argument) = argument else {
-            break;
-        };
-        let Some((receiver, is_write)) = symfony_receiver_method(member_name, index) else {
-            continue;
-        };
-        // Outside Symfony, only the calls of the framework the project uses
-        // are left: Twig's own `render()`, Yii's URL generator, or a Drupal
-        // container lookup.  Only Symfony declares services, parameters and
-        // events in PHP; in Drupal a `setParameter()` is far more often a
-        // validator's or a query's than the container's.
-        let frameworks = ReceiverFrameworks {
-            laravel: false,
-            service_container: if is_write {
-                ctx.symfony
-            } else {
-                ctx.service_container
-            },
-            symfony: ctx.symfony,
-            twig: ctx.twig,
-            yii: ctx.yii,
-            drupal: ctx.drupal,
-            magento: ctx.magento,
-        };
-        if !receiver.names_any(|kind| frameworks.enables(kind)) {
-            continue;
-        }
-        let namespaces = receiver.configurator_namespaces();
-        if !namespaces.is_empty()
-            && !namespaces
-                .iter()
-                .any(|namespace| uses_configurators(namespace, ctx))
-        {
-            continue;
-        }
-        let Some((key, start, end)) = resolved_string_literal(argument.value, ctx.content) else {
-            // A parameter set under a name built at runtime declares every
-            // name its literal start begins, which the pattern stands for.
-            if receiver == ReceiverClass::ParameterHolder && is_write {
-                let span = argument.value.span();
-                ctx.typed_receiver_sites.push(TypedReceiverSite {
-                    start: span.start.offset,
-                    end: span.end.offset,
-                    key: format!("{}*", literal_name_prefix(argument.value, ctx.content)),
-                    is_write,
-                    is_optional: false,
-                    guards: 0,
-                    receiver,
-                });
-            }
-            continue;
-        };
-        // Nothing but a Symfony container sets a parameter in the
-        // application's own `app.` namespace, so the call declares it
-        // whether or not its receiver's type is known.
-        if receiver == ReceiverClass::ParameterHolder && is_write && key.starts_with("app.") {
-            ctx.spans.push(SymbolSpan {
-                start: start as u32,
-                end: end as u32,
-                kind: SymbolKind::StringKey {
-                    kind: StringKeyKind::ContainerParameter,
-                    key: key.to_string(),
-                    is_write,
-                    is_optional: false,
-                },
-            });
-            record_declared_value(receiver, member_name, start as u32, argument_list, ctx);
-            continue;
-        }
-        // `render('…')` is common enough elsewhere that only a string that
-        // looks like a template is worth asking the type engine about.
-        if key.is_empty()
-            || (receiver.names_twig_templates()
-                && !crate::twig::looks_like_template_name(key))
-            || (receiver == ReceiverClass::TwigGlobals
-                && !crate::twig::is_twig_variable_name(key))
-            // So is `getValue('…')`, and a configuration path has a `/`.
-            || (receiver == ReceiverClass::MagentoScopeConfig && !key.contains('/'))
-            // And an ACL resource is a module's.
-            || (receiver == ReceiverClass::MagentoAuthorization
-                && !crate::magento::acl::is_resource_id(key))
-            // And a table or a column is a plain name.
-            || (receiver.names_magento_tables() && !crate::magento::db_schema::is_db_name(key))
-            // And what Magento's object manager builds is a class's name,
-            // which is all a `get()` can name where nothing else is read.
-            || (!receiver.names_any(|kind| {
-                kind != StringKeyKind::MagentoObjectType && frameworks.enables(kind)
-            }) && !crate::magento::xml_names::is_class_name(key.trim_start_matches('\\')))
-        {
-            continue;
-        }
-        // A route added or aliased on a collection takes the collection's
-        // name prefix.  The route an alias reads takes it only when the
-        // collection declares that route, which is not told here, so under a
-        // prefix it is left unread.
-        let key = if receiver.declares_routes() {
-            match route_name_prefix(object, ctx) {
-                Some(prefix) if is_write => format!("{prefix}{key}"),
-                Some(prefix) if prefix.is_empty() => key.to_string(),
-                Some(_) => continue,
-                None => {
-                    if is_write {
-                        record_unreadable_routes(String::new(), ctx);
-                    }
-                    continue;
-                }
-            }
-        } else if receiver == ReceiverClass::MagentoResourceIdField {
-            // A column is read in the table `_init()` takes first.
-            let Some(Argument::Positional(table)) = argument_list.arguments.first() else {
-                continue;
-            };
-            match resolved_string_literal(table.value, ctx.content) {
-                Some((table, ..)) if crate::magento::db_schema::is_db_name(table) => {
-                    crate::magento::db_schema::column_key(table, key)
-                }
-                _ => continue,
-            }
-        } else if receiver.names_magento_url_paths() {
-            // A path is read with its parts filled in, and one that names
-            // the current request's part names nothing.
-            match crate::magento::routes::url_path_key(key) {
-                Some(key) => key,
-                None => continue,
-            }
-        } else {
-            key.to_string()
-        };
-        // `has()` and `hasDefinition()` ask whether a name exists, and a
-        // `get()` told what to do with an invalid reference, or a plugin
-        // manager's `getDefinition()` told not to throw, may be told to do
-        // without one.  So do a Magento module manager's `isEnabled()` and
-        // `isOutputEnabled()`, which are how code asks whether an optional
-        // module is installed.
-        let is_optional = match receiver {
-            ReceiverClass::ContainerLookup => {
-                member_name.eq_ignore_ascii_case("has") || argument_list.arguments.len() > 1
-            }
-            ReceiverClass::DefinitionLookup => {
-                member_name.eq_ignore_ascii_case("hasDefinition")
-                    || argument_list.arguments.len() > 1
-            }
-            ReceiverClass::MagentoModules => {
-                member_name.eq_ignore_ascii_case("isEnabled")
-                    || member_name.eq_ignore_ascii_case("isOutputEnabled")
-            }
-            _ => false,
-        };
-        ctx.typed_receiver_sites.push(TypedReceiverSite {
-            start: start as u32,
-            end: end as u32,
-            key,
-            is_write,
-            is_optional,
-            guards: 0,
-            receiver,
-        });
-        if !is_write {
-            note_own_receiver_lookup(receiver, object, start as u32, ctx);
-        }
-        if receiver.names_twig_templates() {
-            record_twig_render_context(receiver, object, member_name, argument_list, start, ctx);
-        }
-        if is_write {
-            record_declared_value(receiver, member_name, start as u32, argument_list, ctx);
-        }
-    }
+    false
 }
 
-/// What a router or a Twig environment the file builds itself (`new
-/// UrlGenerator($routes, …)`, `new Environment($loader)`) looks names up
-/// in: the routes and templates the file gives it, not the application's.
-/// The guard bit of the kind of name, when `class` is one of them.
-fn own_names_of(class: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> u8 {
-    const ROUTERS: &[&str] = &[
-        "Symfony\\Component\\Routing\\Router",
-        "Symfony\\Component\\Routing\\Generator\\UrlGenerator",
-        "Symfony\\Component\\Routing\\Generator\\CompiledUrlGenerator",
-    ];
-    const TWIG_ENVIRONMENT: &str = "Twig\\Environment";
-    let Expression::Identifier(identifier) = class else {
-        return 0;
-    };
-    let written = bytes_to_str(identifier.value());
-    let resolved = ctx
-        .resolved_name_at(identifier.span().start.offset)
-        .unwrap_or(written)
-        .trim_start_matches('\\');
-    if ROUTERS
-        .iter()
-        .any(|router| resolved.eq_ignore_ascii_case(router))
-    {
-        crate::symbol_map::LookupGuards::ROUTE
-    } else if resolved.eq_ignore_ascii_case(TWIG_ENVIRONMENT) {
-        crate::symbol_map::LookupGuards::TEMPLATE
-    } else {
-        0
-    }
+/// Record what a class declares for Symfony: its routes, its form fields,
+/// its configuration tree, its event listeners and Messenger handlers, and
+/// what a kernel says about the project's names.
+pub(crate) fn emit_symfony_class_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+    emit_symfony_route_spans(class, ctx);
+    note_symfony_kernel_class(class, ctx);
+    emit_symfony_form_field_spans(class, ctx);
+    emit_symfony_config_tree_spans(class, ctx);
+    emit_symfony_listener_spans(class, ctx);
+    emit_messenger_handler_sites(class, ctx);
 }
 
-/// Note a variable or property assigned a router or Twig environment the
-/// file builds itself (see [`own_names_of`]).
-pub(crate) fn note_own_receiver_assignment(assign: &Assignment<'_>, ctx: &mut ExtractionCtx<'_>) {
-    if (!ctx.symfony && !ctx.twig) || !assign.operator.is_assign() {
-        return;
-    }
-    let Expression::Instantiation(instantiation) = assign.rhs else {
-        return;
-    };
-    let names = own_names_of(instantiation.class, ctx);
-    if names == 0 {
-        return;
-    }
-    let receiver = expr_to_subject_text(assign.lhs);
-    if !receiver.is_empty() {
-        ctx.own_receivers.push((receiver, names));
-    }
-}
-
-/// Note a lookup whose `receiver` may be a router or Twig environment the
-/// file builds itself, for [`apply_lookup_guards`] to tell once the whole
-/// file is read.  A controller's own `render()` and `generateUrl()` never
-/// are.
-fn note_own_receiver_lookup(
-    receiver: ReceiverClass,
-    object: &Expression<'_>,
-    start: u32,
+/// Record what an attribute resolved to `class_name` names for Symfony:
+/// `#[Autowire(service: 'app.mailer')]` and `#[Autowire(param:
+/// 'app.sender')]` inject a service or a parameter by name,
+/// `#[Template('demo/index.html.twig')]` renders an action's result with a
+/// template, and `#[Groups(['user:read'])]` puts a member in serializer
+/// groups, which `#[Context]` and `#[MapRequestPayload]` name too.
+pub(crate) fn emit_symfony_attribute_spans(
+    class_name: &str,
+    argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
-    let kind = match receiver {
-        ReceiverClass::UrlGenerator => crate::symbol_map::LookupGuards::ROUTE,
-        ReceiverClass::TemplateRenderer => crate::symbol_map::LookupGuards::TEMPLATE,
-        _ => return,
-    };
-    let mut object = object;
-    while let Expression::Parenthesized(inner) = object {
-        object = inner.expression;
+    if is_autowire_attribute(class_name) {
+        emit_autowire_attribute_spans(argument_list, ctx);
     }
-    match object {
-        Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this" => {}
-        // `(new UrlGenerator($routes, $context))->generate('x')`.
-        Expression::Instantiation(instantiation) => {
-            if own_names_of(instantiation.class, ctx) & kind != 0
-                && let Some(site) = ctx
-                    .typed_receiver_sites
-                    .iter_mut()
-                    .rev()
-                    .find(|site| site.start == start)
-            {
-                site.guards |= kind;
-            }
-        }
-        _ => {
-            let text = expr_to_subject_text(object);
-            if !text.is_empty() {
-                ctx.own_receiver_lookups.push((start, text, kind));
-            }
-        }
+    if is_template_attribute(class_name) {
+        emit_template_attribute_span(argument_list, ctx);
     }
-}
-
-/// Note a `try` whose `catch` copes with a name its lookups miss: one that
-/// catches the exception the lookup throws, or one of its parents.
-pub(crate) fn note_lookup_guards(try_stmt: &Try<'_>, ctx: &mut ExtractionCtx<'_>) {
-    if !ctx.symfony && !ctx.twig {
-        return;
-    }
-    let guards = try_stmt
-        .catch_clauses
-        .iter()
-        .flat_map(|catch| hint_classes(&catch.hint, ctx))
-        .fold(0, |guards, caught| {
-            guards | crate::symbol_map::LookupGuards::caught_by(&caught)
-        });
-    if guards != 0 {
-        let block = try_stmt.block.span();
-        ctx.lookup_guards
-            .push((block.start.offset, block.end.offset, guards));
-    }
-}
-
-/// Mark the lookups the file is written to do without as such: the ones
-/// inside a guarding `try` (see [`note_lookup_guards`]), and the ones on a
-/// router or Twig environment the file builds itself.
-pub(crate) fn apply_lookup_guards(ctx: &mut ExtractionCtx<'_>) {
-    let own_receivers = std::mem::take(&mut ctx.own_receivers);
-    let own_lookups = std::mem::take(&mut ctx.own_receiver_lookups);
-    if ctx.lookup_guards.is_empty() && own_receivers.is_empty() {
-        return;
-    }
-    let guards_at = |offset: u32| {
-        ctx.lookup_guards
-            .iter()
-            .filter(|(start, end, _)| *start <= offset && offset < *end)
-            .fold(0, |guards, (_, _, guard)| guards | guard)
-    };
-    for site in ctx.typed_receiver_sites.iter_mut() {
-        if site.is_write {
-            continue;
-        }
-        site.guards |= guards_at(site.start);
-        site.guards |= own_lookups
-            .iter()
-            .filter(|(start, receiver, kind)| {
-                *start == site.start
-                    && own_receivers
-                        .iter()
-                        .any(|(own, names)| own == receiver && names & kind != 0)
-            })
-            .fold(0, |guards, (_, _, kind)| guards | kind);
-    }
-    if ctx.lookup_guards.is_empty() {
-        return;
-    }
-    for span in ctx.spans.iter_mut() {
-        if let SymbolKind::StringKey {
-            kind,
-            is_write: false,
-            is_optional,
-            ..
-        } = &mut span.kind
-            && kind.guard_bit() != 0
-            && guards_at(span.start) & kind.guard_bit() != 0
-        {
-            *is_optional = true;
-        }
+    if ctx.symfony
+        && let Some(attribute) = crate::symfony::serializer::groups_attribute(class_name)
+    {
+        emit_serializer_group_spans(attribute, argument_list, ctx);
     }
 }
 
 /// The kernel class an application's kernel extends.
 const KERNEL: &str = "Symfony\\Component\\HttpKernel\\Kernel";
-/// The interface every Twig loader implements.
-const TWIG_LOADER_INTERFACE: &str = "Twig\\Loader\\LoaderInterface";
 
-/// The literal text a name built at runtime starts with: the leftmost
-/// literal of a concatenation (`'app.' . $key`), or nothing.
-fn literal_name_prefix<'a>(value: &Expression<'a>, content: &str) -> &'a str {
-    match value {
-        Expression::Binary(binary) if binary.operator.is_concatenation() => {
-            literal_name_prefix(binary.lhs, content)
-        }
-        Expression::Parenthesized(inner) => literal_name_prefix(inner.expression, content),
-        _ => resolved_string_literal(value, content).map_or("", |(text, _, _)| text),
-    }
-}
-
-/// What a class that is part of the framework's plumbing says about the
-/// names the project has, beyond what it declares outright.
+/// What an application's kernel says about the names the project has,
+/// beyond what it declares outright.
 ///
-/// A Twig loader of the project's own can serve any template.  A kernel
-/// that overrides `loadRoutes()` loads routes some other way than the
-/// routing files read (see [`crate::symfony::route_world`]), and the
+/// A kernel that overrides `loadRoutes()` loads routes some other way than
+/// the routing files read (see [`crate::symfony::route_world`]), and the
 /// parameters a kernel's `getKernelParameters()` adds are declared there.
-pub(crate) fn note_symfony_framework_class(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
-    if !ctx.symfony && !ctx.twig {
+fn note_symfony_kernel_class(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+    if !ctx.symfony {
         return;
     }
-    let names = |ident: &Identifier<'_>, name: &str| {
-        let written = bytes_to_str(ident.value());
-        ctx.resolved_name_at(ident.span().start.offset)
-            .unwrap_or(written)
-            .trim_start_matches('\\')
-            .eq_ignore_ascii_case(name)
-    };
-    let parent = class
+    let is_kernel = class
         .extends
         .as_ref()
-        .and_then(|extends| extends.types.first());
-    let in_twig_loader_namespace = |ident: &Identifier<'_>| {
-        let written = bytes_to_str(ident.value());
-        let resolved = ctx
-            .resolved_name_at(ident.span().start.offset)
-            .unwrap_or(written)
-            .trim_start_matches('\\');
-        resolved
-            .get(.."Twig\\Loader\\".len())
-            .is_some_and(|namespace| namespace.eq_ignore_ascii_case("Twig\\Loader\\"))
-    };
-    let is_loader = parent.is_some_and(in_twig_loader_namespace)
-        || class.implements.as_ref().is_some_and(|implements| {
-            implements
-                .types
-                .iter()
-                .any(|ident| names(ident, TWIG_LOADER_INTERFACE))
+        .and_then(|extends| extends.types.first())
+        .is_some_and(|parent| {
+            let written = bytes_to_str(parent.value());
+            ctx.resolved_name_at(parent.span().start.offset)
+                .unwrap_or(written)
+                .trim_start_matches('\\')
+                .eq_ignore_ascii_case(KERNEL)
         });
-    let is_kernel = parent.is_some_and(|parent| names(parent, KERNEL));
-    if is_loader {
-        ctx.declares_twig_loader = true;
-    }
-    if !ctx.symfony || !is_kernel {
+    if !is_kernel {
         return;
     }
     for member in class.members.iter() {
@@ -655,7 +237,7 @@ pub(crate) fn note_symfony_framework_class(class: &Class<'_>, ctx: &mut Extracti
         };
         let name = bytes_to_str(method.name.value);
         if name.eq_ignore_ascii_case("loadRoutes") {
-            record_unreadable_routes(String::new(), ctx);
+            record_symfony_unreadable_routes(String::new(), ctx);
         } else if name.eq_ignore_ascii_case("getKernelParameters")
             && let MethodBody::Concrete(body) = &method.body
         {
@@ -667,7 +249,7 @@ pub(crate) fn note_symfony_framework_class(class: &Class<'_>, ctx: &mut Extracti
 /// Declare the parameters a kernel's `getKernelParameters()` adds: the keys
 /// of the arrays it builds (not of the arrays inside them), and the
 /// offsets it sets.  A key built at runtime is declared as the pattern its
-/// literal start makes (see [`literal_name_prefix`]).
+/// literal start makes (see [`literal_name_prefix`](crate::symbol_map::extraction::literal_name_prefix)).
 fn push_kernel_parameter_spans(body: &Block<'_>, ctx: &mut ExtractionCtx<'_>) {
     let content = ctx.content;
     let mut spans = Vec::new();
@@ -727,7 +309,7 @@ fn push_kernel_parameter_spans(body: &Block<'_>, ctx: &mut ExtractionCtx<'_>) {
 /// Mailer::class)` or a builder's `register('app.mailer', Mailer::class)`,
 /// the target of an `alias()` or `setAlias()`, the definition a
 /// `setDefinition()` is given, and the value of a parameter.
-fn record_declared_value(
+pub(crate) fn record_symfony_declared_value(
     receiver: ReceiverClass,
     member_name: &str,
     start: u32,
@@ -758,7 +340,8 @@ fn record_declared_value(
         _ => None,
     };
     if let Some(value) = value {
-        ctx.container_values
+        ctx.symfony_state
+            .container_values
             .push(ContainerValueSite { start, value });
     }
 }
@@ -798,7 +381,7 @@ fn defined_value(value: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Option<Cont
 fn chained_service_start(object: &Expression<'_>, ctx: &mut ExtractionCtx<'_>) -> Option<u32> {
     let id = chained_service_id(object)?;
     let (_, start, _) = resolved_string_literal(id, ctx.content)?;
-    uses_configurators(CONFIGURATOR_NS, ctx).then_some(start as u32)
+    uses_symfony_configurators(CONFIGURATOR_NS, ctx).then_some(start as u32)
 }
 
 /// The ID argument of the `set()` a configurator chain starts from, when
@@ -838,7 +421,8 @@ fn record_configured_class(
         return;
     };
     if let Some(value @ ContainerValue::Class(_)) = configured_value(class.value, ctx) {
-        ctx.container_values
+        ctx.symfony_state
+            .container_values
             .push(ContainerValueSite { start, value });
     }
 }
@@ -862,7 +446,7 @@ fn record_configured_parent(
     let Some(start) = chained_service_start(object, ctx) else {
         return;
     };
-    ctx.container_values.push(ContainerValueSite {
+    ctx.symfony_state.container_values.push(ContainerValueSite {
         start,
         value: ContainerValue::Parent(parent),
     });
@@ -894,11 +478,13 @@ fn record_configured_decoration(
     else {
         return;
     };
-    if uses_configurators(CONFIGURATOR_NS, ctx) {
-        ctx.service_decorations.push(ServiceDecoration {
-            decorator,
-            decorated,
-        });
+    if uses_symfony_configurators(CONFIGURATOR_NS, ctx) {
+        ctx.symfony_state
+            .service_decorations
+            .push(ServiceDecoration {
+                decorator,
+                decorated,
+            });
     }
 }
 
@@ -938,7 +524,7 @@ fn record_configurator_placeholders(
     for argument in argument_list.arguments.iter().skip(from) {
         placeholder_strings(argument.value(), &mut found);
     }
-    if found.is_empty() || !uses_configurators(CONFIGURATOR_NS, ctx) {
+    if found.is_empty() || !uses_symfony_configurators(CONFIGURATOR_NS, ctx) {
         return;
     }
     for (start, end) in found {
@@ -1009,7 +595,8 @@ pub(crate) fn note_routing_configurator_parameter(
         .trim_start_matches('\\')
         .eq_ignore_ascii_case(SYMFONY_ROUTING_CONFIGURATOR)
     {
-        ctx.routing_configurator_params
+        ctx.symfony_state
+            .routing_configurator_params
             .push(bare_variable_name(param.variable.name));
     }
 }
@@ -1021,7 +608,7 @@ pub(crate) fn note_route_configurator_assignment(
     ctx: &mut ExtractionCtx<'_>,
 ) {
     // Only a file that takes a routing configurator builds routes on one.
-    if ctx.routing_configurator_params.is_empty() || !assign.operator.is_assign() {
+    if ctx.symfony_state.routing_configurator_params.is_empty() || !assign.operator.is_assign() {
         return;
     }
     let Expression::Variable(Variable::Direct(variable)) = assign.lhs else {
@@ -1032,14 +619,18 @@ pub(crate) fn note_route_configurator_assignment(
     let prefix = match assign.rhs {
         Expression::Call(Call::Method(_))
         | Expression::Variable(_)
-        | Expression::Parenthesized(_) => Some(route_name_prefix(assign.rhs, ctx)),
+        | Expression::Parenthesized(_) => Some(symfony_route_name_prefix(assign.rhs, ctx)),
         _ => None,
     };
-    ctx.route_prefix_vars.retain(|(tracked, _)| tracked != name);
+    ctx.symfony_state
+        .route_prefix_vars
+        .retain(|(tracked, _)| tracked != name);
     // A configurator without a prefix is what an untracked variable reads
     // as anyway.
     if let Some(prefix) = prefix.filter(|prefix| prefix.as_deref() != Some("")) {
-        ctx.route_prefix_vars.push((name.to_string(), prefix));
+        ctx.symfony_state
+            .route_prefix_vars
+            .push((name.to_string(), prefix));
     }
 }
 
@@ -1047,7 +638,10 @@ pub(crate) fn note_route_configurator_assignment(
 /// take: the names of the `collection()` calls along its chain, after the
 /// prefix of the variable it starts from.  `None` when one of them is not a
 /// literal.
-fn route_name_prefix(receiver: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Option<String> {
+pub(crate) fn symfony_route_name_prefix(
+    receiver: &Expression<'_>,
+    ctx: &ExtractionCtx<'_>,
+) -> Option<String> {
     let mut segments = Vec::new();
     let mut link = receiver;
     let root = loop {
@@ -1070,7 +664,8 @@ fn route_name_prefix(receiver: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Opti
         Expression::Variable(Variable::Direct(variable)) => {
             let name = bytes_to_str(variable.name);
             let name = name.strip_prefix('$').unwrap_or(name);
-            ctx.route_prefix_vars
+            ctx.symfony_state
+                .route_prefix_vars
                 .iter()
                 .rev()
                 .find(|(tracked, _)| tracked == name)
@@ -1086,16 +681,21 @@ fn route_name_prefix(receiver: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Opti
 
 /// Record that the file declares routes under `name_prefix` whose names
 /// cannot be read.
-fn record_unreadable_routes(name_prefix: String, ctx: &mut ExtractionCtx<'_>) {
+pub(crate) fn record_symfony_unreadable_routes(name_prefix: String, ctx: &mut ExtractionCtx<'_>) {
     let import = RouteImport {
         resource: None,
         loader: None,
         name_prefix,
     };
-    if !ctx.route_imports.iter().any(|(_, known)| *known == import) {
+    if !ctx
+        .symfony_state
+        .route_imports
+        .iter()
+        .any(|(_, known)| *known == import)
+    {
         // No `import()` call starts at offset 0, so no `namePrefix()`
         // finds this one.
-        ctx.route_imports.push((0, import));
+        ctx.symfony_state.route_imports.push((0, import));
     }
 }
 
@@ -1111,6 +711,7 @@ fn record_route_import(
     let name = bytes_to_str(variable.name);
     let name = name.strip_prefix('$').unwrap_or(name);
     if !ctx
+        .symfony_state
         .routing_configurator_params
         .iter()
         .any(|param| param == name)
@@ -1135,7 +736,7 @@ fn record_route_import(
             _ => {}
         }
     }
-    ctx.route_imports.push((
+    ctx.symfony_state.route_imports.push((
         argument_list.span().start.offset,
         RouteImport {
             resource,
@@ -1162,7 +763,7 @@ fn record_route_name_prefix(
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
-    if ctx.routing_configurator_params.is_empty() {
+    if ctx.symfony_state.routing_configurator_params.is_empty() {
         return;
     }
     let prefix = argument_list
@@ -1186,7 +787,8 @@ fn record_route_name_prefix(
         }
     };
     let import = import.and_then(|offset| {
-        ctx.route_imports
+        ctx.symfony_state
+            .route_imports
             .iter_mut()
             .find(|(start, _)| *start == offset)
             .map(|(_, import)| import)
@@ -1200,7 +802,7 @@ fn record_route_name_prefix(
         }
         // Imported somewhere this cannot follow, so whichever routes it
         // renames are unknown.
-        (None, _) => record_unreadable_routes(String::new(), ctx),
+        (None, _) => record_symfony_unreadable_routes(String::new(), ctx),
     }
 }
 
@@ -1445,12 +1047,12 @@ pub(crate) fn is_message_handler_attribute(resolved: &str) -> bool {
 /// every call for the type engine would make every such file one the
 /// declared names are looked for in.  A file without resolved names is not
 /// judged.
-fn uses_configurators(namespace: &str, ctx: &mut ExtractionCtx<'_>) -> bool {
+pub(crate) fn uses_symfony_configurators(namespace: &str, ctx: &mut ExtractionCtx<'_>) -> bool {
     let resolved_names = ctx.resolved_names;
     let slot = if namespace == CONFIGURATOR_NS {
-        &mut ctx.uses_symfony_configurators
+        &mut ctx.symfony_state.uses_configurators
     } else {
-        &mut ctx.uses_symfony_routing_configurators
+        &mut ctx.symfony_state.uses_routing_configurators
     };
     *slot.get_or_insert_with(|| {
         resolved_names.is_none_or(|names| {
@@ -1524,7 +1126,7 @@ pub(crate) fn is_autowire_attribute(class_name: &str) -> bool {
 /// Emit the spans an `#[Autowire]` attribute names: `service:` a service
 /// ID, `param:` a parameter, and its value an `@id` service reference or
 /// the `%name%` placeholders it is built from.
-pub(crate) fn emit_autowire_attribute_spans(
+fn emit_autowire_attribute_spans(
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -1574,7 +1176,7 @@ pub(crate) fn emit_autowire_attribute_spans(
 
 /// Emit the serializer groups an attribute's arguments name (see
 /// [`crate::symfony::serializer`]).
-pub(crate) fn emit_serializer_group_spans(
+fn emit_serializer_group_spans(
     attribute: crate::symfony::serializer::GroupsAttribute,
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -1623,12 +1225,12 @@ fn record_serializer_context_sites(
 pub(crate) fn is_template_attribute(class_name: &str) -> bool {
     class_name
         .trim_start_matches('\\')
-        .eq_ignore_ascii_case(TEMPLATE_ATTRIBUTE)
+        .eq_ignore_ascii_case(crate::twig::TEMPLATE_ATTRIBUTE)
 }
 
 /// Emit the template a `#[Template]` attribute renders the action's result
 /// with.
-pub(crate) fn emit_template_attribute_span(
+fn emit_template_attribute_span(
     argument_list: &PartialArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -1843,11 +1445,13 @@ fn route_aliases(value: &Expression<'_>, content: &str) -> Vec<(String, usize, u
 /// which a docblock's `@Route` is something else.
 fn uses_route_annotations(ctx: &mut ExtractionCtx<'_>) -> bool {
     let content = ctx.content;
-    *ctx.uses_route_annotations.get_or_insert_with(|| {
-        ROUTE_ANNOTATIONS
-            .iter()
-            .any(|annotation| content.contains(annotation))
-    })
+    *ctx.symfony_state
+        .uses_route_annotations
+        .get_or_insert_with(|| {
+            ROUTE_ANNOTATIONS
+                .iter()
+                .any(|annotation| content.contains(annotation))
+        })
 }
 
 /// The docblock of the declaration at `span`, and where it starts.
@@ -2055,7 +1659,7 @@ fn annotation_routes(doc: &str, offset: usize) -> Vec<RouteDeclaration> {
 /// generates the current locale's.  An action with exactly one route also
 /// answers to `App\Controller\Foo::bar`, and a class whose only route is
 /// its `__invoke()` to `App\Controller\Foo` and `App\Controller\Foo::__invoke`.
-pub(crate) fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2078,7 +1682,7 @@ pub(crate) fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCt
         Some(RouteName::Literal(name, _, _)) => name.as_str(),
         // Every route in the class takes a prefix that cannot be read.
         Some(RouteName::Unreadable) => {
-            record_unreadable_routes(String::new(), ctx);
+            record_symfony_unreadable_routes(String::new(), ctx);
             return;
         }
         _ => "",
@@ -2136,7 +1740,7 @@ pub(crate) fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCt
         last_at = action.at;
     }
     if unreadable {
-        record_unreadable_routes(prefix.to_string(), ctx);
+        record_symfony_unreadable_routes(prefix.to_string(), ctx);
     }
     if !any_method_route
         && let Some(invoke) = invoke
@@ -2144,7 +1748,7 @@ pub(crate) fn emit_symfony_route_spans(class: &Class<'_>, ctx: &mut ExtractionCt
     {
         let action = push_action_route_spans(&class_routes, "", &[], derive, invoke, &mut spans);
         if action.unreadable {
-            record_unreadable_routes(String::new(), ctx);
+            record_symfony_unreadable_routes(String::new(), ctx);
         }
         routes_invoke = true;
         count = action.count;
@@ -2191,7 +1795,7 @@ fn declare_route(
 
 /// Emit the fields a form type maps to its data class, as accesses to the
 /// data class's properties (see [`crate::symfony::forms`]).
-pub(crate) fn emit_symfony_form_field_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_symfony_form_field_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2229,7 +1833,7 @@ pub(crate) fn emit_symfony_form_field_spans(class: &Class<'_>, ctx: &mut Extract
 
 /// Emit the configuration keys a bundle's `getConfigTreeBuilder()`
 /// declares (see [`crate::symfony::config_tree`]).
-pub(crate) fn emit_symfony_config_tree_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_symfony_config_tree_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2249,48 +1853,6 @@ pub(crate) fn emit_symfony_config_tree_spans(class: &Class<'_>, ctx: &mut Extrac
                 is_optional: false,
             },
         }));
-}
-
-/// The attributes among `attribute_lists` that resolve to `class_name`.
-pub(crate) fn attributes_named<'e, 'a>(
-    attribute_lists: &'e Sequence<'a, AttributeList<'a>>,
-    class_name: &'e str,
-    ctx: &'e ExtractionCtx<'_>,
-) -> impl Iterator<Item = &'e Attribute<'a>> {
-    attribute_lists
-        .iter()
-        .flat_map(|list| list.attributes.iter())
-        .filter(move |attribute| {
-            let written = bytes_to_str(attribute.name.value());
-            ctx.resolved_name_at(attribute.name.span().start.offset)
-                .unwrap_or(written)
-                .trim_start_matches('\\')
-                .eq_ignore_ascii_case(class_name)
-        })
-}
-
-/// The arguments of `attribute`, each with the constructor parameter it is
-/// passed to: a named one by its name, a positional one by its place in
-/// `parameters`.
-pub(crate) fn attribute_arguments<'e, 'a>(
-    attribute: &'e Attribute<'a>,
-    parameters: &[&'static str],
-) -> Vec<(&'e str, &'e Expression<'a>)> {
-    let Some(arguments) = &attribute.argument_list else {
-        return Vec::new();
-    };
-    arguments
-        .arguments
-        .iter()
-        .enumerate()
-        .filter_map(|(index, argument)| match argument {
-            PartialArgument::Named(named) => Some((bytes_to_str(named.name.value), named.value)),
-            PartialArgument::Positional(positional) => parameters
-                .get(index)
-                .map(|parameter| (*parameter, positional.value)),
-            _ => None,
-        })
-        .collect()
 }
 
 /// Push a span for the method of the class `subject` a string names, as
@@ -2329,7 +1891,7 @@ fn push_own_method_span(
 /// returns.  Each subscription declares the event name.
 ///
 /// Drupal reads subscribers too, but never honours the attribute.
-pub(crate) fn emit_symfony_listener_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_symfony_listener_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.service_container {
         return;
     }
@@ -2395,8 +1957,10 @@ pub(crate) fn emit_symfony_listener_spans(class: &Class<'_>, ctx: &mut Extractio
         }
     }
     ctx.spans.extend(spans);
-    ctx.event_constant_keys.extend(constant_keys);
-    ctx.event_listener_lists.extend(listener_lists);
+    ctx.symfony_state.event_constant_keys.extend(constant_keys);
+    ctx.symfony_state
+        .event_listener_lists
+        .extend(listener_lists);
 }
 
 /// Push the event name a listener subscribes to, when it is a string.
@@ -2420,7 +1984,7 @@ struct SubscriberMap<'r, 'c> {
     /// file's namespace and imports.
     subject: Option<String>,
     spans: &'r mut Vec<SymbolSpan>,
-    constant_keys: &'r mut Vec<crate::symbol_map::EventConstantKey>,
+    constant_keys: &'r mut Vec<EventConstantKey>,
     /// Where each subscription that lists other than one listener starts,
     /// with how many it lists.
     listener_lists: &'r mut Vec<(u32, u32)>,
@@ -2548,13 +2112,12 @@ impl SubscriberMap<'_, '_> {
         };
         let class = class?;
         let span = access.span();
-        self.constant_keys
-            .push(crate::symbol_map::EventConstantKey {
-                start: span.start.offset,
-                end: span.end.offset,
-                class: crate::atom::atom(class),
-                constant: crate::atom::atom_bytes(constant.value),
-            });
+        self.constant_keys.push(EventConstantKey {
+            start: span.start.offset,
+            end: span.end.offset,
+            class: crate::atom::atom(class),
+            constant: crate::atom::atom_bytes(constant.value),
+        });
         Some(span.start.offset)
     }
 
@@ -2610,7 +2173,7 @@ fn collect_subscriber_map_writes<'a>(
 /// `__invoke()` when it names none; one on a method registers that method.
 /// The message is the attribute's `handles:`, else each class the method's
 /// first parameter is typed with.
-pub(crate) fn emit_messenger_handler_sites(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_messenger_handler_sites(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
     if !ctx.symfony {
         return;
     }
@@ -2700,7 +2263,7 @@ pub(crate) fn emit_messenger_handler_sites(class: &Class<'_>, ctx: &mut Extracti
         }
     }
     ctx.spans.extend(spans);
-    ctx.messenger_handlers.extend(sites);
+    ctx.symfony_state.messenger_handlers.extend(sites);
 }
 
 /// The message class a `handles:` names: `Foo::class`, or a class name
@@ -2716,28 +2279,6 @@ pub(crate) fn message_class(handles: &Expression<'_>, ctx: &ExtractionCtx<'_>) -
     let (name, _, _) = resolved_string_literal(handles, ctx.content)?;
     let name = name.trim_start_matches('\\');
     (!name.is_empty()).then(|| name.to_string())
-}
-
-/// The classes a parameter type names: the class itself, each class of a
-/// union, and the class behind a `?`.
-fn hint_classes(hint: &Hint<'_>, ctx: &ExtractionCtx<'_>) -> Vec<String> {
-    match hint {
-        Hint::Identifier(identifier) => {
-            let written = bytes_to_str(identifier.value());
-            let resolved = ctx
-                .resolved_name_at(identifier.span().start.offset)
-                .unwrap_or(written);
-            vec![resolved.trim_start_matches('\\').to_string()]
-        }
-        Hint::Nullable(nullable) => hint_classes(nullable.hint, ctx),
-        Hint::Parenthesized(inner) => hint_classes(inner.hint, ctx),
-        Hint::Union(union) => {
-            let mut classes = hint_classes(union.left, ctx);
-            classes.extend(hint_classes(union.right, ctx));
-            classes
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// What the routes of one action add.
@@ -2892,7 +2433,8 @@ fn emit_autowire_value_spans(value: &Expression<'_>, content: &str, spans: &mut 
 #[cfg(test)]
 mod tests {
     use crate::names::OwnedResolvedNames;
-    use crate::symbol_map::{ReceiverClass, RouteImport, SymbolMap};
+    use crate::symbol_map::{ReceiverClass, SymbolMap};
+    use crate::symfony::RouteImport;
 
     fn map_of(php: &str) -> SymbolMap {
         let arena = mago_allocator::LocalArena::new();
@@ -2962,7 +2504,7 @@ configured('UPLOAD_DIR');
     }
 
     /// Each `(method, argument)` Drupal code reads a name from through
-    /// `symfony_receiver_method`, with the Drupal class and kind the
+    /// `receiver_method`, with the Drupal class and kind the
     /// receiver it gets must offer, so that a same-named arm placed before
     /// Drupal's takes nothing away from it.
     const DRUPAL_RECEIVER_METHODS: &[(&str, usize, &str, crate::symbol_map::StringKeyKind)] = &[
@@ -3006,9 +2548,8 @@ configured('UPLOAD_DIR');
     #[test]
     fn every_drupal_receiver_method_reaches_its_drupal_class() {
         for &(method, index, class, kind) in DRUPAL_RECEIVER_METHODS {
-            let (receiver, _) =
-                crate::symbol_map::extraction::symfony_receiver_method(method, index)
-                    .unwrap_or_else(|| panic!("{method}#{index} names no receiver"));
+            let (receiver, _) = crate::symbol_map::extraction::receiver_method(method, index)
+                .unwrap_or_else(|| panic!("{method}#{index} names no receiver"));
             assert!(
                 receiver.targets().contains(&(class, kind)),
                 "{method}#{index}: {receiver:?} has no {class} target of {kind:?}"
@@ -3076,10 +2617,11 @@ configured('UPLOAD_DIR');
 
     #[test]
     fn configurator_calls_record_what_they_declare() {
-        use crate::symbol_map::ContainerValue;
+        use crate::symfony::ContainerValue;
         let php = "<?php\nnamespace Symfony\\Component\\DependencyInjection\\Loader\\Configurator;\nuse App\\Mailer;\nreturn static function (ContainerConfigurator $c): void {\n    $c->services()->set('app.mailer', Mailer::class);\n    $c->services()->set('app.smtp')->args([])->class('App\\\\Smtp');\n    $c->services()->alias('app.alias', 'app.mailer');\n    $c->parameters()->set('app.port', 25);\n    $c->parameters()->set('app.name', 'PHPantom');\n};\n";
         let map = map_of(php);
         let values: Vec<(&str, String)> = map
+            .symfony
             .container_values
             .iter()
             .map(|site| {
@@ -3238,7 +2780,7 @@ configured('UPLOAD_DIR');
             ]
         );
         assert_eq!(
-            map.route_imports,
+            map.symfony.route_imports,
             vec![RouteImport {
                 resource: None,
                 loader: None,
@@ -3382,7 +2924,7 @@ configured('UPLOAD_DIR');
         );
         // Every route the kernel loads is one that cannot be read.
         assert_eq!(
-            map.route_imports,
+            map.symfony.route_imports,
             vec![RouteImport {
                 resource: None,
                 loader: None,
@@ -3392,7 +2934,7 @@ configured('UPLOAD_DIR');
         // A class that is no kernel says nothing.
         let php = php.replace("extends BaseKernel", "");
         let map = map_of(&php);
-        assert!(map.route_imports.is_empty());
+        assert!(map.symfony.route_imports.is_empty());
         assert!(keys_of(&map, crate::symbol_map::StringKeyKind::ContainerParameter).is_empty());
     }
 
@@ -3431,7 +2973,7 @@ configured('UPLOAD_DIR');
             declared_routes(&map, php),
             vec![("health-check".to_string(), "self::ROUTE".to_string())]
         );
-        assert!(map.route_imports.is_empty());
+        assert!(map.symfony.route_imports.is_empty());
     }
 
     #[test]
@@ -3464,7 +3006,7 @@ configured('UPLOAD_DIR');
         // The collection named by a variable leaves every name open, and
         // the container's `import()` loads no routes.
         assert_eq!(
-            map.route_imports,
+            map.symfony.route_imports,
             vec![
                 import(None, None, ""),
                 import(Some("../src/Admin/"), Some("attribute"), "admin_"),
@@ -3572,7 +3114,8 @@ configured('UPLOAD_DIR');
 
     /// The class and constant of each subscription keyed by a constant.
     fn constant_keys(map: &SymbolMap) -> Vec<(&str, &str)> {
-        map.event_constant_keys
+        map.symfony
+            .event_constant_keys
             .iter()
             .map(|key| (key.class.as_str(), key.constant.as_str()))
             .collect()
@@ -3607,7 +3150,7 @@ class OrderSubscriber extends BaseSubscriber {
                 ("Acme\\EventSubscriber\\OrderSubscriber", "CLOSED"),
             ]
         );
-        let key = &map.event_constant_keys[0];
+        let key = &map.symfony.event_constant_keys[0];
         assert_eq!(
             &php[key.start as usize..key.end as usize],
             "OrderEvents::PLACED"
@@ -3688,6 +3231,7 @@ class RefundSubscriber {
         let php = "<?php\nnamespace App\\Handler;\nuse App\\Message\\{PlaceOrder, CancelOrder, RefundOrder};\nuse Symfony\\Component\\Messenger\\Attribute\\AsMessageHandler;\nuse Symfony\\Component\\Messenger\\Stamp\\BusNameStamp;\n#[AsMessageHandler(bus: 'command.bus')]\nfinal class PlaceOrderHandler {\n    public function __invoke(PlaceOrder $message): void {\n        new BusNameStamp('query.bus');\n    }\n}\n#[AsMessageHandler(handles: RefundOrder::class, method: 'refund')]\nfinal class RefundHandler {\n    public function refund(object $message): void {}\n}\nfinal class OrderHandlers {\n    #[AsMessageHandler]\n    public function cancel(CancelOrder|PlaceOrder $message): void {}\n    public function notAHandler(PlaceOrder $message): void {}\n}\n";
         let map = map_of(php);
         let sites: Vec<(&str, &str, &str)> = map
+            .symfony
             .messenger_handlers
             .iter()
             .map(|site| {

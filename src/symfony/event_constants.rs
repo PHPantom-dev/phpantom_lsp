@@ -13,9 +13,10 @@ use std::collections::HashMap;
 
 use tower_lsp_server::gen_lsp_types::{Location, Range};
 
+use super::EventConstantKey;
 use crate::Backend;
 use crate::atom::Atom;
-use crate::symbol_map::{EventConstantKey, StringKeyKind};
+use crate::symbol_map::StringKeyKind;
 
 /// A class constant subscribers key their maps by.
 pub(crate) struct EventConstant {

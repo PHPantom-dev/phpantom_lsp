@@ -1430,23 +1430,8 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
             for site in &sm.typed_receiver_sites {
                 sym.add(site.key.capacity());
             }
-            sym.add(
-                sm.messenger_handlers.capacity()
-                    * size_of::<crate::symbol_map::MessengerHandlerSite>(),
-            );
-            sym.add(
-                sm.event_constant_keys.capacity()
-                    * size_of::<crate::symbol_map::EventConstantKey>(),
-            );
-            sym.add(sm.event_listener_lists.capacity() * size_of::<(u32, u32)>());
+            sym.add(sm.symfony.heap_bytes());
             sym.add(sm.twig.heap_bytes());
-            sym.add(
-                sm.container_values.capacity() * size_of::<crate::symbol_map::ContainerValueSite>(),
-            );
-            sym.add(
-                sm.service_decorations.capacity()
-                    * size_of::<crate::symbol_map::ServiceDecoration>(),
-            );
             sym.add(sm.doctrine.heap_bytes());
             sym.add(sm.drupal.heap_bytes());
             sym.add(sm.routes.capacity() * size_of::<crate::symbol_map::RouteSite>());

@@ -393,7 +393,7 @@ scenarios before and after. Files: `Cargo.toml`, `src/yaml.rs` (new),
 
 - Symfony: `src/symfony/routes.rs`, `translations.rs`, `validation.rs`,
   `serializer.rs`, `tags.rs`, `config_tree.rs`, `bundles.rs`,
-  `messenger.rs`, and `src/completion/symfony_string_keys.rs`.
+  `messenger.rs`, and `src/completion/framework_string_keys.rs`.
 - Doctrine: `src/doctrine/connection.rs`, `mapping_files.rs`, and the
   repository mappings in `src/framework.rs`.
 - Drupal: `src/drupal/routing.rs`, `links.rs`, `libraries.rs`,

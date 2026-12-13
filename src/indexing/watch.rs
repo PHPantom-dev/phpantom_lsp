@@ -141,7 +141,7 @@ impl Backend {
         }
         if self.is_symfony_project()
             && changes.iter().any(|change| {
-                crate::symfony::translations::is_translation_setup_uri(
+                crate::symfony::is_translation_setup_uri(
                     &self.symfony_config_uri(change.uri.as_str()),
                 )
             })

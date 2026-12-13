@@ -228,7 +228,7 @@ pub(crate) fn static_route_argument(class: &str, method: &str) -> Option<usize> 
 /// The calls on a typed receiver that take a route's parameters after the
 /// route name they take first, with the receiver that confirms them.  Each
 /// one's route name is read through the receiver
-/// `symbol_map::extraction::symfony_receiver_method` gives it.
+/// `symbol_map::extraction::receiver_method` gives it.
 const ROUTE_PARAMETER_CALLS: &[(&str, ReceiverClass, &str)] = &[
     (
         "setRedirect",

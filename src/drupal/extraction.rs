@@ -22,13 +22,12 @@ use crate::parser::resolved_string_literal;
 use crate::symbol_map::docblock::get_docblock_text_with_offset;
 use crate::symbol_map::extraction::prelude::*;
 use crate::symbol_map::extraction::string_spans::push_string_key_span;
-use crate::symbol_map::extraction::symfony::{
-    RouteDeclaration, RouteName, is_route_attribute, push_route_spans, route_declarations,
-};
-use crate::symbol_map::extraction::symfony::{
-    attribute_arguments, attributes_named, message_class,
-};
+use crate::symbol_map::extraction::{attribute_arguments, attributes_named};
 use crate::symbol_map::{ReceiverClass, StringKeyKind, TypedReceiverSite};
+use crate::symfony::extraction::{
+    RouteDeclaration, RouteName, is_route_attribute, message_class, push_route_spans,
+    route_declarations,
+};
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 /// What the walk keeps for Drupal while it reads a file.
@@ -2754,7 +2753,7 @@ const SYMFONY_ROUTE: &str = "Symfony\\Component\\Routing\\Route";
 /// Record the permissions a method call reads: the `_permission` a route's
 /// `setRequirement()` or `setRequirements()` sets.  The calls that check a
 /// permission on an account or a role are recorded with the receiver they
-/// need (see `symfony_receiver_method`).
+/// need (see `receiver_method`).
 pub(crate) fn emit_drupal_requirement_permission_spans(
     member_name: &str,
     argument_list: &ArgumentList<'_>,
@@ -4054,9 +4053,8 @@ mod tests {
             ("grantPermission", &["Drupal\\user\\RoleInterface"][..]),
             ("revokePermission", &["Drupal\\user\\RoleInterface"][..]),
         ] {
-            let (receiver, is_write) =
-                crate::symbol_map::extraction::symfony_receiver_method(method, 0)
-                    .unwrap_or_else(|| panic!("{method} names no permission"));
+            let (receiver, is_write) = crate::symbol_map::extraction::receiver_method(method, 0)
+                .unwrap_or_else(|| panic!("{method} names no permission"));
             assert!(!is_write, "{method}");
             for class in classes {
                 assert!(
@@ -4096,9 +4094,8 @@ mod tests {
                 ][..],
             ),
         ] {
-            let (receiver, is_write) =
-                crate::symbol_map::extraction::symfony_receiver_method(method, 0)
-                    .unwrap_or_else(|| panic!("{method} names no configuration"));
+            let (receiver, is_write) = crate::symbol_map::extraction::receiver_method(method, 0)
+                .unwrap_or_else(|| panic!("{method} names no configuration"));
             assert!(!is_write, "{method}");
             for class in classes {
                 assert!(
@@ -4360,7 +4357,7 @@ class Reader {
                 "{method}"
             );
             assert_eq!(
-                crate::symbol_map::extraction::symfony_receiver_method(method, 0)
+                crate::symbol_map::extraction::receiver_method(method, 0)
                     .map(|(receiver, _)| receiver),
                 other,
                 "{method}"
@@ -4814,7 +4811,7 @@ final class Links {
             "generate",
             "checkNamedRoute",
         ] {
-            let (names, _) = crate::symbol_map::extraction::symfony_receiver_method(method, 0)
+            let (names, _) = crate::symbol_map::extraction::receiver_method(method, 0)
                 .unwrap_or_else(|| panic!("{method} names no route"));
             let (parameters, _) = crate::drupal::route_parameter_call(method)
                 .unwrap_or_else(|| panic!("{method} passes no parameters"));

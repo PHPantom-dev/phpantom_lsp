@@ -14,12 +14,8 @@ pub(super) fn extract_from_class<'a>(class: &'a Class<'a>, ctx: &mut ExtractionC
     });
 
     extract_from_attribute_lists(&class.attribute_lists, ctx, 0);
-    emit_symfony_route_spans(class, ctx);
-    note_symfony_framework_class(class, ctx);
-    emit_symfony_form_field_spans(class, ctx);
-    emit_symfony_config_tree_spans(class, ctx);
-    emit_symfony_listener_spans(class, ctx);
-    emit_messenger_handler_sites(class, ctx);
+    emit_symfony_class_spans(class, ctx);
+    note_twig_loader_class(class, ctx);
     emit_twig_callable_attributes(class, ctx);
     emit_twig_global_declarations(class, ctx);
     emit_yii_route_argument_spans(class, ctx);
@@ -339,28 +335,7 @@ pub(super) fn extract_from_attribute_lists<'a>(
                     .unwrap_or(class_name);
                 emit_laravel_attribute_spans(class_name, semantic_class_name, arg_list, ctx);
 
-                // `#[Autowire(service: 'app.mailer')]` and
-                // `#[Autowire(param: 'app.sender')]` inject a service or a
-                // parameter by name.
-                if is_autowire_attribute(semantic_class_name) {
-                    emit_autowire_attribute_spans(arg_list, ctx);
-                }
-
-                // `#[Template('demo/index.html.twig')]` renders an action's
-                // result with a template.
-                if is_template_attribute(semantic_class_name) {
-                    emit_template_attribute_span(arg_list, ctx);
-                }
-
-                // `#[Groups(['user:read'])]` puts a member in serializer
-                // groups, and `#[Context]` and `#[MapRequestPayload]` name
-                // the groups they serialize with.
-                if ctx.symfony
-                    && let Some(attribute) =
-                        crate::symfony::serializer::groups_attribute(semantic_class_name)
-                {
-                    emit_serializer_group_spans(attribute, arg_list, ctx);
-                }
+                emit_symfony_attribute_spans(semantic_class_name, arg_list, ctx);
 
                 // PHPUnit metadata attributes: #[CoversMethod(Foo::class,
                 // 'bar')], #[CoversFunction('baz')], #[DataProvider('qux')]

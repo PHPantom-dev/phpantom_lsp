@@ -859,7 +859,7 @@ impl Backend {
             .and_then(|rest| rest.strip_suffix(['\'', '"']))?;
         let manager = display_manager(display)?;
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        self.symfony_names_response(
+        self.string_key_names_response(
             crate::symbol_map::StringKeyKind::DrupalPlugin,
             self.drupal_plugin_ids(manager),
             content,

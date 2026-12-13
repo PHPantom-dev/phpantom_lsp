@@ -10,14 +10,13 @@ use crate::symfony::container::ContainerLookup;
 use crate::types::{ClassInfo, ResolvedType};
 
 use crate::type_engine::resolver::VarResolutionCtx;
-
-use super::resolve_rhs_expression;
+use crate::type_engine::variable::rhs_resolution::resolve_rhs_expression;
 
 const HANDLE_TRAIT: &str = "Symfony\\Component\\Messenger\\HandleTrait";
 
 /// What a container lookup on `owner` returns, from the name its literal
 /// first argument gives (see [`crate::Backend::container_lookup`]).
-pub(super) fn try_resolve_container_lookup_type(
+pub(crate) fn try_resolve_container_lookup_type(
     owner: &ClassInfo,
     method_name: &str,
     argument_list: &ArgumentList<'_>,
@@ -79,7 +78,7 @@ fn class_constant_name(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Opt
 /// registered for it.  `handle()` throws for a message with none or with
 /// several, so those keep the declared `mixed`, as does a message whose
 /// class is not known.
-pub(super) fn try_resolve_handle_trait_type(
+pub(crate) fn try_resolve_handle_trait_type(
     owner: &ClassInfo,
     method_name: &str,
     argument_list: &ArgumentList<'_>,

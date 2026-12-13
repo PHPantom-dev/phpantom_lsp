@@ -79,8 +79,7 @@ pub(crate) enum DrupalFile {
 /// What a Drupal declaration file declares: never read.
 pub(crate) struct Declared {
     pub(crate) spans: Vec<SymbolSpan>,
-    pub(crate) container_values: Vec<crate::symbol_map::ContainerValueSite>,
-    pub(crate) service_decorations: Vec<crate::symbol_map::ServiceDecoration>,
+    pub(crate) symfony: crate::symfony::FileFacts,
     pub(crate) facts: FileFacts,
 }
 
@@ -477,6 +476,7 @@ impl Backend {
         Default::default()
     }
 
+    #[cfg(feature = "symfony")]
     pub(crate) fn drupal_service_replacements(&self, _id: &str) -> Vec<Atom> {
         Vec::new()
     }

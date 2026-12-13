@@ -33,8 +33,7 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| P106 | [Put Symfony behind a Cargo feature](todo/performance.md#p106-put-symfony-behind-a-cargo-feature) | Medium-High | High |
-| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) (needs P106) | Medium-High | Medium |
+| P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) | Medium-High | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

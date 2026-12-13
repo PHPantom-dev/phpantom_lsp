@@ -14,14 +14,14 @@
 
 use crate::parser::resolved_string_literal;
 use crate::symbol_map::extraction::prelude::*;
-use crate::symbol_map::extraction::symfony::{
-    TEMPLATE_ATTRIBUTE, attribute_arguments, attributes_named,
-};
+use crate::symbol_map::extraction::{attribute_arguments, attributes_named};
 use crate::symbol_map::{ReceiverClass, StringKeyKind};
 use crate::twig::sites::{TwigContextSite, TwigContextValue, TwigContextVar};
 use crate::twig::variables::is_twig_variable_name;
 
 const GLOBALS_INTERFACE: &str = "Twig\\Extension\\GlobalsInterface";
+/// The attribute that renders a Symfony action's result with a template.
+pub(crate) const TEMPLATE_ATTRIBUTE: &str = "Symfony\\Bridge\\Twig\\Attribute\\Template";
 
 /// The positional index and the parameter names of the context a
 /// `member_name` call on a template renderer takes.

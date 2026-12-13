@@ -550,7 +550,7 @@ impl Backend {
                 (is_system_uri(uri) && element == "resource").then_some(start)?
             }
         };
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoAclResource,
             self.magento_acl_resource_names(),
             content,

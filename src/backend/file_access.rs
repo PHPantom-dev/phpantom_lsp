@@ -550,7 +550,7 @@ impl Backend {
         self.evict_morph_column_spans(uri);
         self.evict_reference_index_uri(uri);
         self.remove_framework_uri(uri);
-        self.forget_symfony_declarations(uri);
+        self.forget_declarations(uri);
         self.forget_wordpress_hooks(uri);
         // Likewise a template's injected variables, and the config keys a
         // file declares at runtime (`Config::set(...)`), which are otherwise

@@ -63,19 +63,6 @@ fn is_message(message: &str) -> bool {
     !message.trim().is_empty() && !message.contains(['\n', '\r', DOMAIN_SEPARATOR])
 }
 
-/// Whether `message` is spelled like a key (`demo.title`) rather than like
-/// text that is its own translation (`Save`, `Saved.`): two or more words
-/// joined by dots, with no spaces.
-pub(crate) fn is_dotted_key(message: &str) -> bool {
-    message.contains('.')
-        && message.split('.').all(|segment| {
-            !segment.is_empty()
-                && segment
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        })
-}
-
 /// The directories and the file name of `uri`, without a query or
 /// fragment.
 fn file_name(uri: &str) -> Option<(&str, &str)> {
@@ -652,10 +639,6 @@ fn filter_domain(content: &str, open: usize, end: usize) -> Option<TwigString> {
 /// a string the `trans` filter is applied to, the domain the filter names,
 /// and the domain of a `trans_default_domain` tag, which every filter after
 /// it that names none translates in.
-#[cfg_attr(
-    not(feature = "twig"),
-    allow(dead_code, reason = "only Twig support reads templates")
-)]
 pub(crate) fn twig_translation_spans(content: &str) -> Vec<SymbolSpan> {
     let bytes = content.as_bytes();
     let mut spans = Vec::new();
@@ -754,10 +737,6 @@ fn twig_default_domain_at(content: &str, offset: usize) -> Option<&str> {
 /// Where the translation key the cursor is typing in a template starts,
 /// and the domain it is looked up in: the cursor is in a string the `trans`
 /// filter is applied to.
-#[cfg_attr(
-    not(feature = "twig"),
-    allow(dead_code, reason = "only Twig support reads templates")
-)]
 pub(crate) fn twig_translation_completion(content: &str, cursor: usize) -> Option<(usize, String)> {
     let bytes = content.as_bytes();
     let line_start = content[..cursor].rfind('\n').map_or(0, |index| index + 1);
@@ -859,10 +838,10 @@ mod tests {
     #[test]
     fn only_dotted_identifiers_are_spelled_like_keys() {
         for key in ["demo.title", "app.user_name", "form.save-label", "v1.2"] {
-            assert!(is_dotted_key(key), "{key}");
+            assert!(crate::text_scan::is_dotted_key(key), "{key}");
         }
         for message in ["Save", "Saved.", "e.g.", ".hidden", "Hello world.", "a..b"] {
-            assert!(!is_dotted_key(message), "{message}");
+            assert!(!crate::text_scan::is_dotted_key(message), "{message}");
         }
     }
 

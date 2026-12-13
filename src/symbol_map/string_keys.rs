@@ -158,6 +158,10 @@ pub(crate) enum StringKeyKind {
     /// root (`acme_demo.mailer.dsn`): declared by a `TreeBuilder` schema in
     /// a `getConfigTreeBuilder()` (see `symfony::config_tree`), and read by
     /// the keys under `config/packages/`.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        allow(dead_code, reason = "only Symfony support records one")
+    )]
     SymfonyConfigKey,
     /// A Symfony event name: declared by each listener that subscribes to
     /// it (an `#[AsEventListener]`, a `getSubscribedEvents()` key, a
@@ -888,93 +892,6 @@ impl SymbolMap {
     }
 }
 
-// ─── Messenger handlers ─────────────────────────────────────────────────────
-
-/// A Symfony Messenger handler: a method an `#[AsMessageHandler]` registers
-/// for a message class.  Symfony takes the message from the attribute's
-/// `handles:`, else from the type of the method's first parameter, one
-/// handler per class of a union.
-///
-/// Kept in a side table rather than as a span, since a handler is a fact
-/// about a class rather than about a string at a cursor: the code lenses
-/// that link a message and its handlers read it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct MessengerHandlerSite {
-    /// The handler class, fully qualified.
-    pub handler: Atom,
-    /// The method that handles the message.
-    pub method: Atom,
-    /// The message class, fully qualified.
-    pub message: Atom,
-}
-
-/// An event subscription keyed by a class constant
-/// (`KernelEvents::REQUEST => 'onRequest'`), which declares the event name
-/// the constant holds.
-///
-/// Kept in a side table rather than as a span, since the name is only
-/// known once the constant's class is loaded, which is left to the lookups
-/// that ask for event names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct EventConstantKey {
-    /// The byte range of the whole key, `KernelEvents::REQUEST`.
-    pub start: u32,
-    pub end: u32,
-    /// The class the key names, fully qualified without a leading `\`.
-    pub class: Atom,
-    pub constant: Atom,
-}
-
-// ─── Container declarations ─────────────────────────────────────────────────
-
-/// What a Symfony service or container parameter declaration says about the
-/// value it declares, keyed back to the declaration's span (or, for a PHP
-/// configurator, its still-to-be-confirmed site) by `start`.
-///
-/// Kept beside the spans rather than in them, since only the declarations
-/// that give a class, an alias, or a value have one, and only the type
-/// engine reads it: `$container->get('app.mailer')` is the class the
-/// service is built from, and `getParameter('app.sender')` the type of the
-/// parameter's value.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ContainerValueSite {
-    /// Byte offset of the declared name's first character, matching the
-    /// declaration's [`SymbolKind::StringKey`] span or
-    /// [`TypedReceiverSite`].
-    pub start: u32,
-    /// What the declaration gives.
-    pub value: ContainerValue,
-}
-
-/// The value a container declaration gives, read by the kind of name it
-/// turns out to declare.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum ContainerValue {
-    /// A class name, fully qualified: the class a service is built from, or
-    /// a parameter's string value that could name one.  A whole `%name%`
-    /// placeholder is the value of the parameter `name`, as a service's
-    /// class and as a parameter's value alike.
-    Class(Atom),
-    /// The service an alias points at.
-    Alias(Atom),
-    /// The service a child definition inherits from, whose class it is
-    /// built from unless it names one of its own.
-    Parent(Atom),
-    /// The type of a parameter's value, generalized (`'en'` is a `string`).
-    Type(crate::php_type::PhpType),
-}
-
-/// A service that decorates another: the container returns the decorator
-/// for the decorated ID.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ServiceDecoration {
-    /// The decorator's own service ID, a class name without the leading
-    /// `\` when the ID is spelled as one.
-    pub decorator: Atom,
-    /// The ID it decorates, spelled the same way.
-    pub decorated: Atom,
-}
-
 /// A route a file declares, with what its name alone does not say: the path
 /// it matches and the handler it dispatches to.
 ///
@@ -1004,26 +921,6 @@ pub(crate) struct RoutePlaceholder {
     pub name: String,
     pub start: u32,
     pub end: u32,
-}
-
-/// Symfony routes a file loads from somewhere else: the `resource:` of a
-/// routing YAML entry, an XML `<import>`, or a PHP configurator's
-/// `import()`.
-///
-/// A file that declares routes it cannot be read for (a `#[Route]` whose
-/// name is a constant, a configurator collection whose prefix is not a
-/// literal) records one with no `resource`, which is how an import that
-/// cannot be followed reads as well: the names under its `name_prefix`
-/// are unknown.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RouteImport {
-    /// What the import loads, as written, or `None` when it is not written
-    /// as a literal.
-    pub resource: Option<String>,
-    /// The loader the import names with its `type`, as written.
-    pub loader: Option<String>,
-    /// What the import puts in front of the name of every route it loads.
-    pub name_prefix: String,
 }
 
 // ─── String keys behind a typed receiver ────────────────────────────────────
@@ -1216,8 +1113,16 @@ pub(crate) enum ReceiverClass {
     ServiceConfigurator,
     /// Any of the container's configurators, whose arguments, bindings,
     /// properties, and parameter values may hold `%name%` placeholders.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        allow(dead_code, reason = "only Symfony support records one")
+    )]
     ConfiguratorArgument,
     /// An environment placeholder in a container configurator argument.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        allow(dead_code, reason = "only Symfony support records one")
+    )]
     ConfiguratorEnv,
     /// The container builder a kernel, a bundle, an extension, or a
     /// compiler pass defines services on: `register()`, `autowire()`,
@@ -1400,9 +1305,17 @@ pub(crate) enum ReceiverClass {
     /// Symfony's serializer, normalizers, and denormalizers, whose
     /// `serialize()`, `deserialize()`, `normalize()`, and `denormalize()`
     /// take a context whose `groups` name serializer groups.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        allow(dead_code, reason = "only Symfony support records one")
+    )]
     Serializer,
     /// The `json()` shortcut a Symfony controller inherits, whose context
     /// does too.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        allow(dead_code, reason = "only Symfony support records one")
+    )]
     ControllerJson,
     /// Magento's event manager, whose `dispatch()` takes an event name.
     MagentoEventManager,
@@ -1594,7 +1507,7 @@ impl ReceiverClass {
                 (YII_URL_GENERATOR, YiiRoute),
             ],
             // A collection's name prefix is read with the call (see
-            // `record_symfony_receiver_sites`), and the site's key holds it.
+            // `record_receiver_sites`), and the site's key holds it.
             Self::RoutingConfigurator => &[
                 (SYMFONY_ROUTING_CONFIGURATOR, SymfonyRoute),
                 (SYMFONY_COLLECTION_CONFIGURATOR, SymfonyRoute),

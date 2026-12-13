@@ -143,8 +143,11 @@ impl BackendState {
             tempest: crate::tempest::TempestState::default(),
             is_application: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             is_doctrine,
+            #[cfg(feature = "symfony")]
             is_symfony: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            #[cfg(feature = "symfony")]
             symfony: crate::symfony::SymfonyState::default(),
+            declarations: crate::declarations::DeclarationIndex::default(),
             #[cfg(feature = "twig")]
             is_twig: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             #[cfg(feature = "yii")]

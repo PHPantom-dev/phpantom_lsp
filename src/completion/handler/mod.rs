@@ -302,7 +302,7 @@ impl Backend {
             // A template or a YAML/XML document is not PHP, so it gets only
             // the completions of its own sites and nothing elsewhere.
             let content = self.get_file_content_arc(uri)?;
-            return self.try_symfony_resource_completion(uri, &content, position);
+            return self.try_resource_completion(uri, &content, position);
         }
 
         // A template is analysed as the virtual PHP it lowers to, with the

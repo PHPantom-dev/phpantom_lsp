@@ -3,17 +3,16 @@
 //! storage configuration.
 
 use crate::Backend;
-use crate::symbol_map::{ContainerValueSite, ServiceDecoration, StringKeyKind, SymbolSpan};
+use crate::symbol_map::{StringKeyKind, SymbolSpan};
 
 use super::{DeclarationFile, FileFacts};
 
 /// What a Drupal declaration file declares.
 pub(crate) struct Declared {
     pub(crate) spans: Vec<SymbolSpan>,
-    /// What a services file's declarations give a service or a parameter.
-    pub(crate) container_values: Vec<ContainerValueSite>,
-    /// The services a services file says decorate another.
-    pub(crate) service_decorations: Vec<ServiceDecoration>,
+    /// What a services file's declarations give a service or a parameter,
+    /// and the services it says decorate another.
+    pub(crate) symfony: crate::symfony::FileFacts,
     /// The routes a routing file declares.
     pub(crate) facts: FileFacts,
 }
@@ -38,8 +37,7 @@ impl Backend {
     pub(crate) fn drupal_declarations(&self, uri: &str, content: &str) -> Option<Declared> {
         let mut declared = Declared {
             spans: Vec::new(),
-            container_values: Vec::new(),
-            service_decorations: Vec::new(),
+            symfony: crate::symfony::FileFacts::default(),
             facts: FileFacts::default(),
         };
         match self.drupal_declaration_file(uri)? {
@@ -51,8 +49,8 @@ impl Backend {
                     .extend(crate::symfony::service_calls::service_call_spans(
                         uri, content,
                     ));
-                declared.container_values = container.values;
-                declared.service_decorations = container.decorations;
+                declared.symfony.container_values = container.values;
+                declared.symfony.service_decorations = container.decorations;
             }
             DeclarationFile::Routing => {
                 declared.spans = crate::symfony::routes::drupal_routing_spans(content);

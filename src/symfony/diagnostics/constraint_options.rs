@@ -11,9 +11,8 @@ use std::collections::HashMap;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::diagnostics::helpers::make_diagnostic;
 use crate::symfony::validation::{ConstraintOptions, constraint_option_keys};
-
-use super::helpers::make_diagnostic;
 
 /// Diagnostic code used for an option a constraint does not take.
 pub(crate) const UNKNOWN_CONSTRAINT_OPTION_CODE: &str = "invalid_symfony_constraint_option";

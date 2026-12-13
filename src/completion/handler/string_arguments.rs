@@ -306,7 +306,7 @@ impl Backend {
                 || self.is_magento_project())
             && let Some(code) = code_ctx.as_ref()
             && let Some(response) =
-                self.try_symfony_string_key_completion(uri, content, position, code, ctx)
+                self.try_framework_string_key_completion(uri, content, position, code, ctx)
         {
             return Some(response);
         }

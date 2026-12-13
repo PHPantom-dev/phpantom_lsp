@@ -387,7 +387,7 @@ impl Backend {
                 }),
                 None => files.get(&update.uri).and_then(|old| old.template.clone()),
             };
-            self.note_symfony_declarations(&update.uri, &update.symbol_map);
+            self.note_declarations(&update.uri, &update.symbol_map);
             self.note_wordpress_hooks(&update.uri, &update.symbol_map);
             let state = crate::file_state::FileState {
                 symbol_map: Some(Arc::clone(&update.symbol_map)),
@@ -422,7 +422,7 @@ impl Backend {
         let _fields = self.drupal_field_flush();
         let mut files = self.files.write();
         for (uri, map) in maps {
-            self.note_symfony_declarations(&uri, &map);
+            self.note_declarations(&uri, &map);
             self.note_wordpress_hooks(&uri, &map);
             let state = match files.get(&uri) {
                 Some(state) => state.with_symbol_map(map),

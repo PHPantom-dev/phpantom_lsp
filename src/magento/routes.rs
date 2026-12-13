@@ -759,7 +759,7 @@ impl Backend {
             return None;
         }
         let area = self.magento_url_area(uri, menu);
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoUrlPath,
             self.magento_routes().paths(area),
             content,

@@ -97,7 +97,7 @@ impl Backend {
             .filter_map(|class| self.class_declaration_location(class))
             .collect();
         if classes.is_empty() {
-            self.symfony_declaration_locations(kind, name)
+            self.declaration_locations(kind, name)
         } else {
             classes
         }
@@ -117,7 +117,7 @@ impl Backend {
             .collect::<Vec<_>>()
             .join("\n\n");
         if let Some(path) = self
-            .symfony_declaration_locations(kind, name)
+            .declaration_locations(kind, name)
             .first()
             .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
         {
@@ -139,7 +139,7 @@ impl Backend {
             return None;
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::DrupalRenderElement,
             content,

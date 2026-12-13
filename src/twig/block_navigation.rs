@@ -59,15 +59,13 @@ impl<'a> BlockWorld<'a> {
             // the workspace walk has seen.
             self.backend.ensure_workspace_index_ready_for_request();
             let mut named: HashMap<String, Vec<String>> = HashMap::new();
-            self.backend.visit_symfony_declarations(
-                StringKeyKind::TwigTemplate,
-                |uri, _, _, _, key| {
+            self.backend
+                .visit_declarations(StringKeyKind::TwigTemplate, |uri, _, _, _, key| {
                     named
                         .entry(key.to_string())
                         .or_default()
                         .push(uri.to_string());
-                },
-            );
+                });
             named
         });
         named.get(name).cloned().unwrap_or_default()

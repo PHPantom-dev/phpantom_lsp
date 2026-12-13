@@ -66,6 +66,8 @@ pub(crate) fn emit_twig_callable_instantiation(
 
 pub(crate) fn emit_twig_global_declarations(_class: &Class<'_>, _ctx: &mut ExtractionCtx<'_>) {}
 
+pub(crate) fn note_twig_loader_class(_class: &Class<'_>, _ctx: &mut ExtractionCtx<'_>) {}
+
 pub(crate) fn record_template_action_context(_method: &Method<'_>, _ctx: &mut ExtractionCtx<'_>) {}
 
 pub(crate) fn record_twig_email_context(

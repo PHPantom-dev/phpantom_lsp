@@ -209,6 +209,7 @@ pub(crate) fn for_each_concrete_method<'ast>(
     }
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony", feature = "yii"))]
 /// Call `visit` with each statement list an `if` can run: the body, the
 /// body of every `elseif`, and the `else`.
 ///
@@ -224,6 +225,7 @@ pub(crate) fn for_each_if_branch(
     });
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony", feature = "yii"))]
 /// [`for_each_if_branch`] for a walker that stops early: the first branch
 /// `visit` breaks on ends the walk and its value comes back.
 pub(crate) fn try_for_each_if_branch<B>(

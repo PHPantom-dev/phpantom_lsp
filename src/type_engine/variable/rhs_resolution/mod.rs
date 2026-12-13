@@ -88,7 +88,6 @@ mod property_access;
 mod scalar_fold;
 mod scope_reads;
 mod static_calls;
-mod symfony_calls;
 mod unary_prefix;
 
 pub(crate) use magic_constants::file_magic_constant_type;

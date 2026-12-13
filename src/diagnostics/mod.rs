@@ -311,8 +311,6 @@ mod string_conversions;
 pub(crate) mod string_keys;
 mod subject_cache;
 pub(crate) mod suppression;
-mod symfony_constraint_options;
-mod symfony_form_options;
 mod syntax_errors;
 mod trait_property_conflicts;
 pub(crate) mod type_errors;

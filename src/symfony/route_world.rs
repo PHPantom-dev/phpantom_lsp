@@ -26,8 +26,9 @@ use std::time::SystemTime;
 
 use parking_lot::RwLock;
 
+use super::RouteImport;
 use crate::Backend;
-use crate::symbol_map::{RouteImport, StringKeyKind, SymbolKind, SymbolMap};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap};
 
 /// The service that loads the logout route of every firewall, which it
 /// names `_logout_` and the firewall's name.
@@ -183,7 +184,7 @@ fn declared_route(kind: &SymbolKind) -> Option<&str> {
 
 /// Whether `map` declares or imports a route.
 fn holds_routes(map: &SymbolMap) -> bool {
-    !map.route_imports.is_empty()
+    !map.symfony.route_imports.is_empty()
         || map
             .spans
             .iter()
@@ -234,13 +235,16 @@ fn read_routing_file(path: &Path, content: &str) -> Option<SymbolMap> {
                 .map(|site| site.to_span(StringKeyKind::SymfonyRoute)),
         );
         spans.sort_by_key(|span| span.start);
-        (spans, map.route_imports)
+        (spans, map.symfony.route_imports)
     } else {
         super::routes::routing_declarations(&uri, content)
     };
     let map = SymbolMap {
         spans,
-        route_imports,
+        symfony: super::FileFacts {
+            route_imports,
+            ..super::FileFacts::default()
+        },
         source_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
         ..SymbolMap::default()
     };
@@ -333,7 +337,7 @@ impl Backend {
     pub(crate) fn symfony_route_world(&self) -> RouteWorld {
         let mut nodes: Vec<Node> = Vec::new();
         let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
-        let mut uris: Vec<String> = self.symfony.declaring_uris.read().iter().cloned().collect();
+        let mut uris: Vec<String> = self.declarations.uris.read().iter().cloned().collect();
         uris.sort_unstable();
         for uri in uris {
             let Some(map) = self.symbol_map_for(&uri) else {
@@ -372,7 +376,7 @@ impl Backend {
         while next < nodes.len() {
             let importer = next;
             next += 1;
-            let imports = nodes[importer].map.route_imports.clone();
+            let imports = nodes[importer].map.symfony.route_imports.clone();
             for import in &imports {
                 match self.load_import(importer, import, &mut nodes, &mut by_path) {
                     Loaded::Files(targets) => edges.extend(

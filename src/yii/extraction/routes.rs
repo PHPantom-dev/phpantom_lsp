@@ -12,7 +12,7 @@
 //!
 //! A URL generator's `generate()` reads a route name only on the right
 //! receiver, so it is recorded with the Symfony calls for the type engine
-//! to confirm (see [`symfony_receiver_method`]).
+//! to confirm (see [`receiver_method`]).
 
 use super::*;
 use crate::call_args::argument_at;

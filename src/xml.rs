@@ -50,10 +50,25 @@ pub(crate) enum XmlEvent<'a> {
     /// [`XmlEvent::End`].
     Start(Element<'a>),
     /// A closing tag, by its name without a prefix.
-    End(&'a str),
+    End(
+        #[cfg_attr(
+            not(any(feature = "doctrine", feature = "magento", feature = "symfony")),
+            allow(
+                dead_code,
+                reason = "only Doctrine, Magento and Symfony support read it"
+            )
+        )]
+        &'a str,
+    ),
     /// The text between two tags, with its character and entity references
     /// decoded and its CDATA sections read as text.
-    Text(XmlValue<'a>),
+    Text(
+        #[cfg_attr(
+            not(any(feature = "magento", feature = "symfony")),
+            allow(dead_code, reason = "only Magento and Symfony support read it")
+        )]
+        XmlValue<'a>,
+    ),
 }
 
 /// An opening tag.
@@ -64,6 +79,13 @@ pub(crate) struct Element<'a> {
     tag_start: usize,
     name_len: usize,
     /// Whether the element is empty (`<tag/>`), so has no closing tag.
+    #[cfg_attr(
+        not(any(feature = "doctrine", feature = "magento", feature = "symfony")),
+        allow(
+            dead_code,
+            reason = "only Doctrine, Magento and Symfony support read it"
+        )
+    )]
     pub(crate) is_empty: bool,
 }
 
@@ -140,6 +162,7 @@ impl<'a> Element<'a> {
 }
 
 impl<'a> XmlValue<'a> {
+    #[cfg(any(feature = "magento", feature = "symfony"))]
     /// The value without the whitespace around it, unless nothing is left.
     pub(crate) fn trimmed(self, source: &str) -> Option<XmlValue<'a>> {
         let raw = &source[self.start..self.end];
@@ -462,6 +485,7 @@ mod tests {
         assert_eq!(at_end("<a></a>x"), None);
     }
 
+    #[cfg(any(feature = "magento", feature = "symfony"))]
     #[test]
     fn trimmed_text_keeps_its_source_range() {
         let xml = "<s>  a &amp; b \n</s>";

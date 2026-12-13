@@ -98,7 +98,7 @@ impl Backend {
             }
             StringKeyKind::TwigTemplate => {
                 let detail = self
-                    .symfony_declaration_locations(*kind, key)
+                    .declaration_locations(*kind, key)
                     .first()
                     .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
                     .map_or_else(
@@ -148,7 +148,7 @@ impl Backend {
                 let declared = if *kind == StringKeyKind::DrupalHook {
                     self.drupal_hook_documentation(key)
                 } else {
-                    self.symfony_declaration_locations(*kind, key)
+                    self.declaration_locations(*kind, key)
                 };
                 let mut detail = match declared
                     .first()
@@ -161,8 +161,7 @@ impl Backend {
                     None => "Not declared in the project's configuration".to_string(),
                 };
                 if *kind == StringKeyKind::SymfonyTranslation {
-                    let (domain, message) =
-                        crate::symfony::translations::split_translation_key(key);
+                    let (domain, message) = crate::symfony::split_translation_key(key);
                     shown = message;
                     detail = format!("Domain `{}`\n\n{}", domain, detail);
                 }
@@ -243,7 +242,7 @@ impl Backend {
             },
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
-                let members = self.symfony_declaration_locations(*kind, key).len();
+                let members = self.declaration_locations(*kind, key).len();
                 let detail = match members {
                     0 => "Nothing in the project is in the group".to_string(),
                     1 => "1 declaration in the project".to_string(),
@@ -253,7 +252,7 @@ impl Backend {
             }
             StringKeyKind::MessengerBus => {
                 let detail = self
-                    .symfony_declaration_locations(*kind, key)
+                    .declaration_locations(*kind, key)
                     .first()
                     .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
                     .map_or_else(
@@ -263,7 +262,7 @@ impl Backend {
                 ("Messenger bus", detail)
             }
             StringKeyKind::YiiRoute => {
-                let declared = self.symfony_declaration_locations(*kind, key);
+                let declared = self.declaration_locations(*kind, key);
                 let mut detail = declared
                     .first()
                     .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
@@ -354,7 +353,7 @@ impl Backend {
             // of the project's declares is only not one of its own.
             StringKeyKind::SymfonyConfigKey => {
                 let detail = self
-                    .symfony_declaration_locations(*kind, key)
+                    .declaration_locations(*kind, key)
                     .first()
                     .and_then(|location| self.workspace_relative_path(location.uri.as_str()))
                     .map_or_else(

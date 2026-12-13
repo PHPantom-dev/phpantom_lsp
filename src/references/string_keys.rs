@@ -102,7 +102,7 @@ pub(crate) fn find_string_key_references(
             let mut locations =
                 find_string_key_usages(kind, key, backend, snapshot, include_declaration);
             if include_declaration {
-                for location in backend.symfony_declaration_locations(*kind, key) {
+                for location in backend.declaration_locations(*kind, key) {
                     if !locations.contains(&location) {
                         locations.push(location);
                     }

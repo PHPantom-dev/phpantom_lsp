@@ -487,7 +487,7 @@ impl Backend {
     /// What the hover of the library `name` says: the libraries file that
     /// declares it, and the version it gives the library.
     pub(crate) fn drupal_library_detail(&self, name: &str) -> String {
-        let declared = self.symfony_declaration_locations(StringKeyKind::DrupalLibrary, name);
+        let declared = self.declaration_locations(StringKeyKind::DrupalLibrary, name);
         let Some(location) = declared.first() else {
             return "Not declared in the project's libraries files".to_string();
         };

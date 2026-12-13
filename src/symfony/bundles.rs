@@ -29,8 +29,9 @@ use std::sync::Arc;
 
 use mago_syntax::cst::*;
 
+use super::ContainerValue;
 use crate::Backend;
-use crate::symbol_map::{ContainerValue, ReceiverClass, StringKeyKind, SymbolKind, SymbolMap};
+use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolKind, SymbolMap};
 
 /// What the installed bundles declare, file by file.
 #[derive(Default)]
@@ -218,8 +219,11 @@ fn read_php_file(uri: &str, content: &str) -> SymbolMap {
     spans.sort_by_key(|span| span.start);
     SymbolMap {
         spans,
-        container_values: map.container_values,
-        service_decorations: map.service_decorations,
+        symfony: super::FileFacts {
+            container_values: map.symfony.container_values,
+            service_decorations: map.symfony.service_decorations,
+            ..super::FileFacts::default()
+        },
         ..SymbolMap::default()
     }
 }
@@ -239,8 +243,11 @@ fn read_bundle_file(path: &Path) -> Option<(String, SymbolMap)> {
         let declared = super::resources::container_declarations(&uri, &content);
         SymbolMap {
             spans: declared.spans,
-            container_values: declared.values,
-            service_decorations: declared.decorations,
+            symfony: super::FileFacts {
+                container_values: declared.values,
+                service_decorations: declared.decorations,
+                ..super::FileFacts::default()
+            },
             ..SymbolMap::default()
         }
     };
@@ -259,10 +266,10 @@ fn read_bundle_file(path: &Path) -> Option<(String, SymbolMap)> {
         return None;
     }
     let starts: HashSet<u32> = map.spans.iter().map(|span| span.start).collect();
-    map.container_values.retain(|site| {
+    map.symfony.container_values.retain(|site| {
         starts.contains(&site.start) && !matches!(site.value, ContainerValue::Parent(_))
     });
-    map.container_values.sort_by_key(|site| site.start);
+    map.symfony.container_values.sort_by_key(|site| site.start);
     map.source_len = u32::try_from(content.len()).unwrap_or(u32::MAX);
     Some((uri, map))
 }

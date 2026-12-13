@@ -10,6 +10,10 @@ use crate::type_engine::call_resolution::NamedArgumentDeclaration;
 
 /// A configured callable or a namespace of services loaded from a directory.
 #[derive(Clone, Debug)]
+#[cfg_attr(
+    not(feature = "symfony"),
+    expect(dead_code, reason = "only Symfony support configures one")
+)]
 pub(crate) enum Target {
     Method {
         owner: Atom,

@@ -324,27 +324,11 @@ pub(crate) struct SymbolMap {
     /// file that performs no authorization checks.
     #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub gate_subjects: Vec<GateSubject>,
-    /// The Messenger handlers the file's `#[AsMessageHandler]` attributes
-    /// register.  Empty for every file that declares none.
-    pub messenger_handlers: Vec<MessengerHandlerSite>,
-    /// The event subscriptions the file's subscribers key by a class
-    /// constant, in the order each subscriber's map is read.  Empty for
-    /// every file that has none.
-    pub event_constant_keys: Vec<EventConstantKey>,
-    /// The event subscriptions whose value lists other than one listener
-    /// (`[['onEvent', 10], ['onOther']]`), by where their key starts, with
-    /// how many it lists.  Every other subscription names one.
-    pub event_listener_lists: Vec<(u32, u32)>,
+    /// What the file records for Symfony.
+    pub symfony: crate::symfony::FileFacts,
     /// What the file records for Twig.
     #[cfg_attr(not(feature = "twig"), allow(dead_code))]
     pub twig: crate::twig::FileFacts,
-    /// The classes, aliases, and values the file's service and container
-    /// parameter declarations give, sorted by `start`.  Empty for every file
-    /// that declares none.
-    pub container_values: Vec<ContainerValueSite>,
-    /// The services the file's declarations say decorate another, in
-    /// source order.  Empty for every file that declares none.
-    pub service_decorations: Vec<ServiceDecoration>,
     /// What the file records for Drupal.
     pub drupal: crate::drupal::FileFacts,
     /// The routes the file declares, in source order.  Empty for every file
@@ -360,11 +344,6 @@ pub(crate) struct SymbolMap {
     /// class that is one, or a service tagged `twig.loader`.  Such a loader
     /// can serve any template name, so no name can be told missing.
     pub declares_twig_loader: bool,
-    /// The Symfony routes the file loads from elsewhere, and the ones it
-    /// declares in a way that cannot be read, including every route of a
-    /// kernel that loads them itself or a router configured to load them
-    /// from elsewhere.  Empty for every file that does neither.
-    pub route_imports: Vec<RouteImport>,
     /// Byte length of the source text this map was extracted from, or
     /// `u32::MAX` for a file larger than 4 GiB (whose offsets do not fit
     /// in the `u32` fields above anyway).
@@ -381,15 +360,6 @@ pub(crate) struct SymbolMap {
 }
 
 impl SymbolMap {
-    /// How many listeners the event subscription whose key starts at
-    /// `start` names.
-    pub(crate) fn event_listeners_at(&self, start: u32) -> usize {
-        self.event_listener_lists
-            .iter()
-            .find(|(key, _)| *key == start)
-            .map_or(1, |(_, listeners)| *listeners as usize)
-    }
-
     /// Whether this map's offsets are valid indices into `content`.
     ///
     /// A length match means no text was inserted or removed since the map

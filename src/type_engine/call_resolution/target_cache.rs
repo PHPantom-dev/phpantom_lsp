@@ -556,6 +556,7 @@ pub(crate) fn activate_type_engine_caches() -> TypeEngineCaches {
     type_engine_caches(MemoScope::Shared)
 }
 
+#[cfg(feature = "symfony")]
 /// [`activate_type_engine_caches`] with memos of their own, which set any
 /// an outer pass installed aside until the guard drops: for a pass whose
 /// answers may differ from the outer one's, as confirming configurator

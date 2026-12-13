@@ -776,7 +776,7 @@ impl Backend {
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let (kind, start) = layout_name_start(content, cursor)?;
         let kind = kind.key_kind();
-        self.symfony_names_response(
+        self.string_key_names_response(
             kind,
             self.magento_layout_declared_names(kind),
             content,

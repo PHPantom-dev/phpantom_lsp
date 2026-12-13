@@ -12,11 +12,12 @@
 //! [`super::SymfonyState`] tracks, so a message's handlers are read from
 //! there rather than from a second index.
 
+use super::MessengerHandlerSite;
 use super::NameSlot;
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::Fqn;
-use crate::symbol_map::{MessengerHandlerSite, StringKeyKind};
+use crate::symbol_map::StringKeyKind;
 
 /// The bus names one YAML or XML configuration file declares and reads,
 /// including the ones still being typed.
@@ -115,11 +116,11 @@ fn scan_xml(content: &str, slots: &mut Vec<NameSlot>) {
 impl Backend {
     /// Visit every Messenger handler the project registers.
     fn visit_messenger_handlers(&self, mut visit: impl FnMut(&MessengerHandlerSite)) {
-        let mut uris: Vec<String> = self.symfony.declaring_uris.read().iter().cloned().collect();
+        let mut uris: Vec<String> = self.declarations.uris.read().iter().cloned().collect();
         uris.sort_unstable();
         for uri in uris {
             if let Some(map) = self.symbol_map_for(&uri) {
-                map.messenger_handlers.iter().for_each(&mut visit);
+                map.symfony.messenger_handlers.iter().for_each(&mut visit);
             }
         }
     }
@@ -148,7 +149,8 @@ impl Backend {
     pub(crate) fn symfony_handled_messages(&self, uri: &str, handler: Atom) -> Vec<(Atom, Atom)> {
         self.symbol_map_for(uri)
             .map(|map| {
-                map.messenger_handlers
+                map.symfony
+                    .messenger_handlers
                     .iter()
                     .filter(|site| site.handler == handler)
                     .map(|site| (site.message, site.method))

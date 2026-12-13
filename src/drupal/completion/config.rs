@@ -20,10 +20,10 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
 use crate::completion::source::code_context::CodeContext;
 use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::string_key_response;
-use crate::completion::symfony_string_keys::{is_instantiation, trailing_name};
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::{AccessKind, FileContext};
@@ -61,7 +61,7 @@ impl Backend {
         if !names {
             return None;
         }
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::DrupalConfigName,
             content,

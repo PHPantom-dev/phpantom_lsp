@@ -1832,7 +1832,6 @@ fn main() -> std::process::ExitCode {
         "tests/phpstan_nsrt",
         "tests/psalm_assertions",
         "tests/phpstan_data",
-        "tests/phpstan_symfony/data",
         "tests/phpstan_phpunit/data",
         "tests/phoxite",
         "tests/mago",
@@ -1844,6 +1843,9 @@ fn main() -> std::process::ExitCode {
     if cfg!(feature = "laravel") {
         roots.push("tests/larastan/data");
         roots.push("tests/larastan/app/Console");
+    }
+    if cfg!(feature = "symfony") {
+        roots.push("tests/phpstan_symfony/data");
     }
     if cfg!(feature = "wordpress") {
         roots.push("tests/wordpress_stubs/data");

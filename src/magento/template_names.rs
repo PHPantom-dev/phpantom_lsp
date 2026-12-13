@@ -464,7 +464,7 @@ impl Backend {
             .filter(|class| class.start_offset <= offset && offset < class.end_offset)
             .min_by_key(|class| class.end_offset - class.start_offset)
             .and_then(|class| block_module(&class.fqn()));
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoTemplate,
             self.magento_template_candidates(module.as_deref()),
             content,
@@ -490,7 +490,7 @@ impl Backend {
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let start = layout_template_start(content, cursor)?;
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoTemplate,
             self.magento_template_candidates(None),
             content,

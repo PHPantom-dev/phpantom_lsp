@@ -848,7 +848,7 @@ async fn a_framework_root_stays_the_application_over_a_nested_one() {
     assert_eq!(backend.symfony_root(), Some(dir.path().to_path_buf()));
 }
 
-#[cfg(feature = "twig")]
+#[cfg(feature = "symfony")]
 #[tokio::test]
 async fn a_nested_symfony_application_keeps_its_templates() {
     let dir = tempfile::tempdir().unwrap();

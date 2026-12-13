@@ -393,6 +393,7 @@ fn zero_offset_property_declaration_is_not_indexed() {
 /// A typed receiver's candidate is filed only under the kinds the
 /// project reads: a Symfony `->get('page')` could be a Drupal config
 /// factory's or config object's read, but never is outside Drupal.
+#[cfg(feature = "symfony")]
 #[test]
 fn typed_receiver_candidates_file_only_enabled_kinds() {
     let backend = Backend::new_test();

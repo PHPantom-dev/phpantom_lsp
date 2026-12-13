@@ -340,7 +340,7 @@ feeding to the framework index the YAML occurrences are kept in. Sidux's
 #398 did this by scanning the PHP text.
 
 **Where to look:** `src/framework.rs` (`FrameworkReference`,
-`collect_framework_name_edits`), `src/symbol_map/extraction/symfony.rs`,
+`collect_framework_name_edits`), `src/symfony/extraction/mod.rs`,
 `src/symbol_map/typed_receiver.rs`.
 
 ---
@@ -377,7 +377,7 @@ method's path), and the parameter array of each `generateUrl()`,
 `redirectToRoute()`, `generate()`, `path()`, and `url()` call read against
 it.
 
-**Where to look:** `src/symbol_map/extraction/symfony.rs`
+**Where to look:** `src/symfony/extraction/mod.rs`
 (`emit_symfony_route_spans`), `src/symfony/routes.rs`, and the Yii side
 of the same design: `src/yii/extraction/routes.rs`, `src/yii/routes.rs`,
 `src/yii/completion/route_params.rs`.
@@ -414,7 +414,7 @@ from is read from `framework.translator` in the YAML under
 leaves every domain unjudged.
 
 **Where to look:** `src/symfony/translations.rs`,
-`src/symbol_map/extraction/symfony.rs` (`push_translatable_spans`).
+`src/symfony/extraction/mod.rs` (`push_translatable_spans`).
 
 ---
 
@@ -544,8 +544,8 @@ exact two. TwigStan's ported `RenderPoints` fixtures render
 `self::class . '.html.twig'`, a name built from the class's own name, so
 the template it names gets no context from that render either.
 
-**Where to look:** `src/symbol_map/extraction/symfony.rs`
-(`symfony_receiver_method`), how `view-string` parameters are read for
+**Where to look:** `src/symbol_map/extraction/receiver_sites.rs`
+(`receiver_method`), how `view-string` parameters are read for
 Laravel views. TwigStan's context collectors (the ones that find
 `render()` calls and `#[Template]` returns) show which call shapes it
 recognises as rendering a template.
@@ -956,7 +956,7 @@ complete: the framework's events (`kernel.request`, `console.command`,
 `security.interactive_login`) are declared by the installed bundles'
 subscribers, which are not read.
 
-**Where to look:** `src/symbol_map/extraction/symfony.rs`
+**Where to look:** `src/symfony/extraction/mod.rs`
 (`emit_symfony_listener_spans`), `src/symfony/messenger.rs` (the handler
 side table to mirror), and `references/symfony-language-tools`
 (`docs/features/events.rst`).
@@ -1116,7 +1116,7 @@ hand the member chains to the shared type engine. A per-project rule
 language for custom attributes was proposed and declined, since it does
 nothing for a project until someone writes its rules.
 
-**Where to look:** `src/symbol_map/extraction/symfony.rs`, and Symfony's
+**Where to look:** `src/symfony/extraction/mod.rs`, and Symfony's
 `ExpressionLanguage` component (`Lexer`, `Parser`) for the grammar.
 
 ---

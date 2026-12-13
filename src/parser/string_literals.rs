@@ -13,6 +13,7 @@ pub(crate) fn first_string_arg<'c>(args: &ArgumentList<'_>, content: &'c str) ->
         .map(|(value, _, _)| value)
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony", feature = "yii"))]
 /// Extract the raw string value and inner byte offsets from a PHP string
 /// literal expression.  Returns `(value, inner_start, inner_end)` where
 /// `content[inner_start..inner_end]` is the string content without quotes.
@@ -23,6 +24,7 @@ pub(crate) fn extract_string_literal<'c>(
     extract_string_literal_including_empty(expr, content).filter(|(value, _, _)| !value.is_empty())
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony", feature = "yii"))]
 /// Extract a literal and its inner offsets when an empty string is meaningful,
 /// such as a resource name or an explicit override of a route-name prefix.
 pub(crate) fn extract_string_literal_including_empty<'c>(
@@ -76,6 +78,7 @@ pub(crate) fn string_literal_at<'c>(
     string_literal_at_range(expr, content).map(|(text, start, _)| (text, start))
 }
 
+#[cfg(any(feature = "laravel", feature = "symfony"))]
 /// [`string_literal_at`], with the offset the content ends at as well.
 pub(crate) fn string_literal_at_range<'c>(
     expr: &Expression<'_>,

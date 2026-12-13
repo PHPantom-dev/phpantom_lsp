@@ -173,7 +173,7 @@ impl Backend {
     /// created or deleted.  `None` in a project without Twig.
     pub(crate) fn twig_template_names(&self) -> Option<Vec<String>> {
         self.is_twig_project()
-            .then(|| self.symfony_declared_names(StringKeyKind::TwigTemplate))
+            .then(|| self.declared_names(StringKeyKind::TwigTemplate))
     }
 
     /// Re-diagnose the open files that name a template the project
@@ -183,7 +183,7 @@ impl Backend {
         let Some(before) = before else {
             return;
         };
-        let after = self.symfony_declared_names(StringKeyKind::TwigTemplate);
+        let after = self.declared_names(StringKeyKind::TwigTemplate);
         if before == after {
             return;
         }
@@ -300,7 +300,7 @@ impl Backend {
             None
         };
         if let Some(kind) = route_kind {
-            let routes = crate::symfony::routes::twig_route_spans(content, kind);
+            let routes = crate::symfony::twig_route_spans(content, kind);
             spans.extend(crate::drupal::routing::twig_parameter_spans(
                 content, &routes,
             ));
@@ -310,9 +310,7 @@ impl Backend {
             spans.extend(crate::drupal::libraries::twig_library_spans(content));
         }
         if is_symfony {
-            spans.extend(crate::symfony::translations::twig_translation_spans(
-                content,
-            ));
+            spans.extend(crate::symfony::twig_translation_spans(content));
         }
         spans.extend(templates::twig_template_spans(content, |name| {
             roots.is_template_name(name)

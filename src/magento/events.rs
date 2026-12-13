@@ -376,7 +376,7 @@ impl Backend {
 
     /// Visit every declaration of a Magento event name the `events.xml`
     /// files make that no file of the workspace index holds, as
-    /// [`Self::visit_symfony_declarations`] visits them: the modules in
+    /// [`Self::visit_declarations`] visits them: the modules in
     /// `vendor/`, and the project's own before the index has them.
     pub(crate) fn visit_magento_event_declarations(
         &self,
@@ -561,7 +561,7 @@ impl Backend {
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let start = event_name_start(content, cursor)?;
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::MagentoEvent,
             content,

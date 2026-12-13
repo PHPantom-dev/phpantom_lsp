@@ -176,7 +176,7 @@ impl Backend {
             | StringKeyKind::MagentoAclResource
             | StringKeyKind::MagentoMenuItem
             | StringKeyKind::MagentoTable
-            | StringKeyKind::MagentoUiComponent => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::MagentoUiComponent => self.declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }
@@ -238,7 +238,7 @@ impl Backend {
             // only the Magento completion reads (`crate::magento::db_schema`).
             StringKeyKind::MagentoTableColumn => Arc::new([]),
             // What the object manager builds is completed by the Magento
-            // completion (`symfony_declared_names`).
+            // completion (`declared_names`).
             StringKeyKind::MagentoObjectType => Arc::new([]),
             // Any string can start with an alias, so the names are offered
             // wherever one is typed (`crate::yii::completion::aliases`).

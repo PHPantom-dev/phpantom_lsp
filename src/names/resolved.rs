@@ -72,6 +72,7 @@ impl OwnedResolvedNames {
         (!fqn.is_empty()).then(|| fqn.to_string())
     }
 
+    #[cfg(any(feature = "doctrine", feature = "laravel", feature = "symfony"))]
     /// The FQN a `Foo::class` fetch names, as [`Self::class_fqn`] reads it.
     /// `None` for `self::class`, `static::class`, `parent::class`, and any
     /// other expression.

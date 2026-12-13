@@ -38,30 +38,12 @@ Framework code is called from the core (the parser, the type engine,
 virtual members, completion, hover), so a feature should switch off a
 module behind one seam, not a `#[cfg]` at every call site: the core asks
 a framework hook and gets nothing back when the framework is compiled
-out. That is also a clearer layout for the code than today's, where
-framework knowledge is reached into from everywhere.
+out. That is also a clearer layout for the code, with
+framework knowledge kept in each framework's own module.
 
-The remaining work is in two steps:
-
-1. P106: move Symfony behind the seam the other frameworks already use
-   (see [Framework Features](../ARCHITECTURE.md#framework-features)).
-2. P107: build the wasm module without them and measure.
-
----
-
-## P106. Put Symfony behind a Cargo feature
-
-**Impact: Medium-High · Complexity: High**
-
-Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-
-Move Symfony behind its own feature using the seam the other frameworks
-use, with feature dependencies for the genuine links: Symfony on Twig (its
-translation and configuration readers read templates), and Drupal on
-Symfony (its container and routes). Gate the matching integration tests.
-Once `symfony` requires `twig`, `twig::syntax` can go behind the `twig`
-feature with the rest of the module, and Symfony's readers of templates no
-longer need to allow `dead_code` without it.
+Every framework is now behind its own feature, using the seam described
+in [Framework Features](../ARCHITECTURE.md#framework-features). What
+remains is P107: build the wasm module without them and measure.
 
 ---
 
@@ -70,7 +52,6 @@ longer need to allow `dead_code` without it.
 **Impact: Medium-High · Complexity: Medium**
 
 Part of [framework support behind Cargo features](#framework-support-behind-cargo-features).
-Needs P106.
 
 Build the wasm module with the framework features off, and check that
 the dependencies only frameworks need (`oxc_*`, `sqlparser`) no longer

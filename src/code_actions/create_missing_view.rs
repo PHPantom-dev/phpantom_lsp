@@ -130,9 +130,9 @@ impl Backend {
                     let Some(path) = self.twig_template_file(key) else {
                         continue;
                     };
-                    let templates = known.twig.get_or_insert_with(|| {
-                        self.symfony_declared_names(StringKeyKind::TwigTemplate)
-                    });
+                    let templates = known
+                        .twig
+                        .get_or_insert_with(|| self.declared_names(StringKeyKind::TwigTemplate));
                     if is_declared(templates, key) {
                         continue;
                     }

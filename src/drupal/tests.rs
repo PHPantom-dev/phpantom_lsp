@@ -49,11 +49,11 @@ fn services_files_in_the_web_root_declare_services_and_parameters() {
         ),
     ]);
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["acme.greeter".to_string(), "config.factory".to_string()]
     );
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ContainerParameter),
+        backend.declared_names(StringKeyKind::ContainerParameter),
         vec![
             "acme.limit".to_string(),
             "session.storage.options".to_string()
@@ -129,7 +129,7 @@ fn a_routing_file_under_a_config_directory_is_drupals_in_a_symfony_site() {
         "config.sync:\n  path: '/admin/config/development/configuration'\n",
     );
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::DrupalRoute),
+        backend.declared_names(StringKeyKind::DrupalRoute),
         vec!["config.sync".to_string()]
     );
 }
@@ -219,11 +219,7 @@ fn other_yaml_is_not_read_as_services() {
             "services:\n  test.thing: ~\n",
         ),
     ]);
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 }
 
 #[test]
@@ -250,11 +246,7 @@ fn drupal_reads_the_service_container_and_nothing_else_from_symfony() {
 fn a_symfony_config_directory_means_nothing_in_drupal() {
     let (backend, _dir) =
         drupal_backend(&[("config/services.yaml", "services:\n  app.mailer: ~\n")]);
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 }
 
 #[test]
@@ -264,11 +256,7 @@ fn nothing_is_read_outside_a_drupal_project() {
         &uri(dir.path(), "web/modules/custom/acme/acme.services.yml"),
         SERVICES,
     );
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 }
 
 #[test]
@@ -276,11 +264,7 @@ fn a_test_modules_services_are_read_only_while_it_is_open() {
     let path = "web/core/modules/system/tests/modules/fixture/fixture.services.yml";
     let content = "services:\n  fixture.thing: ~\n";
     let (backend, dir) = drupal_backend(&[(path, content)]);
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 
     let uri = uri(dir.path(), path);
     backend
@@ -289,7 +273,7 @@ fn a_test_modules_services_are_read_only_while_it_is_open() {
         .insert(uri.clone(), std::sync::Arc::new(content.to_string()));
     backend.update_resource_symbol_index(&uri, content);
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["fixture.thing".to_string()]
     );
 }

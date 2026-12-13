@@ -344,7 +344,7 @@ impl Backend {
         if !reads {
             return None;
         }
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoMenuItem,
             self.magento_menu_item_names(),
             content,

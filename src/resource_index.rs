@@ -73,7 +73,7 @@ impl Backend {
         let (candidates, others): (Vec<_>, Vec<_>) = files
             .iter()
             .filter(|(uri, _)| {
-                (is_symfony || !crate::symfony::translations::is_xliff_uri(uri))
+                (is_symfony || !crate::symfony::is_xliff_uri(uri))
                     && (is_twig || !crate::twig::is_twig_uri(uri))
             })
             .partition(|(uri, _)| crate::twig::is_template_candidate_uri(uri));
@@ -153,7 +153,7 @@ impl Backend {
         let scan = self.scan_framework_document(uri, content, Some(&mut mapping_spans));
         let is_symfony = self.is_symfony_project();
         let is_template = self.is_twig_template_uri(uri);
-        if is_template || crate::symfony::translations::is_xliff_uri(uri) {
+        if is_template || crate::symfony::is_xliff_uri(uri) {
             let spans = if is_template {
                 if self.is_twig_project() {
                     self.twig_template_spans(uri, content, is_symfony)
@@ -163,7 +163,7 @@ impl Backend {
                     Vec::new()
                 }
             } else if is_symfony {
-                crate::symfony::translations::catalogue_spans(uri, content)
+                crate::symfony::catalogue_spans(uri, content)
             } else {
                 Vec::new()
             };
@@ -176,9 +176,7 @@ impl Backend {
         }
 
         let mut spans = Vec::new();
-        let mut container_values = Vec::new();
-        let mut service_decorations = Vec::new();
-        let mut route_imports = Vec::new();
+        let mut symfony = crate::symfony::FileFacts::default();
         let mut drupal_declared = None;
         let mut declares_twig_loader = false;
         // A file under a configuration directory the kernel moved is read
@@ -194,61 +192,20 @@ impl Backend {
         // way to it, as core's `config` module does.
         if let Some(declared) = self.drupal_declarations(uri, content) {
             spans = declared.spans;
-            container_values = declared.container_values;
-            service_decorations = declared.service_decorations;
+            symfony = declared.symfony;
             drupal_declared = Some(declared.facts);
         } else if let Some(declared) = self.magento_declaration_spans(uri, content) {
             spans = declared;
-        } else if is_symfony && crate::symfony::resources::is_container_config_uri(config) {
-            declares_twig_loader = crate::symfony::tags::tags_twig_loader(content);
-            // A bus is declared by a key under `config/packages/`, which is
-            // a configuration key too; the bus is the one that means
-            // something, and the first of two spans over the same text is
-            // the one kept.
-            let mut slots = crate::symfony::tags::tag_slots(config, content);
-            slots.extend(crate::symfony::messenger::bus_slots(config, content));
-            spans = crate::symfony::slot_spans(content, slots);
-            let declared = crate::symfony::resources::container_declarations(config, content);
-            spans.extend(declared.spans);
-            spans.extend(crate::symfony::service_calls::service_call_spans(
-                config, content,
-            ));
-            container_values = declared.values;
-            service_decorations = declared.decorations;
-            if crate::symfony::routes::is_routing_config_uri(config) {
-                let (routes, imports) =
-                    crate::symfony::routes::routing_declarations(config, content);
-                spans.extend(routes);
-                route_imports = imports;
-            } else if config.contains("/config/packages/")
-                && crate::symfony::config_tree::configures_foreign_router_resource(config, content)
-            {
-                // The router loads its routes from somewhere else than the
-                // routing files, which is a loader whose routes cannot be
-                // read.
-                route_imports.push(crate::symbol_map::RouteImport {
-                    resource: None,
-                    loader: None,
-                    name_prefix: String::new(),
-                });
-            }
+        } else if is_symfony
+            && let Some(declared) = crate::symfony::container_config_declarations(config, content)
+        {
+            spans = declared.spans;
+            symfony = declared.facts;
+            declares_twig_loader = declared.declares_twig_loader;
         }
         self.extend_magento_resource_spans(uri, content, &mut spans);
         if is_symfony {
-            spans.extend(crate::symfony::translations::catalogue_spans(uri, content));
-            if crate::symfony::validation::is_validation_mapping_uri(config) {
-                spans.extend(crate::symfony::validation::validation_spans(
-                    config, content,
-                ));
-            }
-            if crate::symfony::serializer::is_serializer_mapping_uri(config) {
-                spans.extend(crate::symfony::serializer::serializer_mapping_spans(
-                    config, content,
-                ));
-            }
-            if crate::symfony::config_tree::is_bundle_config_uri(config) {
-                spans.extend(crate::symfony::config_tree::config_key_spans(content));
-            }
+            crate::symfony::extend_resource_spans(uri, config, content, &mut spans);
         }
         spans.extend(mapping_spans);
         for symbol in scan_symbols(content) {
@@ -287,9 +244,7 @@ impl Backend {
         let mut map = SymbolMap {
             spans,
             drupal,
-            container_values,
-            service_decorations,
-            route_imports,
+            symfony,
             declares_twig_loader,
             source_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
             ..SymbolMap::default()

@@ -13,10 +13,9 @@ use std::sync::Arc;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::diagnostics::helpers::{FileDiagnosticContext, make_diagnostic};
 use crate::parser::{with_parse_cache, with_parsed_program};
 use crate::symfony::form_options::{FormOptions, options_sites};
-
-use super::helpers::{FileDiagnosticContext, make_diagnostic};
 
 /// Diagnostic code used for an option a form type does not accept.
 pub(crate) const UNKNOWN_FORM_OPTION_CODE: &str = "invalid_symfony_form_option";
@@ -44,7 +43,7 @@ impl Backend {
                     .strings
                     .iter()
                     .filter(|string| {
-                        string.is_key && super::incremental::reports_site(string.start)
+                        string.is_key && crate::diagnostics::incremental::reports_site(string.start)
                     })
                     .collect();
                 if keys.is_empty() {

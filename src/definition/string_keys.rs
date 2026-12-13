@@ -76,7 +76,7 @@ pub(crate) fn resolve_string_key(
         | StringKeyKind::DrupalPermission
         | StringKeyKind::DrupalLibrary
         | StringKeyKind::MagentoEvent
-        | StringKeyKind::MagentoConfigPath => backend.symfony_declaration_locations(*kind, key),
+        | StringKeyKind::MagentoConfigPath => backend.declaration_locations(*kind, key),
         // A constant a subscriber keys its map by defines the event name it
         // holds, ahead of the subscriptions.
         StringKeyKind::SymfonyEvent => {
@@ -86,7 +86,7 @@ pub(crate) fn resolve_string_key(
                 .into_iter()
                 .map(|constant| constant.declaration)
                 .collect();
-            locations.extend(backend.symfony_declaration_locations(*kind, key));
+            locations.extend(backend.declaration_locations(*kind, key));
             locations
         }
         StringKeyKind::DrupalHook => backend.drupal_hook_documentation(key),

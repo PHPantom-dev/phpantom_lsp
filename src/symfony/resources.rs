@@ -15,9 +15,8 @@
 //! a service's `class` or the service an alias points at, and the value a
 //! parameter is set to (see [`super::container`]).
 
-use crate::symbol_map::{
-    ContainerValue, ContainerValueSite, ServiceDecoration, StringKeyKind, SymbolKind, SymbolSpan,
-};
+use super::{ContainerValue, ContainerValueSite, ServiceDecoration};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{XmlEvent, XmlValue};
 
 /// Whether `uri` is a file Symfony loads container configuration from: a

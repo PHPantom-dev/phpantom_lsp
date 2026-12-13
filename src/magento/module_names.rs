@@ -229,7 +229,7 @@ impl Backend {
         }
         let (quote, _) = code.open_string?;
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoModule,
             self.magento_module_names(),
             content,
@@ -342,7 +342,7 @@ impl Backend {
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         let start = module_name_start(uri, content, cursor)?;
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoModule,
             self.magento_module_names(),
             content,

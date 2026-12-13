@@ -8,15 +8,15 @@
 //!
 //! An account's or a role's `hasPermission('|')` is a call on a typed
 //! receiver, which the Symfony completion confirms (see
-//! `symfony_receiver_method`), and an entity type attribute's
+//! `receiver_method`), and an entity type attribute's
 //! `admin_permission:` an attribute argument, which it reads too.
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
 use crate::completion::source::code_context::CodeContext;
 use crate::completion::source::string_call::detect_string_call_context;
-use crate::completion::symfony_string_keys::{is_instantiation, trailing_name};
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -44,7 +44,7 @@ impl Backend {
             }
             _ => return None,
         };
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::DrupalPermission,
             content,
@@ -118,7 +118,7 @@ impl Backend {
             return None;
         }
         let start = cursor - rest.len();
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::DrupalPermission,
             content,

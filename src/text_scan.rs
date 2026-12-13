@@ -1238,6 +1238,19 @@ pub(crate) fn sql_column(text: &str) -> Option<(Option<&str>, usize, &str)> {
     }
 }
 
+/// Whether `message` is spelled like a key (`demo.title`) rather than like
+/// text that is its own translation (`Save`, `Saved.`): two or more words
+/// joined by dots, with no spaces.
+pub(crate) fn is_dotted_key(message: &str) -> bool {
+    message.contains('.')
+        && message.split('.').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        })
+}
+
 #[cfg(test)]
 #[path = "text_scan_tests.rs"]
 mod tests;

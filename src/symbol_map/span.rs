@@ -172,6 +172,10 @@ pub(crate) enum DocblockMemberRef {
     /// The property accessor reaches a path through a getter, an isser, or
     /// a hasser as readily as through a property, so a field with no
     /// property of its name is not an error.
+    #[cfg_attr(
+        not(feature = "symfony"),
+        expect(dead_code, reason = "only Symfony support reads one")
+    )]
     PropertyPath,
     /// The method a mock expectation names: PHPUnit's
     /// `$mock->method('name')`, Mockery's `$mock->shouldReceive('name')`
@@ -592,6 +596,10 @@ pub(crate) enum SymbolKind {
         call_args_start: u32,
     },
     /// A service argument or binding and the constructors or factories it can fill.
+    #[cfg_attr(
+        not(any(feature = "magento", feature = "symfony")),
+        expect(dead_code, reason = "only Magento and Symfony support read one")
+    )]
     ServiceArgument {
         name: Atom,
         native_type: Option<Atom>,

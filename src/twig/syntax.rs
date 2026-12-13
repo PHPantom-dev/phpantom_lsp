@@ -1,9 +1,6 @@
 //! The lexical structure of a Twig template that every reader of one
 //! shares: where its `{{ … }}` and `{% … %}` blocks are, and how a string
 //! inside one ends.
-//!
-//! Compiled without the `twig` feature too, since Symfony's readers of
-//! templates scan them with it.
 
 /// Visit every `{{ … }}` and `{% … %}` block of a template, in order, with
 /// its byte range.  Comments are skipped, and so is everything outside a

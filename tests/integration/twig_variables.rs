@@ -221,14 +221,16 @@ async fn a_variable_leads_to_the_renders_that_pass_it() {
         )]
     );
     // A `#[Template]` action that returns nothing renders its arguments.
-    let list = uri_for(&dir, "templates/post/list.html.twig");
-    assert_eq!(
-        definitions(&backend, &list, position_in(LIST_TWIG, "page", 1)).await,
-        vec![pair(
-            "PostController.php",
-            line_of(CONTROLLER_PHP, "int $page")
-        )]
-    );
+    if cfg!(feature = "symfony") {
+        let list = uri_for(&dir, "templates/post/list.html.twig");
+        assert_eq!(
+            definitions(&backend, &list, position_in(LIST_TWIG, "page", 1)).await,
+            vec![pair(
+                "PostController.php",
+                line_of(CONTROLLER_PHP, "int $page")
+            )]
+        );
+    }
 }
 
 #[tokio::test]
@@ -236,8 +238,14 @@ async fn globals_and_local_definitions_resolve() {
     let (backend, dir) = workspace().await;
     let show = uri_for(&dir, "templates/post/show.html.twig");
 
+    // The bundle configuration's globals are read by Symfony support.
+    if cfg!(feature = "symfony") {
+        assert_eq!(
+            definitions(&backend, &show, position_in(SHOW_TWIG, "ga_tracking }}", 1)).await,
+            vec![pair("twig.yaml", 2)]
+        );
+    }
     for (needle, expected) in [
-        ("ga_tracking }}", pair("twig.yaml", 2)),
         (
             "support_email }}",
             pair("SiteGlobals.php", line_of(GLOBALS_PHP, "'support_email'")),
@@ -328,13 +336,15 @@ async fn hover_says_where_a_variable_comes_from() {
         text.contains("Declared as `int`, optional, by this template's `types` tag"),
         "{text}"
     );
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "ga_tracking }}", 1)).await;
-    assert!(
-        text.contains("A global, declared in `config/packages/twig.yaml`"),
-        "{text}"
-    );
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "app.user", 1)).await;
-    assert!(text.contains("Symfony's `AppVariable`"), "{text}");
+    if cfg!(feature = "symfony") {
+        let text = hover(&backend, &show, position_in(SHOW_TWIG, "ga_tracking }}", 1)).await;
+        assert!(
+            text.contains("A global, declared in `config/packages/twig.yaml`"),
+            "{text}"
+        );
+        let text = hover(&backend, &show, position_in(SHOW_TWIG, "app.user", 1)).await;
+        assert!(text.contains("Symfony's `AppVariable`"), "{text}");
+    }
     let text = hover(&backend, &show, position_in(SHOW_TWIG, "missing", 1)).await;
     assert!(
         text.contains("Not passed by any render that was found"),
@@ -365,6 +375,11 @@ async fn variables_complete_where_an_expression_starts() {
         "app",
         "_self",
     ] {
+        // Symfony support declares `app` and the bundle configuration's
+        // globals.
+        if !cfg!(feature = "symfony") && matches!(expected, "ga_tracking" | "app") {
+            continue;
+        }
         assert!(
             labels.iter().any(|label| label == expected),
             "{expected} in {labels:?}"

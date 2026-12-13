@@ -972,7 +972,7 @@ impl Backend {
     /// The globals the project declares.
     pub(super) fn twig_global_origins(&self) -> Vec<Origin> {
         let mut origins = Vec::new();
-        self.visit_symfony_declarations(StringKeyKind::TwigVariable, |uri, _, start, end, key| {
+        self.visit_declarations(StringKeyKind::TwigVariable, |uri, _, start, end, key| {
             let value = if uri.ends_with(".php") {
                 OriginValue::PhpBeside
             } else {

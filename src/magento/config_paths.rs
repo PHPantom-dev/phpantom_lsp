@@ -685,7 +685,7 @@ impl Backend {
 
     /// Visit every declaration of a configuration path the configuration
     /// files make that no file of the workspace index holds, as
-    /// [`Self::visit_symfony_declarations`] visits them: the modules in
+    /// [`Self::visit_declarations`] visits them: the modules in
     /// `vendor/`, and the project's own before the index has them.
     pub(crate) fn visit_magento_config_path_declarations(
         &self,
@@ -922,9 +922,9 @@ impl Backend {
             return None;
         };
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        self.symfony_names_response(
+        self.string_key_names_response(
             kind,
-            self.symfony_declared_names(kind),
+            self.declared_names(kind),
             content,
             quote + 1,
             cursor,

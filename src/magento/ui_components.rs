@@ -320,7 +320,7 @@ impl Backend {
         else {
             return None;
         };
-        self.symfony_names_response(
+        self.string_key_names_response(
             StringKeyKind::MagentoUiComponent,
             self.magento_ui_component_names(),
             content,

@@ -18,9 +18,9 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::completion::framework_string_keys::OfferedMethods;
 use crate::completion::source::code_context::{CodeContext, OpenBracket};
 use crate::completion::string_keys::string_key_response;
-use crate::completion::symfony_string_keys::OfferedMethods;
 use crate::drupal::elements::{assignment_target, ends_with_keys, value_key};
 use crate::drupal::forms::{
     AJAX, AJAX_CALLBACK, CALLBACK_KEYS, CALLBACK_LIST_KEYS, LAZY_BUILDER, RENDER_CALLBACK_KEYS,

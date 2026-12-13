@@ -17,8 +17,11 @@ use std::path::Path;
 use tower_lsp_server::gen_lsp_types::{Location, Position};
 
 use crate::Backend;
+#[cfg(any(feature = "doctrine", feature = "symfony"))]
 use crate::atom::atom;
-use crate::symbol_map::{DocblockMemberRef, StringKeyKind, SubjectText, SymbolKind, SymbolSpan};
+#[cfg(any(feature = "doctrine", feature = "symfony"))]
+use crate::symbol_map::{DocblockMemberRef, SymbolSpan};
+use crate::symbol_map::{StringKeyKind, SubjectText, SymbolKind};
 
 #[derive(Debug, PartialEq, Eq)]
 enum ResourceSymbol {
@@ -65,7 +68,7 @@ pub(crate) fn is_resource_document(uri: &str) -> bool {
 /// Whether `uri` is a resource document that holds no PHP class names: a
 /// Twig template or an XLIFF catalogue.
 pub(crate) fn is_symfony_only_document(uri: &str) -> bool {
-    crate::twig::is_twig_uri(uri) || crate::symfony::translations::is_xliff_uri(uri)
+    crate::twig::is_twig_uri(uri) || crate::symfony::is_xliff_uri(uri)
 }
 
 /// Whether a filesystem path is a resource document.
@@ -75,6 +78,7 @@ pub(crate) fn is_resource_path(path: &Path) -> bool {
         .is_some_and(is_resource_document)
 }
 
+#[cfg(any(feature = "doctrine", feature = "symfony"))]
 /// A PHP property named by a configuration mapping, without its dollar sign.
 pub(crate) fn property_span(class: &str, property: &str, start: usize) -> SymbolSpan {
     SymbolSpan {

@@ -317,21 +317,14 @@ impl Backend {
         // A router that loads its routes from somewhere else than the
         // routing files is a loader whose routes cannot be read (see
         // `resource_symbol_map` for the YAML and XML counterpart).
-        if self.is_symfony_project()
-            && uri.contains("/config/packages/")
-            && crate::symfony::config_tree::php_configures_foreign_router_resource(
+        if self.is_symfony_project() {
+            crate::symfony::note_foreign_router_resource(
+                uri,
                 program,
                 content,
                 &owned_resolved,
-            )
-        {
-            symbol_map
-                .route_imports
-                .push(crate::symbol_map::RouteImport {
-                    resource: None,
-                    loader: None,
-                    name_prefix: String::new(),
-                });
+                &mut symbol_map.symfony,
+            );
         }
         // An open file's slow diagnostics are built on the previous
         // pass's, which is only sound if that pass read an index built

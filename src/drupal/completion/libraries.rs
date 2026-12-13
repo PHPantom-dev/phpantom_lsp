@@ -32,7 +32,7 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let start = attached_library_start(content, code)?;
         let cursor = position_to_offset(content, position) as usize;
-        self.symfony_key_response(
+        self.declared_key_response(
             uri,
             StringKeyKind::DrupalLibrary,
             content,

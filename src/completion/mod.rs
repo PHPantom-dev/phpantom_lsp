@@ -80,13 +80,13 @@ pub(crate) mod builder;
 #[cfg(any(feature = "laravel", feature = "yii"))]
 pub(crate) mod directory_entries;
 pub(crate) mod expected_values;
+pub(crate) mod framework_string_keys;
 pub(crate) mod handler;
 pub(crate) mod match_arms;
 mod mock_methods;
 pub mod named_args;
 pub(crate) mod resolve;
 pub(crate) mod string_keys;
-pub(crate) mod symfony_string_keys;
 pub(crate) mod target;
 pub(crate) mod use_edit;
 

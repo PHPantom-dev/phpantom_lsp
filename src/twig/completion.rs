@@ -27,7 +27,7 @@ impl Backend {
                 if let Some(start) =
                     crate::drupal::libraries::twig_library_name_start(content, cursor)
                 {
-                    return self.symfony_key_response(
+                    return self.declared_key_response(
                         uri,
                         StringKeyKind::DrupalLibrary,
                         content,
@@ -36,8 +36,8 @@ impl Backend {
                         position,
                     );
                 }
-                let start = crate::symfony::routes::drupal_twig_route_name_start(content, cursor)?;
-                return self.symfony_key_response(
+                let start = crate::symfony::drupal_twig_route_name_start(content, cursor)?;
+                return self.declared_key_response(
                     uri,
                     StringKeyKind::DrupalRoute,
                     content,
@@ -48,10 +48,10 @@ impl Backend {
             }
             if is_symfony
                 && let Some((start, domain)) =
-                    crate::symfony::translations::twig_translation_completion(content, cursor)
+                    crate::symfony::twig_translation_completion(content, cursor)
             {
                 let messages = self.symfony_translation_messages(&domain);
-                return self.symfony_names_response(
+                return self.string_key_names_response(
                     StringKeyKind::SymfonyTranslation,
                     messages,
                     content,
@@ -62,7 +62,7 @@ impl Backend {
             }
             if let Some((start, is_tag)) = super::blocks::block_name_start(content, cursor) {
                 let names = self.twig_block_name_candidates(uri, content, cursor, is_tag);
-                return self.symfony_names_response(
+                return self.string_key_names_response(
                     StringKeyKind::TwigBlock,
                     names,
                     content,
@@ -84,20 +84,20 @@ impl Backend {
                 (StringKeyKind::DrupalLibrary, start)
             } else if let Some(start) = self
                 .is_in_drupal_web_root(uri)
-                .then(|| crate::symfony::routes::drupal_twig_route_name_start(content, cursor))
+                .then(|| crate::symfony::drupal_twig_route_name_start(content, cursor))
                 .flatten()
             {
                 // The templates in a Drupal web root name Drupal's routes,
                 // also when the site requires Symfony's container.
                 (StringKeyKind::DrupalRoute, start)
             } else if let Some(start) = is_symfony
-                .then(|| crate::symfony::routes::twig_route_name_start(content, cursor))
+                .then(|| crate::symfony::twig_route_name_start(content, cursor))
                 .flatten()
             {
                 (StringKeyKind::SymfonyRoute, start)
             } else if let Some(start) = self
                 .is_drupal_project()
-                .then(|| crate::symfony::routes::drupal_twig_route_name_start(content, cursor))
+                .then(|| crate::symfony::drupal_twig_route_name_start(content, cursor))
                 .flatten()
             {
                 (StringKeyKind::DrupalRoute, start)
@@ -106,13 +106,13 @@ impl Backend {
                 let names = self.twig_callable_names(kind);
                 if kind == StringKeyKind::TwigFilter {
                     return self
-                        .symfony_names_response(kind, names, content, start, cursor, position);
+                        .string_key_names_response(kind, names, content, start, cursor, position);
                 }
                 // Where an expression starts, a variable is as likely as a
                 // function, and comes first.
                 let variables = self.twig_variable_names(uri, content, cursor);
                 let responses = [
-                    self.symfony_names_response(
+                    self.string_key_names_response(
                         StringKeyKind::TwigVariable,
                         variables,
                         content,
@@ -120,7 +120,7 @@ impl Backend {
                         cursor,
                         position,
                     ),
-                    self.symfony_names_response(kind, names, content, start, cursor, position),
+                    self.string_key_names_response(kind, names, content, start, cursor, position),
                 ];
                 let items: Vec<CompletionItem> = responses
                     .into_iter()
@@ -139,6 +139,6 @@ impl Backend {
                     .then_some(CompletionResponse::CompletionItemList(items));
             }
         };
-        self.symfony_key_response(uri, kind, content, prefix_start, cursor, position)
+        self.declared_key_response(uri, kind, content, prefix_start, cursor, position)
     }
 }

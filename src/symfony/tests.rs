@@ -46,11 +46,11 @@ fn declarations_are_read_from_yaml_xml_and_php_configurators() {
     // the configurator classes; without them only the configuration files
     // declare anything.
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["app.mailer".to_string(), "app.xml_mailer".to_string()]
     );
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ContainerParameter),
+        backend.declared_names(StringKeyKind::ContainerParameter),
         vec!["app.sender".to_string()]
     );
 }
@@ -61,11 +61,7 @@ fn a_file_that_stops_declaring_is_forgotten() {
         backend_with(&[("config/services.yaml", "services:\n    app.mailer: ~\n")]);
     let uri = crate::util::path_to_uri(&dir.path().join("config/services.yaml"));
     backend.update_resource_symbol_index(&uri, "services:\n");
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 }
 
 #[test]
@@ -75,11 +71,7 @@ fn nothing_is_read_outside_a_symfony_project() {
     backend.set_is_symfony(false);
     let uri = crate::util::path_to_uri(&dir.path().join("config/services.yaml"));
     backend.update_resource_symbol_index(&uri, "services:\n    app.mailer: ~\n");
-    assert!(
-        backend
-            .symfony_declared_names(StringKeyKind::ServiceId)
-            .is_empty()
-    );
+    assert!(backend.declared_names(StringKeyKind::ServiceId).is_empty());
 }
 
 #[test]
@@ -102,14 +94,14 @@ fn catalogues_nobody_opened_are_found_by_the_workspace_walk() {
 
     let key = super::translations::translation_key;
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::SymfonyTranslation),
+        backend.declared_names(StringKeyKind::SymfonyTranslation),
         vec![
             key("messages", "demo.title"),
             key("validators", "user.email")
         ]
     );
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::TranslationDomain),
+        backend.declared_names(StringKeyKind::TranslationDomain),
         vec!["messages".to_string(), "validators".to_string()]
     );
 }
@@ -132,7 +124,7 @@ fn templates_nobody_opened_are_found_by_the_workspace_walk() {
     backend.ensure_workspace_indexed();
 
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::TwigTemplate),
+        backend.declared_names(StringKeyKind::TwigTemplate),
         vec![
             "@Acme/widget.html.twig".to_string(),
             "base.html.twig".to_string(),
@@ -220,11 +212,11 @@ fn a_kernel_that_moves_the_configuration_directory_is_followed() {
 
     assert!(!backend.symfony_config_unread());
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["app.mailer".to_string()]
     );
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ContainerParameter),
+        backend.declared_names(StringKeyKind::ContainerParameter),
         vec!["app.sender".to_string()]
     );
     let (routes, world) = backend.symfony_routes();
@@ -240,7 +232,7 @@ fn a_kernel_relative_configuration_directory_is_followed() {
     );
 
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["app.mailer".to_string()]
     );
 }
@@ -266,7 +258,7 @@ fn a_kernel_that_keeps_the_default_directory_changes_nothing() {
 
     assert!(!backend.symfony_config_unread());
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::ServiceId),
+        backend.declared_names(StringKeyKind::ServiceId),
         vec!["app.mailer".to_string()]
     );
 }

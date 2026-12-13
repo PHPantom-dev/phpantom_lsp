@@ -30,7 +30,7 @@ fn templates_nobody_opened_are_found_by_the_workspace_walk() {
     backend.ensure_workspace_indexed();
 
     assert_eq!(
-        backend.symfony_declared_names(StringKeyKind::TwigTemplate),
+        backend.declared_names(StringKeyKind::TwigTemplate),
         vec![
             "admin/index.html".to_string(),
             "admin/list.html".to_string(),
@@ -51,7 +51,7 @@ fn nothing_is_read_in_a_project_without_twig() {
 
     assert!(
         backend
-            .symfony_declared_names(StringKeyKind::TwigTemplate)
+            .declared_names(StringKeyKind::TwigTemplate)
             .is_empty()
     );
     assert!(backend.twig_roots().is_empty());
@@ -73,7 +73,7 @@ fn a_root_goes_with_the_files_that_made_it() {
     assert!(backend.twig_roots().is_empty());
     assert!(
         backend
-            .symfony_declared_names(StringKeyKind::TwigTemplate)
+            .declared_names(StringKeyKind::TwigTemplate)
             .is_empty()
     );
 }
