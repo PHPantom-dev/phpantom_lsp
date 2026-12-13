@@ -135,6 +135,11 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
                     .walks_the_same_as(&first_entry)
             {
                 ctx.flow.unsettled_loop.set(true);
+                // What falls out of the code after a label already left
+                // it; only a loop re-tests the end of its body.
+                if matches!(back_edges, BackEdges::Continues) {
+                    widen_unsettled_exit(scope, &first_entry, &walked, self_dependent);
+                }
             }
         }
         return;
@@ -480,6 +485,46 @@ fn widen_grown_locals(
         });
     for (name, types) in widened {
         entry.locals.insert(name, types);
+    }
+}
+
+/// Join into `scope` what a loop's self-dependent locals grow to over the
+/// passes a settling walk skips, when its one walk of the body did not
+/// settle: what they hold at the start of the next pass (`walked`), widened
+/// where they grew since the `first_entry`.  `scope` is the end of that one
+/// walk, which the loop's exit test reads.
+///
+/// One pass leaves a counter at its first step, and the exit test rules that
+/// value out (`for ($i = 0; $i < 10; $i++)` re-tests `1 < 10`), so the code
+/// after the loop would look unreachable.  The enclosing loop's settling
+/// walk would then find nothing changed past it and fall back to walking
+/// its body in full, and so would every loop around that one: the time
+/// would grow exponentially with the nesting depth.
+fn widen_unsettled_exit(
+    scope: &mut ScopeState,
+    first_entry: &ScopeState,
+    walked: &ScopeState,
+    self_dependent: &HashSet<String>,
+) {
+    if scope.unreachable || self_dependent.is_empty() {
+        return;
+    }
+    let mut grown = scope.clone();
+    let mut any = false;
+    let _ = walked
+        .locals
+        .diff::<()>(&first_entry.locals, |name, now, before| {
+            if let (Some(now), Some(before)) = (now, before)
+                && is_self_dependent(name.as_str(), self_dependent)
+                && let Some(types) = widen_grown(before, now, false)
+            {
+                grown.locals.insert(*name, types);
+                any = true;
+            }
+            ControlFlow::Continue(())
+        });
+    if any {
+        scope.merge_branch(&grown);
     }
 }
 

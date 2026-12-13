@@ -56,7 +56,7 @@ function forStable(): void {
                                     for ($i8 = 0; $i8 < 10; $i8++) { $s = rand(0, 1) ? 1 : $s;
                                         for ($i9 = 0; $i9 < 10; $i9++) { if (rand(0, 1)) { continue; } $s = rand(0, 1) ? 1 : $s;
     }}}}}}}}}}
-    assertType('int', $s); // SKIP Nested `for` loops take time exponential in their depth (takes minutes)
+    assertType('int<0, max>', $s); // mir says `int`.
     $s;
 }
 

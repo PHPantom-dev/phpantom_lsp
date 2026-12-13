@@ -403,24 +403,3 @@ with the old (`$this(MaybeString)&ReadyString`) where a variable receiver
 is replaced, as PHPStan and Psalm do. Found by four mir cases in
 `tests/mir/self_out/`.
 
-### B1126. Nested `for` loops take time exponential in their depth
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-for ($i0 = 0; $i0 < 10; $i0++) {
-    for ($i1 = 0; $i1 < 10; $i1++) {
-        // … one more level each time
-    }
-}
-```
-
-Each extra level of nested `for` loops with their own counters roughly
-doubles the time: on a debug build, `analyze` takes 0.5s at five levels
-and 2.1s at seven, and hovering a variable after a ten-level nest that
-also reassigns it takes over two minutes. The same nest written with
-`foreach` stays under 0.4s. Something in the `for` handling (the
-increment or the condition, re-walked on every pass of every enclosing
-loop) re-runs the inner loops' passes. Found by mir's
-`deeply_nested_stable_loops_converge.phpt` (`tests/mir/flow/`), whose
-`for` function is skipped.
