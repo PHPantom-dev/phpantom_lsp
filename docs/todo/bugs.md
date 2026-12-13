@@ -527,17 +527,3 @@ the concrete one whatever the order of the `use` list. Trait merging
 docblock, definition goes to it, and a body-inferred return type is lost.
 Let a concrete trait method replace an abstract one already merged; an
 explicit `insteadof` still decides on its own.
-
-### B1110. A timed-out or cancelled external tool leaves its child processes running
-
-**Impact: Medium · Complexity: Low-Medium**
-
-`run_command_with_timeout` in `src/process.rs` stops an external tool
-(PHPStan, PHPCS, PHPMD, Mago, a formatter) that runs past its timeout or
-is cancelled with `child.kill()`, which ends only the process PHPantom
-started. Anything that process started survives it: the PHP process behind
-a shell-script wrapper, or the workers of PHPStan's parallel analysis. They
-keep using CPU and memory after the editor has given up on the result. Start each tool in its
-own process group (`process_group(0)` on Unix) and kill the group
-(`killpg`); on Windows, put the child in a job object that kills its
-members when closed.

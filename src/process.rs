@@ -50,9 +50,11 @@ pub fn run_command_with_timeout(
         command.stdin(Stdio::null());
     }
 
+    ProcessTree::prepare(command);
     let mut child = command
         .spawn()
         .map_err(|e| format!("Failed to spawn {}: {}", tool_name, e))?;
+    let tree = ProcessTree::attach(&child);
 
     // Drain stdout/stderr concurrently so the child can never block
     // writing to a full pipe while we wait for it to exit.
@@ -84,8 +86,7 @@ pub fn run_command_with_timeout(
             Ok(Some(status)) => break status,
             Ok(None) => {
                 if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    tree.kill(&mut child);
                     return Err(format!(
                         "{} timed out after {}ms",
                         tool_name,
@@ -93,14 +94,13 @@ pub fn run_command_with_timeout(
                     ));
                 }
                 if cancelled.load(Ordering::Acquire) {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    tree.kill(&mut child);
                     return Err(format!("{} cancelled (server shutting down)", tool_name));
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             Err(e) => {
-                let _ = child.kill();
+                tree.kill(&mut child);
                 return Err(format!("Error waiting for {}: {}", tool_name, e));
             }
         }
@@ -130,6 +130,127 @@ pub fn run_command_with_timeout(
         stdout,
         stderr,
     })
+}
+
+/// An external tool together with every process it starts, so that
+/// stopping the tool also stops the PHP process behind a shell-script
+/// wrapper and the workers of a parallel analysis.
+///
+/// On Unix the tool leads a new process group. On Windows it is put in a
+/// job object, which its children join automatically; the job is set to
+/// kill its members when closed, so dropping it also cleans up anything
+/// still running once the tool has exited. A process the tool starts in
+/// the instant between spawning and joining the job escapes it.
+struct ProcessTree {
+    #[cfg(windows)]
+    job: Option<job_object::JobObject>,
+}
+
+impl ProcessTree {
+    fn prepare(command: &mut std::process::Command) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        #[cfg(not(unix))]
+        let _ = command;
+    }
+
+    fn attach(child: &std::process::Child) -> Self {
+        #[cfg(windows)]
+        {
+            ProcessTree {
+                job: job_object::JobObject::for_child(child),
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = child;
+            ProcessTree {}
+        }
+    }
+
+    /// Kill the tool and everything it started, then reap the tool.
+    fn kill(&self, child: &mut std::process::Child) {
+        // The group is signalled before the tool is reaped: until then
+        // its process ID stays taken, so the group ID cannot have been
+        // reused by an unrelated process.
+        #[cfg(unix)]
+        if let Ok(pgid) = libc::pid_t::try_from(child.id()) {
+            // SAFETY: `killpg` only sends a signal; the group is ours.
+            unsafe {
+                libc::killpg(pgid, libc::SIGKILL);
+            }
+        }
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            job.terminate();
+        }
+        // Covers a platform without either mechanism, or a job that could
+        // not be set up. Fails harmlessly when the tool is already dead.
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+#[cfg(windows)]
+mod job_object {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, TerminateJobObject,
+    };
+
+    pub(super) struct JobObject(HANDLE);
+
+    impl JobObject {
+        /// A job holding `child`, or `None` if Windows refused to make one.
+        pub(super) fn for_child(child: &std::process::Child) -> Option<Self> {
+            // SAFETY: plain Win32 calls on a handle we own; the job is
+            // closed by `Drop` on every path once it exists.
+            unsafe {
+                let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if handle.is_null() {
+                    return None;
+                }
+                let job = JobObject(handle);
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                if SetInformationJobObject(
+                    job.0,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const info).cast(),
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                ) == 0
+                {
+                    return None;
+                }
+                if AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) == 0 {
+                    return None;
+                }
+                Some(job)
+            }
+        }
+
+        pub(super) fn terminate(&self) {
+            // SAFETY: `self.0` is a live job handle.
+            unsafe {
+                TerminateJobObject(self.0, 1);
+            }
+        }
+    }
+
+    impl Drop for JobObject {
+        fn drop(&mut self) {
+            // SAFETY: `self.0` is a live job handle, closed only here.
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
 }
 
 // ── Binary location ─────────────────────────────────────────────────
@@ -419,6 +540,50 @@ mod tests {
         );
         let err = result.expect_err("should time out");
         assert!(err.contains("timed out"), "unexpected error: {err}");
+    }
+
+    /// A timed-out tool's own children die with it, not just the process
+    /// we spawned.
+    #[cfg(unix)]
+    #[test]
+    fn run_command_timeout_kills_grandchildren() {
+        use std::process::Command;
+        use std::sync::atomic::AtomicBool;
+        use std::time::{Duration, Instant};
+
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c")
+            .arg(r#"sleep 30 & echo $! > "$1"; wait"#)
+            .arg("sh")
+            .arg(&pid_file);
+        let cancelled = AtomicBool::new(false);
+        let result = run_command_with_timeout(
+            &mut cmd,
+            Duration::from_millis(500),
+            &cancelled,
+            "test",
+            None,
+        );
+        assert!(result.expect_err("should time out").contains("timed out"));
+
+        let pid: libc::pid_t = std::fs::read_to_string(&pid_file)
+            .expect("the wrapper should have started its child")
+            .trim()
+            .parse()
+            .unwrap();
+        // The orphaned child is reaped by init shortly after it dies;
+        // until then it still answers signal 0 as a zombie.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        // SAFETY: signal 0 only checks whether the process exists.
+        while unsafe { libc::kill(pid, 0) } == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "grandchild {pid} survived the timeout"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// A spawn failure surfaces as an error rather than panicking.

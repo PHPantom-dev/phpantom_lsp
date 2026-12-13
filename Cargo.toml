@@ -64,7 +64,14 @@ dunce = "1"
 [target.'cfg(target_os = "linux")'.dependencies]
 mimalloc = { version = "0.1.47", optional = true }
 libmimalloc-sys = { version = "0.1", optional = true, features = ["extended"] }
-libc = { version = "0.2", optional = true }
+
+# Killing an external tool together with every process it started: a
+# process group on Unix, a job object on Windows.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1.39", features = ["full"] }
@@ -90,7 +97,7 @@ memchr = "2"
 # note on the target-specific dependency above). It is a feature so it
 # can be toggled off for benchmarking or debugging without editing code.
 default = ["mimalloc", "inertia", "laravel", "wordpress"]
-mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys", "dep:libc"]
+mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys"]
 # Framework support. Each one can be left out of a build that does not need
 # it (the wasm module), and the core reaches it only through its facade
 # module, which finds nothing when the feature is off. See "Framework
