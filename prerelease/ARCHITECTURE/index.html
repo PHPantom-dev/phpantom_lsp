@@ -3934,8 +3934,8 @@ itself declares nothing: the CodeLens at its top runs the same search.</p>
 by default, and its module is the only way the core reaches it. WordPress
 (<code>src/wordpress/</code>), Inertia (<code>src/inertia/</code>), Laravel, Doctrine
 (<code>src/doctrine/</code>), Drupal (<code>src/drupal/</code>), Magento (<code>src/magento/</code>), Tempest
-(<code>src/tempest/</code>) and Yii (<code>src/yii/</code>) follow the pattern, described here for
-WordPress:</p>
+(<code>src/tempest/</code>), Twig (<code>src/twig/</code>) and Yii (<code>src/yii/</code>) follow the pattern,
+described here for WordPress:</p>
 <ul>
 <li><strong>The module root is a facade.</strong> <code>wordpress/mod.rs</code> declares its
   submodules under <code>#[cfg(feature = "wordpress")]</code> and re-exports the
@@ -3979,7 +3979,12 @@ WordPress:</p>
 <code>src/laravel/</code> and <code>src/blade/</code>. The three assume each other the way the
 code reaches them today, so they are compiled in or out together;
 <code>inertia</code> requires <code>laravel</code>. Blade without Laravel (as BladeOne runs it)
-would be a later split, the way Twig works without Symfony. Shared
+would be a later split, the way Twig works without Symfony.</p>
+<p>Twig is its own feature because it is used outside Symfony, and <code>drupal</code>
+requires it, since Drupal's templates are Twig. Symfony is not behind a
+feature yet, so it still reads templates itself, with the lexical helpers
+in <code>twig::syntax</code>, which are compiled in every build, and its few readers
+of templates allow <code>dead_code</code> without <code>twig</code>. Shared
 machinery a framework feature drives but that is not framework-shaped
 stays in the core: the template layer (<code>src/template/</code>, which Tempest
 views use too), and the string-key passes, whose core half judges every

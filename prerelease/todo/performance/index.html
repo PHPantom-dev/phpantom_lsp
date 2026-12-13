@@ -1113,10 +1113,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features" class="md-nav__link">
+  <a href="#p106-put-symfony-behind-a-cargo-feature" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features
+        P106. Put Symfony behind a Cargo feature
       </span>
     </span>
   </a>
@@ -1466,10 +1466,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features" class="md-nav__link">
+  <a href="#p106-put-symfony-behind-a-cargo-feature" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features
+        P106. Put Symfony behind a Cargo feature
       </span>
     </span>
   </a>
@@ -1656,22 +1656,21 @@ out. That is also a clearer layout for the code than today's, where
 framework knowledge is reached into from everywhere.</p>
 <p>The remaining work is in two steps:</p>
 <ol>
-<li>P106: move the remaining frameworks behind the seam WordPress,
-   Inertia and Laravel already use (see
-   <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>).</li>
+<li>P106: move Symfony behind the seam the other frameworks already use
+   (see <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>).</li>
 <li>P107: build the wasm module without them and measure.</li>
 </ol>
 <hr />
-<h2 id="p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features">P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features<a class="headerlink" href="#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features" title="Permanent link">&para;</a></h2>
+<h2 id="p106-put-symfony-behind-a-cargo-feature">P106. Put Symfony behind a Cargo feature<a class="headerlink" href="#p106-put-symfony-behind-a-cargo-feature" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.</p>
-<p>Move each remaining framework behind its own feature using the seam
-WordPress uses, with feature dependencies for the genuine links between them:
-Symfony on Twig (its translation and configuration readers read
-templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
-matching integration tests. Land one framework per PR, starting with the
-ones with the fewest core call sites (Tempest, Yii, Magento) and leaving
-Symfony, which the others build on, for when its dependents are done.</p>
+<p>Move Symfony behind its own feature using the seam the other frameworks
+use, with feature dependencies for the genuine links: Symfony on Twig (its
+translation and configuration readers read templates), and Drupal on
+Symfony (its container and routes). Gate the matching integration tests.
+Once <code>symfony</code> requires <code>twig</code>, <code>twig::syntax</code> can go behind the <code>twig</code>
+feature with the rest of the module, and Symfony's readers of templates no
+longer need to allow <code>dead_code</code> without it.</p>
 <hr />
 <h2 id="p107-build-the-wasm-module-without-framework-support">P107. Build the wasm module without framework support<a class="headerlink" href="#p107-build-the-wasm-module-without-framework-support" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
