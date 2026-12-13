@@ -1194,6 +1194,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1133. A real class shipped inside a stub package is not found
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2073,6 +2090,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1133. A real class shipped inside a stub package is not found
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2430,7 +2464,17 @@ Found by six mir cases in <code>tests/mir/param_out/</code>.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1133-a-real-class-shipped-inside-a-stub-package-is-not-found">B1133. A real class shipped inside a stub package is not found<a class="headerlink" href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>jetbrains/phpstorm-stubs</code> is recognised as a stub package, so its
+declarations describe PHP itself. It also ships one ordinary class,
+<code>JetBrains\PHPStormStub\PhpStormStubsMap</code>, which Composer loads through
+its <code>files</code> autoload. That class is reported as not found
+(<code>unknown_class</code>, then <code>unresolved_member_access</code> on its constants), as in
+PHPStan's <code>tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php</code>.
+A run can still find it by accident when an unrelated lookup parses its
+file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
+declares should be indexed as ordinary vendor code.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
