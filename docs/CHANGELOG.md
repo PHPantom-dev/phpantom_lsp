@@ -644,6 +644,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`preg_match()` reads more regex syntax.** Inline flags such as `(?i)`, `(?x-i)` and `(?n)`, duplicate group names with `(?J)`, branch reset groups, `\Q...\E` quoting and `(*MARK)` verbs no longer reduce `$matches` to a generic array.
 - **`@phpstan-require-extends` on an interface.** A value typed by an interface that requires a base class, or by an interface extending it, has that class's members.
 - **Type aliases stay in the class that declares them.** A `@phpstan-type` alias no longer applies inside the other classes and traits of the same file, and an alias named after a built-in type such as `int` no longer replaces that type.
+- **Type aliases naming a class inside a namespace.** A `@var` or `@param` naming an alias such as `@phpstan-type Item Product` resolves to the class in the alias, and an imported alias is taken from the class the import names even when another class in the file has the same short name.
 - **`@phpstan-property` wins over `@property`.** When both describe the same property, the vendor-prefixed tag's type is used, as it already was for `@method`.
 - **`?parent` return types keep `null`.** A method declared `: ?parent` or `: parent|null` returns the parent class or `null`, instead of always the parent class.
 - **Closure parameters with a `null` default are nullable.** In `function (string $x = null)`, `$x` is `?string` in the closure's signature and in what calling it returns.

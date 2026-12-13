@@ -101,6 +101,50 @@ impl<'a> WrittenNames<'a> {
             self.all_classes,
             self.source_class_loader,
         );
+        self.finish_type(resolved)
+    }
+
+    /// [`Self::resolve_type`] for a type that may name the type aliases of
+    /// `owning_class_name` (a `@var` or `@param` tag inside its body), with
+    /// those aliases expanded.
+    ///
+    /// The names are qualified before the aliases are expanded, and the
+    /// alias names are left as written for the expansion to find. An alias
+    /// body is already qualified where its class declares it, so reading it
+    /// again here would put this namespace in front of it a second time.
+    pub(in crate::type_engine) fn resolve_type_expanding_aliases(
+        &self,
+        ty: &PhpType,
+        owning_class_name: &str,
+    ) -> PhpType {
+        use crate::type_engine::type_ops::aliases;
+        let region =
+            crate::names::written_name_region(self.content, self.current_class, self.cursor_offset);
+        let qualified = ty.resolve_names(&|name| {
+            if aliases::names_type_alias(name, owning_class_name, self.all_classes) {
+                return name.to_string();
+            }
+            crate::names::resolve_source_type_name(
+                name,
+                self.namespace,
+                self.imports,
+                self.content,
+                region,
+                self.all_classes,
+                self.source_class_loader,
+            )
+        });
+        let expanded = aliases::expand_nested_type_aliases(
+            &qualified,
+            owning_class_name,
+            self.all_classes,
+            self.class_loader,
+        )
+        .unwrap_or(qualified);
+        self.finish_type(expanded)
+    }
+
+    fn finish_type(&self, resolved: PhpType) -> PhpType {
         let resolved = self.read_in_trait_host(&resolved).unwrap_or(resolved);
         crate::names::fill_generic_type_defaults(&resolved, self.class_loader)
     }

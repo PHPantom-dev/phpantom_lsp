@@ -576,23 +576,16 @@ fn finish_constant_operands(ty: &PhpType, ctx: &ForwardWalkCtx<'_>) -> Option<Ph
 /// `self` to the enclosing class, then evaluate the type operators it reads
 /// through a constant.
 ///
-/// Aliases go first, while their names are still as written: qualifying
-/// would turn `Shape` into a class name that nothing declares.  Expanding
-/// them here, once, is what lets narrowing see the members of a
-/// `@param Row|null` alias at all.
+/// Expanding the aliases here, once, is what lets narrowing see the
+/// members of a `@param Row|null` alias at all.
 ///
 /// Reading the constant here means the body sees the keys the table
 /// actually has, and the declaration is judged a refinement of the native
 /// `string` hint rather than an operator nothing can compare.
 pub(crate) fn resolve_docblock_param_type(raw: &PhpType, ctx: &ForwardWalkCtx<'_>) -> PhpType {
-    let expanded = crate::type_engine::type_ops::aliases::expand_nested_type_aliases(
-        raw,
-        &ctx.current_class.fqn(),
-        ctx.file.all_classes,
-        ctx.file.class_loader,
-    );
-    let raw = expanded.as_ref().unwrap_or(raw);
-    let resolved = ctx.written_names().resolve_type(raw);
+    let resolved = ctx
+        .written_names()
+        .resolve_type_expanding_aliases(raw, &ctx.current_class.fqn());
     let resolved = bind_enclosing_self(&resolved, ctx).unwrap_or(resolved);
     finish_constant_operands(&resolved, ctx).unwrap_or(resolved)
 }

@@ -654,6 +654,96 @@ async fn test_phpstan_import_type_with_as_rename() {
     }
 }
 
+/// An import names its source class by FQN. A class with the same short
+/// name declared earlier in the file must not be taken for it, including
+/// where an inline `@var` names the alias.
+#[tokio::test]
+async fn test_import_type_source_matched_by_fqn_not_short_name() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///import_same_short_name.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace A;\n",
+        "class Wrong { public function wrongMethod(): void {} }\n",
+        "/** @phpstan-type Item Wrong */\n",
+        "class Catalog {}\n",
+        "namespace B;\n",
+        "class Product { public function getPrice(): float { return 0.0; } }\n",
+        "/** @phpstan-type Item Product */\n",
+        "class Catalog {}\n",
+        "/** @phpstan-import-type Item from \\B\\Catalog as CartItem */\n",
+        "class ShoppingCart {\n",
+        "    public function run(): void {\n",
+        "        /** @var CartItem $item */\n",
+        "        $item = $GLOBALS['item'];\n",
+        "        $item->\n",
+        "    }\n",
+        "}\n",
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    let result = completion_response(&backend, &uri, 14, 15, None).await;
+
+    match result {
+        Some(CompletionResponse::CompletionItemList(items)) => {
+            let methods = labels_by_kind(&items, CompletionItemKind::Method);
+            assert!(
+                methods.contains(&"getPrice") && !methods.contains(&"wrongMethod"),
+                "Should resolve CartItem through B\\Catalog, got: {:?}",
+                methods
+            );
+        }
+        other => panic!(
+            "Expected CompletionResponse::CompletionItemList, got: {:?}",
+            other
+        ),
+    }
+}
+
+/// An alias body is qualified where its class declares it, so a `@param`
+/// or `@var` naming the alias inside a namespace reads the class it names,
+/// not that name qualified with the namespace a second time.
+#[tokio::test]
+async fn test_alias_naming_class_in_namespace_used_by_param_and_var() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///alias_in_namespace.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace Shop;\n",
+        "class Product { public function getPrice(): float { return 0.0; } }\n",
+        "/** @phpstan-type Item Product */\n",
+        "class Cart {\n",
+        "    /** @param Item $p */\n",
+        "    public function add($p): void {\n",
+        "        $p->\n",
+        "    }\n",
+        "    public function run(): void {\n",
+        "        /** @var list<Item> $items */\n",
+        "        $items = $GLOBALS['items'];\n",
+        "        $items[0]->\n",
+        "    }\n",
+        "}\n",
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    for (line, character) in [(7, 12), (12, 20)] {
+        match completion_response(&backend, &uri, line, character, None).await {
+            Some(CompletionResponse::CompletionItemList(items)) => {
+                let methods = labels_by_kind(&items, CompletionItemKind::Method);
+                assert!(
+                    methods.contains(&"getPrice"),
+                    "line {line}: should resolve Item to Shop\\Product, got: {methods:?}"
+                );
+            }
+            other => panic!("line {line}: expected a completion list, got: {other:?}"),
+        }
+    }
+}
+
 // ─── @phpstan-import-type: cross-file via PSR-4 ────────────────────────────
 
 /// `@phpstan-import-type` should resolve aliases from classes in other files.

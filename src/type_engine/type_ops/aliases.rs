@@ -544,6 +544,27 @@ pub(crate) fn expand_member_type_aliases(
     }
 }
 
+/// Whether `name` names a type alias where [`resolve_type_alias_typed`]
+/// looks for one: on the owning class, or without one on any class of the
+/// file.
+pub(crate) fn names_type_alias(
+    name: &str,
+    owning_class_name: &str,
+    all_classes: &[Arc<ClassInfo>],
+) -> bool {
+    if is_builtin_non_class_type(name) {
+        return false;
+    }
+    let name = atom(name);
+    if !owning_class_name.is_empty() {
+        return find_class_by_fqn(all_classes, owning_class_name)
+            .is_some_and(|class| class.type_aliases.contains_key(&name));
+    }
+    all_classes
+        .iter()
+        .any(|class| class.type_aliases.contains_key(&name))
+}
+
 /// Single-level alias lookup (no chaining).
 fn resolve_type_alias_once(
     hint: &PhpType,
@@ -638,13 +659,7 @@ fn resolve_imported_alias_in_source(
     class_loader: &ResolvedClassLoader<'_>,
     visiting: &std::cell::RefCell<Vec<(String, String)>>,
 ) -> Option<PhpType> {
-    let lookup = source_class_name
-        .rsplit('\\')
-        .next()
-        .unwrap_or(source_class_name);
-    let source_class = all_classes
-        .iter()
-        .find(|c| c.name == lookup)
+    let source_class = find_class_by_fqn(all_classes, source_class_name)
         .cloned()
         .or_else(|| class_loader(Fqn::new(source_class_name)))?;
     let def = source_class.type_aliases.get(&atom(original_name))?;

@@ -4,6 +4,10 @@
 //
 // A cross-file imported alias is expanded in return types, property types
 // and `@var` annotations, and honours the `as` rename.
+//
+// mir's case writes the import `Row as CatalogRow from Rows`. PHPStan and
+// Psalm only read the rename after the source class, so it is written
+// `Row from Rows as CatalogRow` here.
 
 // repo.php
 namespace Core\Repository;
@@ -18,7 +22,7 @@ use function PHPStan\Testing\assertType;
 
 use Core\Repository\Rows;
 
-/** @psalm-import-type Row as CatalogRow from Rows */
+/** @psalm-import-type Row from Rows as CatalogRow */
 class Svc {
     /** @var CatalogRow */
     public array $row = ['id' => 1, 'name' => 'x'];
@@ -28,14 +32,14 @@ class Svc {
 
     public function run(): void {
         $made = $this->make();
-        assertType('array{id: int, name: string}', $made); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `array`)
+        assertType('array{id: int, name: string}', $made);
         echo 1;
         $prop = $this->row;
-        assertType('array{id: int, name: string}', $prop); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `array`)
+        assertType('array{id: int, name: string}', $prop);
         echo 1;
         /** @var CatalogRow $local */
         $local = $GLOBALS['x'];
-        assertType('array{id: int, name: string}', $local); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `CatalogRow`)
+        assertType('array{id: int, name: string}', $local);
         echo 1;
     }
 }

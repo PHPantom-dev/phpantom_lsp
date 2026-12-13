@@ -5,6 +5,10 @@
 // `@psalm-import-type ... from \Fqcn` resolves the source as a global name
 // for class, interface, trait and enum sources, not relative to the
 // importer's namespace.
+//
+// mir's case writes the imports `Items as CI from \Lib\Sub\C`. PHPStan and
+// Psalm only read the rename after the source class, so they are written
+// `Items from \Lib\Sub\C as CI` here.
 
 // lib.php
 namespace Lib\Sub;
@@ -29,30 +33,30 @@ namespace App;
 use function PHPStan\Testing\assertType;
 
 /**
- * @psalm-import-type Items as CI from \Lib\Sub\C
- * @psalm-import-type Items as II from \Lib\Sub\I
- * @psalm-import-type Items as TI from \Lib\Sub\T
- * @psalm-import-type Items as EI from \Lib\Sub\E
+ * @psalm-import-type Items from \Lib\Sub\C as CI
+ * @psalm-import-type Items from \Lib\Sub\I as II
+ * @psalm-import-type Items from \Lib\Sub\T as TI
+ * @psalm-import-type Items from \Lib\Sub\E as EI
  */
 class User {
     /** @param CI $i */
     public function c($i): void {
-        assertType('array<int, Lib\\Sub\\Item>', $i); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `CI`)
+        assertType('array<int, Lib\\Sub\\Item>', $i);
         echo 1;
     }
     /** @param II $i */
     public function i($i): void {
-        assertType('array<int, Lib\\Sub\\Item>', $i); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `II`)
+        assertType('array<int, Lib\\Sub\\Item>', $i);
         echo 1;
     }
     /** @param TI $i */
     public function t($i): void {
-        assertType('array<int, Lib\\Sub\\Item>', $i); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `TI`)
+        assertType('array<int, Lib\\Sub\\Item>', $i);
         echo 1;
     }
     /** @param EI $i */
     public function e($i): void {
-        assertType('array<int, Lib\\Sub\\Item>', $i); // SKIP `@psalm-import-type` with `as` or a fully qualified source class is not resolved (PHPantom gives `EI`)
+        assertType('array<int, Lib\\Sub\\Item>', $i);
         echo 1;
     }
 }

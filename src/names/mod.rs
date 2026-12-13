@@ -14,6 +14,7 @@ pub use resolved::OwnedResolvedNames;
 pub(crate) use written::{
     fill_generic_type_defaults, function_lookup_names, lookup_import, qualify_written_type_names,
     resolve_code_class_name, resolve_code_php_type_names, resolve_name_via_loader,
-    resolve_php_type_names, resolve_source_php_type_names, resolve_to_fqn, shorten_class_fqn,
-    shorten_from_fqn, shorten_type_for_file, written_name_region,
+    resolve_php_type_names, resolve_source_php_type_names, resolve_source_type_name,
+    resolve_to_fqn, shorten_class_fqn, shorten_from_fqn, shorten_type_for_file,
+    written_name_region,
 };

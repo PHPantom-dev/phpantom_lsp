@@ -459,13 +459,35 @@ pub(crate) fn resolve_source_php_type_names(
     source_class_loader: &SourceClassLoader<'_>,
 ) -> crate::php_type::PhpType {
     ty.resolve_names(&|name| {
-        find_source_class_name(name, namespace, local_classes, source_class_loader)
-            .or_else(|| {
-                qualify_unknown_code_name(name, namespace, imports)
-                    .filter(|_| !declares_docblock_type_name(content, name, region))
-            })
-            .unwrap_or_else(|| name.to_string())
+        resolve_source_type_name(
+            name,
+            namespace,
+            imports,
+            content,
+            region,
+            local_classes,
+            source_class_loader,
+        )
     })
+}
+
+/// The rule [`resolve_source_php_type_names`] reads each class name of a
+/// type by.
+pub(crate) fn resolve_source_type_name(
+    name: &str,
+    namespace: Option<&str>,
+    imports: Option<&HashMap<String, String>>,
+    content: &str,
+    region: (u32, u32),
+    local_classes: &[Arc<crate::types::ClassInfo>],
+    source_class_loader: &SourceClassLoader<'_>,
+) -> String {
+    find_source_class_name(name, namespace, local_classes, source_class_loader)
+        .or_else(|| {
+            qualify_unknown_code_name(name, namespace, imports)
+                .filter(|_| !declares_docblock_type_name(content, name, region))
+        })
+        .unwrap_or_else(|| name.to_string())
 }
 
 /// The byte range of `content` a type written at `cursor_offset` inside

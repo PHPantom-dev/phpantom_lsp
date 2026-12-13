@@ -357,26 +357,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1118. `@psalm-import-type` with `as` or a fully qualified source class is not resolved
-
-**Impact: Medium · Complexity: Low**
-
-```php
-/**
- * @psalm-import-type Row as CatalogRow from Rows
- * @psalm-import-type Items from \Lib\Sub\C
- */
-class Svc {
-    /** @return CatalogRow */
-    public function make(): array {}   // `array`, should be the shape `Row` names
-}
-```
-
-An import renamed with `as` is not found under its new name, and a source
-class written with a leading backslash is not found at all, so the alias
-stays an unknown class name (or the native type). Found by mir's
-`import_type_cross_file_return_property_and_var.phpt` and
-`import_type_leading_backslash_source.phpt`.
+No outstanding items.
 
 ## Code actions
 
