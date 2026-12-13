@@ -1297,17 +1297,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1109. With two traits, one's abstract method hides the other's concrete one
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2221,17 +2210,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1109. With two traits, one's abstract method hides the other's concrete one
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2639,21 +2617,6 @@ merges its constants too: completion offers them after <code>::</code>, and hove
 definition follow them. <code>test_completion_mixin_constants_available_via_double_colon</code>
 in <code>tests/integration/completion_mixins.rs</code> asserts the wrong behaviour and
 flips with the fix.</p>
-<h3 id="b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one">B1109. With two traits, one's abstract method hides the other's concrete one<a class="headerlink" href="#b1109-with-two-traits-ones-abstract-method-hides-the-others-concrete-one" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">trait NeedsName { abstract public function name(): string; }</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">trait HasName { public function name(): string { return 'x'; } }</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="x">class User { use NeedsName, HasName; }</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="x">(new User)-&gt;name();   // resolved to the abstract declaration</span>
-</code></pre></div>
-<p>When two used traits declare the same method and one is abstract, PHP takes
-the concrete one whatever the order of the <code>use</code> list. Trait merging
-(<code>src/inheritance/traits.rs</code>) keeps whichever method it inserts first, so
-<code>use NeedsName, HasName</code> resolves to the abstract method: hover shows its
-docblock, definition goes to it, and a body-inferred return type is lost.
-Let a concrete trait method replace an abstract one already merged; an
-explicit <code>insteadof</code> still decides on its own.</p>
 
 
 
