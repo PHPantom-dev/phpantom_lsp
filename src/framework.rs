@@ -89,7 +89,9 @@ pub(crate) struct FrameworkScan {
     uri: String,
     references: Vec<FrameworkReference>,
     repositories: Vec<DoctrineRepositoryMapping>,
+    #[cfg(feature = "doctrine")]
     mapped_classes: Vec<crate::doctrine::mapping_files::MappedClass>,
+    #[cfg(feature = "doctrine")]
     connections: Vec<crate::doctrine::connection::Connection>,
 }
 
@@ -113,11 +115,15 @@ impl Backend {
         if !is_framework_config_document(uri) {
             return None;
         }
+        #[cfg(not(feature = "doctrine"))]
+        let _ = spans;
         Some(FrameworkScan {
             uri: uri.to_string(),
             references: scan_framework_references(uri, content),
             repositories: scan_doctrine_repository_mappings(uri, content),
+            #[cfg(feature = "doctrine")]
             mapped_classes: crate::doctrine::mapping_files::scan_mapping_file(uri, content, spans),
+            #[cfg(feature = "doctrine")]
             connections: self.yaml_doctrine_connections(uri, content),
         })
     }
@@ -150,6 +156,13 @@ impl Backend {
             }
         }
         drop(repositories);
+        #[cfg(feature = "doctrine")]
+        self.record_doctrine_scans(scans);
+    }
+
+    /// Write what `scans` found into the Doctrine indexes.
+    #[cfg(feature = "doctrine")]
+    fn record_doctrine_scans(&self, mut scans: Vec<FrameworkScan>) {
         let mut changed = false;
         let mut mapping_files = self.doctrine_mapping_files.write();
         for scan in &mut scans {
@@ -185,6 +198,7 @@ impl Backend {
 
     /// The database connections the Symfony configuration file `uri`
     /// configures for Doctrine.
+    #[cfg(feature = "doctrine")]
     fn yaml_doctrine_connections(
         &self,
         uri: &str,
@@ -205,11 +219,14 @@ impl Backend {
     pub(crate) fn remove_framework_uri(&self, uri: &str) {
         self.framework_references.write().remove(uri);
         self.framework_doctrine_repositories.write().remove(uri);
-        let mapping_removed = self.doctrine_mapping_files.write().remove(uri).is_some();
-        let connections_removed =
-            crate::doctrine::connection::record(&self.doctrine_connections, uri, Vec::new());
-        if mapping_removed || connections_removed {
-            self.clear_resolved_class_cache();
+        #[cfg(feature = "doctrine")]
+        {
+            let mapping_removed = self.doctrine_mapping_files.write().remove(uri).is_some();
+            let connections_removed =
+                crate::doctrine::connection::record(&self.doctrine_connections, uri, Vec::new());
+            if mapping_removed || connections_removed {
+                self.clear_resolved_class_cache();
+            }
         }
     }
 

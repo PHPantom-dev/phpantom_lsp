@@ -641,10 +641,7 @@ impl Backend {
                 // A name some of the entity types a receiver may hold lack
                 // is no field there.
                 if *kind == crate::symbol_map::StringKeyKind::DrupalFieldName
-                    && crate::drupal::fields::field_key_entity_types(key)
-                        .nth(1)
-                        .is_some()
-                    && self.drupal_field_named(key).is_none()
+                    && self.is_drupal_field_missing_somewhere(key)
                 {
                     return Vec::new();
                 }

@@ -21,7 +21,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
 use crate::Backend;
-use crate::symbol_map::{ClassRefContext, DocblockMemberRef, DqlCallRef, SymbolKind, SymbolMap};
+use crate::doctrine::sites::DqlCallRef;
+use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SymbolKind, SymbolMap};
 
 /// One file's symbol map with what its unconfirmed DQL names dropped.
 pub(crate) struct ConfirmedDqlMap {
@@ -77,7 +78,7 @@ impl Backend {
         uri: &str,
         published: Arc<SymbolMap>,
     ) -> Arc<SymbolMap> {
-        if !published.has_dql_names() {
+        if !published.doctrine.has_dql_names() {
             return published;
         }
         // Read before resolving: a change that retypes a receiver while
@@ -102,12 +103,14 @@ impl Backend {
         }
 
         let receivers: HashMap<u32, &'static str> = published
-            .dql_spans
+            .doctrine
+            .spans
             .iter()
             .flat_map(|site| site.calls.iter())
             .chain(
                 published
-                    .dql_aliases
+                    .doctrine
+                    .aliases
                     .iter()
                     .flat_map(|site| site.calls.iter()),
             )
@@ -121,20 +124,22 @@ impl Backend {
                 &self.resolved_class_cache,
             );
             let file = self.file_context(uri);
-            crate::diagnostics::dql_syntax::confirmed_receiver_calls(
+            crate::doctrine::dql_diagnostics::confirmed_receiver_calls(
                 self, &file, &content, &receivers,
             )
         };
         let is_confirmed =
             |calls: &[DqlCallRef]| calls.iter().all(|call| confirmed.contains(&call.call));
         let rejected: HashSet<u32> = published
-            .dql_spans
+            .doctrine
+            .spans
             .iter()
             .filter(|site| !is_confirmed(&site.calls))
             .map(|site| site.start)
             .collect();
         let aliases_rejected = !published
-            .dql_aliases
+            .doctrine
+            .aliases
             .iter()
             .all(|site| is_confirmed(&site.calls));
 
@@ -155,10 +160,14 @@ impl Backend {
                         }
                     ) && rejected.contains(&span.start))
                 });
-                map.dql_spans.retain(|site| !rejected.contains(&site.start));
+                map.doctrine
+                    .spans
+                    .retain(|site| !rejected.contains(&site.start));
                 map.rebuild_span_indices();
             }
-            map.dql_aliases.retain(|site| is_confirmed(&site.calls));
+            map.doctrine
+                .aliases
+                .retain(|site| is_confirmed(&site.calls));
             Arc::new(map)
         };
 

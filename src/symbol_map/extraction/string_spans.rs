@@ -81,7 +81,7 @@ pub(crate) fn try_emit_string_key_spans_listed(
 /// Record a literal for the shared type engine to classify after indexing.
 #[cfg(feature = "laravel")]
 pub(crate) fn record_typed_string_site(
-    receiver: ReceiverClass,
+    receiver: crate::symbol_map::ReceiverClass,
     value: &Expression<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {

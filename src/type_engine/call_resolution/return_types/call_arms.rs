@@ -108,7 +108,8 @@ impl Backend {
         }
 
         // `$block->getData('view_model')` in a Magento template.
-        if let Some(ty) = magento_block_data_type(base, method_name, text_args, &lhs_resolved, ctx)
+        if let Some(ty) =
+            crate::magento::block_data_type(base, method_name, text_args, &lhs_resolved, ctx)
         {
             let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                 &ty,
@@ -124,7 +125,9 @@ impl Backend {
 
         // `$layout->getBlock('page.title')` and `$block->getChildBlock('form')`
         // in a Magento project.
-        if let Some(ty) = magento_block_lookup_type(method_name, text_args, &lhs_resolved, ctx) {
+        if let Some(ty) =
+            crate::magento::block_lookup_type(method_name, text_args, &lhs_resolved, ctx)
+        {
             let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                 &ty,
                 "",
@@ -274,12 +277,8 @@ impl Backend {
         }
 
         // Doctrine: a query typed by its DQL, and its results.
-        if let Some(ty) = crate::type_engine::call_resolution::query_at_call(
-            method_name,
-            text_args,
-            &lhs_resolved,
-            ctx,
-        ) {
+        if let Some(ty) = crate::doctrine::query_at_call(method_name, text_args, &lhs_resolved, ctx)
+        {
             let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                 &ty,
                 "",
@@ -299,12 +298,7 @@ impl Backend {
                 .iter()
                 .filter_map(|r| r.class_info.as_deref())
                 .find_map(|owner| {
-                    crate::type_engine::call_resolution::repository_at_call(
-                        owner,
-                        method_name,
-                        &args,
-                        ctx,
-                    )
+                    crate::doctrine::repository_at_call(owner, method_name, &args, ctx)
                 })
             {
                 let classes =
@@ -1557,79 +1551,9 @@ fn method_call_return_hint(
     )
 }
 
-/// What a read of `$block`'s data in a Magento template returns (see
-/// [`Backend::magento_block_data_type`]).
-fn magento_block_data_type(
-    base: &SubjectExpr,
-    method_name: &str,
-    text_args: &str,
-    receiver: &[ResolvedType],
-    ctx: &ResolutionCtx<'_>,
-) -> Option<PhpType> {
-    use crate::magento::templates::{BLOCK_VARIABLE, BlockDataRead};
-    if !matches!(base, SubjectExpr::Variable(name) if name == BLOCK_VARIABLE) {
-        return None;
-    }
-    let backend = ctx.file.backend?;
-    let uri = ctx.file.uri?;
-    let read = if method_name.eq_ignore_ascii_case("getData") {
-        if split_top_level_commas(text_args).len() != 1 {
-            return None;
-        }
-        BlockDataRead::GetData(first_literal_text_arg(text_args, "key")?)
-    } else if text_args.trim().is_empty() {
-        BlockDataRead::Getter(method_name)
-    } else {
-        return None;
-    };
-    backend.magento_block_data_type(uri, read, |method| {
-        receiver
-            .iter()
-            .filter_map(|resolved| resolved.class_info.as_deref())
-            .any(|owner| {
-                crate::virtual_members::resolve_class_fully_maybe_cached(
-                    owner,
-                    ctx.file.class_loader,
-                    ctx.resolved_class_cache,
-                )
-                .get_method_ci(method)
-                .is_some()
-            })
-    })
-}
-
-/// What `getBlock('name')` on a Magento layout or `getChildBlock('alias')`
-/// on a block returns (see [`Backend::magento_block_call_type`]).
-fn magento_block_lookup_type(
-    method_name: &str,
-    text_args: &str,
-    receiver: &[ResolvedType],
-    ctx: &ResolutionCtx<'_>,
-) -> Option<PhpType> {
-    if !method_name.eq_ignore_ascii_case("getBlock")
-        && !method_name.eq_ignore_ascii_case("getChildBlock")
-    {
-        return None;
-    }
-    let backend = ctx.file.backend?;
-    let args = split_top_level_commas(text_args);
-    let [only] = args.as_slice() else {
-        return None;
-    };
-    let key = crate::text_scan::unquote_php_string(only.trim())?;
-    backend.magento_block_call_type(
-        method_name,
-        key,
-        receiver
-            .iter()
-            .filter_map(|resolved| resolved.class_info.as_deref()),
-        ctx.file.class_loader,
-    )
-}
-
 /// The value of the argument that binds a call's first parameter, named
 /// `name`, when it is a plain string literal.
-fn first_literal_text_arg<'t>(text_args: &'t str, name: &str) -> Option<&'t str> {
+pub(crate) fn first_literal_text_arg<'t>(text_args: &'t str, name: &str) -> Option<&'t str> {
     let args = split_top_level_commas(text_args);
     let first = crate::call_args::first_param_text_arg(&args, name)?;
     crate::text_scan::unquote_php_string(first.trim())

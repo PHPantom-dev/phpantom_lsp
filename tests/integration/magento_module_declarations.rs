@@ -3,7 +3,7 @@
 //! and a configuration file in a folder that is no area.
 
 use crate::common::{initialize_with_options, message_text, open_document};
-use crate::drupal_services::{position_in, uri_for};
+use crate::navigation_helpers::{position_in, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 

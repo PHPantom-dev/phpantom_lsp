@@ -16,7 +16,7 @@
 //! The walk itself is the shared one in [`crate::type_engine::key_path`];
 //! this module says which calls take a path, how their paths split, and
 //! what the getters return.  Completion lives in
-//! `completion/yii_array_paths.rs`, which also answers go-to-definition.
+//! `yii/completion/array_paths.rs`, which also answers go-to-definition.
 
 use crate::php_type::PhpType;
 use crate::type_engine::key_path::{self, KeyPathRules};

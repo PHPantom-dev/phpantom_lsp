@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::ResolutionCtx;
-use crate::types::{ClassInfo, Visibility};
+use crate::types::ClassInfo;
 
 /// What a path may step through besides an array's keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +145,7 @@ pub(crate) fn path_type<'s>(
     Some(reached)
 }
 
+#[cfg(feature = "yii")]
 /// What kind of name a segment is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SegmentKind {
@@ -153,6 +154,7 @@ pub(crate) enum SegmentKind {
     Method,
 }
 
+#[cfg(feature = "yii")]
 /// A segment a step from some value can take.
 #[derive(Clone, Debug)]
 pub(crate) struct SegmentName {
@@ -163,6 +165,7 @@ pub(crate) struct SegmentName {
     pub(crate) ty: Option<PhpType>,
 }
 
+#[cfg(feature = "yii")]
 /// The segments a step from a value of type `value` can take: the keys
 /// its shapes list and, by `rules`, the public properties of its classes.
 /// Each name appears once, at its first sighting.
@@ -203,7 +206,7 @@ pub(crate) fn segment_names(
                 ctx.resolved_class_cache,
             );
             for property in class.properties.iter() {
-                if property.visibility == Visibility::Public {
+                if property.visibility == crate::types::Visibility::Public {
                     push(
                         property.name.trim_start_matches('$').to_string(),
                         SegmentKind::Property,
@@ -216,6 +219,7 @@ pub(crate) fn segment_names(
     names
 }
 
+#[cfg(feature = "yii")]
 /// The classes of a value of type `value` that have the property or the
 /// method the segment `name` reads, with which of the two it is.  A key of
 /// an array is declared by no class, so it has none.
@@ -263,6 +267,7 @@ pub(crate) fn segment_owners(
     owners
 }
 
+#[cfg(feature = "yii")]
 /// The members of a union or a nullable type, and the type itself
 /// otherwise, `null` left out.
 fn value_members(value: &PhpType) -> Vec<&PhpType> {

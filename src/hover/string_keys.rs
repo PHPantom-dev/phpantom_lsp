@@ -215,16 +215,9 @@ impl Backend {
             // A plugin or an observer is shown by its name, under what it is
             // on.
             StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
-                use crate::magento::declaration_names::{NamedKind, split_name_key};
-                if let Some((_, name)) = split_name_key(key) {
-                    shown = name;
-                }
-                let named = NamedKind::of_string_key(*kind).expect("a plugin or an observer");
-                let label = match named {
-                    NamedKind::Plugin => "Plugin",
-                    NamedKind::Observer => "Observer",
-                };
-                (label, self.magento_name_detail(named, key))
+                let (name, label, detail) = self.magento_named_hover(*kind, key);
+                shown = name;
+                (label, detail)
             }
             StringKeyKind::MagentoTable => ("Table", self.magento_table_detail(key)),
             StringKeyKind::MagentoTableColumn => ("Column", self.magento_table_column_detail(key)),

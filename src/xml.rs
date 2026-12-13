@@ -84,17 +84,20 @@ impl<'a> Element<'a> {
 
     /// Where the element's name is written in the source, without its
     /// namespace prefix.
+    #[cfg(feature = "magento")]
     pub(crate) fn name_range(&self) -> (usize, usize) {
         let end = self.tag_start + self.name_len;
         (end - self.name().len(), end)
     }
 
     /// Where the tag starts in the source: its `<`.
+    #[cfg(feature = "magento")]
     pub(crate) fn start(&self) -> usize {
         self.tag_start - 1
     }
 
     /// Where the tag ends in the source: just past its `>` (or `/>`).
+    #[cfg(feature = "magento")]
     pub(crate) fn end(&self) -> usize {
         self.tag_start + self.tag.len() + if self.is_empty { 2 } else { 1 }
     }
@@ -244,6 +247,7 @@ impl<'a> Iterator for XmlReader<'a> {
 /// Where a value being typed at a cursor sits in a document that may not
 /// be well-formed yet.
 #[derive(Debug, PartialEq, Eq)]
+#[cfg(feature = "magento")]
 pub(crate) enum TypingSite<'a> {
     /// Inside the quotes of an attribute of an opening tag.
     Attribute {
@@ -265,6 +269,7 @@ pub(crate) enum TypingSite<'a> {
 /// Where the cursor at byte `cursor` of `content` is typing a value: in an
 /// attribute's quotes or in an element's text.  Element and attribute
 /// names are read as written, with their prefixes.
+#[cfg(feature = "magento")]
 pub(crate) fn typing_site(content: &str, cursor: usize) -> Option<TypingSite<'_>> {
     let before = content.get(..cursor)?;
     let tag_at = before.rfind('<')?;
@@ -421,6 +426,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "magento")]
     #[test]
     fn the_value_being_typed_is_found_in_attributes_and_text() {
         fn at_end(xml: &str) -> Option<TypingSite<'_>> {

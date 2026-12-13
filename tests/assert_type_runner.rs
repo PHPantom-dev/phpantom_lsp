@@ -1833,12 +1833,14 @@ fn main() -> std::process::ExitCode {
         "tests/psalm_assertions",
         "tests/phpstan_data",
         "tests/phpstan_symfony/data",
-        "tests/phpstan_doctrine/data",
         "tests/phpstan_phpunit/data",
         "tests/phoxite",
         "tests/mago",
         "tests/pun",
     ];
+    if cfg!(feature = "doctrine") {
+        roots.push("tests/phpstan_doctrine/data");
+    }
     if cfg!(feature = "laravel") {
         roots.push("tests/larastan/data");
         roots.push("tests/larastan/app/Console");

@@ -1176,6 +1176,7 @@ impl Backend {
             {
                 continue;
             }
+            #[cfg(feature = "doctrine")]
             if self.is_doctrine_project()
                 && let Some((_, fields)) = crate::doctrine::mapping_files::mapped_fields(
                     &self.doctrine_mapping_files,

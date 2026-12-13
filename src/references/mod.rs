@@ -35,11 +35,8 @@ mod dispatch;
 mod events;
 mod functions;
 mod labels;
-mod magento_extension_attributes;
-mod magento_plugins;
-mod magento_routes;
 pub(crate) mod member_scope;
-mod members;
+pub(crate) mod members;
 mod receivers;
 mod string_keys;
 mod variables;
@@ -48,7 +45,9 @@ pub(crate) use member_scope::{AccessReceiver, enclosing_class_for_member};
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;
-pub(crate) use string_keys::{find_string_key_references, find_string_key_usages};
+pub(crate) use string_keys::find_string_key_references;
+#[cfg(any(feature = "laravel", feature = "magento"))]
+pub(crate) use string_keys::find_string_key_usages;
 
 use tower_lsp_server::gen_lsp_types::{Location, Position, Range, Uri};
 
@@ -82,6 +81,7 @@ impl Backend {
         self.user_file_symbol_maps_matching(None)
     }
 
+    #[cfg(any(feature = "laravel", feature = "yii"))]
     /// Like [`user_file_symbol_maps`], but never blocks on (or
     /// triggers) workspace indexing — it snapshots whatever is already
     /// parsed. For callers that can run inside the workspace index
@@ -158,7 +158,7 @@ impl Backend {
         // Confirming what a file's DQL names runs the type engine, which
         // reads `files`, so it waits for the lock to be released.
         for (uri, map) in &mut snapshot {
-            if map.has_dql_names() {
+            if map.doctrine.has_dql_names() {
                 *map = self.with_confirmed_dql(uri, Arc::clone(map));
             }
         }

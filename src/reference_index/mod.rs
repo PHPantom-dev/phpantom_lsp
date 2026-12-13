@@ -270,6 +270,7 @@ impl Backend {
     /// in no particular order.
     ///
     /// `None` means the workspace index cannot answer yet.
+    #[cfg(feature = "drupal")]
     pub(crate) fn indexed_string_keys(&self, kind: StringKeyKind) -> Option<Vec<String>> {
         if self.skip_reference_index || !self.workspace_index.indexed.load(Ordering::Acquire) {
             return None;

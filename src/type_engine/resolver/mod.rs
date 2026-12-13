@@ -353,7 +353,7 @@ fn resolve_target_classes_expr_inner(
                     let Some((_, state)) = member.as_dql_builder() else {
                         continue;
                     };
-                    for class in dql_builder_alias_entities(state, alias, ctx) {
+                    for class in crate::doctrine::dql_builder_alias_entities(state, alias, ctx) {
                         if !out.iter().any(|known| known.fqn() == class.fqn()) {
                             out.push(class);
                         }
@@ -380,46 +380,6 @@ fn resolve_target_classes_expr_inner(
                 .collect()
         }
     }
-}
-
-/// The entities the DQL variable `alias` a query builder in `state` has
-/// declared stands for, following each join back to the entity it starts
-/// from.  A variable joined from itself, directly or not, stands for
-/// nothing.
-fn dql_builder_alias_entities(
-    state: &crate::doctrine::query::QueryBuilderState,
-    alias: &str,
-    ctx: &ResolutionCtx<'_>,
-) -> Vec<Arc<ClassInfo>> {
-    use crate::doctrine::query::AliasRoot;
-    let class_loader = ctx.file.class_loader;
-    let mut path: Vec<&str> = Vec::new();
-    let mut current = alias;
-    let entity = loop {
-        if path.len() > state.alias_count() {
-            return Vec::new();
-        }
-        match state.alias_root(current) {
-            Some(AliasRoot::Entity(entity)) => break entity,
-            Some(AliasRoot::Association { alias, field }) => {
-                path.push(field);
-                current = alias;
-            }
-            None => return Vec::new(),
-        }
-    };
-    let mut classes: Vec<Arc<ClassInfo>> = class_loader(Fqn::new(entity.trim_start_matches('\\')))
-        .into_iter()
-        .collect();
-    for field in path.into_iter().rev() {
-        classes = crate::doctrine::association_targets(
-            classes,
-            field,
-            class_loader,
-            ctx.resolved_class_cache,
-        );
-    }
-    classes
 }
 
 /// Resolve `Foo::MEMBER` / `Foo::$prop`: the type a static property or a

@@ -141,8 +141,10 @@ pub(crate) fn activate_body_infer_memo() -> impl Drop {
 /// call's argument types seeding an unrelated body.
 struct CallSiteArgsGuard;
 
+#[cfg(feature = "tempest")]
 struct DeclarationArgsGuard;
 
+#[cfg(feature = "tempest")]
 impl Drop for DeclarationArgsGuard {
     fn drop(&mut self) {
         DECLARATION_ARGS.with(|frames| {
@@ -153,6 +155,7 @@ impl Drop for DeclarationArgsGuard {
 
 /// Read a particular declaration under a call site's parameter types. The
 /// declaration URI and span distinguish same-named functions in other files.
+#[cfg(feature = "tempest")]
 pub(crate) fn with_declaration_arguments(
     uri: &str,
     start: u32,

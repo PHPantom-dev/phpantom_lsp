@@ -170,16 +170,15 @@ fn declares_symfony_keys(map: &SymbolMap, enabled: impl Fn(StringKeyKind) -> boo
         | KeyFramework::Tempest => false,
     };
     (!map.messenger_handlers.is_empty() && enabled(StringKeyKind::MessengerBus))
-        || !map.tempest_routes.is_empty()
+        || map.tempest_routes.declares_routes()
         || (!map.routes.is_empty() && enabled(StringKeyKind::YiiRoute))
-        || (!map.yii_definitions.is_empty() && enabled(StringKeyKind::YiiDefinitionArgument))
+        || (map.yii.writes_definitions() && enabled(StringKeyKind::YiiDefinitionArgument))
         || (!map.route_imports.is_empty() && enabled(StringKeyKind::SymfonyRoute))
         || (!map.service_decorations.is_empty() && enabled(StringKeyKind::ServiceId))
         || (map.declares_twig_loader && enabled(StringKeyKind::TwigTemplate))
         || (!map.event_constant_keys.is_empty() && enabled(StringKeyKind::SymfonyEvent))
-        || (map.sets_unread_yii_view_parameters && enabled(StringKeyKind::YiiViewParameter))
-        || ((!map.drupal_route_patterns.is_empty() || !map.drupal_route_aliases.is_empty())
-            && enabled(StringKeyKind::DrupalRoute))
+        || (map.yii.sets_unread_view_parameters() && enabled(StringKeyKind::YiiViewParameter))
+        || (map.drupal.builds_route_names() && enabled(StringKeyKind::DrupalRoute))
         || map.spans.iter().any(|span| {
             matches!(
                 &span.kind,
@@ -584,13 +583,7 @@ impl Backend {
         // A class is written as `Foo::class`, so a string the object manager
         // is given names a virtual type, which the `di.xml` files declare.
         if kind == StringKeyKind::MagentoObjectType {
-            let mut names: Vec<String> = self
-                .magento_di()
-                .virtual_type_names()
-                .map(str::to_string)
-                .collect();
-            names.sort_unstable();
-            return names;
+            return self.magento_virtual_type_names();
         }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {

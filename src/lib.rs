@@ -277,6 +277,7 @@ impl Drop for PurgeThreadHeapOnDrop {
 }
 
 pub mod analyse;
+#[cfg(any(feature = "laravel", feature = "yii"))]
 pub(crate) mod array_file;
 pub(crate) mod ast_walk;
 pub mod atom;
@@ -291,7 +292,7 @@ pub(crate) mod class_loader_memo;
 pub(crate) mod class_lookup;
 pub mod classmap_scanner;
 mod code_actions;
-mod code_lens;
+pub(crate) mod code_lens;
 mod codeception;
 pub mod completion;
 pub mod composer;
@@ -475,14 +476,17 @@ pub struct BackendState {
     /// The fields Doctrine's XML and YAML mapping files map, keyed by
     /// source URI.  Shared with the resolved-class cache, which gives a
     /// repository its entity's magic finders from it.
+    #[cfg(feature = "doctrine")]
     pub(crate) doctrine_mapping_files: doctrine::MappingFileIndex,
     /// The database connections the project's files configure, keyed by
     /// source URI: what a DQL expression's value is fetched as depends on
     /// the driver they agree on.
+    #[cfg(feature = "doctrine")]
     pub(crate) doctrine_connections: doctrine::connection::ConnectionIndex,
     /// Each Doctrine file's symbol map without what its DQL names through
     /// a call that is not Doctrine ORM's, keyed by URI (see
     /// [`doctrine::dql_confirmation`]).
+    #[cfg(feature = "doctrine")]
     pub(crate) doctrine_confirmed_maps:
         RwLock<HashMap<String, doctrine::dql_confirmation::ConfirmedDqlMap>>,
     /// Cross-file candidate index for find-references.
@@ -593,6 +597,7 @@ pub struct BackendState {
     /// The string-key spans each file's symbol map leaves to the type of a
     /// call's receiver, once confirmed.
     pub(crate) typed_receivers: symbol_map::TypedReceiverState,
+    #[cfg(feature = "tempest")]
     pub(crate) tempest: tempest::TempestState,
     /// Whether the workspace is an application rather than a library.
     ///
@@ -624,11 +629,13 @@ pub struct BackendState {
     /// names, and route arguments are read in.  See
     /// [`crate::composer::is_yii_project`].  Starts `true` so a workspace with
     /// no `composer.json` to classify behaves as before.
+    #[cfg(feature = "yii")]
     pub(crate) is_yii: Arc<std::sync::atomic::AtomicBool>,
     /// Whether the project renders Tempest views, so its `.view.php` files
     /// are lowered as templates.  See [`crate::composer::is_tempest_project`].
     /// Starts `true` so a workspace with no `composer.json` to classify
     /// behaves as before.
+    #[cfg(feature = "tempest")]
     pub(crate) is_tempest: Arc<std::sync::atomic::AtomicBool>,
     /// Whether the project uses Tempest's database layer, which model
     /// property names are read in.  See
@@ -636,12 +643,14 @@ pub struct BackendState {
     /// view detection: installing the database does not make PHP files with
     /// a `.view.php` suffix Tempest templates.  Starts `true` so a workspace
     /// with no `composer.json` to classify behaves as before.
+    #[cfg(feature = "tempest")]
     pub(crate) is_tempest_database: Arc<std::sync::atomic::AtomicBool>,
     /// The major version of PHPUnit the project's `composer.lock` installs,
     /// `0` when it is not known.  In a workspace of several projects, the
     /// lowest of theirs.  Decides whether a data provider has to be static.
     pub(crate) phpunit_major: Arc<std::sync::atomic::AtomicU8>,
     /// The Yii path aliases the project's configuration declares.
+    #[cfg(feature = "yii")]
     pub(crate) yii: yii::YiiState,
     /// The CSS class names the project's stylesheets declare.
     pub(crate) stylesheets: stylesheets::StylesheetState,
@@ -649,8 +658,10 @@ pub struct BackendState {
     #[cfg(feature = "wordpress")]
     pub(crate) wordpress_hooks: wordpress::HookFiles,
     /// The web roots of the workspace's Drupal projects.
+    #[cfg(feature = "drupal")]
     pub(crate) drupal: drupal::DrupalState,
     /// The modules and themes of the workspace's Magento projects.
+    #[cfg(feature = "magento")]
     pub(crate) magento: magento::MagentoState,
     /// The `Pest.php` files of the project's test directories, read on
     /// first use and dropped when one is saved.  `None` until then.

@@ -449,7 +449,7 @@ impl Backend {
     ///
     /// Either way, only accesses and declarations that `target_kind`
     /// admits count, so a property's search skips the method of its name.
-    pub(super) fn find_member_references(
+    pub(crate) fn find_member_references(
         &self,
         target_member: &str,
         target_is_static: bool,

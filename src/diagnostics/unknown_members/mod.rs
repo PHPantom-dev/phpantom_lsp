@@ -79,10 +79,7 @@
 
 pub(crate) mod access;
 mod chains;
-mod doctrine;
-mod magento;
 mod member_check;
-mod yii;
 
 use std::collections::HashMap;
 
@@ -110,11 +107,8 @@ pub(crate) const UNKNOWN_MEMBER_CODE: &str = "unknown_member";
 
 /// Diagnostic code for a field a Doctrine repository call names that the
 /// entity does not map.
+#[cfg(feature = "doctrine")]
 pub(crate) const UNKNOWN_ENTITY_FIELD_CODE: &str = "invalid_doctrine_field";
-
-/// Diagnostic code for an attribute a Yii Active Record call names that the
-/// record does not have.
-pub(crate) const INVALID_YII_ATTRIBUTE_CODE: &str = "invalid_yii_attribute";
 
 /// Diagnostic code for a member that some classes of a union declare and
 /// others do not.  Opt-in through `partial-union-members`.
@@ -219,7 +213,7 @@ impl Backend {
             existence_guards: compute_existence_guards(content),
             isset_empty_ranges: compute_isset_empty_argument_ranges(content),
             called_array_callables: self.yii_listener_method_offsets(uri, content),
-            drupal_callbacks: &ctx.symbol_map.drupal_callbacks,
+            drupal: &ctx.symbol_map.drupal,
         };
 
         // ── Parse cache for this diagnostic pass ────────────────────────
@@ -291,7 +285,7 @@ impl UnknownMemberPass<'_> {
         self.loaders.resolved_class_loader()
     }
 
-    fn range(&self, access: &MemberAccessSite) -> Option<Range> {
+    pub(crate) fn range(&self, access: &MemberAccessSite) -> Option<Range> {
         self.backend.offset_range_to_lsp_range(
             self.uri,
             self.content,

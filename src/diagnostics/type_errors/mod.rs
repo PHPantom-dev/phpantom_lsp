@@ -14,6 +14,7 @@
 mod arguments;
 mod enum_from;
 
+#[cfg(feature = "yii")]
 pub(crate) use arguments::{PassedArgument, PassedCall};
 
 use mago_syntax::cst::Program;

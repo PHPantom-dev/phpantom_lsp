@@ -597,6 +597,7 @@ mod tests {
     /// A Tempest view's map lists the regions it copied, and everything
     /// between them is the lowering's.
     #[test]
+    #[cfg(feature = "tempest")]
     fn a_tempest_view_generates_everything_it_did_not_copy() {
         let view = "<p :isset=\"$user\">{{ greet($user) }}</p>\n";
         let (php, map) = crate::tempest::preprocessor::preprocess(view);

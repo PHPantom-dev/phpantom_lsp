@@ -450,6 +450,7 @@ impl FunctionDocblock {
 
     /// The edit that writes a new docblock holding `lines` above the
     /// declaration, or `None` when it has one.
+    #[cfg(feature = "magento")]
     pub(crate) fn new_docblock_edit<S: AsRef<str>>(
         &self,
         content: &str,

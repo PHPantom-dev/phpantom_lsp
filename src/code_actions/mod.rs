@@ -119,16 +119,12 @@
 //! For PHPStan quickfixes, resolve also eagerly clears the matched
 //! diagnostic from the cache and pushes updated diagnostics.
 
-mod add_magento_view_model;
 mod change_visibility;
 mod convert_switch_to_match;
 mod convert_to_arrow_function;
 mod convert_to_closure;
 mod convert_to_instance_variable;
 mod convert_to_interpolation;
-mod create_magento_hook;
-mod create_magento_preference;
-mod create_magento_service_interface;
 pub(crate) mod create_missing_view;
 mod create_test;
 pub(crate) mod cursor_context;
@@ -140,24 +136,18 @@ mod extract_interface;
 mod extract_variable;
 mod fix_class_case;
 mod fix_class_name;
-mod fix_magento_module_name;
 mod fix_namespace;
 mod generate_constructor;
 mod generate_getter_setter;
 mod generate_property_hooks;
-mod give_magento_di_argument;
 pub(crate) mod implement_methods;
 pub(crate) mod import_alias;
 mod import_all_classes;
 mod import_class;
 mod inline_method;
 mod inline_variable;
-pub(crate) mod magento_webapi_docblock;
-mod magento_webapi_route;
 mod mago;
 pub(crate) mod naming;
-mod override_magento_layout;
-mod override_magento_template;
 mod parent_call_fixes;
 pub(crate) mod phpstan;
 mod promote_constructor_param;
@@ -172,11 +162,10 @@ mod simplify_null;
 mod sort_use_statements;
 mod update_docblock;
 pub(crate) mod use_line_deletion;
-mod yii_definition_keys;
 pub(crate) use use_line_deletion::{build_line_deletion_edit, range_touches_use_import};
 
 mod dispatch;
-mod docblock_edit;
+pub(crate) mod docblock_edit;
 pub(crate) mod helpers;
 
 pub(crate) use docblock_edit::{

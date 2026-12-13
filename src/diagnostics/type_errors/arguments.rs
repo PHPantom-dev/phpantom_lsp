@@ -59,6 +59,7 @@ struct ResolvedArg {
     enumerates_all_keys: bool,
 }
 
+#[cfg(feature = "yii")]
 /// An argument passed other than by a call expression, such as one a DI
 /// definition lists for the container to pass (see
 /// [`Backend::check_passed_arguments`]).
@@ -73,6 +74,7 @@ pub(crate) struct PassedArgument {
     pub(crate) name: Option<String>,
 }
 
+#[cfg(feature = "yii")]
 /// A call something other than a call expression makes (see
 /// [`Backend::check_passed_arguments`]).
 pub(crate) struct PassedCall<'a> {
@@ -488,6 +490,7 @@ impl Backend {
         })
     }
 
+    #[cfg(feature = "yii")]
     /// Check the arguments of `call`, which something other than a call
     /// expression makes, the way the arguments of a call are checked.
     pub(crate) fn check_passed_arguments(

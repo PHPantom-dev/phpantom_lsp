@@ -128,6 +128,7 @@ async fn a_refreshed_index_leaves_dormant_files_asleep() {
 
 /// Core's plugin managers and plugin classes go to sleep like the rest of
 /// core, and the plugin index still reads them.
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn dormant_plugin_classes_still_declare_their_plugins() {
     let dir = tempfile::tempdir().unwrap();
@@ -182,6 +183,7 @@ async fn dormant_plugin_classes_still_declare_their_plugins() {
 
 /// What a test module's entity class declares outlives its parse: test code
 /// sees the entity type before anything wakes the file.
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_dormant_test_module_still_declares_its_entity_types() {
     let dir = tempfile::tempdir().unwrap();

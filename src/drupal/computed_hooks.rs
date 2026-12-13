@@ -319,7 +319,8 @@ impl Backend {
                     continue;
                 };
                 let scored: Vec<(usize, u32, u32)> = map
-                    .drupal_computed_hooks
+                    .drupal
+                    .computed_hooks
                     .iter()
                     .filter(|call| call.method.eq_ignore_ascii_case(method))
                     .filter(|call| call.alter == hook.ends_with("_alter"))

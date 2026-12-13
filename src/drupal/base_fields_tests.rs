@@ -62,11 +62,14 @@ fn a_renamed_field_or_a_changed_key_declares_other_fields() {
 /// What a field storage file holding `content` gives the field index.
 fn storage_sources(content: &str) -> FieldSources {
     let map = crate::symbol_map::SymbolMap {
-        drupal_fields: crate::symbol_map::DrupalFieldSites {
-            storage: crate::drupal::field_storage::read_field_storage(content),
+        drupal: crate::drupal::FileFacts {
+            fields: crate::drupal::sites::DrupalFieldSites {
+                storage: crate::drupal::field_storage::read_field_storage(content),
+                ..Default::default()
+            }
+            .boxed(),
             ..Default::default()
-        }
-        .boxed(),
+        },
         ..Default::default()
     };
     FieldSources::of(
@@ -114,11 +117,14 @@ fn a_batch_of_field_changes_drops_the_fields_once() {
                 .path()
                 .join(format!("config/sync/field.storage.node.field_{name}.yml"));
             let map = crate::symbol_map::SymbolMap {
-                drupal_fields: crate::symbol_map::DrupalFieldSites {
-                    storage: crate::drupal::field_storage::read_field_storage(&content),
+                drupal: crate::drupal::FileFacts {
+                    fields: crate::drupal::sites::DrupalFieldSites {
+                        storage: crate::drupal::field_storage::read_field_storage(&content),
+                        ..Default::default()
+                    }
+                    .boxed(),
                     ..Default::default()
-                }
-                .boxed(),
+                },
                 ..Default::default()
             };
             (crate::util::path_to_uri(&path), std::sync::Arc::new(map))
@@ -133,11 +139,14 @@ fn a_batch_of_field_changes_drops_the_fields_once() {
 #[test]
 fn a_storage_that_does_not_count_gives_nothing() {
     let map = crate::symbol_map::SymbolMap {
-        drupal_fields: crate::symbol_map::DrupalFieldSites {
-            storage: crate::drupal::field_storage::read_field_storage(STORAGE),
+        drupal: crate::drupal::FileFacts {
+            fields: crate::drupal::sites::DrupalFieldSites {
+                storage: crate::drupal::field_storage::read_field_storage(STORAGE),
+                ..Default::default()
+            }
+            .boxed(),
             ..Default::default()
-        }
-        .boxed(),
+        },
         ..Default::default()
     };
     assert!(FieldSources::of("file:///f.yml", &map, || true, || false).is_none());
@@ -147,7 +156,7 @@ fn a_storage_that_does_not_count_gives_nothing() {
 /// leave in place: the furthest ancestor's wins, and none is no target.
 #[test]
 fn a_target_after_the_parent_s_settings_is_used_when_the_parent_has_none() {
-    use crate::symbol_map::{DefaultTarget, FieldItemSite};
+    use crate::drupal::sites::{DefaultTarget, FieldItemSite};
     let class = |name: &str, parent: Option<&str>| {
         std::sync::Arc::new(crate::types::ClassInfo {
             name: crate::atom::atom(name),

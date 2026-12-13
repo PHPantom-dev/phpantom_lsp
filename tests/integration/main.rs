@@ -260,31 +260,52 @@ mod diagnostics_unused_private_member;
 mod diagnostics_unused_variables;
 mod diagnostics_void_results;
 mod docblock_types;
+#[cfg(feature = "doctrine")]
 mod doctrine_dql;
+#[cfg(feature = "doctrine")]
 mod doctrine_entity_fields;
+#[cfg(feature = "doctrine")]
 mod doctrine_queries;
+#[cfg(feature = "doctrine")]
 mod doctrine_repositories;
 mod document_highlight;
 mod document_links;
 mod document_symbols;
 #[cfg(feature = "laravel")]
 mod document_symbols_blade;
+#[cfg(feature = "drupal")]
 mod drupal_callbacks;
+#[cfg(feature = "drupal")]
 mod drupal_config;
+#[cfg(feature = "drupal")]
 mod drupal_config_keys;
+#[cfg(feature = "drupal")]
 mod drupal_directories;
+#[cfg(feature = "drupal")]
 mod drupal_entities;
+#[cfg(feature = "drupal")]
 mod drupal_events;
+#[cfg(feature = "drupal")]
 mod drupal_fields;
+#[cfg(feature = "drupal")]
 mod drupal_hooks;
+#[cfg(feature = "drupal")]
 mod drupal_libraries;
+#[cfg(feature = "drupal")]
 mod drupal_mixed_workspace;
+#[cfg(feature = "drupal")]
 mod drupal_permissions;
+#[cfg(feature = "drupal")]
 mod drupal_plugins;
+#[cfg(feature = "drupal")]
 mod drupal_render_elements;
+#[cfg(feature = "drupal")]
 mod drupal_return_types;
+#[cfg(feature = "drupal")]
 mod drupal_routes;
+#[cfg(feature = "drupal")]
 mod drupal_services;
+#[cfg(feature = "drupal")]
 mod drupal_theme_hooks;
 mod duplicate_class_declarations;
 mod duplicate_function_declarations;
@@ -419,39 +440,73 @@ mod lsp_progress_tokens;
 mod lsp_refresh_resilience;
 mod lsp_registration_resilience;
 mod lsp_wire_smoke;
+#[cfg(feature = "magento")]
 mod magento_acl_resources;
+#[cfg(feature = "magento")]
 mod magento_config_paths;
+#[cfg(feature = "magento")]
 mod magento_data_fixtures;
+#[cfg(feature = "magento")]
 mod magento_data_objects;
+#[cfg(feature = "magento")]
 mod magento_db_tables;
+#[cfg(feature = "magento")]
 mod magento_declaration_names;
+#[cfg(feature = "magento")]
 mod magento_di;
+#[cfg(feature = "magento")]
 mod magento_di_argument_actions;
+#[cfg(feature = "magento")]
 mod magento_di_constants;
+#[cfg(feature = "magento")]
 mod magento_events;
+#[cfg(feature = "magento")]
 mod magento_extension_attributes;
+#[cfg(feature = "magento")]
 mod magento_generated_classes;
+#[cfg(feature = "magento")]
 mod magento_hook_actions;
+#[cfg(feature = "magento")]
 mod magento_layout_methods;
+#[cfg(feature = "magento")]
 mod magento_layout_names;
+#[cfg(feature = "magento")]
 mod magento_layout_overrides;
+#[cfg(feature = "magento")]
 mod magento_menu_items;
+#[cfg(feature = "magento")]
 mod magento_module_declarations;
+#[cfg(feature = "magento")]
 mod magento_module_names;
+#[cfg(feature = "magento")]
 mod magento_plugins;
+#[cfg(feature = "magento")]
 mod magento_preference_actions;
+#[cfg(feature = "magento")]
 mod magento_return_types;
+#[cfg(feature = "magento")]
 mod magento_routes;
+#[cfg(feature = "magento")]
 mod magento_runtime_checks;
+#[cfg(feature = "magento")]
 mod magento_template_names;
+#[cfg(feature = "magento")]
 mod magento_template_overrides;
+#[cfg(feature = "magento")]
 mod magento_templates;
+#[cfg(feature = "magento")]
 mod magento_ui_components;
+#[cfg(feature = "magento")]
 mod magento_view_files;
+#[cfg(feature = "magento")]
 mod magento_view_model_actions;
+#[cfg(feature = "magento")]
 mod magento_virtual_types;
+#[cfg(feature = "magento")]
 mod magento_webapi_actions;
+#[cfg(feature = "magento")]
 mod magento_webapi_docblocks;
+#[cfg(feature = "magento")]
 mod magento_xml_names;
 mod mock_method_names;
 mod move_cli;
@@ -460,6 +515,8 @@ mod narrowing_condition_proofs;
 mod narrowing_enum_cases;
 mod narrowing_flow_tracking;
 mod narrowing_nested_short_circuit;
+#[cfg(any(feature = "drupal", feature = "magento"))]
+mod navigation_helpers;
 mod override_stubs;
 mod param_out;
 mod parser;
@@ -504,16 +561,27 @@ mod symfony_serializer_groups;
 mod symfony_service_calls;
 mod symfony_templates;
 mod symfony_translations;
+#[cfg(feature = "tempest")]
 mod tempest;
+#[cfg(feature = "tempest")]
 mod tempest_builtin_documentation;
+#[cfg(feature = "tempest")]
 mod tempest_component_attributes;
+#[cfg(feature = "tempest")]
 mod tempest_context;
+#[cfg(feature = "tempest")]
 mod tempest_context_edges;
+#[cfg(feature = "tempest")]
 mod tempest_discovery;
+#[cfg(feature = "tempest")]
 mod tempest_dynamic_components;
+#[cfg(feature = "tempest")]
 mod tempest_model_properties;
+#[cfg(feature = "tempest")]
 mod tempest_paths;
+#[cfg(feature = "tempest")]
 mod tempest_routes;
+#[cfg(feature = "tempest")]
 mod tempest_view_parameters;
 mod trait_self_generics;
 mod twig_blocks;
@@ -527,18 +595,33 @@ mod watched_files;
 #[cfg(feature = "wordpress")]
 mod wordpress_hooks;
 mod workspace_symbols;
+#[cfg(feature = "yii")]
 mod yii_active_record;
+#[cfg(feature = "yii")]
 mod yii_aliases;
+#[cfg(feature = "yii")]
 mod yii_array_paths;
+#[cfg(feature = "yii")]
 mod yii_assets;
+#[cfg(feature = "yii")]
 mod yii_config_plugin;
+#[cfg(feature = "yii")]
 mod yii_css_classes;
+#[cfg(feature = "yii")]
 mod yii_definitions;
+#[cfg(feature = "yii")]
 mod yii_events;
+#[cfg(feature = "yii")]
 mod yii_forms;
+#[cfg(feature = "yii")]
 mod yii_params;
+#[cfg(feature = "yii")]
 mod yii_queries;
+#[cfg(feature = "yii")]
 mod yii_routes;
+#[cfg(feature = "yii")]
 mod yii_translations;
+#[cfg(feature = "yii")]
 mod yii_view_parameters;
+#[cfg(feature = "yii")]
 mod yii_views;

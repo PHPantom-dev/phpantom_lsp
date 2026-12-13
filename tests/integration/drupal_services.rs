@@ -3,9 +3,9 @@
 //! but found where Drupal keeps them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, offset_position, open_document,
-    response_labels,
+    completion_response, hover_text_at, initialize_with_options, open_document, response_labels,
 };
+pub(crate) use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -110,18 +110,6 @@ pub(crate) async fn workspace_opened_early(
     (backend, dir)
 }
 
-pub(crate) fn uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
-    Uri::from_file_path(dir.path().join(rel)).unwrap()
-}
-
-/// The position `inside` bytes into the first occurrence of `needle`.
-pub(crate) fn position_in(content: &str, needle: &str, inside: usize) -> Position {
-    offset_position(
-        content,
-        content.find(needle).expect("needle should exist") + inside,
-    )
-}
-
 #[tokio::test]
 async fn a_container_lookup_is_typed_by_the_declared_class() {
     let (backend, dir) = workspace(&[(SERVICES_PATH, SERVICES), (CONSUMER_PATH, CONSUMER)]).await;
@@ -198,35 +186,6 @@ async fn service_ids_complete_in_php_and_in_the_services_file() {
         .await,
     );
     assert!(labels.contains(&"acme.greeter".to_string()), "{labels:?}");
-}
-
-/// Every reference to the name at `position`, declarations included, as
-/// files and lines.
-pub(crate) async fn references_at(
-    backend: &Backend,
-    uri: &Uri,
-    position: Position,
-) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
 }
 
 #[tokio::test]
@@ -323,31 +282,6 @@ final class StaticConsumer {
 "#;
 
 const STATIC_CONSUMER_PATH: &str = "web/modules/custom/acme/src/StaticConsumer.php";
-
-/// The definitions of the name at `position`.
-pub(crate) async fn definitions_at(
-    backend: &Backend,
-    uri: &Uri,
-    position: Position,
-) -> Vec<Location> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    }
-}
 
 #[tokio::test]
 async fn drupal_service_is_typed_and_navigates_like_a_container_lookup() {

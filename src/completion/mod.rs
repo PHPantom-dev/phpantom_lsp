@@ -77,15 +77,8 @@
 pub(crate) mod array_callable;
 pub mod array_shape;
 pub(crate) mod builder;
+#[cfg(any(feature = "laravel", feature = "yii"))]
 pub(crate) mod directory_entries;
-mod doctrine_fields;
-mod drupal_callbacks;
-mod drupal_config;
-pub(crate) mod drupal_hooks;
-mod drupal_libraries;
-mod drupal_permissions;
-pub(crate) mod drupal_route_params;
-mod drupal_theme_hooks;
 pub(crate) mod expected_values;
 pub(crate) mod handler;
 pub(crate) mod match_arms;
@@ -96,17 +89,6 @@ pub(crate) mod string_keys;
 pub(crate) mod symfony_string_keys;
 pub(crate) mod target;
 pub(crate) mod use_edit;
-pub(crate) mod yii_active_record;
-pub(crate) mod yii_aliases;
-pub(crate) mod yii_array_paths;
-pub(crate) mod yii_assets;
-pub(crate) mod yii_css_classes;
-pub(crate) mod yii_definitions;
-pub(crate) mod yii_forms;
-pub(crate) mod yii_params;
-pub(crate) mod yii_queries;
-pub(crate) mod yii_route_params;
-pub(crate) mod yii_views;
 
 // ─── Sub-grouped modules ───────────────────────────────────────────────────
 

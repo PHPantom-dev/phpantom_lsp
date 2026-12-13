@@ -69,7 +69,7 @@ pub(super) fn class_ref_span(start: u32, end: u32, raw_name: &str) -> SymbolSpan
 }
 
 /// Like [`class_ref_span`] but with an explicit [`ClassRefContext`].
-pub(super) fn class_ref_span_ctx(
+pub(crate) fn class_ref_span_ctx(
     start: u32,
     end: u32,
     raw_name: &str,

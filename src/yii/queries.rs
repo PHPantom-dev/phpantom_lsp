@@ -18,7 +18,7 @@
 //!
 //! The tables and their columns are the ones the project's migrations
 //! create (see [`super::migrations`]).  Symbol-map extraction
-//! (`symbol_map/extraction/yii_queries.rs`) reads a chain of calls whole,
+//! (`yii/extraction/queries.rs`) reads a chain of calls whole,
 //! and keeps the tables it names as a [`YiiQuerySite`] and each name as a
 //! [`YiiQueryName`], since the extractor cannot see types; this resolves the
 //! chain's receiver and keeps only a query.
@@ -29,8 +29,8 @@
 //! to, or one that builds it) are not followed, so such a column is read
 //! against the record of an Active Record query, or not at all.
 //!
-//! [`YiiQuerySite`]: crate::symbol_map::YiiQuerySite
-//! [`YiiQueryName`]: crate::symbol_map::YiiQueryName
+//! [`YiiQuerySite`]: crate::yii::sites::YiiQuerySite
+//! [`YiiQueryName`]: crate::yii::sites::YiiQueryName
 
 use std::sync::Arc;
 
@@ -39,9 +39,10 @@ use tower_lsp_server::gen_lsp_types::{Hover, Location};
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::symbol_map::{SymbolMap, YiiQueryName, YiiQueryNameKind, YiiQuerySite, YiiTableName};
+use crate::symbol_map::SymbolMap;
 use crate::type_engine::resolver::{ResolutionCtx, resolve_target_classes};
 use crate::types::AccessKind;
+use crate::yii::sites::{YiiQueryName, YiiQueryNameKind, YiiQuerySite, YiiTableName};
 
 use super::active_record::{is_query, query_model, record_table};
 use super::migrations::{Column, Schema, bare_table_name};
@@ -411,7 +412,8 @@ impl Backend {
     fn yii_query_name_at(&self, uri: &str, offset: u32) -> Option<(Arc<SymbolMap>, YiiQueryName)> {
         let map = self.symbol_map_for(uri)?;
         let name = map
-            .yii_query_names
+            .yii
+            .query_names
             .iter()
             .find(|name| name.start <= offset && offset <= name.end)?
             .clone();
@@ -427,7 +429,7 @@ impl Backend {
         map: &SymbolMap,
         name: &YiiQueryName,
     ) -> Option<QueryTables> {
-        let site = map.yii_queries.get(name.query as usize)?;
+        let site = map.yii.queries.get(name.query as usize)?;
         let source = map.source(content)?;
         let ctx = self.file_context(uri);
         let loaders = self.file_loaders(&ctx);

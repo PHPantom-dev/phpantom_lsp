@@ -252,11 +252,8 @@ impl Backend {
                         && (!crate::drupal::forms::names_own_method(
                             &base_class,
                             resolved_class_loader,
-                        ) || crate::drupal::forms::callback_at(
-                            &symbol_map.drupal_callbacks,
-                            span.start,
-                        )
-                        .is_some_and(|site| !crate::drupal::forms::looks_up_method(site)))
+                        ) || symbol_map.drupal.callback_looks_up_method(span.start)
+                            == Some(false))
                     {
                         continue;
                     }

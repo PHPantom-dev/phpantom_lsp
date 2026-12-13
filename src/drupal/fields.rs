@@ -25,8 +25,8 @@ use parking_lot::{Mutex, RwLock};
 
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
+use crate::drupal::sites::FieldItemSite;
 use crate::php_type::PhpType;
-use crate::symbol_map::FieldItemSite;
 use crate::types::{
     ClassInfo, ClassLikeKind, MAX_INHERITANCE_DEPTH, MethodInfo, ParameterInfo, PropertyInfo,
     PropertySource, SharedVec,

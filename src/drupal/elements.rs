@@ -8,6 +8,7 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::completion::source::code_context::CodeContext;
 use crate::symbol_map::{StringKeyKind, SymbolKind};
+use crate::text_scan::{arrow_key, trailing_literal};
 
 /// The `#`-prefixed key of a render array whose value is the string that
 /// starts after `code_before`, the code before its opening quote:
@@ -25,11 +26,6 @@ pub(crate) fn value_key(code_before: &str) -> Option<&str> {
     })
 }
 
-/// The literal key of the `'key' =>` entry `before` ends with.
-pub(crate) fn arrow_key(before: &str) -> Option<&str> {
-    trailing_literal(before.trim_end().strip_suffix("=>")?)
-}
-
 /// The code `before`, which ends with an assignment's `=`, assigns to: the
 /// code before a plain `=`, not a comparison or a compound assignment.
 pub(crate) fn assignment_target(before: &str) -> Option<&str> {
@@ -38,17 +34,6 @@ pub(crate) fn assignment_target(before: &str) -> Option<&str> {
         '=', '!', '<', '>', '.', '+', '-', '*', '/', '%', '&', '|', '^', '?', ':',
     ]))
     .then_some(target)
-}
-
-/// The contents of the string literal `text` ends with.
-pub(crate) fn trailing_literal(text: &str) -> Option<&str> {
-    let text = text.trim_end();
-    let quote = text
-        .chars()
-        .next_back()
-        .filter(|c| matches!(c, '\'' | '"'))?;
-    let inner = &text[..text.len() - 1];
-    Some(&inner[inner.rfind(quote)? + 1..])
 }
 
 /// Whether `target` ends with the offsets `['keys…']`, in order.
@@ -82,7 +67,7 @@ impl Backend {
     pub(crate) fn drupal_plugin_classes(&self, kind: StringKeyKind, id: &str) -> Vec<Atom> {
         let mut found: Vec<Atom> = Vec::new();
         self.visit_declaring_symbol_maps(|_, map| {
-            for site in &map.drupal_plugin_classes {
+            for site in &map.drupal.plugin_classes {
                 let at = map.spans.partition_point(|span| span.start < site.start);
                 let declares_id = map.spans[at..]
                     .iter()

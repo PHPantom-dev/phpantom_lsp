@@ -184,8 +184,7 @@ impl Backend {
         // What Magento runs for a type is the class its `di.xml` preferences
         // name, the one in effect in the file's own area first.
         let preferred = if self.is_magento_project() {
-            let area = crate::util::uri_to_path(uri).and_then(|path| self.magento_area_of(&path));
-            self.magento_preference_locations(target.fqn().as_str(), area)
+            self.magento_preferred_locations(uri, target.fqn().as_str())
         } else {
             Vec::new()
         };

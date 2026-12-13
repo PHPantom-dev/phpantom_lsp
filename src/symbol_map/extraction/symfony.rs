@@ -2705,7 +2705,7 @@ pub(crate) fn emit_messenger_handler_sites(class: &Class<'_>, ctx: &mut Extracti
 
 /// The message class a `handles:` names: `Foo::class`, or a class name
 /// written out as a string.
-pub(super) fn message_class(handles: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Option<String> {
+pub(crate) fn message_class(handles: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> Option<String> {
     if let Some(identifier) = crate::parser::class_fetch_identifier(handles) {
         let written = bytes_to_str(identifier.value());
         let resolved = ctx

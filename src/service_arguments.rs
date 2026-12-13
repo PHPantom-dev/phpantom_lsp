@@ -22,6 +22,10 @@ pub(crate) enum Target {
     },
     /// The constructor of a class or Magento virtual type a `di.xml`
     /// names, which is the class at the end of the virtual type's chain.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoType {
         name: Atom,
     },

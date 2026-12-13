@@ -36,20 +36,6 @@ impl Backend {
         self.app_root(composer::AppFramework::Symfony)
     }
 
-    /// The Yii application's root, where its `config/` and
-    /// `composer.json` are read: the Yii subproject a monorepo workspace
-    /// holds, or the workspace root otherwise.
-    pub(crate) fn yii_root(&self) -> Option<PathBuf> {
-        self.app_root(composer::AppFramework::Yii)
-    }
-
-    /// The Tempest application's root, where discovery and view paths
-    /// start: the Tempest subproject a monorepo workspace holds, or the
-    /// workspace root otherwise.
-    pub(crate) fn tempest_root(&self) -> Option<PathBuf> {
-        self.app_root(composer::AppFramework::Tempest)
-    }
-
     /// The base path of `framework`'s application: the subproject of the
     /// workspace that holds it, or the workspace root when none does.
     pub(crate) fn app_root(&self, framework: composer::AppFramework) -> Option<PathBuf> {
@@ -266,5 +252,22 @@ impl Backend {
         let name = self.client_name.lock();
         name.get(.."Claude Code".len())
             .is_some_and(|head| head.eq_ignore_ascii_case("Claude Code"))
+    }
+
+    /// Whether the project builds a Symfony service container, as Symfony
+    /// and Drupal both do: service IDs and container parameters are read in
+    /// either.
+    pub(crate) fn reads_service_container(&self) -> bool {
+        self.is_symfony_project() || self.is_drupal_project()
+    }
+
+    /// Whether `uri` is code Composer installs and overwrites: a vendor
+    /// package, or Drupal core or a contributed extension in the web root.
+    /// Rename and move never edit it.
+    pub(crate) fn is_installed_package_uri(&self, uri: &str, vendor_prefixes: &[String]) -> bool {
+        vendor_prefixes
+            .iter()
+            .any(|prefix| uri.starts_with(prefix.as_str()))
+            || self.is_drupal_read_only_uri(uri)
     }
 }

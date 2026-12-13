@@ -22,8 +22,9 @@ use std::sync::Arc;
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::drupal::sites::DrupalRouteSite;
 use crate::php_type::{PhpType, TypeKind};
-use crate::symbol_map::{DrupalRouteSite, SymbolMap};
+use crate::symbol_map::SymbolMap;
 
 /// The project's routes, by the methods they dispatch to.
 #[derive(Default)]
@@ -213,10 +214,10 @@ impl Backend {
         }
         let mut index = RouteIndex::default();
         self.visit_declaring_symbol_maps(|uri, map| {
-            if !map.drupal_routes.is_empty() {
+            if !map.drupal.routes.is_empty() {
                 index.uris.insert(uri.to_string());
             }
-            for route in &map.drupal_routes {
+            for route in &map.drupal.routes {
                 let route = Arc::new(route.clone());
                 for handler in [&route.controller, &route.title_callback]
                     .into_iter()
@@ -242,7 +243,7 @@ impl Backend {
         let stale = match self.drupal.route_index.read().as_ref() {
             None => false,
             Some(index) => {
-                map.is_some_and(|map| !map.drupal_routes.is_empty()) || index.uris.contains(uri)
+                map.is_some_and(|map| !map.drupal.routes.is_empty()) || index.uris.contains(uri)
             }
         };
         if stale {

@@ -4,7 +4,7 @@
 use crate::common::{
     hover_text_at, initialize_with_options, message_text, offset_position, open_document,
 };
-use crate::drupal_services::{definitions_at, position_in, uri_for};
+use crate::navigation_helpers::{definitions_at, position_in, uri_for};
 use phpantom_lsp::Backend;
 
 const MAGENTO: &str = r#"{

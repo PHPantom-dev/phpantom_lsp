@@ -29,7 +29,7 @@
 //! beside the spans instead, as a [`YiiRelationSite`].
 //!
 //! [`DocblockMemberRef::YiiAttribute`]: crate::symbol_map::DocblockMemberRef::YiiAttribute
-//! [`YiiRelationSite`]: crate::symbol_map::YiiRelationSite
+//! [`YiiRelationSite`]: crate::yii::sites::YiiRelationSite
 
 use std::sync::Arc;
 

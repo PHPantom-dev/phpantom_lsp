@@ -84,14 +84,20 @@ impl Backend {
             .epoch
             .begin_publication(updates.iter().map(|update| update.uri.as_str()));
 
+        #[cfg(feature = "doctrine")]
         let mut connections_changed = false;
+        #[cfg(not(feature = "doctrine"))]
+        let connections_changed = false;
         for update in &updates {
             self.note_tempest_php_change(&update.uri);
-            connections_changed |= crate::doctrine::connection::record(
-                &self.doctrine_connections,
-                &update.uri,
-                update.doctrine_connections.clone(),
-            );
+            #[cfg(feature = "doctrine")]
+            {
+                connections_changed |= crate::doctrine::connection::record(
+                    &self.doctrine_connections,
+                    &update.uri,
+                    update.doctrine_connections.clone(),
+                );
+            }
         }
 
         let old_classes_by_update: Vec<Vec<Arc<ClassInfo>>> = {

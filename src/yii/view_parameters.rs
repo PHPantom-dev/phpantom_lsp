@@ -16,7 +16,7 @@
 //! its first statement, after the opening tag, `declare`, and `use`
 //! statements.  That block is the template's signature: a render call's
 //! keys complete from it, navigate to it, and are checked against it (see
-//! `diagnostics/yii_view_parameters.rs`).  A parameter's key names the view
+//! `yii/diagnostics/view_parameters.rs`).  A parameter's key names the view
 //! as well as the parameter (see [`parameter_key`]), since a name only
 //! means something to the template it is passed to.
 //!
@@ -422,7 +422,7 @@ impl Backend {
         let mut names: HashSet<String> = HashSet::from([CSRF_PARAMETER.to_string()]);
         let mut unread = false;
         self.visit_declaring_symbol_maps(|_, map| {
-            unread |= map.sets_unread_yii_view_parameters;
+            unread |= map.yii.sets_unread_view_parameters;
             for span in &map.spans {
                 if let SymbolKind::StringKey {
                     kind: StringKeyKind::YiiViewParameter,

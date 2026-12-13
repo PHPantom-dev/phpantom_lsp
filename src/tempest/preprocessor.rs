@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
+use crate::Backend;
 use crate::template::source_map::TemplateSourceMap;
 
 use super::syntax::{Token, tokens};
@@ -15,9 +17,42 @@ struct OpenTag<'a> {
     isolated: bool,
 }
 
+impl Backend {
+    /// Lower `uri` to virtual PHP if it is a Tempest view, seeded from the
+    /// scope its renders were last inferred to pass, which is handed back
+    /// with the lowering.
+    pub(crate) fn lower_tempest_view(
+        &self,
+        uri: &str,
+        content: &str,
+    ) -> Option<(String, TemplateSourceMap, Option<Arc<super::Scope>>)> {
+        if !self.is_tempest_view(uri) {
+            return None;
+        }
+        self.tempest
+            .has_views
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let scope = self.tempest.scopes.read().get(uri).cloned();
+        let (virtual_php, source_map) = preprocess_with_scope(content, scope.as_deref());
+        Some((virtual_php, source_map, scope))
+    }
+
+    /// Whether a lowering of the Tempest view `uri` seeded from `scope`
+    /// was overtaken by a newer inferred scope.  `false` for any file that
+    /// is not a Tempest view.
+    pub(crate) fn tempest_lowering_is_stale(
+        &self,
+        uri: &str,
+        scope: Option<&Arc<super::Scope>>,
+    ) -> bool {
+        self.is_tempest_view(uri) && scope != self.tempest.scopes.read().get(uri)
+    }
+}
+
 /// Produce virtual PHP with exact mappings for every copied expression.
 /// Attributes are evaluated inside the element's control flow, regardless
 /// of where they are written in the opening tag.
+#[cfg(test)]
 pub(crate) fn preprocess(source: &str) -> (String, TemplateSourceMap) {
     preprocess_with_scope(source, None)
 }

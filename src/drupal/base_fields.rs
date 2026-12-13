@@ -26,11 +26,12 @@ use super::fields::{EntityTypeFields, FIELDABLE_ENTITY, Field, FieldDeclaration,
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::PhpType;
-use crate::symbol_map::{
+use crate::drupal::sites::{
     BaseFieldMethodSite, BaseFieldName, DefaultTarget, EntityTypeSite, FieldItemSite,
-    FieldStorageSite, FieldTarget, MethodScope, SymbolMap,
+    FieldStorageSite, FieldTarget, MethodScope,
 };
+use crate::php_type::PhpType;
+use crate::symbol_map::SymbolMap;
 use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH};
 
 /// The item list class of a field type that names none.
@@ -64,8 +65,8 @@ impl FieldSources {
         declarations: impl FnOnce() -> bool,
         storage: impl FnOnce() -> bool,
     ) -> Option<Self> {
-        let fields = map.drupal_fields.as_deref();
-        let declares = (!map.entity_types.is_empty()
+        let fields = map.drupal.fields.as_deref();
+        let declares = (!map.drupal.entity_types.is_empty()
             || fields.is_some_and(|fields| {
                 !fields.base_field_methods.is_empty() || !fields.field_items.is_empty()
             }))

@@ -1213,6 +1213,7 @@ fn default_providers_omits_laravel_when_not_laravel() {
     );
 }
 
+#[cfg(feature = "drupal")]
 #[test]
 fn default_providers_adds_drupal_only_in_drupal() {
     assert_eq!(

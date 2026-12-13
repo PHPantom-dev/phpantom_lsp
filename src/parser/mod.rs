@@ -46,9 +46,9 @@ mod file_declarations;
 mod functions;
 mod index_update;
 mod initializers;
-pub(crate) use initializers::{
-    expand_class_file_constants, qualify_unqualified_constant_names, skip_heredoc,
-};
+#[cfg(feature = "tempest")]
+pub(crate) use initializers::skip_heredoc;
+pub(crate) use initializers::{expand_class_file_constants, qualify_unqualified_constant_names};
 mod name_resolution;
 mod namespace_recovery;
 mod params;

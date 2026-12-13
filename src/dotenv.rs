@@ -16,6 +16,7 @@ use crate::Backend;
 /// The value the dotenv files of the Symfony project at `root` give `name`
 /// in its default environment: `.env`, overridden by `.env.local`, then
 /// `.env.dev` and `.env.dev.local`.
+#[cfg(feature = "doctrine")]
 pub(crate) fn symfony_value(root: &Path, name: &str) -> Option<String> {
     symfony_declaration(root, name).map(|(_, value)| value)
 }

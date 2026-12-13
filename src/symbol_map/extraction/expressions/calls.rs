@@ -341,7 +341,7 @@ fn extract_function_call<'a>(
                 );
             }
             emit_clone_with_spans(func_call, ctx);
-            super::super::tempest::emit_function_call(func_call, ident, ctx);
+            crate::tempest::record_function_call(func_call, ident, ctx);
             ctx.spans.push(SymbolSpan {
                 start: ident.span().start.offset,
                 end: ident.span().end.offset,
@@ -680,6 +680,7 @@ pub(super) fn extract_partial_application_expr<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(feature = "drupal", feature = "laravel"))]
     use crate::names::OwnedResolvedNames;
     #[cfg(feature = "laravel")]
     use crate::symbol_map::StringKeyDependency;
@@ -687,6 +688,7 @@ mod tests {
     /// The service IDs `\Drupal::service()` names in `php`, extracted for a
     /// project that builds a Symfony service container, and is a Drupal
     /// site when `drupal` holds.
+    #[cfg(feature = "drupal")]
     fn drupal_service_ids(php: &str, drupal: bool) -> Vec<String> {
         let arena = mago_allocator::LocalArena::new();
         let file_id = mago_database::file::FileId::new(b"test.php");
@@ -723,6 +725,7 @@ mod tests {
             .collect()
     }
 
+    #[cfg(feature = "drupal")]
     #[test]
     fn drupal_service_lookups_name_a_service_only_in_a_drupal_site() {
         let php = "<?php\n\\Drupal::service('acme.greeter');\n";

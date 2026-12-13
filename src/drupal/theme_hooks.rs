@@ -35,9 +35,10 @@ use tower_lsp_server::gen_lsp_types::{Location, Range};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
+use crate::drupal::sites::HookRole;
 use crate::names::OwnedResolvedNames;
 use crate::parser::resolved_string_literal;
-use crate::symbol_map::{HookRole, StringKeyKind, SymbolKind, SymbolMap};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap};
 
 /// The extension every Twig template file name ends with.
 pub(crate) const TEMPLATE_SUFFIX: &str = ".html.twig";
@@ -298,10 +299,11 @@ fn theme_implementations(map: &SymbolMap) -> Vec<(u32, String)> {
                 ..
             } if key == "theme" => {
                 let at = map
-                    .drupal_hooks
+                    .drupal
+                    .hooks
                     .binary_search_by_key(&span.start, |site| site.start)
                     .ok()?;
-                match &map.drupal_hooks[at].role {
+                match &map.drupal.hooks[at].role {
                     HookRole::Implementation {
                         extension,
                         collected: true,

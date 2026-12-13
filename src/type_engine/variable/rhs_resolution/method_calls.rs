@@ -282,7 +282,7 @@ pub(super) fn resolve_named_member_call<'b>(
 
     // `$block->getData('view_model')` in a Magento template: typed by the
     // arguments the layouts give the blocks that render it.
-    if let Some(result) = super::magento_calls::try_resolve_block_data_type(
+    if let Some(result) = crate::magento::try_resolve_block_data_type(
         object,
         method_name,
         argument_list,
@@ -294,7 +294,7 @@ pub(super) fn resolve_named_member_call<'b>(
 
     // `$layout->getBlock('page.title')` and `$block->getChildBlock('form')`:
     // typed by the classes the Magento layouts give the block.
-    if let Some(result) = super::magento_calls::try_resolve_block_lookup_type(
+    if let Some(result) = crate::magento::try_resolve_block_lookup_type(
         method_name,
         argument_list,
         &owner_classes,
@@ -307,24 +307,22 @@ pub(super) fn resolve_named_member_call<'b>(
     // class.  The entity type rides on the receiver's type argument, not on
     // any owner class.
     if let Some(result) =
-        super::drupal_calls::try_resolve_entity_load_type(method_name, &receiver_resolved, ctx)
+        crate::drupal::try_resolve_entity_load_type(method_name, &receiver_resolved, ctx)
     {
         return result;
     }
     // An entity query on a tagged storage, and the count and the IDs a
     // tagged query gives.
-    if let Some(result) = super::drupal_calls::try_resolve_entity_query_call_type(
-        method_name,
-        &receiver_resolved,
-        ctx,
-    ) {
+    if let Some(result) =
+        crate::drupal::try_resolve_entity_query_call_type(method_name, &receiver_resolved, ctx)
+    {
         return result;
     }
 
     // A Doctrine query's result methods: the row type rides on the query's
     // type arguments, which its DQL decided.
     if let Some(argument_list) = argument_list
-        && let Some(result) = super::doctrine_calls::try_resolve_query_result_type(
+        && let Some(result) = crate::doctrine::try_resolve_query_result_type(
             method_name,
             &receiver_resolved,
             argument_list,
@@ -336,7 +334,7 @@ pub(super) fn resolve_named_member_call<'b>(
     // A Doctrine query builder that carries the DQL it has built: the next
     // call on it adds to that DQL, and `getQuery()` is typed by it.
     if let Some(argument_list) = argument_list
-        && let Some(result) = super::doctrine_calls::try_resolve_dql_builder_call(
+        && let Some(result) = crate::doctrine::try_resolve_dql_builder_call(
             method_name,
             &receiver_resolved,
             argument_list,
@@ -387,7 +385,7 @@ pub(super) fn resolve_named_member_call<'b>(
             {
                 return result;
             }
-            if let Some(result) = super::doctrine_calls::try_resolve_create_query_type(
+            if let Some(result) = crate::doctrine::try_resolve_create_query_type(
                 owner,
                 method_name,
                 argument_list,
@@ -395,7 +393,7 @@ pub(super) fn resolve_named_member_call<'b>(
             ) {
                 return result;
             }
-            if let Some(result) = super::doctrine_calls::try_resolve_builder_owner_call(
+            if let Some(result) = crate::doctrine::try_resolve_builder_owner_call(
                 owner,
                 &receiver_resolved,
                 method_name,
@@ -404,12 +402,9 @@ pub(super) fn resolve_named_member_call<'b>(
             ) {
                 return result;
             }
-            if let Some(ty) = crate::type_engine::call_resolution::repository_at_call(
-                owner,
-                method_name,
-                &arg_refs,
-                &rctx,
-            ) {
+            if let Some(ty) =
+                crate::doctrine::repository_at_call(owner, method_name, &arg_refs, &rctx)
+            {
                 return crate::type_engine::type_ops::resolution::resolved_types_for_hint(
                     ty,
                     "",
@@ -417,7 +412,7 @@ pub(super) fn resolve_named_member_call<'b>(
                     ctx.file.class_loader,
                 );
             }
-            if let Some(result) = super::drupal_calls::try_resolve_entity_storage_type(
+            if let Some(result) = crate::drupal::try_resolve_entity_storage_type(
                 owner,
                 method_name,
                 argument_list,
@@ -425,7 +420,7 @@ pub(super) fn resolve_named_member_call<'b>(
             ) {
                 return result;
             }
-            if let Some(result) = super::drupal_calls::try_resolve_plugin_instance_type(
+            if let Some(result) = crate::drupal::try_resolve_plugin_instance_type(
                 owner,
                 method_name,
                 argument_list,
@@ -433,7 +428,7 @@ pub(super) fn resolve_named_member_call<'b>(
             ) {
                 return result;
             }
-            if let Some(result) = super::drupal_calls::try_resolve_config_object_type(
+            if let Some(result) = crate::drupal::try_resolve_config_object_type(
                 owner,
                 method_name,
                 argument_list,
@@ -441,12 +436,9 @@ pub(super) fn resolve_named_member_call<'b>(
             ) {
                 return result;
             }
-            if let Some(result) = super::drupal_calls::try_resolve_field_list_type(
-                owner,
-                method_name,
-                argument_list,
-                ctx,
-            ) {
+            if let Some(result) =
+                crate::drupal::try_resolve_field_list_type(owner, method_name, argument_list, ctx)
+            {
                 return result;
             }
             if let Some(result) =

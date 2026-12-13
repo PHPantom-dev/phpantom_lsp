@@ -185,10 +185,10 @@ impl Backend {
             // those it is merged over, which the key alone does not say.
             SymbolKind::StringKey { kind, key, .. }
                 if self.is_magento_project()
-                    && let Some(named) =
-                        crate::magento::declaration_names::NamedKind::of_string_key(kind) =>
+                    && let Some(locations) =
+                        self.magento_name_definitions(kind, &key, uri, span.start) =>
             {
-                self.magento_name_definitions(named, &key, uri, span.start)
+                locations
             }
             SymbolKind::StringKey { kind, key, .. } if self.string_key_kind_enabled(kind) => {
                 crate::definition::resolve_string_key(self, &kind, &key, uri)

@@ -45,6 +45,7 @@ fn hints_at_line(hints: &[InlayHint], line: u32) -> Vec<&InlayHint> {
 }
 
 #[tokio::test]
+#[cfg(feature = "tempest")]
 async fn tempest_parameter_hints_follow_the_view_viewport_and_reordered_attributes() {
     let backend = create_test_backend();
     let function_uri =

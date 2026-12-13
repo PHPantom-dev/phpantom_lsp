@@ -40,6 +40,64 @@ pub(crate) struct RouteAttribute {
     pub parameters: Box<[RouteParameter]>,
 }
 
+/// What a file's symbol map records for Tempest's router.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FileRoutes {
+    /// Method attributes whose URI argument may declare a route.  Their
+    /// classes are confirmed through the `Route` interface on lookup.
+    pub(crate) attributes: Box<[RouteAttribute]>,
+    /// Sorted argument-list starts of calls to the resolved `uri()` helper.
+    pub(crate) uri_calls: Box<[u32]>,
+}
+
+impl FileRoutes {
+    /// Whether the file declares a route attribute.
+    pub(crate) fn declares_routes(&self) -> bool {
+        !self.attributes.is_empty()
+    }
+
+    /// The bytes the routes hold on the heap.
+    #[cfg(feature = "mem-audit")]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        std::mem::size_of_val(self.attributes.as_ref())
+            + std::mem::size_of_val(self.uri_calls.as_ref())
+            + self
+                .attributes
+                .iter()
+                .map(RouteAttribute::heap_bytes)
+                .sum::<usize>()
+    }
+}
+
+/// The routes a file's extraction has collected so far.
+#[derive(Default)]
+pub(crate) struct FileRoutesBuilder {
+    pub(crate) attributes: Vec<RouteAttribute>,
+    pub(crate) uri_calls: Vec<u32>,
+}
+
+impl FileRoutesBuilder {
+    pub(crate) fn finish(mut self) -> FileRoutes {
+        self.uri_calls.sort_unstable();
+        FileRoutes {
+            attributes: self.attributes.into_boxed_slice(),
+            uri_calls: self.uri_calls.into_boxed_slice(),
+        }
+    }
+}
+
+impl RouteAttribute {
+    /// The bytes the attribute holds on the heap.
+    #[cfg(feature = "mem-audit")]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.path.capacity()
+            + self.original_path.as_deref().map_or(0, str::len)
+            + std::mem::size_of_val(self.decorators.as_ref())
+            + self.placeholders.capacity() * std::mem::size_of::<(u32, u32)>()
+            + std::mem::size_of_val(self.parameters.as_ref())
+    }
+}
+
 /// Prefix values are indexed immediately; other attributes need their PHP type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RouteDecorator {
@@ -172,6 +230,7 @@ impl Backend {
     ) -> Vec<u32> {
         let shared: Vec<_> = map
             .tempest_routes
+            .attributes
             .iter()
             .filter(|route| {
                 route.parameters.iter().any(|parameter| {
@@ -184,7 +243,7 @@ impl Backend {
             .collect();
         let mut scopes = Vec::new();
         if !shared.is_empty() {
-            for route in &map.tempest_routes {
+            for route in &map.tempest_routes.attributes {
                 if route
                     .placeholders
                     .iter()
@@ -218,11 +277,16 @@ impl Backend {
         let Some(controller_map) = self.symbol_map_for(uri) else {
             return;
         };
-        let Some(route) = controller_map.tempest_routes.iter().find(|route| {
-            route.parameters.iter().any(|p| {
-                p.name == name && controller_map.find_variable_scope(name, p.offset) == scope
-            }) && self.is_tempest_route(route)
-        }) else {
+        let Some(route) = controller_map
+            .tempest_routes
+            .attributes
+            .iter()
+            .find(|route| {
+                route.parameters.iter().any(|p| {
+                    p.name == name && controller_map.find_variable_scope(name, p.offset) == scope
+                }) && self.is_tempest_route(route)
+            })
+        else {
             return;
         };
         let related_scopes = self
@@ -234,6 +298,7 @@ impl Backend {
         let mut decorators = super::route_decorators::Decorators::default();
         let action_routes: Vec<_> = controller_map
             .tempest_routes
+            .attributes
             .iter()
             .filter(|candidate| {
                 ((candidate.class == route.class && candidate.method == route.method)
@@ -248,7 +313,7 @@ impl Backend {
             .map(|route| decorators.resolve(self, route))
             .collect();
         for (file_uri, map) in self.user_file_symbol_maps() {
-            if map.tempest_routes.is_empty() && map.tempest_uri_calls.is_empty() {
+            if map.tempest_routes.attributes.is_empty() && map.tempest_routes.uri_calls.is_empty() {
                 continue;
             }
             let Some(content) = self.reference_file_content_arc(&file_uri) else {
@@ -266,7 +331,7 @@ impl Backend {
                     range: byte_range_to_lsp_range(&content, start as usize, end as usize),
                 })
             };
-            for declaration in &map.tempest_routes {
+            for declaration in &map.tempest_routes.attributes {
                 if !action_routes.iter().any(|candidate| {
                     candidate.class == declaration.class && candidate.method == declaration.method
                 }) || !self.is_tempest_route(declaration)
@@ -282,7 +347,8 @@ impl Backend {
             let ctx = self.file_context(&file_uri);
             for call in &map.call_sites {
                 if map
-                    .tempest_uri_calls
+                    .tempest_routes
+                    .uri_calls
                     .binary_search(&call.args_start)
                     .is_err()
                 {
@@ -375,7 +441,7 @@ impl Backend {
         let mut actions = std::collections::HashSet::new();
         let mut decorators = super::route_decorators::Decorators::default();
         self.visit_declaring_symbol_maps(|uri, map| {
-            for route in &map.tempest_routes {
+            for route in &map.tempest_routes.attributes {
                 if *confirmed
                     .entry(route.attribute)
                     .or_insert_with(|| self.is_tempest_route(route))
@@ -435,14 +501,14 @@ impl Backend {
         let Some(map) = self.symbol_map_for(uri) else {
             return Vec::new();
         };
-        if map.tempest_routes.is_empty() && map.tempest_uri_calls.is_empty() {
+        if map.tempest_routes.attributes.is_empty() && map.tempest_routes.uri_calls.is_empty() {
             return Vec::new();
         }
         if !map.built_from(content) {
             return Vec::new();
         }
         let mut targets = Vec::new();
-        for route in &map.tempest_routes {
+        for route in &map.tempest_routes.attributes {
             if let Some(&(start, end)) = route
                 .placeholders
                 .iter()
@@ -462,7 +528,8 @@ impl Backend {
             return Vec::new();
         };
         if map
-            .tempest_uri_calls
+            .tempest_routes
+            .uri_calls
             .binary_search(&call.args_start)
             .is_err()
         {
@@ -604,7 +671,7 @@ impl Backend {
         let offset = position_to_offset(content, position) as usize;
         let (quote, _) = code.open_string?;
         if let Some(map) = self.symbol_map_for(uri) {
-            for route in &map.tempest_routes {
+            for route in &map.tempest_routes.attributes {
                 if route.start as usize != quote + 1 || !self.is_tempest_route(route) {
                     continue;
                 }

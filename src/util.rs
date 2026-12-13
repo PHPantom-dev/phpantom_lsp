@@ -282,6 +282,7 @@ pub(crate) fn canonical_path_for_comparison(path: &Path) -> std::path::PathBuf {
 /// [`canonical_path_for_comparison`]), for matching a URI the client sent
 /// against one built from a canonical path.  A URI that names no file is
 /// returned as it is.
+#[cfg(feature = "magento")]
 pub(crate) fn canonical_uri(uri: &str) -> String {
     uri_to_path(uri).map_or_else(
         || uri.to_owned(),

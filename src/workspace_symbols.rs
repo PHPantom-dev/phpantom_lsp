@@ -571,23 +571,22 @@ impl Backend {
         // ── Yii path aliases ────────────────────────────────────────
         // Matched with or without the `@`, which users may leave off.
         if self.is_yii_project() {
-            let aliases = self.yii_aliases();
-            for (name, declaration) in aliases.declarations() {
-                let Some(tier) = match_tier(name, &query_lower)
-                    .or_else(|| match_tier(name.strip_prefix('@').unwrap_or(name), &query_lower))
+            for (name, file, range) in self.yii_alias_declarations() {
+                let Some(tier) = match_tier(&name, &query_lower)
+                    .or_else(|| match_tier(name.strip_prefix('@').unwrap_or(&name), &query_lower))
                 else {
                     continue;
                 };
-                let Some(file_uri) = crate::util::path_to_url(&declaration.file) else {
+                let Some(file_uri) = crate::util::path_to_url(&file) else {
                     continue;
                 };
                 pending.push(PendingSymbol {
-                    name: name.to_string(),
+                    name,
                     kind: SymbolKind::Constant,
                     tags: None,
                     container_name: None,
                     file_uri: file_uri.to_string(),
-                    placement: Placement::At(declaration.range.start),
+                    placement: Placement::At(range.start),
                     tier,
                 });
             }

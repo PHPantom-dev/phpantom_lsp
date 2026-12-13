@@ -67,7 +67,6 @@
 //!   [`find_symbols`], and the state-machine helpers they share).
 //! - [`discovery`] — PSR-4, workspace and include-path discovery, and
 //!   the parallel batch scanning built on top of the lexer.
-//! - [`drupal`] — the Drupal web-root scan.
 //! - [`vendor`] — the packages `installed.json` lists, and the autoload
 //!   sources each one declares.
 //! - [`walk`] — the `.gitignore`-aware directory walks.
@@ -80,7 +79,6 @@ use std::path::{Path, PathBuf};
 use memmap2::Mmap;
 
 mod discovery;
-mod drupal;
 mod filters;
 mod lexer;
 mod vendor;
@@ -90,12 +88,12 @@ pub(crate) use discovery::{
     collect_include_files, is_phpstorm_stubs_checkout, scan_class_aliases, scan_roots_full,
     scan_stub_paths,
 };
+#[cfg(feature = "drupal")]
+pub(crate) use discovery::{progress_add_total, scan_files_parallel_noting};
 pub use discovery::{
     scan_directories, scan_include_paths, scan_psr4_directories, scan_psr4_directories_with_skip,
     scan_workspace_fallback, scan_workspace_fallback_full,
 };
-pub(crate) use drupal::DRUPAL_PHP_EXTENSIONS;
-pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
 pub use filters::{
     DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
 };
@@ -109,6 +107,8 @@ pub(crate) use walk::{
     collect_php_files_gitignore, collect_workspace_files_gitignore,
     collect_workspace_index_files_gitignore,
 };
+#[cfg(feature = "drupal")]
+pub(crate) use walk::{is_file_entry, walk_parallel};
 
 // ─── File reading ────────────────────────────────────────────────────────────
 

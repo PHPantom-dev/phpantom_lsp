@@ -87,7 +87,7 @@ impl Backend {
     /// valid, which ordinary class completion already offers, and the set of
     /// keys is open besides — a list of them would read as the whole answer
     /// when it is not.  A Yii view is completed a directory at a time from
-    /// the files under the view path (`crate::completion::yii_views`).
+    /// the files under the view path (`crate::yii::completion::views`).
     fn string_key_candidates(&self, kind: &StringKeyKind, typed_prefix: &str) -> Arc<[String]> {
         match kind {
             StringKeyKind::Route => self.cached_route_names(),
@@ -189,12 +189,12 @@ impl Backend {
             // only the Symfony completion knows, and a route argument from
             // the routes of the handler it is written in, and a Yii URL
             // argument or a Drupal route parameter from the route its call
-            // names (`crate::completion::yii_route_params`), and a theme hook's
+            // names (`crate::yii::completion::route_params`), and a theme hook's
             // variable from the `#theme` of its render array, and a DI
             // definition's argument from the method it is passed to, and a
             // plugin ID from the manager its receiver is, and a Yii view's
             // parameter from the template its render names
-            // (`crate::completion::yii_views`), and a field name from the
+            // (`crate::yii::completion::views`), and a field name from the
             // entity types its receiver may hold.  A hook name is
             // completed with its patterns as snippets, which only the
             // WordPress completion builds.
@@ -241,19 +241,19 @@ impl Backend {
             // completion (`symfony_declared_names`).
             StringKeyKind::MagentoObjectType => Arc::new([]),
             // Any string can start with an alias, so the names are offered
-            // wherever one is typed (`crate::completion::yii_aliases`).
+            // wherever one is typed (`crate::yii::completion::aliases`).
             StringKeyKind::YiiAlias => Arc::new([]),
             // A string holds several class names, and only the one being
             // typed is replaced (`crate::completion::css_classes`).
             StringKeyKind::CssClass => Arc::new([]),
             // The keys of a params read are offered a level at a time, under
-            // the keys read before it (`crate::completion::yii_params`).
+            // the keys read before it (`crate::yii::completion::params`).
             StringKeyKind::YiiParam => Arc::new([]),
             // A path is completed a directory at a time from the files on
             // disk (see `laravel_string_key_response`).
             StringKeyKind::Asset | StringKeyKind::ViteAsset => Arc::new([]),
             // So is a file an asset bundle lists, from the directory the
-            // bundle names (`crate::completion::yii_assets`).
+            // bundle names (`crate::yii::completion::assets`).
             StringKeyKind::YiiAssetFile => Arc::new([]),
         }
     }

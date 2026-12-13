@@ -23,10 +23,13 @@ use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
 use std::sync::Arc;
 
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
 use crate::completion::source::code_context::CodeContext;
 use crate::php_type::{PhpType, TypeKind};
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
+use crate::text_scan::is_escaped;
 use crate::text_scan::{
-    CodeOffsets, is_escaped, keyword_starts_at, split_top_level_arrow, split_top_level_commas,
+    CodeOffsets, keyword_starts_at, split_top_level_arrow, split_top_level_commas,
 };
 use crate::types::{BracketSegment, ClassInfo};
 
@@ -36,6 +39,7 @@ use crate::type_engine::resolver::ResolutionCtx;
 
 pub(crate) use crate::type_engine::subject_expr::parse_new_expression_class as extract_new_expression_class;
 
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// A call whose argument array holds the key the cursor is typing.
 ///
 /// Recovered from `foo('name', ['key|' => …])`-shaped source text by
@@ -53,6 +57,7 @@ pub(crate) struct ArrayKeyCall<'a> {
     pub before_callee: &'a str,
 }
 
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// Resolve the enclosing `foo('name', [ '|' => … ])` call from the lexical
 /// context of the array key being typed.
 ///
@@ -81,6 +86,7 @@ pub(crate) fn enclosing_array_key_call<'a>(
     })
 }
 
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// The value of a call's first argument when it is a plain string literal,
 /// given the offset of the `(` that opens the argument list.
 fn first_string_argument(content: &str, paren_open: usize) -> Option<String> {
@@ -98,6 +104,7 @@ fn first_string_argument(content: &str, paren_open: usize) -> Option<String> {
     Some(inner[..end].to_string())
 }
 
+#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// Split off a trailing PHP identifier (`[A-Za-z0-9_]+`) from `s`, returning
 /// `(identifier, remainder_before_it)`.
 pub(crate) fn split_trailing_ident(s: &str) -> (&str, &str) {

@@ -190,6 +190,7 @@ async fn a_call_completes_the_public_methods_of_the_class() {
     assert_eq!(labels, vec!["setLogger", "setRetries", "setTransport"]);
 }
 
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_services_file_navigates_and_completes_its_calls() {
     let greeter = "<?php\nnamespace Drupal\\acme;\nclass Greeter {\n    public function setGreeting(string $greeting): void {}\n}\n";

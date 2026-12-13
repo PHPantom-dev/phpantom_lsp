@@ -906,6 +906,10 @@ pub(crate) enum OriginKind {
     Global,
     /// A variable the Drupal theme hook `hook` declares for its templates:
     /// a key of its `variables`, or its `render element`.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     ThemeHook { hook: String },
 }
 

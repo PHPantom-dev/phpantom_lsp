@@ -10,10 +10,12 @@ pub struct SourceSpans {
 }
 
 impl SourceSpans {
+    #[cfg(any(test, feature = "tempest"))]
     pub(crate) fn push(&mut self, source: Range, php: Range) {
         self.spans.push((source, php));
     }
 
+    #[cfg(any(test, feature = "tempest"))]
     pub(crate) fn finish(&mut self) {
         self.source_order = (0..self.spans.len()).collect();
         self.source_order

@@ -614,6 +614,7 @@ const TYPE_HINT_KEY_MARKER: &str = "\0type-hint";
 /// The result is cached alongside the plain specialisation, so a type such
 /// as `Builder<User>` is specialised and given its scopes once rather than
 /// copied and re-injected at every resolution.
+#[cfg(feature = "drupal")]
 pub fn resolve_class_for_type_hint(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
@@ -716,6 +717,7 @@ pub(crate) fn resolve_class_for_field_type_hint(
         cache,
     );
     // `EntityRepository<User>` finds the entity its argument names.
+    #[cfg(feature = "doctrine")]
     if !generic_args.is_empty() {
         let doctrine = cache
             .map(|c| c.read().doctrine().clone())
@@ -913,7 +915,7 @@ fn apply_post_merge_stages(
     // cache-less code paths and tests, and Drupal off.
     let (is_laravel, is_drupal) = {
         let cache = cache.read();
-        (cache.is_laravel_enabled(), cache.drupal().is_enabled())
+        (cache.is_laravel_enabled(), cache.drupal_enabled())
     };
 
     // ── Pre-provider patches ────────────────────────────────────────
@@ -1173,6 +1175,7 @@ fn apply_post_merge_stages(
     // A repository bound to its entity through its own `@extends` chain
     // (`UserRepository extends ServiceEntityRepository<User>`); one bound
     // by a type argument gets them in `resolve_class_for_type_hint`.
+    #[cfg(feature = "doctrine")]
     if effective_class.parent_class.is_some() {
         let doctrine = cache.read().doctrine().clone();
         crate::doctrine::apply_to_repository(merged, effective_class, &[], class_loader, &doctrine);

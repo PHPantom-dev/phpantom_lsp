@@ -7,14 +7,14 @@
 //! A view is named by a path (`__DIR__ . '/template'`) or by a name the
 //! renderer's view path prefixes (`render('index')` after
 //! `withViewPath('@views/blog')`).  Symbol-map extraction
-//! (`symbol_map/extraction/yii.rs`) spells each one as the path it names,
+//! (`extraction/views.rs`) spells each one as the path it names,
 //! alias and all, as a [`YiiView`](crate::symbol_map::StringKeyKind::YiiView)
 //! key, and [`views`] resolves that key to a template file through the
 //! aliases the project's configuration declares (see [`aliases`]).
 //!
 //! A route is declared in PHP, by a `Route` definition in the arrays the
 //! router's configuration returns, and read in PHP, so both sides are spans
-//! in the symbol maps of PHP files (see `symbol_map/extraction/yii_routes.rs`).
+//! in the symbol maps of PHP files (see `extraction/routes.rs`).
 //! The files that declare one are tracked with Symfony's (see
 //! [`crate::symfony`]), and what a route's name alone does not say, its path
 //! and its handler, is kept beside its span (see
@@ -59,120 +59,78 @@
 //! The parameters a render call passes its view are spans keyed by the view
 //! and the name, read against the `@var` block the template opens with (see
 //! [`view_parameters`]).
+//!
+//! Yii support is compiled only with the `yii` Cargo feature.  The core
+//! reaches it through the items this module exports and the `Backend`
+//! methods named `*yii*`, never through its submodules.  With the feature
+//! off they come from `disabled.rs`, with the same signatures, and find
+//! nothing, so no call site needs a `#[cfg]` of its own.  See "Framework
+//! Features" in `docs/ARCHITECTURE.md`.
 
+#[cfg(feature = "yii")]
 pub(crate) mod active_record;
+#[cfg(feature = "yii")]
 pub(crate) mod aliases;
+#[cfg(feature = "yii")]
 pub(crate) mod array_helper;
+#[cfg(feature = "yii")]
 pub(crate) mod assets;
+#[cfg(feature = "yii")]
+pub(crate) mod code_actions;
+#[cfg(feature = "yii")]
+pub(crate) mod completion;
+#[cfg(feature = "yii")]
 pub(crate) mod config_plugin;
+#[cfg(feature = "yii")]
 pub(crate) mod definitions;
+#[cfg(feature = "yii")]
+pub(crate) mod diagnostics;
+#[cfg(feature = "yii")]
 pub(crate) mod events;
+#[cfg(feature = "yii")]
+pub(crate) mod extraction;
+#[cfg(feature = "yii")]
 pub(crate) mod forms;
+#[cfg(feature = "yii")]
 pub(crate) mod migrations;
+#[cfg(feature = "yii")]
 pub(crate) mod params;
+#[cfg(feature = "yii")]
+pub(crate) mod project;
+#[cfg(feature = "yii")]
 pub(crate) mod queries;
+#[cfg(feature = "yii")]
 pub(crate) mod relations;
+#[cfg(feature = "yii")]
 pub(crate) mod routes;
+#[cfg(feature = "yii")]
 pub(crate) mod translations;
+#[cfg(feature = "yii")]
 pub(crate) mod view_parameters;
+#[cfg(feature = "yii")]
 pub(crate) mod views;
 
-#[cfg(test)]
+#[cfg(feature = "yii")]
+pub(crate) mod sites;
+
+#[cfg(feature = "yii")]
+pub(crate) use extraction::{
+    ExtractionState, emit_yii_active_record_spans, emit_yii_asset_bundle_spans,
+    emit_yii_definition_spans, emit_yii_form_property_spans, emit_yii_route_argument_spans,
+    enter_class_like, leave_class_like, mark_yii_param_reads_optional, note_yii_query_assignment,
+    record_yii_alias, record_yii_css_class_sites, record_yii_param_read, record_yii_query_chain,
+    record_yii_route_chain, record_yii_translator_sites, record_yii_url_argument_sites,
+    record_yii_view_sites,
+};
+#[cfg(feature = "yii")]
+pub(crate) use project::{YiiState, css_class_names};
+#[cfg(feature = "yii")]
+pub(crate) use sites::FileFacts;
+
+#[cfg(not(feature = "yii"))]
+mod disabled;
+#[cfg(not(feature = "yii"))]
+pub(crate) use disabled::*;
+
+#[cfg(all(test, feature = "yii"))]
 mod tests;
-
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-
-use parking_lot::RwLock;
-
-use crate::Backend;
-
-/// The project's Yii path aliases, read on first use and dropped when a
-/// configuration file changes.
-#[derive(Default)]
-pub(crate) struct YiiState {
-    aliases: RwLock<Option<Arc<aliases::Aliases>>>,
-    /// The DI definitions the installed packages contribute, read on first
-    /// use and dropped when the dependencies change.
-    package_definitions: parking_lot::Mutex<Option<Arc<Vec<definitions::PackageDefinitionFile>>>>,
-    /// The event listeners the installed packages attach, read on first
-    /// use and dropped when the dependencies change.
-    package_listeners: parking_lot::Mutex<Option<Arc<Vec<events::PackageListenerFile>>>>,
-    /// The project's merge plan, read on first use and dropped when a
-    /// configuration file changes.
-    config_plan: RwLock<Option<Arc<params::ConfigPlan>>>,
-    /// The merged params, read on first use and dropped when a
-    /// configuration file or the dependencies change.
-    params: parking_lot::Mutex<Option<Arc<params::Params>>>,
-    /// The names of the config groups the installed packages declare, read
-    /// on first use and dropped when the dependencies change.
-    package_groups: parking_lot::Mutex<Option<Arc<Vec<String>>>>,
-    /// The message files, read on first use and dropped when a
-    /// configuration file, a message file, or the dependencies change.
-    messages: parking_lot::Mutex<Option<Arc<translations::Messages>>>,
-    /// The directories the message files were last read from.
-    message_dirs: RwLock<Vec<std::path::PathBuf>>,
-    /// The tables the project's migrations create, read on first use and
-    /// dropped when a configuration file, a migration, or the dependencies
-    /// change.
-    schema: parking_lot::Mutex<Option<Arc<migrations::Schema>>>,
-}
-
-/// The class names a string given to an HTML tag's `class()` names, each
-/// with its byte offset in the string.  The string is written into the
-/// tag's `class` attribute as it is, so every name separated by whitespace
-/// is a class of its own.  A name written with an escape or built with
-/// interpolation is not read.
-pub(crate) fn css_class_names(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    text.split(|c: char| c.is_ascii_whitespace())
-        .filter(|name| !name.is_empty() && !name.contains(['\\', '$', '{', '}']))
-        .map(move |name| (name.as_ptr() as usize - text.as_ptr() as usize, name))
-}
-
-impl Backend {
-    /// Whether the project is a Yii application; see
-    /// [`Backend::is_yii`](crate::Backend::is_yii).
-    pub(crate) fn is_yii_project(&self) -> bool {
-        self.is_yii.load(Ordering::Relaxed)
-    }
-
-    /// Record whether the project is a Yii application, once the workspace's
-    /// `composer.json` files have been read.
-    pub(crate) fn set_is_yii(&self, is_yii: bool) {
-        self.is_yii.store(is_yii, Ordering::Relaxed);
-    }
-
-    /// The path aliases the project's configuration declares.
-    pub(crate) fn yii_aliases(&self) -> Arc<aliases::Aliases> {
-        if let Some(aliases) = self.yii.aliases.read().as_ref() {
-            return Arc::clone(aliases);
-        }
-        let root = self.yii_root();
-        let aliases = Arc::new(
-            root.map(|root| aliases::Aliases::load(&root))
-                .unwrap_or_default(),
-        );
-        *self.yii.aliases.write() = Some(Arc::clone(&aliases));
-        aliases
-    }
-
-    /// Forget the aliases, the params, the message files, and the tables
-    /// when the file at `uri` may declare some, so the next lookup reads
-    /// them again.
-    pub(crate) fn note_yii_config_change(&self, uri: &str) {
-        if !self.is_yii_project() {
-            return;
-        }
-        if uri.ends_with(".php")
-            && (uri.contains("/config/") || self.is_yii_config_plugin_file(uri))
-        {
-            *self.yii.aliases.write() = None;
-            self.forget_yii_params();
-            self.forget_yii_messages();
-            self.forget_yii_schema();
-        } else if let Some(path) = crate::util::uri_to_path(uri) {
-            self.note_yii_message_change(&path);
-            self.note_yii_migration_change(&path);
-        }
-    }
-}

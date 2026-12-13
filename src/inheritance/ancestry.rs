@@ -128,6 +128,7 @@ pub(crate) fn find_implementing_ancestor(
 /// nearest one it inherits.  `class` may be a merged class; the lookup
 /// starts from the declaration the loader holds under its name.  `None`
 /// when nothing declares the method, or `class` does not load.
+#[cfg(any(feature = "doctrine", feature = "magento"))]
 pub(crate) fn magic_method_declarer(
     class: &ClassInfo,
     magic: &str,

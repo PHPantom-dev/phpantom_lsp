@@ -105,6 +105,10 @@ pub(crate) enum ClassRefContext {
     /// As a class name in Doctrine Query Language text, which DQL always
     /// writes fully qualified.  The name lives in a string, so it is never
     /// shortened to an import.
+    #[cfg_attr(
+        not(feature = "doctrine"),
+        allow(dead_code, reason = "only Doctrine support records one")
+    )]
     Dql,
     /// As the target of a `@see` or `{@see …}` docblock tag.
     ///
@@ -197,6 +201,10 @@ pub(crate) enum DocblockMemberRef {
     /// The container calls the method or sets the property on the object
     /// it builds, and throws for one the class does not have, so it is
     /// checked.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiDefinition,
     /// The constructor a Yii DI definition passes arguments to by its
     /// `'__construct()'` key, with the class the definition builds as the
@@ -205,6 +213,10 @@ pub(crate) enum DocblockMemberRef {
     /// A class that declares no constructor, nor inherits one, still takes
     /// the key (PHP passes the arguments to nothing), so a target that
     /// resolves to nothing is not an error.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiConstructor,
     /// An attribute a Yii Active Record's `get()`, `set()`, or the rest of
     /// its attribute API names, `$post->get('title')`, with the call's

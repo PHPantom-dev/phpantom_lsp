@@ -4,7 +4,7 @@
 //! starts with `null`.
 
 use crate::common::{apply_edits, initialize_with_options, message_text, open_document, with_code};
-use crate::drupal_services::uri_for;
+use crate::navigation_helpers::uri_for;
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 

@@ -30,9 +30,8 @@ use tower_lsp_server::gen_lsp_types::Location;
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
-use crate::symbol_map::{
-    ClassRefContext, DRUPAL_PLUGIN_MANAGER, PluginDeclarationSite, PluginManagerSite, SymbolMap,
-};
+use crate::drupal::sites::{PluginDeclarationSite, PluginManagerSite};
+use crate::symbol_map::{ClassRefContext, DRUPAL_PLUGIN_MANAGER, SymbolMap};
 use crate::types::ClassInfo;
 
 const DEFAULT_MANAGER: &str = "Drupal\\Core\\Plugin\\DefaultPluginManager";
@@ -316,7 +315,7 @@ impl PluginSources {
 
 /// Whether the symbol map holds anything the plugin index reads.
 fn feeds_index(map: &SymbolMap) -> bool {
-    !map.drupal_plugins.is_empty() || !map.drupal_plugin_managers.is_empty()
+    !map.drupal.plugins.is_empty() || !map.drupal.plugin_managers.is_empty()
 }
 
 /// Whether `class`, or a class between it and the default plugin manager,
@@ -396,7 +395,8 @@ impl Backend {
         }
         let map = self.symbol_map_for(uri)?;
         let class = map
-            .drupal_plugins
+            .drupal
+            .plugins
             .iter()
             .find(|site| site.is_annotation && (site.doc_start..site.doc_end).contains(&offset))?
             .class;
@@ -476,9 +476,9 @@ impl Backend {
                 managers: if from_test {
                     Vec::new()
                 } else {
-                    map.drupal_plugin_managers.clone()
+                    map.drupal.plugin_managers.clone()
                 },
-                plugins: map.drupal_plugins.clone(),
+                plugins: map.drupal.plugins.clone(),
                 from_test,
             })
         });
@@ -836,7 +836,7 @@ impl Backend {
         code: &crate::completion::source::code_context::CodeContext<'_>,
     ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
         let (quote, _) = code.open_string?;
-        if crate::drupal::elements::arrow_key(code.code_before)? != "type" {
+        if crate::text_scan::arrow_key(code.code_before)? != "type" {
             return None;
         }
         let (_, paren) = code.nested_pair(b'[', b'(')?;

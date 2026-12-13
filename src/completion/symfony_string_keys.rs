@@ -206,12 +206,7 @@ impl Backend {
         if kind == StringKeyKind::DrupalHook {
             // An alter call names its hook without the `_alter`.
             let alter = detect_string_call_context(content, cursor, code)
-                .and_then(|call| {
-                    crate::symbol_map::extraction::hook_invocation(
-                        &call.method_name,
-                        call.arg_index,
-                    )
-                })
+                .and_then(|call| crate::drupal::hook_invocation(&call.method_name, call.arg_index))
                 .is_some_and(|(_, alter)| alter);
             let hooks = self
                 .drupal_documented_hooks()
@@ -535,7 +530,7 @@ impl Backend {
         }
         if self.is_drupal_project()
             && let Some((receiver, _)) =
-                crate::symbol_map::extraction::hook_invocation(&call.method_name, call.arg_index)
+                crate::drupal::hook_invocation(&call.method_name, call.arg_index)
         {
             return self.receiver_key_for(
                 subject,
@@ -572,6 +567,7 @@ impl Backend {
 
     /// What the argument `index` of a call of `method` on `subject`, written
     /// at `cursor`, names, by the receiver the type engine resolves it to.
+    #[cfg(any(feature = "drupal", feature = "yii"))]
     pub(crate) fn receiver_call_key(
         &self,
         subject: &str,
@@ -830,40 +826,10 @@ impl Backend {
                 return (!items.is_empty())
                     .then_some(CompletionResponse::CompletionItemList(items));
             }
-        } else if let Some(file) = self.drupal_declaration_file(uri) {
-            match file {
-                crate::drupal::DeclarationFile::Services => {
-                    if let Some(response) =
-                        self.service_call_completion(uri, content, cursor, position)
-                    {
-                        return Some(response);
-                    }
-                    resource_key_at(content, cursor)?
-                }
-                crate::drupal::DeclarationFile::Links => (
-                    StringKeyKind::DrupalRoute,
-                    crate::drupal::links::links_route_name_start(content, cursor)?,
-                ),
-                crate::drupal::DeclarationFile::Routing => {
-                    if let Some(response) =
-                        self.drupal_service_method_completion(content, cursor, position)
-                    {
-                        return Some(response);
-                    }
-                    (
-                        StringKeyKind::DrupalPermission,
-                        crate::drupal::permissions::routing_permission_start(content, cursor)?,
-                    )
-                }
-                crate::drupal::DeclarationFile::Permissions => return None,
-                crate::drupal::DeclarationFile::Libraries => (
-                    StringKeyKind::DrupalLibrary,
-                    crate::drupal::libraries::libraries_file_name_start(content, cursor)?,
-                ),
-                crate::drupal::DeclarationFile::Info => (
-                    StringKeyKind::DrupalLibrary,
-                    crate::drupal::libraries::info_file_name_start(content, cursor)?,
-                ),
+        } else if self.is_drupal_declaration_file(uri) {
+            match self.drupal_declaration_completion(uri, content, cursor, position)? {
+                Ok(response) => return Some(response),
+                Err(key) => key,
             }
         } else if !is_symfony {
             return None;
@@ -925,7 +891,7 @@ impl Backend {
 
     /// Complete the name of a method a service definition's `calls:` names
     /// with the public methods of the service's class.
-    fn service_call_completion(
+    pub(crate) fn service_call_completion(
         &self,
         uri: &str,
         content: &str,
@@ -946,30 +912,9 @@ impl Backend {
         self.public_method_response(&classes, content, site.start, cursor, position, offered)
     }
 
-    /// Complete the method of a Drupal `_controller` or `_title_callback`
-    /// written as `service:method` with the public methods of the
-    /// service's classes.
-    fn drupal_service_method_completion(
-        &self,
-        content: &str,
-        cursor: usize,
-        position: Position,
-    ) -> Option<CompletionResponse> {
-        let (service, start) = crate::drupal::routing::service_method_start(content, cursor)?;
-        let classes = self.symfony_service_classes(&service);
-        self.public_method_response(
-            &classes,
-            content,
-            start,
-            cursor,
-            position,
-            OfferedMethods::Instance,
-        )
-    }
-
     /// The public instance methods of `classes` whose name starts with
     /// what is written between `start` and `cursor`.
-    fn public_method_response(
+    pub(crate) fn public_method_response(
         &self,
         classes: &[crate::atom::Atom],
         content: &str,
@@ -1035,6 +980,10 @@ impl Backend {
 pub(crate) enum OfferedMethods {
     Instance,
     Static,
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     Any,
 }
 
@@ -1088,7 +1037,7 @@ fn attribute_key(
         .then_some((StringKeyKind::DrupalHook, literal_start));
     }
     if matches!(slot, ArgumentSlot::Named("admin_permission"))
-        && crate::symbol_map::extraction::is_entity_type_attribute(&attribute)
+        && crate::drupal::is_entity_type_attribute(&attribute)
     {
         return Some((StringKeyKind::DrupalPermission, literal_start));
     }
@@ -1172,7 +1121,7 @@ fn config_slot_at(uri: &str, content: &str, cursor: usize) -> Option<(StringKeyK
 
 /// The service reference or parameter placeholder being typed at `cursor`
 /// in a YAML or XML line, and where the name in it starts.
-fn resource_key_at(content: &str, cursor: usize) -> Option<(StringKeyKind, usize)> {
+pub(crate) fn resource_key_at(content: &str, cursor: usize) -> Option<(StringKeyKind, usize)> {
     let line_start = content[..cursor].rfind('\n').map_or(0, |index| index + 1);
     let line = &content[line_start..cursor];
     let is_name_byte =

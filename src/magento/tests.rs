@@ -1,6 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::*;
+use super::project::*;
+use crate::Backend;
+use crate::composer::ComposerPackage;
 use crate::test_fixtures::write_file;
 
 fn package(json: &str) -> ComposerPackage {

@@ -539,9 +539,7 @@ pub(super) fn resolve_owner_method_call(
         .map(|declared| {
             method_ref
                 .and_then(|method| {
-                    crate::type_engine::call_resolution::builder_returned_by(
-                        owner, method, &declared, &rctx,
-                    )
+                    crate::doctrine::builder_returned_by(owner, method, &declared, &rctx)
                 })
                 .unwrap_or(declared)
         });

@@ -47,6 +47,7 @@
 
 pub(crate) mod body_reads;
 pub(crate) mod call_resolution;
+#[cfg(any(feature = "laravel", feature = "yii"))]
 pub(crate) mod key_path;
 pub(crate) mod regex_shape;
 pub(crate) mod resolver;

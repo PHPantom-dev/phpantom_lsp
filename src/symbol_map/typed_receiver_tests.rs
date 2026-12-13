@@ -69,6 +69,7 @@ fn confirmed_spans_are_reused_until_a_receiver_may_be_retyped() {
     ));
 }
 
+#[cfg(feature = "drupal")]
 #[test]
 fn reading_the_drupal_project_again_retires_confirmed_spans() {
     let (backend, map) = opened();

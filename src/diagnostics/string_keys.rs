@@ -453,8 +453,7 @@ impl<'a> DeclaredKeys<'a> {
             CheckedStringKind::YiiDefinitionArgument => self.judge_yii_definition_argument(key),
             CheckedStringKind::YiiParam => self
                 .backend
-                .yii_params()
-                .declares(key)
+                .yii_param_declared(key)
                 .map(|declared| (declared, "params key", "invalid_yii_param")),
             CheckedStringKind::DrupalRoute => self.judge_drupal_route(key),
             CheckedStringKind::DrupalRenderElement => self.judge_drupal_render_element(key),
@@ -556,7 +555,7 @@ impl<'a> DeclaredKeys<'a> {
         if !crate::symfony::translations::is_dotted_key(id) {
             return None;
         }
-        let declared = self.backend.yii_messages().declares(category, id)?;
+        let declared = self.backend.yii_message_declared(category, id)?;
         Some((declared, "message ID", "invalid_yii_translation"))
     }
 
@@ -826,10 +825,10 @@ impl Backend {
         // may look up the services that module declares.
         let absent_module_code: Vec<(u32, u32)> = if drupal {
             symbol_map
-                .drupal_module_guards
-                .iter()
-                .filter(|guard| !self.has_drupal_module(&guard.module))
-                .map(|guard| (guard.start, guard.end))
+                .drupal
+                .module_guarded_code()
+                .filter(|(module, _, _)| !self.has_drupal_module(module))
+                .map(|(_, start, end)| (start, end))
                 .collect()
         } else {
             Vec::new()
@@ -982,8 +981,7 @@ impl Backend {
                     }
                     CheckedStringKind::YiiTranslation => {
                         let (category, id) = crate::yii::translations::split_message_key(key);
-                        let messages = self.yii_messages();
-                        let category = category.unwrap_or_else(|| messages.default_category());
+                        let category = self.yii_message_category(category);
                         format!("Unknown {label} '{id}' in category '{category}'")
                     }
                     CheckedStringKind::MagentoEmailTemplate => {

@@ -58,6 +58,7 @@ pub(crate) fn routing_declarations(
 }
 
 /// The route-name spans of a Drupal routing file, sorted by offset.
+#[cfg(feature = "drupal")]
 pub(crate) fn drupal_routing_spans(content: &str) -> Vec<SymbolSpan> {
     let mut spans = Vec::new();
     let mut imports = Vec::new();
@@ -83,6 +84,7 @@ const SYMFONY_ROUTES: RouteNaming = RouteNaming {
     reads_imports: true,
 };
 
+#[cfg(feature = "drupal")]
 const DRUPAL_ROUTES: RouteNaming = RouteNaming {
     kind: StringKeyKind::DrupalRoute,
     is_name: is_drupal_route_name,
@@ -496,6 +498,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "drupal")]
     #[test]
     fn a_drupal_entry_with_a_resource_and_a_path_is_a_route() {
         let yaml = "acme.export:\n  path: '/acme/export'\n  resource: 'not an import'\n";
@@ -505,6 +508,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "drupal")]
     #[test]
     fn drupal_routing_files_declare_their_keys_with_a_path() {
         let yaml = "'<front>':\n  path: '/<front>'\nacme.greeting:\n  path: '/acme/greeting/{name}'\n  defaults:\n    _controller: '\\Drupal\\acme\\Controller\\GreetingController::greet'\n\nroute_callbacks:\n  - '\\Drupal\\acme\\Routing\\Routes::routes'\n";

@@ -1,8 +1,10 @@
 //! Shared virtual-PHP source mapping for template languages.
 
+#[cfg(any(feature = "laravel", feature = "tempest"))]
 pub(crate) mod attribute_names;
 pub(crate) mod call_site;
 pub(crate) mod edits;
+#[cfg(any(feature = "laravel", feature = "tempest"))]
 pub(crate) mod signature;
 pub mod source_map;
 pub mod source_spans;

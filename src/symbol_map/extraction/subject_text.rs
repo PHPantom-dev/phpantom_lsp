@@ -45,7 +45,7 @@ pub(super) fn subject_text_of(expr: &Expression<'_>, content: &str) -> SubjectTe
 /// chain is rendered once, from its outermost link, and each link's
 /// subject is a prefix of that one text.
 #[derive(Default)]
-pub(super) struct SpineTexts {
+pub(crate) struct SpineTexts {
     spines: Vec<RenderedSpine>,
     /// What each rendered expression spells, keyed by its span.  Every
     /// link of a chain starts where its base does, so the end offset is
@@ -133,7 +133,7 @@ impl SpineTexts {
     }
 
     /// The [`SubjectText`] of a member access whose subject is `expr`.
-    pub(super) fn subject_text_of(&mut self, expr: &Expression<'_>, content: &str) -> SubjectText {
+    pub(crate) fn subject_text_of(&mut self, expr: &Expression<'_>, content: &str) -> SubjectText {
         let Some(link) = self.link(expr, content) else {
             return subject_text_of(expr, content);
         };

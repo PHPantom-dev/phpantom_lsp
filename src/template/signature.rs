@@ -32,6 +32,7 @@ pub(crate) fn signature_docblock(
 /// The signature's `@var` declarations, as (name without `$`, declared
 /// type) pairs in source order and deduplicated.  `masked` and
 /// `prelude_token` are as for [`signature_docblock`].
+#[cfg(feature = "tempest")]
 pub(crate) fn declarations(
     content: &str,
     masked: &str,

@@ -689,9 +689,14 @@ fn parse_caret_line(line: &str) -> Option<(usize, usize, String)> {
 /// `// requires:`.
 fn feature_enabled(feature: &str) -> Result<bool, String> {
     match feature {
-        "laravel" => Ok(cfg!(feature = "laravel")),
+        "doctrine" => Ok(cfg!(feature = "doctrine")),
+        "drupal" => Ok(cfg!(feature = "drupal")),
         "inertia" => Ok(cfg!(feature = "inertia")),
+        "laravel" => Ok(cfg!(feature = "laravel")),
+        "magento" => Ok(cfg!(feature = "magento")),
+        "tempest" => Ok(cfg!(feature = "tempest")),
         "wordpress" => Ok(cfg!(feature = "wordpress")),
+        "yii" => Ok(cfg!(feature = "yii")),
         other => Err(format!("Unknown feature in `// requires:`: {other}")),
     }
 }
@@ -706,17 +711,22 @@ fn run_fixture(path: &Path, content: String) -> datatest_stable::Result<()> {
         return Ok(());
     }
 
-    // The `bladestan/` and `larastan/` fixtures test Laravel support
-    // throughout, so they need the feature without each saying so.
-    let in_laravel_dir = path
+    // The fixtures of a directory named after a framework's tooling test
+    // that framework's support throughout, so they need its feature
+    // without each saying so.
+    let dir_feature = path
         .components()
-        .any(|part| matches!(part.as_os_str().to_str(), Some("bladestan" | "larastan")));
+        .find_map(|part| match part.as_os_str().to_str() {
+            Some("bladestan" | "larastan") => Some("laravel"),
+            Some("phpstan_doctrine") => Some("doctrine"),
+            _ => None,
+        });
     if let Some(missing) = fixture
         .meta
         .requires
         .iter()
         .map(String::as_str)
-        .chain(in_laravel_dir.then_some("laravel"))
+        .chain(dir_feature)
         .find(|feature| feature_enabled(feature) == Ok(false))
     {
         eprintln!("SKIPPED: needs the `{missing}` feature");

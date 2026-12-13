@@ -28,13 +28,6 @@ fn is_callable_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'*'))
 }
 
-/// The class whose members are being extracted, fully qualified.
-pub(crate) fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
-    ctx.class_name_offset
-        .and_then(|offset| ctx.resolved_name_at(offset))
-        .map(|fqn| fqn.trim_start_matches('\\'))
-}
-
 /// Record the filter or function a `new TwigFilter(…)` or
 /// `new TwigFunction(…)` declares.
 pub(crate) fn emit_twig_callable_instantiation(
@@ -241,10 +234,6 @@ fn callable_target(callable: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> TwigCa
         },
         _ => TwigCallableTarget::Inline,
     }
-}
-
-pub(crate) fn is_this(expression: &Expression<'_>) -> bool {
-    matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
 
 /// The class the first element of an array callable calls: `$this`, or the

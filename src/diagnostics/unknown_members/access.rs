@@ -23,8 +23,9 @@ pub(super) struct AccessFilters<'a> {
     /// Where the method names of the array callables known to be called
     /// start, in order: the listeners of a Yii events file.
     pub(super) called_array_callables: Vec<u32>,
-    /// The callbacks the file's Drupal form and render arrays name.
-    pub(super) drupal_callbacks: &'a [crate::symbol_map::DrupalCallbackSite],
+    /// What the file records for Drupal, whose form and render arrays
+    /// name callbacks.
+    pub(super) drupal: &'a crate::drupal::FileFacts,
 }
 
 /// One member access the check judges.
@@ -104,9 +105,8 @@ impl<'a> MemberAccessSite<'a> {
         // and render arrays name.  The span still drives navigation,
         // hover, and semantic tokens, which only surface information when
         // the member actually resolves.
-        let drupal_callback = *is_array_callable
-            && crate::drupal::forms::callback_at(filters.drupal_callbacks, span.start)
-                .is_some_and(crate::drupal::forms::looks_up_method);
+        let drupal_callback =
+            *is_array_callable && filters.drupal.callback_looks_up_method(span.start) == Some(true);
         if *is_array_callable
             && !drupal_callback
             && filters

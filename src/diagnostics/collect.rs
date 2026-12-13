@@ -348,22 +348,8 @@ impl Backend {
                     &self.symfony_config_uri(uri),
                 ))
             || self.reads_drupal_libraries(uri)
-            || (self.is_magento_project()
-                && (crate::magento::di::is_di_uri(uri)
-                    || crate::magento::events::is_events_uri(uri)
-                    || crate::magento::module_names::is_module_xml_uri(uri)
-                    || crate::magento::acl::names_acl_resources(uri)
-                    || crate::magento::runtime_checks::is_unknown_area_config_uri(uri)))
-            || self.reads_magento_xml_names(uri)
-    }
-
-    /// Whether `uri` is a Drupal libraries file or info file, whose library
-    /// names are judged.
-    fn reads_drupal_libraries(&self, uri: &str) -> bool {
-        matches!(
-            self.drupal_declaration_file(uri),
-            Some(crate::drupal::DeclarationFile::Libraries | crate::drupal::DeclarationFile::Info)
-        )
+            || self.magento_judges_xml(uri)
+            || self.magento_judges_string_keys(uri)
     }
 
     /// Collect the diagnostics of a resource document that has them (see
@@ -378,37 +364,9 @@ impl Backend {
             self.collect_template_diagnostics(uri_str, content, out);
         } else if self.is_yii_config_plugin_uri(uri_str) {
             self.collect_yii_config_plugin_diagnostics(uri_str, content, out);
-        } else if self.reads_magento_xml_names(uri_str)
-            || (self.is_magento_project()
-                && (crate::magento::di::is_di_uri(uri_str)
-                    || crate::magento::events::is_events_uri(uri_str)))
-        {
-            if crate::magento::di::is_di_uri(uri_str) {
-                self.collect_magento_di_diagnostics(uri_str, content, out);
-            } else if crate::magento::events::is_events_uri(uri_str) {
-                self.collect_magento_events_diagnostics(uri_str, content, out);
-            }
-            self.collect_magento_xml_name_diagnostics(uri_str, content, out);
-            self.collect_magento_runtime_diagnostics(uri_str, content, out);
-            // A layout's template names and static files are string keys,
-            // and so are the ACL resources `system.xml` and `webapi.xml`
-            // name and the files and modules of the email templates.
-            if crate::magento::xml_names::xml_kind(uri_str)
-                == Some(crate::magento::xml_names::XmlKind::Layout)
-                || crate::magento::acl::names_acl_resources(uri_str)
-                || crate::magento::view_files::is_email_templates_uri(uri_str)
-            {
-                let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
-                if ctx.symbol_map.matches_source(content) {
-                    self.collect_invalid_string_key_diagnostics(&ctx, uri_str, content, out);
-                }
-            }
-        } else if self.reads_drupal_libraries(uri_str)
-            || (self.is_magento_project()
-                && (crate::magento::module_names::is_module_xml_uri(uri_str)
-                    || crate::magento::acl::names_acl_resources(uri_str)
-                    || crate::magento::runtime_checks::is_unknown_area_config_uri(uri_str)))
-        {
+        } else if self.magento_judges_xml(uri_str) {
+            self.collect_magento_xml_diagnostics(uri_str, content, out);
+        } else if self.reads_drupal_libraries(uri_str) || self.magento_judges_string_keys(uri_str) {
             self.collect_magento_runtime_diagnostics(uri_str, content, out);
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {

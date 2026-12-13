@@ -201,7 +201,7 @@ impl Collected {
     /// or digit, so `*.settings` is kept and `*.*` is not.  A shape with no
     /// `*` is every part written out, one name.
     fn push_shape(&mut self, expression: &Expression<'_>) {
-        let shape = crate::symbol_map::extraction::name_shape(expression);
+        let shape = super::extraction::name_shape(expression);
         if !shape.contains('*') {
             self.push_id(&shape);
         } else if shape

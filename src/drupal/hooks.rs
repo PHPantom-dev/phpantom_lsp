@@ -528,7 +528,8 @@ impl Occurrence {
 impl Backend {
     /// Every place the hook `key` is named, with what it is there.
     fn hook_occurrences(&self, key: &str) -> Vec<HookOccurrence> {
-        use crate::symbol_map::{HookRole, ReceiverClass, StringKeyKind, SymbolKind};
+        use crate::drupal::sites::HookRole;
+        use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolKind};
         let reference_key =
             crate::reference_index::string_key_reference_key(StringKeyKind::DrupalHook, key);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
@@ -557,10 +558,11 @@ impl Backend {
                     continue;
                 }
                 let site = map
-                    .drupal_hooks
+                    .drupal
+                    .hooks
                     .binary_search_by_key(&span.start, |site| site.start)
                     .ok()
-                    .map(|at| &map.drupal_hooks[at].role);
+                    .map(|at| &map.drupal.hooks[at].role);
                 let role = match site {
                     None if *is_write => Occurrence::Documentation,
                     None => continue,
@@ -887,7 +889,8 @@ impl Backend {
         map: &'m crate::symbol_map::SymbolMap,
         span: &'m crate::symbol_map::SymbolSpan,
     ) -> &'m crate::symbol_map::SymbolSpan {
-        use crate::symbol_map::{HookRole, StringKeyKind, SymbolKind};
+        use crate::drupal::sites::HookRole;
+        use crate::symbol_map::{StringKeyKind, SymbolKind};
         let SymbolKind::StringKey {
             kind: StringKeyKind::DrupalHook,
             key,
@@ -898,12 +901,13 @@ impl Backend {
             return span;
         };
         let procedural = map
-            .drupal_hooks
+            .drupal
+            .hooks
             .binary_search_by_key(&span.start, |site| site.start)
             .ok()
             .is_some_and(|at| {
                 matches!(
-                    map.drupal_hooks[at].role,
+                    map.drupal.hooks[at].role,
                     HookRole::Implementation {
                         is_theme: Some(_),
                         ..

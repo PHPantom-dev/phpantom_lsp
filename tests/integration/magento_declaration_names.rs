@@ -5,7 +5,7 @@
 //! Magento generates no interceptor for is reported too.
 
 use crate::common::{hover_text_at, initialize_with_options, message_text, open_document};
-use crate::drupal_services::{definitions_at, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, references_at, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 

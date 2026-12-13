@@ -15,7 +15,7 @@ use super::{ScanResult, WorkspaceScanResult, read_for_scan, scan_content};
 use crate::progress::ScanProgress;
 
 /// Add discovered work units to the progress total, if reporting.
-pub(super) fn progress_add_total(progress: Option<&ScanProgress>, n: usize) {
+pub(crate) fn progress_add_total(progress: Option<&ScanProgress>, n: usize) {
     if let Some(p) = progress {
         p.add_total(n as u64);
     }
@@ -372,7 +372,7 @@ pub(super) fn scan_files_parallel_full(
 
 /// [`scan_files_parallel_full`], also returning the files whose path and
 /// content `note` picks, read while their content is at hand.
-pub(super) fn scan_files_parallel_noting(
+pub(crate) fn scan_files_parallel_noting(
     files: &[(PathBuf, crate::ClassCompletionOrigin)],
     progress: Option<&ScanProgress>,
     note: impl Fn(&Path, &[u8]) -> bool + Sync,

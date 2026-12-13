@@ -34,6 +34,10 @@ pub(crate) enum StringKeyKind {
     View,
     /// A path passed to `Tempest\View\view`; `relative` marks a literal
     /// concatenated to `__DIR__`, which is resolved only beside its caller.
+    #[cfg_attr(
+        not(feature = "tempest"),
+        allow(dead_code, reason = "only Tempest support records one")
+    )]
     TempestView { relative: bool },
     /// A `route('name')` call.
     Route,
@@ -186,6 +190,10 @@ pub(crate) enum StringKeyKind {
     /// A file a Yii asset bundle's `$css` or `$js` lists, keyed by the path
     /// it names under the bundle's `$sourcePath` (or `$basePath`), alias
     /// and all (see `yii::assets`).
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiAssetFile,
     /// A Yii route name: declared by a `Route` definition's `->name()`,
     /// after the name prefixes of the groups around it, and read by a URL
@@ -209,12 +217,20 @@ pub(crate) enum StringKeyKind {
     /// A Yii path alias: the `@name` a string starts with (`'@runtime/logs'`
     /// names `@runtime`), in any string of a Yii project.  Declared under
     /// `params['yiisoft/aliases']['aliases']` (see `yii::aliases`).
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiAlias,
     /// A key a Yii configuration file reads from the `$params` it is
     /// handed, keyed by the whole path of keys it reads
     /// (`$params['application']['name']`, see `yii::params::param_key`),
     /// on the string of the last one.  Declared by the params files the
     /// merge plan lists.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiParam,
     /// A message ID a Yii translator's `translate()` names, keyed by the
     /// category it is looked up in as well as the ID (see
@@ -288,11 +304,19 @@ pub(crate) enum StringKeyKind {
     /// `hook_theme()` implementation returns (see `drupal::theme_hooks`),
     /// and read by a render array's `#theme` and `#theme_wrappers`.  A
     /// suggestion (`node__article`) reads as the hook it falls back to.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     DrupalThemeHook,
     /// A variable of a Drupal theme hook, keyed by the hook as written as
     /// well as the name (see `drupal::theme_hooks::theme_variable_key`):
     /// declared by a key of the hook's `variables`, and read by the `#`
     /// keys of a render array whose `#theme` names the hook.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     DrupalThemeHookVariable,
     /// A Drupal library, `<extension>/<name>`: declared by a top-level key
     /// of an extension's libraries file, and read by the `library` list of
@@ -324,6 +348,10 @@ pub(crate) enum StringKeyKind {
     /// `magento::template_names`): read by a block's `setTemplate()` and
     /// `$_template`, and by the templates a layout gives a block.  The
     /// template files of the module and of each theme declare it.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoTemplate,
     /// A Magento configuration path, `section/group/field` (see
     /// `magento::config_paths`): declared by an admin field of a module's
@@ -371,9 +399,17 @@ pub(crate) enum StringKeyKind {
     /// A Magento plugin's name, keyed `Type::name` (see
     /// `magento::declaration_names`): every `<plugin>` of the type in a
     /// `di.xml` declares it, the later ones merged over the earlier.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoPlugin,
     /// A Magento observer's name, keyed `event::name`: every `<observer>`
     /// of the event in an `events.xml` declares it, likewise.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoObserver,
     /// A Magento database table (see `magento::db_schema`): declared by a
     /// module's `db_schema.xml`, and read by a resource model's `_init()`
@@ -391,16 +427,28 @@ pub(crate) enum StringKeyKind {
     /// `magento::view_files`), keyed as written: `Vendor_Module::path`, or
     /// the path of a theme's or `lib/web`'s file.  The files of the module
     /// and of each theme declare it.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoAsset,
     /// An email template's file (see `magento::view_files`), keyed
     /// `area/Vendor_Module::file` by the module and the area the
     /// `email_templates.xml` gives it.  The files of the module and of the
     /// area's themes declare it.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoEmailTemplate,
     /// The file an integration test's `@magentoDataFixture` or
     /// `@magentoApiDataFixture` tag names (see `magento::data_fixtures`),
     /// keyed as written: `Vendor_Module::path` for a module's file, or the
     /// path below `dev/tests/integration/testsuite`.  The file declares it.
+    #[cfg_attr(
+        not(feature = "magento"),
+        allow(dead_code, reason = "only Magento support records one")
+    )]
     MagentoDataFixture,
     /// What Magento's object manager builds, a class or a virtual type (see
     /// `magento::di`), keyed by its name without a leading `\`: read by
@@ -965,356 +1013,6 @@ pub(crate) struct ContainerValueSite {
     pub value: ContainerValue,
 }
 
-/// What a Drupal hook span is, keyed back to its [`SymbolKind::StringKey`]
-/// span by `start`.  A hook span with no site is the documentation.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct HookSite {
-    pub start: u32,
-    pub role: HookRole,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum HookRole {
-    /// An implementation, for `extension`.  Whether that extension is a
-    /// theme is known for a procedural function, whose file says, and
-    /// looked up by name for a hook class.  An implementation Drupal does
-    /// not collect (an install-time hook, an update function) only links
-    /// to its documentation.
-    Implementation {
-        extension: Atom,
-        is_theme: Option<bool>,
-        collected: bool,
-    },
-    /// An invocation, limited to `extension` when it names one.
-    Invocation { extension: Option<Atom> },
-}
-
-/// An invoking call inside one of the core methods that fire hooks under
-/// computed names (see `drupal::computed_hooks`), with the shape of the
-/// name it builds: `*` for each part not written out, and `_alter` after
-/// an alter type.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ComputedHookSite {
-    /// The method the call is in.
-    pub method: Atom,
-    /// The byte range of the call's hook argument.
-    pub start: u32,
-    pub end: u32,
-    pub shape: String,
-    /// The call is an alter call.
-    pub alter: bool,
-    /// The call reaches themes (a theme manager's) or modules (a module
-    /// handler's), when its receiver says which.
-    pub themes: Option<bool>,
-}
-
-/// What a Drupal entity type declaration gives its ID: the entity class,
-/// and the storage handler that loads it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct EntityTypeSite {
-    /// Byte offset of the ID's first character, matching the declaration's
-    /// [`SymbolKind::StringKey`] span.
-    pub start: u32,
-    /// The class the attribute or annotation is written on.
-    pub class: crate::atom::Atom,
-    /// The `storage` handler the declaration names, or the default storage
-    /// of its kind of entity type; `None` when it names none and has no
-    /// default.
-    pub storage: Option<crate::atom::Atom>,
-    /// The `entity_keys` the declaration writes, as written: an empty field
-    /// name is a key the entity type does not have.
-    pub keys: Vec<(String, String)>,
-    /// The `revision_metadata_keys` the declaration writes, as written.
-    pub revision_metadata_keys: Vec<(String, String)>,
-    /// The declaration's `translatable` is true.
-    pub translatable: bool,
-    /// The declaration is a content entity type's.
-    pub content: bool,
-    /// The entity type its `bundle_entity_type` names, whose entities are
-    /// its bundles.
-    pub bundle_entity_type: Option<String>,
-}
-
-/// A method that declares the base fields of Drupal content entities: an
-/// entity class's `baseFieldDefinitions()`, or a helper such as a trait's
-/// `ownerBaseFieldDefinitions()`, whose result joins them.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BaseFieldMethodSite {
-    /// The class or trait that declares the method.
-    pub owner: crate::atom::Atom,
-    /// The method's name, as declared.
-    pub method: crate::atom::Atom,
-    /// Each `$fields[NAME] = BaseFieldDefinition::create('type')` and each
-    /// `NAME => BaseFieldDefinition::create('type')` array entry, in source
-    /// order.
-    pub fields: Vec<BaseFieldSite>,
-    /// The other base field methods it calls on `parent::`, `static::`, or
-    /// `self::`, in source order.
-    pub includes: Vec<BaseFieldInclude>,
-    /// The fields it unsets from what it takes from those.
-    pub removed: Vec<BaseFieldName>,
-}
-
-impl BaseFieldMethodSite {
-    /// Whether the two declare the same fields, wherever they are written.
-    pub(crate) fn declares_as(&self, other: &Self) -> bool {
-        self.owner == other.owner
-            && self.method == other.method
-            && self.includes == other.includes
-            && self.removed == other.removed
-            && self.fields.len() == other.fields.len()
-            && self.fields.iter().zip(&other.fields).all(|(a, b)| {
-                a.name == b.name
-                    && a.field_type == b.field_type
-                    && a.target == b.target
-                    && a.bundle_condition == b.bundle_condition
-            })
-    }
-}
-
-/// A base field a [`BaseFieldMethodSite`] creates.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BaseFieldSite {
-    pub name: BaseFieldName,
-    /// The field type `create()` names.
-    pub field_type: String,
-    /// The entity type a `setSetting('target_type', …)` on it names.
-    pub target: Option<FieldTarget>,
-    /// Whether it is created only when the entity type has a bundle entity
-    /// type (`true`) or only when it has none (`false`), as the branches
-    /// of an `if ($entity_type->getBundleEntityType())` decide.
-    pub bundle_condition: Option<bool>,
-    /// Byte range of the name: a string's contents, or the key lookup.
-    pub start: u32,
-    pub end: u32,
-}
-
-/// The entity type a base field points to.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum FieldTarget {
-    EntityType(String),
-    /// `$entity_type->getBundleEntityType()`: the entity type's own
-    /// `bundle_entity_type`.
-    BundleEntityType,
-}
-
-/// What a Drupal field storage file, `field.storage.<entity type>.<field>.yml`,
-/// declares: a configurable field of an entity type.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FieldStorageSite {
-    pub entity_type: String,
-    pub field_name: String,
-    /// The field type, its `type`.
-    pub field_type: String,
-    /// The entity type its `settings.target_type` names.
-    pub target_type: Option<String>,
-    /// Byte range of the `field_name` value.
-    pub start: u32,
-    pub end: u32,
-}
-
-impl FieldStorageSite {
-    /// Whether the two declare the same field, wherever it is written.
-    pub(crate) fn declares_as(&self, other: &Self) -> bool {
-        self.entity_type == other.entity_type
-            && self.field_name == other.field_name
-            && self.field_type == other.field_type
-            && self.target_type == other.target_type
-    }
-}
-
-/// The name of a base field, as written.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum BaseFieldName {
-    Literal(String),
-    /// `$entity_type->getKey('key')`: the field the entity type names for
-    /// the entity key.
-    Key(String),
-    /// `$entity_type->getRevisionMetadataKey('key')`.
-    RevisionMetadataKey(String),
-}
-
-/// A base field method another one calls, whose fields join its own.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BaseFieldInclude {
-    pub scope: MethodScope,
-    pub method: crate::atom::Atom,
-}
-
-/// The class a `parent::`, `static::`, or `self::` call is made on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MethodScope {
-    Parent,
-    Static,
-    Self_,
-}
-
-/// What a Drupal field item class declares about its field type's items
-/// in `propertyDefinitions()` and `defaultStorageSettings()`.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FieldItemSite {
-    /// The class that declares the methods.
-    pub owner: crate::atom::Atom,
-    /// What its `propertyDefinitions()` declares, when it declares one.
-    pub property_definitions: Option<PropertyDefinitionsSite>,
-    /// What its `defaultStorageSettings()` says the `target_type` setting
-    /// is, when it declares one that says.
-    pub default_target: Option<DefaultTarget>,
-}
-
-/// The properties a field item class's `propertyDefinitions()` declares.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PropertyDefinitionsSite {
-    /// Each `$properties['name'] = …`, in source order.
-    pub properties: Vec<ItemPropertySite>,
-    /// Each `unset($properties['name'])`.
-    pub removed: Vec<String>,
-    /// Whether it takes the properties `parent::propertyDefinitions()`
-    /// gives.
-    pub takes_parent: bool,
-}
-
-/// What a field item class's `defaultStorageSettings()` says the
-/// `target_type` setting is: the entity type a reference field of its
-/// field type points to when the field sets none.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum DefaultTarget {
-    /// The setting it writes: the entity type, or `None` for a value that
-    /// is not a string literal.
-    Declared(Option<String>),
-    /// It adds `parent::defaultStorageSettings()` before it writes any, so
-    /// the parent's setting wins, as `+` keeps its left operand's keys:
-    /// `otherwise` is the one it writes after, if it writes one.
-    FromParent { otherwise: Option<Option<String>> },
-}
-
-/// A property a [`PropertyDefinitionsSite`] declares.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ItemPropertySite {
-    pub name: String,
-    /// The data type the definition's `create('type')` names, such as
-    /// `entity` for an entity reference.
-    pub data_type: Option<String>,
-}
-
-/// The class a Drupal plugin declaration is written on, such as a render
-/// element's.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PluginClassSite {
-    /// Byte offset of the plugin ID's first character, matching the
-    /// declaration's [`SymbolKind::StringKey`] span.
-    pub start: u32,
-    /// The class the attribute or annotation is written on.
-    pub class: crate::atom::Atom,
-}
-
-/// What a class's constructor passes to `DefaultPluginManager`'s, which is
-/// what makes the class a plugin manager with a type of its own (see
-/// `drupal::plugins`).
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PluginManagerSite {
-    /// The class whose constructor it is.
-    pub class: crate::atom::Atom,
-    /// The plugin subdirectory, `Plugin/Block`, as written.
-    pub subdir: String,
-    /// The class named fifth: the attribute plugins declare themselves
-    /// with, or, in older managers, the annotation.
-    pub fifth: Option<crate::atom::Atom>,
-    /// The class named sixth: the annotation, beside an attribute.
-    pub sixth: Option<crate::atom::Atom>,
-    /// Whether the class sets its discovery itself, and so may find
-    /// plugins no attribute, annotation, or `setDefinition()` call declares.
-    pub sets_discovery: bool,
-    /// Whether the class declares a `getDiscovery()` that only decorates
-    /// its parent's, adding derivatives and [`Self::static_plugins`].
-    pub decorates_discovery: bool,
-    /// The plugins the class declares itself by `setDefinition()`.
-    pub static_plugins: Vec<StaticPluginSite>,
-}
-
-/// A callback a Drupal form or render array names under one of its callback
-/// keys, keyed back by `start` to the span of the method it names.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct DrupalCallbackSite {
-    pub start: u32,
-    pub key: CallbackKey,
-    pub shape: CallbackShape,
-}
-
-/// How Drupal calls the callbacks under a key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CallbackKey {
-    /// A form callback, which Drupal rewrites `'::method'` in for the form
-    /// before it calls it.
-    Form,
-    /// A render callback (`#pre_render`, `#lazy_builder`, …), which Drupal
-    /// calls without that rewrite.
-    Render,
-    /// `#value_callback`, which Drupal calls only when it is a native
-    /// callable and ignores otherwise.
-    Value,
-}
-
-/// How a callback names its method.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CallbackShape {
-    /// `'::method'`.
-    FormMethod,
-    /// `'service:method'`.
-    ServiceMethod,
-    /// `'Class::method'`, with where the class name runs in the string when
-    /// the source spells it as it reads.
-    ClassMethod { class: Option<(u32, u32)> },
-    /// A class name joined to `'::method'`.
-    JoinedMethod,
-    /// An array callable.
-    ArrayCallable,
-}
-
-/// A byte range a Drupal file runs only when the module `module` is
-/// installed: the branch of an `if (…moduleExists('m'))`, or the rest of a
-/// block after `if (!…moduleExists('m')) { return; }`.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ModuleGuard {
-    pub start: u32,
-    pub end: u32,
-    pub module: String,
-}
-
-/// A plugin a manager declares by `setDefinition('id', ['class' => …])`
-/// on its discovery.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct StaticPluginSite {
-    pub id: String,
-    /// The definition's `class`.
-    pub class: crate::atom::Atom,
-}
-
-/// An attribute or annotation on a class in a `Drupal\` namespace that
-/// gives it an ID, which makes the class a plugin when the marker is a
-/// plugin type's (see `drupal::plugins`).
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PluginDeclarationSite {
-    /// Byte range of the ID's contents.
-    pub start: u32,
-    pub end: u32,
-    /// Empty when the ID is not a string literal, such as a class constant,
-    /// and the range is then the argument's.
-    pub id: String,
-    /// The class the marker is written on.
-    pub class: crate::atom::Atom,
-    /// An attribute's resolved class, or an annotation's name as written.
-    pub marker: crate::atom::Atom,
-    pub is_annotation: bool,
-    /// Byte range of the docblock an annotation is written in, which the
-    /// annotations nested in its arguments share; the ID's for an
-    /// attribute.
-    pub doc_start: u32,
-    pub doc_end: u32,
-    /// The `list_class` the marker names, a field type's item list class.
-    pub list_class: Option<crate::atom::Atom>,
-}
-
 /// The value a container declaration gives, read by the kind of name it
 /// turns out to declare.
 #[derive(Debug, Clone, PartialEq)]
@@ -1344,119 +1042,6 @@ pub(crate) struct ServiceDecoration {
     pub decorated: Atom,
 }
 
-/// A class a Yii DI definition names: the ID a definition is keyed by
-/// (`MailerInterface::class => …`), or the class it builds
-/// (`'class' => Mailer::class`).  The range is that of the class's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct YiiDefinitionSite {
-    pub start: u32,
-    pub end: u32,
-    /// The class, fully qualified, without the leading `\`.
-    pub class: Atom,
-}
-
-/// A Yii DI definition array whose keys configure the class it builds,
-/// kept so its keys and values can be checked against that class.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct YiiDefinitionBody {
-    /// Where the array literal starts.
-    pub start: u32,
-    /// The class the definition builds, fully qualified, without the
-    /// leading `\`.
-    pub class: Atom,
-}
-
-/// A relation a Yii Active Record call names: `'author'` in
-/// `$post->relation('author')` or `Post::query()->with('author')`, or one
-/// segment of a path of them, `'author.profile'` (see
-/// [`crate::yii::active_record`]).
-///
-/// Kept beside the spans rather than in them, since a relation is not a
-/// member of the record: what declares it is an arm of the record's
-/// `relationQuery()` or a `get{Name}Query()` method.
-#[derive(Debug, Clone)]
-pub(crate) struct YiiRelationSite {
-    /// The byte range of the relation's name.
-    pub start: u32,
-    pub end: u32,
-    /// The call's receiver: a record, or a query for one.
-    pub subject: crate::symbol_map::SubjectText,
-    /// Whether the receiver is a query, whose record the path starts from.
-    pub on_query: bool,
-    /// The relations before this one in its path, joined with `.`, which
-    /// lead from the receiver's record to the one this is a relation of.
-    /// Empty for the first.
-    pub path: Atom,
-}
-
-/// A `yiisoft/db` query chain that names tables or columns (see
-/// [`crate::yii::queries`]): `$query->from('post p')->where(['p.id' => 1])`.
-#[derive(Debug, Clone)]
-pub(crate) struct YiiQuerySite {
-    /// The byte range of the whole chain, which completion finds the query
-    /// it is typing in by.
-    pub start: u32,
-    pub end: u32,
-    /// The receiver of the chain's first call that takes a table or a
-    /// column: a query, or an Active Record query for a record.
-    pub subject: crate::symbol_map::SubjectText,
-    /// The tables `from()` and the joins name, in the order they are named.
-    pub tables: Vec<YiiQueryTable>,
-    /// Whether the chain sets its `FROM`, which replaces the table of the
-    /// record an Active Record query is for.
-    pub sets_from: bool,
-    /// The alias an Active Record query's `alias()` gives the record's
-    /// table.
-    pub alias: Option<Atom>,
-    /// Whether the chain takes rows from a table it does not name (a
-    /// subquery, an expression, a relation `joinWith()` joins), so that a
-    /// column not qualified by a table may be one of its columns.
-    pub open: bool,
-}
-
-/// A table a `yiisoft/db` query reads from or joins.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct YiiQueryTable {
-    pub name: YiiTableName,
-    /// The alias the query gives it (`p` in `'post p'`).
-    pub alias: Option<Atom>,
-}
-
-/// How a query writes a table's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum YiiTableName {
-    /// As a string, without the `{{%…}}` that marks the table prefix.
-    Literal(Atom),
-    /// As a class constant that holds it (`Table::POST`): the class, fully
-    /// qualified, and the constant.
-    Constant { class: Atom, constant: Atom },
-}
-
-/// A table or column name a `yiisoft/db` query writes as a string.
-#[derive(Debug, Clone)]
-pub(crate) struct YiiQueryName {
-    /// The byte range of the name, without the table qualifying a column.
-    pub start: u32,
-    pub end: u32,
-    /// The query, as an index into [`SymbolMap::yii_queries`].
-    ///
-    /// [`SymbolMap::yii_queries`]: crate::symbol_map::SymbolMap::yii_queries
-    pub query: u32,
-    pub kind: YiiQueryNameKind,
-}
-
-/// What a [`YiiQueryName`] names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum YiiQueryNameKind {
-    /// A table, in `from()` or a join.
-    Table,
-    /// A column, with the alias or table qualifying it (`p` in
-    /// `'p.status'`).
-    Column { qualifier: Option<Atom> },
-}
-
-// ─── Routes ─────────────────────────────────────────────────────────────────
-
 /// A route a file declares, with what its name alone does not say: the path
 /// it matches and the handler it dispatches to.
 ///
@@ -1478,73 +1063,6 @@ pub(crate) struct RouteSite {
     /// The handler the route dispatches to, as
     /// `yii::routes::handler_key` spells it, when it names one.
     pub handler: Option<String>,
-}
-
-/// A route a Drupal routing file or `#[Route]` declares, with what Drupal
-/// reads from it besides its name to upcast its parameters (see
-/// `drupal::upcasting`): the path, the controller and title callback, the
-/// parameters its `options` declare, the values its `defaults` give, and
-/// the entity type an `_entity_view` or `_entity_form` default names.
-///
-/// Kept beside the spans, which hold the name and the path's parameters,
-/// since only the type engine and hover read the rest.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DrupalRouteSite {
-    pub name: String,
-    pub path: String,
-    /// The method the route dispatches to, as `Class::method` without the
-    /// leading `\`: its `_form`'s `buildForm()`, else its `_controller`
-    /// (a class alone is its `__invoke()`).  `None` for a controller
-    /// written as `service:method`, whose class only the container knows.
-    pub controller: Option<String>,
-    /// The `_title_callback`, spelled like [`Self::controller`].
-    pub title_callback: Option<String>,
-    /// Each parameter `options.parameters` declares, with or without a
-    /// `type`.
-    pub parameters: Vec<DeclaredParameter>,
-    /// Each `defaults` key that is not one of Drupal's own (`_controller`,
-    /// `_title`, …), with whether its value is `NULL`.  Drupal converts a
-    /// parameter only when the path or a default gives it a value.
-    pub defaults: Vec<(String, bool)>,
-    /// The entity type the `_entity_view` default names, else the
-    /// `_entity_form` one.
-    pub entity_type: Option<String>,
-}
-
-/// A parameter a route's `options.parameters` declares.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DeclaredParameter {
-    pub name: String,
-    /// The `type` it declares, as written (`entity:node`).
-    pub ty: Option<String>,
-    /// Whether it names a `converter` or a `tempstore`, which convert it
-    /// some other way than Drupal's entity converter.
-    pub converted_otherwise: bool,
-}
-
-impl DrupalRouteSite {
-    /// What `options.parameters` declares for the parameter `name`.
-    pub(crate) fn declared(&self, name: &str) -> Option<&DeclaredParameter> {
-        self.parameters
-            .iter()
-            .find(|parameter| parameter.name == name)
-    }
-
-    /// Whether Drupal gives the parameter `name` a value to convert: the
-    /// path declares it, or a default gives it one.
-    pub(crate) fn passes(&self, name: &str) -> bool {
-        crate::drupal::routing::path_parameter_names(&self.path)
-            .any(|placeholder| placeholder == name)
-            || self.defaults.iter().any(|(default, _)| default == name)
-    }
-
-    /// Whether a default gives the parameter `name` the value `NULL`, which
-    /// Drupal leaves as it is.
-    pub(crate) fn defaults_to_null(&self, name: &str) -> bool {
-        self.defaults
-            .iter()
-            .any(|(default, is_null)| *is_null && default == name)
-    }
 }
 
 /// One `{name}` in a route's path.
@@ -1811,18 +1329,34 @@ pub(crate) enum ReceiverClass {
     /// What renders a Yii view by its first argument: a view renderer's
     /// `render()` family and `withLayout()`, and a view's own `render()`
     /// inside a template.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiViewRenderer,
     /// A Yii view renderer, whose `withViewPath()` takes the directory its
     /// views are named relative to.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiViewPath,
     /// What renders a Yii view again, for the parameters its render call
     /// passes after the view's name.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     YiiViewParameters,
     /// A Yii URL generator again, for the route arguments its `generate()`
     /// and `generateAbsolute()` pass after the route name.
     YiiUrlArguments,
     /// A Yii HTML tag, whose `class()` and `addClass()` take CSS class
     /// names.
+    #[cfg_attr(
+        not(feature = "yii"),
+        allow(dead_code, reason = "only Yii support records one")
+    )]
     HtmlTag,
     /// Drupal's entity type manager, whose `getStorage()` and the other
     /// handler getters take an entity type ID first, `getDefinition()` and
@@ -1840,6 +1374,10 @@ pub(crate) enum ReceiverClass {
     /// A field definition, whose `setDisplayOptions('form' | 'view', …)`
     /// names a widget or a formatter by its options' `type`.  The site's key
     /// holds the manager already, read from the first argument.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     FieldDisplayOptions,
     /// What `addConstraint()` takes a validation constraint plugin ID on:
     /// an entity type, a data definition, and a field's configuration.
@@ -1857,23 +1395,51 @@ pub(crate) enum ReceiverClass {
     RouteLookup,
     /// A Drupal form state again, for the route parameters its
     /// `setRedirect()` takes after the route name.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     FormRedirectParameters,
     /// What has Drupal's `redirect()` shortcut again, for the route
     /// parameters it takes after the route name.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     RouteRedirectParameters,
     /// Drupal's URL generator, for the route parameters its
     /// `generateFromRoute()` and `generate()` take after the route name.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     UrlGeneratorParameters,
     /// Drupal's access manager, for the route parameters its
     /// `checkNamedRoute()` takes after the route name.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     AccessCheckParameters,
     /// Drupal's module handler, whose `invokeAll()`, `alter()`, and the
     /// rest invoke the hooks of modules and install profiles.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     ModuleHooks,
     /// Drupal's theme manager, whose `invoke()`, `alter()`, and the rest
     /// invoke the hooks of themes.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     ThemeHooks,
     /// Either of the two, for the methods they share.
+    #[cfg_attr(
+        not(feature = "drupal"),
+        allow(dead_code, reason = "only Drupal support records one")
+    )]
     Hooks,
     /// What `hasPermission()` takes a permission name first on: an
     /// account, a role, the permission checker, and a calculated

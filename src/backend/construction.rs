@@ -80,14 +80,18 @@ impl BackendState {
         #[cfg(not(feature = "laravel"))]
         let resolved_class_cache = virtual_members::new_resolved_class_cache();
         let is_doctrine = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        #[cfg(feature = "doctrine")]
         let doctrine_mapping_files = crate::doctrine::new_mapping_file_index();
+        #[cfg(feature = "doctrine")]
         resolved_class_cache
             .write()
             .set_doctrine(crate::doctrine::DoctrineCacheState::new(
                 Arc::clone(&is_doctrine),
                 Arc::clone(&doctrine_mapping_files),
             ));
+        #[cfg(feature = "drupal")]
         let drupal = crate::drupal::DrupalState::default();
+        #[cfg(feature = "drupal")]
         resolved_class_cache
             .write()
             .set_drupal(crate::drupal::fields::DrupalCacheState::new(
@@ -102,8 +106,11 @@ impl BackendState {
             files: Arc::new(RwLock::new(HashMap::new())),
             framework_references: framework::new_framework_reference_index(),
             framework_doctrine_repositories: framework::new_doctrine_repository_index(),
+            #[cfg(feature = "doctrine")]
             doctrine_mapping_files,
+            #[cfg(feature = "doctrine")]
             doctrine_connections: crate::doctrine::connection::new_connection_index(),
+            #[cfg(feature = "doctrine")]
             doctrine_confirmed_maps: RwLock::default(),
             reference_index: reference_index::new_reference_index(),
             skip_reference_index: false,
@@ -132,22 +139,29 @@ impl BackendState {
             #[cfg(feature = "laravel")]
             blade: blade::state::BladeState::default(),
             typed_receivers: crate::symbol_map::TypedReceiverState::default(),
+            #[cfg(feature = "tempest")]
             tempest: crate::tempest::TempestState::default(),
             is_application: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             is_doctrine,
             is_symfony: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             symfony: crate::symfony::SymfonyState::default(),
             is_twig: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            #[cfg(feature = "yii")]
             is_yii: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            #[cfg(feature = "tempest")]
             is_tempest: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            #[cfg(feature = "tempest")]
             is_tempest_database: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             phpunit_major: Arc::new(std::sync::atomic::AtomicU8::new(0)),
             twig: crate::twig::TwigState::default(),
+            #[cfg(feature = "yii")]
             yii: crate::yii::YiiState::default(),
             stylesheets: crate::stylesheets::StylesheetState::default(),
             #[cfg(feature = "wordpress")]
             wordpress_hooks: crate::wordpress::HookFiles::default(),
+            #[cfg(feature = "drupal")]
             drupal,
+            #[cfg(feature = "magento")]
             magento: crate::magento::MagentoState::default(),
             pest_configs: Arc::new(RwLock::new(None)),
             member_completion_cache: Arc::new(Mutex::new(HashMap::new())),

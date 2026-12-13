@@ -7,7 +7,7 @@ use crate::common::{
     completion_response, initialize_with_options, message_text, open_document, prepare_rename,
     response_labels,
 };
-use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
+use crate::navigation_helpers::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 

@@ -1,6 +1,6 @@
 //! What a Drupal routing file declares besides route names: the
 //! parameters each route's path declares, what Drupal upcasts them by (see
-//! [`crate::symbol_map::DrupalRouteSite`]), and the names the route
+//! [`crate::drupal::sites::DrupalRouteSite`]), and the names the route
 //! defaults read: the entity type an `_entity_form`, `_entity_list`, or
 //! `_entity_view` works on, and the service a `service:method` controller
 //! or title callback calls.
@@ -9,10 +9,8 @@
 //! names the route as well as the parameter (see [`route_parameter_key`]).
 
 use crate::atom::atom;
-use crate::symbol_map::{
-    DeclaredParameter, DocblockMemberRef, DrupalRouteSite, StringKeyKind, SubjectText, SymbolKind,
-    SymbolSpan,
-};
+use crate::drupal::sites::{DeclaredParameter, DrupalRouteSite};
+use crate::symbol_map::{DocblockMemberRef, StringKeyKind, SubjectText, SymbolKind, SymbolSpan};
 
 /// The key of a [`StringKeyKind::DrupalRouteParameter`] span: the
 /// parameter `name` under the route `route`.

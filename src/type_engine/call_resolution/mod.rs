@@ -76,8 +76,6 @@ mod callable_target;
 mod closure_invoke;
 mod closure_returns;
 mod constant_operands;
-mod doctrine_query;
-mod doctrine_repository;
 mod facade_owner;
 mod if_this_is;
 mod named_arguments;
@@ -85,7 +83,11 @@ mod out_param;
 mod reflection;
 mod return_types;
 mod target_cache;
-pub(crate) use target_cache::{declaration_param_types, with_declaration_arguments};
+#[cfg(feature = "magento")]
+pub(crate) use return_types::first_literal_text_arg;
+pub(crate) use target_cache::declaration_param_types;
+#[cfg(feature = "tempest")]
+pub(crate) use target_cache::with_declaration_arguments;
 mod template_binding;
 mod template_subs;
 
@@ -102,10 +104,6 @@ pub(crate) use array_callable::{
 pub(crate) use callable_target::invoked_value_types;
 pub(crate) use closure_invoke::{closure_invoke_return, is_closure_invoke_call};
 pub(crate) use constant_operands::evaluate_constant_operands;
-pub(crate) use doctrine_query::{
-    builder_owner_call, builder_returned_by, dql_builder_call, query_at_call,
-};
-pub(crate) use doctrine_repository::repository_at_call;
 pub(crate) use facade_owner::facade_concrete_owner;
 pub(crate) use reflection::{
     is_reflected_property_call, is_reflected_property_class, resolve_reflected_property_at_call,

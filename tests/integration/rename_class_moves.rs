@@ -984,6 +984,7 @@ async fn moving_a_class_written_on_the_open_tag_line_declares_the_namespace_ahea
 }
 
 #[tokio::test]
+#[cfg(feature = "tempest")]
 async fn a_class_rename_rewrites_a_tempest_view_in_its_own_coordinates() {
     // A view's attributes are reordered in the PHP it lowers to, so the
     // rename's edits have to come back through its source map.

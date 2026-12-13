@@ -17,10 +17,11 @@ fn template(backend: &Backend, name: &str, source: &str) -> Uri {
 
 #[test]
 fn insert_replace_completion_translates_both_ranges_and_rejects_generated_text() {
-    for (name, source) in [
-        ("completion.blade.php", "<p>📚 {{ $example }}</p>"),
-        ("completion.view.php", "<p>📚 {{ $example }}</p>"),
-    ] {
+    let mut templates = vec![("completion.blade.php", "<p>📚 {{ $example }}</p>")];
+    if cfg!(feature = "tempest") {
+        templates.push(("completion.view.php", "<p>📚 {{ $example }}</p>"));
+    }
+    for (name, source) in templates {
         let backend = Backend::new_test();
         let uri = template(&backend, name, source);
         let start = source.find("$example").unwrap();
@@ -56,7 +57,11 @@ fn insert_replace_completion_translates_both_ranges_and_rejects_generated_text()
 
 #[test]
 fn action_edits_read_other_templates_and_reject_unavailable_or_stale_lowerings() {
-    for suffix in ["blade.php", "view.php"] {
+    let mut suffixes = vec!["blade.php"];
+    if cfg!(feature = "tempest") {
+        suffixes.push("view.php");
+    }
+    for suffix in suffixes {
         let backend = Backend::new_test();
         let request_uri = template(&backend, &format!("request.{suffix}"), "<p>Request</p>");
         let source = "<p>📚 {{ $example }}</p>";

@@ -89,6 +89,7 @@ impl StylesheetIndex {
         }
     }
 
+    #[cfg(feature = "yii")]
     /// Every class name declared, sorted.
     pub(crate) fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = self.classes.keys().cloned().collect();

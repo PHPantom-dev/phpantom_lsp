@@ -108,6 +108,7 @@ impl CodeContext<'_> {
         self.code_before.as_bytes().last().copied()
     }
 
+    #[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
     /// The offset of the innermost open bracket and of the one enclosing it,
     /// when they are `expected_inner` nested directly in `expected_outer`.
     ///

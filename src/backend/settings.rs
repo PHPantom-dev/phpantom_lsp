@@ -114,7 +114,7 @@ impl Backend {
         let indexing = self.config().indexing;
         let client = self.workspace.client_indexing.read();
         let is_drupal = self.workspace.is_drupal.load(Ordering::Acquire);
-        let is_magento = self.workspace.is_magento.load(Ordering::Acquire);
+        let is_magento = self.is_magento_project();
 
         // The overwhelmingly common case is one layer or the other being
         // empty, so only pay for a merged allocation when both contribute.
@@ -132,7 +132,7 @@ impl Backend {
             let mut extensions = [client.extensions.as_slice(), indexing.extensions()].concat();
             if is_drupal {
                 extensions.extend(
-                    classmap_scanner::DRUPAL_PHP_EXTENSIONS
+                    crate::drupal::DRUPAL_PHP_EXTENSIONS
                         .iter()
                         .map(|ext| (*ext).to_string()),
                 );
@@ -151,21 +151,6 @@ impl Backend {
         let compiled = Arc::new(compiled);
         *self.workspace.index_filters.write() = Some(Arc::clone(&compiled));
         compiled
-    }
-
-    /// Record that a Composer project of the workspace is a Drupal site,
-    /// so every workspace walk reads Drupal's `.module`, `.install`, …
-    /// files as PHP the way the web-root class scan does, and Drupal's own
-    /// declarations, such as its services, are read (see [`crate::drupal`]).
-    ///
-    /// Only ever turned on: a workspace whose subprojects include one
-    /// Drupal site treats those extensions as PHP throughout.
-    pub(crate) fn mark_drupal_project(&self) {
-        // Before the flag, so no provider finds the fields unreadable.
-        self.drupal.bind_fields(&self.state);
-        if !self.workspace.is_drupal.swap(true, Ordering::AcqRel) {
-            *self.workspace.index_filters.write() = None;
-        }
     }
 
     /// The `[indexing] include` entries as written, those of

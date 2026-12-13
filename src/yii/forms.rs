@@ -13,7 +13,7 @@
 //! the object being filled, which the hydrator writes by reflection
 //! whatever their visibility.
 //!
-//! Symbol-map extraction (`symbol_map/extraction/yii_forms.rs`) emits each
+//! Symbol-map extraction (`yii/extraction/forms.rs`) emits each
 //! name as a [`YiiProperty`](crate::symbol_map::DocblockMemberRef::YiiProperty)
 //! access on the object, so the shared member machinery navigates, renames,
 //! and checks it.  A field helper and a form hydrator are called through a

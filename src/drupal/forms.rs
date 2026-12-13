@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
-use crate::symbol_map::{CallbackKey, CallbackShape, DrupalCallbackSite};
+use crate::drupal::sites::{CallbackKey, CallbackShape, DrupalCallbackSite};
 use crate::types::{ClassInfo, ClassLikeKind};
 
 /// The keys of a form or render array that hold a list of callbacks.

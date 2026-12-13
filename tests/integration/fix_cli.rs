@@ -956,6 +956,7 @@ fn replaces_deprecated_calls_in_a_template() {
 /// A Tempest view's expressions are reordered in the PHP it lowers to, so
 /// its rewrites go through the view's source map too.
 #[test]
+#[cfg(feature = "tempest")]
 fn replaces_deprecated_calls_in_a_tempest_view() {
     let backend = create_test_backend();
     backend.update_ast(

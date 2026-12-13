@@ -349,7 +349,9 @@ impl Backend {
 
             // After the pass above, which tells a Doctrine project from
             // composer.json, and before the open files are diagnosed.
+            #[cfg(feature = "doctrine")]
             let mapping_backend = self.clone_for_blocking();
+            #[cfg(feature = "doctrine")]
             run_blocking_cancel_safe("index_doctrine_mapping_files", move || {
                 mapping_backend.index_doctrine_mapping_files();
             })
@@ -532,29 +534,19 @@ impl Backend {
         // is false. The external tools run on their own workers, so
         // queueing them here delays nothing.
         self.schedule_external_diagnostics_for_open_files();
-        // Queue the native catch-up work after `initialized` returns so
-        // early completion requests are not stuck behind diagnostics for
-        // the active file.
-        let diagnostics_backend = self.clone_for_blocking();
-        tokio::spawn(async move {
-            let file_snapshots: Vec<(String, Arc<String>)> = diagnostics_backend
-                .open_files
-                .read()
-                .iter()
-                .map(|(uri, content)| (uri.clone(), Arc::clone(content)))
-                .collect();
-            // Each file's own refresh (sent from
-            // `publish_diagnostics_for_file` once its full set is
-            // cached, and only when that set changed) is all the editor
-            // needs; a trailing workspace-wide one here would just
-            // invalidate every result again.
-            for (uri, content) in &file_snapshots {
-                diagnostics_backend.schedule_diagnostics(uri.clone());
-                diagnostics_backend
-                    .publish_diagnostics_for_file(uri, content)
-                    .await;
-            }
-        });
+        // The background worker runs the native catch-up work, so early
+        // completion requests are not stuck behind diagnostics for the
+        // active file.  Each file's own refresh (sent once its full set is
+        // cached, and only when that set changed) is all the editor needs;
+        // a trailing workspace-wide one here would just invalidate every
+        // result again.  Queuing is the only pass: diagnosing inline as
+        // well would publish each file twice, and the second set, built
+        // on the text before an edit made meanwhile, would reach a client
+        // that keeps every set it is sent.
+        let open_uris: Vec<String> = self.open_files.read().keys().cloned().collect();
+        for uri in open_uris {
+            self.schedule_diagnostics(uri);
+        }
     }
 
     pub(crate) async fn start_full_background_index(&self) {

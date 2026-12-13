@@ -3,7 +3,7 @@
 //! value the parameter's type and default give it.
 
 use crate::common::{find_actions, get_code_actions_at, open_document};
-use crate::drupal_services::{position_in, uri_for};
+use crate::navigation_helpers::{position_in, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;

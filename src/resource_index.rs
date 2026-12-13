@@ -160,15 +160,7 @@ impl Backend {
                 if self.is_twig_project() {
                     self.twig_template_spans(uri, content, is_symfony)
                 } else if self.is_drupal_project() {
-                    let mut spans = crate::symfony::routes::twig_route_spans(
-                        content,
-                        StringKeyKind::DrupalRoute,
-                    );
-                    let parameters = crate::drupal::routing::twig_parameter_spans(content, &spans);
-                    spans.extend(parameters);
-                    spans.extend(crate::drupal::libraries::twig_library_spans(content));
-                    spans.sort_by_key(|span| span.start);
-                    spans
+                    crate::drupal::template_spans(content)
                 } else {
                     Vec::new()
                 }
@@ -189,7 +181,7 @@ impl Backend {
         let mut container_values = Vec::new();
         let mut service_decorations = Vec::new();
         let mut route_imports = Vec::new();
-        let mut drupal_routes = Vec::new();
+        let mut drupal_declared = None;
         let mut declares_twig_loader = false;
         // A file under a configuration directory the kernel moved is read
         // as the same file under `config/`.
@@ -202,51 +194,13 @@ impl Backend {
         // A Drupal declaration file is Drupal's, also in a Drupal site that
         // requires Symfony's container and has a `config` directory on the
         // way to it, as core's `config` module does.
-        if let Some(file) = self.drupal_declaration_file(uri) {
-            match file {
-                crate::drupal::DeclarationFile::Services => {
-                    let declared = crate::symfony::resources::container_declarations(uri, content);
-                    spans = declared.spans;
-                    spans.extend(crate::symfony::service_calls::service_call_spans(
-                        uri, content,
-                    ));
-                    container_values = declared.values;
-                    service_decorations = declared.decorations;
-                }
-                crate::drupal::DeclarationFile::Routing => {
-                    spans = crate::symfony::routes::drupal_routing_spans(content);
-                    spans.extend(crate::drupal::routing::routing_value_spans(content));
-                    let (parameters, routes) = crate::drupal::routing::routing_routes(content);
-                    spans.extend(parameters);
-                    drupal_routes = routes;
-                }
-                crate::drupal::DeclarationFile::Links => {
-                    spans = crate::drupal::links::links_route_spans(content);
-                    spans.extend(crate::drupal::links::links_parameter_spans(content));
-                }
-                crate::drupal::DeclarationFile::Permissions => {
-                    spans = crate::drupal::permissions::permissions_spans(content);
-                }
-                crate::drupal::DeclarationFile::Libraries => {
-                    if let Some(extension) = crate::drupal::libraries::libraries_file_extension(uri)
-                    {
-                        spans = crate::drupal::libraries::libraries_file_spans(extension, content);
-                    }
-                }
-                crate::drupal::DeclarationFile::Info => {
-                    spans = crate::drupal::libraries::info_file_spans(content);
-                }
-            }
-        } else if self.is_magento_project() && crate::magento::di::is_di_uri(uri) {
-            spans = crate::magento::di_document::di_spans(content);
-        } else if self.is_magento_project() && crate::magento::events::is_events_uri(uri) {
-            spans = crate::magento::events::event_spans(content);
-        } else if self.is_magento_project() && crate::magento::module_names::names_modules(uri) {
-            spans = crate::magento::module_names::module_name_spans(uri, content);
-        } else if self.is_magento_project()
-            && crate::magento::config_paths::declares_config_paths(uri)
-        {
-            spans = self.magento_config_path_spans(uri, content);
+        if let Some(declared) = self.drupal_declarations(uri, content) {
+            spans = declared.spans;
+            container_values = declared.container_values;
+            service_decorations = declared.service_decorations;
+            drupal_declared = Some(declared.facts);
+        } else if let Some(declared) = self.magento_declaration_spans(uri, content) {
+            spans = declared;
         } else if is_symfony && crate::symfony::resources::is_container_config_uri(config) {
             declares_twig_loader = crate::symfony::tags::tags_twig_loader(content);
             // A bus is declared by a key under `config/packages/`, which is
@@ -281,34 +235,7 @@ impl Backend {
                 });
             }
         }
-        if self.is_magento_project() && crate::magento::acl::names_acl_resources(uri) {
-            spans.extend(crate::magento::acl::acl_resource_spans(uri, content));
-            if crate::magento::acl::is_menu_uri(uri) {
-                spans.extend(crate::magento::menu::menu_item_spans(content));
-            }
-        }
-        if self.is_magento_project() && crate::magento::routes::names_url_paths(uri) {
-            spans.extend(self.magento_url_path_spans(uri, content));
-        }
-        if self.is_magento_project() && crate::magento::view_files::is_email_templates_uri(uri) {
-            spans.extend(crate::magento::view_files::email_template_spans(content));
-        }
-        if self.is_magento_project() && crate::magento::db_schema::is_db_schema_uri(uri) {
-            spans.extend(crate::magento::db_schema::db_schema_spans(content));
-        }
-        if self.is_magento_project()
-            && let Some(kind) = crate::magento::xml_names::xml_kind(uri)
-        {
-            spans.extend(crate::magento::xml_names::xml_name_spans(kind, content));
-            if kind == crate::magento::xml_names::XmlKind::Layout {
-                spans.extend(crate::magento::template_names::layout_template_spans(
-                    content,
-                    |class| self.magento_named_class(class),
-                ));
-                spans.extend(crate::magento::layout_names::layout_name_spans(content));
-                spans.extend(crate::magento::view_files::asset_spans(content));
-            }
-        }
+        self.extend_magento_resource_spans(uri, content, &mut spans);
         if is_symfony {
             spans.extend(crate::symfony::translations::catalogue_spans(uri, content));
             if crate::symfony::validation::is_validation_mapping_uri(config) {
@@ -356,26 +283,15 @@ impl Backend {
         spans.sort_by_key(|span| span.start);
         spans.dedup_by(|b, a| a.start == b.start && a.end == b.end);
 
-        // A field storage file declares a configurable field wherever it
-        // is; which ones count is decided as the field index takes them.
-        let drupal_fields = (self.is_drupal_project()
-            && crate::drupal::field_storage::is_field_storage_uri(uri))
-        .then(|| crate::drupal::field_storage::read_field_storage(content))
-        .flatten()
-        .map(|storage| {
-            Box::new(crate::symbol_map::DrupalFieldSites {
-                storage: Some(storage),
-                ..Default::default()
-            })
-        });
+        let mut drupal: crate::drupal::FileFacts = drupal_declared.unwrap_or_default();
+        self.note_drupal_field_storage(uri, content, &mut drupal);
 
         let mut map = SymbolMap {
             spans,
-            drupal_fields,
+            drupal,
             container_values,
             service_decorations,
             route_imports,
-            drupal_routes,
             declares_twig_loader,
             source_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
             ..SymbolMap::default()

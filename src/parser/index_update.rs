@@ -99,6 +99,7 @@ pub(crate) struct AstIndexUpdate {
     pub(super) template: Option<TemplateLowering>,
     /// The database connections the file configures through
     /// `DriverManager::getConnection()`.
+    #[cfg(feature = "doctrine")]
     pub(super) doctrine_connections: Vec<crate::doctrine::connection::Connection>,
     /// The file's reference-index entries, when a parse worker built them
     /// alongside the symbol map so the serial publication only inserts
@@ -336,6 +337,7 @@ impl Backend {
         }
         let symbol_map = Arc::new(symbol_map);
         let pest_uses = crate::pest::file_uses(program.statements.iter(), &owned_resolved);
+        #[cfg(feature = "doctrine")]
         let doctrine_connections = if self.configures_project_connection(uri, content) {
             crate::doctrine::connection::php_connections(program, &owned_resolved)
         } else {
@@ -370,6 +372,7 @@ impl Backend {
             class_aliases,
             symbol_map,
             template: None,
+            #[cfg(feature = "doctrine")]
             doctrine_connections,
             reference_entries: None,
         }
@@ -379,6 +382,7 @@ impl Backend {
     /// connection of a Doctrine project: a file of the project's own that
     /// calls `getConnection()`.  An installed package's connections are
     /// those its users configure.
+    #[cfg(feature = "doctrine")]
     fn configures_project_connection(&self, uri: &str, content: &str) -> bool {
         self.is_doctrine_project()
             && uri.starts_with("file:")

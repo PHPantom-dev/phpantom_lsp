@@ -10,6 +10,24 @@
 
 use std::borrow::Cow;
 
+/// The literal key of the `'key' =>` entry `before` ends with.
+#[cfg(any(feature = "drupal", feature = "yii"))]
+pub(crate) fn arrow_key(before: &str) -> Option<&str> {
+    trailing_literal(before.trim_end().strip_suffix("=>")?)
+}
+
+/// The contents of the string literal `text` ends with.
+#[cfg(any(feature = "drupal", feature = "yii"))]
+pub(crate) fn trailing_literal(text: &str) -> Option<&str> {
+    let text = text.trim_end();
+    let quote = text
+        .chars()
+        .next_back()
+        .filter(|c| matches!(c, '\'' | '"'))?;
+    let inner = &text[..text.len() - 1];
+    Some(&inner[inner.rfind(quote)? + 1..])
+}
+
 /// Escape a completion value for the quote surrounding a PHP string literal.
 pub(crate) fn escape_literal_value(value: &str, quote: char) -> String {
     let mut text = String::with_capacity(value.len());
@@ -22,6 +40,7 @@ pub(crate) fn escape_literal_value(value: &str, quote: char) -> String {
     text
 }
 
+#[cfg(any(feature = "laravel", feature = "tempest"))]
 /// The first occurrence of `needle` in `bytes[from..limit]`, as an offset
 /// into `bytes`.  `None` when the window is empty or out of range.
 pub(crate) fn find(bytes: &[u8], from: usize, limit: usize, needle: &[u8]) -> Option<usize> {
@@ -1194,6 +1213,7 @@ pub(crate) fn source_declares_namespace(content: &str) -> bool {
     })
 }
 
+#[cfg(any(feature = "laravel", feature = "yii"))]
 /// Whether `name` is a plain SQL identifier.
 pub(crate) fn sql_identifier(name: &str) -> bool {
     let mut chars = name.chars();
@@ -1203,6 +1223,7 @@ pub(crate) fn sql_identifier(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+#[cfg(any(feature = "laravel", feature = "yii"))]
 /// A column as a query writes it: `status`, or `p.status` qualified by an
 /// alias or a table.  The qualifier, and the offset the column's own name
 /// starts at in `text`.

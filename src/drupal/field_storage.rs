@@ -18,7 +18,7 @@ use std::path::Path;
 
 use super::config_keys::yaml_tree;
 use crate::Backend;
-use crate::symbol_map::FieldStorageSite;
+use crate::drupal::sites::FieldStorageSite;
 
 /// Whether the file name `name` is a field storage file's:
 /// `field.storage.<entity type>.<field>.yml`.

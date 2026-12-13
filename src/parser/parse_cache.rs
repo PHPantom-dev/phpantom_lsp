@@ -588,6 +588,7 @@ pub(crate) fn preceding_docblock_text(content: &str, node_start: usize) -> Optio
 
 /// [`preceding_docblock_text`] for each offset of `node_starts`, reading
 /// the comments once.
+#[cfg(feature = "magento")]
 pub(crate) fn preceding_docblock_texts<'a>(
     content: &'a str,
     node_starts: &[usize],

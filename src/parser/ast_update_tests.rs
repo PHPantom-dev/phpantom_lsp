@@ -466,6 +466,7 @@ fn stale_scope_batch_does_not_clobber_a_fresher_reinference() {
 }
 
 #[test]
+#[cfg(feature = "tempest")]
 fn stale_tempest_index_batch_keeps_the_current_inferred_scope() {
     let dir = tempfile::tempdir().unwrap();
     let view = dir.path().join("shop.view.php");

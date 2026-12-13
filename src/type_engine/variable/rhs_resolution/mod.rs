@@ -74,14 +74,11 @@ mod calls;
 mod constant_access;
 mod conversion_calls;
 mod defined_vars;
-mod doctrine_calls;
-mod drupal_calls;
 mod exponentiation;
 mod function_calls;
 mod instantiation;
 mod key_path_calls;
 mod literal_text;
-mod magento_calls;
 mod magic_constants;
 mod method_calls;
 mod method_chain;
@@ -117,7 +114,6 @@ use scope_reads::{
 };
 use unary_prefix::stepped_numeric_type;
 
-pub(in crate::type_engine) use doctrine_calls::try_resolve_dql_builder_call;
 pub(crate) use literal_text::{
     infer_array_literal_type, infer_type_from_constant_value,
     infer_type_from_constant_value_resolved,
@@ -293,7 +289,7 @@ pub(crate) fn resolve_rhs_expression<'b>(
 /// only affects how the *target* is bound, which is the forward walker's
 /// concern (`process_expr` / `process_assignment_expr`),
 /// not this read-only pipeline's.
-pub(super) fn peel_type_transparent<'b>(mut expr: &'b Expression<'b>) -> &'b Expression<'b> {
+pub(crate) fn peel_type_transparent<'b>(mut expr: &'b Expression<'b>) -> &'b Expression<'b> {
     loop {
         match expr {
             Expression::Parenthesized(parenthesized) => expr = parenthesized.expression,

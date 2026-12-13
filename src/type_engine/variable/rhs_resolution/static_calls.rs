@@ -281,7 +281,7 @@ fn static_call_on_class(
         {
             return result;
         }
-        if let Some(result) = super::drupal_calls::try_resolve_drupal_service_type(
+        if let Some(result) = crate::drupal::try_resolve_drupal_service_type(
             &owner.fqn(),
             method_name,
             argument_list,
@@ -289,7 +289,7 @@ fn static_call_on_class(
         ) {
             return result;
         }
-        if let Some(result) = super::drupal_calls::try_resolve_entity_query_type(
+        if let Some(result) = crate::drupal::try_resolve_entity_query_type(
             &owner.fqn(),
             method_name,
             argument_list,
@@ -297,12 +297,9 @@ fn static_call_on_class(
         ) {
             return result;
         }
-        if let Some(result) = super::drupal_calls::try_resolve_config_object_type(
-            owner,
-            method_name,
-            argument_list,
-            ctx,
-        ) {
+        if let Some(result) =
+            crate::drupal::try_resolve_config_object_type(owner, method_name, argument_list, ctx)
+        {
             return result;
         }
     }

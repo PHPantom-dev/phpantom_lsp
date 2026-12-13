@@ -282,6 +282,7 @@ async fn the_locked_phpunit_version_is_read_and_follows_an_update() {
 /// Drupal keeps PHP in `.module`, `.install`, … files. Once the web root
 /// is detected every workspace walk has to read them, not only the class
 /// scan of the web root, or Find References misses the calls in them.
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_site_reads_its_hook_files_as_php_everywhere() {
     use tower_lsp_server::gen_lsp_types::{Position, Uri};
@@ -326,6 +327,7 @@ async fn a_drupal_site_reads_its_hook_files_as_php_everywhere() {
 /// of the project's own, only core's and a module's.  The module sits in a
 /// vendor folder, outside `contrib` and `custom`, and the tree ignores
 /// every module the way a site's `.gitignore` ignores contributed ones.
+#[cfg(feature = "drupal")]
 fn write_drupal_tree(web_root: &Path) {
     write_file(
         &web_root.join("core/lib/Drupal.php"),
@@ -354,6 +356,7 @@ fn write_drupal_tree(web_root: &Path) {
 /// What every Drupal tree without a `composer.json` must give, with its
 /// web root at `web_root` inside the workspace at `root`, a git checkout
 /// so that the tree's `.gitignore` holds.
+#[cfg(feature = "drupal")]
 async fn assert_indexed_as_a_drupal_site(root: &Path, web_root: &Path) {
     std::fs::create_dir_all(root.join(".git")).unwrap();
     assert!(
@@ -381,6 +384,7 @@ async fn assert_indexed_as_a_drupal_site(root: &Path, web_root: &Path) {
     }
 }
 
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_tree_without_composer_json_is_a_drupal_site() {
     let dir = tempfile::tempdir().unwrap();
@@ -388,6 +392,7 @@ async fn a_drupal_tree_without_composer_json_is_a_drupal_site() {
     assert_indexed_as_a_drupal_site(dir.path(), dir.path()).await;
 }
 
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_tree_under_web_without_composer_json_is_a_drupal_site() {
     let dir = tempfile::tempdir().unwrap();
@@ -427,6 +432,7 @@ async fn a_workspace_without_drupal_core_is_no_drupal_site() {
 /// A Drupal project in `docroot/` of a workspace without a `composer.json`
 /// of its own owns the site: it is indexed as a Composer project, with the
 /// dependencies its gitignored `vendor/` holds.
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_project_in_a_workspace_folder_keeps_its_dependencies() {
     let dir = tempfile::tempdir().unwrap();
@@ -453,6 +459,7 @@ async fn a_drupal_project_in_a_workspace_folder_keeps_its_dependencies() {
 /// A Composer project with its own dependencies beside a Drupal tree that
 /// has no `composer.json`, or inside it when the tree is the workspace, is
 /// still indexed as a project, and the tree as a Drupal site.
+#[cfg(feature = "drupal")]
 #[tokio::test]
 async fn a_drupal_tree_without_composer_json_keeps_a_project_beside_it() {
     for web in ["", "web"] {
@@ -792,8 +799,14 @@ async fn each_framework_root_of_a_monorepo_is_its_application() {
     let backend = index_workspace(dir.path()).await;
 
     assert_eq!(backend.symfony_root(), Some(dir.path().join("shop")));
-    assert_eq!(backend.yii_root(), Some(dir.path().join("cms")));
-    assert_eq!(backend.tempest_root(), Some(dir.path().join("site")));
+    assert_eq!(
+        backend.app_root(crate::composer::AppFramework::Yii),
+        Some(dir.path().join("cms"))
+    );
+    assert_eq!(
+        backend.app_root(crate::composer::AppFramework::Tempest),
+        Some(dir.path().join("site"))
+    );
     assert_eq!(backend.laravel_root(), Some(dir.path().to_path_buf()));
 }
 
@@ -853,6 +866,7 @@ async fn a_nested_symfony_application_keeps_its_templates() {
 }
 
 #[tokio::test]
+#[cfg(feature = "yii")]
 async fn a_nested_yii_application_keeps_its_aliases() {
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("backend");

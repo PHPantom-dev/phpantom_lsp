@@ -228,8 +228,20 @@ impl Backend {
     /// Go to the declarations the declaration of the name `key` at
     /// `offset` in `uri` is merged over.  A declaration that is merged over
     /// none leads to itself, which editors take as a cue to list its
-    /// references.
+    /// references.  `None` when `kind` is not that of a plugin's or an
+    /// observer's name.
     pub(crate) fn magento_name_definitions(
+        &self,
+        kind: StringKeyKind,
+        key: &str,
+        uri: &str,
+        offset: u32,
+    ) -> Option<Vec<Location>> {
+        let kind = NamedKind::of_string_key(kind)?;
+        Some(self.name_definitions(kind, key, uri, offset))
+    }
+
+    fn name_definitions(
         &self,
         kind: NamedKind,
         key: &str,
@@ -451,6 +463,22 @@ impl Backend {
 
     /// The hover text of the name `key`: what it is on, then each
     /// declaration of it in load order, with the module that makes it.
+    /// What the hover of a plugin's or an observer's name shows: the name
+    /// without what it is on, the label, and the detail.
+    pub(crate) fn magento_named_hover<'k>(
+        &self,
+        kind: crate::symbol_map::StringKeyKind,
+        key: &'k str,
+    ) -> (&'k str, &'static str, String) {
+        let shown = split_name_key(key).map_or(key, |(_, name)| name);
+        let named = NamedKind::of_string_key(kind).expect("a plugin or an observer");
+        let label = match named {
+            NamedKind::Plugin => "Plugin",
+            NamedKind::Observer => "Observer",
+        };
+        (shown, label, self.magento_name_detail(named, key))
+    }
+
     pub(crate) fn magento_name_detail(&self, kind: NamedKind, key: &str) -> String {
         let Some((owner, name)) = split_name_key(key) else {
             return String::new();

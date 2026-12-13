@@ -506,44 +506,6 @@ impl Backend {
         (source_label, library_scan)
     }
 
-    /// Index the Drupal web root at `web_root`, walked with `.gitignore`
-    /// bypassed: a site's `.gitignore` leaves out core and the contributed
-    /// extensions Composer installs, which hold every base interface and
-    /// hook definition the site's own modules depend on.  Records the web
-    /// root and the declaration files, hook files and service providers
-    /// the walk finds.
-    ///
-    /// The caller marks the project as Drupal (see
-    /// [`Self::mark_drupal_project`]) before compiling `filters`, or the
-    /// project's other walks read no `.module`, `.install`, … file as PHP.
-    fn index_drupal_web_root(
-        &self,
-        web_root: &Path,
-        filters: &std::sync::Arc<classmap_scanner::IndexFilters>,
-        progress: Option<&crate::progress::ScanProgress>,
-    ) {
-        self.note_drupal_web_root(web_root);
-        let (drupal_result, declaration_files) =
-            classmap_scanner::scan_drupal_directories(web_root, filters, progress);
-        self.note_drupal_declaration_files(declaration_files.declarations);
-        self.note_drupal_service_providers(declaration_files.service_providers);
-        self.note_drupal_service_definition_files(declaration_files.service_definitions);
-        self.note_drupal_config_files(
-            declaration_files.default_config,
-            declaration_files.config_schemas,
-        );
-        self.note_drupal_templates(declaration_files.templates);
-        let drupal_count = drupal_result.classmap.len()
-            + drupal_result.function_index.len()
-            + drupal_result.constant_index.len();
-        self.symbols.merge_scan(drupal_result);
-        tracing::info!(
-            "PHPantom: Drupal web root {:?}, {} symbols indexed",
-            web_root,
-            drupal_count
-        );
-    }
-
     /// The classes, functions and constants the vendor directory of one
     /// bin namespace holds, read the way `[indexing] strategy` reads the
     /// project's own vendor directory, with their package roots.
@@ -929,14 +891,10 @@ impl Backend {
         .await;
 
         if self.is_magento_project() {
-            let components = self.magento_components();
+            let (modules, themes) = self.magento_component_counts();
             self.log(
                 MessageType::Info,
-                format!(
-                    "PHPantom: Magento project with {} modules and {} themes",
-                    components.modules().len(),
-                    components.themes().len()
-                ),
+                format!("PHPantom: Magento project with {modules} modules and {themes} themes"),
             )
             .await;
         }

@@ -102,7 +102,7 @@ pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
 /// `ignore` reports the target's type for a symlink it followed, and the
 /// symlink's own for one it did not (a claimed target, a broken link, any
 /// link in a walk that follows none), so only those are stat'd.
-pub(super) fn is_file_entry(entry: &ignore::DirEntry) -> bool {
+pub(crate) fn is_file_entry(entry: &ignore::DirEntry) -> bool {
     match entry.file_type() {
         Some(ft) if ft.is_file() => true,
         Some(ft) if ft.is_dir() => false,
@@ -250,7 +250,7 @@ pub(super) fn walk_roots(roots: &[PathBuf], opts: &WalkOptions) -> Vec<Vec<PathB
 /// receives the entry rather than its path so it can read
 /// [`ignore::DirEntry::file_type`] instead of stating the path again.
 /// Entries the walk fails to read are skipped.
-pub(super) fn walk_parallel<T: Ord + Send>(
+pub(crate) fn walk_parallel<T: Ord + Send>(
     mut builder: ignore::WalkBuilder,
     classify: impl Fn(&ignore::DirEntry) -> Option<T> + Sync,
 ) -> Vec<T> {

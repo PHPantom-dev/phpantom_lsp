@@ -402,11 +402,12 @@ fn builder_extensions(map: &crate::symbol_map::SymbolMap) -> Vec<String> {
                 ..
             } if LIBRARY_BUILDING_HOOKS.contains(&key.as_str()) => {
                 let at = map
-                    .drupal_hooks
+                    .drupal
+                    .hooks
                     .binary_search_by_key(&span.start, |site| site.start)
                     .ok()?;
-                match &map.drupal_hooks[at].role {
-                    crate::symbol_map::HookRole::Implementation {
+                match &map.drupal.hooks[at].role {
+                    crate::drupal::sites::HookRole::Implementation {
                         extension,
                         collected: true,
                         ..

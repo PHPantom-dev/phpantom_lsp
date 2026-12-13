@@ -379,8 +379,8 @@ it.
 
 **Where to look:** `src/symbol_map/extraction/symfony.rs`
 (`emit_symfony_route_spans`), `src/symfony/routes.rs`, and the Yii side
-of the same design: `src/symbol_map/extraction/yii_routes.rs`, `src/yii/routes.rs`,
-`src/completion/yii_route_params.rs`.
+of the same design: `src/yii/extraction/routes.rs`, `src/yii/routes.rs`,
+`src/yii/completion/route_params.rs`.
 
 ---
 

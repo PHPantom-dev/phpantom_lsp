@@ -24,7 +24,7 @@ pub(crate) struct TemplateLowering {
     /// one still describing the current scope (see
     /// [`Backend::apply_ast_index_parse_results_batch`]).
     pub(crate) scope: Option<crate::blade::BladeScope>,
-    pub(crate) tempest_scope: Option<Arc<crate::tempest::inference::Scope>>,
+    pub(crate) tempest_scope: Option<Arc<crate::tempest::Scope>>,
 }
 
 impl Backend {
@@ -195,17 +195,7 @@ impl Backend {
     /// at once has deadlocked against the batch-publish locks.  The serial
     /// refresh passes own the cache; this path only reads it.
     pub(crate) fn lower_template(&self, uri: &str, content: &str) -> Option<TemplateLowering> {
-        if self.is_tempest_view(uri) {
-            self.tempest
-                .has_views
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-            let scope = self.tempest.scopes.read().get(uri).cloned();
-            let (virtual_php, source_map) = match scope.as_deref() {
-                Some(scope) => {
-                    crate::tempest::preprocessor::preprocess_with_scope(content, Some(scope))
-                }
-                None => crate::tempest::preprocessor::preprocess(content),
-            };
+        if let Some((virtual_php, source_map, scope)) = self.lower_tempest_view(uri, content) {
             return Some(TemplateLowering {
                 virtual_php: Arc::new(virtual_php),
                 source_map,
@@ -301,13 +291,13 @@ impl Backend {
                     if open_uris.contains_key(&update.uri) {
                         continue;
                     }
-                    if self.is_tempest_view(&update.uri)
-                        && update
+                    if self.tempest_lowering_is_stale(
+                        &update.uri,
+                        update
                             .template
                             .as_ref()
-                            .and_then(|t| t.tempest_scope.as_ref())
-                            != self.tempest.scopes.read().get(&update.uri)
-                    {
+                            .and_then(|t| t.tempest_scope.as_ref()),
+                    ) {
                         continue;
                     }
                     if let Some(scope) = update.template.as_ref().and_then(|t| t.scope.as_ref())

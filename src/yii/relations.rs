@@ -8,10 +8,11 @@ use tower_lsp_server::gen_lsp_types::{Location, Position};
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::definition::point_location;
-use crate::symbol_map::{SymbolMap, YiiRelationSite};
+use crate::symbol_map::SymbolMap;
 use crate::text_position::{offset_to_position, position_to_offset};
 use crate::type_engine::resolver::{ResolutionCtx, resolve_target_classes};
 use crate::types::{AccessKind, ClassInfo};
+use crate::yii::sites::YiiRelationSite;
 
 use super::active_record::{
     Relation, RelationSite, is_query, is_record, query_model, record_relations, relation_path_owner,
@@ -92,7 +93,8 @@ impl Backend {
         let map = self.symbol_map_for(uri)?;
         let offset = position_to_offset(content, position);
         let site = map
-            .yii_relations
+            .yii
+            .relations
             .iter()
             .find(|site| site.start <= offset && offset <= site.end)?;
         let name = content.get(site.start as usize..site.end as usize)?;

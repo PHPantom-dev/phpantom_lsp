@@ -9,7 +9,7 @@
 //! ],
 //! ```
 //!
-//! Symbol-map extraction (`symbol_map/extraction/yii_definitions.rs`)
+//! Symbol-map extraction (`yii/extraction/definitions.rs`)
 //! recognises a definition by its shape wherever it is written.  Its
 //! `'name()'` and `'$name'` keys are member accesses on the class it builds,
 //! which the shared member machinery navigates, renames, and checks.  What
@@ -28,9 +28,9 @@ use tower_lsp_server::gen_lsp_types::{Location, Range};
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
-use crate::symbol_map::YiiDefinitionSite;
 use crate::text_position::LineIndex;
 use crate::types::{ClassInfo, MethodInfo};
+use crate::yii::sites::YiiDefinitionSite;
 
 /// The member a definition key names: the method of a `'name()'` key, as
 /// `(name, true)`, or the property of a `'$name'` key, as `(name, false)`.
@@ -219,7 +219,8 @@ fn read_package_definition_files(paths: &[PathBuf]) -> Vec<PackageDefinitionFile
             },
             path.parent(),
         )
-        .yii_definitions;
+        .yii
+        .definitions;
         if !sites.is_empty() {
             files.push(PackageDefinitionFile {
                 uri,
@@ -287,7 +288,7 @@ impl Backend {
         let names = |site: &YiiDefinitionSite| site.class.as_str().eq_ignore_ascii_case(fqn);
         let mut locations = Vec::new();
         self.visit_declaring_symbol_maps(|uri, map| {
-            if !map.yii_definitions.iter().any(names) {
+            if !map.yii.definitions.iter().any(names) {
                 return;
             }
             let Some(content) = self.get_file_content_arc(uri) else {
@@ -295,7 +296,8 @@ impl Backend {
             };
             let lines = LineIndex::new(&content);
             locations.extend(
-                map.yii_definitions
+                map.yii
+                    .definitions
                     .iter()
                     .filter(|site| names(site))
                     .filter_map(|site| location(uri, &lines, site.start, site.end)),

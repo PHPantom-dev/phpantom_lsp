@@ -16,13 +16,23 @@ use super::docblock::{
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
     CallArg, CallArgKind, CallExpression, CallSites, ClassRefContext, DocblockMemberRef,
-    MorphColumnSite, NestedRanges, ReceiverClass, SelfStaticParentKind, SubjectText, SymbolKind,
-    SymbolMap, SymbolSpan, TemplateParamDef, TypedReceiverSite, UntypedClosureSite, VarDefKind,
-    VarDefSite,
+    MorphColumnSite, NestedRanges, SelfStaticParentKind, SubjectText, SymbolKind, SymbolMap,
+    SymbolSpan, TemplateParamDef, TypedReceiverSite, UntypedClosureSite, VarDefKind, VarDefSite,
 };
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
+use crate::magento::{
+    emit_magento_enabled_modules, record_magento_module_registration,
+    record_magento_string_constant, record_magento_template_call, record_magento_template_property,
+};
 use crate::names::OwnedResolvedNames;
 use crate::util::strip_fqn_prefix;
+use crate::yii::{
+    emit_yii_active_record_spans, emit_yii_asset_bundle_spans, emit_yii_definition_spans,
+    emit_yii_form_property_spans, emit_yii_route_argument_spans, mark_yii_param_reads_optional,
+    note_yii_query_assignment, record_yii_alias, record_yii_css_class_sites, record_yii_param_read,
+    record_yii_query_chain, record_yii_route_chain, record_yii_translator_sites,
+    record_yii_url_argument_sites, record_yii_view_sites,
+};
 
 // ─── Extraction context ─────────────────────────────────────────────────────
 
@@ -125,36 +135,8 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) container_values: Vec<crate::symbol_map::ContainerValueSite>,
     /// The services the file's PHP configurator calls say decorate another.
     pub(crate) service_decorations: Vec<crate::symbol_map::ServiceDecoration>,
-    /// The entity types the file's entity classes declare.
-    pub(crate) entity_types: Vec<crate::symbol_map::EntityTypeSite>,
-    pub(crate) drupal_base_field_methods: Vec<crate::symbol_map::BaseFieldMethodSite>,
-    pub(crate) drupal_field_items: Vec<crate::symbol_map::FieldItemSite>,
-    /// The classes the file's Drupal plugin declarations are written on.
-    pub(crate) drupal_plugin_classes: Vec<crate::symbol_map::PluginClassSite>,
-    pub(crate) drupal_plugin_managers: Vec<crate::symbol_map::PluginManagerSite>,
-    pub(crate) drupal_plugins: Vec<crate::symbol_map::PluginDeclarationSite>,
-    /// Whether the file is a Drupal site's and says `#type`, the key a
-    /// render array names its element under.  Spares every other file's
-    /// arrays and assignments the look.
-    pub(crate) drupal_type_keys: bool,
-    /// Likewise for `#theme`, the key a render array names its theme hook
-    /// under, which `#theme_wrappers` starts with.
-    pub(crate) drupal_theme_keys: bool,
-    /// Likewise for the keys a form or render array holds its callbacks
-    /// under, such as `#submit` and `#pre_render`.
-    pub(crate) drupal_callback_keys: bool,
-    pub(crate) drupal_route_patterns: Vec<String>,
-    pub(crate) drupal_route_aliases: Vec<String>,
-    /// The Drupal routes the file's `#[Route]` attributes declare.
-    pub(crate) drupal_routes: Vec<crate::symbol_map::DrupalRouteSite>,
-    pub(crate) drupal_hooks: Vec<crate::symbol_map::HookSite>,
-    pub(crate) drupal_computed_hooks: Vec<crate::symbol_map::ComputedHookSite>,
-    pub(crate) drupal_callbacks: Vec<crate::symbol_map::DrupalCallbackSite>,
-    /// What the file holds of Drupal hooks, which its path says.
-    pub(crate) drupal_file: crate::drupal::hooks::DrupalFile,
-    /// A procedural function with `#[ProceduralHookScanStop]` was read:
-    /// Drupal's hook collector reads no function after it.
-    pub(crate) drupal_hook_scan_stopped: bool,
+    /// What the walk keeps for Drupal while it reads the file.
+    pub(crate) drupal_state: crate::drupal::ExtractionState,
     /// Current conditional nesting depth (if/else, switch, while, for, etc.).
     /// Incremented when entering a conditional block, decremented when leaving.
     pub(crate) cond_nesting_depth: u16,
@@ -212,23 +194,12 @@ pub(crate) struct ExtractionCtx<'a> {
     /// manager, and the template names a block's `setTemplate()` and
     /// `$_template` read.
     pub(crate) magento: bool,
-    /// Whether the file is a Drupal site's and says `#attached`, the only
-    /// key of a render array its libraries are attached under.  Spares
-    /// every other file's arrays and assignments the look.
-    pub(crate) drupal_attached: bool,
     /// Whether the project uses Twig, outside Symfony too.  Gates the
     /// `render()` calls recorded for the type engine to confirm as naming
     /// a template.
     pub(crate) twig: bool,
-    /// The directory of the file, when the project is a Yii application.
-    /// Gates the render calls recorded as naming a view, and is what a
-    /// path built from `__DIR__` evaluates against.
-    pub(crate) yii_dir: Option<&'a std::path::Path>,
-    /// What a view name in the code being extracted is relative to.
-    pub(crate) yii_view_scope: YiiViewScope,
-    /// The category the translators of the class being extracted look
-    /// message IDs up in when a call names none.
-    pub(crate) yii_category: YiiCategory,
+    /// What the walk keeps for Yii while it reads the file.
+    pub(crate) yii_state: crate::yii::ExtractionState<'a>,
     /// Where the name of the class being extracted is written, for the
     /// controller a renderer's `withController($this)` names and the class a
     /// Twig extension's `[$this, 'method']` callable calls.
@@ -265,63 +236,24 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) own_receiver_lookups: Vec<(u32, String, u8)>,
     /// Whether the file declares a Twig loader class of its own.
     pub(crate) declares_twig_loader: bool,
-    /// Whether the file sets parameters every Yii view shares in a way that
-    /// cannot be read.
-    pub(crate) sets_unread_yii_view_parameters: bool,
     /// Whether the project is a Yii application, which [`Self::yii_dir`]
     /// says.  Gates the route definitions, the route arguments, and the URL
     /// generator calls recorded for the type engine to confirm.
     pub(crate) yii: bool,
-    /// Whether the file names anything from Yii's router, checked once
-    /// lazily.
-    pub(crate) names_yii_router: Option<bool>,
-    /// The byte ranges of the `Route` and `Group` chains read, whose inner
-    /// calls the walk reaches afterwards (some more than once) and must not
-    /// read again.
-    pub(crate) yii_read_chains: Vec<(u32, u32)>,
     /// The routes the file declares.
     pub(crate) routes: Vec<crate::symbol_map::RouteSite>,
     /// Whether the project uses Tempest.  Gates the route attributes
     /// recorded for the type engine to confirm.
     pub(crate) tempest: bool,
-    /// Method attributes that may declare a Tempest route.
-    pub(crate) tempest_routes: Vec<crate::tempest::routes::RouteAttribute>,
-    /// Argument-list starts of calls to Tempest's `uri()` helper.
-    pub(crate) tempest_uri_calls: Vec<u32>,
-    /// The classes the file's DI definitions bind and build.
-    pub(crate) yii_definitions: Vec<crate::symbol_map::YiiDefinitionSite>,
-    /// The file's DI definition arrays that build a known class.
-    pub(crate) yii_definition_bodies: Vec<crate::symbol_map::YiiDefinitionBody>,
-    /// The relations the file's Active Record calls name.
-    pub(crate) yii_relations: Vec<crate::symbol_map::YiiRelationSite>,
-    /// The `yiisoft/db` query chains the file writes, and the table and
-    /// column names they write.
-    pub(crate) yii_queries: Vec<crate::symbol_map::YiiQuerySite>,
-    pub(crate) yii_query_names: Vec<crate::symbol_map::YiiQueryName>,
-    /// The tables the queries held in each variable have named so far.
-    pub(crate) yii_query_vars: Vec<YiiQueryVar>,
+    /// The Tempest route attributes and `uri()` calls found so far.
+    pub(crate) tempest_routes: crate::tempest::FileRoutesBuilder,
     /// Whether the file is handed the Yii `$params` (see
     /// [`Frameworks::yii_params`]).
     pub(crate) yii_params: bool,
-    /// Whether the project uses Doctrine, which gates reading DQL.
-    pub(crate) doctrine: bool,
-    /// The DQL variables and fields read so far (see [`doctrine_dql`]).
-    dql: doctrine_dql::DqlPending<'a>,
-    /// The DQL variables settled once the file is read.
-    pub(crate) dql_aliases: Vec<crate::symbol_map::DqlAliasSite>,
-    /// Where the DQL the file holds stops following the grammar.
-    pub(crate) dql_syntax_errors: Vec<crate::symbol_map::DqlSyntaxSite>,
-    /// DQL class names and fields, and the calls their meaning depends on.
-    pub(crate) dql_spans: Vec<crate::symbol_map::DqlSpanSite>,
-    /// What each method declares on the builders it hands on.
-    pub(crate) dql_builder_methods: Vec<crate::symbol_map::DqlBuilderMethod>,
-    /// The DQL variables declared in each body whose undeclared variables
-    /// wait on other methods.
-    pub(crate) dql_bodies: Vec<crate::symbol_map::DqlBody>,
-    /// The `getQuery()` calls made on builders other methods hand on.
-    pub(crate) dql_runs: Vec<crate::symbol_map::DqlRun>,
+    /// What the walk keeps for Doctrine while it reads the file.
+    pub(crate) doctrine_state: crate::doctrine::ExtractionState<'a>,
     /// The subject texts of the method chains read so far.
-    spine_texts: SpineTexts,
+    pub(crate) spine_texts: SpineTexts,
     /// The methods `'Class::method'` strings and `['Class', 'method']`
     /// arrays name, kept aside until the walk ends so that a span a
     /// framework reads into the same strings (a view name, a column list)
@@ -448,31 +380,145 @@ impl<'a> ExtractionCtx<'a> {
     }
 }
 
+/// The keys of an array literal of route parameters, or of a Yii URL
+/// generator's route arguments, that are written out, each with the byte
+/// range of its text.
+#[cfg(any(feature = "drupal", feature = "yii"))]
+pub(crate) fn parameter_keys<'arena>(
+    parameters: &Expression<'arena>,
+    content: &str,
+) -> Vec<(&'arena str, u32, u32)> {
+    let Some(entries) = crate::parser::array_literal_elements(parameters) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter_map(|entry| match entry {
+            ArrayElement::KeyValue(entry) => {
+                crate::parser::resolved_string_literal(entry.key, content)
+            }
+            _ => None,
+        })
+        .filter(|(key, _, _)| !key.is_empty())
+        .map(|(key, start, end)| (key, start as u32, end as u32))
+        .collect()
+}
+
+/// The class whose members are being extracted, fully qualified.
+pub(crate) fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
+    ctx.class_name_offset
+        .and_then(|offset| ctx.resolved_name_at(offset))
+        .map(|fqn| fqn.trim_start_matches('\\'))
+}
+
+/// Whether `expression` is `$this`.
+pub(crate) fn is_this(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
+}
+
+/// What the framework extractors outside this module read the walk with,
+/// each item for the frameworks that read it.
+#[cfg(any(
+    feature = "doctrine",
+    feature = "drupal",
+    feature = "magento",
+    feature = "yii"
+))]
+pub(crate) mod prelude {
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "drupal",
+        feature = "magento",
+        feature = "yii"
+    ))]
+    pub(crate) use super::ExtractionCtx;
+    #[cfg(feature = "magento")]
+    pub(crate) use super::enclosing_class;
+    #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
+    pub(crate) use super::is_identifier;
+    #[cfg(feature = "magento")]
+    pub(crate) use super::is_this;
+    #[cfg(any(feature = "drupal", feature = "yii"))]
+    pub(crate) use super::parameter_keys;
+    #[cfg(feature = "magento")]
+    pub(crate) use super::string_spans::argument_expr_for_parameter;
+    #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
+    pub(crate) use super::subject_text::expr_to_subject_text;
+    #[cfg(any(feature = "drupal", feature = "yii"))]
+    pub(crate) use crate::atom::bytes_to_str;
+    #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
+    pub(crate) use crate::symbol_map::DocblockMemberRef;
+    #[cfg(feature = "yii")]
+    pub(crate) use crate::symbol_map::ReceiverClass;
+    #[cfg(any(feature = "doctrine", feature = "drupal", feature = "yii"))]
+    pub(crate) use crate::symbol_map::SubjectText;
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "drupal",
+        feature = "magento",
+        feature = "yii"
+    ))]
+    pub(crate) use crate::symbol_map::SymbolKind;
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "drupal",
+        feature = "magento",
+        feature = "yii"
+    ))]
+    pub(crate) use crate::symbol_map::SymbolSpan;
+    #[cfg(feature = "yii")]
+    pub(crate) use crate::symbol_map::TypedReceiverSite;
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "drupal",
+        feature = "magento",
+        feature = "yii"
+    ))]
+    pub(crate) use mago_span::HasSpan;
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "drupal",
+        feature = "magento",
+        feature = "yii"
+    ))]
+    pub(crate) use mago_syntax::cst::*;
+}
+
 mod class_like;
 mod codeception;
-mod doctrine_dql;
-mod doctrine_fields;
-mod drupal;
 mod expressions;
 mod keywords;
-mod magento;
 mod mock_methods;
 mod phpunit;
 mod statements;
 pub(crate) mod string_spans;
 mod subject_text;
-mod symfony;
-mod tempest;
+pub(crate) mod symfony;
 mod twig;
 mod twig_context;
-mod yii;
-mod yii_active_record;
-mod yii_definitions;
-mod yii_forms;
-mod yii_queries;
-mod yii_routes;
-mod yii_translations;
 
+use crate::doctrine::{
+    emit_entity_field_spans, finish_dql, note_dql_body, note_dql_method, record_dql_call,
+    record_dql_instantiation, record_dql_passes,
+};
+use crate::drupal::{
+    emit_drupal_attached_array_spans, emit_drupal_attached_assignment_spans,
+    emit_drupal_base_field_methods, emit_drupal_callback_assignment, emit_drupal_callback_spans,
+    emit_drupal_computed_hook_sites, emit_drupal_config_target_entry_spans,
+    emit_drupal_config_target_spans, emit_drupal_editable_config_spans,
+    emit_drupal_entity_type_spans, emit_drupal_field_item_sites,
+    emit_drupal_function_permission_spans, emit_drupal_hook_attribute_spans,
+    emit_drupal_hook_doc_span, emit_drupal_plugin_declarations, emit_drupal_plugin_manager,
+    emit_drupal_procedural_hook_span, emit_drupal_render_array_assignment,
+    emit_drupal_render_array_spans, emit_drupal_render_element_assignment,
+    emit_drupal_render_element_reads, emit_drupal_render_element_spans,
+    emit_drupal_requirement_permission_spans, emit_drupal_route_attribute_spans,
+    emit_drupal_route_builder_spans, emit_drupal_route_permission_spans, emit_drupal_route_span,
+    emit_drupal_static_permission_spans, emit_drupal_static_plugin_span, emit_drupal_url_spans,
+    record_drupal_config_key_sites, record_drupal_config_list_sites,
+    record_drupal_field_name_sites, record_drupal_hook_invocations, record_drupal_plugin_sites,
+    record_drupal_route_parameter_sites,
+};
 use crate::laravel::{
     emit_laravel_assignment_spans, emit_laravel_attribute_spans, emit_laravel_function_call_spans,
     emit_laravel_instantiation_spans, emit_laravel_method_call_spans,
@@ -480,14 +526,8 @@ use crate::laravel::{
 };
 use class_like::*;
 use codeception::*;
-use doctrine_dql::*;
-pub(crate) use doctrine_dql::{PathEvent, undeclared_on_some_path};
-use doctrine_fields::*;
-pub(crate) use drupal::name_shape;
-use drupal::*;
 use expressions::*;
 use keywords::*;
-use magento::*;
 use mock_methods::*;
 use phpunit::*;
 use statements::*;
@@ -497,22 +537,13 @@ use subject_text::*;
 use symfony::*;
 use twig::*;
 use twig_context::*;
-use yii::*;
-use yii_active_record::*;
-use yii_definitions::*;
-use yii_forms::*;
-use yii_queries::*;
-use yii_routes::*;
-use yii_translations::*;
 
-pub(crate) use drupal::{hook_invocation, is_entity_type_attribute};
 pub(crate) use symfony::{
     configurator_function_kind, is_autowire_attribute, is_bus_name_stamp,
     is_event_listener_attribute, is_message_handler_attribute, is_template_attribute,
     is_translatable_message, is_translate_function, placeholder_arguments_from,
     symfony_receiver_method,
 };
-pub(crate) use yii::{chain_view_base, class_view_base, yii_view_parameters_argument};
 
 /// Descend generically through a node the typed dispatchers have no arm for,
 /// re-entering the typed extractors at the next expression or statement
@@ -590,7 +621,7 @@ pub(crate) fn extract_symbol_map(program: &Program<'_>, content: &str) -> Symbol
         None,
         Frameworks::ALL,
         None,
-        crate::drupal::hooks::DrupalFile::Other,
+        crate::drupal::DrupalFile::Other,
     )
 }
 
@@ -607,7 +638,7 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
         Some(resolved_names),
         Frameworks::ALL,
         None,
-        crate::drupal::hooks::DrupalFile::Other,
+        crate::drupal::DrupalFile::Other,
     );
     #[cfg(feature = "laravel")]
     let map = {
@@ -636,7 +667,7 @@ pub(crate) fn extract_symbol_map_for_index(
         Some(resolved_names),
         frameworks,
         yii_dir,
-        crate::drupal::hooks::DrupalFile::Other,
+        crate::drupal::DrupalFile::Other,
     )
 }
 
@@ -648,7 +679,7 @@ pub(crate) fn extract_symbol_map_for_file(
     resolved_names: &OwnedResolvedNames,
     frameworks: Frameworks,
     yii_dir: Option<&std::path::Path>,
-    drupal_file: crate::drupal::hooks::DrupalFile,
+    drupal_file: crate::drupal::DrupalFile,
 ) -> SymbolMap {
     extract_symbol_map_inner(
         program,
@@ -666,7 +697,7 @@ fn extract_symbol_map_inner(
     resolved_names: Option<&OwnedResolvedNames>,
     frameworks: Frameworks,
     yii_dir: Option<&std::path::Path>,
-    drupal_file: crate::drupal::hooks::DrupalFile,
+    drupal_file: crate::drupal::DrupalFile,
 ) -> SymbolMap {
     let Frameworks {
         symfony,
@@ -714,23 +745,7 @@ fn extract_symbol_map_inner(
         twig_contexts: Vec::new(),
         container_values: Vec::new(),
         service_decorations: Vec::new(),
-        entity_types: Vec::new(),
-        drupal_base_field_methods: Vec::new(),
-        drupal_field_items: Vec::new(),
-        drupal_plugin_classes: Vec::new(),
-        drupal_plugin_managers: Vec::new(),
-        drupal_plugins: Vec::new(),
-        drupal_type_keys: drupal && memchr::memmem::find(content.as_bytes(), b"#type").is_some(),
-        drupal_theme_keys: drupal && memchr::memmem::find(content.as_bytes(), b"#theme").is_some(),
-        drupal_callback_keys: drupal && drupal::has_callback_key(content),
-        drupal_route_patterns: Vec::new(),
-        drupal_route_aliases: Vec::new(),
-        drupal_routes: Vec::new(),
-        drupal_hooks: Vec::new(),
-        drupal_computed_hooks: Vec::new(),
-        drupal_callbacks: Vec::new(),
-        drupal_file,
-        drupal_hook_scan_stopped: false,
+        drupal_state: crate::drupal::ExtractionState::new(drupal, content, drupal_file),
         cond_nesting_depth: 0,
         cond_block_end_stack: Vec::new(),
         has_laravel_container_attrs: None,
@@ -745,7 +760,6 @@ fn extract_symbol_map_inner(
         service_container,
         drupal,
         magento,
-        drupal_attached: drupal && memchr::memmem::find(content.as_bytes(), b"#attached").is_some(),
         twig,
         uses_symfony_configurators: None,
         uses_symfony_routing_configurators: None,
@@ -757,33 +771,14 @@ fn extract_symbol_map_inner(
         own_receivers: Vec::new(),
         own_receiver_lookups: Vec::new(),
         declares_twig_loader: false,
-        sets_unread_yii_view_parameters: false,
-        yii_dir,
-        yii_view_scope: YiiViewScope::Template,
-        yii_category: YiiCategory::Default,
+        yii_state: crate::yii::ExtractionState::new(yii_dir),
         class_name_offset: None,
         yii: yii_dir.is_some(),
-        names_yii_router: None,
-        yii_read_chains: Vec::new(),
         routes: Vec::new(),
         tempest,
-        tempest_routes: Vec::new(),
-        tempest_uri_calls: Vec::new(),
-        yii_definitions: Vec::new(),
-        yii_definition_bodies: Vec::new(),
-        yii_relations: Vec::new(),
-        yii_queries: Vec::new(),
-        yii_query_names: Vec::new(),
-        yii_query_vars: Vec::new(),
+        tempest_routes: Default::default(),
         yii_params,
-        doctrine,
-        dql: Default::default(),
-        dql_aliases: Vec::new(),
-        dql_syntax_errors: Vec::new(),
-        dql_spans: Vec::new(),
-        dql_builder_methods: Vec::new(),
-        dql_bodies: Vec::new(),
-        dql_runs: Vec::new(),
+        doctrine_state: crate::doctrine::ExtractionState::new(doctrine),
         spine_texts: SpineTexts::default(),
         string_callables: Vec::new(),
     };
@@ -794,11 +789,6 @@ fn extract_symbol_map_inner(
     }
     apply_lookup_guards(&mut ctx);
     finish_dql(&mut ctx);
-    let drupal_module_guards = if ctx.drupal {
-        drupal::module_guards(program, content)
-    } else {
-        Vec::new()
-    };
 
     // ── Sweep all docblock trivia for floating references ───────────
     // Docblocks attached to classes, functions, methods, properties, and
@@ -925,15 +915,6 @@ fn extract_symbol_map_inner(
     ctx.typed_receiver_sites.sort_by_key(|s| s.start);
     ctx.morph_column_sites.sort_by_key(|s| s.start);
     ctx.container_values.sort_by_key(|s| s.start);
-    ctx.entity_types.sort_by_key(|s| s.start);
-    ctx.drupal_plugin_classes.sort_by_key(|s| s.start);
-    ctx.drupal_plugins.sort_by_key(|s| s.start);
-    ctx.drupal_hooks.sort_by_key(|s| s.start);
-    ctx.tempest_uri_calls.sort_unstable();
-    ctx.drupal_hooks.dedup_by_key(|s| s.start);
-    ctx.drupal_callbacks.sort_by_key(|s| s.start);
-    ctx.drupal_callbacks.dedup_by_key(|s| s.start);
-    ctx.drupal_callbacks.shrink_to_fit();
     ctx.routes.shrink_to_fit();
 
     let mut map = SymbolMap {
@@ -969,39 +950,12 @@ fn extract_symbol_map_inner(
         twig_contexts: ctx.twig_contexts,
         container_values: ctx.container_values,
         service_decorations: ctx.service_decorations,
-        entity_types: ctx.entity_types,
-        drupal_fields: crate::symbol_map::DrupalFieldSites {
-            base_field_methods: ctx.drupal_base_field_methods,
-            field_items: ctx.drupal_field_items,
-            storage: None,
-        }
-        .boxed(),
-        drupal_plugin_classes: ctx.drupal_plugin_classes,
-        drupal_plugin_managers: ctx.drupal_plugin_managers,
-        drupal_plugins: ctx.drupal_plugins,
-        drupal_module_guards,
-        drupal_route_patterns: ctx.drupal_route_patterns,
-        drupal_route_aliases: ctx.drupal_route_aliases,
-        drupal_routes: ctx.drupal_routes,
-        drupal_hooks: ctx.drupal_hooks,
-        drupal_computed_hooks: ctx.drupal_computed_hooks,
-        drupal_callbacks: ctx.drupal_callbacks,
+        drupal: ctx.drupal_state.finish(program, content),
         routes: ctx.routes,
-        tempest_routes: ctx.tempest_routes.into_boxed_slice(),
-        tempest_uri_calls: ctx.tempest_uri_calls.into_boxed_slice(),
-        yii_definitions: ctx.yii_definitions,
-        yii_definition_bodies: ctx.yii_definition_bodies,
-        yii_relations: ctx.yii_relations,
-        yii_queries: ctx.yii_queries,
-        yii_query_names: ctx.yii_query_names,
-        dql_aliases: ctx.dql_aliases,
-        dql_syntax_errors: ctx.dql_syntax_errors,
-        dql_spans: ctx.dql_spans,
-        dql_builder_methods: ctx.dql_builder_methods,
-        dql_bodies: ctx.dql_bodies,
-        dql_runs: ctx.dql_runs,
+        tempest_routes: ctx.tempest_routes.finish(),
+        doctrine: ctx.doctrine_state.finish(),
         declares_twig_loader: ctx.declares_twig_loader,
-        sets_unread_yii_view_parameters: ctx.sets_unread_yii_view_parameters,
+        yii: ctx.yii_state.finish(),
         route_imports: ctx
             .route_imports
             .into_iter()

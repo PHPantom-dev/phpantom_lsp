@@ -37,7 +37,7 @@ fn route_extraction_requires_semantic_class_names() {
     let file = mago_database::file::FileId::new(b"routes.php");
     let program = mago_syntax::parser::parse_file_content(&arena, file, source.as_bytes());
     let map = crate::symbol_map::extract_symbol_map(program, source);
-    assert!(map.tempest_routes.is_empty());
+    assert!(map.tempest_routes.attributes.is_empty());
 }
 
 #[test]
@@ -54,10 +54,10 @@ fn route_extraction_keeps_routes_when_a_decorator_has_no_semantic_name() {
     let map = crate::symbol_map::extraction::extract_symbol_map_with_resolved_names(
         program, source, &names,
     );
-    assert_eq!(map.tempest_routes.len(), 1);
-    assert_eq!(map.tempest_routes[0].path, "/books");
+    assert_eq!(map.tempest_routes.attributes.len(), 1);
+    assert_eq!(map.tempest_routes.attributes[0].path, "/books");
     assert_eq!(
-        map.tempest_routes[0].decorators.as_ref(),
+        map.tempest_routes.attributes[0].decorators.as_ref(),
         [RouteDecorator::Custom(crate::atom::atom("Get"))]
     );
 }
@@ -161,12 +161,18 @@ fn route_attributes_are_not_recorded_outside_a_tempest_project() {
             .symbol_map_for(&uri)
             .unwrap()
             .tempest_routes
+            .attributes
             .is_empty()
     );
     backend.set_is_tempest(true);
     backend.update_ast(&uri, source);
     assert_eq!(
-        backend.symbol_map_for(&uri).unwrap().tempest_routes.len(),
+        backend
+            .symbol_map_for(&uri)
+            .unwrap()
+            .tempest_routes
+            .attributes
+            .len(),
         1
     );
 }

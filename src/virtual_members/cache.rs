@@ -62,8 +62,10 @@ pub struct ResolvedCacheInner {
     #[cfg(feature = "laravel")]
     laravel: crate::laravel::LaravelCacheState,
     /// The project facts the Doctrine repository members read.
+    #[cfg(feature = "doctrine")]
     doctrine: crate::doctrine::DoctrineCacheState,
     /// The project facts the Drupal providers read.
+    #[cfg(feature = "drupal")]
     drupal: crate::drupal::fields::DrupalCacheState,
     /// Classes currently being resolved by `resolve_class_fully_inner`,
     /// keyed per thread so one thread's in-progress resolution never
@@ -346,6 +348,7 @@ impl ResolvedCacheInner {
 
     /// Whether [`evict_fqn`] would find anything to evict for `fqn`: a
     /// resolution of it, or one that depends on it.
+    #[cfg(feature = "drupal")]
     pub(crate) fn holds_or_depends_on(&self, fqn: &str) -> bool {
         self.fqn_keys.contains_key(fqn)
             || self.reverse_deps.contains_key(fqn)
@@ -358,19 +361,23 @@ impl ResolvedCacheInner {
         &self.laravel
     }
 
+    #[cfg(feature = "doctrine")]
     pub(crate) fn doctrine(&self) -> &crate::doctrine::DoctrineCacheState {
         &self.doctrine
     }
 
+    #[cfg(feature = "doctrine")]
     pub(crate) fn set_doctrine(&mut self, doctrine: crate::doctrine::DoctrineCacheState) {
         self.doctrine = doctrine;
     }
 
     /// The project facts the Drupal providers read.
+    #[cfg(feature = "drupal")]
     pub(crate) fn drupal(&self) -> &crate::drupal::fields::DrupalCacheState {
         &self.drupal
     }
 
+    #[cfg(feature = "drupal")]
     pub(crate) fn set_drupal(&mut self, drupal: crate::drupal::fields::DrupalCacheState) {
         self.drupal = drupal;
     }
@@ -381,6 +388,14 @@ impl ResolvedCacheInner {
         #[cfg(feature = "laravel")]
         return self.laravel.is_enabled();
         #[cfg(not(feature = "laravel"))]
+        false
+    }
+
+    /// Whether the project is a Drupal site, whose providers run.
+    pub(crate) fn drupal_enabled(&self) -> bool {
+        #[cfg(feature = "drupal")]
+        return self.drupal.is_enabled();
+        #[cfg(not(feature = "drupal"))]
         false
     }
 

@@ -940,7 +940,7 @@ impl<'b> ExprWalk<'b> {
         process_pass_by_ref(expr, &mut after, ctx);
         process_call_effects(expr, &mut after, ctx);
         process_self_out_narrowing(expr, &mut after, ctx);
-        process_dql_builder_call(expr, &mut after, ctx);
+        crate::doctrine::process_dql_builder_call(expr, &mut after, ctx);
         // A cursor on a variable the call wrote through asks about what the
         // call left there: `$m` in `preg_match('/(a)/', $s, $m)`.
         if let Some(cursor_scope) = ctx.cursor_scope

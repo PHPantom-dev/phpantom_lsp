@@ -1,64 +1,73 @@
-//! Tempest templates, routes, and database helpers backed by the shared type engine.
+//! Tempest support, and the seam the core reaches it through.
+//!
+//! Tempest support is compiled only with the `tempest` Cargo feature. The
+//! core reaches it through the items this module exports and the `Backend`
+//! methods named `*tempest*`, never through its submodules. With the
+//! feature off they come from `disabled.rs`, with the same signatures, and
+//! find nothing, so no call site needs a `#[cfg]` of its own. See
+//! "Framework Features" in `docs/ARCHITECTURE.md`.
+//!
+//! What the support covers:
+//!
+//! - `.view.php` templates are lowered to PHP for the type engine (see
+//!   `preprocessor` and `syntax`), with the variables their renders pass
+//!   inferred from the call sites (see `inference` and `view_data`).
+//! - View components, their attributes and slots (see `components` and
+//!   `component_context`), and view paths (see `paths`).
+//! - Route attributes, their parameters and the `uri()` helper (see
+//!   `routes`, `route_decorators` and `extraction`).
+//! - Model property names in the database helpers (see `model_properties`).
 
+#[cfg(feature = "tempest")]
 mod component_context;
+#[cfg(feature = "tempest")]
 mod components;
+#[cfg(feature = "tempest")]
 mod configuration;
+#[cfg(feature = "tempest")]
 mod custom_views;
+#[cfg(feature = "tempest")]
 mod discovery;
-pub(crate) mod inference;
+#[cfg(feature = "tempest")]
+mod extraction;
+#[cfg(feature = "tempest")]
+mod inference;
+#[cfg(feature = "tempest")]
 mod model_properties;
+#[cfg(feature = "tempest")]
 mod paths;
+#[cfg(feature = "tempest")]
 pub(crate) mod preprocessor;
+#[cfg(feature = "tempest")]
+mod project;
+#[cfg(feature = "tempest")]
 mod route_decorators;
-pub(crate) mod routes;
+#[cfg(feature = "tempest")]
+mod routes;
+#[cfg(feature = "tempest")]
 mod syntax;
+#[cfg(feature = "tempest")]
 mod view_data;
+#[cfg(feature = "tempest")]
 mod view_parameters;
+#[cfg(feature = "tempest")]
 mod wrappers;
 
+#[cfg(feature = "tempest")]
 pub(crate) use discovery::TempestState;
+#[cfg(feature = "tempest")]
+pub(crate) use extraction::{record_function_call, record_route_attributes};
+#[cfg(feature = "tempest")]
+pub(crate) use inference::Scope;
+#[cfg(feature = "tempest")]
+pub(crate) use project::is_view;
+#[cfg(feature = "tempest")]
+pub(crate) use routes::{FileRoutes, FileRoutesBuilder};
 
-/// Tempest discovers views by their `.view.php` suffix, independently of
-/// whether its renderer is used standalone or through the full framework.
-pub(crate) fn is_view(uri: &str) -> bool {
-    uri.ends_with(".view.php")
-}
+#[cfg(not(feature = "tempest"))]
+mod disabled;
+#[cfg(not(feature = "tempest"))]
+pub(crate) use disabled::*;
 
-impl crate::Backend {
-    /// Whether the project renders Tempest views; see
-    /// [`Backend::is_tempest`](crate::Backend::is_tempest).
-    pub(crate) fn is_tempest_project(&self) -> bool {
-        self.is_tempest.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Record whether the project renders Tempest views, once the
-    /// workspace's `composer.json` files have been read.
-    pub(crate) fn set_is_tempest(&self, is_tempest: bool) {
-        self.is_tempest
-            .store(is_tempest, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Whether the project uses Tempest's database layer; see
-    /// [`Backend::is_tempest_database`](crate::Backend::is_tempest_database).
-    pub(crate) fn is_tempest_database_project(&self) -> bool {
-        self.is_tempest_database
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Record whether the project uses Tempest's database layer, once the
-    /// workspace's `composer.json` files have been read.
-    pub(crate) fn set_is_tempest_database(&self, is_tempest_database: bool) {
-        self.is_tempest_database
-            .store(is_tempest_database, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Whether `uri` is a Tempest view.  Outside a Tempest project a
-    /// `.view.php` file is ordinary PHP: other renderers use the suffix
-    /// too, and their markup (an Alpine `:class` binding, say) is not PHP.
-    pub(crate) fn is_tempest_view(&self, uri: &str) -> bool {
-        is_view(uri) && self.is_tempest_project()
-    }
-}
-
-#[cfg(test)]
+#[cfg(all(test, feature = "tempest"))]
 mod tests;
