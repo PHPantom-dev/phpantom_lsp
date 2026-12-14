@@ -243,24 +243,26 @@ Where the path lives decides how it is treated:
   a source checkout, `include = ["vendor/acme/lib"]`, is searched and
   edited like the rest of the project, while the other installed packages
   stay library code. Go to implementation, the type hierarchy and the
-  framework-specific readers that check the vendor directory themselves
-  still read a vendor path as library code, and so does a path that
-  `[stubs]` names.
+  readers that check the vendor directory themselves, such as the
+  framework-specific indexes, the Doctrine connection and the Blade call
+  sites, still read a vendor path as library code, and so does a path
+  that `[stubs]` names.
 - **Outside the workspace** it is a library, the same as `vendor/`. Its
   symbols complete and resolve, but it is never analysed or edited. Use
   this for shared code that lives elsewhere on disk.
 
-A directory is read in full, hidden and gitignored entries included, so
-a package that carries its own build tree (a `.build/` or `node_modules/`
-with many PHP files) costs memory for every file in it. Keep those
-out with `exclude`, which still prunes what is below an included
-directory: `exclude = [".build/", "node_modules/"]`.
+An included directory is indexed file by file, so a package that carries
+its own build tree (a `.build/` or `node_modules/` with many PHP files)
+costs memory for every file in it. Keep those out with `exclude`, which
+still prunes what is below an included directory:
+`exclude = [".build/", "node_modules/"]`.
 
 Included paths fill gaps. They are indexed after everything else, so a
 class or function the project or its dependencies already declare keeps
 that declaration, and an included file cannot override it. Adding an
-entry while the editor is running indexes it straight away; removing one
-takes effect on the next restart.
+entry while the editor is running indexes it straight away. Removing one
+keeps the symbols it brought in until the next restart, while a vendor
+path it named stops counting as project code at once.
 
 This is also how one folder of a multi-root workspace uses the code of
 another. In VS Code each workspace folder has a server of its own and is
