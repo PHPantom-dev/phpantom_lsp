@@ -129,6 +129,7 @@ impl Backend {
                 self.clear_resolved_class_cache();
                 self.member_completion_cache.lock().clear();
             }
+            self.reindex_newly_included_files(&previous.filters, &current.filters);
         }
 
         // The stub index is rebuilt whole rather than grown the way an
@@ -146,6 +147,36 @@ impl Backend {
         if rediscover {
             self.schedule_filter_rediscovery();
         }
+    }
+
+    /// Re-evaluate the files that are already parsed and that a new
+    /// `include` entry turned from library code into project code.
+    ///
+    /// The reference index decides per file when the file is published,
+    /// and the rediscovery that follows a settings
+    /// change skips every file that already has a symbol map, so without
+    /// this a file the editor had open before the entry was added would
+    /// stay out of find references until it is edited.
+    fn reindex_newly_included_files(&self, previous: &IndexFilters, current: &IndexFilters) {
+        if !current.has_included() {
+            return;
+        }
+        let Some(root) = self.workspace.workspace_root.read().clone() else {
+            return;
+        };
+        let newly_included: Vec<(String, Arc<crate::symbol_map::SymbolMap>)> = self
+            .files
+            .read()
+            .iter()
+            .filter_map(|(uri, state)| {
+                let map = state.symbol_map.as_ref()?;
+                let path = crate::util::uri_to_path(uri)?;
+                (current.is_included_project_path(&path, &root)
+                    && !previous.is_included_project_path(&path, &root))
+                .then(|| (uri.clone(), Arc::clone(map)))
+            })
+            .collect();
+        self.reindex_references_for_symbol_maps_batch(newly_included);
     }
 
     /// Drop every index entry describing a file the change just put out

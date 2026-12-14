@@ -1082,14 +1082,13 @@ impl Backend {
     }
 
     /// Keep only the URIs the workspace pass diagnoses: not a stub, not
-    /// under a vendor directory, and not under a `[diagnostics] exclude`
-    /// path.
+    /// library code (a vendor path that `[indexing] include` names is project
+    /// code), and not under a `[diagnostics] exclude` path.
     fn retain_workspace_diagnostic_uris(&self, uris: &mut Vec<String>) {
-        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let excludes = self.diagnostic_excludes();
         uris.retain(|uri| {
             !crate::stubs::is_stub_uri(uri)
-                && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
+                && !self.is_library_uri(uri)
                 && !excludes.is_excluded_uri(uri)
         });
     }
@@ -2409,5 +2408,30 @@ mod tests {
             Some(1),
             "the untouched file still receives the scan's results"
         );
+    }
+
+    /// The workspace pass diagnoses a vendor path listed under
+    /// `[indexing] include`, which is project code, and leaves the other
+    /// installed packages and the stubs alone.
+    #[test]
+    fn workspace_pass_covers_an_included_vendor_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let vendor = dir.path().join("vendor");
+        std::fs::create_dir_all(vendor.join("acme/lib")).unwrap();
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
+        backend.add_vendor_dir(&vendor);
+        backend
+            .set_config(toml::from_str("[indexing]\ninclude = [\"vendor/acme/lib\"]\n").unwrap());
+        let included = crate::util::path_to_uri(&vendor.join("acme/lib/A.php"));
+        let other = crate::util::path_to_uri(&vendor.join("other/B.php"));
+        let own = crate::util::path_to_uri(&dir.path().join("src/C.php"));
+
+        let stub = "phpantom-stub://core.php".to_string();
+
+        let mut uris = vec![included.clone(), other, stub, own.clone()];
+        backend.retain_workspace_diagnostic_uris(&mut uris);
+
+        assert_eq!(uris, [included, own]);
     }
 }

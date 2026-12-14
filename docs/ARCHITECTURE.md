@@ -1152,7 +1152,7 @@ When the workspace root has no `composer.json` but contains subdirectories that 
 
 **Loose file discovery.** After all subprojects are processed, the gitignore-aware full-scan walker (`scan_workspace_fallback_full`) runs on the workspace root with a skip set containing all subproject root paths. This picks up PHP files outside any subproject tree (e.g. top-level scripts, shared utilities) without double-scanning subproject content.
 
-**Vendor tracking.** Each subproject's vendor directory is registered in both `vendor_uri_prefixes` (for URI-level vendor detection in diagnostics, find references, and rename) and `vendor_dir_paths` (for filesystem-level skip logic in go-to-implementation and workspace indexing).
+**Vendor tracking.** Each subproject's vendor directory is registered in both `vendor_uri_prefixes` (for URI-level vendor detection in diagnostics, find references, and rename, through `Backend::is_library_uri` and `is_installed_package_uri`, which leave out a path that `[indexing] include` names inside the workspace) and `vendor_dir_paths` (for filesystem-level skip logic in go-to-implementation and workspace indexing).
 
 **Per-project class lookups.** The class index is shared, but a file only sees its own Composer project's classes and dependencies. When the workspace has two or more projects with a vendor directory, each gets a `ProjectScope` (`resolution/project_scope.rs`): its own root and vendor directory, the packages it installed from outside its vendor directory (path repositories, which can live in another project's tree), and every other project's root and vendor directory. A file belongs to the innermost project whose root holds it, and files outside every project are visible to all of them. The work done for one file (an LSP request through `RequestScope`, the file's diagnostic pass, `analyze` and `fix`) runs with the scope of the innermost project holding it, and `find_or_load_class` answers a name the index holds in another project with the project's own copy from `class_alternates` or `duplicate_classes`, or with nothing. Work that is not about one file, and files outside every project, see the shared index. The class memo and the resolved-class cache key their entries by scope, since a class resolves differently when its ancestors come from a different copy. A workspace with a single installed project has no scopes and pays nothing.
 
@@ -1254,7 +1254,7 @@ All comparisons in `class_implements_or_extends` and deduplication in `find_impl
 
 ## Find References: `ensure_workspace_indexed`
 
-When the user invokes "Find All References", PHPantom scans all user files for occurrences of the symbol. Vendor files are excluded (matching PhpStorm's behaviour).
+When the user invokes "Find All References", PHPantom scans all user files for occurrences of the symbol. Vendor files are excluded (matching PhpStorm's behaviour), except a path below the vendor directory that `[indexing] include` names, which is the project's own code.
 
 ### Indexing
 
@@ -1271,7 +1271,7 @@ The workspace reference index keeps its primary map deliberately coarse: it stor
 
 ### Cross-file scanning
 
-The `user_file_symbol_maps()` helper snapshots all symbol maps whose URI does not fall under the vendor directory or the internal stub scheme. With `Arc<SymbolMap>`, the snapshot is a vector of cheap reference-count increments rather than deep clones. Five scanners use this snapshot:
+The `user_file_symbol_maps()` helper snapshots all symbol maps whose URI does not fall under the vendor directory (an `[indexing] include` path excepted) or the internal stub scheme. With `Arc<SymbolMap>`, the snapshot is a vector of cheap reference-count increments rather than deep clones. These scanners use this snapshot:
 
 - `find_class_references` — matches `ClassReference` spans by resolved FQN
 - `find_member_references` — matches `MemberAccess` and `MemberDeclaration` spans by member name, filtered by class hierarchy, together with the `NamedArgument` labels that fill one of its promoted properties — the property spelled at the call that builds the object, which no receiver walk sees

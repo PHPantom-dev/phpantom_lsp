@@ -237,12 +237,7 @@ impl Backend {
         if crate::stubs::is_stub_uri(uri) {
             return false;
         }
-        !self
-            .workspace
-            .vendor_uri_prefixes
-            .lock()
-            .iter()
-            .any(|prefix| uri.starts_with(prefix.as_str()))
+        !self.is_library_uri(uri)
     }
 
     /// Every name a function call written `source_name` at `offset` can

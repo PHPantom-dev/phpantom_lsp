@@ -344,13 +344,7 @@ impl Backend {
                 .read()
                 .get(contract_fqn.as_str())
                 .is_some_and(|contract_uri| {
-                    contract_uri.starts_with("file://")
-                        && !self
-                            .workspace
-                            .vendor_uri_prefixes
-                            .lock()
-                            .iter()
-                            .any(|prefix| contract_uri.starts_with(prefix.as_str()))
+                    contract_uri.starts_with("file://") && !self.is_library_uri(contract_uri)
                 });
             Some(ContractConflict {
                 class: class.fqn().to_string(),

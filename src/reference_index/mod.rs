@@ -349,7 +349,7 @@ impl Backend {
     /// Narrow `uris` to the files that reference one of `keys`.
     ///
     /// A file the index does not track at all is kept: the index skips
-    /// vendor files and stubs, and only records a file once it has been
+    /// library code and stubs, and only records a file once it has been
     /// parsed, so an absent entry means "references unknown" rather than
     /// "references nothing".  Returns `false` without touching `uris` when
     /// the index cannot answer yet (the workspace is still being indexed).

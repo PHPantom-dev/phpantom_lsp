@@ -180,6 +180,38 @@ impl Backend {
         config::resolve_include_paths(&self.include_entries(), workspace_root)
     }
 
+    /// Whether `uri` is installed library code. It lies under a registered
+    /// vendor location and is not an included project path (see
+    /// [`Self::is_included_project_uri`]).
+    pub(crate) fn is_library_uri(&self, uri: &str) -> bool {
+        let under_library = self
+            .workspace
+            .vendor_uri_prefixes
+            .lock()
+            .iter()
+            .any(|prefix| uri.starts_with(prefix.as_str()));
+        under_library && !self.is_included_project_uri(uri)
+    }
+
+    /// Whether `uri` names, or lies below, an `[indexing] include` entry
+    /// inside the workspace. Such a path is the project's own code, even
+    /// when it sits under `vendor/`. A package developed from a source
+    /// checkout is listed here to be searched, renamed and analysed like
+    /// the rest of the project. A stub file stays library code whichever
+    /// key names it.
+    pub(crate) fn is_included_project_uri(&self, uri: &str) -> bool {
+        let filters = self.index_filters();
+        if !filters.has_included() || self.is_external_stub_uri(uri) {
+            return false;
+        }
+        let Some(path) = crate::util::uri_to_path(uri) else {
+            return false;
+        };
+        let root = self.workspace.workspace_root.read();
+        root.as_deref()
+            .is_some_and(|root| filters.is_included_project_path(&path, root))
+    }
+
     /// Replace the client-supplied file filters.
     ///
     /// Called from the `initialize` handshake and again whenever a
@@ -552,5 +584,108 @@ mod tests {
             backend.include_paths(dir.path()),
             [dir.path().join("lib"), dir.path().join("platform")]
         );
+    }
+
+    /// A project with `vendor/acme/lib` listed under `[indexing] include`
+    /// and `vendor/other/pkg` not listed.
+    fn vendor_backend() -> (tempfile::TempDir, Backend) {
+        let dir = tempfile::tempdir().unwrap();
+        let vendor = dir.path().join("vendor");
+        std::fs::create_dir_all(vendor.join("acme/lib")).unwrap();
+        std::fs::create_dir_all(vendor.join("other/pkg")).unwrap();
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
+        backend.add_vendor_dir(&vendor);
+        backend
+            .set_config(toml::from_str("[indexing]\ninclude = [\"vendor/acme/lib\"]\n").unwrap());
+        (dir, backend)
+    }
+
+    fn php_uri(dir: &tempfile::TempDir, relative: &str) -> String {
+        crate::util::path_to_uri(&dir.path().join(relative))
+    }
+
+    /// An included path below `vendor/` is the project's own code to the
+    /// shared predicates, and its neighbours stay library code.
+    #[test]
+    fn an_included_vendor_path_is_project_code() {
+        let (dir, backend) = vendor_backend();
+        let included = php_uri(&dir, "vendor/acme/lib/src/A.php");
+        let other = php_uri(&dir, "vendor/other/pkg/src/B.php");
+        let own = php_uri(&dir, "src/C.php");
+        let prefixes = backend.workspace.vendor_uri_prefixes.lock().clone();
+
+        assert!(!backend.is_library_uri(&included));
+        assert!(backend.is_library_uri(&other));
+        assert!(!backend.is_library_uri(&own));
+
+        assert!(!backend.is_installed_package_uri(&included, &prefixes));
+        assert!(backend.is_installed_package_uri(&other, &prefixes));
+
+        assert!(backend.workspace_index_path(&included).is_some());
+        assert!(backend.workspace_index_path(&other).is_none());
+    }
+
+    /// Without any `include` entry every vendor file is library code.
+    #[test]
+    fn a_vendor_path_without_include_is_library_code() {
+        let (dir, backend) = vendor_backend();
+        backend.set_config(config::Config::default());
+
+        assert!(backend.is_library_uri(&php_uri(&dir, "vendor/acme/lib/src/A.php")));
+    }
+
+    /// A workspace opened through a symlink is judged the same whether a
+    /// file is spelled under the link or under its canonical path.
+    #[cfg(unix)]
+    #[test]
+    fn an_included_vendor_path_is_project_code_through_a_symlinked_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project");
+        std::fs::create_dir_all(project.join("vendor/acme/lib")).unwrap();
+        std::fs::create_dir_all(project.join("vendor/other/pkg")).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let canonical = dunce::canonicalize(&project).unwrap();
+
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(link.clone());
+        backend.add_vendor_dir(&link.join("vendor"));
+        backend
+            .set_config(toml::from_str("[indexing]\ninclude = [\"vendor/acme/lib\"]\n").unwrap());
+
+        let included = canonical.join("vendor/acme/lib/src/A.php");
+        let other = canonical.join("vendor/other/pkg/B.php");
+        assert!(!backend.is_library_uri(&crate::util::path_to_uri(&included)));
+        assert!(backend.is_library_uri(&crate::util::path_to_uri(&other)));
+        let through_link = link.join("vendor/acme/lib/src/A.php");
+        assert!(!backend.is_library_uri(&crate::util::path_to_uri(&through_link)));
+    }
+
+    /// A stub path keeps being library code when an include entry covers
+    /// it, whichever key names the file.
+    #[test]
+    fn a_stub_file_under_an_include_entry_stays_library_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let stubs = dir.path().join("tools/stubs");
+        std::fs::create_dir_all(&stubs).unwrap();
+        std::fs::write(stubs.join("Foo.php"), "<?php\nclass Foo {}\n").unwrap();
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
+        backend.set_config(
+            toml::from_str(
+                "[indexing]\ninclude = [\"tools\"]\n[stubs]\npaths = [\"tools/stubs\"]\n",
+            )
+            .unwrap(),
+        );
+        backend.refresh_stub_paths();
+
+        let stub = crate::util::path_to_uri(&stubs.join("Foo.php"));
+        let sibling = crate::util::path_to_uri(&dir.path().join("tools/Helper.php"));
+        let prefixes = backend.workspace.vendor_uri_prefixes.lock().clone();
+
+        assert!(backend.is_library_uri(&stub));
+        assert!(backend.is_installed_package_uri(&stub, &prefixes));
+        assert!(backend.is_included_project_uri(&sibling));
     }
 }

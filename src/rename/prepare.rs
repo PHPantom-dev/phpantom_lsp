@@ -187,8 +187,8 @@ impl Backend {
             return None;
         }
 
-        // Reject vendor symbols: if the definition lives under the
-        // vendor directory the user shouldn't rename it.
+        // Reject symbols of an installed package. The next Composer
+        // install would overwrite the edit.
         if self.is_vendor_symbol(uri, content, position) {
             return None;
         }
@@ -998,12 +998,13 @@ impl Backend {
         }
     }
 
-    /// Check whether the symbol under the cursor is defined in a vendor
-    /// file, or in Drupal core or a contributed extension, which Composer
+    /// Check whether the symbol under the cursor is defined in an
+    /// installed package: a vendor file that `[indexing] include` does not
+    /// name, or Drupal core or a contributed extension, which Composer
     /// installs into the web root instead.
     ///
-    /// We check this by resolving the definition location.  If the
-    /// definition URI starts with the vendor prefix, the rename is
+    /// We check this by resolving the definition location.  If
+    /// [`Self::is_installed_package_uri`] holds for it, the rename is
     /// rejected.
     ///
     /// An accessor Magento generates for an extension attribute is
