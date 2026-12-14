@@ -1,12 +1,13 @@
 //! Scanning one service provider file for the resources it registers.
 
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
 use mago_names::resolver::NameResolver;
+use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::super::const_eval::{ClassContext, Scope};
@@ -18,15 +19,9 @@ use super::views::{
 };
 use super::{PathContext, ProviderIdentity, ProviderResource, ProviderResources, resolve_path_arg};
 use crate::expr_walker::walk_program_expressions;
-use crate::laravel::symbol_map::extraction::{chain_roots_at_facade, config_keys_written_by};
+use crate::laravel::symbol_map::extraction::{config_keys_written_by, matches_laravel_facade};
 use crate::names::OwnedResolvedNames;
 use crate::parser::extract_string_literal;
-
-/// How many `->` links a `Route::…->group(path)` registration may put
-/// between the facade and the `group()` call. `Route::middleware(…)
-/// ->prefix(…)->name(…)->group(…)` is already longer than a provider
-/// realistically writes, and the bound keeps the walk linear.
-const ROUTE_GROUP_CHAIN_DEPTH: usize = 8;
 
 /// The provider file a scan is reading, and what its registrations are read
 /// against.
@@ -63,12 +58,6 @@ pub(crate) fn extract_provider_resources(
 ) -> ProviderResources {
     let mut resources = ProviderResources::default();
     let scope = Scope::for_class(class_context);
-    // Route files reached through `Route::…->group('path')`.  They are only
-    // kept when the provider turns out not to register any routes inline:
-    // an inline registration means the provider itself is scanned as a route
-    // source, and that scan reaches the same files *with* the name and URI
-    // prefixes their enclosing group applies.
-    let mut grouped_route_files: Vec<PathBuf> = Vec::new();
     let mut registers_routes_inline = false;
 
     let arena = LocalArena::new();
@@ -93,10 +82,16 @@ pub(crate) fn extract_provider_resources(
             .config_writes
             .extend(config_keys_written_by(expr, content));
 
-        // Any direct use of the `Route` facade means routes are registered
-        // from this file rather than only pointed at.
-        if let Expression::Call(Call::StaticMethod(call)) = expr
-            && names_facade(call.class, b"Route")
+        // The walk reaches the static call at the root of a group chain.
+        // Scan the provider itself so included files inherit its prefixes.
+        if !registers_routes_inline
+            && let Expression::Call(Call::StaticMethod(call)) = expr
+            && let Expression::Identifier(class) = call.class
+            && let Some(name) = resolved.get(class.span().start.offset)
+            && (matches_laravel_facade(name, "Route")
+                || (matches_laravel_facade(name, "Auth")
+                    && matches!(&call.method, ClassLikeMemberSelector::Identifier(method)
+                        if method.value.eq_ignore_ascii_case(b"routes"))))
         {
             registers_routes_inline = true;
         }
@@ -119,21 +114,6 @@ pub(crate) fn extract_provider_resources(
             return ControlFlow::Continue(());
         };
         let method = ident.value.to_ascii_lowercase();
-
-        // `Route::middleware(...)->group(base_path('routes/web.php'))` registers
-        // a route file without `$this->loadRoutesFrom(...)`.  The `->group()`
-        // argument is either a closure (inline routes, ignored here) or a path
-        // to a file whose routes we must scan.
-        if method == b"group"
-            && chain_roots_at_facade(call.object, ROUTE_GROUP_CHAIN_DEPTH, &|name| {
-                name.eq_ignore_ascii_case("Route")
-            })
-            && let Some(first_arg) = call.argument_list.arguments.iter().next()
-            && let Some(path) = resolve_path_arg(first_arg.value(), content, &file.paths)
-        {
-            grouped_route_files.push(path);
-            return ControlFlow::Continue(());
-        }
 
         if record_container_call(&file, &method, call, &mut resources)
             || record_blade_compiler_call(&file, &method, call, &mut resources)
@@ -160,8 +140,6 @@ pub(crate) fn extract_provider_resources(
 
     if registers_routes_inline {
         resources.route_files.push(file_path.to_path_buf());
-    } else {
-        resources.route_files.extend(grouped_route_files);
     }
 
     resources.folio_mounts =
@@ -170,7 +148,7 @@ pub(crate) fn extract_provider_resources(
     resources
 }
 
-/// Whether `class` names the facade `name` (`Route`, `Blade`), written
+/// Whether `class` names the facade `name` (`Blade`, `Livewire`), written
 /// bare, imported, or fully qualified.
 pub(super) fn names_facade(class: &Expression<'_>, name: &[u8]) -> bool {
     let Expression::Identifier(id) = class else {

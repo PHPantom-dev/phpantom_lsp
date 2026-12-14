@@ -206,7 +206,6 @@ ships, remove every row that names it.
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
 | BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
-| L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
 | BL30 | [Mailable `Content` renders](todo/blade.md#bl30-mailable-content-renders) | Low-Medium | Low |
 | L91 | [Migration column helpers and spellings the reader misses](todo/laravel.md#l91-migration-column-helpers-and-spellings-the-reader-misses) | Low-Medium | Low |

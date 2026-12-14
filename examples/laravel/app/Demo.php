@@ -895,8 +895,8 @@ class Demo
         // with the route file under app/Modules instead of the routes/ dir.
         route('reviews.update');
 
-        // Route declared in routes/api/v1.php, which routes/web.php pulls in
-        // by a path it keeps in a variable rather than by a closure.
+        // Try: Ctrl+Click the route name to reach Routes::get() in
+        // routes/api/v1.php, where Route is imported as Routes.
         route('api.v1.users.index');
 
         // Routes a router macro registers.  routes/web.php only calls

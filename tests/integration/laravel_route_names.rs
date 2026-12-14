@@ -249,6 +249,73 @@ Route::group([], function ($r) {
 }
 
 #[tokio::test]
+async fn an_aliased_facade_in_a_provider_wins_over_unrelated_route_classes() {
+    let provider = r#"<?php
+namespace App;
+use Illuminate\Support\Facades\{Route as Routes};
+use App\Routing\Route as LocalRoute;
+
+class RouteServiceProvider {
+    public function boot(): void {
+        Routes::resources(['photos' => PhotoController::class]);
+        Routes::singleton('profile', ProfileController::class);
+        LocalRoute::get('/local', 'index')->name('local');
+    }
+}
+"#;
+    let files = [
+        (
+            "bootstrap/providers.php",
+            r"<?php return [App\RouteServiceProvider::class];",
+        ),
+        ("src/RouteServiceProvider.php", provider),
+        (
+            "routes/web.php",
+            r"<?php
+class Route {}
+Route::get('/global', 'index')->name('global');
+\Illuminate\Support\Facades\Route::get('/', 'index')->name('home');
+",
+        ),
+    ];
+    let (backend, _dir, uri, consumer) = workspace_calling(&files, &[""]).await;
+    let position = position_after(&consumer, "route('");
+    let labels = complete_labels_at_opened(&backend, &uri, position.line, position.character).await;
+    assert!(
+        labels.iter().any(|name| name == "photos.show"),
+        "{labels:?}"
+    );
+    assert!(!labels.iter().any(|name| name == "global"), "{labels:?}");
+    assert_route_names(
+        &files,
+        &["home", "photos.show", "profile.show"],
+        &["global", "local"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn declaring_a_global_route_class_updates_cached_route_names() {
+    let routes = r"<?php
+use Route as Routes;
+Routes::get('/orders', 'index')->name('orders');
+\Illuminate\Support\Facades\Route::get('/', 'index')->name('home');
+";
+    let (backend, _dir, uri, consumer) = workspace_calling(
+        &[("routes/web.php", routes), ("src/Legacy.php", "<?php")],
+        &[""],
+    )
+    .await;
+    let position = position_after(&consumer, "route('");
+    let labels = || complete_labels_at_opened(&backend, &uri, position.line, position.character);
+    assert_eq!(labels().await, ["home", "orders"]);
+
+    let legacy = workspace_uri(&backend, "src/Legacy.php");
+    open_php(&backend, &legacy, "<?php class Route {}").await;
+    assert_eq!(labels().await, ["home"]);
+}
+
+#[tokio::test]
 async fn a_static_name_call_on_another_class_is_not_a_route() {
     let routes = "\
 <?php
@@ -864,6 +931,19 @@ Route::name('api.')->group(function () {
 }
 
 // ─── Go-to-definition ───────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn goto_definition_reaches_a_resource_registered_through_an_alias() {
+    let routes = r"<?php
+use Illuminate\Support\Facades\Route as Routes;
+Routes::resource('photos', PhotoController::class);
+";
+    let locations = definitions_of(&[("routes/web.php", routes)], "photos.show").await;
+    assert_eq!(locations.len(), 1, "{locations:?}");
+    let target = &locations[0];
+    assert!(target.uri.path().ends_with("routes/web.php"), "{target:?}");
+    assert_eq!(target.range.start.line, 2);
+}
 
 #[tokio::test]
 async fn goto_definition_on_a_name_from_a_loaded_file_lands_in_that_file() {

@@ -179,19 +179,22 @@ impl Drop for OpenMacro<'_> {
 /// Resolve a call to `method` against the project's router macros and open the
 /// file holding the macro's body.
 ///
-/// Returns `None` when no router macro of that name is registered, when its
-/// file cannot be read, or when the macro is already being expanded further up
-/// the call stack.
+/// Check the receiver only for a known macro, before reading its file.
+/// A macro already on the expansion stack cannot expand again.
 pub(super) fn open_route_macro<'a>(
     scope: &'a MacroScope,
     method: &[u8],
     buffers: Option<&Backend>,
+    on_router: impl FnOnce() -> bool,
 ) -> Option<OpenMacro<'a>> {
     if scope.bodies.is_empty() {
         return None;
     }
     let name = std::str::from_utf8(method).ok()?.to_ascii_lowercase();
     let (uri, offset) = scope.bodies.get(&name)?;
+    if !on_router() {
+        return None;
+    }
     let url = crate::util::parse_url(uri)?;
     let path = crate::util::url_to_path(&url)?;
     if !scope.expanding.borrow_mut().insert(name.clone()) {
