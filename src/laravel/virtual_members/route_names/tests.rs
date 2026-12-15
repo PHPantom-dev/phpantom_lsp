@@ -6,7 +6,7 @@ use super::*;
 
 /// The route file the helpers below pretend to be reading.
 fn test_uri() -> Uri {
-    Uri::parse("file:///app/routes/web.php").unwrap()
+    crate::util::path_to_url(&std::env::temp_dir().join("app/routes/web.php")).unwrap()
 }
 
 /// Resolve `target` against the route table of a single route file, as
@@ -904,7 +904,7 @@ fn a_registration_assigned_to_a_variable_is_collected() {
 #[test]
 fn definition_resolves_a_name_built_in_a_loop() {
     let content = "<?php\nforeach (['faq', 'terms'] as $page) {\n    Route::get(\"/{$page}\", 'show')->name(\"pages.{$page}\");\n}\n";
-    let uri = Uri::parse("file:///app/routes/web.php").unwrap();
+    let uri = test_uri();
 
     let macros = MacroScope::default();
     let found = definitions_of(content, "pages.terms", &uri, None, None, &macros);
