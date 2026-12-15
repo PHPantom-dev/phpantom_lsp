@@ -339,6 +339,32 @@ directory) have the same gap and take the same watchers. An event under
 one already sets `stubs_changed` in `classify_watched_changes`, which
 rebuilds the stub index, so only the registration is missing.
 
+## X29. Read an included vendor path as project code everywhere
+
+**Impact: Low-Medium · Complexity: Medium**
+
+A path under `vendor/` that `[indexing] include` names inside the
+workspace is the project's own code to find references, the call
+hierarchy, rename, the reference index and workspace diagnostics, which
+all ask `Backend::is_library_uri` or `is_installed_package_uri`. Other
+features still decide by the vendor directory alone, so a package
+developed from a source checkout is half project code:
+
+- **Go to implementation** and the **type hierarchy** test
+  `uri.contains("/vendor/")` in `definition/implementation.rs` and skip
+  the included package's implementors.
+- **Framework readers** that check `vendor_uri_prefixes` or `/vendor/`
+  themselves: the Laravel route-name, gate, auth, pivot and related-file
+  scans, the Blade quick fixes, the WordPress hook index, and the Drupal,
+  Symfony, Twig and Magento declaration readers.
+
+Route each through `is_library_uri` (or a loop-friendly
+`is_library_uri_under`) and drop the caveat from the `include` section of
+[`configuration.md`](../configuration.md). Some framework readers may
+want vendor code on purpose (a package's own routes or hooks), so decide
+per reader whether "library" or "installed package" is the question it
+asks.
+
 ## X13. Decide how workspace-wide edits treat excluded files
 
 **Impact: Low-Medium · Complexity: Medium**

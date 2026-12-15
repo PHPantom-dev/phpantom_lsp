@@ -670,7 +670,8 @@ fn string_key_map(kind: StringKeyKind, key: &str) -> Arc<SymbolMap> {
 }
 
 /// A file parsed while it was library code gets its reference entries
-/// once an include entry added later turns it into project code.
+/// once an include entry added later turns it into project code, and
+/// loses them again when the entry is removed.
 #[test]
 fn an_include_entry_added_later_indexes_a_parsed_vendor_file() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -694,4 +695,10 @@ fn an_include_entry_added_later_indexes_a_parsed_vendor_file() {
     backend.reconcile_index_for_input_change(&previous);
 
     assert_candidate_contains(&backend, ReferenceIndexKey::class("Package"), &uri);
+
+    let previous = backend.discovery_inputs();
+    backend.set_config(crate::config::Config::default());
+    backend.reconcile_index_for_input_change(&previous);
+
+    assert_candidate_not_contains(&backend, ReferenceIndexKey::class("Package"), &uri);
 }

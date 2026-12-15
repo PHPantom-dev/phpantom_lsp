@@ -1085,10 +1085,11 @@ impl Backend {
     /// library code (a vendor path that `[indexing] include` names is project
     /// code), and not under a `[diagnostics] exclude` path.
     fn retain_workspace_diagnostic_uris(&self, uris: &mut Vec<String>) {
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let excludes = self.diagnostic_excludes();
         uris.retain(|uri| {
             !crate::stubs::is_stub_uri(uri)
-                && !self.is_library_uri(uri)
+                && !self.is_library_uri_under(uri, &vendor_prefixes)
                 && !excludes.is_excluded_uri(uri)
         });
     }

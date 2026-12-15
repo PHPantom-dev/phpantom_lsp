@@ -2,6 +2,7 @@ use crate::common::{
     goto_definition_at, hover_response, hover_text, open_php, references_response,
 };
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -479,9 +480,13 @@ const PROJECT_CALLER: &str = "<?php\n\nnamespace App;\n\nuse Acme\\Lib\\Greeter;
 /// A Composer project with two installed packages that both call
 /// `Greeter::greet`, and `include` as its `[indexing] include`. The
 /// project's own `App` calls it too.
-async fn vendor_workspace(include: &[&str]) -> (Backend, tempfile::TempDir) {
+async fn vendor_workspace(include: &[&str]) -> (Backend, tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("failed to create temp dir");
-    let root = dir.path();
+    // Canonical, so the paths the server reports (Composer package roots
+    // are stored canonicalized) and the expected ones spell the same file
+    // the same way where a temp dir has a short name on Windows.
+    let root = dunce::canonicalize(dir.path()).expect("canonical temp dir");
+    let root = root.as_path();
     let write = |path: &str, content: &str| {
         crate::common::write_file_at(root, path, content);
     };
@@ -522,13 +527,13 @@ async fn vendor_workspace(include: &[&str]) -> (Backend, tempfile::TempDir) {
     open_php(&backend, &greeter, LIB_GREETER).await;
     let caller = Uri::from_file_path(root.join("vendor/other/pkg/src/Caller.php")).unwrap();
     open_php(&backend, &caller, OTHER_PACKAGE).await;
-    (backend, dir)
+    (backend, dir, root.to_path_buf())
 }
 
 /// The files that hold a reference to `Greeter::greet`, by path relative
 /// to the workspace.
-async fn greet_reference_files(backend: &Backend, dir: &tempfile::TempDir) -> Vec<String> {
-    let uri = Uri::from_file_path(dir.path().join("vendor/acme/lib/src/Greeter.php")).unwrap();
+async fn greet_reference_files(backend: &Backend, root: &Path) -> Vec<String> {
+    let uri = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
     let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
     let locations = references_response(backend, &uri, position, false)
         .await
@@ -537,7 +542,7 @@ async fn greet_reference_files(backend: &Backend, dir: &tempfile::TempDir) -> Ve
         .iter()
         .filter_map(|location| location.uri.to_file_path().ok())
         .filter_map(|path| {
-            path.strip_prefix(dir.path())
+            path.strip_prefix(root)
                 .ok()
                 .map(|rest| rest.to_string_lossy().replace('\\', "/"))
         })
@@ -551,9 +556,12 @@ async fn greet_reference_files(backend: &Backend, dir: &tempfile::TempDir) -> Ve
 /// find-references on project code and not on every dependency.
 #[tokio::test]
 async fn vendor_usages_are_not_searched_without_include() {
-    let (backend, dir) = vendor_workspace(&[]).await;
+    let (backend, _dir, root) = vendor_workspace(&[]).await;
 
-    assert_eq!(greet_reference_files(&backend, &dir).await, ["src/App.php"]);
+    assert_eq!(
+        greet_reference_files(&backend, &root).await,
+        ["src/App.php"]
+    );
 }
 
 /// A package listed under `include` is the project's own code, the way the
@@ -561,10 +569,10 @@ async fn vendor_usages_are_not_searched_without_include() {
 /// and another installed package stays library code.
 #[tokio::test]
 async fn include_below_vendor_is_searched_like_project_code() {
-    let (backend, dir) = vendor_workspace(&["vendor/acme/lib"]).await;
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
 
     assert_eq!(
-        greet_reference_files(&backend, &dir).await,
+        greet_reference_files(&backend, &root).await,
         ["src/App.php", "vendor/acme/lib/src/Welcome.php"]
     );
 }
@@ -573,8 +581,8 @@ async fn include_below_vendor_is_searched_like_project_code() {
 /// is not listed.
 #[tokio::test]
 async fn include_below_vendor_can_be_renamed() {
-    let (backend, dir) = vendor_workspace(&["vendor/acme/lib"]).await;
-    let greeter = Uri::from_file_path(dir.path().join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
+    let greeter = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
     let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
 
     let edit = crate::common::rename(
@@ -592,7 +600,7 @@ async fn include_below_vendor_can_be_renamed() {
         .keys()
         .filter_map(|uri| uri.to_file_path().ok())
         .filter_map(|path| {
-            path.strip_prefix(dir.path())
+            path.strip_prefix(&root)
                 .ok()
                 .map(|rest| rest.to_string_lossy().replace('\\', "/"))
         })
@@ -607,7 +615,7 @@ async fn include_below_vendor_can_be_renamed() {
         ]
     );
 
-    let other = Uri::from_file_path(dir.path().join("vendor/other/pkg/src/Caller.php")).unwrap();
+    let other = Uri::from_file_path(root.join("vendor/other/pkg/src/Caller.php")).unwrap();
     let other_position = crate::common::position_in(OTHER_PACKAGE, "function run", 10);
     assert!(
         crate::common::prepare_rename(
@@ -621,8 +629,8 @@ async fn include_below_vendor_can_be_renamed() {
         "a package that is not listed under include stays library code"
     );
 
-    let (backend, dir) = vendor_workspace(&[]).await;
-    let greeter = Uri::from_file_path(dir.path().join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let (backend, _dir, root) = vendor_workspace(&[]).await;
+    let greeter = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
     assert!(
         crate::common::prepare_rename(&backend, &greeter, position.line, position.character)
             .await
@@ -634,8 +642,8 @@ async fn include_below_vendor_can_be_renamed() {
 /// The call hierarchy reads the same files as find-references.
 #[tokio::test]
 async fn include_below_vendor_feeds_incoming_calls() {
-    let (backend, dir) = vendor_workspace(&["vendor/acme/lib"]).await;
-    let uri = Uri::from_file_path(dir.path().join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
+    let uri = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
     let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
 
     let items = backend
@@ -662,7 +670,7 @@ async fn include_below_vendor_feeds_incoming_calls() {
         .iter()
         .filter_map(|call| {
             let path = call.from.uri.to_file_path().ok()?;
-            let relative = path.strip_prefix(dir.path()).ok()?;
+            let relative = path.strip_prefix(&root).ok()?;
             Some((
                 call.from.name.clone(),
                 relative.to_string_lossy().replace('\\', "/"),

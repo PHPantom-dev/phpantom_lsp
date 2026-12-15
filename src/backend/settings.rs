@@ -193,6 +193,15 @@ impl Backend {
         under_library && !self.is_included_project_uri(uri)
     }
 
+    /// [`Self::is_library_uri`] against a copy of `vendor_uri_prefixes`
+    /// the caller took once, for a loop that asks it of many URIs.
+    pub(crate) fn is_library_uri_under(&self, uri: &str, vendor_prefixes: &[String]) -> bool {
+        vendor_prefixes
+            .iter()
+            .any(|prefix| uri.starts_with(prefix.as_str()))
+            && !self.is_included_project_uri(uri)
+    }
+
     /// Whether `uri` names, or lies below, an `[indexing] include` entry
     /// inside the workspace. Such a path is the project's own code, even
     /// when it sits under `vendor/`. A package developed from a source

@@ -138,10 +138,11 @@ impl Backend {
         if let Some(uris) = candidate_uris {
             self.wake_dormant_files(uris.iter().map(|uri| &**uri));
         }
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let maps = self.files.read();
         let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
             let map = state.symbol_map.as_ref()?;
-            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri(uri))
+            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
                 .then(|| (uri.clone(), Arc::clone(map)))
         };
         let mut snapshot: Vec<(String, Arc<SymbolMap>)> = match candidate_uris {
