@@ -140,7 +140,8 @@ fn collect_names<'a>(
         // The primary key every model has, unless `getKeyName()` computes
         // its name at runtime.
         if !laravel.has_get_key_name_method {
-            push(laravel.primary_key.as_deref().unwrap_or("id"));
+            let (primary_key, _) = laravel.effective_primary_key();
+            push(primary_key);
         }
     }
 

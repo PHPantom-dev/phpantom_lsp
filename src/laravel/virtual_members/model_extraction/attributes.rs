@@ -110,45 +110,56 @@ pub(super) fn extract_class_constant_attribute(
     None
 }
 
-fn extract_laravel_model_string_attribute(
-    attribute_lists: &Sequence<'_, attribute::AttributeList<'_>>,
-    content: &str,
+fn model_attribute_arguments<'a, const N: usize>(
+    attribute_lists: &Sequence<'_, attribute::AttributeList<'a>>,
     doc_ctx: Option<&DocblockCtx<'_>>,
-    fqns: &[&str],
-) -> Option<String> {
-    for attr_list in attribute_lists.iter() {
-        for attr in attr_list.attributes.iter() {
-            let attr_fqn = resolve_attribute_fqn(bytes_to_str(attr.name.value()), doc_ctx);
-            if !fqns.iter().any(|fqn| attr_fqn.eq_ignore_ascii_case(fqn)) {
-                continue;
+    fqn: &str,
+    parameters: [&[u8]; N],
+) -> Option<[Option<&'a Expression<'a>>; N]> {
+    let attr = attribute_lists
+        .iter()
+        .flat_map(|list| list.attributes.iter())
+        .find(|attr| {
+            let name = bytes_to_str(attr.name.value());
+            if !name.contains('\\')
+                && let Some(import) =
+                    doc_ctx.and_then(|ctx| crate::names::lookup_import(&ctx.use_map, name))
+            {
+                return import.eq_ignore_ascii_case(fqn);
             }
-            let arg_list = attr.argument_list.as_ref()?;
-            // Both `#[Table]` and `#[Connection]` take the name as their
-            // first parameter, `$name`.
-            let value =
-                arg_list.arguments.iter().enumerate().find_map(
-                    |(at, argument)| match argument {
-                        argument::PartialArgument::Positional(value)
-                            if at == 0 && value.ellipsis.is_none() =>
-                        {
-                            Some(value.value)
-                        }
-                        argument::PartialArgument::Named(value) if value.name.value == b"name" => {
-                            Some(value.value)
-                        }
-                        _ => None,
-                    },
-                )?;
-            let span = value.span();
-            let start = span.start.offset as usize;
-            let end = span.end.offset as usize;
-            let text = content.get(start..end)?.trim();
-            if let Some(value) = extract_string_literal(text) {
-                return Some(value);
+            short_name(name).eq_ignore_ascii_case(short_name(fqn))
+                && resolve_attribute_fqn(name, doc_ctx).eq_ignore_ascii_case(fqn)
+        })?;
+    let mut values = [None; N];
+    if let Some(list) = &attr.argument_list {
+        for (index, arg) in list.arguments.iter().enumerate() {
+            let (position, value) = match arg {
+                argument::PartialArgument::Positional(arg) if arg.ellipsis.is_none() => {
+                    (index, arg.value)
+                }
+                argument::PartialArgument::Named(arg) => {
+                    let Some(position) = parameters.iter().position(|name| *name == arg.name.value)
+                    else {
+                        continue;
+                    };
+                    (position, arg.value)
+                }
+                _ => continue,
+            };
+            if let Some(slot) = values.get_mut(position) {
+                *slot = Some(value);
             }
         }
     }
-    None
+    Some(values)
+}
+
+pub(super) fn model_attribute_name(
+    value: Option<&Expression<'_>>,
+    content: &str,
+) -> Option<String> {
+    let span = value?.span();
+    extract_string_literal(content.get(span.start.offset as usize..span.end.offset as usize)?)
 }
 
 fn resolve_attribute_fqn(name: &str, doc_ctx: Option<&DocblockCtx<'_>>) -> String {
@@ -291,25 +302,34 @@ pub(super) fn extract_laravel_connection_attribute(
     content: &str,
     doc_ctx: Option<&DocblockCtx<'_>>,
 ) -> Option<String> {
-    extract_laravel_model_string_attribute(
+    let [name] = model_attribute_arguments(
         attribute_lists,
-        content,
         doc_ctx,
-        &["Illuminate\\Database\\Eloquent\\Attributes\\Connection"],
-    )
+        "Illuminate\\Database\\Eloquent\\Attributes\\Connection",
+        [b"name"],
+    )?;
+    model_attribute_name(name, content)
 }
 
-pub(super) fn extract_laravel_table_attribute(
-    attribute_lists: &Sequence<'_, attribute::AttributeList<'_>>,
+pub(super) fn extract_laravel_table_attribute<'a>(
+    attribute_lists: &Sequence<'_, attribute::AttributeList<'a>>,
     content: &str,
     doc_ctx: Option<&DocblockCtx<'_>>,
-) -> Option<String> {
-    extract_laravel_model_string_attribute(
+) -> (Option<&'a Expression<'a>>, Option<Box<TablePrimaryKey>>) {
+    let Some([name, key, key_type]) = model_attribute_arguments(
         attribute_lists,
-        content,
         doc_ctx,
-        &["Illuminate\\Database\\Eloquent\\Attributes\\Table"],
-    )
+        "Illuminate\\Database\\Eloquent\\Attributes\\Table",
+        [b"name", b"key", b"keyType"],
+    ) else {
+        return (None, None);
+    };
+    let literal = |value| key_literal(value, content);
+    let primary_key = TablePrimaryKey {
+        key: key.and_then(literal),
+        key_type: key_type.and_then(literal),
+    };
+    (name, Some(Box::new(primary_key)))
 }
 
 /// Determine the custom builder class for an Eloquent model.

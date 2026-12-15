@@ -394,13 +394,15 @@ impl<'a> ModelMembers<'a> {
         // Every Eloquent model exposes a primary key column (default `id`)
         // even when no migration or schema dump describes the table.
         // Synthesize it when schema/casts/attributes have not already
-        // provided it, respecting `$primaryKey` and `$keyType` overrides.
+        // provided it, respecting model properties and `#[Table]`.
         // Skip when `getKeyName()` is declared, since the key name is then
         // computed at runtime and cannot be resolved here.
         if !laravel.has_get_key_name_method {
-            let primary_key = laravel.primary_key.as_deref().unwrap_or("id");
+            let (primary_key, key_type) = laravel.effective_primary_key();
             if self.seen_props.insert(primary_key.to_string()) {
-                let php_type = if laravel.key_type.as_deref() == Some("string")
+                let php_type = if key_type
+                    .trim_matches(super::const_eval::DEFAULT_TRIM_CHARS)
+                    .eq_ignore_ascii_case("string")
                     || (unique_ids::uses_unique_string_ids(self.class, self.class_loader)
                         && unique_ids::unique_ids_include(
                             self.class,

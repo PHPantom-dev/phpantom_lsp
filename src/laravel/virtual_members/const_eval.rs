@@ -423,7 +423,7 @@ fn const_function_call(call: &FunctionCall<'_>, content: &str, scope: &Scope) ->
 
 /// The characters `trim`/`ltrim`/`rtrim` strip without an explicit charlist:
 /// space, tab, newline, carriage return, NUL, and vertical tab.
-const DEFAULT_TRIM_CHARS: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{0B}'];
+pub(super) const DEFAULT_TRIM_CHARS: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{0B}'];
 
 fn fold_trim(args: &[ConstValue], trim: impl Fn(&str, &[char]) -> String) -> ConstValue {
     let (subject, charlist) = match args {

@@ -10,8 +10,8 @@ use std::sync::Arc;
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::laravel::{
-    declared_model_factory, extends_eloquent_model, inherit_model_column_attributes,
-    is_has_factory_trait, model_to_factory_fqn,
+    declared_model_factory, extends_eloquent_model, inherit_model_trait_metadata,
+    inherit_model_trait_methods, is_has_factory_trait, model_to_factory_fqn,
 };
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
@@ -61,16 +61,7 @@ pub(crate) fn merge_traits_into(
             continue;
         };
 
-        // Laravel examines only the traits directly used at each class level.
-        if depth == 0
-            && let Some(metadata) = trait_info.laravel()
-            && metadata.declared
-                & (crate::types::model_declaration::COLUMN_ATTRIBUTES
-                    | crate::types::model_declaration::UNGUARDED_ATTRIBUTE)
-                != 0
-        {
-            inherit_model_column_attributes(merged.laravel_mut(), metadata);
-        }
+        inherit_model_trait_metadata(merged, &trait_info, depth);
 
         // Build a substitution map for this trait if the using class
         // declared `@use TraitName<Type1, Type2>` and the trait has
@@ -392,6 +383,10 @@ pub(crate) fn merge_traits_into(
             }
             merged.methods.push(Arc::new(aliased));
         }
+    }
+
+    if depth == 0 && !trait_names.is_empty() {
+        inherit_model_trait_methods(merged, &dedup.methods);
     }
 }
 

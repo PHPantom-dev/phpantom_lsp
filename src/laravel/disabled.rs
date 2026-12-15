@@ -163,11 +163,14 @@ pub(crate) fn has_inheritable_model_metadata(_meta: &LaravelMetadata) -> bool {
 
 pub(crate) fn inherit_model_metadata(_child: &mut LaravelMetadata, _parent: &LaravelMetadata) {}
 
-pub(crate) fn inherit_model_column_attributes(
-    _child: &mut LaravelMetadata,
-    _parent: &LaravelMetadata,
+pub(crate) fn inherit_model_trait_metadata(
+    _class: &mut ClassInfo,
+    _source: &ClassInfo,
+    _depth: u32,
 ) {
 }
+
+pub(crate) fn inherit_model_trait_methods(_class: &mut ClassInfo, _names: &crate::atom::AtomSet) {}
 
 pub(crate) fn is_factory_class(_class_name: &str) -> bool {
     false
