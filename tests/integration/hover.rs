@@ -4489,6 +4489,72 @@ processBatch([]);
 }
 
 #[test]
+fn hover_renders_html_tables_as_markdown() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+/**
+ * Write a string.
+ * <table>
+ * <tr><th>Mode</th><th>Effect</th></tr>
+ * <tr><td>w</td><td>Truncate</td></tr>
+ * </table>
+ * @param int $flags [optional] <p>
+ * The value of flags can be any combination of
+ * the following flags, joined with the binary OR
+ * (|) operator.
+ * </p>
+ * <p>
+ * <table>
+ * Available flags
+ * <tr valign="top">
+ * <td>Flag</td>
+ * <td>Description</td>
+ * </tr>
+ * <tr valign="top">
+ * <td>
+ * FILE_APPEND
+ * </td>
+ * <td>
+ * If file filename already exists, append
+ * the data to the file.
+ * </td>
+ * </tr>
+ * <tr valign="top">
+ * <td>
+ * LOCK_EX
+ * </td>
+ * <td>
+ * Acquire an exclusive lock.
+ * </td>
+ * </tr>
+ * </table>
+ * </p>
+ */
+function writeFile(int $flags = 0): void {}
+writeFile();
+"#;
+
+    let hover = hover_at(&backend, uri, content, 40, 2).expect("expected hover on writeFile");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("| Mode | Effect |\n| --- | --- |\n| w | Truncate |"),
+        "description table should be a Markdown table: {}",
+        text
+    );
+    assert!(
+        text.contains(
+            "Available flags\n\n| Flag | Description |\n| --- | --- |\n\
+             | FILE_APPEND | If file filename already exists, append the data to the file. |\n\
+             | LOCK_EX | Acquire an exclusive lock. |"
+        ),
+        "param table should be a Markdown table: {}",
+        text
+    );
+    assert!(!text.contains("<t"), "no raw table tags: {}", text);
+}
+
+#[test]
 fn hover_method_shows_param_descriptions() {
     let backend = create_test_backend();
     let uri = "file:///test.php";

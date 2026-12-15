@@ -541,12 +541,12 @@ fn skip_type_token(s: &str) -> &str {
 /// Convert basic HTML markup in docblock text to Markdown equivalents.
 ///
 /// Handles inline formatting (`<b>`/`<strong>`, `<i>`/`<em>`, `<code>`),
-/// line breaks (`<br>`, `<p>`), lists (`<ul>`/`<ol>`/`<li>`), and
-/// definition lists (`<dl>`/`<dt>`/`<dd>`); `<span>` is unwrapped. This is
+/// line breaks (`<br>`, `<p>`), lists (`<ul>`/`<ol>`/`<li>`),
+/// definition lists (`<dl>`/`<dt>`/`<dd>`) and tables; `<span>` is unwrapped. This is
 /// a simple string-replacement pass, not a full HTML parser, so tag
 /// matching is case-sensitive and attributes are not recognised.
 pub(crate) fn html_to_markdown(text: &str) -> String {
-    fence_multiline_code(text)
+    fence_multiline_code(&crate::docblock::html_tables_to_markdown(text))
         .replace("<b>", "**")
         .replace("</b>", "**")
         .replace("<strong>", "**")

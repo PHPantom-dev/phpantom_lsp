@@ -28,6 +28,7 @@
 //! - `shapes`: Array shape and object shape parsing
 
 mod conditional;
+mod html_table;
 mod lines;
 pub(crate) mod parser;
 mod tag_kind;
@@ -91,6 +92,9 @@ pub use type_override::{
 #[cfg(feature = "laravel")]
 pub(crate) use lines::find_var_tag;
 pub(crate) use lines::strip_docblock_line_delimiters;
+
+// HTML tables in descriptions
+pub(crate) use html_table::html_tables_to_markdown;
 
 // An inline `@var` in a comment PHP does not read as a docblock
 pub(crate) use var_comment::VarComment;

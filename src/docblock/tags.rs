@@ -1121,12 +1121,13 @@ pub fn extract_link_urls_from_info(info: &DocblockInfo) -> Vec<String> {
 
 /// Convert common HTML tags in a docblock description to plain text.
 ///
-/// Inline formatting tags (`<b>`, `<i>`, `<code>`, `<em>`, `<strong>`,
+/// Tables become Markdown tables. Inline formatting tags (`<b>`, `<i>`, `<code>`, `<em>`, `<strong>`,
 /// `<span>`) are unwrapped, `<br>` and `<p>` become line breaks, and list
 /// and definition-list tags (`<ul>`/`<ol>`/`<li>`, `<dl>`/`<dt>`/`<dd>`)
 /// become bullet-prefixed or indented lines. Tag matching is
 /// case-insensitive. Unrecognised tags are left untouched.
 fn strip_html_tags(s: &str) -> String {
+    let s = &*super::html_tables_to_markdown(s);
     let mut result = String::with_capacity(s.len());
     let mut chars = s.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
