@@ -2479,16 +2479,29 @@ describing Castor's own functions:</p>
 <ul>
 <li><strong>Inside the workspace</strong> it is your own code, the same as anything the
   scan found. <code>analyze</code> reports on it, and rename and find-references
-  cover it.</li>
+  cover it. This holds below <code>vendor/</code> too, so a package you develop from
+  a source checkout, <code>include = ["vendor/acme/lib"]</code>, is searched and
+  edited like the rest of the project, while the other installed packages
+  stay library code. Go to implementation, the type hierarchy and the
+  readers that check the vendor directory themselves, such as the
+  framework-specific indexes, the Doctrine connection and the Blade call
+  sites, still read a vendor path as library code, and so does a path
+  that <code>[stubs]</code> names.</li>
 <li><strong>Outside the workspace</strong> it is a library, the same as <code>vendor/</code>. Its
   symbols complete and resolve, but it is never analysed or edited. Use
   this for shared code that lives elsewhere on disk.</li>
 </ul>
+<p>An included directory is indexed file by file, so a package that carries
+its own build tree (a <code>.build/</code> or <code>node_modules/</code> with many PHP files)
+costs memory for every file in it. Keep those out with <code>exclude</code>, which
+still prunes what is below an included directory:
+<code>exclude = [".build/", "node_modules/"]</code>.</p>
 <p>Included paths fill gaps. They are indexed after everything else, so a
 class or function the project or its dependencies already declare keeps
 that declaration, and an included file cannot override it. Adding an
-entry while the editor is running indexes it straight away; removing one
-takes effect on the next restart.</p>
+entry while the editor is running indexes it straight away. Removing one
+keeps the symbols it brought in until the next restart, while a vendor
+path it named stops counting as project code at once.</p>
 <p>This is also how one folder of a multi-root workspace uses the code of
 another. In VS Code each workspace folder has a server of its own and is
 analysed against its own code and dependencies only, so two projects

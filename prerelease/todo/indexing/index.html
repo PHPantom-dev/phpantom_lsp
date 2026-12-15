@@ -1171,6 +1171,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#x29-read-an-included-vendor-path-as-project-code-everywhere" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        X29. Read an included vendor path as project code everywhere
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#x13-decide-how-workspace-wide-edits-treat-excluded-files" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1715,6 +1726,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#x29-read-an-included-vendor-path-as-project-code-everywhere" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        X29. Read an included vendor path as project code everywhere
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#x13-decide-how-workspace-wide-edits-treat-excluded-files" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2101,6 +2123,29 @@ reports that it does not). If it does not, fall back to a server-side
 directory) have the same gap and take the same watchers. An event under
 one already sets <code>stubs_changed</code> in <code>classify_watched_changes</code>, which
 rebuilds the stub index, so only the registration is missing.</p>
+<h2 id="x29-read-an-included-vendor-path-as-project-code-everywhere">X29. Read an included vendor path as project code everywhere<a class="headerlink" href="#x29-read-an-included-vendor-path-as-project-code-everywhere" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>A path under <code>vendor/</code> that <code>[indexing] include</code> names inside the
+workspace is the project's own code to find references, the call
+hierarchy, rename, the reference index and workspace diagnostics, which
+all ask <code>Backend::is_library_uri</code> or <code>is_installed_package_uri</code>. Other
+features still decide by the vendor directory alone, so a package
+developed from a source checkout is half project code:</p>
+<ul>
+<li><strong>Go to implementation</strong> and the <strong>type hierarchy</strong> test
+  <code>uri.contains("/vendor/")</code> in <code>definition/implementation.rs</code> and skip
+  the included package's implementors.</li>
+<li><strong>Framework readers</strong> that check <code>vendor_uri_prefixes</code> or <code>/vendor/</code>
+  themselves: the Laravel route-name, gate, auth, pivot and related-file
+  scans, the Blade quick fixes, the WordPress hook index, and the Drupal,
+  Symfony, Twig and Magento declaration readers.</li>
+</ul>
+<p>Route each through <code>is_library_uri</code> (or a loop-friendly
+<code>is_library_uri_under</code>) and drop the caveat from the <code>include</code> section of
+<a href="../../configuration/"><code>configuration.md</code></a>. Some framework readers may
+want vendor code on purpose (a package's own routes or hooks), so decide
+per reader whether "library" or "installed package" is the question it
+asks.</p>
 <h2 id="x13-decide-how-workspace-wide-edits-treat-excluded-files">X13. Decide how workspace-wide edits treat excluded files<a class="headerlink" href="#x13-decide-how-workspace-wide-edits-treat-excluded-files" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
 <p>Find-references walks via <code>collect_workspace_index_files_gitignore</code> and
