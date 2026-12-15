@@ -11,7 +11,7 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Uri};
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::call_args::argument_at;
-use crate::laravel::symbol_map::extraction::{is_laravel_container_expr, matches_laravel_facade};
+use crate::laravel::symbol_map::extraction::matches_laravel_facade;
 use crate::laravel::virtual_members::const_eval::{
     Scope, bind_assignment, const_string, for_each_iteration,
 };
@@ -22,11 +22,11 @@ use crate::laravel::virtual_members::route_groups::{
     is_registration_verb, is_registration_verb_for_receiver, join_uri_segments, merge_namespace,
     namespace_option_from_args, router_receiver,
 };
+use crate::laravel::virtual_members::router_bindings::{CallbackRun, RouterBindings, RouterRoot};
 use crate::parser::{
     extract_string_literal, extract_string_literal_including_empty as resource_string_literal,
 };
 use crate::text_position::LineIndex;
-use crate::util::strip_fqn_prefix;
 
 /// Resolve `route('name')` to the `->name('name')` declarations that register
 /// it, as the route table recorded them.
@@ -324,12 +324,10 @@ struct GroupPrefix<'a> {
     /// literal name alone (missing whatever the unknown group name
     /// contributes ahead of it) is not a route that necessarily exists.
     unknowable: bool,
-    /// The variables (without their `$`) holding the router in this scope:
-    /// `router` in a routes file, a group callback's first parameter, and the
-    /// router bindings a closure captures or an arrow inherits.
-    router_vars: Vec<&'a str>,
-    /// Whether `$this` is the router, as it is inside a router macro body.
-    this_is_router: bool,
+    /// Where the router is reachable in this scope: `$router` in a routes
+    /// file, a group callback's first parameter, the bindings a closure
+    /// captures or an arrow inherits, and `$this` in a router macro body.
+    routers: RouterBindings<'a>,
     /// The controller a `->controller(X::class)` group gives the bare method
     /// names its routes use as actions.
     controller: Option<&'a str>,
@@ -344,8 +342,7 @@ impl GroupPrefix<'_> {
             name: "",
             uri: "",
             unknowable: false,
-            router_vars: vec!["router"],
-            this_is_router: false,
+            routers: RouterBindings::route_file(),
             controller: None,
             namespace: None,
         }
@@ -354,38 +351,14 @@ impl GroupPrefix<'_> {
     /// Whether the root `router_receiver` found for a chain is the router:
     /// the facade class of a static call, or a receiver expression.
     fn router_group(&self, root: &Expression<'_>, paths: ScanPaths<'_>) -> bool {
-        match root {
-            Expression::Identifier(_) => paths.is_facade(root, "Route"),
-            _ => self.chain_reaches_router(root, &paths),
-        }
+        paths.is_router(self.routers.root(root, &|class| paths.resolve(class)))
     }
 
     /// Whether the call chain `expr` starts at the router, so that a
     /// `->name()` or registration verb along it is a route rather than some
     /// other builder's method (`$query->name('x')->get()`).
-    ///
-    /// The root has to be the `Route` facade (an aliased import included),
-    /// the router variable in scope, `$this` inside a router macro, or the
-    /// router taken from the container.
-    fn chain_reaches_router(&self, mut expr: &Expression<'_>, paths: &ScanPaths<'_>) -> bool {
-        loop {
-            if paths.is_container_router(expr) {
-                return true;
-            }
-            match expr {
-                Expression::Call(Call::Method(mc)) => expr = mc.object,
-                Expression::Parenthesized(p) => expr = p.expression,
-                Expression::Call(Call::StaticMethod(sc)) => {
-                    return paths.is_facade(sc.class, "Route");
-                }
-                Expression::Variable(Variable::Direct(variable)) => {
-                    let name = bytes_to_str(variable.name).trim_start_matches('$');
-                    return (self.this_is_router && name == "this")
-                        || self.router_vars.contains(&name);
-                }
-                _ => return false,
-            }
-        }
+    fn chain_reaches_router(&self, expr: &Expression<'_>, paths: &ScanPaths<'_>) -> bool {
+        paths.is_router(self.routers.chain_root(expr, &|class| paths.resolve(class)))
     }
 }
 
@@ -880,6 +853,7 @@ fn walk_stmt(
         // A loop over a literal array registers one route per element, so the
         // body is walked once per element with the loop variables bound to it.
         Statement::Foreach(fe) => {
+            group.routers.foreach_target(&fe.target);
             for_each_iteration(fe, content, scope, &mut |scope| {
                 for nested in fe.body.statements() {
                     walk_stmt(nested, content, group, paths, scope, sink);
@@ -1021,8 +995,24 @@ fn walk_expr(
                     });
                 }
                 // `Router::group()` returns `$this`, so a preceding
-                // `->group()` on the chain registers routes of its own.
-                walk_expr(mc.object, content, group, paths, scope, sink);
+                // `->group()` on the chain registers routes of its own. The
+                // other links are group attributes: walking them as routes
+                // would read `->name('admin')` as a route named `admin`.
+                let object = crate::parser::unwrap_parens(mc.object);
+                if let Expression::Call(
+                    Call::Method(MethodCall {
+                        method: ClassLikeMemberSelector::Identifier(link),
+                        ..
+                    })
+                    | Call::StaticMethod(StaticMethodCall {
+                        method: ClassLikeMemberSelector::Identifier(link),
+                        ..
+                    }),
+                ) = object
+                    && link.value.eq_ignore_ascii_case(b"group")
+                {
+                    walk_expr(object, content, group, paths, scope, sink);
+                }
             } else if method == b"name" {
                 let leaf = leaf_route_name(mc, content, scope);
                 let on_router = group.chain_reaches_router(mc.object, &paths);
@@ -1165,6 +1155,7 @@ fn walk_expr(
         // The data a route file loops over is usually built in a variable
         // first, and a registration is occasionally assigned to one too.
         Expression::Assignment(assignment) => {
+            group.routers.assign(assignment);
             bind_assignment(assignment, content, scope);
             walk_expr(assignment.rhs, content, group, paths, scope, sink);
         }
@@ -1173,6 +1164,22 @@ fn walk_expr(
         Expression::Construct(construct) => {
             if let Some(file) = include_target(construct) {
                 walk_included_file(file, content, group, paths, scope, sink);
+            }
+        }
+        // A closure called where it is written runs there, and a write
+        // through a by-reference capture changes what the router variable
+        // holds afterwards.
+        Expression::Call(Call::Function(call)) => {
+            if let Some(callee) = crate::parser::invoked_closure_literal(call.function) {
+                walk_callback(
+                    callee,
+                    content,
+                    group,
+                    paths,
+                    scope,
+                    sink,
+                    CallbackRun::Immediate,
+                );
             }
         }
         _ => {}
@@ -1289,73 +1296,33 @@ fn record_open_prefix(group_name: &str, head: &str, sink: &mut RouteCollector) {
     }
 }
 
-impl ScanPaths<'_> {
+impl<'a> ScanPaths<'a> {
+    fn resolve(&self, class: &Identifier<'_>) -> Option<&'a str> {
+        self.names.resolve(class).map(bytes_to_str)
+    }
+
     fn is_facade(&self, class: &Expression<'_>, facade: &str) -> bool {
         let Expression::Identifier(ident) = class else {
             return false;
         };
-        let Some(name) = self.names.resolve(ident).map(bytes_to_str) else {
-            return false;
-        };
+        self.resolve(ident)
+            .is_some_and(|name| self.is_facade_name(name, facade))
+    }
+
+    /// Laravel registers the bare global alias only when no class by that
+    /// name exists, so a project class of its own takes it over.
+    fn is_facade_name(&self, name: &str, facade: &str) -> bool {
         if name.eq_ignore_ascii_case(facade) {
             return !self.shadows.shadowed(facade, self.buffers);
         }
         matches_laravel_facade(name, facade)
     }
 
-    /// Whether `expr` takes the router out of the container: `app('router')`,
-    /// `$this->app['router']`, `$app->make(Router::class)`, or the `router`
-    /// property Lumen's application exposes (`$app->router`).
-    fn is_container_router(&self, expr: &Expression<'_>) -> bool {
-        match expr {
-            Expression::Call(Call::Function(call)) => {
-                matches!(call.function, Expression::Identifier(ident)
-                if ["app", "resolve"].iter().any(|helper| {
-                    strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case(helper)
-                })) && call
-                    .argument_list
-                    .arguments
-                    .first()
-                    .is_some_and(|arg| self.is_router_key(arg.value()))
-            }
-            Expression::Call(Call::Method(call)) => {
-                matches!(&call.method, ClassLikeMemberSelector::Identifier(method)
-                    if method.value.eq_ignore_ascii_case(b"make")
-                        || method.value.eq_ignore_ascii_case(b"makeWith"))
-                    && is_laravel_container_expr(call.object)
-                    && call
-                        .argument_list
-                        .arguments
-                        .first()
-                        .is_some_and(|arg| self.is_router_key(arg.value()))
-            }
-            Expression::ArrayAccess(access) => {
-                is_laravel_container_expr(access.array) && self.is_router_key(access.index)
-            }
-            Expression::Access(Access::Property(access)) => {
-                matches!(&access.property, ClassLikeMemberSelector::Identifier(property)
-                    if property.value.eq_ignore_ascii_case(b"router"))
-                    && is_laravel_container_expr(access.object)
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether `key` is a container key the router is bound under: the
-    /// `router` alias, or the class or contract it is registered as.
-    fn is_router_key(&self, key: &Expression<'_>) -> bool {
-        match key {
-            Expression::Literal(Literal::String(literal)) => literal.value == Some(b"router"),
-            Expression::Access(Access::ClassConstant(access)) => {
-                matches!(&access.constant, ClassLikeConstantSelector::Identifier(constant)
-                    if constant.value.eq_ignore_ascii_case(b"class"))
-                    && matches!(access.class, Expression::Identifier(class)
-                    if self.names.resolve(class).map(bytes_to_str).is_some_and(|name| {
-                        name.eq_ignore_ascii_case("Illuminate\\Routing\\Router")
-                            || name.eq_ignore_ascii_case("Illuminate\\Contracts\\Routing\\Registrar")
-                    }))
-            }
-            _ => false,
+    fn is_router(&self, root: Option<RouterRoot<'_>>) -> bool {
+        match root {
+            Some(RouterRoot::Facade(name)) => self.is_facade_name(name, "Route"),
+            Some(RouterRoot::Bound | RouterRoot::Container) => true,
+            None => false,
         }
     }
 }
@@ -1396,8 +1363,7 @@ fn walk_macro(
         unknowable: group.unknowable,
         // The macro closure is bound to the router and sees none of the
         // caller's variables.
-        router_vars: Vec::new(),
-        this_is_router: true,
+        routers: RouterBindings::macro_body(),
         controller: group.controller,
         namespace: group.namespace.clone(),
     };
@@ -1568,7 +1534,15 @@ fn walk_wrapper_callbacks(
     for arg in args.arguments.iter() {
         let expr = crate::parser::unwrap_parens(arg.value());
         if matches!(expr, Expression::Closure(_) | Expression::ArrowFunction(_)) {
-            walk_callback(expr, content, group, paths, scope, sink, false);
+            walk_callback(
+                expr,
+                content,
+                group,
+                paths,
+                scope,
+                sink,
+                CallbackRun::Deferred,
+            );
         }
     }
 }
@@ -1588,7 +1562,7 @@ fn walk_group_body(
 ) {
     match expr {
         Expression::Closure(_) | Expression::ArrowFunction(_) => {
-            walk_callback(expr, content, group, paths, scope, sink, true);
+            walk_callback(expr, content, group, paths, scope, sink, CallbackRun::Group);
         }
         _ => walk_included_file(expr, content, group, paths, scope, sink),
     }
@@ -1601,77 +1575,25 @@ fn walk_callback(
     paths: ScanPaths<'_>,
     scope: &mut Scope,
     sink: &mut RouteCollector,
-    bind_router: bool,
+    run: CallbackRun,
 ) {
+    let Some(routers) = group.routers.callback(expr, run) else {
+        return;
+    };
+    let group = GroupPrefix {
+        routers,
+        ..group.clone()
+    };
     match expr {
         Expression::Closure(closure) => {
-            // A closure captures only the router bindings its `use` clause
-            // names; the group callback's first parameter binds the router.
-            let use_names: Vec<&str> = closure
-                .use_clause
-                .iter()
-                .flat_map(|use_clause| use_clause.variables.iter())
-                .map(|var| bytes_to_str(var.variable.name).trim_start_matches('$'))
-                .collect();
-            let mut router_vars: Vec<&str> = group
-                .router_vars
-                .iter()
-                .copied()
-                .filter(|name| use_names.contains(name))
-                .collect();
-            bind_callback_params(
-                closure
-                    .parameter_list
-                    .parameters
-                    .iter()
-                    .map(|p| bytes_to_str(p.variable.name).trim_start_matches('$')),
-                &mut router_vars,
-                bind_router,
-            );
-            let group = GroupPrefix {
-                router_vars,
-                ..group.clone()
-            };
             for stmt in closure.body.statements.iter() {
                 walk_stmt(stmt, content, &group, paths, scope, sink);
             }
         }
-        Expression::ArrowFunction(af) => {
-            // An arrow inherits every enclosing router binding implicitly.
-            let mut router_vars = group.router_vars.clone();
-            bind_callback_params(
-                af.parameter_list
-                    .parameters
-                    .iter()
-                    .map(|p| bytes_to_str(p.variable.name).trim_start_matches('$')),
-                &mut router_vars,
-                bind_router,
-            );
-            let group = GroupPrefix {
-                router_vars,
-                ..group.clone()
-            };
-            walk_expr(af.expression, content, &group, paths, scope, sink);
+        Expression::ArrowFunction(arrow) => {
+            walk_expr(arrow.expression, content, &group, paths, scope, sink);
         }
         _ => {}
-    }
-}
-
-/// A group callback's first parameter binds the router; every later parameter
-/// shadows an enclosing binding of the same name.
-fn bind_callback_params<'a>(
-    mut names: impl Iterator<Item = &'a str>,
-    router_vars: &mut Vec<&'a str>,
-    bind_router: bool,
-) {
-    if bind_router
-        && let Some(first) = names.next()
-        && !router_vars.contains(&first)
-    {
-        router_vars.push(first);
-    }
-    for name in names {
-        router_vars.retain(|var| *var != name);
     }
 }
 
@@ -1702,6 +1624,10 @@ fn walk_included_file(
         (!group.unknowable).then(|| group.name.to_owned()),
     ));
 
+    let group = GroupPrefix {
+        routers: group.routers.at_include(file.span().start.offset),
+        ..group.clone()
+    };
     let lines = LineIndex::new(&included.content);
     in_parsed_route_file(&included.content, b"included.php", |program, names| {
         let sub_paths = ScanPaths {
@@ -1714,7 +1640,7 @@ fn walk_included_file(
         };
 
         for stmt in program.statements.iter() {
-            walk_stmt(stmt, &included.content, group, sub_paths, scope, sink);
+            walk_stmt(stmt, &included.content, &group, sub_paths, scope, sink);
         }
     });
 }

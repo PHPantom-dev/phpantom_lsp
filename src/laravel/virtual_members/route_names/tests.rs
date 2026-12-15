@@ -2299,3 +2299,87 @@ Route::group(['namespace' => 'App'], fn ($r) =>
     );
     assert_eq!(actions, vec![action("App\\C", "m", "GET", "x", None)]);
 }
+
+/// A group's `->name()` link is a prefix, not a route, even without a
+/// trailing dot.
+#[test]
+fn a_group_name_link_without_a_dot_is_not_a_route() {
+    let routes = routes_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('web')->name('admin')->group(function () {
+    Route::get('/x', fn () => 1)->name('.home');
+});
+"#,
+    );
+    let names: Vec<_> = routes.iter().map(|r| r.name.clone()).collect();
+    assert_eq!(names, vec!["admin.home".to_string()]);
+}
+
+/// The route index stops treating a variable as the router where
+/// navigation does: after a reassignment, a `foreach` target or a write
+/// through a by-reference capture.
+#[test]
+fn rebound_router_variables_register_no_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+Route::group([], function ($r) {
+    $r = $r->group([], fn () => null);
+    $r->get('/kept', 'App\C@m');
+    foreach ([new Other()] as $r) {
+        $r->get('/foreach', 'App\C@m');
+    }
+});
+Route::group([], function ($r) {
+    [$r] = [new Other()];
+    $r->get('/list', 'App\C@m');
+});
+Route::group([], function ($r) {
+    (function () use (&$r) { $r = new Other(); })();
+    $r->get('/by-reference', 'App\C@m');
+});
+Route::group([], function () use (&$router) {
+    $router = new Other();
+});
+$router->get('/after-group', 'App\C@m');
+"#,
+    );
+    assert_eq!(actions, [action("App\\C", "m", "GET", "kept", None)]);
+}
+
+/// A reassignment ahead of an include ends the binding in the included
+/// file too, though its offsets are its own.
+#[test]
+fn a_router_variable_reassigned_before_an_include_stays_ended() {
+    let dir = workspace_with(&[
+        (
+            "routes/web.php",
+            "<?php\n$router->get('/before', 'App\\C@m');\n$router = new Other();\nrequire __DIR__.'/more.php';\n",
+        ),
+        (
+            "routes/more.php",
+            "<?php\n$router->get('/x', 'App\\C@m');\n",
+        ),
+    ]);
+    let path = dir.path().join("routes/web.php");
+    let content = std::fs::read_to_string(&path).unwrap();
+    let mut collector = RouteCollector::default();
+    walk_route_file(
+        &content,
+        &Uri::from_file_path(&path).unwrap(),
+        Some(&path),
+        Some(dir.path()),
+        &MacroScope::default(),
+        None,
+        &mut collector,
+    );
+    let uris: Vec<_> = collector
+        .into_discovery()
+        .actions
+        .into_iter()
+        .map(|a| a.uri)
+        .collect();
+    assert_eq!(uris, ["before"]);
+}

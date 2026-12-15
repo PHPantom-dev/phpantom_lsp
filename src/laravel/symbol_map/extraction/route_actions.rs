@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use super::*;
 use crate::call_args::argument_at;
 use crate::laravel::virtual_members::route_groups::*;
+use crate::laravel::virtual_members::router_bindings::{CallbackRun, RouterBindings, RouterRoot};
 use crate::names::OwnedResolvedNames;
 use crate::parser::{resolved_string_literal, walk_nodes_with};
 use crate::symbol_map::StringKeyDependency;
@@ -16,154 +17,54 @@ struct Group {
     dependency: Option<StringKeyDependency>,
 }
 
-#[derive(Clone)]
-struct RouterVariable<'a> {
-    name: &'a str,
-    until: u32,
-    by_reference: bool,
-}
-
 #[derive(Default)]
 struct Scope<'a> {
-    routers: Vec<RouterVariable<'a>>,
-    this_is_router: bool,
+    routers: RouterBindings<'a>,
     group: Group,
 }
 
 impl<'a> Scope<'a> {
-    fn bind(&mut self, name: &'a str) {
-        self.routers.push(RouterVariable {
-            name,
-            until: u32::MAX,
-            by_reference: false,
-        });
-    }
-
-    fn receiver(
+    fn receiver<'n>(
         &self,
-        root: &Expression<'_>,
-        names: Option<&OwnedResolvedNames>,
+        root: &'n Expression<'n>,
+        names: Option<&'n OwnedResolvedNames>,
     ) -> Option<Receiver> {
-        match root {
-            Expression::Variable(Variable::Direct(var)) => {
-                let name = variable_name(var);
-                ((self.this_is_router && name == "this")
-                    || self
-                        .routers
-                        .iter()
-                        .any(|r| r.name == name && var.span.start.offset < r.until))
-                .then_some(Receiver { dependency: None })
-            }
-            Expression::Identifier(class) => {
-                let name = match names {
-                    Some(names) => names.get(class.span().start.offset)?,
-                    None => bytes_to_str(class.value()),
-                };
-                matches_laravel_facade(name, "Route").then(|| Receiver {
-                    dependency: StringKeyDependency::root_facade(strip_fqn_prefix(name)),
-                })
-            }
-            _ => None,
-        }
+        let resolve = |class: &'n Identifier<'n>| match names {
+            Some(names) => names.get(class.span().start.offset),
+            None => Some(bytes_to_str(class.value())),
+        };
+        Some(Receiver {
+            dependency: match self.routers.root(root, &resolve)? {
+                RouterRoot::Facade(name) => {
+                    StringKeyDependency::root_facade(strip_fqn_prefix(name))
+                }
+                RouterRoot::Bound | RouterRoot::Container => None,
+            },
+        })
     }
 
     fn closure(&self, expr: &'a Expression<'a>, callback: Option<Callback>) -> Option<Self> {
-        let (params, captures, is_static) = match expr {
-            Expression::Closure(c) => {
-                (&c.parameter_list, Some(&c.use_clause), c.r#static.is_some())
-            }
-            Expression::ArrowFunction(a) => (&a.parameter_list, None, a.r#static.is_some()),
-            _ => return None,
+        let run = match callback {
+            Some(Callback::Group(_)) => CallbackRun::Group,
+            Some(_) => CallbackRun::Immediate,
+            None => CallbackRun::Deferred,
         };
-        let start = expr.span().start.offset;
-        let immediate = callback.is_some();
         let mut child = Scope {
-            this_is_router: self.this_is_router && !is_static,
-            ..Default::default()
+            routers: self.routers.callback(expr, run)?,
+            group: self.group.clone(),
         };
-        for var in &self.routers {
-            if start >= var.until
-                || params
-                    .parameters
-                    .iter()
-                    .any(|p| variable_name(&p.variable) == var.name)
-            {
-                continue;
-            }
-            let by_reference = match captures {
-                None => false,
-                Some(clause) => {
-                    let Some(capture) = clause
-                        .iter()
-                        .flat_map(|c| c.variables.iter())
-                        .find(|v| variable_name(&v.variable) == var.name)
-                    else {
-                        continue;
-                    };
-                    immediate && capture.ampersand.is_some()
-                }
-            };
-            child.routers.push(RouterVariable {
-                name: var.name,
-                until: u32::MAX,
-                by_reference,
-            });
-        }
         if let Some(Callback::Group(group)) = callback {
             child.group = group;
-            if let Some(first) = params.parameters.first() {
-                child.bind(variable_name(&first.variable));
-            }
-        } else {
-            child.group = self.group.clone();
-            if !immediate && child.group.namespace.is_some() {
-                // A deferred callback can run after its declaring group has closed.
-                child.group.namespace = Some(NamespaceValue::Unknowable);
-            }
+        } else if run == CallbackRun::Deferred && child.group.namespace.is_some() {
+            // A deferred callback can run after its declaring group has closed.
+            child.group.namespace = Some(NamespaceValue::Unknowable);
         }
         Some(child)
     }
 }
 
-fn variable_name<'a>(var: &DirectVariable<'a>) -> &'a str {
-    bytes_to_str(var.name).trim_start_matches('$')
-}
-
 struct Receiver {
     dependency: Option<StringKeyDependency>,
-}
-
-/// The walk reaches an assignment before its right side. A write only
-/// invalidates the binding after evaluation, including in the parent when
-/// the variable was captured by reference.
-fn reassign(scopes: &mut [Scope<'_>], target: &Expression<'_>, end: u32) {
-    if scopes.last().is_none_or(|s| s.routers.is_empty()) {
-        return;
-    }
-    crate::parser::walk_nodes(Node::Expression(target), |node| {
-        if let Node::Expression(expr) = node {
-            match expr {
-                Expression::Variable(Variable::Direct(var)) => {
-                    for scope in scopes.iter_mut().rev() {
-                        let Some(binding) = scope
-                            .routers
-                            .iter_mut()
-                            .find(|r| r.name == variable_name(var))
-                        else {
-                            break;
-                        };
-                        binding.until = binding.until.min(end);
-                        if !binding.by_reference {
-                            break;
-                        }
-                    }
-                }
-                Expression::Array(_) | Expression::List(_) | Expression::Parenthesized(_) => {}
-                _ => return false,
-            }
-        }
-        true
-    });
 }
 
 struct Action<'a> {
@@ -353,30 +254,8 @@ impl<'a> Registrations<'a> {
                     scopes.push(scope.closure(expr, callback)?);
                     return Some(depth + 1);
                 }
-                Node::Assignment(assign) => {
-                    let keeps_router = if let Expression::Variable(Variable::Direct(lhs)) =
-                        assign.lhs
-                        && let Some((Expression::Variable(Variable::Direct(rhs)), false)) =
-                            router_receiver(assign.rhs)
-                    {
-                        lhs.name == rhs.name
-                    } else {
-                        false
-                    };
-                    if !keeps_router {
-                        reassign(&mut scopes, assign.lhs, assign.span().end.offset);
-                    }
-                }
-                Node::ForeachTarget(target) => {
-                    let end = target.span().end.offset;
-                    match target {
-                        ForeachTarget::KeyValue(kv) => {
-                            reassign(&mut scopes, kv.key, end);
-                            reassign(&mut scopes, kv.value, end);
-                        }
-                        ForeachTarget::Value(v) => reassign(&mut scopes, v.value, end),
-                    }
-                }
+                Node::Assignment(assign) => scope.routers.assign(assign),
+                Node::ForeachTarget(target) => scope.routers.foreach_target(target),
                 Node::Call(call) => {
                     if let Some(action) = self.registration(call, scope, content, names) {
                         visit(action);
@@ -398,7 +277,7 @@ fn visit_actions<'a>(
 ) {
     let mut file = Scope::default();
     if route_file {
-        file.bind("router");
+        file.routers = RouterBindings::route_file();
     }
     let mut registrations = Registrations::default();
     registrations.walk(Node::Program(program), file, content, names, &mut visit);
@@ -416,9 +295,8 @@ fn visit_actions<'a>(
         };
         group.dependency = group.dependency.or(m.declaration);
         let scope = Scope {
-            this_is_router: true,
+            routers: RouterBindings::macro_body(),
             group,
-            ..Default::default()
         };
         registrations
             .callbacks

@@ -149,6 +149,7 @@ mod request_fields;
 pub(crate) mod request_input;
 pub(crate) mod route_groups;
 mod route_names;
+pub(crate) mod router_bindings;
 mod scopes;
 mod storage;
 mod string_keys;

@@ -398,6 +398,20 @@ async fn goto_through_the_router_variable() {
     assert_eq!(found[0].range.start.line, 4);
 }
 
+/// The router taken from the container registers, as it does for the
+/// route index.
+#[tokio::test]
+async fn goto_through_a_router_from_the_container() {
+    let routes =
+        "<?php\napp('router')->get('/a', 'App\\Http\\Controllers\\ProbeController@show');\n";
+    let (backend, _dir, uri) = action_workspace(routes).await;
+    let pos = position_after(routes, "@sh");
+    let found =
+        definition_locations(goto_definition_at(&backend, &uri, pos.line, pos.character).await);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].range.start.line, 4);
+}
+
 /// An aliased facade import is recognised.
 #[tokio::test]
 async fn goto_through_an_aliased_facade() {
