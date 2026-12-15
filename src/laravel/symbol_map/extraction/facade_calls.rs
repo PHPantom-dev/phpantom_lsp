@@ -25,7 +25,8 @@ pub(crate) fn is_env_key_call(clean_subject: &str, member_name: &str) -> bool {
             || member_name.eq_ignore_ascii_case("getOrFail"))
 }
 
-/// Whether a static call on the `Lang` facade names a translation key.
+/// Translation calls recognised by the written class name. `Lang::string`
+/// uses the resolved class name instead.
 pub(crate) fn is_lang_key_call(clean_subject: &str, member_name: &str) -> bool {
     matches_laravel_facade(clean_subject, "Lang")
         && ["get", "has", "hasForLocale", "choice"]
@@ -262,7 +263,13 @@ pub(crate) fn emit_laravel_static_call_spans<'a>(
             &mut ctx.spans,
         );
     }
-    if is_config_facade_name(clean_subject) && is_config_repository_method(member_name) {
+    // Lang may be imported as Config, which also has a string() method.
+    let is_lang_string = member_name.eq_ignore_ascii_case("string")
+        && matches_laravel_facade(semantic_subject, "Lang");
+    if !is_lang_string
+        && is_config_facade_name(clean_subject)
+        && is_config_repository_method(member_name)
+    {
         try_emit_laravel_config_key_span(member_name, argument_list, ctx.content, &mut ctx.spans);
     }
     if let Some(trigger) =
@@ -384,7 +391,7 @@ pub(crate) fn emit_laravel_static_call_spans<'a>(
     }
     // `Lang::has('messages.maybe')` asks whether the key exists, so a key
     // it does not find is the answer rather than a typo.
-    if is_lang_key_call(clean_subject, member_name)
+    if (is_lang_string || is_lang_key_call(clean_subject, member_name))
         && let Some(key) = argument_expr_for_parameter(argument_list, "key")
     {
         push_string_key_span(

@@ -71,7 +71,7 @@ async fn new_php_translation_buffers_resolve_before_their_first_save() {
 
 #[tokio::test]
 async fn json_translation_definitions_and_references_use_exact_key_ranges() {
-    let php = "<?php\n__('Greeting 😀');\ntrans('Greeting 😀');\n";
+    let php = "<?php\nLang::string('Greeting 😀');\n__('Greeting 😀');\ntrans('Greeting 😀');\n";
     let english = "{\n  \"Other\": \"Greeting 😀\",\n  \"Greeting 😀\": \"Hello\"\n}\n";
     let french = "{\n\n  \"Greeting 😀\": \"Bonjour\"\n}\n";
     let (backend, dir) = create_psr4_workspace(
@@ -124,7 +124,7 @@ async fn json_translation_definitions_and_references_use_exact_key_ranges() {
             include_declaration,
         )
         .await;
-        assert_eq!(from_php.len(), if include_declaration { 4 } else { 2 });
+        assert_eq!(from_php.len(), if include_declaration { 5 } else { 3 });
         assert_eq!(from_json.len(), from_php.len());
         assert!(from_json.iter().all(|location| from_php.contains(location)));
     }

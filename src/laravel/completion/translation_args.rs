@@ -7,6 +7,7 @@ use mago_syntax::cst::*;
 use mago_syntax::walker::Walker;
 use tower_lsp_server::gen_lsp_types::*;
 
+use super::string_keys::context::is_lang_string_receiver;
 use crate::Backend;
 use crate::atom::literal_bytes_to_str;
 use crate::completion::source::code_context::{CodeContext, OpenBracket};
@@ -23,23 +24,32 @@ fn translation_call(
     content: &str,
     paren: &OpenBracket,
     ctx: &FileContext,
+    indexed_class_exists: &dyn Fn(&str) -> bool,
 ) -> Option<TranslationCall> {
     let (name, _) = split_trailing_ident(&content[..paren.code_before]);
     let facade = if let Some(operator) = paren.callee_operator {
         if !operator.is_static {
             return None;
         }
-        let receiver = trailing_class_name(&content[..operator.code_before]);
-        let resolved =
-            ctx.resolve_name_at(receiver, (operator.code_before - receiver.len()) as u32);
-        if !resolved
-            .trim_start_matches('\\')
-            .eq_ignore_ascii_case("Illuminate\\Support\\Facades\\Lang")
-            && !(receiver
+        let is_lang = if name.eq_ignore_ascii_case("string") {
+            is_lang_string_receiver(
+                content,
+                &operator,
+                ctx.resolved_names.as_deref(),
+                Some(indexed_class_exists),
+            )
+        } else {
+            let receiver = trailing_class_name(&content[..operator.code_before]);
+            let offset = operator.code_before - receiver.len();
+            ctx.resolve_name_at(receiver, offset as u32)
                 .trim_start_matches('\\')
-                .eq_ignore_ascii_case("Lang")
-                && !ctx.use_map.contains_key("Lang"))
-        {
+                .eq_ignore_ascii_case("Illuminate\\Support\\Facades\\Lang")
+                || (receiver
+                    .trim_start_matches('\\')
+                    .eq_ignore_ascii_case("Lang")
+                    && !ctx.use_map.contains_key("Lang"))
+        };
+        if !is_lang {
             return None;
         }
         true
@@ -51,7 +61,7 @@ fn translation_call(
         false
     };
     match (facade, name.to_ascii_lowercase().as_str()) {
-        (false, "__" | "trans") | (true, "get") => Some(TranslationCall {
+        (false, "__" | "trans") | (true, "get" | "string") => Some(TranslationCall {
             locale: 2,
             replace: Some(1),
         }),
@@ -183,7 +193,7 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let (quote, quote_char) = code.open_string?;
         let paren = code.enclosing_paren()?;
-        let call = translation_call(content, paren, ctx)?;
+        let call = translation_call(content, paren, ctx, &|name| self.has_indexed_class(name))?;
         let array = code.nested_pair(b'[', b'(').is_some();
         if array {
             if !matches!(code.last_code_byte(), Some(b'[' | b',')) {

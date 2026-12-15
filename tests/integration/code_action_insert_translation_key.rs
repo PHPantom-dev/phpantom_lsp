@@ -1,4 +1,7 @@
-use crate::common::{create_psr4_workspace, lsp_pos_to_offset, open_php};
+use crate::common::{
+    apply_edits, create_initialized_psr4_workspace, create_psr4_workspace, lsp_pos_to_offset,
+    message_text, open_php, position_after, position_of, workspace_uri,
+};
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str =
@@ -46,6 +49,44 @@ fn actions(
             _ => None,
         })
         .collect()
+}
+
+#[tokio::test]
+async fn lang_string_inserts_the_missing_named_key_into_the_existing_group() {
+    let source = r"<?php
+use Illuminate\Support\Facades\Lang;
+Lang::string(locale: 'fr', key: 'messages.new');";
+    let lang = "<?php\nreturn [\n    'existing' => 'Bonjour',\n];\n";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        COMPOSER,
+        &[("src/usage.php", source), ("lang/fr/messages.php", lang)],
+        "src/usage.php",
+    )
+    .await;
+    let diagnostics = translation_diagnostics(&backend, &uri, source);
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(
+        message_text(&diagnostics[0].message),
+        "Unknown translation key 'messages.new'"
+    );
+    assert_eq!(
+        diagnostics[0].range,
+        Range::new(
+            position_of(source, "messages.new"),
+            position_after(source, "messages.new")
+        )
+    );
+    let fixes = actions(&backend, &uri, source, diagnostics.clone());
+    assert_eq!(fixes.len(), 1);
+    let changes = fixes[0].edit.as_ref().unwrap().changes.as_ref().unwrap();
+    assert_eq!(changes.len(), 1);
+    let group = workspace_uri(&backend, "lang/fr/messages.php");
+    let updated = apply_edits(lang, &changes[&group]);
+    assert!(updated.contains("'existing' => 'Bonjour'"));
+    assert!(updated.contains("'new' => ''"));
+    open_php(&backend, &group, &updated).await;
+    assert!(translation_diagnostics(&backend, &uri, source).is_empty());
+    assert!(actions(&backend, &uri, source, diagnostics).is_empty());
 }
 
 #[tokio::test]

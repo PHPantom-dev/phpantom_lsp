@@ -513,7 +513,7 @@ fn detects_static_config_mutators_and_translation_queries() {
         assert_eq!(ctx.kind, StringKeyKind::Config);
     }
 
-    for method in ["get", "has", "hasForLocale", "choice"] {
+    for method in ["get", "string", "has", "hasForLocale", "choice"] {
         let content = format!("<?php\nLang::{method}('messages.saved');\n");
         let ctx = detect_at_end(&content, "messages.saved")
             .unwrap_or_else(|| panic!("should detect Lang::{method}() context"));

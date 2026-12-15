@@ -973,6 +973,8 @@ class Demo
         trans('auth.failed');
         trans_choice('messages.notifications', 5);
         Lang::get('pagination.next');
+        // Try: hover over the key to see both translations or complete the name in replace.
+        Lang::string('Fresh bread for :name', replace: ['name' => 'Ada'], locale: 'fr');
         Lang::has('validation.required');
         Lang::hasForLocale('validation.required', 'en');
 
