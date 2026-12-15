@@ -531,24 +531,6 @@ Larastan's `UnusedViewsRuleTest` is ported as
 `tests/fixtures/larastan/unused_views.fixture`, marked "a view nothing
 renders is not reported".
 
-#### L61. Resolve aliased facade imports during route discovery
-
-**Impact: Low-Medium · Complexity: Medium**
-
-Route discovery recognizes `Route` and its fully qualified facade name,
-but does not resolve renamed imports. For example,
-`use Illuminate\Support\Facades\Route as Routes;` followed by
-`Routes::resource('photos', PhotoController::class)` leaves `photos.show`
-out of completion and reports it as an unknown route. This also affects
-ordinary named routes and the plural and singleton registration forms.
-Resolve the receiver through the source file's namespace and imports,
-including grouped imports, without treating unrelated classes named
-`Route` as the framework facade.
-
-**Where to look:** `virtual_members/laravel/route_names/discovery.rs` and
-`virtual_members/laravel/route_names/traversal.rs`, particularly
-`GroupPrefix::chain_reaches_router()` and `is_facade()`.
-
 ---
 
 #### L70. Artisan command options and arguments in calls

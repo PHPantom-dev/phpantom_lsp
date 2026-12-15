@@ -10,6 +10,7 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Uri};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
+use crate::laravel::symbol_map::extraction::{is_laravel_container_expr, matches_laravel_facade};
 use crate::laravel::virtual_members::const_eval::{
     Scope, bind_assignment, const_string, for_each_iteration,
 };
@@ -21,6 +22,7 @@ use crate::parser::{
     extract_string_literal, extract_string_literal_including_empty as resource_string_literal,
 };
 use crate::text_position::LineIndex;
+use crate::util::strip_fqn_prefix;
 
 /// Resolve `route('name')` to the `->name('name')` declarations that register
 /// it, as the route table recorded them.
@@ -319,15 +321,19 @@ impl GroupPrefix<'_> {
     /// `->name()` or registration verb along it is a route rather than some
     /// other builder's method (`$query->name('x')->get()`).
     ///
-    /// The root has to be the `Route` facade, the router variable in scope,
-    /// or `$this` inside a router macro.
-    fn chain_reaches_router(&self, mut expr: &Expression<'_>, content: &str) -> bool {
+    /// The root has to be the `Route` facade (an aliased import included),
+    /// the router variable in scope, `$this` inside a router macro, or the
+    /// router taken from the container.
+    fn chain_reaches_router(&self, mut expr: &Expression<'_>, paths: &ScanPaths<'_>) -> bool {
         loop {
+            if paths.is_container_router(expr) {
+                return true;
+            }
             match expr {
                 Expression::Call(Call::Method(mc)) => expr = mc.object,
                 Expression::Parenthesized(p) => expr = p.expression,
                 Expression::Call(Call::StaticMethod(sc)) => {
-                    return is_facade(sc.class, content, "Route");
+                    return paths.is_facade(sc.class, "Route");
                 }
                 Expression::Variable(Variable::Direct(variable)) => {
                     let name = bytes_to_str(variable.name).trim_start_matches('$');
@@ -811,6 +817,7 @@ pub(super) fn walk_route_file(
     }
     let uri = Arc::new(uri.clone());
     let lines = LineIndex::new(content);
+    let shadows = FacadeShadows::default();
     in_parsed_route_file(content, b"input.php", |program, names| {
         let paths = ScanPaths {
             dir: file_path.and_then(Path::parent),
@@ -822,6 +829,7 @@ pub(super) fn walk_route_file(
             uri: &uri,
             lines: &lines,
             buffers,
+            shadows: &shadows,
         };
 
         let mut scope = Scope::default();
@@ -883,7 +891,7 @@ fn walk_expr(
     // A chain that registers a resource generates its whole route set here;
     // none of the per-route handling below applies to it.
     if let Some(registration) = resource_registration(expr, content)
-        && group.chain_reaches_router(expr, content)
+        && group.chain_reaches_router(expr, &paths)
     {
         let mut push_name = |name_expr, controller: Option<&Expression<'_>>| {
             if let Some((name, offset, _)) = resource_string_literal(name_expr, content) {
@@ -925,21 +933,43 @@ fn walk_expr(
             let method = ident.value.to_ascii_lowercase();
 
             if method == b"group" {
+                if !group.chain_reaches_router(mc.object, &paths) {
+                    walk_other_group(&mc.argument_list, content, group, paths, scope, sink);
+                    return;
+                }
                 // When the chain includes a `->name()` whose argument is not
                 // a string literal, the accumulated prefix is incomplete and
                 // routes under it cannot be judged.  Whatever known text was
                 // written out is still recorded as an open prefix, and every
                 // route name registered inside the group from here on is
                 // also unknowable, regardless of whether that text is empty.
-                let dynamic_head = chain_dynamic_name_prefix(mc.object, content, scope);
+                // A router variable's own `->group([...], …)` takes the
+                // attribute array the facade's `Route::group()` does.
+                let args = || mc.argument_list.arguments.iter().map(|a| a.value());
+                let chain_name = chain_name_prefix(mc.object, content);
+                let dynamic_head =
+                    chain_dynamic_name_prefix(mc.object, content, scope).or_else(|| {
+                        dynamic_as_prefix_from_args(args(), content, scope)
+                            .map(|head| format!("{chain_name}{head}"))
+                    });
                 if let Some(head) = &dynamic_head {
                     record_open_prefix(group.name, head, sink);
                 }
-                let name_prefix =
-                    format!("{}{}", group.name, chain_name_prefix(mc.object, content));
-                let uri_prefix =
-                    join_uri_segments(group.uri, &chain_uri_prefix(mc.object, content));
-                let controller = chain_controller(mc.object, content, scope, paths.names);
+                let name_prefix = format!(
+                    "{}{chain_name}{}",
+                    group.name,
+                    extract_as_prefix_from_args(args(), content)
+                );
+                let uri_prefix = join_uri_segments(
+                    &join_uri_segments(group.uri, &chain_uri_prefix(mc.object, content)),
+                    &extract_uri_prefix_from_args(args(), content),
+                );
+                let controller =
+                    chain_controller(mc.object, content, scope, paths.names).or_else(|| {
+                        group_option_expression(args(), content, "controller").and_then(
+                            |controller| class_name(controller, content, scope, paths.names),
+                        )
+                    });
                 let inner = GroupPrefix {
                     name: &name_prefix,
                     uri: &uri_prefix,
@@ -952,9 +982,10 @@ fn walk_expr(
                 }
             } else if method == b"name" {
                 let leaf = leaf_route_name(mc, content, scope);
-                if let Some(first_arg) = mc.argument_list.arguments.iter().next()
+                let on_router = group.chain_reaches_router(mc.object, &paths);
+                if on_router
+                    && let Some(first_arg) = mc.argument_list.arguments.iter().next()
                     && let Some(name_val) = &leaf.name
-                    && group.chain_reaches_router(mc.object, content)
                 {
                     let full = format!("{}{name_val}", group.name);
                     // Only collect leaf names (non-prefix names that don't end with '.').
@@ -987,9 +1018,7 @@ fn walk_expr(
                         });
                     }
                 }
-                if let Some(registration) = leaf.registration
-                    && group.chain_reaches_router(mc.object, content)
-                {
+                if on_router && let Some(registration) = leaf.registration {
                     let name = leaf
                         .name
                         .map(|name| format!("{}{name}", group.name))
@@ -1002,7 +1031,7 @@ fn walk_expr(
             } else if is_registration_verb(ident.value) {
                 // `Route::name('users.index')->get(…)`: the registrar's name
                 // becomes the route's even with no `->name()` after the verb.
-                if group.chain_reaches_router(mc.object, content) {
+                if group.chain_reaches_router(mc.object, &paths) {
                     let registrar = chain_name_prefix(mc.object, content);
                     let full = format!("{}{registrar}", group.name);
                     let name = (!registrar.is_empty() && !full.ends_with('.')).then_some(full);
@@ -1037,9 +1066,19 @@ fn walk_expr(
             let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
                 return;
             };
-            let method_lower = ident.value.to_ascii_lowercase();
-
-            if method_lower == b"group" {
+            let is_group = ident.value.eq_ignore_ascii_case(b"group");
+            if !paths.is_facade(sc.class, "Route") {
+                if is_group {
+                    walk_other_group(&sc.argument_list, content, group, paths, scope, sink);
+                } else if ident.value.eq_ignore_ascii_case(b"routes")
+                    && paths.is_facade(sc.class, "Auth")
+                {
+                    // Auth::routes() forwards to the router's auth macro from laravel/ui.
+                    walk_macro(b"auth", None, content, group, paths, sink);
+                }
+                return;
+            }
+            if is_group {
                 let args = || sc.argument_list.arguments.iter().map(|a| a.value());
                 // `['as' => $dynamic]` is the legacy spelling of the fluent
                 // `->name($dynamic)` group above and leaves the same names
@@ -1067,20 +1106,10 @@ fn walk_expr(
                 for arg in sc.argument_list.arguments.iter() {
                     walk_group_body(arg.value(), content, inner, paths, scope, sink);
                 }
-            } else if is_registration_verb(ident.value) && group.chain_reaches_router(expr, content)
-            {
+            } else if is_registration_verb(ident.value) {
                 record_action(expr, None, content, group, paths, scope, sink);
             } else {
-                // `Auth::routes()` registers nothing itself: the facade
-                // forwards to the router's `auth` macro, which `laravel/ui`
-                // ships as a mixin.
-                let macro_name: &[u8] =
-                    if method_lower == b"routes" && is_facade(sc.class, content, "Auth") {
-                        b"auth"
-                    } else {
-                        ident.value
-                    };
-                walk_macro(macro_name, None, content, group, paths, sink);
+                walk_macro(ident.value, None, content, group, paths, sink);
             }
         }
         // The data a route file loops over is usually built in a variable
@@ -1201,18 +1230,75 @@ fn record_open_prefix(group_name: &str, head: &str, sink: &mut RouteCollector) {
     }
 }
 
-/// Whether the subject of a static call spells the Laravel facade `facade`
-/// (`Auth`, `Route`), by its short name or its full one.
-fn is_facade(class: &Expression<'_>, content: &str, facade: &str) -> bool {
-    let span = class.span();
-    let Some(text) = content.get(span.start.offset as usize..span.end.offset as usize) else {
-        return false;
-    };
-    let text = text.trim_start_matches('\\');
-    let short = text
-        .strip_prefix("Illuminate\\Support\\Facades\\")
-        .unwrap_or(text);
-    short.eq_ignore_ascii_case(facade)
+impl ScanPaths<'_> {
+    fn is_facade(&self, class: &Expression<'_>, facade: &str) -> bool {
+        let Expression::Identifier(ident) = class else {
+            return false;
+        };
+        let Some(name) = self.names.resolve(ident).map(bytes_to_str) else {
+            return false;
+        };
+        if name.eq_ignore_ascii_case(facade) {
+            return !self.shadows.shadowed(facade, self.buffers);
+        }
+        matches_laravel_facade(name, facade)
+    }
+
+    /// Whether `expr` takes the router out of the container: `app('router')`,
+    /// `$this->app['router']`, `$app->make(Router::class)`, or the `router`
+    /// property Lumen's application exposes (`$app->router`).
+    fn is_container_router(&self, expr: &Expression<'_>) -> bool {
+        match expr {
+            Expression::Call(Call::Function(call)) => {
+                matches!(call.function, Expression::Identifier(ident)
+                if ["app", "resolve"].iter().any(|helper| {
+                    strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case(helper)
+                })) && call
+                    .argument_list
+                    .arguments
+                    .first()
+                    .is_some_and(|arg| self.is_router_key(arg.value()))
+            }
+            Expression::Call(Call::Method(call)) => {
+                matches!(&call.method, ClassLikeMemberSelector::Identifier(method)
+                    if method.value.eq_ignore_ascii_case(b"make")
+                        || method.value.eq_ignore_ascii_case(b"makeWith"))
+                    && is_laravel_container_expr(call.object)
+                    && call
+                        .argument_list
+                        .arguments
+                        .first()
+                        .is_some_and(|arg| self.is_router_key(arg.value()))
+            }
+            Expression::ArrayAccess(access) => {
+                is_laravel_container_expr(access.array) && self.is_router_key(access.index)
+            }
+            Expression::Access(Access::Property(access)) => {
+                matches!(&access.property, ClassLikeMemberSelector::Identifier(property)
+                    if property.value.eq_ignore_ascii_case(b"router"))
+                    && is_laravel_container_expr(access.object)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `key` is a container key the router is bound under: the
+    /// `router` alias, or the class or contract it is registered as.
+    fn is_router_key(&self, key: &Expression<'_>) -> bool {
+        match key {
+            Expression::Literal(Literal::String(literal)) => literal.value == Some(b"router"),
+            Expression::Access(Access::ClassConstant(access)) => {
+                matches!(&access.constant, ClassLikeConstantSelector::Identifier(constant)
+                    if constant.value.eq_ignore_ascii_case(b"class"))
+                    && matches!(access.class, Expression::Identifier(class)
+                    if self.names.resolve(class).map(bytes_to_str).is_some_and(|name| {
+                        name.eq_ignore_ascii_case("Illuminate\\Routing\\Router")
+                            || name.eq_ignore_ascii_case("Illuminate\\Contracts\\Routing\\Registrar")
+                    }))
+            }
+            _ => false,
+        }
+    }
 }
 
 /// Collect the route names a call to the router macro `method` registers.
@@ -1233,7 +1319,8 @@ fn walk_macro(
     paths: ScanPaths<'_>,
     sink: &mut RouteCollector,
 ) -> bool {
-    let Some(open) = open_route_macro(paths.macros, method, paths.buffers) else {
+    let on_router = || chain.is_none_or(|receiver| group.chain_reaches_router(receiver, &paths));
+    let Some(open) = open_route_macro(paths.macros, method, paths.buffers, on_router) else {
         return false;
     };
     let name_prefix = match chain {
@@ -1408,12 +1495,72 @@ fn resource_route_name(
     format!("{group_name}{}", name.trim_matches('.'))
 }
 
-/// Walk the argument that was passed to `->group()`.
-///
-/// Handles closures, arrow functions, and the file-path form
-/// (`Route::group([], __DIR__ . '/sub.php')`), so routes defined in an
-/// included sub-file are reached too.
+/// A different builder can run a callback that registers routes, but it
+/// supplies neither a router argument nor a route file.
+fn walk_other_group(
+    args: &ArgumentList<'_>,
+    content: &str,
+    group: GroupPrefix<'_>,
+    paths: ScanPaths<'_>,
+    scope: &mut Scope,
+    sink: &mut RouteCollector,
+) {
+    for arg in args.arguments.iter() {
+        let callback = arg.value();
+        let router_var = group.router_var.filter(|name| {
+            let is_router = |variable: &DirectVariable<'_>| {
+                bytes_to_str(variable.name).trim_start_matches('$') == *name
+            };
+            match callback {
+                Expression::Closure(closure) => closure.use_clause.as_ref().is_some_and(|uses| {
+                    uses.variables
+                        .iter()
+                        .any(|capture| is_router(&capture.variable))
+                }),
+                // Arrows capture outer variables unless a parameter shadows them.
+                Expression::ArrowFunction(arrow) => !arrow
+                    .parameter_list
+                    .parameters
+                    .iter()
+                    .any(|param| is_router(&param.variable)),
+                _ => false,
+            }
+        });
+        let inner = GroupPrefix {
+            router_var,
+            ..group
+        };
+        walk_callback(callback, content, inner, paths, scope, sink);
+    }
+}
+
+/// Laravel passes the router to a group callback and treats a path as
+/// a route file to load under the group's prefixes.
 fn walk_group_body(
+    expr: &Expression<'_>,
+    content: &str,
+    group: GroupPrefix<'_>,
+    paths: ScanPaths<'_>,
+    scope: &mut Scope,
+    sink: &mut RouteCollector,
+) {
+    let parameters = match expr {
+        Expression::Closure(closure) => &closure.parameter_list.parameters,
+        Expression::ArrowFunction(arrow) => &arrow.parameter_list.parameters,
+        _ => return walk_included_file(expr, content, group, paths, scope, sink),
+    };
+    let router_var = parameters
+        .first()
+        .map(|param| bytes_to_str(param.variable.name).trim_start_matches('$'))
+        .or(group.router_var);
+    let inner = GroupPrefix {
+        router_var,
+        ..group
+    };
+    walk_callback(expr, content, inner, paths, scope, sink);
+}
+
+fn walk_callback(
     expr: &Expression<'_>,
     content: &str,
     group: GroupPrefix<'_>,
@@ -1423,23 +1570,14 @@ fn walk_group_body(
 ) {
     match expr {
         Expression::Closure(closure) => {
-            let group = match closure.parameter_list.parameters.first() {
-                Some(param) => GroupPrefix {
-                    router_var: Some(bytes_to_str(param.variable.name).trim_start_matches('$')),
-                    ..group
-                },
-                None => group,
-            };
             for stmt in closure.body.statements.iter() {
                 walk_stmt(stmt, content, group, paths, scope, sink);
             }
         }
-        Expression::ArrowFunction(af) => {
-            walk_expr(af.expression, content, group, paths, scope, sink);
+        Expression::ArrowFunction(arrow) => {
+            walk_expr(arrow.expression, content, group, paths, scope, sink);
         }
-        // `Route::group([], __DIR__ . '/sub.php')` names a file rather than a
-        // callback.
-        _ => walk_included_file(expr, content, group, paths, scope, sink),
+        _ => {}
     }
 }
 

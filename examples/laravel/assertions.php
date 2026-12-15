@@ -2590,7 +2590,8 @@ $limiterContainer->forgetInstance(\Illuminate\Cache\RateLimiter::class);
 // at each of its actions.  Load the real route file onto a fresh router and
 // count them the way the code lens does: one per registered route.
 $actionApp = new \Illuminate\Foundation\Application(__DIR__);
-$actionApp->instance('router', new \Illuminate\Routing\Router(new \Illuminate\Events\Dispatcher(), $actionApp));
+$actionRouter = new \Illuminate\Routing\Router(new \Illuminate\Events\Dispatcher(), $actionApp);
+$actionApp->instance('router', $actionRouter);
 $previousFacadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
 \Illuminate\Support\Facades\Facade::setFacadeApplication($actionApp);
 \Illuminate\Support\Facades\Facade::clearResolvedInstances();
@@ -2601,8 +2602,14 @@ $previousFacadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
 (static function (): void {
     require __DIR__ . '/routes/web.php';
 })();
+$routes = $actionRouter->getRoutes();
+$routes->refreshNameLookups();
+check(
+    'the aliased Route facade registers the users route under both URI prefixes',
+    $routes->getByName('api.v1.users.index')?->uri() === 'api/v1/users'
+);
 $bakeryActionRoutes = [];
-foreach ($actionApp['router']->getRoutes() as $route) {
+foreach ($routes as $route) {
     $action = $route->getActionName();
     if (str_starts_with($action, \App\Http\Controllers\BakeryController::class . '@')) {
         $method = substr($action, strlen(\App\Http\Controllers\BakeryController::class) + 1);

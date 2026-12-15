@@ -1526,3 +1526,181 @@ $query->get('/orders', [OrderController::class, 'index']);
     );
     assert!(actions.is_empty(), "got: {actions:?}");
 }
+
+#[test]
+fn global_route_aliases_in_a_namespace_register_routes() {
+    let routes = routes_of(
+        r#"<?php
+namespace App\Routes;
+use Route;
+use Route as Routes;
+Route::get('/orders', 'index')->name('orders');
+\Route::get('/photos', 'index')->name('photos');
+Routes::get('/items', 'index')->name('items');
+"#,
+    );
+    let names: Vec<_> = routes.iter().map(|route| route.name.as_str()).collect();
+    assert_eq!(names, ["orders", "photos", "items"]);
+}
+
+#[test]
+fn route_imports_are_local_to_their_namespace() {
+    let content = r"<?php
+namespace App\Web {
+    use Illuminate\Support\Facades\{Route as Routes};
+    routes::get('/photos', 'index')->name('photos');
+    Route::get('/local', 'index')->name('local');
+}
+namespace App\Api {
+    use App\Routing\Route as Routes;
+    use Illuminate\Support\Facades\Route;
+    Routes::get('/other', 'index')->name('other');
+    Route::get('/items', 'index')->name('items');
+}
+";
+    let names: Vec<_> = routes_of(content)
+        .into_iter()
+        .map(|route| route.name)
+        .collect();
+    assert_eq!(names, ["photos", "items"]);
+}
+
+#[test]
+fn aliased_facade_registers_resources_under_the_group_prefix() {
+    let content = r"<?php
+use Illuminate\Support\Facades\Route as Routes;
+Routes::name('admin.')->group(function () {
+    Routes::resource('photos', PhotoController::class);
+});
+";
+    let routes = routes_of(content);
+    assert_eq!(routes.len(), 7);
+    for action in [
+        "index", "create", "store", "show", "edit", "update", "destroy",
+    ] {
+        let name = format!("admin.photos.{action}");
+        assert!(routes.iter().any(|route| route.name == name), "{name}");
+    }
+}
+
+#[test]
+fn other_groups_keep_captured_router_variables_but_do_not_supply_one() {
+    let content = r"<?php
+Batch::group(function () use ($router) {
+    $router->get('/history', 'index')->name('history');
+});
+Batch::group(fn () => $router->get('/cart', 'index')->name('cart'));
+Batch::group(function () {
+    $router->get('/missing', 'index')->name('missing');
+});
+Batch::group(fn ($router) => $router->get('/shadow', 'index')->name('shadow'));
+Route::name('shop.')->group(function ($routes) {
+    Batch::name('other.')->group(function () use (&$routes) {
+        $routes->get('/orders', 'index')->name('orders');
+    });
+});
+";
+    let names: Vec<_> = routes_of(content)
+        .into_iter()
+        .map(|route| route.name)
+        .collect();
+    assert_eq!(names, ["history", "cart", "shop.orders"]);
+}
+
+#[test]
+fn unrelated_groups_and_macros_leave_the_router_alone() {
+    let content = r#"<?php
+use App\Routing\Route;
+use Illuminate\Support\Facades\Route as Routes;
+
+Routes::name('shop.')->group(function () {
+    Route::name('other.')->group(function () {
+        Routes::get('/photos', 'index')->name('photos');
+    });
+    Route::group(['as' => 'other.'], function ($items) {
+        $items->get('/item', 'show')->name('item');
+    });
+    Route::adminPanel();
+    Route::prefix('other')->adminPanel();
+});
+"#;
+    let routes = routes_with_macros(content, ADMIN_PANEL_MACRO, &["adminPanel"]);
+    let names: Vec<_> = routes.iter().map(|route| route.name.as_str()).collect();
+    assert_eq!(names, ["shop.photos"]);
+}
+
+#[test]
+fn unrelated_route_import_is_not_the_facade() {
+    let content =
+        "<?php\nuse App\\Routing\\Route;\nRoute::get('/photos', 'show')->name('photos.index');\n";
+    assert!(routes_of(content).is_empty());
+}
+
+#[test]
+fn auth_routes_expands_the_macro_for_imported_and_global_aliases() {
+    let macro_source = r"<?php
+Route::macro('auth', function () {
+    $this->get('/login', 'LoginController@showLoginForm')->name('login');
+});
+";
+    let content = r"<?php
+namespace App\Web;
+use Illuminate\Support\Facades\{Auth as Login, Route as Routes};
+use Auth;
+Routes::name('web.')->group(fn () => Login::routes());
+Routes::name('shop.')->group(fn () => Auth::routes());
+Routes::name('admin.')->group(fn () => \Auth::routes());
+\App\Auth::routes();
+";
+    let routes = routes_with_macros(content, macro_source, &["auth"]);
+    let names: Vec<_> = routes.iter().map(|route| route.name.as_str()).collect();
+    assert_eq!(names, ["web.login", "shop.login", "admin.login"]);
+}
+
+#[test]
+fn a_router_taken_from_the_container_opens_router_groups() {
+    let content = r"<?php
+use Illuminate\Routing\Router;
+use Illuminate\Contracts\Routing\Registrar;
+app('router')->name('a.')->group(function ($r) {
+    $r->get('/one', 'index')->name('one');
+});
+$this->app['router']->group(['as' => 'b.'], function ($routes) {
+    $routes->get('/two', 'index')->name('two');
+});
+$app->make(Router::class)->name('c.')->group(function ($router) {
+    $router->get('/three', 'index')->name('three');
+});
+\resolve(Registrar::class)->group(['as' => 'd.'], fn ($r) => $r->get('/four', 'index')->name('four'));
+$app->router->group(['as' => 'e.'], function ($router) {
+    $router->get('/five', 'index')->name('five');
+});
+app('cache')->group(function ($r) {
+    $r->get('/six', 'index')->name('six');
+});
+app(Other::class)->name('x.')->group(function ($r) {
+    $r->get('/seven', 'index')->name('seven');
+});
+";
+    let names: Vec<_> = routes_of(content)
+        .into_iter()
+        .map(|route| route.name)
+        .collect();
+    assert_eq!(names, ["a.one", "b.two", "c.three", "d.four", "e.five"]);
+}
+
+#[test]
+fn a_router_variable_group_applies_its_attribute_array() {
+    let content = r"<?php
+$router->prefix('shop')->group(['prefix' => 'admin', 'as' => 'admin.'], function ($router) {
+    $router->get('/orders', 'index')->name('orders');
+    $router->group(['as' => $panel], function () use ($router) {
+        $router->get('/stats', 'index')->name('stats');
+    });
+});
+";
+    assert_eq!(uri_of(content, "admin.orders"), "shop/admin/orders");
+    let (_, prefixes, suffixes) = routes_and_open_names(content);
+    assert_eq!(prefixes, ["admin."]);
+    assert_eq!(suffixes, ["admin.stats"]);
+}

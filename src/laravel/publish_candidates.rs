@@ -62,6 +62,7 @@ impl Backend {
     /// entries in the same generation. Used after discovery-index rebuilds;
     /// normal AST batches fold refreshed maps into their existing reindex.
     pub(crate) fn refresh_all_published_laravel_candidates(&self) -> bool {
+        self.laravel.string_key_cache.write().routes = None;
         let refreshed = self.refreshed_laravel_candidate_maps(None, &HashSet::new());
         if refreshed.is_empty() {
             return false;
@@ -115,6 +116,10 @@ impl Backend {
         // therefore retain the existing O(batch) publication cost.
         let mut affected_laravel_dependencies = HashSet::new();
         for fqn in all_old_fqns.iter().chain(all_new_fqns) {
+            // A global declaration can shadow a facade in an unchanged route file.
+            if fqn.eq_ignore_ascii_case("Route") || fqn.eq_ignore_ascii_case("Auth") {
+                self.laravel.string_key_cache.write().routes = None;
+            }
             if let Some(dependency) = StringKeyDependency::root_facade(fqn) {
                 affected_laravel_dependencies.insert(dependency);
             }
