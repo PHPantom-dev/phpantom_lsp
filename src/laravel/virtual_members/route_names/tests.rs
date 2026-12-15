@@ -1656,3 +1656,51 @@ Routes::name('admin.')->group(fn () => \Auth::routes());
     let names: Vec<_> = routes.iter().map(|route| route.name.as_str()).collect();
     assert_eq!(names, ["web.login", "shop.login", "admin.login"]);
 }
+
+#[test]
+fn a_router_taken_from_the_container_opens_router_groups() {
+    let content = r"<?php
+use Illuminate\Routing\Router;
+use Illuminate\Contracts\Routing\Registrar;
+app('router')->name('a.')->group(function ($r) {
+    $r->get('/one', 'index')->name('one');
+});
+$this->app['router']->group(['as' => 'b.'], function ($routes) {
+    $routes->get('/two', 'index')->name('two');
+});
+$app->make(Router::class)->name('c.')->group(function ($router) {
+    $router->get('/three', 'index')->name('three');
+});
+\resolve(Registrar::class)->group(['as' => 'd.'], fn ($r) => $r->get('/four', 'index')->name('four'));
+$app->router->group(['as' => 'e.'], function ($router) {
+    $router->get('/five', 'index')->name('five');
+});
+app('cache')->group(function ($r) {
+    $r->get('/six', 'index')->name('six');
+});
+app(Other::class)->name('x.')->group(function ($r) {
+    $r->get('/seven', 'index')->name('seven');
+});
+";
+    let names: Vec<_> = routes_of(content)
+        .into_iter()
+        .map(|route| route.name)
+        .collect();
+    assert_eq!(names, ["a.one", "b.two", "c.three", "d.four", "e.five"]);
+}
+
+#[test]
+fn a_router_variable_group_applies_its_attribute_array() {
+    let content = r"<?php
+$router->prefix('shop')->group(['prefix' => 'admin', 'as' => 'admin.'], function ($router) {
+    $router->get('/orders', 'index')->name('orders');
+    $router->group(['as' => $panel], function () use ($router) {
+        $router->get('/stats', 'index')->name('stats');
+    });
+});
+";
+    assert_eq!(uri_of(content, "admin.orders"), "shop/admin/orders");
+    let (_, prefixes, suffixes) = routes_and_open_names(content);
+    assert_eq!(prefixes, ["admin."]);
+    assert_eq!(suffixes, ["admin.stats"]);
+}

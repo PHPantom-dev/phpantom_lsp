@@ -10,7 +10,7 @@ use tower_lsp_server::gen_lsp_types::{Location, Position, Uri};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
-use crate::laravel::symbol_map::extraction::matches_laravel_facade;
+use crate::laravel::symbol_map::extraction::{is_laravel_container_expr, matches_laravel_facade};
 use crate::laravel::virtual_members::const_eval::{
     Scope, bind_assignment, const_string, for_each_iteration,
 };
@@ -22,6 +22,7 @@ use crate::parser::{
     extract_string_literal, extract_string_literal_including_empty as resource_string_literal,
 };
 use crate::text_position::LineIndex;
+use crate::util::strip_fqn_prefix;
 
 /// Resolve `route('name')` to the `->name('name')` declarations that register
 /// it, as the route table recorded them.
@@ -321,9 +322,13 @@ impl GroupPrefix<'_> {
     /// other builder's method (`$query->name('x')->get()`).
     ///
     /// The root has to be the `Route` facade (an aliased import included),
-    /// the router variable in scope, or `$this` inside a router macro.
+    /// the router variable in scope, `$this` inside a router macro, or the
+    /// router taken from the container.
     fn chain_reaches_router(&self, mut expr: &Expression<'_>, paths: &ScanPaths<'_>) -> bool {
         loop {
+            if paths.is_container_router(expr) {
+                return true;
+            }
             match expr {
                 Expression::Call(Call::Method(mc)) => expr = mc.object,
                 Expression::Parenthesized(p) => expr = p.expression,
@@ -938,15 +943,33 @@ fn walk_expr(
                 // written out is still recorded as an open prefix, and every
                 // route name registered inside the group from here on is
                 // also unknowable, regardless of whether that text is empty.
-                let dynamic_head = chain_dynamic_name_prefix(mc.object, content, scope);
+                // A router variable's own `->group([...], …)` takes the
+                // attribute array the facade's `Route::group()` does.
+                let args = || mc.argument_list.arguments.iter().map(|a| a.value());
+                let chain_name = chain_name_prefix(mc.object, content);
+                let dynamic_head =
+                    chain_dynamic_name_prefix(mc.object, content, scope).or_else(|| {
+                        dynamic_as_prefix_from_args(args(), content, scope)
+                            .map(|head| format!("{chain_name}{head}"))
+                    });
                 if let Some(head) = &dynamic_head {
                     record_open_prefix(group.name, head, sink);
                 }
-                let name_prefix =
-                    format!("{}{}", group.name, chain_name_prefix(mc.object, content));
-                let uri_prefix =
-                    join_uri_segments(group.uri, &chain_uri_prefix(mc.object, content));
-                let controller = chain_controller(mc.object, content, scope, paths.names);
+                let name_prefix = format!(
+                    "{}{chain_name}{}",
+                    group.name,
+                    extract_as_prefix_from_args(args(), content)
+                );
+                let uri_prefix = join_uri_segments(
+                    &join_uri_segments(group.uri, &chain_uri_prefix(mc.object, content)),
+                    &extract_uri_prefix_from_args(args(), content),
+                );
+                let controller =
+                    chain_controller(mc.object, content, scope, paths.names).or_else(|| {
+                        group_option_expression(args(), content, "controller").and_then(
+                            |controller| class_name(controller, content, scope, paths.names),
+                        )
+                    });
                 let inner = GroupPrefix {
                     name: &name_prefix,
                     uri: &uri_prefix,
@@ -1219,6 +1242,62 @@ impl ScanPaths<'_> {
             return !self.shadows.shadowed(facade, self.buffers);
         }
         matches_laravel_facade(name, facade)
+    }
+
+    /// Whether `expr` takes the router out of the container: `app('router')`,
+    /// `$this->app['router']`, `$app->make(Router::class)`, or the `router`
+    /// property Lumen's application exposes (`$app->router`).
+    fn is_container_router(&self, expr: &Expression<'_>) -> bool {
+        match expr {
+            Expression::Call(Call::Function(call)) => {
+                matches!(call.function, Expression::Identifier(ident)
+                if ["app", "resolve"].iter().any(|helper| {
+                    strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case(helper)
+                })) && call
+                    .argument_list
+                    .arguments
+                    .first()
+                    .is_some_and(|arg| self.is_router_key(arg.value()))
+            }
+            Expression::Call(Call::Method(call)) => {
+                matches!(&call.method, ClassLikeMemberSelector::Identifier(method)
+                    if method.value.eq_ignore_ascii_case(b"make")
+                        || method.value.eq_ignore_ascii_case(b"makeWith"))
+                    && is_laravel_container_expr(call.object)
+                    && call
+                        .argument_list
+                        .arguments
+                        .first()
+                        .is_some_and(|arg| self.is_router_key(arg.value()))
+            }
+            Expression::ArrayAccess(access) => {
+                is_laravel_container_expr(access.array) && self.is_router_key(access.index)
+            }
+            Expression::Access(Access::Property(access)) => {
+                matches!(&access.property, ClassLikeMemberSelector::Identifier(property)
+                    if property.value.eq_ignore_ascii_case(b"router"))
+                    && is_laravel_container_expr(access.object)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `key` is a container key the router is bound under: the
+    /// `router` alias, or the class or contract it is registered as.
+    fn is_router_key(&self, key: &Expression<'_>) -> bool {
+        match key {
+            Expression::Literal(Literal::String(literal)) => literal.value == Some(b"router"),
+            Expression::Access(Access::ClassConstant(access)) => {
+                matches!(&access.constant, ClassLikeConstantSelector::Identifier(constant)
+                    if constant.value.eq_ignore_ascii_case(b"class"))
+                    && matches!(access.class, Expression::Identifier(class)
+                    if self.names.resolve(class).map(bytes_to_str).is_some_and(|name| {
+                        name.eq_ignore_ascii_case("Illuminate\\Routing\\Router")
+                            || name.eq_ignore_ascii_case("Illuminate\\Contracts\\Routing\\Registrar")
+                    }))
+            }
+            _ => false,
+        }
     }
 }
 
