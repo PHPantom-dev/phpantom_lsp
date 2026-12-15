@@ -543,6 +543,19 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Laravel legacy `Controller@method` action completion ───
+        // After `@` in a string action, offer the controller's methods.
+        if is_laravel
+            && matches!(
+                string_ctx,
+                StringContext::InStringLiteral | StringContext::NotInString
+            )
+            && let Some(response) =
+                self.try_laravel_route_action_completion(uri, content, position, ctx)
+        {
+            return Some(response);
+        }
+
         // ── Doctrine repository field names ─────────────────────
         // `$repository->findBy(['|' => …])` and its siblings key their
         // criteria and order by the entity's mapped fields.

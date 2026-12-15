@@ -4,7 +4,11 @@ use std::cmp::Ordering;
 use mago_names::ResolvedNames;
 
 use crate::atom::bytes_to_str;
+use crate::call_args::argument_at;
 use crate::laravel::virtual_members::const_eval::{Scope, const_string};
+use crate::laravel::virtual_members::route_groups::{
+    NamespaceValue, RouteOption, is_method_name, prefix_class, route_option,
+};
 
 /// A route that dispatches to a controller method.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,21 +44,26 @@ pub(super) fn cmp_ignore_ascii_case(a: &str, b: &str) -> Ordering {
 /// `uses` key holds one of those, and inside a `->controller(X::class)` group
 /// a bare method name, which `group_controller` supplies the class for.  A
 /// closure, or anything not statically known, names no method.
+///
+/// The class half of a string action takes the group's namespace prefix the
+/// way Laravel's registration-position rules do; array callables resolve
+/// through the file's imports instead and bypass the prefix.
 pub(super) fn action_target(
     action: &Expression<'_>,
     group_controller: Option<&str>,
+    namespace: Option<&NamespaceValue>,
     content: &str,
     scope: &Scope,
     names: &ResolvedNames<'_>,
 ) -> Option<(String, String)> {
+    let action = crate::parser::unwrap_parens(action);
     if matches!(action, Expression::Array(_) | Expression::LegacyArray(_)) {
         let elements = resource_array_elements(action);
-        for element in elements {
-            if let ArrayElement::KeyValue(pair) = element
-                && const_string(pair.key, content, scope).as_deref() == Some("uses")
-            {
-                return action_target(pair.value, group_controller, content, scope, names);
+        match route_option(action, content, "uses", Some(scope)) {
+            RouteOption::Value(value) => {
+                return action_target(value, group_controller, namespace, content, scope, names);
             }
+            RouteOption::Unknown | RouteOption::Absent => {}
         }
         let mut values = elements.iter().filter_map(|element| match element {
             ArrayElement::Value(value) => Some(value.value),
@@ -67,12 +76,11 @@ pub(super) fn action_target(
     if let Some(controller) = class_fetch_fqn(action, names) {
         return Some((controller, "__invoke".to_string()));
     }
-    let action = const_string(action, content, scope)?;
+    let action = crate::parser::resolved_string_literal(action, content)
+        .map(|(s, _, _)| s.to_owned())
+        .or_else(|| const_string(action, content, scope))?;
     let (controller, method) = match action.split_once('@') {
-        Some((controller, method)) => (
-            controller.trim_start_matches('\\').to_string(),
-            method.to_string(),
-        ),
+        Some((controller, method)) => (prefix_class(controller, namespace)?, method.to_string()),
         None => (group_controller?.to_string(), action),
     };
     (!controller.is_empty() && is_method_name(&method)).then_some((controller, method))
@@ -127,14 +135,6 @@ fn class_fetch_fqn(expr: &Expression<'_>, names: &ResolvedNames<'_>) -> Option<S
     (!fqn.is_empty()).then(|| fqn.to_string())
 }
 
-fn is_method_name(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    bytes
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_' || first >= 0x80)
-        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80)
-}
-
 /// The verbs a registration call answers, upper-case and `|`-separated.
 ///
 /// `method` is the registration method, lower-cased.  `Route::match()` lists
@@ -148,7 +148,7 @@ pub(super) fn registration_verbs(
 ) -> String {
     match method {
         b"match" => {
-            let Some(verbs) = args.arguments.iter().next().map(|arg| arg.value()) else {
+            let Some(verbs) = argument_at(args, 0, b"methods") else {
                 return String::new();
             };
             let listed: Vec<String> = match const_string(verbs, content, scope) {

@@ -147,7 +147,7 @@ pub(crate) mod rate_limiters;
 mod relationships;
 mod request_fields;
 pub(crate) mod request_input;
-mod route_groups;
+pub(crate) mod route_groups;
 mod route_names;
 mod scopes;
 mod storage;

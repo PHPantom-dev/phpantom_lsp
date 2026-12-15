@@ -312,6 +312,7 @@ impl Backend {
                 },
                 yii_dir.as_deref(),
                 self.drupal_file(uri),
+                uri.contains("/routes/"),
             )
         };
         // A router that loads its routes from somewhere else than the

@@ -771,20 +771,21 @@ impl StringKeyDependency {
     }
 }
 
-/// A string-key span whose meaning depends on a workspace symbol being
-/// absent. The payload moves between this side table and [`SymbolMap::spans`]
+/// A span whose meaning depends on a workspace symbol being absent: a
+/// string-key span, or a member-access span rooted at an optional facade
+/// alias. The payload moves between this side table and [`SymbolMap::spans`]
 /// as it becomes dormant/active, so an active candidate does not duplicate
-/// its key string in memory.
+/// its payload in memory.
 #[derive(Debug, Clone)]
 #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
-pub(crate) struct ConditionalStringKeySpan {
+pub(crate) struct ConditionalSpan {
     pub dependency: StringKeyDependency,
     start: u32,
     end: u32,
     dormant_span: Option<SymbolSpan>,
 }
 
-impl ConditionalStringKeySpan {
+impl ConditionalSpan {
     #[cfg(feature = "laravel")]
     pub(crate) fn new(dependency: StringKeyDependency, span: SymbolSpan) -> Self {
         Self {
@@ -810,10 +811,13 @@ impl ConditionalStringKeySpan {
 }
 
 #[cfg(feature = "laravel")]
-fn is_candidate_span(span: &SymbolSpan, candidate: &ConditionalStringKeySpan) -> bool {
+fn is_candidate_span(span: &SymbolSpan, candidate: &ConditionalSpan) -> bool {
     span.start == candidate.start
         && span.end == candidate.end
-        && matches!(&span.kind, SymbolKind::StringKey { .. })
+        && matches!(
+            &span.kind,
+            SymbolKind::StringKey { .. } | SymbolKind::MemberAccess { .. }
+        )
 }
 
 impl SymbolMap {
@@ -843,8 +847,9 @@ impl SymbolMap {
         })
     }
 
-    /// Reconcile dormant string-key spans against the current workspace symbol
-    /// indexes. When `affected` is supplied, candidates with any other
+    /// Reconcile dormant conditional spans (string-key and member-access)
+    /// against the current workspace symbol indexes. When `affected` is
+    /// supplied, candidates with any other
     /// dependency are skipped, keeping cross-file edits proportional to the
     /// uncommon ambiguous call sites rather than to every span in a file.
     #[cfg(feature = "laravel")]

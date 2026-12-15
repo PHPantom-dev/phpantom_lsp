@@ -37,6 +37,8 @@ enum Expected<'a> {
     /// reached under a second name, so a reference that no longer spells
     /// this is a stale offset.
     Exact(&'a str),
+    /// A method can also be written with PHP escapes in a string action.
+    Method(&'a str),
     /// Any complete PHP name token.  Classes, functions, and constants
     /// can be imported under an alias (`use Foo as Bar;`), and a
     /// constructor's references are `new ClassName(...)` sites, so the
@@ -150,6 +152,16 @@ pub(super) fn span_spells_its_name(content: &str, span: &SymbolSpan) -> bool {
     // recorded name never does.  A fully-qualified reference (`\Foo\bar()`)
     // spans its leading `\` while the recorded name is normalised without
     // one, so neither side may carry it into the comparison.
+    if matches!(
+        span.kind,
+        SymbolKind::MemberAccess {
+            is_method_call: true,
+            ..
+        }
+    ) && escaped_action_matches(content, span.start as usize, text, name)
+    {
+        return true;
+    }
     let text = text.strip_prefix('$').unwrap_or(text);
     let text = text.strip_prefix('\\').unwrap_or(text);
     let name = name.strip_prefix('\\').unwrap_or(name);
@@ -161,6 +173,29 @@ pub(super) fn span_spells_its_name(content: &str, span: &SymbolSpan) -> bool {
                 ..
             }
         ) && unescaped_name(text).is_some_and(|text| text.eq_ignore_ascii_case(name))
+}
+
+/// An action may spell a method with PHP escapes. Only replace the whole
+/// suffix when the literal in the current buffer decodes to that method.
+fn escaped_action_matches(content: &str, start: usize, raw: &str, name: &str) -> bool {
+    use mago_syntax::cst::Node;
+    if !raw.contains('\\') || !content.get(..start).is_some_and(|head| head.ends_with('@')) {
+        return false;
+    }
+    crate::parser::with_parsed_program(content, "rename_action", |program, _| {
+        crate::parser::innermost_node_at(Node::Program(program), start as u32, |node| {
+            let Node::LiteralString(literal) = node else {
+                return None;
+            };
+            let decoded = crate::atom::literal_bytes_to_str(literal.value?)?;
+            let (_, method) = decoded.split_once('@')?;
+            Some(
+                literal.span.end.offset as usize == start + raw.len() + 1
+                    && method.eq_ignore_ascii_case(name),
+            )
+        })
+        .unwrap_or(false)
+    })
 }
 
 /// The name a string literal spells as `text` with escaped backslashes
@@ -199,6 +234,16 @@ fn expected_text(kind: &SymbolKind) -> Expected<'_> {
         SymbolKind::Variable { name } | SymbolKind::CompactVariable { name } => {
             Expected::Exact(name.as_str())
         }
+        SymbolKind::MemberAccess {
+            member_name: name,
+            is_method_call: true,
+            ..
+        }
+        | SymbolKind::MemberDeclaration {
+            name,
+            is_method: true,
+            ..
+        } if !crate::references::is_constructor_name(name) => Expected::Method(name.as_str()),
         SymbolKind::MemberAccess { member_name, .. }
             if !crate::references::is_constructor_name(member_name) =>
         {
@@ -255,6 +300,9 @@ fn range_matches(content: &str, range: Range, expected: &Expected) -> bool {
         Expected::Exact(name) => {
             let token = text.strip_prefix('$').unwrap_or(text);
             token.eq_ignore_ascii_case(name)
+        }
+        Expected::Method(name) => {
+            text.eq_ignore_ascii_case(name) || escaped_action_matches(content, start, text, name)
         }
         Expected::Name => is_name_token(text),
         Expected::FunctionName => {

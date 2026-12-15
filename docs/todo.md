@@ -216,7 +216,6 @@ ships, remove every row that names it.
 | BL31 | [A signature type that does not parse](todo/blade.md#bl31-a-signature-type-that-does-not-parse) | Low | Low |
 | BL32 | [A child that widens its layout's type](todo/blade.md#bl32-a-child-that-widens-its-layouts-type) | Low | Low |
 | L78 | [A config key that names a whole file](todo/laravel.md#l78-a-config-key-that-names-a-whole-file) | Low | Low-Medium |
-| L27 | [Legacy `Controller@method` action strings](todo/laravel.md#l27-legacy-controllermethod-action-strings)                                                                     | Low         | Low         |
 | L92 | [`#[Table]`'s `key`, `keyType` and `incrementing` arguments are not read](todo/laravel.md#l92-tables-key-keytype-and-incrementing-arguments-are-not-read) | Low | Low |
 | L93 | [`assertViewIs()` and a test's `$this->view()` are not view-name sites](todo/laravel.md#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites) | Low | Low |
 | BL35 | [A component tag written in a PHP string is not a reference to the component](todo/blade.md#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component) | Low | Low |
@@ -244,6 +243,7 @@ ships, remove every row that names it.
 | L90 | [`dispatch()` arguments are not checked against the job's or event's constructor](todo/laravel.md#l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor) | Medium | Low-Medium |
 | BL33 | [A Filament page's `$view` property does not make it the view's backing class](todo/blade.md#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class) | Medium | Medium |
 | L94 | [Module directories are not read for config, providers and Livewire namespaces](todo/laravel.md#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces) | Low-Medium | Medium |
+| L95 | [String action forms the route index does not yet read](todo/laravel.md#l95-string-action-forms-the-route-index-does-not-yet-read) | Low | Low-Medium |
 | BL34 | [`wire:show`, `wire:text`, `wire:target`, dotted `wire:model` paths and functional Volt state are not read](todo/blade.md#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read) | Low-Medium | Medium |
 
 ## laravel-ide-helper

@@ -2599,9 +2599,7 @@ $previousFacadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
 // Livewire's service provider registers `Route::livewire()`, which the route
 // file calls; the routes it adds point at no controller.
 \Illuminate\Support\Facades\Route::macro('livewire', function (): void {});
-(static function (): void {
-    require __DIR__ . '/routes/web.php';
-})();
+(new \Illuminate\Routing\RouteFileRegistrar($actionApp['router']))->register(__DIR__ . '/routes/web.php');
 $routes = $actionRouter->getRoutes();
 $routes->refreshNameLookups();
 check(
@@ -2632,6 +2630,10 @@ check(
     'cancel() is reached by one route',
     ($bakeryActionRoutes['cancel'] ?? []) === ['bakeries.cancel']
 );
+
+foreach (['legacy.bakeries.index', 'legacy.group', 'legacy.registrar', 'legacy.named', 'legacy.router'] as $name) {
+    check("$name calls BakeryController::index()", in_array($name, $bakeryActionRoutes['index'] ?? [], true));
+}
 
 // ─── Related classes ────────────────────────────────────────────────────────
 
