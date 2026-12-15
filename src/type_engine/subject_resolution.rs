@@ -77,10 +77,15 @@ pub(crate) fn resolve_subject_type(
             let fqn = find_enclosing_class_fqn(ctx.local_classes, access_offset)?;
             Some(PhpType::static_type(atom(&fqn)))
         }
-        "$this" => {
-            let fqn = find_enclosing_class_fqn(ctx.local_classes, access_offset)?;
-            Some(PhpType::this_type(atom(&fqn)))
-        }
+        "$this" => match find_enclosing_class_fqn(ctx.local_classes, access_offset) {
+            Some(fqn) => Some(PhpType::this_type(atom(&fqn))),
+            // A template outside any class types `$this` with a `@var` tag,
+            // which the forward walker reads like any other variable's.
+            None => crate::type_engine::variable::resolution::resolve_variable_php_type(VarQuery {
+                loaders: Loaders::with_function(Some(ctx.function_loader)),
+                ..VarQuery::new(trimmed, ctx.file(), None, access_offset)
+            }),
+        },
         "parent" => {
             let cls = find_class_at_offset(ctx.local_classes, access_offset)?;
             let parent = cls.parent_class.as_ref()?;

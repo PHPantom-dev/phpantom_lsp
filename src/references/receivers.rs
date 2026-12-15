@@ -81,7 +81,17 @@ pub(super) fn settled_receiver_text(symbol_map: &SymbolMap, span_index: usize) -
 
     let text = match &symbol_map.span_covering_exactly(start, end)?.kind {
         SymbolKind::SelfStaticParent(kind) => match kind {
-            SelfStaticParentKind::This => "$this".to_string(),
+            SelfStaticParentKind::This
+                if symbol_map
+                    .instance_method_scopes
+                    .iter()
+                    .any(|&(scope_start, scope_end)| start >= scope_start && end <= scope_end) =>
+            {
+                "$this".to_string()
+            }
+            // Outside a method body `$this` is typed by a `@var` tag (a
+            // template) or a binding the walker infers, so it needs the file.
+            SelfStaticParentKind::This => return None,
             SelfStaticParentKind::Self_ => "self".to_string(),
             SelfStaticParentKind::Static => "static".to_string(),
             SelfStaticParentKind::Parent => "parent".to_string(),
