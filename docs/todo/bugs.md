@@ -224,7 +224,27 @@ No outstanding items.
 
 ## Laravel
 
-No outstanding items.
+### B1135. A global class extending a facade turns off the facade's string keys
+
+**Impact: Medium · Complexity: Low**
+
+```php
+// _ide_helper.php, or any file that declares the global alias itself
+class Cache extends \Illuminate\Support\Facades\Cache {}
+
+// elsewhere
+Cache::store('redis'); // no completion, go-to-definition or diagnostic
+```
+
+A bare `Cache::`, `Route::`, `Config::` (every name
+`StringKeyDependency::root_facade` lists) keeps its string-key span
+dormant while any global class of that name is indexed
+(`string_key_dependency_exists` in `src/laravel/publish_candidates.rs`
+only asks whether the class exists). A global class that extends the
+facade still forwards every static call to it, so the span should stay
+active. Route discovery already makes this distinction
+(`FacadeShadows` in `laravel/virtual_members/route_names/traversal.rs`);
+the dormant-span check should ask the same question.
 
 ## Blade
 

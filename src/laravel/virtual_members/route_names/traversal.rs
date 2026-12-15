@@ -1,5 +1,5 @@
 use super::*;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use mago_span::HasSpan;
 use tower_lsp_server::gen_lsp_types::Uri;
 
 use crate::Backend;
+use crate::class_lookup::{Fqn, is_subtype_of};
 use crate::laravel::virtual_members::provider_resources::{PathContext, resolve_path_arg};
 use crate::text_position::LineIndex;
 
@@ -45,6 +46,49 @@ pub(super) struct ScanPaths<'a> {
     /// The server whose editor buffers a file the walk opens is read through,
     /// so unsaved edits to an included file count.  `None` reads from disk.
     pub(super) buffers: Option<&'a Backend>,
+    /// Whether a project class takes over the global `Route` and `Auth`
+    /// aliases, answered once per walk.
+    pub(super) shadows: &'a FacadeShadows,
+}
+
+/// Whether the project declares a global `Route` or `Auth` class of its own.
+///
+/// Laravel's alias is only registered when nothing by that name exists, so
+/// such a class is what a bare `Route::` reaches.  One that extends the
+/// facade (laravel-ide-helper writes these) still forwards to the router.
+#[derive(Default)]
+pub(super) struct FacadeShadows {
+    route: OnceCell<bool>,
+    auth: OnceCell<bool>,
+}
+
+impl FacadeShadows {
+    pub(super) fn shadowed(&self, facade: &str, backend: Option<&Backend>) -> bool {
+        let cell = if facade.eq_ignore_ascii_case("Auth") {
+            &self.auth
+        } else {
+            &self.route
+        };
+        *cell.get_or_init(|| backend.is_some_and(|backend| shadows_facade(backend, facade)))
+    }
+}
+
+fn shadows_facade(backend: &Backend, facade: &str) -> bool {
+    if !backend.has_indexed_class(facade) {
+        return false;
+    }
+    let Some(class) = backend.find_or_load_class(facade) else {
+        return false;
+    };
+    if !class.fqn().eq_ignore_ascii_case(facade) {
+        return false;
+    }
+    let loader = |name: Fqn<'_>| backend.find_or_load_class(&name);
+    !is_subtype_of(
+        &class,
+        &format!("Illuminate\\Support\\Facades\\{facade}"),
+        &loader,
+    )
 }
 
 impl<'a> ScanPaths<'a> {

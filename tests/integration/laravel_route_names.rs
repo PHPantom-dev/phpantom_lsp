@@ -316,6 +316,41 @@ Routes::get('/orders', 'index')->name('orders');
 }
 
 #[tokio::test]
+async fn a_global_class_extending_the_facade_still_registers_routes() {
+    // The shape laravel-ide-helper writes: the global alias declared as a
+    // subclass of the facade, whose static calls still reach the router.
+    let helper = r"<?php
+namespace Illuminate\Support\Facades {
+    class Route {}
+}
+namespace {
+    class Route extends \Illuminate\Support\Facades\Route {}
+}
+";
+    let routes = r"<?php
+Route::get('/orders', 'index')->name('orders');
+Route::name('shop.')->group(function () {
+    Route::get('/cart', 'index')->name('cart');
+});
+";
+    let (backend, _dir, uri, consumer) = workspace_calling(
+        &[("routes/web.php", routes), ("src/Helper.php", "<?php")],
+        &[""],
+    )
+    .await;
+    let position = position_after(&consumer, "route('");
+    let labels = || complete_labels_at_opened(&backend, &uri, position.line, position.character);
+    assert_eq!(labels().await, ["orders", "shop.cart"]);
+
+    let helper_uri = workspace_uri(&backend, "src/Helper.php");
+    open_php(&backend, &helper_uri, helper).await;
+    assert_eq!(labels().await, ["orders", "shop.cart"]);
+
+    open_php(&backend, &helper_uri, "<?php class Route {}").await;
+    assert!(labels().await.is_empty());
+}
+
+#[tokio::test]
 async fn a_static_name_call_on_another_class_is_not_a_route() {
     let routes = "\
 <?php

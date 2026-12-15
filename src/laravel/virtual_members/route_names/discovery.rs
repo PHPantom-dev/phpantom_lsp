@@ -812,6 +812,7 @@ pub(super) fn walk_route_file(
     }
     let uri = Arc::new(uri.clone());
     let lines = LineIndex::new(content);
+    let shadows = FacadeShadows::default();
     in_parsed_route_file(content, b"input.php", |program, names| {
         let paths = ScanPaths {
             dir: file_path.and_then(Path::parent),
@@ -823,6 +824,7 @@ pub(super) fn walk_route_file(
             uri: &uri,
             lines: &lines,
             buffers,
+            shadows: &shadows,
         };
 
         let mut scope = Scope::default();
@@ -1213,11 +1215,8 @@ impl ScanPaths<'_> {
         let Some(name) = self.names.resolve(ident).map(bytes_to_str) else {
             return false;
         };
-        // A real global class takes precedence over Laravel's optional alias.
         if name.eq_ignore_ascii_case(facade) {
-            return self
-                .buffers
-                .is_none_or(|backend| !backend.has_indexed_class(facade));
+            return !self.shadows.shadowed(facade, self.buffers);
         }
         matches_laravel_facade(name, facade)
     }
