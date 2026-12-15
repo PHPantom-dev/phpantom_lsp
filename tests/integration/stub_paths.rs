@@ -282,3 +282,48 @@ function annotated(): void
     let annotated = hover_with_stubs(&stubs, main, "$wpdb; // annotated").await;
     assert!(annotated.contains("$wpdb = OtherDb\n"), "{annotated}");
 }
+
+/// A stub path redeclaring PHP's own functions and classes, as a
+/// phpstorm-stubs checkout does, leaves them badged as PHP, while what only
+/// the stub path declares is badged with the path.
+#[tokio::test]
+async fn builtins_redeclared_by_a_stub_path_keep_the_php_badge() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("stubs")).unwrap();
+    fs::write(
+        root.join("stubs/standard.php"),
+        "<?php\nfunction file_put_contents(string $filename, mixed $data): int|false {}\nfunction acme_helper(): void {}\nclass ArrayObject {}\nclass AcmeStub {}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join(".phpantom.toml"),
+        "[stubs]\npaths = [\"stubs\"]\n",
+    )
+    .unwrap();
+    let main = "<?php\nfile_put_contents('/dev/null', 'hello');\nacme_helper();\nnew ArrayObject();\nnew AcmeStub();\n";
+    fs::write(root.join("main.php"), main).unwrap();
+
+    let backend = Backend::new_test_with_all_stubs(
+        std::collections::HashMap::from([("ArrayObject", "<?php\nclass ArrayObject {}\n")]),
+        std::collections::HashMap::from([(
+            "file_put_contents",
+            "<?php\nfunction file_put_contents(string $filename, mixed $data): int|false {}\n",
+        )]),
+        std::collections::HashMap::new(),
+    );
+    *backend.workspace_root().write() = Some(root.to_path_buf());
+    backend.initialized(InitializedParams {}).await;
+    let uri = Uri::from_file_path(root.join("main.php")).unwrap();
+    open_php(&backend, &uri, main).await;
+
+    for (line, character, badge) in [
+        (1, 2, "🟣 `PHP`"),
+        (2, 2, "🟢 `stubs`"),
+        (3, 6, "🟣 `PHP`"),
+        (4, 6, "🟢 `stubs`"),
+    ] {
+        let hover = crate::common::markup_hover_at(&backend, &uri, line, character).await;
+        assert!(hover.contains(badge), "line {line}: {hover}");
+    }
+}

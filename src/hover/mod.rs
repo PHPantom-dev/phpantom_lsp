@@ -27,7 +27,6 @@ mod variable;
 
 use tower_lsp_server::gen_lsp_types::*;
 
-use crate::Backend;
 use crate::class_lookup::Fqn;
 use crate::class_lookup::find_class_at_offset;
 use crate::references::MemberRefKind;
@@ -35,6 +34,7 @@ use crate::resolution::FileLoaders;
 use crate::symbol_map::{SymbolKind, SymbolSpan};
 use crate::type_engine::call_resolution::NamedArgumentDeclaration;
 use crate::types::*;
+use crate::{Backend, ClassCompletionOrigin};
 
 use crate::laravel::hover_command_own_param;
 pub(crate) use formatting::*;
@@ -63,11 +63,25 @@ impl HoverSite<'_> {
     }
 }
 
+/// Whether PHP's embedded stubs declare `name`.
+///
+/// A stub path that redeclares one of PHP's own classes or functions (a
+/// phpstorm-stubs checkout, say) still describes PHP, so hover gives those
+/// the PHP badge rather than naming the stub path.
+fn embedded_stub_declares(index: &crate::ci_map::CiMap<&'static str>, name: &str) -> bool {
+    index.contains_key(name.strip_prefix('\\').unwrap_or(name))
+}
+
 impl Backend {
     /// Return a Markdown provenance line for a class FQN, or `None` for
     /// project-local classes.
     pub(crate) fn provenance_line_for_class(&self, fqn: &str) -> Option<String> {
         let class_uri = self.class_declaration_uri(fqn)?;
+        if self.is_external_stub_uri(&class_uri)
+            && embedded_stub_declares(&self.stub_index.read(), fqn)
+        {
+            return format_provenance_line(ClassCompletionOrigin::CoreStub, None);
+        }
         let (origin, pkg_name) = self.package_info_for_uri(&class_uri);
         format_provenance_line(origin, pkg_name.as_deref())
     }
@@ -87,6 +101,11 @@ impl Backend {
             .get(func_name)
             .map(|(uri, _)| uri.clone());
         if let Some(uri) = uri {
+            if self.is_external_stub_uri(&uri)
+                && embedded_stub_declares(&self.stub_function_index.read(), func_name)
+            {
+                return format_provenance_line(ClassCompletionOrigin::CoreStub, None);
+            }
             let (origin, pkg_name) = self.package_info_for_uri(&uri);
             return format_provenance_line(origin, pkg_name.as_deref());
         }
@@ -96,6 +115,12 @@ impl Backend {
             .read()
             .get(func_name)
             .cloned()?;
+        if self.has_external_stubs()
+            && self.external_stubs().contains_path(&path)
+            && embedded_stub_declares(&self.stub_function_index.read(), func_name)
+        {
+            return format_provenance_line(ClassCompletionOrigin::CoreStub, None);
+        }
         let (origin, pkg_name) = self.package_info_for_path(&path);
         format_provenance_line(origin, pkg_name.as_deref())
     }
