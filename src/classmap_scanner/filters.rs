@@ -467,6 +467,26 @@ impl IndexFilters {
         self
     }
 
+    /// Whether any `[indexing] include` entry is set.
+    pub fn has_included(&self) -> bool {
+        !self.included.is_empty()
+    }
+
+    /// Whether `path` lies inside the workspace `root` and is an
+    /// `[indexing] include` entry that also lies inside `root`, or lies
+    /// below one. A path spelled under the root's canonical path is
+    /// respelled under `root` first, so a symlinked checkout is judged the
+    /// same either way.
+    pub fn is_included_project_path(&self, path: &Path, root: &Path) -> bool {
+        let respelled = respell_from_canonical_root(self.root_alias.as_ref(), path);
+        let path = respelled.as_deref().unwrap_or(path);
+        path.starts_with(root)
+            && self
+                .included
+                .iter()
+                .any(|named| named.starts_with(root) && path.starts_with(named))
+    }
+
     /// A shared no-op filter for callers outside the indexing pipeline
     /// (thin public wrappers, tests).
     pub fn empty() -> Arc<IndexFilters> {
@@ -775,6 +795,38 @@ mod tests {
         assert!(!f.is_excluded_path(&PathBuf::from("/ws/generated/A.php"), false));
         assert!(f.is_excluded_path(&PathBuf::from("/ws/generated/cache/B.php"), false));
         assert!(f.is_excluded_path(&PathBuf::from("/ws/other/generated/C.php"), false));
+    }
+
+    /// A path counts as included project code when it lies inside the
+    /// workspace root and equals or lies below an include entry. Without
+    /// entries nothing does.
+    #[test]
+    fn included_project_path_needs_an_entry_and_the_workspace() {
+        let root = Path::new("/ws");
+        let none = filters(&[], &[]);
+        assert!(!none.has_included());
+        assert!(!none.is_included_project_path(Path::new("/ws/vendor/acme/lib/A.php"), root));
+
+        let f = filters(&[], &[]).with_included(vec![
+            PathBuf::from("/ws/vendor/acme/lib"),
+            PathBuf::from("/elsewhere/shared"),
+        ]);
+        assert!(f.has_included());
+        assert!(f.is_included_project_path(Path::new("/ws/vendor/acme/lib"), root));
+        assert!(f.is_included_project_path(Path::new("/ws/vendor/acme/lib/src/A.php"), root));
+        assert!(!f.is_included_project_path(Path::new("/ws/vendor/acme/library/A.php"), root));
+        assert!(!f.is_included_project_path(Path::new("/ws/vendor/other/B.php"), root));
+        assert!(!f.is_included_project_path(Path::new("/elsewhere/shared/C.php"), root));
+    }
+
+    /// An include entry above the workspace root names files outside the
+    /// project, so it never makes a path inside it included project code.
+    #[test]
+    fn an_include_entry_above_the_root_includes_nothing() {
+        let root = Path::new("/ws/app");
+        let f = filters(&[], &[]).with_included(vec![PathBuf::from("/ws")]);
+        assert!(!f.is_included_project_path(Path::new("/ws/app/vendor/other/B.php"), root));
+        assert!(!f.is_included_project_path(Path::new("/ws/app/src/C.php"), root));
     }
 
     #[test]

@@ -1767,6 +1767,43 @@ async fn a_contract_from_a_dependency_is_kept() {
     );
 }
 
+/// A contract declared in a package that `[indexing] include` names is the
+/// project's own, so the refusal points at renaming the contract instead
+/// of calling it foreign.
+#[tokio::test]
+async fn a_contract_from_an_included_dependency_names_the_contract_to_rename() {
+    let installed_json = r#"{"packages": [{
+        "name": "acme/contracts",
+        "version": "1.0.0",
+        "install-path": "../acme/contracts",
+        "autoload": {"psr-4": {"Acme\\": ""}}
+    }]}"#;
+    let handler = "<?php\nnamespace App;\nclass Handler implements \\Acme\\Handles\n{\n    public function handle(): void {}\n}\n";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            (".phpantom.toml", "[indexing]\ninclude = [\"vendor/acme/contracts\"]\n"),
+            ("vendor/composer/installed.json", installed_json),
+            (
+                "vendor/acme/contracts/Handles.php",
+                "<?php\nnamespace Acme;\ninterface Handles\n{\n    public function handle(): void;\n}\n",
+            ),
+            ("src/Handler.php", handler),
+        ],
+        "src/Handler.php",
+    )
+    .await;
+
+    let (line, character) = position_in(handler, "function handle", "handle");
+    let refusal = rename_result(&backend, &uri, line, character, "process")
+        .await
+        .expect_err("the interface still requires handle()");
+    assert!(
+        refusal.contains("Rename `Acme\\Handles::handle()` instead"),
+        "{refusal}"
+    );
+}
+
 #[tokio::test]
 async fn a_contract_from_the_standard_library_is_kept() {
     let text = concat!(

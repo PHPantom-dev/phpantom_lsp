@@ -416,6 +416,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
 | X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |
+| X29 | [Read an included vendor path as project code everywhere](todo/indexing.md#x29-read-an-included-vendor-path-as-project-code-everywhere) | Low-Medium | Medium |
 | X13 | [Decide how workspace-wide edits treat excluded files](todo/indexing.md#x13-decide-how-workspace-wide-edits-treat-excluded-files)                                           | Low-Medium  | Medium      |
 | X22 | [Read YAML files with a parser](todo/indexing.md#x22-read-yaml-files-with-a-parser) | Low-Medium  | Medium-High |
 | X2  | Parallel file processing — remaining work                                                                                                                                   | Low-Medium  | Medium-High |

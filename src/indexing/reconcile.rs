@@ -129,6 +129,7 @@ impl Backend {
                 self.clear_resolved_class_cache();
                 self.member_completion_cache.lock().clear();
             }
+            self.reindex_files_whose_inclusion_changed(&previous.filters, &current.filters);
         }
 
         // The stub index is rebuilt whole rather than grown the way an
@@ -146,6 +147,53 @@ impl Backend {
         if rediscover {
             self.schedule_filter_rediscovery();
         }
+    }
+
+    /// Re-evaluate the parsed vendor files that an `include` entry added or
+    /// removed turned from library code into project code, or back.
+    ///
+    /// The reference index decides per file when the file is published,
+    /// and the rediscovery that follows a settings change skips every file
+    /// that already has a symbol map, so without this a file the editor
+    /// had open before the entry was added would stay out of find
+    /// references until it is edited, and one whose entry was removed
+    /// would keep its references counted. Only a path under a vendor
+    /// directory can change sides; anywhere else an include entry makes no
+    /// difference to whether a file is library code.
+    fn reindex_files_whose_inclusion_changed(
+        &self,
+        previous: &IndexFilters,
+        current: &IndexFilters,
+    ) {
+        if !current.has_included() && !previous.has_included() {
+            return;
+        }
+        let Some(root) = self.workspace.workspace_root.read().clone() else {
+            return;
+        };
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        if vendor_prefixes.is_empty() {
+            return;
+        }
+        let changed: Vec<(String, Arc<crate::symbol_map::SymbolMap>)> = self
+            .files
+            .read()
+            .iter()
+            .filter_map(|(uri, state)| {
+                let map = state.symbol_map.as_ref()?;
+                if !vendor_prefixes
+                    .iter()
+                    .any(|prefix| uri.starts_with(prefix.as_str()))
+                {
+                    return None;
+                }
+                let path = crate::util::uri_to_path(uri)?;
+                (current.is_included_project_path(&path, &root)
+                    != previous.is_included_project_path(&path, &root))
+                .then(|| (uri.clone(), Arc::clone(map)))
+            })
+            .collect();
+        self.reindex_references_for_symbol_maps_batch(changed);
     }
 
     /// Drop every index entry describing a file the change just put out

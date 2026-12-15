@@ -328,8 +328,8 @@ impl Backend {
     /// working in monorepos or with `--prefer-source` packages
     /// legitimately edit vendor files, so the live per-file pass
     /// diagnoses them like any other open file.  The workspace-wide
-    /// background pass excludes vendor files separately, via its own
-    /// `vendor_uri_prefixes` filter.
+    /// background pass leaves library code out separately, through
+    /// `Backend::is_library_uri`.
     pub(super) fn should_skip_diagnostics(&self, uri_str: &str) -> bool {
         crate::stubs::is_stub_uri(uri_str)
             || self.is_external_stub_uri(uri_str)

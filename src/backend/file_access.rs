@@ -587,8 +587,9 @@ impl Backend {
     }
 
     /// The on-disk path of `uri` when it is a PHP file the workspace index
-    /// covers: inside the workspace root, outside the vendor directories,
-    /// not excluded by `[indexing] exclude`, and with a PHP extension.
+    /// covers: inside the workspace root, not library code (the vendor
+    /// directories, except a path that `[indexing] include` names), not
+    /// excluded by `[indexing] exclude`, and with a PHP extension.
     ///
     /// Such a file has to stay indexed after the editor closes it, since
     /// the reference index and the reference-count lenses read it whether
@@ -600,13 +601,7 @@ impl Backend {
         if !path.starts_with(&root) {
             return None;
         }
-        if self
-            .workspace
-            .vendor_uri_prefixes
-            .lock()
-            .iter()
-            .any(|prefix| uri.starts_with(prefix.as_str()))
-        {
+        if self.is_library_uri(uri) {
             return None;
         }
         let filters = self.index_filters();

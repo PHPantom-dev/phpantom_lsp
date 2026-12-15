@@ -2,6 +2,7 @@ use crate::common::{
     goto_definition_at, hover_response, hover_text, open_php, references_response,
 };
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -466,4 +467,225 @@ async fn exclude_applies_to_composer_class_lists() {
             assert!(index.get(fqn).is_none(), "{strategy}: {fqn} is excluded");
         }
     }
+}
+
+const LIB_GREETER: &str = "<?php\n\nnamespace Acme\\Lib;\n\nclass Greeter\n{\n    public function greet(string $name): string\n    {\n        return 'Hello ' . $name;\n    }\n}\n";
+
+const LIB_WELCOME: &str = "<?php\n\nnamespace Acme\\Lib;\n\nclass Welcome\n{\n    public function __construct(private Greeter $greeter)\n    {\n    }\n\n    public function say(): string\n    {\n        return $this->greeter->greet('world');\n    }\n}\n";
+
+const OTHER_PACKAGE: &str = "<?php\n\nnamespace Other\\Pkg;\n\nuse Acme\\Lib\\Greeter;\n\nclass Caller\n{\n    public function run(Greeter $greeter): string\n    {\n        return $greeter->greet('other');\n    }\n}\n";
+
+const PROJECT_CALLER: &str = "<?php\n\nnamespace App;\n\nuse Acme\\Lib\\Greeter;\n\nclass App\n{\n    public function run(Greeter $greeter): string\n    {\n        return $greeter->greet('app');\n    }\n}\n";
+
+/// A Composer project with two installed packages that both call
+/// `Greeter::greet`, and `include` as its `[indexing] include`. The
+/// project's own `App` calls it too.
+async fn vendor_workspace(include: &[&str]) -> (Backend, tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("failed to create temp dir");
+    // Canonical, so the paths the server reports (Composer package roots
+    // are stored canonicalized) and the expected ones spell the same file
+    // the same way where a temp dir has a short name on Windows.
+    let root = dunce::canonicalize(dir.path()).expect("canonical temp dir");
+    let root = root.as_path();
+    let write = |path: &str, content: &str| {
+        crate::common::write_file_at(root, path, content);
+    };
+    write(
+        "composer.json",
+        r#"{ "require": { "acme/lib": "*", "other/pkg": "*" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
+    );
+    write(
+        "vendor/composer/installed.json",
+        r#"{ "packages": [
+            { "name": "acme/lib", "install-path": "../acme/lib", "autoload": { "psr-4": { "Acme\\Lib\\": "src/" } } },
+            { "name": "other/pkg", "install-path": "../other/pkg", "autoload": { "psr-4": { "Other\\Pkg\\": "src/" } } }
+        ] }"#,
+    );
+    write(
+        "vendor/composer/autoload_classmap.php",
+        "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array();\n",
+    );
+    write(
+        "vendor/composer/autoload_psr4.php",
+        "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array('Acme\\\\Lib\\\\' => array($vendorDir . '/acme/lib/src'), 'Other\\\\Pkg\\\\' => array($vendorDir . '/other/pkg/src'), 'App\\\\' => array($baseDir . '/src'));\n",
+    );
+    write("vendor/acme/lib/src/Greeter.php", LIB_GREETER);
+    write("vendor/acme/lib/src/Welcome.php", LIB_WELCOME);
+    write("vendor/other/pkg/src/Caller.php", OTHER_PACKAGE);
+    write("src/App.php", PROJECT_CALLER);
+    if !include.is_empty() {
+        let entries: Vec<String> = include.iter().map(|entry| format!("{entry:?}")).collect();
+        write(
+            ".phpantom.toml",
+            &format!("[indexing]\ninclude = [{}]\n", entries.join(", ")),
+        );
+    }
+
+    let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
+    backend.initialized(InitializedParams {}).await;
+    let greeter = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    open_php(&backend, &greeter, LIB_GREETER).await;
+    let caller = Uri::from_file_path(root.join("vendor/other/pkg/src/Caller.php")).unwrap();
+    open_php(&backend, &caller, OTHER_PACKAGE).await;
+    (backend, dir, root.to_path_buf())
+}
+
+/// The files that hold a reference to `Greeter::greet`, by path relative
+/// to the workspace.
+async fn greet_reference_files(backend: &Backend, root: &Path) -> Vec<String> {
+    let uri = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
+    let locations = references_response(backend, &uri, position, false)
+        .await
+        .unwrap_or_default();
+    let mut files: Vec<String> = locations
+        .iter()
+        .filter_map(|location| location.uri.to_file_path().ok())
+        .filter_map(|path| {
+            path.strip_prefix(root)
+                .ok()
+                .map(|rest| rest.to_string_lossy().replace('\\', "/"))
+        })
+        .collect();
+    files.sort();
+    files.dedup();
+    files
+}
+
+/// Usages inside installed packages are not searched, which keeps
+/// find-references on project code and not on every dependency.
+#[tokio::test]
+async fn vendor_usages_are_not_searched_without_include() {
+    let (backend, _dir, root) = vendor_workspace(&[]).await;
+
+    assert_eq!(
+        greet_reference_files(&backend, &root).await,
+        ["src/App.php"]
+    );
+}
+
+/// A package listed under `include` is the project's own code, the way the
+/// documentation says: its usages are found next to those of the project,
+/// and another installed package stays library code.
+#[tokio::test]
+async fn include_below_vendor_is_searched_like_project_code() {
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
+
+    assert_eq!(
+        greet_reference_files(&backend, &root).await,
+        ["src/App.php", "vendor/acme/lib/src/Welcome.php"]
+    );
+}
+
+/// Rename covers an included package too, and still refuses a package that
+/// is not listed.
+#[tokio::test]
+async fn include_below_vendor_can_be_renamed() {
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
+    let greeter = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
+
+    let edit = crate::common::rename(
+        &backend,
+        &greeter,
+        position.line,
+        position.character,
+        "welcome",
+    )
+    .await
+    .expect("the rename should produce edits");
+    let mut edited: Vec<String> = edit
+        .changes
+        .unwrap_or_default()
+        .keys()
+        .filter_map(|uri| uri.to_file_path().ok())
+        .filter_map(|path| {
+            path.strip_prefix(&root)
+                .ok()
+                .map(|rest| rest.to_string_lossy().replace('\\', "/"))
+        })
+        .collect();
+    edited.sort();
+    assert_eq!(
+        edited,
+        [
+            "src/App.php",
+            "vendor/acme/lib/src/Greeter.php",
+            "vendor/acme/lib/src/Welcome.php"
+        ]
+    );
+
+    let other = Uri::from_file_path(root.join("vendor/other/pkg/src/Caller.php")).unwrap();
+    let other_position = crate::common::position_in(OTHER_PACKAGE, "function run", 10);
+    assert!(
+        crate::common::prepare_rename(
+            &backend,
+            &other,
+            other_position.line,
+            other_position.character
+        )
+        .await
+        .is_none(),
+        "a package that is not listed under include stays library code"
+    );
+
+    let (backend, _dir, root) = vendor_workspace(&[]).await;
+    let greeter = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    assert!(
+        crate::common::prepare_rename(&backend, &greeter, position.line, position.character)
+            .await
+            .is_none(),
+        "an installed package must not be renamable without include"
+    );
+}
+
+/// The call hierarchy reads the same files as find-references.
+#[tokio::test]
+async fn include_below_vendor_feeds_incoming_calls() {
+    let (backend, _dir, root) = vendor_workspace(&["vendor/acme/lib"]).await;
+    let uri = Uri::from_file_path(root.join("vendor/acme/lib/src/Greeter.php")).unwrap();
+    let position = crate::common::position_in(LIB_GREETER, "function greet", 10);
+
+    let items = backend
+        .prepare_call_hierarchy(CallHierarchyPrepareParams {
+            text_document_position_params: TextDocumentPositionParams {
+                text_document: TextDocumentIdentifier { uri },
+                position,
+            },
+            work_done_progress_params: WorkDoneProgressParams::default(),
+        })
+        .await
+        .unwrap()
+        .expect("the method should prepare a call hierarchy");
+    let calls = backend
+        .incoming_calls(CallHierarchyIncomingCallsParams {
+            item: items[0].clone(),
+            work_done_progress_params: WorkDoneProgressParams::default(),
+            partial_result_params: PartialResultParams::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap_or_default();
+    let mut callers: Vec<(String, String)> = calls
+        .iter()
+        .filter_map(|call| {
+            let path = call.from.uri.to_file_path().ok()?;
+            let relative = path.strip_prefix(&root).ok()?;
+            Some((
+                call.from.name.clone(),
+                relative.to_string_lossy().replace('\\', "/"),
+            ))
+        })
+        .collect();
+    callers.sort();
+    assert_eq!(
+        callers,
+        [
+            ("run".to_string(), "src/App.php".to_string()),
+            (
+                "say".to_string(),
+                "vendor/acme/lib/src/Welcome.php".to_string()
+            )
+        ]
+    );
 }

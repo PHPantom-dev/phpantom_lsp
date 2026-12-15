@@ -263,11 +263,13 @@ impl Backend {
 
     /// Whether `uri` is code Composer installs and overwrites: a vendor
     /// package, or Drupal core or a contributed extension in the web root.
-    /// Rename and move never edit it.
+    /// Rename and move never edit it. A vendor path listed under
+    /// `[indexing] include` is the project's own code and is not one.
     pub(crate) fn is_installed_package_uri(&self, uri: &str, vendor_prefixes: &[String]) -> bool {
-        vendor_prefixes
+        (vendor_prefixes
             .iter()
             .any(|prefix| uri.starts_with(prefix.as_str()))
+            && !self.is_included_project_uri(uri))
             || self.is_drupal_read_only_uri(uri)
     }
 }

@@ -254,6 +254,37 @@ fn user_file_symbol_maps_exclude_vendor_and_stubs() {
     assert!(!uris.contains("phpantom-stub-fn://core.php"));
 }
 
+/// An `[indexing] include` path inside the workspace is the project's own
+/// code, also when it lies below the vendor directory. Another package
+/// there stays library code.
+#[test]
+fn user_file_symbol_maps_cover_an_included_path_below_vendor() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let vendor = dir.path().join("vendor");
+    let included = vendor.join("acme/lib");
+    let other = vendor.join("other/pkg");
+    std::fs::create_dir_all(&included).expect("included package");
+    std::fs::create_dir_all(&other).expect("other package");
+
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
+    backend.add_vendor_dir(&vendor);
+    let mut config = backend.config();
+    config.indexing.include = Some(vec!["vendor/acme/lib".to_string()]);
+    backend.set_config(config);
+
+    let included_uri = crate::util::path_to_uri(&included.join("Greeter.php"));
+    let other_uri = crate::util::path_to_uri(&other.join("Other.php"));
+    backend.update_ast(&included_uri, "<?php\nnamespace Acme;\nclass Greeter {}\n");
+    backend.update_ast(&other_uri, "<?php\nnamespace Other;\nclass Other {}\n");
+
+    let snapshot = backend.user_file_symbol_maps();
+    let uris: std::collections::HashSet<_> = snapshot.into_iter().map(|(uri, _)| uri).collect();
+
+    assert!(uris.contains(&included_uri));
+    assert!(!uris.contains(&other_uri));
+}
+
 #[test]
 fn workspace_index_progress_covers_known_and_discovered_files() {
     let dir = tempfile::tempdir().expect("temp dir");

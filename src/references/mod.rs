@@ -70,11 +70,12 @@ impl ReferenceSearchMode {
 }
 
 impl Backend {
-    /// Snapshot all symbol maps for user (non-vendor, non-stub) files.
+    /// Snapshot all symbol maps for user (non-library, non-stub) files. A
+    /// vendor path that `[indexing] include` names is user code.
     ///
     /// Ensures the workspace is indexed first, then returns a cloned
-    /// snapshot of every symbol map whose URI does not fall under the
-    /// vendor directory or the internal stub scheme.  All four cross-file
+    /// snapshot of every symbol map whose URI is not library code or the
+    /// internal stub scheme.  The cross-file
     /// reference scanners use this to restrict results to user code.
     pub(crate) fn user_file_symbol_maps(&self) -> Vec<(String, Arc<SymbolMap>)> {
         self.ensure_workspace_index_ready_for_request();
@@ -138,13 +139,11 @@ impl Backend {
             self.wake_dormant_files(uris.iter().map(|uri| &**uri));
         }
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
-
         let maps = self.files.read();
         let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
             let map = state.symbol_map.as_ref()?;
-            (!crate::stubs::is_stub_uri(uri)
-                && !vendor_prefixes.iter().any(|prefix| uri.starts_with(prefix)))
-            .then(|| (uri.clone(), Arc::clone(map)))
+            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
+                .then(|| (uri.clone(), Arc::clone(map)))
         };
         let mut snapshot: Vec<(String, Arc<SymbolMap>)> = match candidate_uris {
             Some(uris) => uris
