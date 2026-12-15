@@ -1277,17 +1277,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#l27-legacy-controllermethod-action-strings" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L27. Legacy <code>Controller@method</code> action strings
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1380,6 +1369,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L94. Module directories are not read for config, providers and Livewire namespaces
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l95-string-action-forms-the-route-index-does-not-yet-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L95. String action forms the route index does not yet read
       </span>
     </span>
   </a>
@@ -2127,17 +2127,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#l27-legacy-controllermethod-action-strings" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L27. Legacy <code>Controller@method</code> action strings
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2230,6 +2219,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L94. Module directories are not read for config, providers and Livewire namespaces
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l95-string-action-forms-the-route-index-does-not-yet-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L95. String action forms the route index does not yet read
       </span>
     </span>
   </a>
@@ -3008,16 +3008,6 @@ relation and column name strings</strong> have completion (<code>completion/eloq
 <p>The scanners already enumerate every valid key for go-to-definition. The
 items below mostly wire that existing enumeration into three more LSP
 endpoints rather than building new analysis.</p>
-<h4 id="l27-legacy-controllermethod-action-strings">L27. Legacy <code>Controller@method</code> action strings<a class="headerlink" href="#l27-legacy-controllermethod-action-strings" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p>We already complete and resolve the modern <code>[Controller::class,
-'method']</code> array form (which the Laravel LSP does <em>not</em> complete), and
-method-name strings inside <code>Route::controller()</code> groups. The legacy
-<code>'App\Http\Controllers\FooController@method'</code> string form gets nothing.
-Split on <code>@</code>, resolve the class through normal resolution (honoring any
-group namespace prefix), and provide completion, go-to-definition, and
-an unknown-action diagnostic. Low priority: the string form is
-discouraged since Laravel 8.</p>
 <h4 id="l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature">L60. Read relation callback overrides and fallbacks from the declared signature<a class="headerlink" href="#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
 <p>Relation-callback inference steps aside when the application redeclares
@@ -3201,6 +3191,24 @@ not merge it. (Module migrations are already found: the migration walk
 takes every <code>database/migrations</code> folder in the workspace.) nwidart's default <code>Modules/*</code> could be the fallback when the
 package is installed. zed-laravel added the same as an opt-in setting in
 <code>e8b3c818</code>, with precedence and containment fixes in <code>4c831276</code>.</p>
+<h4 id="l95-string-action-forms-the-route-index-does-not-yet-read">L95. String action forms the route index does not yet read<a class="headerlink" href="#l95-string-action-forms-the-route-index-does-not-yet-read" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<ul>
+<li>A short action such as <code>'C@m'</code> outside a namespace group can name the
+  global class <code>C</code> or a controller under a prefix supplied by the file
+  loading it. A written <code>'App\C@m'</code> can also acquire that prefix. Follow
+  the loading group across files (L73) before choosing a target.</li>
+<li>Provider route files outside <code>routes/</code> also need the router variable
+  that <code>RouteFileRegistrar</code> supplies.</li>
+<li>A string naming an invokable controller calls <code>__invoke</code>.</li>
+<li>A fluent <code>-&gt;uses('C@m')</code> replaces the original action. Laravel applies
+  the namespace in effect at that call even when the name already starts
+  with it.</li>
+<li>Group controller options and resource controllers also take a namespace
+  prefix. Preserve the leading backslash on absolute controller names.</li>
+<li>Router macros registered through mixins can have their bodies and calls
+  in different files.</li>
+</ul>
 <hr />
 <h2 id="navigation-and-code-actions">Navigation and code actions<a class="headerlink" href="#navigation-and-code-actions" title="Permanent link">&para;</a></h2>
 <p>Editor features Laravel Idea has that do not live inside a string.</p>
