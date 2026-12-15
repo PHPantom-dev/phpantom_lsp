@@ -305,6 +305,7 @@ pub(crate) mod property_type_errors;
 mod pull;
 pub(crate) mod readonly_writes;
 mod return_type_errors;
+pub(crate) use return_type_errors::return_expression_line;
 mod stale;
 pub(crate) mod state;
 mod string_conversions;

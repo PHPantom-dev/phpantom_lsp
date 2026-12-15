@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Behaviour
 
+- **Return type errors can point to a single array entry.** When PHPantom can identify the first key or value of the wrong type in a returned array literal, the editor highlights it and names the key in the message. Contributed by @lleviathe.
 - **`@phpstan-ignore` silences PHPantom's matching diagnostics.** A line whose `@phpstan-ignore` comment lists an identifier, such as `argument.type`, no longer shows the PHPantom diagnostic that reports the same problem. `@phpstan-ignore-line` and `@phpstan-ignore-next-line` cover every PHPantom diagnostic PHPStan reports too. Requested by @Grldk.
 - **A problem PHPStan and PHPantom both find is shown once.** With PHPStan on, its report of a missing method, an argument of the wrong type and the like is dropped when PHPantom reports the same thing on that line, and PHPantom's diagnostic takes PHPStan's severity. A different problem PHPStan finds on the same line is still shown.
 - **Project tools only run in a trusted workspace.** PHPStan, PHP_CodeSniffer, PHPMD, Mago and external formatters execute the project's code, so the language server now runs them only once the workspace is trusted. VS Code and Zed answer from their own workspace trust, other editors ask once per project, and `phpantom_lsp trust` covers editors that cannot show the question. See [Project tools and workspace trust](configuration.md#project-tools-and-workspace-trust). Reported by @bhavyamalhotra2210.

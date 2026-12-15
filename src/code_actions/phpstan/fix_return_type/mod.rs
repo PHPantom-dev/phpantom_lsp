@@ -109,7 +109,7 @@ impl Backend {
         params: &CodeActionParams,
         out: &mut Vec<CodeActionResponse>,
     ) {
-        let phpstan_diags = self.phpstan_diags_overlapping(uri, &params.range);
+        let phpstan_diags = self.phpstan_diags_including_returns(uri, params);
 
         for diag in &phpstan_diags {
             let Some(identifier) = phpstan_identifier(diag) else {

@@ -81,16 +81,42 @@ impl Backend {
     /// Only those are cloned out of the cache, rather than every PHPStan
     /// diagnostic in the file once per action kind.
     pub(super) fn phpstan_diags_overlapping(&self, uri: &str, range: &Range) -> Vec<Diagnostic> {
+        self.matching_phpstan_diags(uri, |diag| ranges_overlap(&diag.range, range))
+    }
+
+    /// The return type and ignore fixes edit PHPStan's original line, even
+    /// when the request came from a narrower native array diagnostic.
+    fn phpstan_diags_including_returns(
+        &self,
+        uri: &str,
+        params: &CodeActionParams,
+    ) -> Vec<Diagnostic> {
+        let lines: Vec<_> = params
+            .context
+            .diagnostics
+            .iter()
+            .filter(|d| {
+                // A cursor has no extent, but can sit on the first character.
+                d.range.start == params.range.start || ranges_overlap(&d.range, &params.range)
+            })
+            .filter_map(crate::diagnostics::return_expression_line)
+            .collect();
+        self.matching_phpstan_diags(uri, |diag| {
+            ranges_overlap(&diag.range, &params.range)
+                || (phpstan_identifier(diag) == Some("return.type")
+                    && lines.contains(&diag.range.start.line))
+        })
+    }
+
+    fn matching_phpstan_diags(
+        &self,
+        uri: &str,
+        matches: impl Fn(&Diagnostic) -> bool,
+    ) -> Vec<Diagnostic> {
         let cache = self.phpstan_tool.last_diags.lock();
         cache
             .get(uri)
-            .map(|diags| {
-                diags
-                    .iter()
-                    .filter(|diag| ranges_overlap(&diag.range, range))
-                    .cloned()
-                    .collect()
-            })
+            .map(|diags| diags.iter().filter(|diag| matches(diag)).cloned().collect())
             .unwrap_or_default()
     }
 }

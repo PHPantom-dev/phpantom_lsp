@@ -851,7 +851,11 @@ pub fn inject_phpstan_diag_with_data(
 }
 
 /// The one place these helpers build `CodeActionParams`.
-fn code_action_params(uri: &str, range: Range, diagnostics: Vec<Diagnostic>) -> CodeActionParams {
+pub(crate) fn code_action_params(
+    uri: &str,
+    range: Range,
+    diagnostics: Vec<Diagnostic>,
+) -> CodeActionParams {
     CodeActionParams {
         text_document: TextDocumentIdentifier {
             uri: uri.parse().unwrap(),

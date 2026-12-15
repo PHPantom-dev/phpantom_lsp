@@ -287,7 +287,7 @@ fn severity_rank(severity: Option<DiagnosticSeverity>) -> u8 {
 /// Drop each PHPStan diagnostic that repeats a native one.
 ///
 /// A PHPStan finding repeats a native diagnostic when the native one
-/// starts on the line PHPStan reports, its identifier maps to PHPStan's,
+/// points to the line PHPStan reports, its identifier maps to PHPStan's,
 /// and the two messages name the same symbol (see [`SameFinding`]), so a
 /// second, different problem on that line keeps its PHPStan report.
 ///
@@ -315,7 +315,7 @@ pub(crate) fn drop_phpstan_duplicates(diagnostics: &mut Vec<Diagnostic>) {
         };
         let line = phpstan.range.start.line;
         let duplicate = diagnostics.iter().position(|native| {
-            native.range.start.line == line
+            super::return_expression_line(native).unwrap_or(native.range.start.line) == line
                 && is_native(native)
                 && string_code(native).is_some_and(|code| {
                     entry(code).is_some_and(|(_, ids, same)| {
@@ -657,6 +657,34 @@ mod tests {
             codes(&diagnostics),
             ["argument_count_mismatch", "arguments.count"]
         );
+    }
+
+    #[test]
+    fn returned_array_entry_matches_phpstan_on_the_return_line_only() {
+        let mut diagnostic = native(
+            5,
+            "type_mismatch_return",
+            DiagnosticSeverity::Error,
+            "Returned array key expects string, got int (key 0)",
+        );
+        diagnostic.data = Some(serde_json::json!({"returnLineOffset": 2}));
+        let nested = phpstan(
+            5,
+            "return.type",
+            "Closure should return int but returns string.",
+        );
+        let mut diagnostics = vec![
+            diagnostic.clone(),
+            phpstan(
+                3,
+                "return.type",
+                "Function items should return array<string, mixed> but returns array{int}.",
+            ),
+            nested.clone(),
+        ];
+
+        drop_phpstan_duplicates(&mut diagnostics);
+        assert_eq!(diagnostics, [diagnostic, nested]);
     }
 
     /// Messages both tools print for the same code (PHPStan 2.1 at level 9).

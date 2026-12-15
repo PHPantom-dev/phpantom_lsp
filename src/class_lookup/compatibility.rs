@@ -371,25 +371,7 @@ fn shape_fits_array(
     if demand.non_empty && arg.entries.is_empty() {
         return false;
     }
-    let listed_fit = shape_keys(arg.entries)
-        .iter()
-        .zip(arg.entries)
-        .all(|(key, entry)| {
-            // A key spelled `Foo::CONSTANT` is checked as the key the
-            // constant evaluates to, when it can be.
-            let evaluated = crate::class_lookup::evaluate_constant_shape_key(key, class_loader);
-            let key = evaluated.as_deref().unwrap_or(key);
-            (!demand.list || crate::php_type::is_canonical_int_key(key))
-                && demand.key.is_none_or(|key_type| {
-                    // A key is never coerced to fit, whatever the file's
-                    // `strict_types`: PHP decides it when the array is built.
-                    is_type_compatible(&shape_key_type(key), key_type, class_loader, true)
-                })
-                && demand.value.is_none_or(|value_type| {
-                    is_type_compatible(&entry.value_type, value_type, class_loader, strict_types)
-                })
-        });
-    listed_fit
+    rejected_entry(arg.entries, demand, class_loader, strict_types).is_none()
         && arg.tail.is_none_or(|(tail_key, tail_value)| {
             tail_says_nothing(tail_value)
                 || demand.key.is_none_or(|key_type| {
@@ -398,6 +380,57 @@ fn shape_fits_array(
                     is_type_compatible(tail_value, value_type, class_loader, true)
                 })
         })
+}
+
+/// The part of a listed entry that fails the declared array type.
+pub(crate) enum ArrayMismatch {
+    Key(PhpType),
+    Value,
+}
+
+/// Locate a mismatch only when every entry and its runtime key are known.
+pub(crate) fn first_rejected_array_entry(
+    entries: &[ShapeEntry],
+    declared: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+    strict_types: bool,
+) -> Option<(usize, PhpType, ArrayMismatch)> {
+    if declared.shape_parts().is_some() {
+        return None;
+    }
+    let demand = ArrayDemand::of(declared)?;
+    let (index, key, mismatch) = rejected_entry(entries, &demand, class_loader, strict_types)?;
+    // An implicit key after a numeric-looking string can differ from
+    // the index the compatibility check assigned it.
+    let keys = crate::php_type::runtime_shape_keys(entries)?;
+    (keys.get(index)? == &key).then(|| (index, shape_key_type(&key), mismatch))
+}
+
+fn rejected_entry(
+    entries: &[ShapeEntry],
+    demand: &ArrayDemand<'_>,
+    class_loader: &ResolvedClassLoader<'_>,
+    strict_types: bool,
+) -> Option<(usize, String, ArrayMismatch)> {
+    for (index, (key, entry)) in shape_keys(entries).into_iter().zip(entries).enumerate() {
+        let evaluated = crate::class_lookup::evaluate_constant_shape_key(&key, class_loader);
+        let key = evaluated.unwrap_or(key);
+        if demand.list && !crate::php_type::is_canonical_int_key(&key) {
+            return Some((index, key, ArrayMismatch::Key(PhpType::int())));
+        }
+        // PHP decides the key when the array is built, regardless of strict_types.
+        if let Some(expected) = demand.key
+            && !is_type_compatible(&shape_key_type(&key), expected, class_loader, true)
+        {
+            return Some((index, key, ArrayMismatch::Key(expected.clone())));
+        }
+        if let Some(expected) = demand.value
+            && !is_type_compatible(&entry.value_type, expected, class_loader, strict_types)
+        {
+            return Some((index, key, ArrayMismatch::Value));
+        }
+    }
+    None
 }
 
 /// `arg` seen as its generic ancestor `ancestor_name`, carrying the type

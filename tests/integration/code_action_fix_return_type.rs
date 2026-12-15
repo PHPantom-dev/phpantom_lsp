@@ -274,6 +274,78 @@ class Foo {
     );
 }
 
+#[test]
+fn returned_array_entry_offers_the_same_phpstan_edits_as_the_return() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+/** @return array<string, mixed> */
+function items(): array {
+    return [
+        'id' => 1,
+        2,
+    ];
+}
+"#;
+    backend.update_ast(uri, content);
+    inject_phpstan_diag(
+        &backend,
+        uri,
+        3,
+        "Function items() should return array<string, mixed> but returns array{id: 1, 0: 2}.",
+        "return.type",
+    );
+    inject_phpstan_diag(
+        &backend,
+        uri,
+        3,
+        "Unknown variable $other",
+        "variable.undefined",
+    );
+    let mut diagnostics = Vec::new();
+    backend.collect_return_type_diagnostics(uri, content, &mut diagnostics);
+    let entry = Range::new(Position::new(5, 8), Position::new(5, 9));
+    let actions = |range, diagnostics| {
+        let params = crate::common::code_action_params(uri, range, diagnostics);
+        backend.handle_code_action(uri, content, &params)
+    };
+    let original = get_code_actions_on_line(&backend, uri, content, 3);
+    let at_entry = actions(entry, diagnostics.clone());
+    let at_start = actions(Range::new(entry.start, entry.start), diagnostics.clone());
+    let at_end = actions(Range::new(entry.end, entry.end), diagnostics.clone());
+    assert!(find_action(&at_entry, "Ignore PHPStan error (variable.undefined)").is_none());
+    let both = actions(
+        Range::new(Position::new(3, 0), entry.end),
+        diagnostics.clone(),
+    );
+    let mut invalid = diagnostics.clone();
+    invalid[0].data = Some(serde_json::json!({"returnLineOffset": 999}));
+    let invalid = actions(entry, invalid);
+    let without_context = actions(entry, vec![]);
+    for title in ["Update return type", "Ignore PHPStan error (return.type)"] {
+        let edited = |available: &[CodeActionResponse]| {
+            let action = find_action(available, title).unwrap_or_else(|| panic!("Missing {title}"));
+            let resolved = resolve_action(&backend, uri, content, action);
+            apply_edits(content, &extract_edits(&resolved))
+        };
+        let expected = edited(&original);
+        assert_ne!(expected, content);
+        assert_eq!(edited(&at_entry), expected);
+        assert_eq!(edited(&at_start), expected);
+        assert!(find_action(&at_end, title).is_none());
+        assert!(find_action(&without_context, title).is_none());
+        assert!(find_action(&invalid, title).is_none());
+        assert_eq!(
+            both.iter()
+                .filter(
+                    |action| matches!(action, CodeActionResponse::CodeAction(a) if a.title == title)
+                )
+                .count(),
+            1
+        );
+    }
+}
+
 // ── return.type — change to actual ──────────────────────────────────────────
 
 #[test]
