@@ -8084,6 +8084,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Claude Code follows files changed by shell commands.</strong> A file rewritten or deleted by a command the agent runs, such as a formatter or <code>git checkout</code>, is picked up within a second instead of keeping its old contents until the agent next edits it.</li>
 <li><strong>Hover shows <code>readonly</code> properties.</strong> A property declared <code>readonly</code>, promoted as one, or belonging to a <code>readonly</code> class shows the keyword in its hover.</li>
 <li><strong>DNF types are spelled as PHP writes them.</strong> A union holding an intersection shows as <code>(A&amp;B)|null</code> in hover and anywhere else a type is written out, instead of <code>A&amp;B|null</code>, which is not valid PHP.</li>
+<li><strong>Tables in docblocks show as tables.</strong> An HTML table in a docblock, such as the list of flags <code>file_put_contents()</code> accepts, now shows in hover as a Markdown table instead of a single line of raw HTML. Reported by @sully-vian.</li>
 </ul>
 <h4 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h4>
 <ul>
