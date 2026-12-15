@@ -161,7 +161,7 @@ const ROUTER_MACRO_TARGETS: &[&str] = &[
 pub(super) struct MacroScope {
     /// Lowercased macro name → the URI of the file its closure was written in
     /// and the closure's byte offset there.
-    pub(super) bodies: HashMap<String, (String, u32)>,
+    pub(super) bodies: RefCell<HashMap<String, (String, u32)>>,
     /// The macro names on the expansion stack.  `Route::auth()` calls
     /// `$this->resetPassword()`, so bodies legitimately nest; this is what
     /// stops a macro that reaches itself again from recursing forever.
@@ -182,9 +182,26 @@ impl MacroScope {
                 .laravel
                 .macros
                 .read()
-                .macro_closures_on(ROUTER_MACRO_TARGETS),
+                .macro_closures_on(ROUTER_MACRO_TARGETS)
+                .into(),
             ..Self::default()
         }
+    }
+
+    /// A route file may define and invoke a macro before the workspace
+    /// macro index has seen it. Keep the body and its source together.
+    pub(super) fn register(&self, args: &ArgumentList<'_>, content: &str, uri: &Uri) {
+        let Some((name, body)) = super::super::route_groups::router_macro(args, content) else {
+            return;
+        };
+        self.bodies.borrow_mut().insert(
+            name.to_ascii_lowercase(),
+            (uri.to_string(), body.span().start.offset),
+        );
+        self.sources
+            .borrow_mut()
+            .entry(uri.to_string())
+            .or_insert_with(|| Some(Arc::new(content.to_owned())));
     }
 
     /// Read (and memoize) the source of the file a macro closure lives in.
@@ -231,11 +248,12 @@ pub(super) fn open_route_macro<'a>(
     buffers: Option<&Backend>,
     on_router: impl FnOnce() -> bool,
 ) -> Option<OpenMacro<'a>> {
-    if scope.bodies.is_empty() {
+    let bodies = scope.bodies.borrow();
+    if bodies.is_empty() {
         return None;
     }
     let name = std::str::from_utf8(method).ok()?.to_ascii_lowercase();
-    let (uri, offset) = scope.bodies.get(&name)?;
+    let (uri, offset) = bodies.get(&name)?;
     if !on_router() {
         return None;
     }

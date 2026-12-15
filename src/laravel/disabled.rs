@@ -531,6 +531,13 @@ pub(crate) fn emit_laravel_route_group_spans<'a>(
 ) {
 }
 
+pub(crate) fn emit_route_actions(
+    _program: &Program<'_>,
+    _route_file: bool,
+    _ctx: &mut ExtractionCtx<'_>,
+) {
+}
+
 pub(crate) fn emit_laravel_static_call_spans<'a>(
     _clean_subject: &str,
     _semantic_subject: &str,
@@ -1003,6 +1010,10 @@ impl Backend {
         None
     }
 
+    pub(crate) fn shared_route_action(&self, _classes: &[String], _method: &str) -> bool {
+        false
+    }
+
     pub(crate) fn laravel_route_method_lenses(
         &self,
         _class: &ClassInfo,
@@ -1070,6 +1081,16 @@ impl Backend {
     }
 
     pub(crate) fn try_laravel_route_controller_completion(
+        &self,
+        _uri: &str,
+        _content: &str,
+        _position: Position,
+        _ctx: &crate::types::FileContext,
+    ) -> Option<CompletionResponse> {
+        None
+    }
+
+    pub(crate) fn try_laravel_route_action_completion(
         &self,
         _uri: &str,
         _content: &str,

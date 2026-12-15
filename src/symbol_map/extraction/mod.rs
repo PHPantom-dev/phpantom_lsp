@@ -106,9 +106,9 @@ pub(crate) struct ExtractionCtx<'a> {
     /// indexing supplies this so Laravel-specific syntax does not guess from
     /// an alias or a namespace-local homonym. Syntax-only tests omit it.
     pub(crate) resolved_names: Option<&'a OwnedResolvedNames>,
-    /// String keys whose meaning depends on a workspace symbol being
+    /// Framework references whose meaning depends on a workspace symbol being
     /// absent. They are activated after the batch publishes its declarations.
-    pub(crate) conditional_string_key_spans: Vec<super::ConditionalStringKeySpan>,
+    pub(crate) conditional_string_key_spans: Vec<super::ConditionalSpan>,
     /// Closures and arrow functions passed as arguments to callable-typed
     /// parameters, used by inlay hints.
     pub(crate) untyped_closure_sites: Vec<UntypedClosureSite>,
@@ -332,9 +332,10 @@ impl<'a> ExtractionCtx<'a> {
         self.push_var_def(start, name, kind, scope_start, start);
     }
 
-    /// Move string-key spans emitted since `start` into the dormant
-    /// candidate list. The tail is normally one span, so removing in place
-    /// avoids allocating a temporary vector on this already-rare path.
+    /// Move conditional string keys emitted since
+    /// `start` into the dormant candidate list. The tail is normally one
+    /// span, so removing in place avoids allocating a temporary vector on
+    /// this already-rare path.
     #[cfg(feature = "laravel")]
     pub(crate) fn defer_string_key_spans_since(
         &mut self,
@@ -345,7 +346,7 @@ impl<'a> ExtractionCtx<'a> {
         let candidates = &mut self.conditional_string_key_spans;
         for span in spans.drain(start..) {
             debug_assert!(matches!(&span.kind, SymbolKind::StringKey { .. }));
-            candidates.push(super::ConditionalStringKeySpan::new(dependency, span));
+            candidates.push(super::ConditionalSpan::new(dependency, span));
         }
     }
 }
@@ -606,6 +607,7 @@ pub(crate) fn extract_symbol_map(program: &Program<'_>, content: &str) -> Symbol
         Frameworks::ALL,
         None,
         crate::drupal::DrupalFile::Other,
+        false,
     )
 }
 
@@ -623,6 +625,7 @@ pub(crate) fn extract_symbol_map_with_resolved_names(
         Frameworks::ALL,
         None,
         crate::drupal::DrupalFile::Other,
+        false,
     );
     #[cfg(feature = "laravel")]
     let map = {
@@ -659,11 +662,12 @@ pub(crate) fn extract_symbol_map_for_index(
         frameworks,
         yii_dir,
         crate::drupal::DrupalFile::Other,
+        false,
     )
 }
 
 /// [`extract_symbol_map_for_index`] for a file whose path says what it
-/// holds of Drupal hooks.
+/// holds of Drupal hooks and whether Laravel supplies a router variable.
 pub(crate) fn extract_symbol_map_for_file(
     program: &Program<'_>,
     content: &str,
@@ -671,6 +675,7 @@ pub(crate) fn extract_symbol_map_for_file(
     frameworks: Frameworks,
     yii_dir: Option<&std::path::Path>,
     drupal_file: crate::drupal::DrupalFile,
+    route_file: bool,
 ) -> SymbolMap {
     extract_symbol_map_inner(
         program,
@@ -679,6 +684,7 @@ pub(crate) fn extract_symbol_map_for_file(
         frameworks,
         yii_dir,
         drupal_file,
+        route_file,
     )
 }
 
@@ -689,6 +695,7 @@ fn extract_symbol_map_inner(
     frameworks: Frameworks,
     yii_dir: Option<&std::path::Path>,
     drupal_file: crate::drupal::DrupalFile,
+    route_file: bool,
 ) -> SymbolMap {
     let Frameworks {
         symfony,
@@ -767,6 +774,7 @@ fn extract_symbol_map_inner(
     for stmt in program.statements.iter() {
         extract_from_statement(stmt, &mut ctx, 0);
     }
+    crate::laravel::emit_route_actions(program, route_file, &mut ctx);
     apply_lookup_guards(&mut ctx);
     finish_dql(&mut ctx);
 

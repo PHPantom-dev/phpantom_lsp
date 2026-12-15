@@ -85,3 +85,21 @@ foreach ($campaigns as $campaign => $sections) {
 // Try: Ctrl+Click 'counter' to open App\Livewire\Counter, or clear it and
 // trigger completion to list every component.
 Route::livewire('/counter', 'counter');
+
+// Try: Ctrl+Click index after @ to open BakeryController::index(), or
+// clear the method name and trigger completion.
+Route::get('/legacy/bakeries', 'App\Http\Controllers\BakeryController@index')
+    ->name('legacy.bakeries.index');
+Route::group(['namespace' => 'App\Http\Controllers'], function () {
+    // Try: completion after `@` offers BakeryController's methods.
+    Route::get('/legacy/group', 'BakeryController@index')->name('legacy.group');
+});
+Route::namespace('App\Http\Controllers')->group(function () {
+    Route::get('/legacy/registrar', 'BakeryController@index')->name('legacy.registrar');
+});
+Route::get(action: 'App\Http\Controllers\BakeryController@index', uri: '/legacy/named')
+    ->name('legacy.named');
+/** @var \Illuminate\Routing\Router $router */
+$router->group(['namespace' => 'App\Http\Controllers'], function (\Illuminate\Routing\Router $r) {
+    $r->get('/legacy/router', 'BakeryController@index')->name('legacy.router');
+});

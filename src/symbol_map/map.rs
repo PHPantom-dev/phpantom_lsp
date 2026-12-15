@@ -192,10 +192,10 @@ pub(crate) enum VarDefKind {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SymbolMap {
     pub spans: Vec<SymbolSpan>,
-    /// String-key spans gated by cross-file function/class membership.
+    /// References gated by cross-file function/class membership.
     /// Empty for ordinary PHP files and never consulted by request handlers.
     #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
-    pub conditional_string_key_spans: Vec<ConditionalStringKeySpan>,
+    pub conditional_string_key_spans: Vec<ConditionalSpan>,
     /// Member-access span indices keyed by member name.
     ///
     /// This lets references/rename jump straight to relevant `->name` /

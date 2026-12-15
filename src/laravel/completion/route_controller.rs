@@ -269,6 +269,76 @@ impl Backend {
     }
 }
 
+impl Backend {
+    /// Reuse the indexed method for a complete string. While the user is
+    /// typing, close the literal at the cursor and bind the argument in
+    /// exactly the same way as indexing, including named arguments and uses.
+    pub(crate) fn try_laravel_route_action_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+        ctx: &FileContext,
+    ) -> Option<CompletionResponse> {
+        use crate::symbol_map::SymbolKind;
+        let cursor = position_to_offset(content, position) as usize;
+        let quote = crate::text_scan::open_quote_before(content, cursor)?;
+        let typed = content.get(quote + 1..cursor)?;
+        let (class, prefix) = typed.split_once('@')?;
+        if class.is_empty()
+            || (!prefix.is_empty()
+                && !crate::laravel::virtual_members::route_groups::is_method_name(prefix))
+            || content[..quote].trim_ascii_end().ends_with('=')
+        {
+            return None;
+        }
+        let start = (cursor - prefix.len()) as u32;
+        let delimiter = content.get(quote..quote + 1)?;
+        let suffix = content[cursor..]
+            .trim_start_matches(|c: char| c == '_' || c.is_alphanumeric() || !c.is_ascii());
+        let closed = suffix.starts_with(delimiter);
+        let has_method = !prefix.is_empty() || suffix.len() < content.len() - cursor;
+        let controller = if closed
+            && has_method
+            && let Some(map) = self.symbol_map_for(uri).filter(|m| m.built_from(content))
+        {
+            // A complete method missing from the current index is a miss,
+            // including ordinary strings such as an email address.
+            let span = map.lookup(start)?;
+            if span.start != start {
+                return None;
+            }
+            let SymbolKind::MemberAccess {
+                subject_text,
+                is_method_call: true,
+                ..
+            } = &span.kind
+            else {
+                return None;
+            };
+            subject_text.synthesised()?.strip_prefix('\\')?.to_owned()
+        } else {
+            let mut repaired;
+            let source = if closed {
+                content
+            } else {
+                repaired = content[..cursor].to_owned();
+                repaired.push_str(delimiter);
+                &repaired
+            };
+            crate::laravel::symbol_map::extraction::route_action_at(
+                source,
+                start,
+                ctx.resolved_names.as_deref(),
+                uri.contains("/routes/"),
+                |name| self.has_indexed_class(name),
+            )?
+        };
+        let class_info = self.resolved_class_loader(ctx)(Fqn::new(&controller))?;
+        self.string_method_name_completions(uri, ctx, cursor as u32, &[class_info], prefix)
+    }
+}
+
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 #[cfg(test)]

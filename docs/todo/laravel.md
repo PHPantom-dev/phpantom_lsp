@@ -462,19 +462,6 @@ The scanners already enumerate every valid key for go-to-definition. The
 items below mostly wire that existing enumeration into three more LSP
 endpoints rather than building new analysis.
 
-#### L27. Legacy `Controller@method` action strings
-
-**Impact: Low · Complexity: Low**
-
-We already complete and resolve the modern `[Controller::class,
-'method']` array form (which the Laravel LSP does *not* complete), and
-method-name strings inside `Route::controller()` groups. The legacy
-`'App\Http\Controllers\FooController@method'` string form gets nothing.
-Split on `@`, resolve the class through normal resolution (honoring any
-group namespace prefix), and provide completion, go-to-definition, and
-an unknown-action diagnostic. Low priority: the string form is
-discouraged since Laravel 8.
-
 #### L60. Read relation callback overrides and fallbacks from the declared signature
 
 **Impact: Low · Complexity: Low-Medium**
@@ -691,6 +678,25 @@ not merge it. (Module migrations are already found: the migration walk
 takes every `database/migrations` folder in the workspace.) nwidart's default `Modules/*` could be the fallback when the
 package is installed. zed-laravel added the same as an opt-in setting in
 `e8b3c818`, with precedence and containment fixes in `4c831276`.
+
+#### L95. String action forms the route index does not yet read
+
+**Impact: Low · Complexity: Low-Medium**
+
+- A short action such as `'C@m'` outside a namespace group can name the
+  global class `C` or a controller under a prefix supplied by the file
+  loading it. A written `'App\C@m'` can also acquire that prefix. Follow
+  the loading group across files (L73) before choosing a target.
+- Provider route files outside `routes/` also need the router variable
+  that `RouteFileRegistrar` supplies.
+- A string naming an invokable controller calls `__invoke`.
+- A fluent `->uses('C@m')` replaces the original action. Laravel applies
+  the namespace in effect at that call even when the name already starts
+  with it.
+- Group controller options and resource controllers also take a namespace
+  prefix. Preserve the leading backslash on absolute controller names.
+- Router macros registered through mixins can have their bodies and calls
+  in different files.
 
 ---
 

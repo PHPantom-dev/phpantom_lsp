@@ -29,6 +29,7 @@ mod macros;
 mod method_calls;
 mod morph;
 mod receivers;
+mod route_actions;
 mod routes;
 mod views;
 
@@ -45,6 +46,7 @@ pub(crate) use macros::*;
 pub(crate) use method_calls::*;
 pub(crate) use morph::*;
 pub(crate) use receivers::*;
+pub(crate) use route_actions::{emit_route_actions, route_action_at};
 pub(crate) use routes::*;
 pub(crate) use views::*;
 

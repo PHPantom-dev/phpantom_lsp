@@ -1382,7 +1382,7 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
             }
             sym.add(
                 sm.conditional_string_key_spans.capacity()
-                    * size_of::<crate::symbol_map::ConditionalStringKeySpan>(),
+                    * size_of::<crate::symbol_map::ConditionalSpan>(),
             );
             for candidate in &sm.conditional_string_key_spans {
                 sym.add(candidate.audit_heap());

@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Service providers of a package opened on its own.** In a Laravel package's own repository, the providers its `composer.json` declares under `extra.laravel.providers` and the ones its `testbench.yaml` lists are now read, so the view namespaces, config, bindings and macros they register resolve as they do in an application that installs the package.
 - **Route names through aliased Laravel facades.** With `use Illuminate\Support\Facades\Route as Routes;`, `Routes::resource('photos', PhotoController::class)` now makes `photos.show` available in completion and go-to-definition without an unknown-route warning. This also works for `Auth::routes()` when `Auth` is aliased. Calls on unrelated classes named `Route` no longer register routes. Contributed by @lleviathe.
 - **Route groups on the router variable.** `$router->group(['prefix' => 'admin', 'as' => 'admin.'], …)` now applies its prefixes to the routes inside, as `Route::group()` does. Groups on a router taken from the container, such as `app('router')`, `$this->app['router']` or Lumen's `$app->router`, register their routes too.
+- **Complete and navigate to controller methods in Laravel route strings.** In `Route::get('/orders', 'App\Http\Controllers\OrderController@show')`, type after `@` to complete the method or jump to its definition. PHPantom reads the `namespace` of enclosing route groups and reports missing methods. Contributed by @lleviathe.
 
 #### Symfony
 

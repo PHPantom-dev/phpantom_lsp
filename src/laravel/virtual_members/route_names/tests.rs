@@ -84,7 +84,8 @@ fn routes_with_macros(content: &str, macro_source: &str, names: &[&str]) -> Vec<
                     + call.len();
                 (name.to_ascii_lowercase(), (uri.clone(), offset as u32))
             })
-            .collect(),
+            .collect::<std::collections::HashMap<_, _>>()
+            .into(),
         ..MacroScope::default()
     };
 
@@ -1692,10 +1693,12 @@ app(Other::class)->name('x.')->group(function ($r) {
 #[test]
 fn a_router_variable_group_applies_its_attribute_array() {
     let content = r"<?php
-$router->prefix('shop')->group(['prefix' => 'admin', 'as' => 'admin.'], function ($router) {
-    $router->get('/orders', 'index')->name('orders');
-    $router->group(['as' => $panel], function () use ($router) {
-        $router->get('/stats', 'index')->name('stats');
+$router->prefix('shop')->group(function ($router) {
+    $router->group(['prefix' => 'admin', 'as' => 'admin.'], function ($router) {
+        $router->get('/orders', 'index')->name('orders');
+        $router->group(['as' => $panel], function () use ($router) {
+            $router->get('/stats', 'index')->name('stats');
+        });
     });
 });
 ";
@@ -1703,4 +1706,680 @@ $router->prefix('shop')->group(['prefix' => 'admin', 'as' => 'admin.'], function
     let (_, prefixes, suffixes) = routes_and_open_names(content);
     assert_eq!(prefixes, ["admin."]);
     assert_eq!(suffixes, ["admin.stats"]);
+}
+
+#[test]
+fn inline_macro_actions_follow_each_namespace_without_a_provider_index() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+Route::macro('orders', function () { $this->get('/list', 'C@show'); });
+Route::macro('section', function () { $this->orders(); });
+Route::prefix('other')->namespace('Other')->group(fn () => Route::section());
+Route::prefix('app')->namespace('App')->group(fn () => Route::orders());
+"#,
+    );
+    assert_eq!(
+        actions,
+        [
+            action("App\\C", "show", "GET", "app/list", None),
+            action("Other\\C", "show", "GET", "other/list", None),
+        ]
+    );
+}
+
+#[test]
+fn parameter_constraints_keep_group_prefixes_and_controller_actions() {
+    let routes = r#"<?php
+use Illuminate\Support\Facades\Route;
+Route::whereNumber('id')->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/users/{id}', [App\UserController::class, 'show'])->name('users');
+});
+Route::whereUuid('id')->get('/users/{id}', 'App\UserController@show');
+"#;
+    assert_eq!(uri_of(routes, "admin.users"), "admin/users/{id}");
+    assert_eq!(
+        actions_of(routes),
+        [
+            action(
+                "App\\UserController",
+                "show",
+                "GET",
+                "admin/users/{id}",
+                Some("admin.users")
+            ),
+            action("App\\UserController", "show", "GET", "users/{id}", None),
+        ]
+    );
+}
+
+#[test]
+fn wrappers_keep_their_routes_without_supplying_router_attributes() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Route as Routes;
+Loader::group(fn () => Route::get('/a', [Admin\C::class, 'show'])->name('a'));
+$loader->group(fn () => Route::get('/b', [Admin\C::class, 'show', ...[]]));
+Route::get('/c', ['us'.'es' => 'Admin\C@show']);
+Routes::group(['namespace' => 'Admin'], fn () => Route::get('/d', 'C@show'));
+"#,
+    );
+    assert_eq!(
+        actions,
+        ["a", "b", "c", "d"].map(|uri| action(
+            "Admin\\C",
+            "show",
+            "GET",
+            uri,
+            (uri == "a").then_some("a")
+        ))
+    );
+}
+
+#[test]
+fn action_lenses_follow_callback_values_and_decoded_options() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+Route::group(["name\x73pace" => 'Admin'], [
+    fn ($r) => $r->get('/a', 'C@show'),
+    'more' => fn ($r) => $r->get('/b', ['uses' => 'C@show']),
+]);
+Route::get('/c', "Admin\\C@sh\x6fw");
+Route::get('/overridden', ['uses' => 'Admin\C@show', ...$options]);
+Renderer::group(['namespace' => 'Wrong'], fn () => Route::get('/d', 'Admin\C@show'));
+"#,
+    );
+    assert_eq!(
+        actions,
+        ["a", "b", "c", "d"].map(|uri| action("Admin\\C", "show", "GET", uri, None))
+    );
+}
+
+// ── Group namespaces on string actions ─────────────────────────────────────
+
+/// A group's `namespace` option prefixes the class half of a string action
+/// the way Laravel's registration-position rules do; array callables resolve
+/// through the file's imports instead, and a leading `\` stays absolute.
+#[test]
+fn namespace_groups_prefix_string_actions() {
+    let actions = actions_of(
+        r#"<?php
+use App\Http\Controllers\OrderController;
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App\Http\Controllers'], function () {
+    Route::get('/show', 'OrderController@show');
+    Route::get('/uses', ['uses' => 'OrderController@destroy']);
+    Route::get('/array', [OrderController::class, 'index']);
+    Route::get('/abs', '\Other\OrderController@show');
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action(
+                "App\\Http\\Controllers\\OrderController",
+                "destroy",
+                "GET",
+                "uses",
+                None
+            ),
+            action(
+                "App\\Http\\Controllers\\OrderController",
+                "index",
+                "GET",
+                "array",
+                None
+            ),
+            action(
+                "App\\Http\\Controllers\\OrderController",
+                "show",
+                "GET",
+                "show",
+                None
+            ),
+            action("Other\\OrderController", "show", "GET", "abs", None),
+        ]
+    );
+}
+
+/// Nested groups merge relative namespaces with trimmed backslashes; a
+/// leading `\` resets the inherited one; a group without the key inherits.
+#[test]
+fn nested_namespace_groups_merge_reset_and_inherit() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'Outer'], function () {
+    Route::group(['namespace' => 'Inner'], function () {
+        Route::get('/merge', 'C@m');
+    });
+    Route::group(['namespace' => '\Reset'], function () {
+        Route::get('/reset', 'C@m');
+    });
+    Route::group(['prefix' => 'p'], function () {
+        Route::get('/inherit', 'C@m');
+    });
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("Outer\\C", "m", "GET", "p/inherit", None),
+            action("Outer\\Inner\\C", "m", "GET", "merge", None),
+            action("Reset\\C", "m", "GET", "reset", None),
+        ]
+    );
+}
+
+/// The prefix is not doubled when the class already starts with the group
+/// namespace, and that starts-with check has no trailing separator: a class
+/// in a sibling namespace merely sharing the prefix is left alone. A foreign
+/// FQCN under the group is prefixed.
+#[test]
+fn namespace_prefix_starts_with_has_no_separator_check() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App\Http\Controllers'], function () {
+    Route::get('/already', 'App\Http\Controllers\C@m');
+    Route::get('/sibling', 'App\Http\ControllersExtra\C@m');
+    Route::get('/foreign', 'Other\C@m');
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("App\\Http\\Controllers\\C", "m", "GET", "already", None),
+            action(
+                "App\\Http\\Controllers\\Other\\C",
+                "m",
+                "GET",
+                "foreign",
+                None
+            ),
+            action(
+                "App\\Http\\ControllersExtra\\C",
+                "m",
+                "GET",
+                "sibling",
+                None
+            ),
+        ]
+    );
+}
+
+/// A namespace whose value cannot be read statically leaves relative string
+/// actions unresolvable; absolute names and array callables stay resolvable.
+#[test]
+fn dynamic_namespace_skips_relative_actions_but_keeps_absolute() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => $ns], function () {
+    Route::get('/rel', 'C@m');
+    Route::get('/abs', '\Abs\C@m');
+    Route::get('/array', ['Abs\C', 'm']);
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("Abs\\C", "m", "GET", "abs", None),
+            action("Abs\\C", "m", "GET", "array", None),
+        ]
+    );
+}
+
+/// A fluent `->namespace($dynamic)` group likewise skips relative actions.
+#[test]
+fn dynamic_chain_namespace_skips_relative_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::namespace($ns)->group(function () {
+    Route::get('/rel', 'C@m');
+});
+"#,
+    );
+    assert!(actions.is_empty(), "{actions:?}");
+}
+
+/// An absolute inner namespace is known even when the outer one is not.
+#[test]
+fn absolute_inner_namespace_resets_unknowable_outer() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => $ns], function () {
+    Route::group(['namespace' => '\Reset'], function () {
+        Route::get('/reset', 'C@m');
+    });
+    Route::get('/rel', 'C@m');
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("Reset\\C", "m", "GET", "reset", None)]);
+}
+
+/// A registrar chain's `->namespace()` reaches the group's actions, and the
+/// outermost link wins over an earlier one.
+#[test]
+fn registrar_chain_namespace_prefixes_group_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::namespace('Admin')->group(function () {
+    Route::get('/one', 'C@m');
+});
+Route::namespace('A')->namespace('B')->group(function () {
+    Route::get('/two', 'C@m');
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("Admin\\C", "m", "GET", "one", None),
+            action("B\\C", "m", "GET", "two", None),
+        ]
+    );
+}
+
+/// `$router->group([...], fn)` calls Router::group, not the registrar, so its
+/// attribute array is read even though the call is fluent.
+#[test]
+fn router_instance_fluent_group_reads_array_namespace() {
+    let actions = actions_of(
+        r#"<?php
+$router->group(['namespace' => 'Admin'], function ($r) {
+    $r->get('/x', 'C@m');
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("Admin\\C", "m", "GET", "x", None)]);
+}
+
+/// A registrar chain ending in a verb records the namespace as action
+/// metadata only: the action string itself is not prefixed.
+#[test]
+fn registrar_verb_chain_does_not_prefix_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::namespace('Admin')->get('/x', 'C@m');
+"#,
+    );
+    assert_eq!(actions, vec![action("C", "m", "GET", "x", None)]);
+}
+
+/// Named arguments reach the action parameter regardless of their order.
+#[test]
+fn named_arguments_reach_the_action() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::get(action: 'C@show', uri: '/get');
+Route::match(methods: ['GET', 'POST'], action: 'C@search', uri: '/match');
+Route::fallback(action: 'C@fallback');
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("C", "fallback", "GET", "{fallbackPlaceholder}", None),
+            action("C", "search", "GET|POST", "match", None),
+            action("C", "show", "GET", "get", None),
+        ]
+    );
+}
+
+/// An included route file inherits the namespace of the group loading it.
+#[test]
+fn included_file_inherits_group_namespace() {
+    let dir = workspace_with(&[
+        (
+            "routes/web.php",
+            "<?php\nRoute::group(['namespace' => 'Admin'], __DIR__.'/admin.php');\n",
+        ),
+        ("routes/admin.php", "<?php\nRoute::get('/x', 'C@m');\n"),
+    ]);
+    let path = dir.path().join("routes/web.php");
+    let content = std::fs::read_to_string(&path).unwrap();
+    let mut collector = RouteCollector::default();
+    walk_route_file(
+        &content,
+        &Uri::from_file_path(&path).unwrap(),
+        Some(&path),
+        Some(dir.path()),
+        &MacroScope::default(),
+        None,
+        &mut collector,
+    );
+    let actions: Vec<_> = collector
+        .into_discovery()
+        .actions
+        .into_iter()
+        .map(|a| (a.controller, a.method))
+        .collect();
+    assert_eq!(actions, vec![("Admin\\C".to_string(), "m".to_string())]);
+}
+
+/// The first group stores its namespace as written: `Router::updateGroupStack`
+/// only merges through `RouteGroup::formatNamespace` once a group stack exists,
+/// so a leading `\` on the first group survives into `prependGroupNamespace`
+/// and the class is prefixed with it.
+#[test]
+fn first_group_absolute_namespace_keeps_leading_backslash() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => '\App'], function () {
+    Route::get('/foreign', 'App\C@show');
+    Route::get('/short', 'C@show');
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("App\\App\\C", "show", "GET", "foreign", None),
+            action("App\\C", "show", "GET", "short", None),
+        ]
+    );
+}
+
+/// A nested absolute namespace is trimmed by `formatNamespace`, unlike the
+/// first group's namespace.
+#[test]
+fn nested_absolute_namespace_trims_under_parent() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App'], function () {
+    Route::group(['namespace' => '\App'], function () {
+        Route::get('/x', 'App\C@show');
+    });
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "show", "GET", "x", None)]);
+}
+
+/// `namespace => null` is not `isset`, so the group inherits the parent's
+/// namespace.
+#[test]
+fn null_namespace_inherits_parent() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App'], function () {
+    Route::group(['namespace' => null], function () {
+        Route::get('/x', 'C@show');
+    });
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "show", "GET", "x", None)]);
+}
+
+/// A repeated array key takes the last value, as PHP does.
+#[test]
+fn repeated_namespace_key_last_wins() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App', 'namespace' => 'Sub'], function () {
+    Route::get('/x', 'C@show');
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("Sub\\C", "show", "GET", "x", None)]);
+}
+
+/// An escaped backslash in a single-quoted namespace literal decodes to one
+/// separator, in both the array and the chain.
+#[test]
+fn escaped_backslash_namespace_is_decoded() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App\\Sub'], function () {
+    Route::get('/array', 'Box@show');
+});
+Route::namespace('App\\Sub')->group(function () {
+    Route::get('/chain', 'Box@show');
+});
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("App\\Sub\\Box", "show", "GET", "array", None),
+            action("App\\Sub\\Box", "show", "GET", "chain", None),
+        ]
+    );
+}
+
+/// A parenthesized registrar chain still sets the group namespace.
+#[test]
+fn parenthesized_registrar_namespace_reaches_group() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+(Route::namespace('App'))->group(function () {
+    Route::get('/x', 'C@show');
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "show", "GET", "x", None)]);
+}
+
+/// Attributes that cannot be read statically make the namespace unknowable:
+/// relative actions are skipped, absolute ones kept.
+#[test]
+fn unknowable_attributes_variable_skips_relative_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+$attrs = ['namespace' => 'Admin'];
+Route::group($attrs, function () {
+    Route::get('/rel', 'App\C@show');
+    Route::get('/abs', '\App\C@show');
+});
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "show", "GET", "abs", None)]);
+}
+
+/// `RouteRegistrar` does not support `fallback` (BadMethodCallException), so a
+/// registrar chain ending in `->fallback()` registers no action.
+#[test]
+fn registrar_fallback_records_no_action() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('edge')->fallback('App\C@show');
+Route::fallback('App\C@root');
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![action(
+            "App\\C",
+            "root",
+            "GET",
+            "{fallbackPlaceholder}",
+            None
+        )]
+    );
+}
+
+/// An arrow-function group body whose first parameter is the router records
+/// the actions it registers (CodeLens).
+#[test]
+fn arrow_group_with_router_param_records_action() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::namespace('App')->group(fn ($r) => $r->get('/x', 'C@m'));
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "m", "GET", "x", None)]);
+}
+
+/// `Router::group()` returns `$this`, so sequential `->group()->group()`
+/// calls each record their own actions.
+#[test]
+fn sequential_router_groups_record_both_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App'], fn ($r) => $r->get('/a', 'C@m'))
+    ->group(['namespace' => 'Sub'], fn ($r) => $r->get('/b', 'C@m'));
+"#,
+    );
+    assert_eq!(
+        actions,
+        vec![
+            action("App\\C", "m", "GET", "a", None),
+            action("Sub\\C", "m", "GET", "b", None),
+        ]
+    );
+}
+
+/// A repeated `uses` key takes the last value, matching extraction and PHP.
+#[test]
+fn repeated_uses_key_takes_the_last_value() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::get('/x', ['uses' => 'App\A@m', 'uses' => 'App\B@n']);
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\B", "n", "GET", "x", None)]);
+}
+
+/// A nested arrow group keeps the router binding captured from the outer
+/// arrow, so a registration through it is still recorded.
+#[test]
+fn nested_arrow_group_keeps_captured_router() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['namespace' => 'App'], fn ($r) =>
+    Route::group([], fn ($s) => $r->get('/x', 'C@m')));
+"#,
+    );
+    assert_eq!(actions, vec![action("App\\C", "m", "GET", "x", None)]);
+}
+
+/// A group's `->name()` link is a prefix, not a route, even without a
+/// trailing dot.
+#[test]
+fn a_group_name_link_without_a_dot_is_not_a_route() {
+    let routes = routes_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('web')->name('admin')->group(function () {
+    Route::get('/x', fn () => 1)->name('.home');
+});
+"#,
+    );
+    let names: Vec<_> = routes.iter().map(|r| r.name.clone()).collect();
+    assert_eq!(names, vec!["admin.home".to_string()]);
+}
+
+/// The route index stops treating a variable as the router where
+/// navigation does: after a reassignment, a `foreach` target or a write
+/// through a by-reference capture.
+#[test]
+fn rebound_router_variables_register_no_actions() {
+    let actions = actions_of(
+        r#"<?php
+use Illuminate\Support\Facades\Route;
+Route::group([], function ($r) {
+    $r = $r->group([], fn () => null);
+    $r->get('/kept', 'App\C@m');
+    foreach ([new Other()] as $r) {
+        $r->get('/foreach', 'App\C@m');
+    }
+});
+Route::group([], function ($r) {
+    [$r] = [new Other()];
+    $r->get('/list', 'App\C@m');
+});
+Route::group([], function ($r) {
+    (function () use (&$r) { $r = new Other(); })();
+    $r->get('/by-reference', 'App\C@m');
+});
+Route::group([], function () use (&$router) {
+    $router = new Other();
+});
+$router->get('/after-group', 'App\C@m');
+"#,
+    );
+    assert_eq!(actions, [action("App\\C", "m", "GET", "kept", None)]);
+}
+
+/// A reassignment ahead of an include ends the binding in the included
+/// file too, though its offsets are its own.
+#[test]
+fn a_router_variable_reassigned_before_an_include_stays_ended() {
+    let dir = workspace_with(&[
+        (
+            "routes/web.php",
+            "<?php\n$router->get('/before', 'App\\C@m');\n$router = new Other();\nrequire __DIR__.'/more.php';\n",
+        ),
+        (
+            "routes/more.php",
+            "<?php\n$router->get('/x', 'App\\C@m');\n",
+        ),
+    ]);
+    let path = dir.path().join("routes/web.php");
+    let content = std::fs::read_to_string(&path).unwrap();
+    let mut collector = RouteCollector::default();
+    walk_route_file(
+        &content,
+        &Uri::from_file_path(&path).unwrap(),
+        Some(&path),
+        Some(dir.path()),
+        &MacroScope::default(),
+        None,
+        &mut collector,
+    );
+    let uris: Vec<_> = collector
+        .into_discovery()
+        .actions
+        .into_iter()
+        .map(|a| a.uri)
+        .collect();
+    assert_eq!(uris, ["before"]);
 }

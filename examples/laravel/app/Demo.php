@@ -887,6 +887,9 @@ class Demo
 
         // Named Routes
         route('home');
+        // Legacy string action in routes/web.php: the method after `@`
+        // navigates and completes like an array callable's method name.
+        route('legacy.bakeries.index');
         // Try: change this to 'admin.users.export' and apply "Create missing route".
         // Review the stub in routes/web.php and implement its controller action.
         route('admin.users.index');

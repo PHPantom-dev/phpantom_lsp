@@ -965,6 +965,7 @@ fn api_files_document_hooks_after_the_hook_prefix() {
             },
             None,
             file,
+            false,
         )
     };
     let map = extract(crate::drupal::hooks::DrupalFile::Api);

@@ -86,7 +86,7 @@ pub(crate) use symbol_map::extraction::{
     connection_assignment_receiver, emit_laravel_assignment_spans, emit_laravel_attribute_spans,
     emit_laravel_function_call_spans, emit_laravel_instantiation_spans,
     emit_laravel_method_call_spans, emit_laravel_route_group_spans, emit_laravel_static_call_spans,
-    record_connection_property,
+    emit_route_actions, record_connection_property,
 };
 #[cfg(feature = "laravel")]
 pub(crate) use symbol_map::resources::{

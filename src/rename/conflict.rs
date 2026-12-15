@@ -289,6 +289,15 @@ impl Backend {
             return None;
         }
 
+        if target.kind == MemberRefKind::Method
+            && self.shared_route_action(&target.classes, &target.name)
+        {
+            return Some(format!(
+                "Cannot rename {}() because one route action calls it on multiple controllers.",
+                target.name
+            ));
+        }
+
         // A private member of a parent is not inherited, but a trait's is
         // copied into the class that uses it.
         let declares = |class: &ClassInfo, inherited: bool| {
