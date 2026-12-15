@@ -1321,17 +1321,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l61-resolve-aliased-facade-imports-during-route-discovery" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L61. Resolve aliased facade imports during route discovery
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l70-artisan-command-options-and-arguments-in-calls" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2175,17 +2164,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L39. Unused view and translation key detection
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#l61-resolve-aliased-facade-imports-during-route-discovery" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L61. Resolve aliased facade imports during route discovery
       </span>
     </span>
   </a>
@@ -3087,20 +3065,6 @@ reference found," never as an error.</p>
 <p>Larastan's <code>UnusedViewsRuleTest</code> is ported as
 <code>tests/fixtures/larastan/unused_views.fixture</code>, marked "a view nothing
 renders is not reported".</p>
-<h4 id="l61-resolve-aliased-facade-imports-during-route-discovery">L61. Resolve aliased facade imports during route discovery<a class="headerlink" href="#l61-resolve-aliased-facade-imports-during-route-discovery" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>Route discovery recognizes <code>Route</code> and its fully qualified facade name,
-but does not resolve renamed imports. For example,
-<code>use Illuminate\Support\Facades\Route as Routes;</code> followed by
-<code>Routes::resource('photos', PhotoController::class)</code> leaves <code>photos.show</code>
-out of completion and reports it as an unknown route. This also affects
-ordinary named routes and the plural and singleton registration forms.
-Resolve the receiver through the source file's namespace and imports,
-including grouped imports, without treating unrelated classes named
-<code>Route</code> as the framework facade.</p>
-<p><strong>Where to look:</strong> <code>virtual_members/laravel/route_names/discovery.rs</code> and
-<code>virtual_members/laravel/route_names/traversal.rs</code>, particularly
-<code>GroupPrefix::chain_reaches_router()</code> and <code>is_facade()</code>.</p>
 <hr />
 <h4 id="l70-artisan-command-options-and-arguments-in-calls">L70. Artisan command options and arguments in calls<a class="headerlink" href="#l70-artisan-command-options-and-arguments-in-calls" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
