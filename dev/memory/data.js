@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797428000901,
+  "lastUpdate": 1797431532417,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -41915,6 +41915,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 106.5,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "bea2322d0c261835bdf8655f3bc1e14f3ba376d7",
+          "message": "Variables created by taking a reference",
+          "timestamp": "2026-12-16T15:23:28+01:00",
+          "tree_id": "f2436052ace86b49e871572788123603f441c0b1",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/bea2322d0c261835bdf8655f3bc1e14f3ba376d7"
+        },
+        "date": 1797431517418,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 325.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 42.6,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 85.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 75,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 85.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 76.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 76.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 105,
             "unit": "MiB"
           }
         ]
