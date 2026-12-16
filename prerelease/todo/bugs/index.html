@@ -1236,17 +1236,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1138. A by-reference argument of a callable held as a string or an array is not written back
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2099,17 +2088,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1138. A by-reference argument of a callable held as a string or an array is not written back
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2466,29 +2444,6 @@ header subtypes are all built this way.</p>
 while it was built. Building some of them loads classes, and publishing a
 PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.</p>
-<h3 id="b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back">B1138. A by-reference argument of a callable held as a string or an array is not written back<a class="headerlink" href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">/** @param-out Foo $out */</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">function fill(mixed &amp;$out): void {}</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">$fn = 'fill';</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">$fn($a);</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">$a;   // no type, and reported as undefined; should be `Foo`</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">$method = [$filler, 'fill'];</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">$method($b);</span>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">$b;   // the same</span>
-</code></pre></div>
-<p>A call through a closure, a first-class callable or an invokable object
-writes its by-reference arguments. A call through a callable string or a
-callable array does not, and the undefined-variable check does not see
-the write either. A callable made from a string (<code>'fill'(...)</code>) and one
-invoked on the spot (<code>(fill(...))($a)</code>) give the variable its type but
-still report it as undefined.</p>
-<p><strong>Fix:</strong> have <code>apply_callable_by_ref_types</code> (<code>forward_walk/by_ref.rs</code>)
-find the function or method such a value names and write back through
-<code>seed_by_ref_parameters</code>, and have <code>resolve_invoked_value_callable</code>
-(<code>call_resolution/callable_target.rs</code>) answer with the same parameters.</p>
 
 
 
