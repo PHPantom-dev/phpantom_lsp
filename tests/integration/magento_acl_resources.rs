@@ -3,8 +3,8 @@
 //! a module's `acl.xml` lacks, in PHP and in the XML files that name them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, rename, rename_result, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, message_text, open_document,
+    position_in, relative_path, rename, rename_result, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -134,35 +134,6 @@ const FILES: &[(&str, &str)] = &[
     (CORE_ACL_PATH, CORE_ACL),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The position just inside the resource name after the `::` in `needle`.
 fn after_module(content: &str, needle: &str) -> Position {
     position_in(content, needle, needle.find("::").unwrap() + 3)
@@ -179,19 +150,23 @@ async fn definitions(
     definitions_at(backend, &uri_for(dir, path), at)
         .await
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect()
 }
 
 #[tokio::test]
 async fn a_resource_goes_to_the_acl_xml_that_declares_it() {
-    let (backend, dir) = store(&[
-        (ACTION_PATH, ACTION),
-        (ACL_PATH, ACL),
-        (MENU_PATH, MENU),
-        (SYSTEM_PATH, SYSTEM),
-        (WEBAPI_PATH, WEBAPI),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (ACTION_PATH, ACTION),
+            (ACL_PATH, ACL),
+            (MENU_PATH, MENU),
+            (SYSTEM_PATH, SYSTEM),
+            (WEBAPI_PATH, WEBAPI),
+        ],
+    )
     .await;
     let carts = vec![(ACL_PATH.to_string(), line_of(ACL, "Acme_Shop::carts\""))];
     let delete = vec![(
@@ -228,12 +203,16 @@ async fn a_resource_goes_to_the_acl_xml_that_declares_it() {
 
 #[tokio::test]
 async fn references_on_a_declaration_list_every_place_that_names_the_resource() {
-    let (backend, dir) = store(&[
-        (ACTION_PATH, ACTION),
-        (ACL_PATH, ACL),
-        (MENU_PATH, MENU),
-        (SYSTEM_PATH, SYSTEM),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (ACTION_PATH, ACTION),
+            (ACL_PATH, ACL),
+            (MENU_PATH, MENU),
+            (SYSTEM_PATH, SYSTEM),
+        ],
+    )
     .await;
     let found = references_at(
         &backend,
@@ -243,7 +222,7 @@ async fn references_on_a_declaration_list_every_place_that_names_the_resource() 
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -265,7 +244,7 @@ async fn resources_complete_in_php_and_in_xml() {
         "Magento_Backend::admin",
     ];
     let source = ACTION.replace("isAllowed('Other_Thing::nowhere')", "isAllowed('')");
-    let (backend, dir) = store(&[(ACTION_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, &source)]).await;
     let uri = uri_for(&dir, ACTION_PATH);
     let at = position_in(&source, "isAllowed('')", "isAllowed('".len());
     let labels =
@@ -307,7 +286,7 @@ async fn resources_complete_in_php_and_in_xml() {
 
 #[tokio::test]
 async fn hover_shows_the_title_of_a_resource() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION)]).await;
     let at = after_module(ACTION, "isAllowed('Acme_Shop::carts_delete')");
     let hover = hover_text_at(&backend, &uri_for(&dir, ACTION_PATH), at.line, at.character)
         .await
@@ -330,7 +309,8 @@ fn unknown_resources(out: &[Diagnostic]) -> Vec<(u32, String)> {
 
 #[tokio::test]
 async fn a_resource_its_modules_acl_xml_lacks_is_reported() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION), (MENU_PATH, MENU)]).await;
+    let (backend, dir) =
+        magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION), (MENU_PATH, MENU)]).await;
 
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, ACTION_PATH).as_str(), ACTION, &mut out);
@@ -374,7 +354,7 @@ fn edited_lines(
         .unwrap_or_default()
         .into_iter()
         .flat_map(|(uri, edits)| {
-            let file = relative(dir, &uri);
+            let file = relative_path(dir, &uri);
             edits.into_iter().map(move |edit| {
                 assert_eq!(edit.new_text, new_text);
                 (file.clone(), edit.range.start.line)
@@ -387,7 +367,8 @@ fn edited_lines(
 
 #[tokio::test]
 async fn renaming_a_resource_renames_it_after_its_module_everywhere() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION), (ACL_PATH, ACL)]).await;
+    let (backend, dir) =
+        magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION), (ACL_PATH, ACL)]).await;
     let at = after_module(ACTION, "'Acme_Shop::carts'");
     let edit = rename(
         &backend,
@@ -430,7 +411,7 @@ async fn renaming_a_resource_renames_it_after_its_module_everywhere() {
 
 #[tokio::test]
 async fn a_resource_a_module_in_vendor_writes_is_not_renamed() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION)]).await;
     let at = after_module(ACTION, "'Magento_Backend::admin'");
     let result = rename_result(
         &backend,

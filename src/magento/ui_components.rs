@@ -31,6 +31,7 @@ use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::{Area, MagentoComponents};
 use crate::Backend;
+use crate::references::extend_unique;
 use crate::symbol_map::StringKeyKind;
 use crate::xml::TypingSite;
 
@@ -244,22 +245,17 @@ impl Backend {
         include_declaration: bool,
     ) -> Vec<Location> {
         let kind = StringKeyKind::MagentoUiComponent;
-        let reference_key = crate::reference_index::string_key_reference_key(kind, name);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations =
-            crate::references::find_string_key_usages(&kind, name, self, &snapshot, false);
+        let mut locations = self.string_key_usages(kind, name, false);
         let names = self.magento_layout_names();
-        for location in self.magento_byte_range_locations(names.ui_component_placements(name)) {
-            if !locations.contains(&location) {
-                locations.push(location);
-            }
-        }
+        extend_unique(
+            &mut locations,
+            self.magento_byte_range_locations(names.ui_component_placements(name)),
+        );
         if include_declaration {
-            for location in self.magento_ui_component_locations_in(name, None) {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
+            extend_unique(
+                &mut locations,
+                self.magento_ui_component_locations_in(name, None),
+            );
         }
         locations
     }

@@ -2,8 +2,8 @@
 //! XML services files and Drupal's `*.services.yml`.
 
 use crate::common::{
-    completion_response, create_psr4_workspace, open_document, position_in, response_labels,
-    uri_for,
+    completion_response, create_psr4_workspace, definition_lines, open_document, position_in,
+    response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -70,30 +70,6 @@ async fn symfony_workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDi
     (backend, dir)
 }
 
-async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    let locations = match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    };
-    locations
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect()
-}
-
 async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
     let mut found: Vec<(Uri, u32)> = backend
         .references(ReferenceParams {
@@ -137,9 +113,9 @@ async fn a_called_method_goes_to_its_declaration() {
     let xml = uri_for(&dir, "config/services.xml");
 
     // Keyed by its class, and on a parent of it.
-    let found = definitions(&backend, &yaml, position_in(SERVICES_YAML, "setLogger", 3)).await;
+    let found = definition_lines(&backend, &yaml, position_in(SERVICES_YAML, "setLogger", 3)).await;
     assert_eq!(found, vec![(php.clone(), 4)]);
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &yaml,
         position_in(SERVICES_YAML, "setTransport", 3),
@@ -147,10 +123,12 @@ async fn a_called_method_goes_to_its_declaration() {
     .await;
     assert_eq!(found, vec![(php.clone(), 8)]);
     // Named by its `class:`.
-    let found = definitions(&backend, &yaml, position_in(SERVICES_YAML, "setRetries", 3)).await;
+    let found =
+        definition_lines(&backend, &yaml, position_in(SERVICES_YAML, "setRetries", 3)).await;
     assert_eq!(found, vec![(php.clone(), 9)]);
 
-    let found = definitions(&backend, &xml, position_in(SERVICES_XML, "setTransport", 3)).await;
+    let found =
+        definition_lines(&backend, &xml, position_in(SERVICES_XML, "setTransport", 3)).await;
     assert_eq!(found, vec![(php, 8)]);
 }
 
@@ -192,7 +170,7 @@ async fn a_drupal_services_file_navigates_and_completes_its_calls() {
     let uri = uri_for(&dir, "web/modules/custom/acme/acme.services.yml");
     let php = uri_for(&dir, "web/modules/custom/acme/src/Greeter.php");
 
-    let found = definitions(&backend, &uri, position_in(services, "setGreeting", 3)).await;
+    let found = definition_lines(&backend, &uri, position_in(services, "setGreeting", 3)).await;
     assert_eq!(found, vec![(php, 3)]);
 
     let labels = completion_labels(&backend, &uri, position_in(services, "[set]", 4)).await;
@@ -254,7 +232,7 @@ class Unrelated {
     ] {
         let pos = position_in(yaml, needle, 1);
         assert_eq!(
-            definitions(&backend, &config, pos).await,
+            definition_lines(&backend, &config, pos).await,
             vec![(owner.clone(), line)],
             "{needle}"
         );
@@ -265,7 +243,7 @@ class Unrelated {
             "{needle}"
         );
     }
-    let mut defaults = definitions(
+    let mut defaults = definition_lines(
         &backend,
         &config,
         position_in(yaml, "$directory: default", 1),
@@ -274,11 +252,11 @@ class Unrelated {
     defaults.sort();
     assert_eq!(defaults, vec![(owner.clone(), 3), (owner.clone(), 7)]);
     assert_eq!(
-        definitions(&backend, &mapping, position_in(xml, "receive", 1)).await,
+        definition_lines(&backend, &mapping, position_in(xml, "receive", 1)).await,
         vec![(owner.clone(), 8)]
     );
     assert!(
-        definitions(&backend, &config, position_in(yaml, "receive }", 1))
+        definition_lines(&backend, &config, position_in(yaml, "receive }", 1))
             .await
             .is_empty()
     );
@@ -339,19 +317,19 @@ when@test:
     .await;
     let config = uri_for(&dir, "config/services.yaml");
     assert_eq!(
-        definitions(&backend, &config, position_in(yaml, "$path: example", 0)).await,
+        definition_lines(&backend, &config, position_in(yaml, "$path: example", 0)).await,
         vec![(uri_for(&dir, "src/Feature/Handler.php"), 0)]
     );
     for (needle, count) in [("$path': typed", 1), ("$path': mismatch", 0)] {
         assert_eq!(
-            definitions(&backend, &config, position_in(yaml, needle, 1))
+            definition_lines(&backend, &config, position_in(yaml, needle, 1))
                 .await
                 .len(),
             count
         );
     }
     assert!(
-        definitions(&backend, &config, position_in(yaml, "$path: other", 1))
+        definition_lines(&backend, &config, position_in(yaml, "$path: other", 1))
             .await
             .is_empty()
     );
@@ -381,12 +359,12 @@ async fn glob_resources_nullable_typed_bindings_and_xml_factories_resolve() {
     .await;
     let config = uri_for(&dir, "config/services.yaml");
     assert_eq!(
-        definitions(&backend, &config, position_in(yaml, "$logger'", 1)).await,
+        definition_lines(&backend, &config, position_in(yaml, "$logger'", 1)).await,
         vec![(uri_for(&dir, "src/Feature/Handler.php"), 0)]
     );
     let mapping = uri_for(&dir, "config/services.xml");
     assert_eq!(
-        definitions(&backend, &mapping, position_in(xml, "make", 1)).await,
+        definition_lines(&backend, &mapping, position_in(xml, "make", 1)).await,
         vec![(uri_for(&dir, "src/Feature/Logger.php"), 0)]
     );
 }

@@ -3,8 +3,8 @@
 //! hover, in PHP and in the `db_schema.xml` files that name them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, open_document,
-    position_in, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, open_document, position_in,
+    relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -114,35 +114,6 @@ const FILES: &[(&str, &str)] = &[
     (CORE_SCHEMA_PATH, CORE_SCHEMA),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The position just inside the quoted name in `needle`.
 fn in_quotes(content: &str, needle: &str) -> Position {
     let quote = needle.find(['\'', '"']).unwrap();
@@ -160,13 +131,18 @@ async fn definitions(
     definitions_at(backend, &uri_for(dir, path), at)
         .await
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect()
 }
 
 #[tokio::test]
 async fn a_table_and_a_column_go_to_the_db_schema_that_declares_them() {
-    let (backend, dir) = store(&[(RESOURCE_PATH, RESOURCE), (SCHEMA_PATH, SCHEMA)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(RESOURCE_PATH, RESOURCE), (SCHEMA_PATH, SCHEMA)],
+    )
+    .await;
     let cart = vec![(SCHEMA_PATH.to_string(), line_of(SCHEMA, "\"acme_cart\""))];
     let cart_id = vec![(
         SCHEMA_PATH.to_string(),
@@ -208,14 +184,19 @@ async fn a_table_and_a_column_go_to_the_db_schema_that_declares_them() {
 
 #[tokio::test]
 async fn a_get_table_on_another_class_names_no_table() {
-    let (backend, dir) = store(&[(OTHER_PATH, OTHER)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(OTHER_PATH, OTHER)]).await;
     let at = in_quotes(OTHER, "getTable('acme_cart')");
     assert_eq!(definitions(&backend, &dir, OTHER_PATH, at).await, vec![]);
 }
 
 #[tokio::test]
 async fn references_on_a_declaration_list_every_place_that_names_the_table() {
-    let (backend, dir) = store(&[(RESOURCE_PATH, RESOURCE), (SCHEMA_PATH, SCHEMA)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(RESOURCE_PATH, RESOURCE), (SCHEMA_PATH, SCHEMA)],
+    )
+    .await;
     let found = references_at(
         &backend,
         &uri_for(&dir, SCHEMA_PATH),
@@ -224,7 +205,7 @@ async fn references_on_a_declaration_list_every_place_that_names_the_table() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -255,7 +236,7 @@ async fn references_on_a_declaration_list_every_place_that_names_the_table() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -277,7 +258,7 @@ async fn references_on_a_declaration_list_every_place_that_names_the_table() {
 #[tokio::test]
 async fn tables_and_columns_complete() {
     let source = RESOURCE.replace("getTable('sales_order')", "getTable('')");
-    let (backend, dir) = store(&[(RESOURCE_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(RESOURCE_PATH, &source)]).await;
     let uri = uri_for(&dir, RESOURCE_PATH);
     let at = position_in(&source, "getTable('')", "getTable('".len());
     let labels =
@@ -298,7 +279,7 @@ async fn tables_and_columns_complete() {
 
 #[tokio::test]
 async fn hover_shows_the_comment_and_the_columns() {
-    let (backend, dir) = store(&[(RESOURCE_PATH, RESOURCE)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(RESOURCE_PATH, RESOURCE)]).await;
     let uri = uri_for(&dir, RESOURCE_PATH);
     let at = in_quotes(RESOURCE, "_init('acme_cart'");
     let hover = hover_text_at(&backend, &uri, at.line, at.character)
@@ -317,7 +298,7 @@ async fn hover_shows_the_comment_and_the_columns() {
 
 #[tokio::test]
 async fn a_table_no_db_schema_declares_is_not_reported() {
-    let (backend, dir) = store(&[(RESOURCE_PATH, RESOURCE)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(RESOURCE_PATH, RESOURCE)]).await;
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, RESOURCE_PATH).as_str(), RESOURCE, &mut out);
     let at = line_of(RESOURCE, "acme_installed_by_script");
@@ -328,7 +309,7 @@ async fn a_table_no_db_schema_declares_is_not_reported() {
 /// `from` in the module's `db_schema.xml`.
 async fn schema_labels(from: &str, needle: &str) -> Vec<String> {
     let source = SCHEMA.replace(from, needle);
-    let (backend, dir) = store(&[(SCHEMA_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SCHEMA_PATH, &source)]).await;
     let uri = uri_for(&dir, SCHEMA_PATH);
     let at = position_in(&source, needle, needle.len() - 1);
     response_labels(completion_response(&backend, &uri, at.line, at.character, None).await)

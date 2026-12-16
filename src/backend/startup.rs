@@ -517,7 +517,16 @@ impl Backend {
             && let Some(client) = self.client.clone()
         {
             tokio::spawn(async move {
-                let _ = client.register_capability(registrations).await;
+                if let Err(error) = client.register_capability(registrations).await {
+                    client
+                        .log_message(
+                            MessageType::Warning,
+                            format!(
+                                "PHPantom: the client refused a capability registration: {error}"
+                            ),
+                        )
+                        .await;
+                }
             });
         }
 

@@ -324,6 +324,7 @@ pub(crate) mod inheritance;
 pub mod init_wizard;
 mod inlay_hints;
 pub mod laravel;
+mod lazy_index;
 /// LSP JSON-RPC dispatch for the wasm build, which has no tower-lsp transport.
 /// Kept free of any target-specific code so the marshalling in `wasm_wasi` is
 /// the only thing a future non-WASI wasm target would have to replace.

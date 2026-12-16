@@ -1104,6 +1104,27 @@ pub async fn initialize_with_options(
     backend.initialized(InitializedParams {}).await;
 }
 
+/// A Magento store of `files`, with `composer` as its `composer.json`,
+/// initialized, and with `open` open.
+pub async fn magento_store(
+    composer: &str,
+    files: &[(&str, &str)],
+    open: &[(&str, &str)],
+) -> (Backend, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    write_file_at(dir.path(), "composer.json", composer);
+    for (path, source) in files {
+        write_file_at(dir.path(), path, source);
+    }
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), None).await;
+    for (path, source) in open {
+        let language = if path.ends_with(".xml") { "xml" } else { "php" };
+        open_document(&backend, &uri_for(&dir, path), language, source).await;
+    }
+    (backend, dir)
+}
+
 // ── Shared rename test helpers ──────────────────────────────────────────────
 
 /// Tell the backend the client accepts `RenameFile` and `CreateFile`
@@ -1342,6 +1363,16 @@ pub fn canonical_uri_for(dir: &tempfile::TempDir, rel: &str) -> Uri {
     Uri::from_file_path(dunce::canonicalize(dir.path()).unwrap().join(rel)).unwrap()
 }
 
+/// The file `uri` is, relative to `dir`, with `/` separators.
+pub fn relative_path(dir: &tempfile::TempDir, uri: &Uri) -> String {
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
+    path.strip_prefix(&root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 /// The request parameters naming `position` in the document at `uri`.
 pub fn text_document_position(uri: &Uri, position: Position) -> TextDocumentPositionParams {
     TextDocumentPositionParams {
@@ -1451,6 +1482,11 @@ pub async fn markup_hover_at(backend: &Backend, uri: &Uri, line: u32, character:
         .unwrap_or_else(|| panic!("expected a hover at {line}:{character}"))
 }
 
+/// [`markup_hover_at`] for a [`Position`].
+pub async fn hover_string(backend: &Backend, uri: &Uri, position: Position) -> String {
+    markup_hover_at(backend, uri, position.line, position.character).await
+}
+
 /// The hover a couple of characters into the first occurrence of `needle`
 /// in `content`, a document that is already open as `uri`.
 pub async fn hover_on(backend: &Backend, uri: &Uri, content: &str, needle: &str) -> String {
@@ -1535,6 +1571,18 @@ pub async fn references_response(
         .unwrap()
 }
 
+/// Every reference to the name at `position`, declarations included, as
+/// files and lines, sorted.
+pub async fn reference_lines(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
+    let mut found: Vec<(Uri, u32)> = find_references(backend, uri, position, true)
+        .await
+        .into_iter()
+        .map(|location| (location.uri, location.range.start.line))
+        .collect();
+    found.sort();
+    found
+}
+
 /// The messages of the syntax, argument-count, and slow diagnostics
 /// reported on an open Blade template, read against the virtual PHP it
 /// lowers to.
@@ -1606,6 +1654,15 @@ pub fn definition_locations(response: Option<DefinitionResponse>) -> Vec<Locatio
             })
             .collect(),
     }
+}
+
+/// The definitions of the name at `position`, as files and lines, in the
+/// order the server gives them.
+pub async fn definition_lines(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
+    definition_locations(goto_definition_at(backend, uri, position.line, position.character).await)
+        .into_iter()
+        .map(|location| (location.uri, location.range.start.line))
+        .collect()
 }
 
 /// The go-to-definition targets a couple of characters into the first

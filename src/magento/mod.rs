@@ -83,6 +83,10 @@ pub(crate) mod webapi;
 #[cfg(feature = "magento")]
 pub(crate) mod webapi_docblocks;
 #[cfg(feature = "magento")]
+mod xml_name_completion;
+#[cfg(feature = "magento")]
+mod xml_name_diagnostics;
+#[cfg(feature = "magento")]
 pub(crate) mod xml_names;
 
 #[cfg(feature = "magento")]

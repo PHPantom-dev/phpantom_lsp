@@ -45,6 +45,7 @@ use crate::Backend;
 use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
+use crate::references::extend_unique;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::types::ClassInfo;
 use crate::xml::{Element, XmlEvent, read};
@@ -681,17 +682,12 @@ impl Backend {
         }
         let mut locations: Vec<Location> = Vec::new();
         for kind in kinds {
-            let reference_key = crate::reference_index::string_key_reference_key(kind, key);
-            let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-            let mut found =
-                crate::references::find_string_key_usages(&kind, key, self, &snapshot, false);
+            extend_unique(&mut locations, self.string_key_usages(kind, key, false));
             if include_declaration {
-                found.extend(self.magento_layout_name_locations(kind, key));
-            }
-            for location in found {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
+                extend_unique(
+                    &mut locations,
+                    self.magento_layout_name_locations(kind, key),
+                );
             }
         }
         locations

@@ -21,6 +21,8 @@
 //! A method a subclass overrides is refused when the action is resolved,
 //! since finding the subclasses waits for the workspace index.
 
+mod call_site;
+mod callee;
 mod plan;
 
 use std::collections::{HashMap, HashSet};
@@ -101,7 +103,7 @@ enum Site {
 }
 
 fn site_at(program: &Program<'_>, offset: u32) -> Option<Site> {
-    if let Some((start, end)) = plan::call_name_at(program, offset) {
+    if let Some((start, end)) = call_site::call_name_at(program, offset) {
         return Some(Site::Call(start, end));
     }
     innermost_at(program, offset, |node| {

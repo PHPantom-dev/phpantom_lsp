@@ -7,7 +7,7 @@
 
 use crate::common::{
     completion_response, initialize_with_options, line_of, message_text, open_document,
-    position_in, rename, response_labels, uri_for,
+    position_in, relative_path, rename, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -126,16 +126,6 @@ async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 async fn definition(
     backend: &Backend,
     dir: &tempfile::TempDir,
@@ -145,7 +135,7 @@ async fn definition(
     definitions_at(backend, &uri_for(dir, path), at)
         .await
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect()
 }
 
@@ -194,7 +184,7 @@ async fn references_and_renames_of_a_block_method_include_the_layouts() {
     let mut found: Vec<(String, u32)> = references_at(&backend, &uri_for(&dir, LINKS_PATH), at)
         .await
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     assert_eq!(
@@ -221,7 +211,7 @@ async fn references_and_renames_of_a_block_method_include_the_layouts() {
         .flat_map(|(uri, edits)| {
             edits.iter().map(|edit| {
                 (
-                    relative(&dir, uri),
+                    relative_path(&dir, uri),
                     edit.range.start.line,
                     edit.new_text.clone(),
                 )

@@ -1,8 +1,8 @@
 //! Twig filters and functions: from a template's `|price` and `icon()` to the
 //! PHP behind them, in the project's extensions and in Twig's own.
 use crate::common::{
-    completion_response, hover_text, initialize_with_options, line_of, message_text, open_document,
-    position_in, response_labels, text_document_position,
+    completion_response, hover_string, initialize_with_options, line_of, message_text,
+    open_document, position_in, response_labels, text_document_position,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -155,18 +155,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(S
     })
 }
 
-async fn hover(backend: &Backend, uri: &Uri, position: Position) -> String {
-    let hover = backend
-        .hover(HoverParams {
-            text_document_position_params: text_document_position(uri, position),
-            work_done_progress_params: WorkDoneProgressParams::default(),
-        })
-        .await
-        .unwrap()
-        .expect("a hover");
-    hover_text(&hover).to_string()
-}
-
 /// The Twig filter and function problems a pass reports for the page.
 fn problems(backend: &Backend, uri: &Uri) -> Vec<(String, u32)> {
     let mut diagnostics = Vec::new();
@@ -239,7 +227,7 @@ async fn hover_shows_the_signature_behind_a_filter() {
     let (backend, dir) = workspace(&[PROJECT, VENDOR]).await;
     let page = page_uri(&dir);
 
-    let text = hover(&backend, &page, position_in(PAGE, "price(", 2)).await;
+    let text = hover_string(&backend, &page, position_in(PAGE, "price(", 2)).await;
     assert!(text.contains("**Twig filter** `price`"), "{text}");
     assert!(
         text.contains(
@@ -254,7 +242,7 @@ async fn hover_shows_the_signature_behind_a_filter() {
         "{text}"
     );
 
-    let text = hover(&backend, &page, position_in(PAGE, "upper }}", 2)).await;
+    let text = hover_string(&backend, &page, position_in(PAGE, "upper }}", 2)).await;
     assert!(text.contains("Converts a string to uppercase."), "{text}");
 }
 

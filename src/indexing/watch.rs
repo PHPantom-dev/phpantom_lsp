@@ -768,13 +768,24 @@ impl Backend {
             let Some(client) = &backend.client else {
                 return;
             };
-            let _ = client
+            if let Err(error) = client
                 .unregister_capability(vec![Unregistration {
                     id: WATCHED_FILES_REGISTRATION_ID.to_string(),
                     method: "workspace/didChangeWatchedFiles".to_string(),
                 }])
-                .await;
-            let _ = client.register_capability(vec![registration]).await;
+                .await
+            {
+                let message =
+                    format!("PHPantom: the client refused to replace its file watchers: {error}");
+                backend.log(MessageType::Warning, message).await;
+            }
+            if let Err(error) = client.register_capability(vec![registration]).await {
+                let message = format!(
+                    "PHPantom: the client refused to watch files, so changes on disk may go \
+                     unnoticed: {error}"
+                );
+                backend.log(MessageType::Warning, message).await;
+            }
         });
     }
 

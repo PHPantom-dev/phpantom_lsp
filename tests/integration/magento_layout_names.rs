@@ -4,8 +4,8 @@
 //! in `vendor/` among them, and the PHP that names them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, rename, rename_result, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, message_text, open_document,
+    position_in, relative_path, rename, rename_result, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -169,35 +169,6 @@ const FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The position a few bytes into the first quoted value `needle` holds.
 fn inside(content: &str, needle: &str) -> Position {
     let offset = needle.find(['\'', '"']).map_or(0, |quote| quote + 3);
@@ -216,7 +187,7 @@ async fn definitions(
     let found = definitions_at(backend, &uri_for(dir, path), inside(content, needle)).await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect();
     found.sort();
     found
@@ -238,7 +209,7 @@ async fn hover_variable(
 
 #[tokio::test]
 async fn get_block_returns_the_class_the_layouts_give_the_name() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION)]).await;
     let title = hover_variable(&backend, &dir, ACTION_PATH, ACTION, "$title =").await;
     assert!(
         title.contains("Title|false") || title.contains("Title | false"),
@@ -253,7 +224,7 @@ async fn get_block_returns_the_class_the_layouts_give_the_name() {
 
 #[tokio::test]
 async fn get_child_block_returns_the_class_of_the_child_by_its_alias() {
-    let (backend, dir) = store(&[(CART_PATH, CART)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CART_PATH, CART)]).await;
     let totals = hover_variable(&backend, &dir, CART_PATH, CART, "$totals =").await;
     assert!(
         totals.contains("Totals|false") || totals.contains("Totals | false"),
@@ -263,11 +234,15 @@ async fn get_child_block_returns_the_class_of_the_child_by_its_alias() {
 
 #[tokio::test]
 async fn a_block_name_goes_to_the_layouts_that_declare_it() {
-    let (backend, dir) = store(&[
-        (ACTION_PATH, ACTION),
-        (CART_PATH, CART),
-        (LAYOUT_PATH, LAYOUT),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (ACTION_PATH, ACTION),
+            (CART_PATH, CART),
+            (LAYOUT_PATH, LAYOUT),
+        ],
+    )
     .await;
     // In a module in `vendor/`.
     assert_eq!(
@@ -326,7 +301,12 @@ async fn a_block_name_goes_to_the_layouts_that_declare_it() {
 
 #[tokio::test]
 async fn a_handle_goes_to_its_layout_file() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION), (LAYOUT_PATH, LAYOUT)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(ACTION_PATH, ACTION), (LAYOUT_PATH, LAYOUT)],
+    )
+    .await;
     let compact = vec![(COMPACT_PATH.to_string(), 0)];
     assert_eq!(
         definitions(
@@ -354,7 +334,12 @@ async fn a_handle_goes_to_its_layout_file() {
 
 #[tokio::test]
 async fn references_on_a_block_name_list_the_layouts_and_the_php() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION), (LAYOUT_PATH, LAYOUT)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(ACTION_PATH, ACTION), (LAYOUT_PATH, LAYOUT)],
+    )
+    .await;
     let found = references_at(
         &backend,
         &uri_for(&dir, LAYOUT_PATH),
@@ -363,7 +348,7 @@ async fn references_on_a_block_name_list_the_layouts_and_the_php() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -390,7 +375,7 @@ async fn references_on_a_block_name_list_the_layouts_and_the_php() {
 #[tokio::test]
 async fn get_block_completes_the_names_the_layouts_declare() {
     let source = ACTION.replace("getBlock('nowhere')", "getBlock('')");
-    let (backend, dir) = store(&[(ACTION_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, &source)]).await;
     let uri = uri_for(&dir, ACTION_PATH);
     let at = position_in(&source, "getBlock('')", "getBlock('".len());
     let labels =
@@ -419,7 +404,7 @@ async fn a_layout_completes_block_names_and_handles() {
         "referenceBlock name=\"page.title\"",
         "referenceBlock name=\"\"",
     );
-    let (backend, dir) = store(&[(LAYOUT_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(LAYOUT_PATH, &source)]).await;
     let uri = uri_for(&dir, LAYOUT_PATH);
     let at = position_in(
         &source,
@@ -444,7 +429,7 @@ async fn a_layout_completes_block_names_and_handles() {
 
 #[tokio::test]
 async fn hover_shows_the_class_of_a_block() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION)]).await;
     let uri = uri_for(&dir, ACTION_PATH);
     let at = inside(ACTION, "getBlock('page.title')");
     let hover = hover_text_at(&backend, &uri, at.line, at.character)
@@ -458,7 +443,8 @@ async fn hover_shows_the_class_of_a_block() {
 
 #[tokio::test]
 async fn renaming_a_block_renames_it_in_the_layouts_and_the_php() {
-    let (backend, dir) = store(&[(LAYOUT_PATH, LAYOUT), (CART_PATH, CART)]).await;
+    let (backend, dir) =
+        magento_store(COMPOSER, FILES, &[(LAYOUT_PATH, LAYOUT), (CART_PATH, CART)]).await;
     let at = inside(LAYOUT, "name=\"acme.cart.totals\"");
     let edit = rename(
         &backend,
@@ -474,7 +460,7 @@ async fn renaming_a_block_renames_it_in_the_layouts_and_the_php() {
         .unwrap_or_default()
         .into_iter()
         .flat_map(|(uri, edits)| {
-            let file = relative(&dir, &uri);
+            let file = relative_path(&dir, &uri);
             edits.into_iter().map(move |edit| {
                 assert_eq!(edit.new_text, "acme.cart.summary");
                 (file.clone(), edit.range.start.line)
@@ -508,7 +494,7 @@ async fn renaming_a_block_renames_it_in_the_layouts_and_the_php() {
 
 #[tokio::test]
 async fn a_block_a_module_in_vendor_declares_is_not_renamed() {
-    let (backend, dir) = store(&[(LAYOUT_PATH, LAYOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(LAYOUT_PATH, LAYOUT)]).await;
     let at = inside(LAYOUT, "referenceBlock name=\"page.title\"");
     let result = rename_result(
         &backend,
@@ -532,7 +518,7 @@ async fn a_block_a_module_in_vendor_declares_is_not_renamed() {
 
 #[tokio::test]
 async fn a_name_no_layout_declares_is_not_reported() {
-    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ACTION_PATH, ACTION)]).await;
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, ACTION_PATH).as_str(), ACTION, &mut out);
     let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();

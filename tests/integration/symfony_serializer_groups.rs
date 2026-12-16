@@ -2,8 +2,8 @@
 //! serializer mapping, read by the `groups` of a serialization context.
 
 use crate::common::{
-    completion_response, create_psr4_workspace, open_document, position_in, response_labels,
-    uri_for,
+    completion_response, create_psr4_workspace, open_document, position_in, reference_lines,
+    response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -117,29 +117,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(U
     locations
 }
 
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 #[tokio::test]
 async fn a_context_group_goes_to_the_members_in_it() {
     let (backend, dir) = workspace(&files()).await;
@@ -168,14 +145,14 @@ async fn group_references_reach_attributes_mappings_and_contexts() {
     let (backend, dir) = workspace(&files()).await;
     let user = uri_for(&dir, "src/Entity/User.php");
     let controller = uri_for(&dir, "src/Controller/UserController.php");
-    let found = references(&backend, &user, position_in(USER_PHP, "'user:read'", 2)).await;
+    let found = reference_lines(&backend, &user, position_in(USER_PHP, "'user:read'", 2)).await;
     assert_eq!(
         found,
         vec![(controller, 11), (user.clone(), 7), (user.clone(), 10)]
     );
 
     let yaml = uri_for(&dir, "config/serializer/User.yaml");
-    let found = references(&backend, &yaml, position_in(MAPPING_YAML, "admin", 1)).await;
+    let found = reference_lines(&backend, &yaml, position_in(MAPPING_YAML, "admin", 1)).await;
     assert_eq!(found, vec![(yaml, 3)]);
 }
 

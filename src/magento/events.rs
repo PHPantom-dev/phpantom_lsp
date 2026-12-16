@@ -24,7 +24,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{
     CompletionResponse, Diagnostic, DiagnosticSeverity, Location, Position, Range,
 };
@@ -33,6 +32,7 @@ use super::Area;
 use super::di::{di_name, module_config_paths};
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap, SymbolSpan};
 use crate::types::ClassLikeKind;
 use crate::xml::{XmlEvent, read};
@@ -275,16 +275,14 @@ pub(crate) fn observer_declarations<'a>(
 /// What the project's `events.xml` files declare, kept between requests.
 #[derive(Default)]
 pub(crate) struct EventsState {
-    config: RwLock<Option<Arc<EventsConfig>>>,
-    /// Held while the configuration is assembled, so that it is read once.
-    building: Mutex<()>,
+    config: LazyIndex<EventsConfig>,
 }
 
 impl EventsState {
     /// Forget everything, for a change to an `events.xml`, to the modules,
     /// or to their order.
     pub(crate) fn clear(&self) {
-        *self.config.write() = None;
+        self.config.clear();
     }
 }
 
@@ -301,17 +299,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.events;
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let _building = state.building.lock();
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let config = Arc::new(self.assemble_events_config());
-        *state.config.write() = Some(Arc::clone(&config));
-        config
+        self.magento
+            .events
+            .config
+            .get_or_build(|| self.assemble_events_config())
     }
 
     fn assemble_events_config(&self) -> EventsConfig {

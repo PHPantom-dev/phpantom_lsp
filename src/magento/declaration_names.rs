@@ -206,10 +206,7 @@ impl Backend {
         string_key_kind: StringKeyKind,
         key: &str,
     ) -> Vec<Location> {
-        let reference_key = crate::reference_index::string_key_reference_key(string_key_kind, key);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations =
-            crate::references::find_string_key_usages(&string_key_kind, key, self, &snapshot, true);
+        let mut locations = self.string_key_usages(string_key_kind, key, true);
         // An open file's URI is the client's spelling of the path, which on
         // Windows can differ from the canonical one the configuration holds.
         for location in self.magento_name_locations(string_key_kind, key) {

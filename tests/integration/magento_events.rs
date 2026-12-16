@@ -4,8 +4,8 @@
 //! observer, and the observers Magento cannot run.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, rename, rename_result, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, message_text, open_document,
+    position_in, rename, rename_result, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -145,25 +145,6 @@ const FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
 /// The file `location` is in, relative to the store, with `/` separators.
 fn relative(dir: &tempfile::TempDir, location: &Location) -> String {
     let root = dunce::canonicalize(dir.path()).unwrap();
@@ -176,7 +157,7 @@ fn relative(dir: &tempfile::TempDir, location: &Location) -> String {
 
 #[tokio::test]
 async fn a_dispatched_event_goes_to_every_events_xml_that_observes_it() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let found = definitions_at(
         &backend,
         &uri_for(&dir, CHECKOUT_PATH),
@@ -206,7 +187,7 @@ async fn a_dispatched_event_goes_to_every_events_xml_that_observes_it() {
 
 #[tokio::test]
 async fn an_observed_event_goes_to_the_places_that_dispatch_it() {
-    let (backend, dir) = store(&[(EVENTS_PATH, EVENTS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(EVENTS_PATH, EVENTS)]).await;
     let found = definitions_at(
         &backend,
         &uri_for(&dir, EVENTS_PATH),
@@ -230,7 +211,7 @@ async fn an_observed_event_goes_to_the_places_that_dispatch_it() {
 
 #[tokio::test]
 async fn references_list_the_dispatches_and_the_observing_events_xml() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let found = references_at(
         &backend,
         &uri_for(&dir, CHECKOUT_PATH),
@@ -271,7 +252,7 @@ async fn references_list_the_dispatches_and_the_observing_events_xml() {
 #[tokio::test]
 async fn dispatch_completes_the_observed_event_names() {
     let source = CHECKOUT.replace("dispatch('acme_nobody_listens')", "dispatch('sa')");
-    let (backend, dir) = store(&[(CHECKOUT_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, &source)]).await;
     let uri = uri_for(&dir, CHECKOUT_PATH);
     let at = position_in(&source, "dispatch('sa')", "dispatch('sa".len());
     let labels =
@@ -302,7 +283,7 @@ async fn dispatch_completes_the_observed_event_names() {
 
 #[tokio::test]
 async fn an_events_xml_completes_the_names_other_modules_observe() {
-    let (backend, dir) = store(&[(EVENTS_PATH, EVENTS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(EVENTS_PATH, EVENTS)]).await;
     let uri = uri_for(&dir, EVENTS_PATH);
     let at = position_in(EVENTS, "<event name=\"sal\"", "<event name=\"sal".len());
     let labels =
@@ -312,7 +293,7 @@ async fn an_events_xml_completes_the_names_other_modules_observe() {
 
 #[tokio::test]
 async fn hover_on_a_dispatched_event_lists_its_observers() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let uri = uri_for(&dir, CHECKOUT_PATH);
     let at = position_in(CHECKOUT, "acme_cart_checked_out", 3);
     let hover = hover_text_at(&backend, &uri, at.line, at.character)
@@ -337,7 +318,7 @@ async fn hover_on_a_dispatched_event_lists_its_observers() {
 
 #[tokio::test]
 async fn an_event_nothing_observes_is_not_reported() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, CHECKOUT_PATH).as_str(), CHECKOUT, &mut out);
     let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
@@ -351,7 +332,7 @@ async fn an_event_nothing_observes_is_not_reported() {
 
 #[tokio::test]
 async fn an_observer_that_is_no_observer_interface_is_reported() {
-    let (backend, dir) = store(&[(EVENTS_PATH, EVENTS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(EVENTS_PATH, EVENTS)]).await;
     let mut out = Vec::new();
     backend.collect_resource_diagnostics(uri_for(&dir, EVENTS_PATH).as_str(), EVENTS, &mut out);
     let messages: Vec<(u32, String)> = out
@@ -381,7 +362,7 @@ async fn an_observer_that_is_no_observer_interface_is_reported() {
 
 #[tokio::test]
 async fn an_observer_has_a_lens_to_the_places_that_dispatch_its_event() {
-    let (backend, dir) = store(&[(NOTIFY_PATH, NOTIFY)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(NOTIFY_PATH, NOTIFY)]).await;
     let lenses = backend
         .handle_code_lens(uri_for(&dir, NOTIFY_PATH).as_str(), NOTIFY)
         .unwrap_or_default();
@@ -434,7 +415,12 @@ fn edited_lines(
 
 #[tokio::test]
 async fn renaming_an_event_renames_its_dispatches_and_observers() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)],
+    )
+    .await;
     let expected = vec![
         (
             CHECKOUT_PATH.to_string(),
@@ -462,7 +448,12 @@ async fn renaming_an_event_renames_its_dispatches_and_observers() {
 
 #[tokio::test]
 async fn an_event_fired_or_observed_outside_the_project_is_not_renamed() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)],
+    )
+    .await;
     // A module in `vendor/` observes it.
     let at = position_in(CHECKOUT, "acme_cart_checked_out", 3);
     let result = rename_result(
@@ -548,7 +539,7 @@ fn disabled_observer_diagnostics(
 
 #[tokio::test]
 async fn a_disabled_observer_that_names_none_is_reported() {
-    let (backend, dir) = store(&[(ADMIN_EVENTS_PATH, ADMIN_EVENTS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(ADMIN_EVENTS_PATH, ADMIN_EVENTS)]).await;
 
     // A global observer, or one the file itself declares, is turned off; a
     // misspelt name, one of another area, and one of another event are
@@ -574,7 +565,7 @@ async fn a_disabled_observer_that_names_none_is_reported() {
 
 #[tokio::test]
 async fn a_core_module_disabling_a_global_observer_in_its_area_is_not_reported() {
-    let (backend, dir) = store(&[(SALES_EVENTS_PATH, SALES_EVENTS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SALES_EVENTS_PATH, SALES_EVENTS)]).await;
 
     assert_eq!(
         disabled_observer_diagnostics(&backend, &dir, SALES_EVENTS_PATH, SALES_EVENTS),
@@ -588,7 +579,7 @@ async fn a_global_disable_reaches_an_observer_only_an_area_declares() {
         "<event name=\"sal\"/>",
         "<event name=\"acme_cart_checked_out\">\n        <observer name=\"sales_track\" disabled=\"true\"/>\n        <observer name=\"sales_trak\" disabled=\"true\"/>\n    </event>",
     );
-    let (backend, dir) = store(&[(EVENTS_PATH, &global)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(EVENTS_PATH, &global)]).await;
 
     // Each area's configuration is merged over the global one, so the
     // storefront's observer is turned off.

@@ -5,11 +5,10 @@
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, response_labels, uri_for,
+    open_document, position_in, relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
-use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
     "require": { "magento/framework": "*" },
@@ -153,16 +152,6 @@ async fn store_with(extra: &[(&str, &str)], open: &[(&str, &str)]) -> (Backend, 
     (backend, dir)
 }
 
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The files and lines of what go-to-definition finds a few bytes into
 /// the first string `needle` holds in the file at `path`, sorted.
 async fn definitions(
@@ -181,7 +170,7 @@ async fn definitions(
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect();
     found.sort();
     found
@@ -248,7 +237,7 @@ async fn references_on_an_action_list_the_paths_that_reach_it() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -280,7 +269,7 @@ async fn references_on_a_path_list_each_spelling_and_the_action() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     assert_eq!(
@@ -419,7 +408,7 @@ async fn xml_definitions(
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect();
     found.sort();
     found
@@ -496,7 +485,7 @@ async fn references_on_an_action_list_the_xml_of_its_area() {
         .await;
         let mut found: Vec<(String, u32)> = found
             .iter()
-            .map(|(uri, line)| (relative(&dir, uri), *line))
+            .map(|(uri, line)| (relative_path(&dir, uri), *line))
             .collect();
         found.sort();
         found.dedup();

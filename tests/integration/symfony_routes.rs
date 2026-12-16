@@ -1,13 +1,12 @@
 //! Symfony route names, from their declarations in `#[Route]` attributes,
 //! routing YAML and XML, and PHP routing configurators to the PHP and Twig
 //! that generate their URLs.
-use crate::common::message_text;
+use crate::common::{definition_lines, message_text, reference_lines};
 
 use crate::common::{
     completion_labels, create_psr4_workspace, open_document, position_in, uri_for,
 };
 use phpantom_lsp::Backend;
-use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
@@ -165,53 +164,6 @@ async fn workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    let locations = match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    };
-    locations
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect()
-}
-
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 fn sorted(mut locations: Vec<(Uri, u32)>) -> Vec<(Uri, u32)> {
     locations.sort();
     locations
@@ -223,7 +175,7 @@ async fn a_generated_url_goes_to_the_route_attribute_with_its_class_prefix() {
     let controller = uri_for(&dir, "src/Controller/PostController.php");
 
     // `index` under the class's `admin_post_` prefix.
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &controller,
         position_in(CONTROLLER_PHP, "generate('admin_post_index')", 12),
@@ -232,7 +184,7 @@ async fn a_generated_url_goes_to_the_route_attribute_with_its_class_prefix() {
     assert_eq!(found, vec![(controller.clone(), 10)]);
 
     // `offsetGet()` on something that is not a URL generator names nothing.
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &controller,
         position_in(CONTROLLER_PHP, "offsetGet('admin_post_index')", 12),
@@ -254,7 +206,7 @@ async fn references_reach_yaml_twig_and_php() {
     let controller = uri_for(&dir, "src/Controller/PostController.php");
     let twig = uri_for(&dir, "templates/home.html.twig");
 
-    let found = references(&backend, &yaml, position_in(ROUTES_YAML, "app_home:", 2)).await;
+    let found = reference_lines(&backend, &yaml, position_in(ROUTES_YAML, "app_home:", 2)).await;
     assert_eq!(
         found,
         sorted(vec![
@@ -266,7 +218,7 @@ async fn references_reach_yaml_twig_and_php() {
     );
 
     // From the template, to the attribute it names.
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &twig,
         position_in(TEMPLATE_TWIG, "url('admin_post_index')", 6),
@@ -275,7 +227,7 @@ async fn references_reach_yaml_twig_and_php() {
     assert_eq!(found, vec![(controller.clone(), 10)]);
 
     // The alias names the route above it.
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &yaml,
         position_in(ROUTES_YAML, "alias: app_home", 9),
@@ -320,7 +272,8 @@ final class LinkController extends AbstractController
         ("'app_xml'", "config/routes.xml", 2),
         ("'app_legacy'", "config/routes.php", 4),
     ] {
-        let found = definitions(&backend, &consumer_uri, position_in(consumer, needle, 3)).await;
+        let found =
+            definition_lines(&backend, &consumer_uri, position_in(consumer, needle, 3)).await;
         assert_eq!(found, vec![(uri_for(&dir, file), line)], "for {needle}");
     }
 }
@@ -733,10 +686,10 @@ final class LinkController extends AbstractController
         route_problems(&backend, &consumer_uri, consumer),
         vec!["Unknown route 'start'".to_string()]
     );
-    let found = definitions(&backend, &consumer_uri, position_in(consumer, "'home'", 2)).await;
+    let found = definition_lines(&backend, &consumer_uri, position_in(consumer, "'home'", 2)).await;
     assert_eq!(found, vec![(routes_uri.clone(), 5)]);
     // The route the alias reads is a reference to it.
-    let found = references(
+    let found = reference_lines(
         &backend,
         &routes_uri,
         position_in(routes_php, "'app_legacy'", 2),
@@ -949,7 +902,7 @@ async fn a_composed_name_goes_to_its_declaration() {
             4,
         ),
     ] {
-        let found = definitions(
+        let found = definition_lines(
             &backend,
             &consumer,
             position_in(COMPOSED_CONSUMER, needle, 2),
@@ -959,7 +912,7 @@ async fn a_composed_name_goes_to_its_declaration() {
     }
 
     // References include the declaration the name is composed from.
-    let found = references(
+    let found = reference_lines(
         &backend,
         &consumer,
         position_in(COMPOSED_CONSUMER, "'admin_post_edit'", 2),

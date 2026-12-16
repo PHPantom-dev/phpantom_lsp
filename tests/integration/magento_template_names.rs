@@ -4,7 +4,7 @@
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, rename_result, response_labels, uri_for,
+    open_document, position_in, relative_path, rename_result, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -148,16 +148,6 @@ async fn open_all(backend: &Backend, dir: &tempfile::TempDir, open: &[(&str, &st
     }
 }
 
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 async fn definition_files(
     backend: &Backend,
     dir: &tempfile::TempDir,
@@ -167,7 +157,7 @@ async fn definition_files(
     let mut found: Vec<String> = definitions_at(backend, &uri_for(dir, path), position)
         .await
         .iter()
-        .map(|location| relative(dir, &location.uri))
+        .map(|location| relative_path(dir, &location.uri))
         .collect();
     found.sort();
     found
@@ -269,7 +259,7 @@ async fn references_list_every_name_of_the_template_and_its_files() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
 
@@ -438,7 +428,7 @@ async fn renaming_a_template_renames_its_names_and_moves_its_files() {
             DocumentChange::RenameFile(rename) => {
                 let new_path = rename.new_uri.to_file_path().unwrap();
                 moves.push((
-                    relative(&dir, &rename.old_uri),
+                    relative_path(&dir, &rename.old_uri),
                     new_path
                         .strip_prefix(dunce::canonicalize(dir.path()).unwrap())
                         .or_else(|_| new_path.strip_prefix(dir.path()))
@@ -448,7 +438,7 @@ async fn renaming_a_template_renames_its_names_and_moves_its_files() {
                 ));
             }
             DocumentChange::TextDocumentEdit(edit) => {
-                let file = relative(&dir, &edit.text_document.text_document_identifier.uri);
+                let file = relative_path(&dir, &edit.text_document.text_document_identifier.uri);
                 for edit in edit.edits {
                     let Edit::TextEdit(edit) = edit else {
                         panic!("an annotated edit");

@@ -17,12 +17,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{Location, Position};
 
 use super::di::module_config_paths;
 use super::generated::{Generated, generated_kind};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::xml::{XmlEvent, read};
 
 /// The file name of the extension attribute configuration.
@@ -158,16 +158,14 @@ impl ExtensionAttributes {
 /// requests.
 #[derive(Default)]
 pub(crate) struct ExtensionAttributesState {
-    attributes: RwLock<Option<Arc<ExtensionAttributes>>>,
-    /// Held while the files are read, so that they are read once.
-    building: Mutex<()>,
+    attributes: LazyIndex<ExtensionAttributes>,
 }
 
 impl ExtensionAttributesState {
     /// Forget everything.  Whether anything was known, which the classes
     /// generated from it may have read.
     pub(crate) fn clear(&self) -> bool {
-        self.attributes.write().take().is_some()
+        self.attributes.clear()
     }
 }
 
@@ -178,17 +176,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.extension_attributes;
-        if let Some(attributes) = state.attributes.read().as_ref() {
-            return Arc::clone(attributes);
-        }
-        let _building = state.building.lock();
-        if let Some(attributes) = state.attributes.read().as_ref() {
-            return Arc::clone(attributes);
-        }
-        let attributes = Arc::new(self.read_extension_attributes());
-        *state.attributes.write() = Some(Arc::clone(&attributes));
-        attributes
+        self.magento
+            .extension_attributes
+            .attributes
+            .get_or_build(|| self.read_extension_attributes())
     }
 
     fn read_extension_attributes(&self) -> ExtensionAttributes {

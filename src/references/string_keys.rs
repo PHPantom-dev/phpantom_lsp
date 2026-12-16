@@ -351,3 +351,49 @@ pub(crate) fn find_string_key_usages<'a>(
     }
     locations
 }
+
+/// Add the locations `found` that `locations` does not hold yet.
+#[cfg(feature = "magento")]
+pub(crate) fn extend_unique(
+    locations: &mut Vec<Location>,
+    found: impl IntoIterator<Item = Location>,
+) {
+    for location in found {
+        if !locations.contains(&location) {
+            locations.push(location);
+        }
+    }
+}
+
+#[cfg(feature = "magento")]
+impl crate::Backend {
+    /// [`find_string_key_usages`] over the workspace files the reference
+    /// index lists for the key.
+    pub(crate) fn string_key_usages(
+        &self,
+        kind: crate::symbol_map::StringKeyKind,
+        key: &str,
+        include_writes: bool,
+    ) -> Vec<Location> {
+        let reference_key = crate::reference_index::string_key_reference_key(kind, key);
+        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
+        find_string_key_usages(&kind, key, self, &snapshot, include_writes)
+    }
+
+    /// The places in the workspace that name `key`, and what `declarations`
+    /// finds when `include_declaration` holds, for a kind whose
+    /// declarations may be in files no workspace walk reads.
+    pub(crate) fn string_key_references_with(
+        &self,
+        kind: crate::symbol_map::StringKeyKind,
+        key: &str,
+        include_declaration: bool,
+        declarations: impl FnOnce() -> Vec<Location>,
+    ) -> Vec<Location> {
+        let mut locations = self.string_key_usages(kind, key, include_declaration);
+        if include_declaration {
+            extend_unique(&mut locations, declarations());
+        }
+        locations
+    }
+}

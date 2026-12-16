@@ -15,6 +15,7 @@ use parking_lot::{Mutex, ReentrantMutex, RwLock};
 use crate::ci_map::{CiMap, CiSet};
 use crate::class_aliases::ClassAliasIndex;
 use crate::classmap_scanner::{GlobalNames, WorkspaceScanResult};
+use crate::lazy_index::LazyIndex;
 use crate::php_type::PhpType;
 use crate::subtype_index::{HeaderSubtypes, SubtypeCache};
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo};
@@ -113,10 +114,7 @@ pub(crate) struct SymbolIndex {
     /// The `extends`/`implements` edges of every class the class index and
     /// the stubs know, parsed or not, and the method names they declare,
     /// read once the class index is complete.  See [`crate::subtype_index`].
-    pub(crate) header_subtypes: Arc<RwLock<Option<Arc<HeaderSubtypes>>>>,
-    /// Held while [`header_subtypes`](Self::header_subtypes) is read, so
-    /// that it is read once.
-    pub(crate) header_subtypes_build: Arc<Mutex<()>>,
+    pub(crate) header_subtypes: Arc<LazyIndex<HeaderSubtypes>>,
     /// Bumped whenever the subtypes of a class, or the members one of them
     /// has, may have changed.
     pub(crate) subtype_generation: Arc<AtomicU64>,
@@ -180,8 +178,7 @@ impl SymbolIndex {
             function_not_found_cache: Arc::new(RwLock::new(CiSet::new())),
             gti_index: Arc::new(RwLock::new(HashMap::new())),
             gti_parents_index: Arc::new(RwLock::new(HashMap::new())),
-            header_subtypes: Arc::new(RwLock::new(None)),
-            header_subtypes_build: Arc::new(Mutex::new(())),
+            header_subtypes: Arc::default(),
             subtype_generation: Arc::new(AtomicU64::new(0)),
             subtype_cache: Arc::new(Mutex::new(SubtypeCache::default())),
             parsed_method_names: Arc::new(RwLock::new(HashSet::new())),

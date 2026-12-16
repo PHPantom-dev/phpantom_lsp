@@ -5,7 +5,7 @@
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, message_text, open_document,
-    position_in, response_labels, uri_for,
+    position_in, relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -103,16 +103,6 @@ async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The files of what go-to-definition finds at `at` in the file at `path`,
 /// in the order it gives them.
 async fn definitions(
@@ -124,7 +114,7 @@ async fn definitions(
     definitions_at(backend, &uri_for(dir, path), at)
         .await
         .iter()
-        .map(|location| relative(dir, &location.uri))
+        .map(|location| relative_path(dir, &location.uri))
         .collect()
 }
 
@@ -191,7 +181,7 @@ async fn references_list_every_layout_that_names_a_static_file() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();

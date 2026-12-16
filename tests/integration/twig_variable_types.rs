@@ -1,7 +1,7 @@
 //! The types of Twig template variables: what the renders pass them, what
 //! the template sets them to, and the attributes read off them.
 use crate::common::{
-    completion_response, create_psr4_workspace, hover_text, line_of, open_document, position_in,
+    completion_response, create_psr4_workspace, hover_string, line_of, open_document, position_in,
     response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
@@ -142,18 +142,6 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-async fn hover(backend: &Backend, uri: &Uri, position: Position) -> String {
-    let hover = backend
-        .hover(HoverParams {
-            text_document_position_params: text_document_position(uri, position),
-            work_done_progress_params: WorkDoneProgressParams::default(),
-        })
-        .await
-        .unwrap()
-        .expect("a hover");
-    hover_text(&hover).to_string()
-}
-
 async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(String, u32)> {
     let response = backend
         .goto_definition(DefinitionParams {
@@ -192,14 +180,14 @@ async fn a_variable_holds_what_the_renders_pass() {
         // A global holds what the extension returns.
         ("editor.name", "`App\\Entity\\Author`"),
     ] {
-        let text = hover(&backend, &show, position_in(SHOW_TWIG, needle, 1)).await;
+        let text = hover_string(&backend, &show, position_in(SHOW_TWIG, needle, 1)).await;
         assert!(text.contains(expected), "{needle}: {text}");
     }
     // An included template holds what the one including it passes on.
     let partial = uri_for(&dir, "templates/post/_comment.html.twig");
-    let text = hover(&backend, &partial, position_in(COMMENT_TWIG, "text", 1)).await;
+    let text = hover_string(&backend, &partial, position_in(COMMENT_TWIG, "text", 1)).await;
     assert!(text.contains("`string`"), "{text}");
-    let text = hover(&backend, &partial, position_in(COMMENT_TWIG, "comment", 1)).await;
+    let text = hover_string(&backend, &partial, position_in(COMMENT_TWIG, "comment", 1)).await;
     assert!(text.contains("`App\\Entity\\Comment`"), "{text}");
 }
 
@@ -207,7 +195,7 @@ async fn a_variable_holds_what_the_renders_pass() {
 async fn a_context_built_in_a_variable_names_its_entries() {
     let (backend, dir) = workspace().await;
     let author = uri_for(&dir, "templates/author/show.html.twig");
-    let text = hover(
+    let text = hover_string(
         &backend,
         &author,
         position_in(AUTHOR_TWIG, "author.name", 1),
@@ -218,10 +206,10 @@ async fn a_context_built_in_a_variable_names_its_entries() {
         text.contains("Passed by `src/Controller/PostController.php`"),
         "{text}"
     );
-    let text = hover(&backend, &author, position_in(AUTHOR_TWIG, "post.title", 1)).await;
+    let text = hover_string(&backend, &author, position_in(AUTHOR_TWIG, "post.title", 1)).await;
     assert!(text.contains("`App\\Entity\\Post`"), "{text}");
     // The `types` tag's declaration is what the template holds.
-    let text = hover(
+    let text = hover_string(
         &backend,
         &author,
         position_in(AUTHOR_TWIG, "featured.title", 1),
@@ -247,10 +235,10 @@ async fn attributes_lead_to_the_members_they_read() {
         definitions(&backend, &author, position_in(AUTHOR_TWIG, "title }}{%", 1)).await,
         vec![("Post.php".to_string(), line_of(POST_PHP, "getTitle"))]
     );
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "title }}", 0)).await;
+    let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "title }}", 0)).await;
     assert!(text.contains("function getTitle(): string"), "{text}");
     // The variable itself still hovers as the variable.
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "post.author", 1)).await;
+    let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "post.author", 1)).await;
     assert!(text.contains("**Twig variable** `post`"), "{text}");
 }
 

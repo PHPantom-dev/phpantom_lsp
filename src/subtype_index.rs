@@ -209,7 +209,7 @@ impl SymbolIndex {
     /// changes the subtypes of its parent, and a method name they did not
     /// list (one typed in the editor) is now declared.
     pub(crate) fn note_parsed_classes(&self, classes: &[Arc<ClassInfo>]) {
-        let headers = self.header_subtypes.read().clone();
+        let headers = self.header_subtypes.get();
         let mut new_names: Vec<u64> = Vec::new();
         let mut new_edge = false;
         for class in classes {
@@ -399,22 +399,15 @@ impl Backend {
 
     /// The header edges, read on first use.
     fn header_subtypes(&self) -> Arc<HeaderSubtypes> {
-        if let Some(headers) = self.symbols.header_subtypes.read().as_ref() {
-            return Arc::clone(headers);
-        }
-        let _building = self.symbols.header_subtypes_build.lock();
-        if let Some(headers) = self.symbols.header_subtypes.read().as_ref() {
-            return Arc::clone(headers);
-        }
-        let headers = Arc::new(self.scan_header_subtypes());
-        *self.symbols.header_subtypes.write() = Some(Arc::clone(&headers));
-        headers
+        self.symbols
+            .header_subtypes
+            .get_or_build(|| self.scan_header_subtypes())
     }
 
     /// Drop the header edges, to be read again from the files as they
     /// now are.
     pub(crate) fn clear_header_subtypes(&self) {
-        *self.symbols.header_subtypes.write() = None;
+        self.symbols.header_subtypes.clear();
         self.symbols.note_subtype_change();
     }
 

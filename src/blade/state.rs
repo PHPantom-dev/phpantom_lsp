@@ -37,10 +37,22 @@ impl crate::Backend {
         }
     }
 
-    /// Forget what is tracked about the template at `uri`, a file that is
-    /// gone.
+    /// Forget what is tracked about the Blade or component file at `uri`,
+    /// which is gone, closed, or about to be parsed again.
+    ///
+    /// The name of a multi-file component's class goes only with the file
+    /// itself: the parsed templates that use the name do not register it
+    /// again when the PHP file is merely parsed again.
     pub(crate) fn forget_blade_uri(&self, uri: &str) {
         self.blade.uris.write().remove(uri);
         self.blade.injected_vars.write().remove(uri);
+        if !self.multi_file_class_names_in(uri).is_empty()
+            && !crate::util::uri_to_path(uri).is_some_and(|path| path.is_file())
+        {
+            self.blade
+                .multi_file_classes
+                .write()
+                .retain(|_, entry| !entry.is_in(uri));
+        }
     }
 }

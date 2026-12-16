@@ -15,11 +15,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::Location;
 
 use super::di::di_name;
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::xml::{XmlEvent, read};
 
 /// Whether `uri` names a module's `etc/webapi.xml`.
@@ -117,27 +117,21 @@ pub(crate) struct WebapiRoutes {
 /// What the modules' `webapi.xml` files declare, kept between requests.
 #[derive(Default)]
 pub(crate) struct WebapiState {
-    routes: RwLock<Option<Arc<WebapiRoutes>>>,
-    /// Held while the routes are read, so that they are read once.
-    building: Mutex<()>,
+    routes: LazyIndex<WebapiRoutes>,
     /// The methods the project's own routes reach.
-    pub(super) reach: RwLock<Option<Arc<super::webapi_docblocks::WebapiReach>>>,
-    /// Held while the reached methods are read.
-    pub(super) building_reach: Mutex<()>,
+    pub(super) reach: LazyIndex<super::webapi_docblocks::WebapiReach>,
 }
 
 impl WebapiState {
     /// Forget everything, for a change to a `webapi.xml` or to the modules.
     pub(crate) fn clear(&self) {
-        *self.routes.write() = None;
+        self.routes.clear();
         self.forget_reach();
     }
 
     /// Forget which methods the routes reach, for a change to a PHP file.
     pub(crate) fn forget_reach(&self) {
-        if self.reach.read().is_some() {
-            *self.reach.write() = None;
-        }
+        self.reach.clear();
     }
 }
 
@@ -148,17 +142,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.webapi;
-        if let Some(routes) = state.routes.read().as_ref() {
-            return Arc::clone(routes);
-        }
-        let _building = state.building.lock();
-        if let Some(routes) = state.routes.read().as_ref() {
-            return Arc::clone(routes);
-        }
-        let routes = Arc::new(self.read_webapi_routes());
-        *state.routes.write() = Some(Arc::clone(&routes));
-        routes
+        self.magento
+            .webapi
+            .routes
+            .get_or_build(|| self.read_webapi_routes())
     }
 
     fn read_webapi_routes(&self) -> WebapiRoutes {

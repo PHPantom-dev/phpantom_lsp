@@ -45,11 +45,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::Area;
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
+use crate::references::extend_unique;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{TypingSite, XmlEvent, read};
 
@@ -616,16 +617,14 @@ fn collect_actions(module: &str, dir: &Path, routes: &mut Routes) {
 /// The project's routes and actions, kept between requests.
 #[derive(Default)]
 pub(crate) struct RoutesState {
-    routes: RwLock<Option<Arc<Routes>>>,
-    /// Held while the routes are assembled, so that they are read once.
-    building: Mutex<()>,
+    routes: LazyIndex<Routes>,
 }
 
 impl RoutesState {
     /// Forget everything, for a change to a `routes.xml`, an action, or the
     /// modules.
     pub(crate) fn clear(&self) {
-        *self.routes.write() = None;
+        self.routes.clear();
     }
 }
 
@@ -636,17 +635,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.routes;
-        if let Some(routes) = state.routes.read().as_ref() {
-            return Arc::clone(routes);
-        }
-        let _building = state.building.lock();
-        if let Some(routes) = state.routes.read().as_ref() {
-            return Arc::clone(routes);
-        }
-        let routes = Arc::new(self.assemble_routes());
-        *state.routes.write() = Some(Arc::clone(&routes));
-        routes
+        self.magento
+            .routes
+            .routes
+            .get_or_build(|| self.assemble_routes())
     }
 
     fn assemble_routes(&self) -> Routes {
@@ -800,14 +792,12 @@ impl Backend {
         }
         let mut locations = self.magento_url_path_usages(keys);
         if include_declaration {
-            for location in actions
-                .into_iter()
-                .filter_map(|fqn| self.class_declaration_location(fqn))
-            {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
+            extend_unique(
+                &mut locations,
+                actions
+                    .into_iter()
+                    .filter_map(|fqn| self.class_declaration_location(fqn)),
+            );
         }
         locations
     }
@@ -817,15 +807,7 @@ impl Backend {
         let kind = StringKeyKind::MagentoUrlPath;
         let mut locations: Vec<Location> = Vec::new();
         for key in keys {
-            let reference_key = crate::reference_index::string_key_reference_key(kind, &key);
-            let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-            for location in
-                crate::references::find_string_key_usages(&kind, &key, self, &snapshot, false)
-            {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
+            extend_unique(&mut locations, self.string_key_usages(kind, &key, false));
         }
         locations
     }

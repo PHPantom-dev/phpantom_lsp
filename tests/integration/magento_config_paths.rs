@@ -5,12 +5,11 @@
 //! and the files a `system.xml` includes among them.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, message_text, open_document,
+    position_in, relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
-use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
     "require": { "magento/framework": "*" },
@@ -159,35 +158,6 @@ const FILES: &[(&str, &str)] = &[
     (PAYMENT_CONFIG_PATH, PAYMENT_CONFIG),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The files and lines of what go-to-definition finds a few bytes into
 /// the first string `needle` holds in the file at `path`, sorted.
 async fn definitions(
@@ -206,7 +176,7 @@ async fn definitions(
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
         .collect();
     found.sort();
     found
@@ -214,7 +184,7 @@ async fn definitions(
 
 #[tokio::test]
 async fn a_read_path_goes_to_its_admin_field_and_its_defaults() {
-    let (backend, dir) = store(&[(SETTINGS_PATH, SETTINGS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, SETTINGS)]).await;
     let found = definitions(
         &backend,
         &dir,
@@ -238,7 +208,7 @@ async fn a_read_path_goes_to_its_admin_field_and_its_defaults() {
 
 #[tokio::test]
 async fn a_constant_that_holds_a_path_goes_to_its_declarations() {
-    let (backend, dir) = store(&[(SETTINGS_PATH, SETTINGS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, SETTINGS)]).await;
     let found = definitions(
         &backend,
         &dir,
@@ -269,7 +239,7 @@ async fn a_constant_that_holds_a_path_goes_to_its_declarations() {
 
 #[tokio::test]
 async fn a_path_an_included_file_declares_goes_to_that_file() {
-    let (backend, dir) = store(&[(SETTINGS_PATH, SETTINGS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, SETTINGS)]).await;
     let found = definitions(
         &backend,
         &dir,
@@ -292,7 +262,7 @@ async fn a_path_an_included_file_declares_goes_to_that_file() {
 
 #[tokio::test]
 async fn references_list_the_reads_the_constants_and_the_declarations() {
-    let (backend, dir) = store(&[(SYSTEM_PATH, SYSTEM)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SYSTEM_PATH, SYSTEM)]).await;
     let found = references_at(
         &backend,
         &uri_for(&dir, SYSTEM_PATH),
@@ -301,7 +271,7 @@ async fn references_list_the_reads_the_constants_and_the_declarations() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
 
@@ -334,7 +304,7 @@ async fn get_value_completes_the_declared_paths() {
         "getValue('acme_shop/checkout/set_elsewhere')",
         "getValue('pay')",
     );
-    let (backend, dir) = store(&[(SETTINGS_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, &source)]).await;
     let uri = uri_for(&dir, SETTINGS_PATH);
     let at = position_in(&source, "getValue('pay')", "getValue('pay".len());
     let labels =
@@ -369,7 +339,7 @@ async fn a_path_constant_completes_the_declared_paths() {
         "XML_PATH_LIMIT = 'acme_shop/checkout/limit'",
         "XML_PATH_LIMIT = 'acme'",
     );
-    let (backend, dir) = store(&[(SETTINGS_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, &source)]).await;
     let uri = uri_for(&dir, SETTINGS_PATH);
     let at = position_in(&source, "= 'acme'", "= 'acme".len());
     let labels =
@@ -390,7 +360,7 @@ async fn a_path_constant_completes_the_declared_paths() {
 
 #[tokio::test]
 async fn hover_shows_the_field_label_and_the_default() {
-    let (backend, dir) = store(&[(SETTINGS_PATH, SETTINGS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, SETTINGS)]).await;
     let uri = uri_for(&dir, SETTINGS_PATH);
     let at = position_in(SETTINGS, "getValue('acme_shop/checkout/limit'", 12);
     let hover = hover_text_at(&backend, &uri, at.line, at.character)
@@ -424,7 +394,7 @@ async fn hover_shows_the_field_label_and_the_default() {
 
 #[tokio::test]
 async fn a_path_nothing_declares_is_not_reported() {
-    let (backend, dir) = store(&[(SETTINGS_PATH, SETTINGS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(SETTINGS_PATH, SETTINGS)]).await;
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, SETTINGS_PATH).as_str(), SETTINGS, &mut out);
     let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
@@ -438,7 +408,7 @@ async fn a_path_nothing_declares_is_not_reported() {
 
 #[tokio::test]
 async fn an_included_file_reads_its_fields_where_it_is_included() {
-    let (backend, dir) = store(&[(CARD_PATH, CARD)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CARD_PATH, CARD)]).await;
     let uri = uri_for(&dir, CARD_PATH);
     let at = position_in(CARD, "\"active\"", 2);
     let hover = hover_text_at(&backend, &uri, at.line, at.character)
@@ -460,7 +430,7 @@ async fn structure_items(
     back: usize,
 ) -> Vec<(String, Option<String>)> {
     let source = content.replacen(from, needle, 1);
-    let (backend, dir) = store(&[(path, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(path, &source)]).await;
     let uri = uri_for(&dir, path);
     let at = position_in(
         &source,

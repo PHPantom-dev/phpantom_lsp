@@ -59,10 +59,7 @@ impl Backend {
 
     /// The strings the object manager is given that name `name`.
     pub(crate) fn magento_object_type_strings(&self, name: &str) -> Vec<Location> {
-        let kind = StringKeyKind::MagentoObjectType;
-        let reference_key = crate::reference_index::string_key_reference_key(kind, name);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        crate::references::find_string_key_usages(&kind, name, self, &snapshot, true)
+        self.string_key_usages(StringKeyKind::MagentoObjectType, name, true)
     }
 
     /// Every place that names the class or virtual type `name`: its class

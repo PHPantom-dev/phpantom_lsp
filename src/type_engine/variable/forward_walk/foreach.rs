@@ -1682,7 +1682,7 @@ pub(crate) fn bind_foreach_value<'b>(
     };
     // `foreach ($items as $this->current)` writes each element to the
     // property in turn.
-    if super::assignment::is_property_target(value_expr) {
+    if super::property_writes::is_property_target(value_expr) {
         let types = iter_type
             .as_ref()
             .and_then(|it| {
@@ -1692,7 +1692,7 @@ pub(crate) fn bind_foreach_value<'b>(
                 )
             })
             .map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
-        super::assignment::record_property_write(value_expr, types, scope, ctx);
+        super::property_writes::record_property_write(value_expr, types, scope, ctx);
         return;
     }
     if let Expression::Variable(Variable::Direct(dv)) = value_expr {
@@ -1807,9 +1807,9 @@ pub(crate) fn bind_foreach_value<'b>(
                 }
             });
 
-            if super::assignment::is_property_target(target) {
+            if super::property_writes::is_property_target(target) {
                 let types = resolved_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
-                super::assignment::record_property_write(target, types, scope, ctx);
+                super::property_writes::record_property_write(target, types, scope, ctx);
                 continue;
             }
             let Expression::Variable(Variable::Direct(dv)) = target else {

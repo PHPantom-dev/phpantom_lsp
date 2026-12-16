@@ -15,11 +15,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{Location, Range};
 
 use super::{Area, MagentoComponents, Module};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::xml::{XmlEvent, read};
 
 /// The file name of the dependency injection configuration.
@@ -676,9 +677,7 @@ pub(crate) type Sequences = HashMap<String, Vec<String>>;
 #[derive(Default)]
 pub(crate) struct DiState {
     /// The assembled configuration, until a file changes.
-    config: RwLock<Option<Arc<DiConfig>>>,
-    /// Held while the configuration is assembled, so that it is read once.
-    building: Mutex<()>,
+    config: LazyIndex<DiConfig>,
     /// Each file as last read.
     files: RwLock<HashMap<PathBuf, Arc<DiFile>>>,
     /// Each module's `module.xml` sequence, by module name.
@@ -688,7 +687,7 @@ pub(crate) struct DiState {
 impl DiState {
     /// Forget everything, for a change to the modules or their order.
     pub(crate) fn clear(&self) {
-        *self.config.write() = None;
+        self.config.clear();
         self.files.write().clear();
         *self.sequences.write() = None;
     }
@@ -696,13 +695,13 @@ impl DiState {
     /// Forget what the file at `path` declares.
     fn forget_file(&self, path: &Path) {
         self.files.write().remove(path);
-        *self.config.write() = None;
+        self.config.clear();
     }
 
     /// Forget the module order.
     fn forget_order(&self) {
         *self.sequences.write() = None;
-        *self.config.write() = None;
+        self.config.clear();
     }
 }
 
@@ -718,17 +717,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.di;
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let _building = state.building.lock();
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let config = Arc::new(self.assemble_di_config());
-        *state.config.write() = Some(Arc::clone(&config));
-        config
+        self.magento
+            .di
+            .config
+            .get_or_build(|| self.assemble_di_config())
     }
 
     fn assemble_di_config(&self) -> DiConfig {

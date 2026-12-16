@@ -25,7 +25,7 @@ layout writes lead to every version of the file
 route, and a queue handler name beside their class are references to
 them, complete, and are reported when Magento cannot call them, and a
 class an XML file or a GraphQL schema names in a module's namespace that
-is not there is reported (`src/magento/xml_names.rs`).
+is not there is reported (`src/magento/xml_name_diagnostics.rs`).
 The configuration paths `system.xml` and `config.xml` declare link to the
 `getValue()` calls and constants that read them
 (`src/magento/config_paths.rs`), and the URL paths `getUrl()`,

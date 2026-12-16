@@ -45,8 +45,10 @@ pub(crate) use member_scope::{AccessReceiver, enclosing_class_for_member};
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;
+#[cfg(feature = "magento")]
+pub(crate) use string_keys::extend_unique;
 pub(crate) use string_keys::find_string_key_references;
-#[cfg(any(feature = "laravel", feature = "magento"))]
+#[cfg(feature = "laravel")]
 pub(crate) use string_keys::find_string_key_usages;
 
 use tower_lsp_server::gen_lsp_types::{Location, Position, Range, Uri};

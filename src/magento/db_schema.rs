@@ -39,10 +39,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{Location, Position};
 
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{XmlEvent, read};
 
@@ -286,16 +286,14 @@ pub(crate) struct DbSchema {
 /// What the modules' `db_schema.xml` files declare, kept between requests.
 #[derive(Default)]
 pub(crate) struct DbSchemaState {
-    schema: RwLock<Option<Arc<DbSchema>>>,
-    /// Held while the files are read, so that they are read once.
-    building: Mutex<()>,
+    schema: LazyIndex<DbSchema>,
 }
 
 impl DbSchemaState {
     /// Forget everything, for a change to a `db_schema.xml` or to the
     /// modules.
     pub(crate) fn clear(&self) {
-        *self.schema.write() = None;
+        self.schema.clear();
     }
 }
 
@@ -306,17 +304,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.db_schema;
-        if let Some(schema) = state.schema.read().as_ref() {
-            return Arc::clone(schema);
-        }
-        let _building = state.building.lock();
-        if let Some(schema) = state.schema.read().as_ref() {
-            return Arc::clone(schema);
-        }
-        let schema = Arc::new(self.read_db_schemas());
-        *state.schema.write() = Some(Arc::clone(&schema));
-        schema
+        self.magento
+            .db_schema
+            .schema
+            .get_or_build(|| self.read_db_schemas())
     }
 
     fn read_db_schemas(&self) -> DbSchema {
@@ -415,23 +406,9 @@ impl Backend {
         key: &str,
         include_declaration: bool,
     ) -> Vec<Location> {
-        let reference_key = crate::reference_index::string_key_reference_key(kind, key);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations = crate::references::find_string_key_usages(
-            &kind,
-            key,
-            self,
-            &snapshot,
-            include_declaration,
-        );
-        if include_declaration {
-            for location in self.magento_db_name_locations(kind, key) {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
-        }
-        locations
+        self.string_key_references_with(kind, key, include_declaration, || {
+            self.magento_db_name_locations(kind, key)
+        })
     }
 
     /// The hover text of the table `table`: its comment and its columns.

@@ -29,6 +29,13 @@ pub(crate) struct MultiFileClass {
     named: Option<(Arc<ClassInfo>, Arc<ClassInfo>)>,
 }
 
+impl MultiFileClass {
+    /// Whether the class is written in the PHP file at `uri`.
+    pub(super) fn is_in(&self, uri: &str) -> bool {
+        self.uri == uri
+    }
+}
+
 impl Backend {
     /// The name the class of the multi-file component whose view is the
     /// template at `uri` is known by, when the template is such a view.
@@ -114,7 +121,7 @@ impl Backend {
         }
         classes
             .iter()
-            .filter(|(_, entry)| entry.uri == uri)
+            .filter(|(_, entry)| entry.is_in(uri))
             .map(|(name, _)| name.clone())
             .collect()
     }
@@ -130,5 +137,30 @@ impl Backend {
             .read()
             .get(name)
             .map(|entry| entry.uri.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_component_is_forgotten_only_once_its_file_is_gone() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let php = dir.path().join("steps.php");
+        std::fs::write(&php, "<?php\nnew class extends Component {};\n").expect("write");
+        let php = dunce::canonicalize(&php).expect("canonicalize");
+        let uri = crate::util::path_to_uri(&php);
+
+        let backend = Backend::new_test();
+        let name = backend.register_multi_file_class(&php);
+
+        // A file that changed is cleared before it is parsed again.
+        backend.clear_file_maps(&uri);
+        assert_eq!(backend.multi_file_class_names_in(&uri), vec![name]);
+
+        std::fs::remove_file(&php).expect("remove");
+        backend.clear_file_maps(&uri);
+        assert!(backend.blade.multi_file_classes.read().is_empty());
     }
 }

@@ -26,11 +26,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::acl::{is_menu_uri, is_resource_id, push_module_name_spans};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolSpan};
 use crate::xml::{TypingSite, XmlEvent, read};
 
@@ -157,15 +157,13 @@ pub(crate) struct MenuItems {
 /// What the modules' `menu.xml` files add, kept between requests.
 #[derive(Default)]
 pub(crate) struct MenuState {
-    items: RwLock<Option<Arc<MenuItems>>>,
-    /// Held while the items are read, so that they are read once.
-    building: Mutex<()>,
+    items: LazyIndex<MenuItems>,
 }
 
 impl MenuState {
     /// Forget everything, for a change to a `menu.xml` or to the modules.
     pub(crate) fn clear(&self) {
-        *self.items.write() = None;
+        self.items.clear();
     }
 }
 
@@ -176,17 +174,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.menu;
-        if let Some(items) = state.items.read().as_ref() {
-            return Arc::clone(items);
-        }
-        let _building = state.building.lock();
-        if let Some(items) = state.items.read().as_ref() {
-            return Arc::clone(items);
-        }
-        let items = Arc::new(self.read_menu_items());
-        *state.items.write() = Some(Arc::clone(&items));
-        items
+        self.magento
+            .menu
+            .items
+            .get_or_build(|| self.read_menu_items())
     }
 
     fn read_menu_items(&self) -> MenuItems {
@@ -269,24 +260,12 @@ impl Backend {
         id: &str,
         include_declaration: bool,
     ) -> Vec<Location> {
-        let kind = StringKeyKind::MagentoMenuItem;
-        let reference_key = crate::reference_index::string_key_reference_key(kind, id);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations = crate::references::find_string_key_usages(
-            &kind,
+        self.string_key_references_with(
+            StringKeyKind::MagentoMenuItem,
             id,
-            self,
-            &snapshot,
             include_declaration,
-        );
-        if include_declaration {
-            for location in self.magento_menu_item_locations(id) {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
-        }
-        locations
+            || self.magento_menu_item_locations(id),
+        )
     }
 
     /// The hover text of the item `id`: its title, after those of the items

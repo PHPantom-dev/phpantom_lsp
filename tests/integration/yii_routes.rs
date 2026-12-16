@@ -1,7 +1,7 @@
 //! Yii route names, from the `Route` definitions of the router's
 //! configuration (with the prefixes of their groups) to the URL generator
 //! calls that read them, and the route arguments a handler reads.
-use crate::common::message_text;
+use crate::common::{message_text, reference_lines};
 
 use crate::common::{
     completion_labels, create_psr4_workspace, markup_hover_at, open_document, position_in, uri_for,
@@ -154,29 +154,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(U
         .collect()
 }
 
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 async fn hover_text(backend: &Backend, uri: &Uri, position: Position) -> String {
     markup_hover_at(backend, uri, position.line, position.character).await
 }
@@ -231,7 +208,7 @@ async fn a_generated_url_goes_to_the_route_under_its_group_prefix() {
 
     // From the route, every place that generates it.
     assert_eq!(
-        references(&backend, &routes, position_in(ROUTES_PHP, "'post'", 2)).await,
+        reference_lines(&backend, &routes, position_in(ROUTES_PHP, "'post'", 2)).await,
         vec![
             (routes.clone(), position_in(ROUTES_PHP, "'post'", 1).line),
             (
@@ -383,7 +360,7 @@ async fn a_generated_url_argument_goes_to_the_placeholder_of_its_route() {
     // Every call that passes it, but not the handler's own
     // `#[RouteArgument]`, which reads it under every route of the handler.
     assert_eq!(
-        references(&backend, &controller, slug).await,
+        reference_lines(&backend, &controller, slug).await,
         vec![
             (routes, position_in(ROUTES_PHP, "{slug}", 1).line),
             (wrapper, position_in(WRAPPER_PHP, "['slug'", 0).line),
@@ -442,7 +419,7 @@ async fn a_wrapper_around_the_url_generator_names_routes_too() {
         vec![(routes.clone(), position_in(ROUTES_PHP, "'home'", 1))]
     );
     assert_eq!(
-        references(&backend, &routes, position_in(ROUTES_PHP, "'home'", 2)).await,
+        reference_lines(&backend, &routes, position_in(ROUTES_PHP, "'home'", 2)).await,
         vec![
             (routes, position_in(ROUTES_PHP, "'home'", 1).line),
             (

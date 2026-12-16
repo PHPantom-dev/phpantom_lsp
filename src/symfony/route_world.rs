@@ -53,6 +53,13 @@ pub(crate) struct ForeignRoutingFiles {
     files: RwLock<HashMap<PathBuf, ForeignRoutingFile>>,
 }
 
+impl ForeignRoutingFiles {
+    /// Forget everything, for a change to which files the application loads.
+    pub(super) fn clear(&self) {
+        self.files.write().clear();
+    }
+}
+
 /// One routing file read from disk: what it declares, or `None` when it
 /// declares and imports no route, kept while its modification time and
 /// length are the ones it was read at.
@@ -271,9 +278,14 @@ fn bundle_class(config_dir: Option<&Path>, name: &str) -> String {
 impl Backend {
     /// The routing file at `path`, read from disk.
     fn foreign_routing_file(&self, path: &Path) -> Option<Arc<SymbolMap>> {
-        let metadata = std::fs::metadata(path).ok()?;
-        let (modified, len) = (metadata.modified().ok(), metadata.len());
         let cache = &self.symfony.foreign_routing.files;
+        let Ok(metadata) = std::fs::metadata(path) else {
+            if cache.read().contains_key(path) {
+                cache.write().remove(path);
+            }
+            return None;
+        };
+        let (modified, len) = (metadata.modified().ok(), metadata.len());
         if let Some(cached) = cache.read().get(path)
             && cached.modified == modified
             && cached.len == len
@@ -685,5 +697,21 @@ mod tests {
             bundle_class(Some(&dir.path().join("config")), "WebProfilerBundle"),
             "Symfony\\Bundle\\WebProfilerBundle\\WebProfilerBundle"
         );
+    }
+
+    #[test]
+    fn a_deleted_routing_file_leaves_the_cache() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("routes.yaml");
+        std::fs::write(&path, "home:\n    path: /\n").expect("write");
+
+        let backend = Backend::new_test();
+        assert!(backend.foreign_routing_file(&path).is_some());
+        let files = &backend.symfony.foreign_routing.files;
+        assert!(files.read().contains_key(&path));
+
+        std::fs::remove_file(&path).expect("remove");
+        assert!(backend.foreign_routing_file(&path).is_none());
+        assert!(files.read().is_empty());
     }
 }

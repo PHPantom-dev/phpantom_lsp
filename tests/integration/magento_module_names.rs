@@ -4,8 +4,8 @@
 //! template name.
 
 use crate::common::{
-    completion_response, hover_text_at, initialize_with_options, line_of, message_text,
-    open_document, position_in, response_labels, uri_for,
+    completion_response, hover_text_at, line_of, magento_store, message_text, open_document,
+    position_in, relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -113,35 +113,6 @@ const FILES: &[(&str, &str)] = &[
     (CORE_TEMPLATE, "<?php /* the title */ ?>\n"),
 ];
 
-/// A store holding the module and a core module in `vendor/`, with `open`
-/// open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
-/// The file `uri` is, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// The position a few bytes into the first quoted value `needle` holds.
 fn inside(content: &str, needle: &str) -> Position {
     let offset = needle.find(['\'', '"']).map_or(0, |quote| quote + 3);
@@ -159,7 +130,7 @@ async fn definitions(
     definitions_at(backend, &uri_for(dir, path), at)
         .await
         .iter()
-        .map(|location| (relative(dir, &location.uri), location.range))
+        .map(|location| (relative_path(dir, &location.uri), location.range))
         .collect()
 }
 
@@ -177,11 +148,15 @@ fn registration_range(path: &str, name: &str) -> (String, Range) {
 
 #[tokio::test]
 async fn a_module_name_goes_to_its_registration() {
-    let (backend, dir) = store(&[
-        (STATUS_PATH, STATUS),
-        (MODULE_XML_PATH, MODULE_XML),
-        (BLOCK_PATH, BLOCK),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (STATUS_PATH, STATUS),
+            (MODULE_XML_PATH, MODULE_XML),
+            (BLOCK_PATH, BLOCK),
+        ],
+    )
     .await;
     let core = vec![registration_range(CORE_REGISTRATION_PATH, "Magento_Theme")];
     let own = vec![registration_range(REGISTRATION_PATH, "Acme_Shop")];
@@ -214,11 +189,15 @@ async fn a_module_name_goes_to_its_registration() {
 
 #[tokio::test]
 async fn references_on_a_registration_list_every_place_that_names_the_module() {
-    let (backend, dir) = store(&[
-        (REGISTRATION_PATH, REGISTRATION),
-        (STATUS_PATH, STATUS),
-        (MODULE_XML_PATH, MODULE_XML),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (REGISTRATION_PATH, REGISTRATION),
+            (STATUS_PATH, STATUS),
+            (MODULE_XML_PATH, MODULE_XML),
+        ],
+    )
     .await;
     let found = references_at(
         &backend,
@@ -228,7 +207,7 @@ async fn references_on_a_registration_list_every_place_that_names_the_module() {
     .await;
     let mut found: Vec<(String, u32)> = found
         .iter()
-        .map(|(uri, line)| (relative(&dir, uri), *line))
+        .map(|(uri, line)| (relative_path(&dir, uri), *line))
         .collect();
     found.sort();
     found.dedup();
@@ -257,7 +236,7 @@ async fn references_on_a_registration_list_every_place_that_names_the_module() {
 #[tokio::test]
 async fn module_names_complete_in_php_and_in_a_module_xml() {
     let source = STATUS.replace("isEnabled('Other_Thing')", "isEnabled('')");
-    let (backend, dir) = store(&[(STATUS_PATH, &source)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(STATUS_PATH, &source)]).await;
     let uri = uri_for(&dir, STATUS_PATH);
     let at = position_in(&source, "isEnabled('')", "isEnabled('".len());
     let labels =
@@ -275,7 +254,7 @@ async fn module_names_complete_in_php_and_in_a_module_xml() {
 
 #[tokio::test]
 async fn hover_shows_the_folder_of_a_module() {
-    let (backend, dir) = store(&[(STATUS_PATH, STATUS)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(STATUS_PATH, STATUS)]).await;
     let at = inside(STATUS, "isEnabled('Magento_Theme')");
     let hover = hover_text_at(&backend, &uri_for(&dir, STATUS_PATH), at.line, at.character)
         .await
@@ -296,7 +275,12 @@ fn unknown_modules(out: &[Diagnostic]) -> Vec<(u32, String)> {
 
 #[tokio::test]
 async fn a_module_the_project_lacks_is_reported_where_magento_needs_it() {
-    let (backend, dir) = store(&[(STATUS_PATH, STATUS), (MODULE_XML_PATH, MODULE_XML)]).await;
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[(STATUS_PATH, STATUS), (MODULE_XML_PATH, MODULE_XML)],
+    )
+    .await;
 
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri_for(&dir, STATUS_PATH).as_str(), STATUS, &mut out);
@@ -383,11 +367,15 @@ const APP_CONFIG: &str = "<?php\nreturn [\n    'modules' => [\n        'Acme_Sho
 
 #[tokio::test]
 async fn module_names_lead_to_their_registration_from_routes_menus_and_the_app_config() {
-    let (backend, dir) = store(&[
-        (ROUTES_PATH, ROUTES),
-        (MENU_PATH, MENU),
-        (APP_CONFIG_PATH, APP_CONFIG),
-    ])
+    let (backend, dir) = magento_store(
+        COMPOSER,
+        FILES,
+        &[
+            (ROUTES_PATH, ROUTES),
+            (MENU_PATH, MENU),
+            (APP_CONFIG_PATH, APP_CONFIG),
+        ],
+    )
     .await;
     let core = vec![registration_range(CORE_REGISTRATION_PATH, "Magento_Theme")];
     let own = vec![registration_range(REGISTRATION_PATH, "Acme_Shop")];
@@ -405,7 +393,7 @@ async fn module_names_lead_to_their_registration_from_routes_menus_and_the_app_c
 
 #[tokio::test]
 async fn module_names_complete_as_keys_of_the_app_config_modules() {
-    let (backend, dir) = store(&[]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[]).await;
     let uri = uri_for(&dir, APP_CONFIG_PATH);
     let complete = async |source: &str, needle: &str, offset: usize| {
         open_document(&backend, &uri, "php", source).await;

@@ -1,6 +1,6 @@
 //! Symfony service IDs and container parameters, from their declarations
 //! in YAML, XML, and PHP configurators to the PHP that reads them.
-use crate::common::message_text;
+use crate::common::{message_text, reference_lines};
 
 use crate::common::{
     completion_labels, create_psr4_workspace, open_document, position_in, uri_for,
@@ -151,29 +151,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<Lo
     }
 }
 
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 fn sorted(mut locations: Vec<(Uri, u32)>) -> Vec<(Uri, u32)> {
     locations.sort();
     locations
@@ -239,7 +216,7 @@ async fn references_reach_yaml_php_configurators_and_lookups() {
     let php_config = uri_for(&dir, "config/services.php");
     let consumer = uri_for(&dir, "src/Controller/MailController.php");
 
-    let found = references(
+    let found = reference_lines(
         &backend,
         &yaml,
         position_in(SERVICES_YAML, "app.mailer:", 4),
@@ -257,7 +234,7 @@ async fn references_reach_yaml_php_configurators_and_lookups() {
         ])
     );
 
-    let found = references(
+    let found = reference_lines(
         &backend,
         &consumer,
         position_in(CONSUMER_PHP, "'app.sender_name'", 3),
@@ -664,7 +641,7 @@ function send(ContainerInterface $container): void {
     }
 
     // The alias's target and a definition lookup read the declared name.
-    let found = references(
+    let found = reference_lines(
         &backend,
         &kernel,
         position_in(KERNEL_PHP, "register('app.registered'", 12),
@@ -874,7 +851,7 @@ async fn symfony_env_reads_navigate_across_config_formats() {
         let defs = definitions(&backend, &uri, pos).await;
         assert_eq!(defs.len(), 1, "{file}: {defs:?}");
         assert_eq!((&defs[0].uri, defs[0].range.start.line), (&env, 1));
-        let refs = references(&backend, &uri, pos).await;
+        let refs = reference_lines(&backend, &uri, pos).await;
         assert_eq!(
             refs,
             sorted(vec![
@@ -978,7 +955,7 @@ final class ListController
         (&packages_uri, 1)
     );
 
-    let found = references(
+    let found = reference_lines(
         &backend,
         &services_uri,
         position_in(services, "app.slugger:", 4),

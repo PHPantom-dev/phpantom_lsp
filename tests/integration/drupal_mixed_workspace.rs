@@ -9,11 +9,10 @@
 //! without Drupal does not get is checked in a workspace of its own.
 
 use crate::common::{
-    completion_labels, hover_text_at, initialize_with_options, line_of, open_document, position_in,
-    uri_for,
+    completion_labels, definition_lines, hover_text_at, initialize_with_options, line_of,
+    open_document, position_in, reference_lines, uri_for,
 };
 use phpantom_lsp::Backend;
-use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 // ─── Laravel, at the root ───────────────────────────────────────────────────
@@ -388,56 +387,6 @@ async fn workspace(files: &[(String, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-/// The definitions of the name at `position`, as files and lines.
-async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    let locations = match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    };
-    locations
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect()
-}
-
-/// Every reference to the name at `position`, declarations included, as
-/// files and lines.
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 async fn hover_at(backend: &Backend, uri: &Uri, position: Position) -> String {
     hover_text_at(backend, uri, position.line, position.character)
         .await
@@ -449,7 +398,7 @@ async fn symfony_services_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
     let consumer = uri_for(&dir, SYMFONY_CONSUMER_PATH);
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &consumer,
         position_in(SYMFONY_CONSUMER, "get('app.mailer')", 7),
@@ -463,7 +412,7 @@ async fn symfony_services_keep_working_beside_a_drupal_site() {
         )]
     );
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &consumer,
         position_in(SYMFONY_CONSUMER, "get('app.php_mailer')", 7),
@@ -500,7 +449,7 @@ async fn symfony_services_keep_working_beside_a_drupal_site() {
 #[tokio::test]
 async fn laravel_config_keys_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, "app/Settings.php"),
         position_in(LARAVEL_SETTINGS, "config('app.name')", 10),
@@ -514,7 +463,7 @@ async fn laravel_config_keys_keep_working_beside_a_drupal_site() {
 #[cfg(feature = "wordpress")]
 async fn wordpress_hooks_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, WORDPRESS_LISTENS_PATH),
         position_in(WORDPRESS_LISTENS, "'acme_order_placed'", 3),
@@ -542,7 +491,7 @@ async fn drupal_services_work_in_the_drupal_site() {
     .await;
     assert!(hover.contains("Greeter"), "{hover}");
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &consumer,
         position_in(DRUPAL_CONSUMER, "service('acme.greeter')", 10),
@@ -600,7 +549,8 @@ async fn drupal_entity_types_work_in_the_drupal_site() {
     let notes = uri_for(&dir, DRUPAL_NOTES_PATH);
     for needle in ["getStorage('acme_note')", "getDefinition('acme_note')"] {
         let inside = needle.find('\'').unwrap() + 2;
-        let found = definitions(&backend, &notes, position_in(DRUPAL_NOTES, needle, inside)).await;
+        let found =
+            definition_lines(&backend, &notes, position_in(DRUPAL_NOTES, needle, inside)).await;
         assert_eq!(
             found,
             vec![(
@@ -617,7 +567,7 @@ async fn drupal_entity_types_work_in_the_drupal_site() {
 #[tokio::test]
 async fn a_symfony_container_builder_still_names_services_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, SYMFONY_KERNEL_PATH),
         position_in(SYMFONY_KERNEL, "getDefinition('app.mailer')", 17),
@@ -639,7 +589,7 @@ async fn a_symfony_container_builder_still_names_services_beside_a_drupal_site()
 async fn symfony_and_laravel_routes_keep_working_beside_a_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, SYMFONY_TEMPLATE_PATH),
         position_in(SYMFONY_TEMPLATE, "path('app_home')", 7),
@@ -653,7 +603,7 @@ async fn symfony_and_laravel_routes_keep_working_beside_a_drupal_site() {
         )]
     );
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, LARAVEL_LINKS_PATH),
         position_in(LARAVEL_LINKS, "route('home')", 8),
@@ -670,7 +620,7 @@ async fn drupal_templates_work_in_the_drupal_site() {
     let (backend, dir) = workspace(&mixed_files()).await;
     let template = uri_for(&dir, DRUPAL_TEMPLATE_PATH);
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &template,
         position_in(DRUPAL_TEMPLATE, "path('acme.greeting')", 8),
@@ -701,7 +651,7 @@ async fn wordpress_hooks_stay_wordpress_beside_drupal_hooks() {
     let (backend, dir) = workspace(&mixed_files()).await;
     let fires = uri_for(&dir, WORDPRESS_FIRES_PATH);
     let listens = uri_for(&dir, WORDPRESS_LISTENS_PATH);
-    let found = references(
+    let found = reference_lines(
         &backend,
         &listens,
         position_in(WORDPRESS_LISTENS, "'acme_order_placed'", 3),
@@ -761,7 +711,7 @@ async fn a_drupal_lookup_leaves_the_symfony_configurator_readable() {
     .await;
     assert!(hover.contains("Greeter"), "{hover}");
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &symfony_config,
         position_in(SYMFONY_SERVICES_PHP, "'app.php_mailer'", 3),
@@ -835,7 +785,7 @@ async fn drupal_service_names_nothing_in_a_symfony_application_alone() {
     .await;
     assert!(!labels.contains(&"app.mailer".to_string()), "{labels:?}");
 
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &consumer,
         position_in(LONE_CONSUMER, "service('app.mailer')", 10),
@@ -844,7 +794,7 @@ async fn drupal_service_names_nothing_in_a_symfony_application_alone() {
     assert!(found.is_empty(), "{found:?}");
 
     // The container lookup is a reference; `\Drupal::service()` is not.
-    let found = references(
+    let found = reference_lines(
         &backend,
         &uri_for(&dir, "config/services.yaml"),
         position_in(SYMFONY_SERVICES_YAML, "app.mailer:", 2),

@@ -3,11 +3,10 @@
 //! schema to the YAML under `config/packages/` that sets them.
 
 use crate::common::{
-    completion_labels, create_psr4_workspace, hover_text_at, open_document, position_in, rename,
-    uri_for,
+    completion_labels, create_psr4_workspace, definition_lines, hover_text_at, open_document,
+    position_in, reference_lines, rename, uri_for,
 };
 use phpantom_lsp::Backend;
-use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
@@ -148,53 +147,6 @@ async fn workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    let locations = match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    };
-    locations
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect()
-}
-
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 fn sorted(mut locations: Vec<(Uri, u32)>) -> Vec<(Uri, u32)> {
     locations.sort();
     locations
@@ -214,14 +166,15 @@ async fn validation_mappings_go_to_the_property_and_the_constraint() {
     let not_blank = uri_for(&dir, "stubs/validator/Constraints/NotBlank.php");
 
     // The property, not the `email()` method of the same name.
-    let found = definitions(&backend, &yaml, position_in(VALIDATION_YAML, "email:", 2)).await;
+    let found = definition_lines(&backend, &yaml, position_in(VALIDATION_YAML, "email:", 2)).await;
     assert_eq!(found, vec![(user.clone(), 6)]);
-    let found = definitions(&backend, &xml, position_in(VALIDATION_XML, "\"email\"", 2)).await;
+    let found = definition_lines(&backend, &xml, position_in(VALIDATION_XML, "\"email\"", 2)).await;
     assert_eq!(found, vec![(user.clone(), 6)]);
 
-    let found = definitions(&backend, &yaml, position_in(VALIDATION_YAML, "NotBlank", 2)).await;
+    let found =
+        definition_lines(&backend, &yaml, position_in(VALIDATION_YAML, "NotBlank", 2)).await;
     assert_eq!(found, vec![(not_blank.clone(), 2)]);
-    let found = definitions(&backend, &xml, position_in(VALIDATION_XML, "NotBlank", 2)).await;
+    let found = definition_lines(&backend, &xml, position_in(VALIDATION_XML, "NotBlank", 2)).await;
     assert_eq!(found, vec![(not_blank, 2)]);
 }
 
@@ -246,21 +199,21 @@ async fn property_references_reach_forms_and_validation_mappings() {
         (yaml.clone(), 2),
         (xml.clone(), 3),
     ]);
-    let found = references(
+    let found = reference_lines(
         &backend,
         &user,
         position_in(USER_WITH_GETTER_PHP, "$email", 2),
     )
     .await;
     assert_eq!(found, expected);
-    let found = references(&backend, &yaml, position_in(VALIDATION_YAML, "email:", 2)).await;
+    let found = reference_lines(&backend, &yaml, position_in(VALIDATION_YAML, "email:", 2)).await;
     assert_eq!(found, expected);
 
     // A form field navigates to the data-class property it maps to.
-    let found = definitions(&backend, &form, position_in(FORM_PHP, "'email'", 2)).await;
+    let found = definition_lines(&backend, &form, position_in(FORM_PHP, "'email'", 2)).await;
     assert_eq!(found, vec![(user.clone(), 6)]);
     // An unmapped field names no property.
-    let found = definitions(&backend, &form, position_in(FORM_PHP, "'agreeTerms'", 2)).await;
+    let found = definition_lines(&backend, &form, position_in(FORM_PHP, "'agreeTerms'", 2)).await;
     assert!(found.is_empty(), "{found:?}");
 }
 
@@ -329,15 +282,15 @@ async fn configuration_keys_navigate_between_the_schema_and_the_yaml() {
     let configuration = uri_for(&dir, "src/DependencyInjection/Configuration.php");
     let yaml = uri_for(&dir, "config/packages/acme_demo.yaml");
 
-    let found = definitions(&backend, &yaml, position_in(PACKAGE_YAML, "dsn:", 1)).await;
+    let found = definition_lines(&backend, &yaml, position_in(PACKAGE_YAML, "dsn:", 1)).await;
     assert_eq!(found, vec![(configuration.clone(), 15)]);
-    let found = definitions(&backend, &yaml, position_in(PACKAGE_YAML, "acme_demo:", 1)).await;
+    let found = definition_lines(&backend, &yaml, position_in(PACKAGE_YAML, "acme_demo:", 1)).await;
     assert_eq!(found, vec![(configuration.clone(), 9)]);
     // An installed bundle's key is not one the project declares.
-    let found = definitions(&backend, &yaml, position_in(PACKAGE_YAML, "secret:", 1)).await;
+    let found = definition_lines(&backend, &yaml, position_in(PACKAGE_YAML, "secret:", 1)).await;
     assert!(found.is_empty(), "{found:?}");
 
-    let found = references(
+    let found = reference_lines(
         &backend,
         &configuration,
         position_in(CONFIGURATION_PHP, "'dsn'", 2),

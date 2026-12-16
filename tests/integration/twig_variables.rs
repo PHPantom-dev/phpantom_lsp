@@ -2,7 +2,7 @@
 //! and templates that pass them, the globals the project declares, and what
 //! the template sets itself.
 use crate::common::{
-    completion_response, create_psr4_workspace, hover_text, line_of, offset_position,
+    completion_response, create_psr4_workspace, hover_string, line_of, offset_position,
     open_document, position_in, response_labels, text_document_position, uri_for,
 };
 use phpantom_lsp::Backend;
@@ -157,18 +157,6 @@ async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(S
     })
 }
 
-async fn hover(backend: &Backend, uri: &Uri, position: Position) -> String {
-    let hover = backend
-        .hover(HoverParams {
-            text_document_position_params: text_document_position(uri, position),
-            work_done_progress_params: WorkDoneProgressParams::default(),
-        })
-        .await
-        .unwrap()
-        .expect("a hover");
-    hover_text(&hover).to_string()
-}
-
 fn pair(file: &str, line: u32) -> (String, u32) {
     (file.to_string(), line)
 }
@@ -302,27 +290,27 @@ async fn hover_says_where_a_variable_comes_from() {
     let (backend, dir) = workspace().await;
     let show = uri_for(&dir, "templates/post/show.html.twig");
 
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "post.body", 1)).await;
+    let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "post.body", 1)).await;
     assert!(text.contains("**Twig variable** `post`"), "{text}");
     assert!(
         text.contains("Passed by `src/Controller/PostController.php`"),
         "{text}"
     );
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "score }}", 1)).await;
+    let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "score }}", 1)).await;
     assert!(
         text.contains("Declared as `int`, optional, by this template's `types` tag"),
         "{text}"
     );
     if cfg!(feature = "symfony") {
-        let text = hover(&backend, &show, position_in(SHOW_TWIG, "ga_tracking }}", 1)).await;
+        let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "ga_tracking }}", 1)).await;
         assert!(
             text.contains("A global, declared in `config/packages/twig.yaml`"),
             "{text}"
         );
-        let text = hover(&backend, &show, position_in(SHOW_TWIG, "app.user", 1)).await;
+        let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "app.user", 1)).await;
         assert!(text.contains("Symfony's `AppVariable`"), "{text}");
     }
-    let text = hover(&backend, &show, position_in(SHOW_TWIG, "missing", 1)).await;
+    let text = hover_string(&backend, &show, position_in(SHOW_TWIG, "missing", 1)).await;
     assert!(
         text.contains("Not passed by any render that was found"),
         "{text}"
@@ -443,7 +431,7 @@ async fn a_loop_target_ends_with_its_body() {
     assert!(!offers_row(blanks.next().unwrap()).await);
     assert!(!offers_row(blanks.next().unwrap()).await);
 
-    let text = hover(&backend, &uri, position_in(content, "row }}", 1)).await;
+    let text = hover_string(&backend, &uri, position_in(content, "row }}", 1)).await;
     assert!(!text.contains("Set by a `for` loop"), "{text}");
     assert_eq!(
         definitions(&backend, &uri, position_in(content, "row }}", 1)).await,

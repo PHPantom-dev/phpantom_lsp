@@ -182,17 +182,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.webapi;
-        if let Some(reach) = state.reach.read().as_ref() {
-            return Arc::clone(reach);
-        }
-        let _building = state.building_reach.lock();
-        if let Some(reach) = state.reach.read().as_ref() {
-            return Arc::clone(reach);
-        }
-        let reach = Arc::new(self.read_webapi_reach());
-        *state.reach.write() = Some(Arc::clone(&reach));
-        reach
+        self.magento
+            .webapi
+            .reach
+            .get_or_build(|| self.read_webapi_reach())
     }
 
     /// The folders of the project's own modules: those outside every

@@ -35,12 +35,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use super::di::{load_order, module_config_paths};
 use super::{Area, MagentoComponents};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap, SymbolSpan};
 use crate::xml::{XmlEvent, read};
 
@@ -431,16 +431,14 @@ pub(crate) struct ConfigPaths {
 /// What the project's configuration files declare, kept between requests.
 #[derive(Default)]
 pub(crate) struct ConfigPathsState {
-    config: RwLock<Option<Arc<ConfigPaths>>>,
-    /// Held while the configuration is assembled, so that it is read once.
-    building: Mutex<()>,
+    config: LazyIndex<ConfigPaths>,
 }
 
 impl ConfigPathsState {
     /// Forget everything, for a change to a configuration file, to the
     /// modules, or to their order.
     pub(crate) fn clear(&self) {
-        *self.config.write() = None;
+        self.config.clear();
     }
 }
 
@@ -567,17 +565,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.config_paths;
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let _building = state.building.lock();
-        if let Some(config) = state.config.read().as_ref() {
-            return Arc::clone(config);
-        }
-        let config = Arc::new(self.assemble_config_paths());
-        *state.config.write() = Some(Arc::clone(&config));
-        config
+        self.magento
+            .config_paths
+            .config
+            .get_or_build(|| self.assemble_config_paths())
     }
 
     fn assemble_config_paths(&self) -> ConfigPaths {

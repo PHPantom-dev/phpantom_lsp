@@ -227,6 +227,7 @@ impl Backend {
             .collect();
         drop(after);
         self.forget_symfony_judged_translation_domains();
+        self.symfony.foreign_routing.clear();
         for dir in dirs {
             self.reindex_indexed_resources_under(&dir);
         }

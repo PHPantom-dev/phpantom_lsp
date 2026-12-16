@@ -25,7 +25,7 @@
 //! The layouts and the blocks' PHP are read on first use and kept, file by
 //! file, until a file changes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
@@ -35,6 +35,7 @@ use super::di::{DiConfig, di_name};
 use super::{Area, MagentoComponents, TEMPLATE_EXTENSION, Theme};
 use crate::Backend;
 use crate::atom::atom;
+use crate::lazy_index::LazyIndex;
 use crate::php_type::PhpType;
 use crate::xml::{XmlEvent, read};
 
@@ -443,14 +444,13 @@ pub(crate) fn rendering(
         }
     };
     let mut rendering_blocks: Vec<Vec<&LayoutBlock>> = Vec::new();
-    let mut seen: Vec<&str> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for block in applicable.iter().flat_map(|source| &source.file.blocks) {
         let (elements, classes): (Vec<&LayoutBlock>, Vec<&str>) = match block.name.as_deref() {
             Some(name) => {
-                if seen.contains(&name) {
+                if !seen.insert(name) {
                     continue;
                 }
-                seen.push(name);
                 let known = &named[name];
                 (known.elements.clone(), known.classes())
             }
@@ -945,9 +945,7 @@ pub(crate) struct RenderingBlocks {
 #[derive(Default)]
 pub(crate) struct LayoutState {
     /// The assembled index, until a file changes.
-    index: RwLock<Option<Arc<LayoutIndex>>>,
-    /// Held while the index is assembled, so that it is read once.
-    building: Mutex<()>,
+    index: LazyIndex<LayoutIndex>,
     /// Each layout file as last read.
     layouts: RwLock<HashMap<PathBuf, Arc<LayoutFile>>>,
     /// The templates each block file names, as last read.
@@ -961,7 +959,7 @@ pub(crate) struct LayoutState {
 impl LayoutState {
     /// Forget everything, for a change to the modules.
     pub(crate) fn clear(&self) {
-        *self.index.write() = None;
+        self.index.clear();
         self.layouts.write().clear();
         self.blocks.write().clear();
         self.renderings.lock().clear();
@@ -980,7 +978,7 @@ impl LayoutState {
         }
         self.layouts.write().remove(path);
         self.blocks.write().remove(path);
-        *self.index.write() = None;
+        self.index.clear();
     }
 }
 
@@ -988,23 +986,17 @@ impl Backend {
     /// Every layout file and block of the workspace's Magento projects.
     pub(crate) fn magento_layout_index(&self) -> Arc<LayoutIndex> {
         let components = self.magento_components();
+        self.magento.layout.index.get_current_or_build(
+            |index| Arc::ptr_eq(&index.components, &components),
+            || self.read_layout_index(&components),
+        )
+    }
+
+    fn read_layout_index(&self, components: &Arc<MagentoComponents>) -> LayoutIndex {
         let state = &self.magento.layout;
-        let current = |index: &Option<Arc<LayoutIndex>>| {
-            index
-                .as_ref()
-                .filter(|index| Arc::ptr_eq(&index.components, &components))
-                .map(Arc::clone)
-        };
-        if let Some(index) = current(&state.index.read()) {
-            return index;
-        }
-        let _building = state.building.lock();
-        if let Some(index) = current(&state.index.read()) {
-            return index;
-        }
         let mut paths: Vec<PathBuf> = Vec::new();
         let mut replacements: Vec<(PathBuf, String)> = Vec::new();
-        let mut sources: Vec<LayoutSource> = layout_paths(&components)
+        let mut sources: Vec<LayoutSource> = layout_paths(components)
             .into_iter()
             .filter_map(|layout| {
                 let path = layout.path;
@@ -1038,7 +1030,7 @@ impl Backend {
                 sources[at].replaced_in.push(theme);
             }
         }
-        let php = block_paths(&components)
+        let php = block_paths(components)
             .iter()
             .filter_map(|path| {
                 self.magento_view_file(&state.blocks, path, |content| {
@@ -1047,13 +1039,11 @@ impl Backend {
             })
             .flat_map(|named| named.to_vec())
             .collect();
-        let index = Arc::new(LayoutIndex {
-            components,
+        LayoutIndex {
+            components: Arc::clone(components),
             sources,
             php,
-        });
-        *state.index.write() = Some(Arc::clone(&index));
-        index
+        }
     }
 
     /// What `read` makes of the file at `path`, read from its open buffer
@@ -1136,7 +1126,7 @@ impl Backend {
             return;
         }
         state.blocks.write().insert(path, named);
-        *state.index.write() = None;
+        state.index.clear();
     }
 
     /// Forget what a changed layout file or block declared, so that the

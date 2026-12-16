@@ -1,6 +1,6 @@
 //! Twig template names, from the templates a Symfony project holds to the
 //! controllers, emails, and other templates that name them.
-use crate::common::message_text;
+use crate::common::{definition_lines, message_text, reference_lines};
 
 use crate::common::{
     completion_labels, create_psr4_workspace, find_action, get_code_actions_in_range,
@@ -90,53 +90,6 @@ async fn workspace(files: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     (backend, dir)
 }
 
-async fn definitions(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let response = backend
-        .goto_definition(DefinitionParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        })
-        .await
-        .unwrap();
-    let locations = match response {
-        None => Vec::new(),
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => vec![location],
-        Some(DefinitionResponse::Definition(Definition::LocationList(locations))) => locations,
-        Some(DefinitionResponse::DefinitionLinkList(_)) => panic!("unexpected location links"),
-    };
-    locations
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect()
-}
-
-async fn references(backend: &Backend, uri: &Uri, position: Position) -> Vec<(Uri, u32)> {
-    let mut found: Vec<(Uri, u32)> = backend
-        .references(ReferenceParams {
-            text_document_position_params: TextDocumentPositionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                position,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        })
-        .await
-        .unwrap()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|location| (location.uri, location.range.start.line))
-        .collect();
-    found.sort();
-    found
-}
-
 fn page_workspace() -> [(&'static str, &'static str); 4] {
     [
         ("templates/base.html.twig", BASE_TWIG),
@@ -163,12 +116,12 @@ async fn template_names_go_to_their_files() {
         (&page, PAGE_TWIG, "include 'partials", &card),
     ] {
         let inside = needle.find('\'').unwrap() + 2;
-        let found = definitions(&backend, uri, position_in(content, needle, inside)).await;
+        let found = definition_lines(&backend, uri, position_in(content, needle, inside)).await;
         assert_eq!(found, vec![(expected.clone(), 0)], "for {needle}");
     }
 
     // `offsetGet()` on something that renders nothing names nothing.
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &controller,
         position_in(CONTROLLER_PHP, "offsetGet('page", 12),
@@ -184,7 +137,7 @@ async fn references_reach_php_and_twig() {
     let page = uri_for(&dir, "templates/page.html.twig");
     let card = uri_for(&dir, "templates/partials/card.html.twig");
 
-    let found = references(&backend, &page, position_in(PAGE_TWIG, "'partials/card", 3)).await;
+    let found = reference_lines(&backend, &page, position_in(PAGE_TWIG, "'partials/card", 3)).await;
     let mut expected = vec![
         (card.clone(), 0),
         (controller.clone(), 12),
@@ -206,7 +159,7 @@ async fn a_bundle_override_is_named_by_the_bundle_namespace() {
         ("templates/consumer.html.twig", consumer),
     ])
     .await;
-    let found = definitions(
+    let found = definition_lines(
         &backend,
         &uri_for(&dir, "templates/consumer.html.twig"),
         position_in(consumer, "@Acme", 3),
@@ -623,7 +576,8 @@ async fn resource_documents_answer_only_for_the_names_they_hold() {
     let controller = uri_for(&dir, "src/Controller/PageController.php");
 
     // What the server owns there still answers.
-    let found = definitions(&backend, &page, position_in(PAGE_TWIG, "extends 'base", 10)).await;
+    let found =
+        definition_lines(&backend, &page, position_in(PAGE_TWIG, "extends 'base", 10)).await;
     assert_eq!(found, vec![(uri_for(&dir, "templates/base.html.twig"), 0)]);
 
     for (uri, content) in [(&page, PAGE_TWIG), (&services, SERVICES_YAML)] {

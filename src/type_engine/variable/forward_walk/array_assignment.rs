@@ -108,7 +108,7 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
             Expression::Array(_) | Expression::List(_) => {
                 forget_destructured_vars(value_expr, scope);
             }
-            target if super::assignment::is_property_target(target) => {
+            target if super::property_writes::is_property_target(target) => {
                 if let Some(key) = condition_facts::expr_to_subject_key(target) {
                     scope.remove(&key);
                 }
@@ -166,9 +166,9 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 scope.set(name, ctx.resolved_types_for(vt));
                 bound.push((name, shape_key));
             }
-            (target, elem_type) if super::assignment::is_property_target(target) => {
+            (target, elem_type) if super::property_writes::is_property_target(target) => {
                 let types = elem_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
-                super::assignment::record_property_write(target, types, scope, ctx);
+                super::property_writes::record_property_write(target, types, scope, ctx);
             }
             (Expression::Array(_) | Expression::List(_), Some(vt)) => {
                 bind_destructured_pattern(value_expr, &vt, scope, ctx);
@@ -1211,7 +1211,7 @@ fn apply_array_write<'b>(
         overwrite_written_offset(base_name, key_chain, rhs_types, scope);
     }
     if condition_facts::is_member_path_key(base_name) {
-        super::assignment::propagate_property_write(base_name, scope, ctx);
+        super::property_writes::propagate_property_write(base_name, scope, ctx);
     }
 }
 

@@ -297,24 +297,12 @@ impl Backend {
         name: &str,
         include_declaration: bool,
     ) -> Vec<Location> {
-        let kind = StringKeyKind::MagentoModule;
-        let reference_key = crate::reference_index::string_key_reference_key(kind, name);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations = crate::references::find_string_key_usages(
-            &kind,
+        self.string_key_references_with(
+            StringKeyKind::MagentoModule,
             name,
-            self,
-            &snapshot,
             include_declaration,
-        );
-        if include_declaration {
-            for location in self.magento_module_locations(name) {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
-        }
-        locations
+            || self.magento_module_locations(name),
+        )
     }
 
     /// The hover text of the module `name`: its folder.

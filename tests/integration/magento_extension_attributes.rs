@@ -4,8 +4,8 @@
 //! the declaring XML, Find References, and the getters nothing declares.
 
 use crate::common::{
-    completion_response, initialize_with_options, line_of, message_text, open_document,
-    position_in, prepare_rename, response_labels, uri_for,
+    completion_response, line_of, magento_store, message_text, open_document, position_in,
+    prepare_rename, relative_path, response_labels, uri_for,
 };
 use crate::navigation_helpers::{definitions_at, references_at};
 use phpantom_lsp::Backend;
@@ -110,25 +110,6 @@ const FILES: &[(&str, &str)] = &[
     (CATALOG_ATTRIBUTES_PATH, CATALOG_ATTRIBUTES),
 ];
 
-/// A store holding the module and the catalog module in `vendor/`, with
-/// `open` open.
-async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
-        let full = dir.path().join(path);
-        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-        std::fs::write(full, source).unwrap();
-    }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
-    for (path, source) in open {
-        let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
-    }
-    (backend, dir)
-}
-
 /// The messages of every diagnostic in `content`, sorted.
 fn diagnostics(backend: &Backend, uri: &Uri, content: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -141,19 +122,9 @@ fn diagnostics(backend: &Backend, uri: &Uri, content: &str) -> Vec<String> {
     messages
 }
 
-/// The file `location` is in, relative to the store, with `/` separators.
-fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
-    let root = dunce::canonicalize(dir.path()).unwrap();
-    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
-    path.strip_prefix(&root)
-        .unwrap()
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 #[tokio::test]
 async fn accessors_are_typed_by_the_merged_declarations() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let uri = uri_for(&dir, CHECKOUT_PATH);
 
     // The project's module loads after the catalog, so its type for
@@ -176,7 +147,7 @@ async fn the_extension_completes_the_accessors() {
         "        $extension->getNothing();",
         "        $extension->\n        ;",
     );
-    let (backend, dir) = store(&[(CHECKOUT_PATH, &content)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, &content)]).await;
     let uri = uri_for(&dir, CHECKOUT_PATH);
     let at = position_in(&content, "$extension->\n", "$extension->".len());
 
@@ -200,7 +171,7 @@ async fn the_extension_completes_the_accessors() {
 
 #[tokio::test]
 async fn an_accessor_goes_to_every_module_that_declares_the_attribute() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let found = definitions_at(
         &backend,
         &uri_for(&dir, CHECKOUT_PATH),
@@ -209,7 +180,12 @@ async fn an_accessor_goes_to_every_module_that_declares_the_attribute() {
     .await;
     let found: Vec<(String, u32)> = found
         .iter()
-        .map(|location| (relative(&dir, &location.uri), location.range.start.line))
+        .map(|location| {
+            (
+                relative_path(&dir, &location.uri),
+                location.range.start.line,
+            )
+        })
         .collect();
 
     assert_eq!(
@@ -237,7 +213,7 @@ async fn references(
     let mut found: Vec<(String, u32)> = references_at(backend, &uri_for(dir, path), position)
         .await
         .iter()
-        .map(|(uri, line)| (relative(dir, uri), *line))
+        .map(|(uri, line)| (relative_path(dir, uri), *line))
         .collect();
     found.sort();
     found
@@ -245,7 +221,7 @@ async fn references(
 
 #[tokio::test]
 async fn references_list_the_declarations_and_both_accessors() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let expected = {
         let mut expected = vec![
             (
@@ -286,7 +262,7 @@ async fn references_list_the_declarations_and_both_accessors() {
 async fn an_accessor_cannot_be_renamed() {
     // Only the project's module declares `gift_note`, so nothing about
     // its declaration is in `vendor/`.
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let at = position_in(CHECKOUT, "setGiftNote", 3);
 
     assert!(
@@ -303,7 +279,7 @@ async fn an_accessor_cannot_be_renamed() {
 
 #[tokio::test]
 async fn an_edited_declaration_changes_the_accessors() {
-    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT)]).await;
+    let (backend, dir) = magento_store(COMPOSER, FILES, &[(CHECKOUT_PATH, CHECKOUT)]).await;
     let uri = uri_for(&dir, CHECKOUT_PATH);
     assert!(
         !diagnostics(&backend, &uri, CHECKOUT)

@@ -36,13 +36,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{
     CompletionResponse, Diagnostic, DiagnosticSeverity, Location, Position,
 };
 
 use super::webapi::is_webapi_uri;
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{TypingSite, XmlEvent, read};
 
@@ -293,15 +293,13 @@ impl AclResources {
 /// What the modules' `acl.xml` files write, kept between requests.
 #[derive(Default)]
 pub(crate) struct AclState {
-    resources: RwLock<Option<Arc<AclResources>>>,
-    /// Held while the resources are read, so that they are read once.
-    building: Mutex<()>,
+    resources: LazyIndex<AclResources>,
 }
 
 impl AclState {
     /// Forget everything, for a change to an `acl.xml` or to the modules.
     pub(crate) fn clear(&self) {
-        *self.resources.write() = None;
+        self.resources.clear();
     }
 }
 
@@ -312,17 +310,10 @@ impl Backend {
         if !self.is_magento_project() {
             return Arc::default();
         }
-        let state = &self.magento.acl;
-        if let Some(resources) = state.resources.read().as_ref() {
-            return Arc::clone(resources);
-        }
-        let _building = state.building.lock();
-        if let Some(resources) = state.resources.read().as_ref() {
-            return Arc::clone(resources);
-        }
-        let resources = Arc::new(self.read_acl_resources());
-        *state.resources.write() = Some(Arc::clone(&resources));
-        resources
+        self.magento
+            .acl
+            .resources
+            .get_or_build(|| self.read_acl_resources())
     }
 
     fn read_acl_resources(&self) -> AclResources {
@@ -479,24 +470,12 @@ impl Backend {
         id: &str,
         include_declaration: bool,
     ) -> Vec<Location> {
-        let kind = StringKeyKind::MagentoAclResource;
-        let reference_key = crate::reference_index::string_key_reference_key(kind, id);
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(&[reference_key]);
-        let mut locations = crate::references::find_string_key_usages(
-            &kind,
+        self.string_key_references_with(
+            StringKeyKind::MagentoAclResource,
             id,
-            self,
-            &snapshot,
             include_declaration,
-        );
-        if include_declaration {
-            for location in self.magento_acl_resource_locations(id) {
-                if !locations.contains(&location) {
-                    locations.push(location);
-                }
-            }
-        }
-        locations
+            || self.magento_acl_resource_locations(id),
+        )
     }
 
     /// The hover text of the resource `id`: its title, after those of the
