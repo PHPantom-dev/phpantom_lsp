@@ -932,17 +932,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1120-a-match-true-arm-listing-several-conditions-narrows-to-never" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1120. A <code>match (true)</code> arm listing several conditions narrows to <code>never</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1013,6 +1002,17 @@
   
     <nav class="md-nav" aria-label="Array types">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1141-conditional-literal-key-array-writes-are-slow-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1141. Conditional literal-key array writes are slow again
+      </span>
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" class="md-nav__link">
@@ -1839,17 +1839,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1120-a-match-true-arm-listing-several-conditions-narrows-to-never" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1120. A <code>match (true)</code> arm listing several conditions narrows to <code>never</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1920,6 +1909,17 @@
   
     <nav class="md-nav" aria-label="Array types">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1141-conditional-literal-key-array-writes-are-slow-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1141. Conditional literal-key array writes are slow again
+      </span>
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" class="md-nav__link">
@@ -2269,27 +2269,15 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1120-a-match-true-arm-listing-several-conditions-narrows-to-never">B1120. A <code>match (true)</code> arm listing several conditions narrows to <code>never</code><a class="headerlink" href="#b1120-a-match-true-arm-listing-several-conditions-narrows-to-never" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">match (true) {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    is_int($x), is_string($x) =&gt; (function () use ($x) {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        $x;   // `never`, should be `int|string`</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    })(),</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    default =&gt; null,</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">};</span>
-</code></pre></div>
-<p>An arm with more than one condition should narrow by their union (any of
-them may have matched); it narrows by all of them at once. Found by mir's
-three <code>match_true_comma_*.phpt</code> (<code>tests/mir/generics/</code>).</p>
 <h3 id="b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change">B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change<a class="headerlink" href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$this-&gt;state = 'set';</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">$fn($h);                  // an unknown closure</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">$this-&gt;state;             // `'set'`, should be `string|null`</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">Box::$value = 'set';</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">Box::reset();             // a static method that may set `Box::$value = null`</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">Box::$value;              // `'set'`, should be `'set'|null`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$this-&gt;state = 'set';</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$fn($h);                  // an unknown closure</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$this-&gt;state;             // `'set'`, should be `string|null`</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">Box::$value = 'set';</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">Box::reset();             // a static method that may set `Box::$value = null`</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">Box::$value;              // `'set'`, should be `'set'|null`</span>
 </code></pre></div>
 <p>A void method on <code>$this</code> drops what was narrowed about <code>$this</code>'s
 properties, but a call through a closure variable, an arrow function that
@@ -2298,13 +2286,13 @@ and a static method that writes a static property all leave the narrowing
 in place. Found by mir's <code>property_narrowing_invalidation/</code> cases.</p>
 <h3 id="b1127-an-assertion-about-an-array-key-makes-the-array-never">B1127. An assertion about an array key makes the array <code>never</code><a class="headerlink" href="#b1127-an-assertion-about-an-array-key-makes-the-array-never" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @psalm-assert-if-true string $config['status'] */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function hasStatus(array $config): bool {}</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">/** @param array{status?: string} $c */</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">function f(array $c): void {</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    if (hasStatus($c)) { $c; }   // `never`, should be `array{status: string}`</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @psalm-assert-if-true string $config['status'] */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function hasStatus(array $config): bool {}</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">/** @param array{status?: string} $c */</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">function f(array $c): void {</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    if (hasStatus($c)) { $c; }   // `never`, should be `array{status: string}`</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
 </code></pre></div>
 <p>An <code>@psalm-assert</code>, <code>-assert-if-true</code> or <code>-assert-if-false</code> whose target
 is an array element (<code>$arr['k']</code>, <code>$arr['a']['b']</code>) wipes out the whole
@@ -2312,39 +2300,50 @@ argument instead of narrowing that key, for function, method and static
 calls alike. Found by six mir cases in <code>tests/mir/type_check_mismatch/</code>.</p>
 <h3 id="b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional">B1128. <code>!array_key_exists()</code> drops a shape in which the key is optional<a class="headerlink" href="#b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param array{a?: int, type: string}|array{type: string, b: string} $arr */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f(array $arr): void {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if (!array_key_exists('a', $arr)) {</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        $arr;   // `array{type: string, b: string}`, should be `array{type: string}|array{type: string, b: string}`</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    }</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{a?: int, type: string}|array{type: string, b: string} $arr */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $arr): void {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if (!array_key_exists('a', $arr)) {</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        $arr;   // `array{type: string, b: string}`, should be `array{type: string}|array{type: string, b: string}`</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    }</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>A shape whose key is optional can lack it, so it should stay, without the
 key. Found by mir's <code>array_key_exists_false_branch_narrows_union.phpt</code>.</p>
 <h3 id="b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property">B1129. A check on a key of an array property does not narrow the property<a class="headerlink" href="#b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @var array{name?: string} */</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">public array $data;</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">if (!empty($this-&gt;data['name'])) {</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">    $this-&gt;data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @var array{name?: string} */</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">public array $data;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">if (!empty($this-&gt;data['name'])) {</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    $this-&gt;data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>isset()</code>, <code>empty()</code> and <code>array_key_exists()</code> on a key of a local array
 narrow the array; on a property's or static property's array they do not.
 Found by mir's two <code>isset_empty_array_key_exists_shape_key_on_*_base.phpt</code>.</p>
 <h3 id="b1130-method_exists-and-property_exists-do-not-narrow-their-subject">B1130. <code>method_exists()</code> and <code>property_exists()</code> do not narrow their subject<a class="headerlink" href="#b1130-method_exists-and-property_exists-do-not-narrow-their-subject" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">function f(mixed $x, int|Foo $y): void {</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    if (method_exists($x, 'bar')) { $x; }    // `mixed`, should be `object|string`</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    if (!method_exists($y, 'bar')) { $y; }   // `int|Foo`, should be `Foo`</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">function f(mixed $x, int|Foo $y): void {</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    if (method_exists($x, 'bar')) { $x; }    // `mixed`, should be `object|string`</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    if (!method_exists($y, 'bar')) { $y; }   // `int|Foo`, should be `Foo`</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>Both accept only an object or a class name (anything else is a
 <code>TypeError</code>), so a call that returns proves the subject is one: <code>mixed</code>
 becomes <code>object|string</code> and a <code>scalar</code> becomes <code>string</code>. Found by five mir
 cases in <code>tests/mir/type_check_mismatch/</code>.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
+<h3 id="b1141-conditional-literal-key-array-writes-are-slow-again">B1141. Conditional literal-key array writes are slow again<a class="headerlink" href="#b1141-conditional-literal-key-array-writes-are-slow-again" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$data = [];</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">if ($flag) { $data['k0'] = 0; }</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">if ($flag) { $data['k1'] = 1; }</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">// … 300 of these</span>
+</code></pre></div>
+<p>The diagnostic pass over 300 such writes takes 9 to 10 s on a debug build,
+where it measured about 1 s when the proofs these writes leave behind were
+bounded. <code>diag_timing::conditional_array_writes_stay_bounded</code> fails its 8 s
+budget, also when run on its own.</p>
 <h3 id="b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float">B1115. A ternary between shapes holding an <code>int</code> and a <code>float</code> keeps only the <code>float</code><a class="headerlink" href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$a = $b ? ['v' =&gt; 1] : ['v' =&gt; $f];   // `array{v: float}`, should be `array{v: 1}|array{v: float}`</span>
