@@ -1310,6 +1310,89 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#architecture-review-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Architecture review notes
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Architecture review notes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#publish-results-for-the-same-document-revision" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Publish results for the same document revision
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#give-document-state-one-owner" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Give document state one owner
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#make-cache-invalidation-survive-an-in-flight-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Make cache invalidation survive an in-flight build
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-the-fast-scanner-with-the-parser" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare the fast scanner with the parser
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#share-line-offsets-for-repeated-position-conversions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Share line offsets for repeated position conversions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refine-the-framework-facades" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Refine the framework facades
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1637,6 +1720,89 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#architecture-review-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Architecture review notes
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Architecture review notes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#publish-results-for-the-same-document-revision" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Publish results for the same document revision
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#give-document-state-one-owner" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Give document state one owner
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#make-cache-invalidation-survive-an-in-flight-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Make cache invalidation survive an in-flight build
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-the-fast-scanner-with-the-parser" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare the fast scanner with the parser
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#share-line-offsets-for-repeated-position-conversions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Share line offsets for repeated position conversions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refine-the-framework-facades" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Refine the framework facades
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1853,6 +2019,57 @@ inline during feature work should just be done inline.</p>
 <li><strong>What to do</strong> (concrete action, not "consider refactoring X").</li>
 <li><strong>Which files to change</strong> (list specific paths).</li>
 </ul>
+<hr />
+<h2 id="architecture-review-notes">Architecture review notes<a class="headerlink" href="#architecture-review-notes" title="Permanent link">&para;</a></h2>
+<p>These are directions for focused cleanup as the code changes. The sprint
+gate tracks concrete prerequisites separately under “Outstanding items”.</p>
+<h3 id="publish-results-for-the-same-document-revision">Publish results for the same document revision<a class="headerlink" href="#publish-results-for-the-same-document-revision" title="Permanent link">&para;</a></h3>
+<p><code>src/file_state.rs</code> already identifies the buffer a PHP parse read by a
+weak reference to it. Reuse that identity in <code>src/backend/documents.rs</code>
+and <code>src/resource_index.rs</code>. A resource scan checks the buffer before
+starting, which leaves a window for a later edit or close to overtake it.
+Order publication per URI so an old scan cannot put back any of its
+framework entries, symbol map or references. Test with two scans forced
+to finish out of order and with a close followed by a reopen.</p>
+<h3 id="give-document-state-one-owner">Give document state one owner<a class="headerlink" href="#give-document-state-one-owner" title="Permanent link">&para;</a></h3>
+<p>The open buffers, per-file parse locks and published file states are
+separate fields of <code>BackendState</code> in <code>src/lib.rs</code>. Group them behind
+document operations in <code>src/file_state.rs</code>, following the example of
+<code>SymbolIndex</code>. Start with the buffer checks in <code>src/backend/requests.rs</code>
+and <code>src/backend/documents.rs</code>. Callers should be able to ask for a
+current parse without each having to know which locks to take and when
+to read the buffer again.</p>
+<h3 id="make-cache-invalidation-survive-an-in-flight-build">Make cache invalidation survive an in-flight build<a class="headerlink" href="#make-cache-invalidation-survive-an-in-flight-build" title="Permanent link">&para;</a></h3>
+<p>For each shared cache, identify its inputs, what invalidates it and when
+its memory is released. Start with <code>src/lazy_index.rs</code>. A clear during a
+build must prevent the old result from being stored even when the cache
+was empty. Test that ordering and check for builds that invalidate their
+own inputs. Keep the finer dependency tracking in <code>src/resolution_deps.rs</code>
+for expensive member lookups, including lookups that found nothing.</p>
+<h3 id="compare-the-fast-scanner-with-the-parser">Compare the fast scanner with the parser<a class="headerlink" href="#compare-the-fast-scanner-with-the-parser" title="Permanent link">&para;</a></h3>
+<p>In <code>tests/integration/classmap_scanner.rs</code>, run the same PHP through
+<code>src/classmap_scanner/lexer.rs</code> and <code>src/parser/mod.rs</code> and compare the
+declarations each scan promises to discover. Vary keyword case, comments
+between tokens, multibyte names and declaration syntax. Check for extra
+names as well as missing ones. Keep this comparison in tests so a cold
+workspace scan still needs no AST.</p>
+<h3 id="share-line-offsets-for-repeated-position-conversions">Share line offsets for repeated position conversions<a class="headerlink" href="#share-line-offsets-for-repeated-position-conversions" title="Permanent link">&para;</a></h3>
+<p>Make the <code>LineIndex</code> in <code>src/text_position.rs</code> easy to reuse for the
+lifetime of one source text. Start with the three link producers in
+<code>src/document_links.rs</code>. Build the table on the first link and share it
+for the rest of the request. In <code>src/backend/documents.rs</code>, each edit
+can change the offsets the next one needs. Test multiline edits, CRLF
+and UTF-16 columns before reusing offsets across edits. Measure memory
+and single-keystroke latency before retaining tables between requests.</p>
+<h3 id="refine-the-framework-facades">Refine the framework facades<a class="headerlink" href="#refine-the-framework-facades" title="Permanent link">&para;</a></h3>
+<p>Build on the <a href="../../ARCHITECTURE/#framework-features">framework facades</a>
+and their disabled implementations. Start with <code>resource_symbol_map</code>
+in <code>src/resource_index.rs</code>, where the shared scan decides how to read
+Symfony catalogues and which template extractor applies. Move format
+rules behind the corresponding facades in <code>src/symfony/mod.rs</code>,
+<code>src/twig/mod.rs</code> and <code>src/drupal/mod.rs</code> as those rules grow. Keep
+cross-framework precedence explicit in one place. Check a Drupal site
+with Symfony dependencies and run the build with frameworks disabled.</p>
 <hr />
 <h1 id="outstanding-items">Outstanding items<a class="headerlink" href="#outstanding-items" title="Permanent link">&para;</a></h1>
 <p>No outstanding items.</p>
