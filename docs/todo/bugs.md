@@ -471,15 +471,3 @@ still report it as undefined.
 find the function or method such a value names and write back through
 `seed_by_ref_parameters`, and have `resolve_invoked_value_callable`
 (`call_resolution/callable_target.rs`) answer with the same parameters.
-
-### B1139. A variable first mentioned as a reference in an array is reported as undefined
-
-**Impact: Low · Complexity: Low**
-
-```php
-call_user_func_array(fill(...), [&$result]);
-```
-
-Taking a reference to a variable that does not exist creates it, holding
-`null`, so `$result` is defined here. The undefined-variable check
-(`scope_collector/collector.rs`) records the array entry as a plain read.

@@ -764,11 +764,11 @@ mod tests {
             TextDocumentContentChangeWholeDocument,
         };
         let partial = |sl, sc, el, ec, text: &str| {
-            Change::TextDocumentContentChangePartial(TextDocumentContentChangePartial {
-                range: Range::new(Position::new(sl, sc), Position::new(el, ec)),
-                range_length: None,
-                text: text.into(),
-            })
+            Change::TextDocumentContentChangePartial(TextDocumentContentChangePartial::new(
+                Range::new(Position::new(sl, sc), Position::new(el, ec)),
+                None,
+                text.into(),
+            ))
         };
         let whole = |text: &str| {
             Change::TextDocumentContentChangeWholeDocument(TextDocumentContentChangeWholeDocument {

@@ -2747,6 +2747,43 @@ function test(): void {
 }
 
 #[test]
+fn taking_a_reference_defines_the_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function fill(?string &$out): void {}
+function test(): void {
+    call_user_func_array(fill(...), [&$result]);
+    $nested = ['k' => [&$keyed], 'e' => &$rows['first']];
+    $legacy = array(&$old);
+    $alias = &$source;
+    echo $result, $keyed, $rows['first'], $old, $source, $nested, $legacy, $alias;
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {diags:?}");
+}
+
+#[test]
+fn only_the_referenced_variable_is_defined_by_an_array_entry() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(): array {
+    echo $early;
+    return [&$early, $plain, &$rows[$index], &$object->name];
+}
+"#,
+    );
+    let flagged = flagged_names(&diags);
+    assert_eq!(flagged.len(), 4, "Got: {flagged:?}");
+    for (message, name) in flagged
+        .iter()
+        .zip(["$early", "$plain", "$index", "$object"])
+    {
+        assert!(message.contains(name), "expected {name}, got {message}");
+    }
+}
+
+#[test]
 fn diagnostic_still_fires_for_truly_undefined_after_non_byref_call() {
     let diags = undefined_var_diagnostics(
         r#"<?php

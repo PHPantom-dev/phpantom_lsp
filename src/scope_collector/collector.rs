@@ -511,6 +511,18 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
         Expression::Parenthesized(paren) => {
             walk_expression(paren.expression, collector);
         }
+        // Taking a reference (`$a = &$b`, `[&$b]`) to a variable that does
+        // not exist creates it, so it defines `$b` as well as reading it.
+        Expression::UnaryPrefix(unary)
+            if unary.operator.is_reference() && is_by_ref_write_target(unary.operand) =>
+        {
+            walk_expression_as_readwrite(unary.operand, collector);
+            // The variable now aliases whatever holds the reference, so a
+            // later write to it is a write by reference.
+            if let Some((name, offset)) = direct_variable(unary.operand) {
+                collector.push_reference_binding(name, offset);
+            }
+        }
         Expression::UnaryPrefix(unary) => {
             walk_expression(unary.operand, collector);
         }
@@ -933,18 +945,18 @@ fn walk_assignment(assignment: &Assignment<'_>, collector: &mut Collector<'_>) {
         walk_expression_as_write(assignment.lhs, collector);
     }
 
-    // RHS is always read.
-    walk_expression(assignment.rhs, collector);
-
     // Reference assignment (`$a = &$b`): both sides now alias the same
     // value, so a later write to either one is a write by reference.
-    if !is_compound && assignment.rhs.is_reference() {
-        for side in [assignment.lhs, assignment.rhs] {
-            if let Some((name, offset)) = direct_variable(side) {
-                collector.push_reference_binding(name, offset);
-            }
-        }
+    // Walking the RHS records the binding of `$b`.
+    if !is_compound
+        && assignment.rhs.is_reference()
+        && let Some((name, offset)) = direct_variable(assignment.lhs)
+    {
+        collector.push_reference_binding(name, offset);
     }
+
+    // RHS is always read.
+    walk_expression(assignment.rhs, collector);
 }
 
 /// Walk arguments in a function/method call.

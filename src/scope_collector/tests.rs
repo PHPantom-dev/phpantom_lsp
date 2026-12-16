@@ -537,6 +537,24 @@ function test(&$x) {
 }
 
 #[test]
+fn array_entry_by_reference_is_a_reference_binding() {
+    let php = r#"<?php
+function test() {
+    $x = 1;
+    $list = ['k' => &$x];
+    $x = 2;
+    return $list;
+}
+"#;
+    let scope_map = collect_from_function(php);
+    assert_eq!(bound_names(&scope_map), vec!["$x"]);
+    assert_eq!(
+        classify_snippet(php, "$x = 2;").reference_writes,
+        vec!["$x"]
+    );
+}
+
+#[test]
 fn no_reference_params() {
     let php = r#"<?php
 function test($x) {
