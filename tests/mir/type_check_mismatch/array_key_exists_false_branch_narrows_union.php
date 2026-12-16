@@ -41,7 +41,7 @@ function optional_key_shape_survives_false_branch(array $arr): void {
     // 'a' is optional in the first arm, so it's still consistent with the
     // key's absence — that arm must not be excluded.
     if (!array_key_exists('a', $arr)) {
-        assertType('array{type: string}|array{type: string, b: string}', $arr); // SKIP `!array_key_exists()` drops a shape in which the key is optional (PHPantom gives `array{type: string}|array{type: string, b: string}`; mir keeps the first arm whole; mir says `array{a?: int, type: string}|array{type: string, b: string}`)
+        assertType('array{type: string}|array{type: string, b: string}', $arr); // mir keeps the first arm whole and says `array{a?: int, type: string}|array{type: string, b: string}`; without `a` the first arm is `array{type: string}`.
         $_ = $arr;
     }
 }

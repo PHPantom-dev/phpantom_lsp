@@ -28,7 +28,7 @@ class Config {
 
     public static function notEmptyNarrowsStaticProp(): string {
         if (!empty(self::$data['name'])) {
-            assertType('array{name: non-falsy-string}', self::$data); // SKIP A check on a key of an array property does not narrow the property (PHPantom gives `array{name?: string}`)
+            assertType('array{name: non-falsy-string}', self::$data);
             $_ = 1;
             return self::$data['name'];
         }
@@ -46,7 +46,7 @@ class Config {
 
     public static function arrayKeyExistsNarrowsNestedStaticPropBase(): string {
         if (array_key_exists('name', self::$nested['sub'])) {
-            assertType('array{sub: array{name: string}}', self::$nested); // SKIP A check on a key of an array property does not narrow the property (PHPantom gives `array{sub?: array{name?: string}}`)
+            assertType('array{sub: array{name: string}}', self::$nested);
             $_ = 1;
             return self::$nested['sub']['name'];
         }

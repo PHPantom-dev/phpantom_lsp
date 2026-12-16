@@ -687,8 +687,18 @@ fn call_node_invalidations<'b>(
                     }
                 }
                 Call::StaticMethod(sc) => {
-                    let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
-                        return;
+                    let ident = match &sc.method {
+                        ClassLikeMemberSelector::Identifier(ident) => ident,
+                        ClassLikeMemberSelector::Missing(_) => return,
+                        // A name in braces or a variable may reach any
+                        // method, so what it is handed may change, the way a
+                        // dynamic instance call is read.
+                        _ => {
+                            if any_argument_has_state(args, scope) {
+                                push_argument_invalidations(args, scope, out);
+                            }
+                            return;
+                        }
                     };
                     let method_name = bytes_to_str(ident.value);
                     // `parent::__construct()`, `self::reset()`: a call on
@@ -724,6 +734,12 @@ fn call_node_invalidations<'b>(
                 }
                 Call::Function(fc) => {
                     let Expression::Identifier(ident) = fc.function else {
+                        // A callable held in a variable or built on the spot
+                        // may be any function, which may change what it is
+                        // handed.
+                        if any_argument_has_state(args, scope) {
+                            push_argument_invalidations(args, scope, out);
+                        }
                         return;
                     };
                     if remembers_a_last_error(scope) {

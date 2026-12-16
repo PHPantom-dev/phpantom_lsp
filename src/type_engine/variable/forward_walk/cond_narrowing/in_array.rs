@@ -93,6 +93,9 @@ fn narrow_key_existence(
     // read consulting it sees the present-key type rather than the
     // optional one it would have resolved a moment earlier.
     seed_synthetic_key_if_needed(&format!("{base_key}[\"{key_name}\"]"), scope, ctx);
+    // An array read from another array's entry (`$a['sub']`) proves that
+    // entry is there and holds what the check left of it.
+    write_offset_into_enclosing_shapes(base_key, scope, ctx);
 }
 
 /// Record that the array `base_key` holds an entry under the key `key_expr`

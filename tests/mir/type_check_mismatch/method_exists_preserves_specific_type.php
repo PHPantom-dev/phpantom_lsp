@@ -37,7 +37,7 @@ function test_method_exists_keeps_class_string(mixed $x): void {
 
 function test_method_exists_mixed_narrows_to_object(mixed $x): void {
     if (method_exists($x, 'bar')) {
-        assertType('object|string', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `mixed`; mir says `object`, but a class name passes too)
+        assertType('object|string', $x); // mir says `object`, but a class name passes too.
         $_ = $x;
     }
 }

@@ -42,8 +42,8 @@ mod stored_conditions;
 mod subject_comparison;
 mod type_guards;
 
-pub(crate) use assertions::narrow_to_assertion;
 use assertions::*;
+pub(crate) use assertions::{narrow_to_assertion, write_offset_into_enclosing_shapes};
 use assigned_sources::*;
 use bool_comparisons::*;
 use coalesce_comparison::*;

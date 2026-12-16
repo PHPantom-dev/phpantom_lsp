@@ -107,24 +107,34 @@ pub(super) fn drop_shapes_contradicting_key(
             None => present,
         }
     };
+    // `?array{…}` is one member that `union_members()` does not split, and
+    // its `null` half contradicts the check the way a bare `null` does.
+    let alternatives = |ty: &PhpType| -> Vec<PhpType> {
+        ty.union_members()
+            .into_iter()
+            .flat_map(|member| match member.raw_kind() {
+                TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+                _ => vec![member.clone()],
+            })
+            .collect()
+    };
     let types = scope.get(base_var);
     if !types
         .iter()
-        .any(|rt| rt.type_string.union_members().into_iter().any(contradicts))
+        .any(|rt| alternatives(&rt.type_string).iter().any(contradicts))
     {
         return;
     }
     let narrowed: Vec<ResolvedType> = types
         .iter()
         .filter_map(|rt| {
-            let members = rt.type_string.union_members();
-            if !members.iter().any(|member| contradicts(member)) {
+            let members = alternatives(&rt.type_string);
+            if !members.iter().any(contradicts) {
                 return Some(rt.clone());
             }
             let kept: Vec<PhpType> = members
                 .into_iter()
                 .filter(|member| !contradicts(member))
-                .cloned()
                 .collect();
             if kept.is_empty() {
                 return None;
@@ -535,6 +545,30 @@ pub(super) fn write_offset_narrowing_into_shapes(
     }
 }
 
+/// [`write_offset_key_into_shapes`] for the offset `key` (`$a["k"]["j"]`)
+/// and every offset it is read through (`$a["k"]`), innermost first, so a
+/// proof about an entry nested in an array's entries reaches the array
+/// itself. Each enclosing array is brought into the scope first, which a
+/// property holding it is not until something reads it.
+pub(crate) fn write_offset_into_enclosing_shapes(
+    key: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let mut element = key;
+    while let Some((outer, _)) = condition_facts::split_trailing_bracket(element) {
+        seed_synthetic_key_if_needed(outer, scope, ctx);
+        // An offset of `null` reads `null`, so an entry proven not to be
+        // `null` was read from something that is not `null` either.
+        let types = scope.get(element);
+        if !types.is_empty() && !types.iter().any(|rt| rt.type_string.accepts_null()) {
+            strip_null_from_scope(outer, scope);
+        }
+        write_offset_key_into_shapes(element, scope);
+        element = outer;
+    }
+}
+
 /// [`write_offset_narrowing_into_shapes`] for one offset key
 /// (`$x["k"]`), whatever narrowed it.
 ///
@@ -836,6 +870,7 @@ pub(super) fn apply_assertion_to_key(
             condition_facts::include_instance_of(asserted_type, false, &var_ctx, &mut results);
         }
         scope.set(target, results);
+        write_offset_into_enclosing_shapes(target, scope, ctx);
         return;
     }
 
@@ -849,6 +884,7 @@ pub(super) fn apply_assertion_to_key(
     );
     if !results.is_empty() {
         scope.set(target, results);
+        write_offset_into_enclosing_shapes(target, scope, ctx);
     } else if exhaustible {
         mark_exhausted(target, scope);
     }

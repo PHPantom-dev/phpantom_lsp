@@ -23,7 +23,7 @@ function hasStatus(array $config) {
 /** @param array{status?: string} $c */
 function test(array $c): void {
     if (hasStatus($c)) {
-        assertType('array{status: string}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `never`)
+        assertType('array{status: string}', $c);
         $_ = 1;
     }
 }

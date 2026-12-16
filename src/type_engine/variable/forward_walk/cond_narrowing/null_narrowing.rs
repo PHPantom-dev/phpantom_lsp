@@ -119,14 +119,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     // `!empty($x)` — truthy branch means $x is non-empty (truthy):
     // strip null and false from the type.
     if let Some(var_name) = extract_not_empty_var(condition) {
-        // `!empty($arr['key'])` says of the key what `isset` does — it is
-        // there — so the shape drops its `?` as well as the falsy half of
-        // its value type.
-        if let Some((base, key)) = split_array_access_key(&var_name) {
-            strip_null_from_array_shape_key(base, key, scope);
-        }
-        seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_falsy_from_scope(&var_name, scope);
+        strip_falsy_from_subject(&var_name, scope, ctx);
     }
     // `!$x` / `empty($x)` — the body holds the falsy part of the subject,
     // the same set the else of `if ($x)` narrows to: `Foo|false` is
@@ -516,5 +509,24 @@ fn record_one_of_unset(
                 types: unset,
             })
         });
+    }
+}
+
+/// Strip every falsy value from what `!empty($x)` proved truthy.
+///
+/// A truthy array element says of its key what `isset` does, that it is
+/// there, so the shape drops the key's `?` and takes the truthy value type
+/// the element was narrowed to. A property holding the array is brought
+/// into the scope first, so the proof has an entry to land on.
+fn strip_falsy_from_subject(var_name: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+    let element = split_array_access_key(var_name);
+    if let Some((base, key)) = element {
+        seed_synthetic_key_if_needed(base, scope, ctx);
+        strip_null_from_array_shape_key(base, key, scope);
+    }
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    strip_falsy_from_scope(var_name, scope);
+    if element.is_some() {
+        write_offset_key_into_shapes(var_name, scope);
     }
 }

@@ -57,7 +57,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change
+### B1123. A call through an unknown closure or a static method keeps property narrowing it could change
 
 **Impact: Low-Medium · Complexity: Medium**
 
@@ -72,78 +72,35 @@ Box::$value;              // `'set'`, should be `'set'|null`
 ```
 
 A void method on `$this` drops what was narrowed about `$this`'s
-properties, but a call through a closure variable, an arrow function that
-writes a captured object's property, a method called by a dynamic name,
-and a static method that writes a static property all leave the narrowing
-in place. Found by mir's `property_narrowing_invalidation/` cases.
+properties, but a call through a closure variable the walk knows nothing
+about, an arrow function that writes a captured object's property, and a
+static method that writes a static property all leave the narrowing in
+place. Forgetting static properties after every state-changing call would
+also forget the singleton idiom's `self::$instance = new self()`, so the
+fix has to tell which calls can reach the property. Found by mir's
+`property_narrowing_invalidation/` cases.
 
-### B1127. An assertion about an array key makes the array `never`
+### B1142. A failed `empty()` on a key does not make the key required
 
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @psalm-assert-if-true string $config['status'] */
-function hasStatus(array $config): bool {}
-
-/** @param array{status?: string} $c */
-function f(array $c): void {
-    if (hasStatus($c)) { $c; }   // `never`, should be `array{status: string}`
-}
-```
-
-An `@psalm-assert`, `-assert-if-true` or `-assert-if-false` whose target
-is an array element (`$arr['k']`, `$arr['a']['b']`) wipes out the whole
-argument instead of narrowing that key, for function, method and static
-calls alike. Found by six mir cases in `tests/mir/type_check_mismatch/`.
-
-### B1128. `!array_key_exists()` drops a shape in which the key is optional
-
-**Impact: Medium · Complexity: Low**
+**Impact: Low-Medium · Complexity: Medium**
 
 ```php
-/** @param array{a?: int, type: string}|array{type: string, b: string} $arr */
-function f(array $arr): void {
-    if (!array_key_exists('a', $arr)) {
-        $arr;   // `array{type: string, b: string}`, should be `array{type: string}|array{type: string, b: string}`
+/** @param array{name?: string} $data */
+function f(array $data): void {
+    if (empty($data['name'])) {
+        return;
     }
+    $data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`
 }
 ```
 
-A shape whose key is optional can lack it, so it should stay, without the
-key. Found by mir's `array_key_exists_false_branch_narrows_union.phpt`.
-
-### B1129. A check on a key of an array property does not narrow the property
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @var array{name?: string} */
-public array $data;
-
-if (!empty($this->data['name'])) {
-    $this->data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`
-}
-```
-
-`isset()`, `empty()` and `array_key_exists()` on a key of a local array
-narrow the array; on a property's or static property's array they do not.
-Found by mir's two `isset_empty_array_key_exists_shape_key_on_*_base.phpt`.
-
-### B1130. `method_exists()` and `property_exists()` do not narrow their subject
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f(mixed $x, int|Foo $y): void {
-    if (method_exists($x, 'bar')) { $x; }    // `mixed`, should be `object|string`
-    if (!method_exists($y, 'bar')) { $y; }   // `int|Foo`, should be `Foo`
-}
-```
-
-Both accept only an object or a class name (anything else is a
-`TypeError`), so a call that returns proves the subject is one: `mixed`
-becomes `object|string` and a `scalar` becomes `string`. Found by five mir
-cases in `tests/mir/type_check_mismatch/`.
+`!empty($data['name'])` makes the key required in the branch it guards,
+but the code past an `empty()` guard clause, or the `else` of an `if
+(empty(…))`, only narrows the entry it read. Writing the key into the
+array there makes the branches join as `array|array{id: non-empty-mixed,
+...}` for a plain `array` (`$_GET` in PHPStan's `superglobals.php`), since
+an open array that holds the key is not folded back into the array it
+came from.
 
 ## Array types
 

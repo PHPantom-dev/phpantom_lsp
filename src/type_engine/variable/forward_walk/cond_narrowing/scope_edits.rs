@@ -38,7 +38,7 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
 /// left alone and reports `true`: nothing was ruled out, there was just
 /// nothing to rule out. A variable `refine` emptied is
 /// [exhausted](mark_exhausted).
-fn refine_in_scope(
+pub(super) fn refine_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
     mut refine: impl FnMut(ResolvedType) -> Option<ResolvedType>,

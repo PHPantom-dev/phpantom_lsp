@@ -659,7 +659,7 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
                 AssertPattern::Type(t) => ty(t),
                 _ => None,
             },
-            subject: source_text(docblock, base_offset, value.subject.span()),
+            subject: assertion_subject_text(docblock, base_offset, value.subject.span()),
         }),
         TagValue::TypeAlias(value) => TagValueInfo::TypeAlias(TypeAliasTagInfo {
             alias: crate::atom::bytes_to_str(value.alias.value).to_owned(),
@@ -842,6 +842,43 @@ fn skip_value_gap(docblock: &str, base_offset: u32, from: Position, end: Positio
 /// Spans are file-relative, so `base_offset` (where the docblock starts in
 /// the file) is subtracted first.  Out-of-range spans yield an empty
 /// string rather than panicking.
+/// The subject of an assertion tag, with any offset path written right
+/// after it (`$config['status']`, `$this->data['a'][0]`), which the grammar
+/// leaves out of the subject's span.
+fn assertion_subject_text(docblock: &str, base_offset: u32, span: Span) -> String {
+    let mut subject = source_text(docblock, base_offset, span);
+    let end = span.end.offset.saturating_sub(base_offset) as usize;
+    let Some(rest) = docblock.get(end..) else {
+        return subject;
+    };
+    let mut path_end = 0;
+    while rest[path_end..].starts_with('[') {
+        let mut quote = None;
+        let close = rest[path_end..]
+            .char_indices()
+            .skip(1)
+            .find(|&(_, c)| match quote {
+                Some(q) => {
+                    if c == q {
+                        quote = None;
+                    }
+                    false
+                }
+                None if c == '\'' || c == '"' => {
+                    quote = Some(c);
+                    false
+                }
+                None => c == ']' || c == '\n',
+            });
+        match close {
+            Some((offset, ']')) => path_end += offset + 1,
+            _ => break,
+        }
+    }
+    subject.push_str(&rest[..path_end]);
+    subject
+}
+
 fn source_text(docblock: &str, base_offset: u32, span: Span) -> String {
     let start = span.start.offset.saturating_sub(base_offset) as usize;
     let end = (span.end.offset.saturating_sub(base_offset) as usize).min(docblock.len());

@@ -58,14 +58,14 @@ function test_assert(mixed $x): void {
 
 function test_method_exists(mixed $x): void {
     if (\method_exists($x, 'baz')) {
-        assertType('object|string', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `mixed`; mir says `object`, but a class name passes too)
+        assertType('object|string', $x); // mir says `object`, but a class name passes too.
         $_ = $x;
     }
 }
 
 function test_property_exists(mixed $x): void {
     if (\property_exists($x, 'bar')) {
-        assertType('object|string', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `mixed`; mir says `object`, but a class name passes too)
+        assertType('object|string', $x); // mir says `object`, but a class name passes too.
         $_ = $x;
     }
 }

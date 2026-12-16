@@ -48,7 +48,7 @@ function staticCallInvalidates(): void {
     assertType("'set'", Box::$value); // mir says `string`.
     $_ = 1;
     Box::reset();
-    assertType("'set'|null", Box::$value); // SKIP A call through a closure, a dynamic name or a static method keeps property narrowing it could change (PHPantom gives `'set'`; mir says `string|null`)
+    assertType("'set'|null", Box::$value); // SKIP A call through an unknown closure or a static method keeps property narrowing it could change (PHPantom gives `'set'`; mir says `string|null`)
     $_ = 1;
 }
 

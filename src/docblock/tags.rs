@@ -574,6 +574,9 @@ pub fn extract_type_assertions_from_info(info: &DocblockInfo) -> Vec<TypeAsserti
         let Some((negated, is_equality, type_str, subject)) = assert_parts(tag) else {
             continue;
         };
+        let Some(subject) = subject_with_literal_offsets(subject) else {
+            continue;
+        };
 
         results.push(TypeAssertion {
             kind: assertion_kind_for(tag.kind),
@@ -685,6 +688,43 @@ fn assert_parts(tag: &TagInfo) -> Option<(bool, bool, Cow<'_, str>, Cow<'_, str>
         Cow::Borrowed(type_str),
         Cow::Borrowed(subject),
     ))
+}
+
+/// An assertion subject with each offset in its path spelled the way a
+/// condition's subject key spells it: `$config['a'][0]` is
+/// `$config["a"]["0"]`.
+///
+/// `None` for an offset that is not a literal key (`$config[self::KEY]`):
+/// what it reads is not known here, and the tag must not be taken as one
+/// about the array itself.
+fn subject_with_literal_offsets(subject: Cow<'_, str>) -> Option<Cow<'_, str>> {
+    let Some(open) = subject.find('[') else {
+        return Some(subject);
+    };
+    let mut normalized = subject[..open].to_string();
+    let mut rest = &subject[open..];
+    while let Some(after_open) = rest.strip_prefix('[') {
+        let (key, after) = match after_open.chars().next()? {
+            quote @ ('\'' | '"') => {
+                let body = &after_open[1..];
+                let close = body.find(quote)?;
+                (&body[..close], body[close + 1..].strip_prefix(']')?)
+            }
+            _ => {
+                let close = after_open.find(']')?;
+                let key = &after_open[..close];
+                if !crate::php_type::is_decimal_int_array_key(key) {
+                    return None;
+                }
+                (key, &after_open[close + 1..])
+            }
+        };
+        normalized.push_str("[\"");
+        normalized.push_str(key);
+        normalized.push_str("\"]");
+        rest = after;
+    }
+    rest.is_empty().then_some(Cow::Owned(normalized))
 }
 
 /// Extract the type from a `@var` PHPDoc tag.

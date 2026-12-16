@@ -416,6 +416,7 @@ pub(crate) fn process_assert_narrowing<'b>(
                 scope.set_untyped(&var_name);
             } else {
                 scope.set(&var_name, results);
+                super::cond_narrowing::write_offset_into_enclosing_shapes(&var_name, scope, ctx);
             }
         }
     }

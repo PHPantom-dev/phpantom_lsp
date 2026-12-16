@@ -19,7 +19,7 @@ function assertHasKeyFn(array $arr): void {}
 /** @param array{key?: string} $c */
 function testFreeFunction(array $c): void {
     assertHasKeyFn($c);
-    assertType('array{key: string}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `never`)
+    assertType('array{key: string}', $c);
     $_ = 1;
 }
 
@@ -34,13 +34,13 @@ class Validator {
 /** @param array{key?: string} $c */
 function testMethod(Validator $v, array $c): void {
     $v->assertHasKeyMethod($c);
-    assertType('array{key: string}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `never`)
+    assertType('array{key: string}', $c);
     $_ = 1;
 }
 
 /** @param array{key?: string} $c */
 function testStaticMethod(array $c): void {
     Validator::assertHasKeyStatic($c);
-    assertType('array{key: string}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `never`)
+    assertType('array{key: string}', $c);
     $_ = 1;
 }

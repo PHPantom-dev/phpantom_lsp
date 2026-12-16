@@ -15,7 +15,7 @@ class Foo { public function bar(): void {} }
 /** @param int|Foo $x */
 function test_method_exists_false_branch($x): void {
     if (!method_exists($x, 'bar')) {
-        assertType('Foo', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `int|Foo`)
+        assertType('Foo', $x);
         $_ = $x;
     }
 }
@@ -23,7 +23,7 @@ function test_method_exists_false_branch($x): void {
 /** @param int|Foo $x */
 function test_property_exists_false_branch($x): void {
     if (!property_exists($x, 'bar')) {
-        assertType('Foo', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `int|Foo`)
+        assertType('Foo', $x);
         $_ = $x;
     }
 }

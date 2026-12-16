@@ -23,7 +23,7 @@ function hasNestedStatus(array $config) {
 /** @param array{a?: array{b?: string}} $c */
 function test(array $c): void {
     if (hasNestedStatus($c)) {
-        assertType('array{a: array{b: string}}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `never`)
+        assertType('array{a: array{b: string}}', $c);
         $_ = 1;
     }
 }

@@ -1198,6 +1198,9 @@ fn canonicalize_union_spelling(ty: &str) -> String {
             _ => {
                 for prefix in ["array<int|string, ", "array<array-key, "] {
                     if let Some(rest) = member.strip_prefix(prefix) {
+                        if rest == "mixed>" {
+                            return "array".to_string();
+                        }
                         return format!("array<{rest}");
                     }
                 }

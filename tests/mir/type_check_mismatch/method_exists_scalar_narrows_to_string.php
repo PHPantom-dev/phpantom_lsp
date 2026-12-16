@@ -13,7 +13,7 @@ use function PHPStan\Testing\assertType;
 /** @param scalar $x */
 function test_method_exists_scalar_narrows_to_string($x): void {
     if (method_exists($x, 'bar')) {
-        assertType('string', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `scalar`)
+        assertType('string', $x);
         $_ = $x;
     }
 }
@@ -21,7 +21,7 @@ function test_method_exists_scalar_narrows_to_string($x): void {
 /** @param scalar $x */
 function test_property_exists_scalar_narrows_to_string($x): void {
     if (property_exists($x, 'prop')) {
-        assertType('string', $x); // SKIP `method_exists()` and `property_exists()` do not narrow their subject (PHPantom gives `scalar`)
+        assertType('string', $x);
         $_ = $x;
     }
 }

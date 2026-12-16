@@ -23,7 +23,7 @@ function lacksValue(array $config) {
 /** @param array{value?: ?string} $c */
 function test(array $c): void {
     if (!lacksValue($c)) {
-        assertType('array{value: string}', $c); // SKIP An assertion about an array key makes the array `never` (PHPantom gives `array{value?: ?string}`)
+        assertType('array{value: string}', $c);
         $_ = 1;
     }
 }

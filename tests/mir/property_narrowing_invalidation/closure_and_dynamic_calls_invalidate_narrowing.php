@@ -23,9 +23,9 @@ class Widget {
         $this->state = 'set';
         $h->value = 'set';
         $fn($h);
-        assertType('string|null', $this->state); // SKIP A call through a closure, a dynamic name or a static method keeps property narrowing it could change (PHPantom gives `'set'`)
+        assertType('string|null', $this->state); // SKIP A call through an unknown closure or a static method keeps property narrowing it could change (PHPantom gives `'set'`)
         $_ = 1;
-        assertType('string|null', $h->value); // SKIP A call through a closure, a dynamic name or a static method keeps property narrowing it could change (PHPantom gives `'set'`)
+        assertType('string|null', $h->value);
         $_ = 1;
     }
 
@@ -36,6 +36,6 @@ function dynamicStaticCallInvalidates(Holder $h): void {
     $h->value = 'set';
     $method = 'dyn';
     Widget::$method($h);
-    assertType('string|null', $h->value); // SKIP A call through a closure, a dynamic name or a static method keeps property narrowing it could change (PHPantom gives `'set'`)
+    assertType('string|null', $h->value);
     $_ = 1;
 }

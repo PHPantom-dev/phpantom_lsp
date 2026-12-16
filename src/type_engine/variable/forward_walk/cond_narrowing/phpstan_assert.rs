@@ -400,8 +400,6 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             ctx,
             &scope_resolver,
         );
-        // An offset (`$b["k"]`) and the shape entry it reads are one value.
-        write_offset_key_into_shapes(&target_var, scope);
     }
 }
 
