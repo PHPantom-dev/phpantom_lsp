@@ -12,7 +12,7 @@
 use crate::common::{
     LARAVEL_APP_COMPOSER, complete_labels_at_opened, create_initialized_psr4_workspace,
     create_psr4_workspace, definitions_at, hover_on, messages_with_code, open_blade_template,
-    position_after,
+    open_php, position_after, workspace_uri,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -288,6 +288,106 @@ async fn a_subdirectory_group_is_known() {
         "only the key missing its directory is unknown, got {messages:?}"
     );
     assert!(messages[0].contains("'users.title'"), "got {messages:?}");
+}
+
+#[tokio::test]
+async fn lang_string_navigates_to_the_translation_like_get() {
+    for call in [
+        r"\Illuminate\Support\Facades\Lang::get('messages.welcome');",
+        r"\Illuminate\Support\Facades\Lang::string('messages.welcome');",
+        r"\Illuminate\Support\Facades\Lang::string(locale: 'en', key: 'messages.welcome');",
+    ] {
+        let (backend, _dir, uri, content) = workspace(
+            LARAVEL_APP_COMPOSER,
+            &[("lang/en/messages.php", MESSAGES_EN)],
+            call,
+        )
+        .await;
+        let found = definitions_at(&backend, &uri, &content, "messages.welcome").await;
+        assert_eq!(found.len(), 1, "{call}: {found:?}");
+        assert_eq!(
+            found[0].uri,
+            workspace_uri(&backend, "lang/en/messages.php")
+        );
+        assert_eq!(found[0].range.start.line, 2);
+        let hover = hover_on(&backend, &uri, &content, "messages.welcome").await;
+        assert!(hover.contains("`Welcome`"), "{call}: {hover}");
+    }
+}
+
+#[tokio::test]
+async fn lang_string_checks_only_keys_on_the_resolved_facade() {
+    let content = r"<?php
+namespace App;
+use Illuminate\Support\Facades\Lang as Config;
+Config::string('messages.welcome');
+Config::string('messages.missing');
+namespace Other;
+use Vendor\Lang;
+Lang::string('messages.other');
+namespace Local;
+class Lang {}
+Lang::string('messages.local');
+string('messages.function');
+$translator->string('messages.instance');
+use Illuminate\Support\Facades\Config;
+Config::string('database.default');
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("app/Demo.php", content),
+            ("lang/en/messages.php", MESSAGES_EN),
+            (
+                "config/database.php",
+                "<?php return ['default' => 'sqlite'];",
+            ),
+        ],
+        "app/Demo.php",
+    )
+    .await;
+    let mut diagnostics = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), content, &mut diagnostics);
+    assert_eq!(
+        messages_with_code(&diagnostics, "invalid_laravel_translation"),
+        ["Unknown translation key 'messages.missing'"]
+    );
+    assert!(messages_with_code(&diagnostics, "invalid_laravel_config").is_empty());
+    let found = definitions_at(&backend, &uri, content, "database.default").await;
+    assert!(location_in(&found, "/config/database.php").is_some());
+}
+
+#[tokio::test]
+async fn lang_string_tracks_a_global_class_shadowing_the_facade_alias() {
+    let content = "<?php\nLang::string('messages.wel', locale: 'e');";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("app/Demo.php", content),
+            ("lang/en/messages.php", MESSAGES_EN),
+        ],
+        "app/Demo.php",
+    )
+    .await;
+    let shadow = workspace_uri(&backend, "app/Lang.php");
+    for (source, active) in [("", true), ("<?php class Lang {}", false), ("<?php", true)] {
+        if !source.is_empty() {
+            open_php(&backend, &shadow, source).await;
+        }
+        for (prefix, expected) in [("messages.wel", "messages.welcome"), ("locale: 'e", "en")] {
+            let at = position_after(content, prefix);
+            let labels = complete_labels_at_opened(&backend, &uri, at.line, at.character).await;
+            assert_eq!(
+                labels.iter().any(|label| label == expected),
+                active,
+                "{source}: {labels:?}"
+            );
+        }
+        assert_eq!(
+            trans_diagnostics(&backend, &uri, content).len(),
+            usize::from(active)
+        );
+    }
 }
 
 /// `Lang::has()` and `Lang::hasForLocale()` ask whether a key exists, so a
@@ -1046,6 +1146,87 @@ async fn a_key_whose_group_file_does_not_exist_is_unknown() {
 }
 
 // ─── Completion ─────────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn lang_string_completes_keys_only_on_the_resolved_facade() {
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            (
+                "lang/en/messages.php",
+                "<?php return ['welcome' => 'Hello :name'];",
+            ),
+            ("app/Demo.php", "<?php"),
+        ],
+        "app/Demo.php",
+    )
+    .await;
+    for (call, facade) in [
+        (r"use Illuminate\Support\Facades\Lang; Lang::string", true),
+        (r"use Illuminate\Support\Facades\Lang as L; L::string", true),
+        (
+            r"use Illuminate\Support\Facades\Lang as Café; Café::string",
+            true,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang as ÉLang; ÉLang::string",
+            true,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang as L; L /* comment */ ::string",
+            true,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang as L; L:: /* comment */ string",
+            true,
+        ),
+        (
+            r"use Illuminate\Support\Facades\{Lang as Text}; Text::string",
+            true,
+        ),
+        (r"\Illuminate\Support\Facades\Lang::string", true),
+        (
+            r"use Illuminate\Support\Facades\Lang as Config; Config::string",
+            true,
+        ),
+        (r"use Illuminate\Support\Facades\Lang; $Lang::string", false),
+        (
+            r"use Illuminate\Support\Facades\Lang as L; $L::string",
+            false,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang; $object->Lang::string",
+            false,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang; $object?-> Lang::string",
+            false,
+        ),
+        (
+            r"use Illuminate\Support\Facades\Lang; $object-> /* receiver */ Lang::string",
+            false,
+        ),
+        (r"use Vendor\Lang; Lang::string", false),
+        ("class Lang {} Lang::string", false),
+        ("Other::string", false),
+    ] {
+        for (args, prefix, expected) in [
+            ("'messages.wel'", "messages.wel", "messages.welcome"),
+            ("'messages.welcome', locale: 'e'", "locale: 'e", "en"),
+            ("'messages.welcome', ['n']", "['n", "name"),
+        ] {
+            let content = format!("<?php\nnamespace App;\n{call}({args});");
+            open_php(&backend, &uri, &content).await;
+            let at = position_after(&content, prefix);
+            let labels = complete_labels_at_opened(&backend, &uri, at.line, at.character).await;
+            assert_eq!(
+                labels.iter().any(|label| label == expected),
+                facade,
+                "{content}: {labels:?}"
+            );
+        }
+    }
+}
 
 /// Completion offers group lines at every depth, the groups themselves, and
 /// the JSON catalogue's phrases.

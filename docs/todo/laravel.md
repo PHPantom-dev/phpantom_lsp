@@ -553,17 +553,13 @@ Found by Phoxite's `artisan_tests.rs`.
   and its keys don't navigate.
 - `trans()->get('messages.nope')` is no translation site.
 - Keys passed to a `Translator` instance are not checked
-  (`$translator->get('messages.nope')`, `choice()`).
+  (`$translator->get('messages.nope')`, `choice()`, `string()`). Only
+  the concrete `Translator` class declares `string()`; the Laravel LSP
+  added it in `eeade57`.
 - `Vite::withEntryPoints(['resources/js/nope.js'])` is not checked or
   navigated, while `Vite::asset()` and `Vite::content()` are.
 - `'debug' => (bool) env('APP_DEBUG', true)` leaves `config('app.debug')`
   untyped; the cast decides the type (`bool`, `int`, …).
-- `Lang::string('messages.nope')` and `$translator->string(…)` are not
-  translation sites. `Translator::string()` (a `string`-typed `get()`) is
-  on the concrete class and the `Lang` facade's `@method`, not the
-  contract; `is_lang_key_call()` in
-  `symbol_map/extraction/laravel/facade_calls.rs` lists only `get`, `has`,
-  `hasForLocale` and `choice`. The Laravel LSP added it in `eeade57`.
 
 Found by Phoxite's `refs/tests.rs` and `data_tests.rs`.
 

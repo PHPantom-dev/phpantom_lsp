@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **Translation keys in `Lang::string()`.** Complete a key, hover over it to read the translation or jump to its definition, just as in `Lang::get()`. PHPantom also suggests locales and replacement keys and flags missing translations. Contributed by @lleviathe.
 - **Laravel queue names.** `onQueue()` completes the queue names the project already uses, and go-to-definition and find references connect every call that selects the same queue. Contributed by @shuvroroy.
 - **Eloquent query diagnostics.** PHPantom flags misspelled column and relation names in queries, including individual segments of nested relationship paths. Contributed by @shuvroroy.
 - **Inertia page props and asset paths.** Render calls complete prop keys declared by Vue, React, and Svelte pages. Asset paths on injected URL generators complete, navigate to the public file, and report missing files. Contributed by @shuvroroy.

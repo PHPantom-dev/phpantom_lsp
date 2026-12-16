@@ -59,6 +59,9 @@ fn translation_argument_locales_positional_named_and_incomplete() {
         "trans('messages.hello', [], '|')",
         "trans_choice('messages.hello', 2, [], '|')",
         "Lang::get('messages.hello', [], '|')",
+        "Lang::string('messages.hello', [], '|')",
+        "Lang::string(locale: '|', key: 'messages.hello')",
+        "Lang::string('messages.hello', locale: '|",
         "Lang::choice('messages.hello', 2, [], '|')",
         "Lang::hasForLocale('messages.hello', '|')",
         "Lang::has('messages.hello', '|')",
@@ -95,6 +98,8 @@ fn translation_argument_placeholders_follow_bound_replacement_array() {
         "trans('messages.hello', ['|'])",
         "trans_choice('messages.hello', 2, ['|'])",
         "Lang::get('messages.hello', ['|'])",
+        "Lang::string('messages.hello', ['|",
+        "Lang::string(replace: ['|'], key: 'messages.hello')",
         "Lang::choice('messages.hello', 2, ['|'])",
         "__(replace: ['|'], key: 'messages.hello')",
         "__('messages.hello', [ /* don't ( */ '|'])",
@@ -112,6 +117,12 @@ fn translation_argument_placeholders_follow_bound_replacement_array() {
     );
     assert_eq!(
         labels("<?php __('messages.hello', ['|' => 1, 'count' => 2]);"),
+        ["name"]
+    );
+    assert_eq!(
+        labels(
+            "<?php\nuse Illuminate\\Support\\Facades\\Lang as L;\nL::string('messages.hello', ['count' => 1, '|']);"
+        ),
         ["name"]
     );
     assert_eq!(labels("<?php __('Welcome', ['|']);"), ["ami", "name"]);
@@ -136,6 +147,11 @@ fn translation_argument_completion_ignores_other_calls_and_array_values() {
         "<?php $lang->get(locale: '|');",
         "<?php App\\trans('x', [], '|');",
         "<?php use App\\Lang; Lang::get(locale: '|');",
+        "<?php\nuse Vendor\\Lang;\nLang::string(locale: '|');",
+        "<?php string(locale: '|');",
+        "<?php $lang->string(locale: '|');",
+        "<?php Lang::string('messages.hello', fallback: '|');",
+        "<?php Lang::string('messages.hello', ['name' => '|']);",
         "<?php __('messages.hello', ['name' => '|']);",
         "<?php __('messages.hello', ['nested' => ['|']]);",
         "<?php __('messages.hello', wrong: '|');",

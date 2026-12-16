@@ -303,7 +303,7 @@ pub(super) fn config_resource_attribute_trigger(
     crate::laravel::symbol_map::resources::attribute_trigger(attribute)
 }
 
-pub(super) fn is_laravel_facade_reference(
+fn is_laravel_facade_reference(
     content: &str,
     reference: ResolvedClassReference<'_>,
     facade: &'static str,
@@ -318,6 +318,47 @@ pub(super) fn is_laravel_facade_reference(
         indexed_class_exists,
     )
     .is_some()
+}
+
+/// Whether the receiver of a static `string` call names the Lang facade.
+pub(in crate::laravel::completion) fn is_lang_string_receiver(
+    content: &str,
+    operator: &Operator,
+    resolved_names: Option<&crate::names::OwnedResolvedNames>,
+    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+) -> bool {
+    let before_colons = &content[..operator.code_before];
+    // PHP accepts every non-ASCII byte in a name, including the first one.
+    let before_class = before_colons.trim_end_matches(|c: char| {
+        c.is_ascii_alphanumeric() || matches!(c, '_' | '\\') || !c.is_ascii()
+    });
+    let written = &before_colons[before_class.len()..];
+    if written.is_empty() || before_class.ends_with('$') {
+        return false;
+    }
+    let reference = semantic_class_reference(written, before_class.len(), resolved_names);
+    // A property has no resolved class name. Keep the fallback for an
+    // unfinished call from reading the property as an imported alias.
+    if !reference.semantic_is_authoritative && follows_member_access(content, before_class) {
+        return false;
+    }
+    is_laravel_facade_reference(content, reference, "Lang", indexed_class_exists)
+}
+
+fn follows_member_access(content: &str, prefix: &str) -> bool {
+    let mut code = prefix.trim_end();
+    if code.ends_with("*/") || prefix[code.len()..].contains(['\r', '\n']) {
+        crate::parser::with_comments(content, |comments| {
+            let above = comments.partition_point(|comment| comment.end as usize <= prefix.len());
+            for comment in comments[..above].iter().rev() {
+                if (comment.end as usize) < code.len() {
+                    break;
+                }
+                code = content[..comment.start as usize].trim_end();
+            }
+        });
+    }
+    code.ends_with("->") || code.ends_with("::")
 }
 
 #[inline]
@@ -623,7 +664,15 @@ pub(super) fn detect_laravel_string_key_context_inner<'a>(
         receiver_is,
     };
     let before_name = before_paren[..name_start].trim_end();
-    let key = if let Some(before_colons) = before_name.strip_suffix("::") {
+    let key = if call.name.eq_ignore_ascii_case("string")
+        && let Some(operator) = call.argument.operator
+        && operator.is_static
+        && is_lang_string_receiver(content, operator, resolved_names, indexed_class_exists)
+    {
+        (call.argument.slot.is_first_or_named("key")
+            && call.argument.shape == StringArgumentShape::Scalar)
+            .then_some(StringKey::Whole(StringKeyKind::Trans))?
+    } else if let Some(before_colons) = before_name.strip_suffix("::") {
         static_call_key(&call, before_colons.trim_end())?
     } else if let Some(receiver) = before_name
         .strip_suffix("?->")

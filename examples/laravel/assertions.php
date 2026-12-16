@@ -2388,6 +2388,12 @@ check(
     ) === 'Du pain frais pour Ada'
 );
 
+check(
+    'Translator::string() replaces the name in the French translation',
+    $translationDemo->string('Fresh bread for :name', replace: ['name' => 'Ada'], locale: 'fr')
+        === 'Du pain frais pour Ada'
+);
+
 // ─── UUID and ULID primary keys ─────────────────────────────────────────────
 
 $uuidOrder = new \App\Models\BakeryOrder();
