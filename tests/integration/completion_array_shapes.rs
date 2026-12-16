@@ -4762,3 +4762,166 @@ async fn test_key_written_into_plain_array_param_reads_back() {
         "Should suggest Foo's members, got {labels:?}"
     );
 }
+
+/// The keys offered at the `|` in `text`.
+async fn keys_at_marker(text: &str) -> Vec<String> {
+    let offset = text.find('|').expect("a cursor marker");
+    let before = &text[..offset];
+    let line = before.matches('\n').count() as u32;
+    let character = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
+    let source = format!("{before}{}", &text[offset + 1..]);
+    completion_labels(&source, line, character)
+        .await
+        .into_iter()
+        .filter(|(_, kind)| *kind == Some(CompletionItemKind::Field))
+        .map(|(label, _)| label)
+        .collect()
+}
+
+const SHAPE_SOURCES: &str = r#"<?php
+class Storage {
+    /** @var array{width: int, height: int} */
+    public array $size;
+    /** @var array{debug: bool} */
+    public static array $flags = ['debug' => true];
+    /** @return array{name: Storage, meta: array{page: int}} */
+    public function getData(): array { return []; }
+    /** @return list<array{id: int}> */
+    public static function rows(): array { return []; }
+    /** @return array{own: int} */
+    private function secret(): array { return []; }
+    public function run(): void {
+        INSIDE
+    }
+}
+/** @return array{name: string, age: int} */
+function test(): array { return []; }
+function caller(Storage $storage): void {
+    OUTSIDE
+}
+/** @return array{after: string} */
+function later(): array { return []; }
+"#;
+
+#[tokio::test]
+async fn test_array_shape_key_completion_on_expressions() {
+    let cases: &[(&str, &[&str])] = &[
+        ("test()[|]", &["name", "age"]),
+        ("test()[|", &["name", "age"]),
+        ("test()['|", &["name", "age"]),
+        ("test()['|'];", &["name", "age"]),
+        ("test()[\"|\"];", &["name", "age"]),
+        ("test()['na|'];", &["name"]),
+        ("test()[|] // the keys", &["name", "age"]),
+        ("echo 'a' . test()['|'];", &["name", "age"]),
+        ("strlen(test()['|", &["name", "age"]),
+        ("strlen(test()['|']);", &["name", "age"]),
+        ("later()['|'];", &["after"]),
+        ("(new Storage())->getData()[|]", &["name", "meta"]),
+        ("(new Storage())->getData()['|", &["name", "meta"]),
+        ("$storage->getData()['|'];", &["name", "meta"]),
+        ("$storage\n        ->getData()['|'];", &["name", "meta"]),
+        ("$storage->getData()['meta']['|'];", &["page"]),
+        (
+            "$storage->getData()['name']->getData()['|'];",
+            &["name", "meta"],
+        ),
+        ("$storage->size['|'];", &["width", "height"]),
+        ("Storage::$flags['|'];", &["debug"]),
+        ("Storage::rows()[0]['|'];", &["id"]),
+        ("$rows = Storage::rows();\n    $rows[0]['|'];", &["id"]),
+        ("echo \"{$storage->getData()['|']}\";", &["name", "meta"]),
+    ];
+    for (code, expected) in cases {
+        let text = SHAPE_SOURCES.replace("INSIDE", "").replace("OUTSIDE", code);
+        assert_eq!(keys_at_marker(&text).await, *expected, "for {code}");
+    }
+}
+
+#[tokio::test]
+async fn test_array_shape_key_completion_on_own_members() {
+    let cases: &[(&str, &[&str])] = &[
+        ("$this->secret()['|", &["own"]),
+        ("$this->size['|", &["width", "height"]),
+        ("self::$flags[|]", &["debug"]),
+        ("static::rows()[0]['|'];", &["id"]),
+    ];
+    for (code, expected) in cases {
+        let text = SHAPE_SOURCES.replace("OUTSIDE", "").replace("INSIDE", code);
+        assert_eq!(keys_at_marker(&text).await, *expected, "for {code}");
+    }
+}
+
+#[tokio::test]
+async fn test_array_shape_key_completion_on_call_expands_type_alias() {
+    let text = concat!(
+        "<?php\n",
+        "/** @phpstan-type Row array{id: int, title: string} */\n",
+        "class Repo {\n",
+        "    /** @return Row */\n",
+        "    public function row(): array { return []; }\n",
+        "    public function run(): void {\n",
+        "        $this->row()['|\n",
+        "    }\n",
+        "}\n",
+    );
+    assert_eq!(keys_at_marker(text).await, ["id", "title"]);
+}
+
+#[tokio::test]
+async fn test_array_shape_key_completion_on_call_replaces_auto_closed_text() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///array_shape_call_edit.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "/** @return array{name: string} */\n",
+        "function test(): array { return []; }\n",
+        "test()[]\n",
+    );
+    open_php(&backend, &uri, text).await;
+
+    let Some(CompletionResponse::CompletionItemList(items)) =
+        completion_response(&backend, &uri, 3, 7, None).await
+    else {
+        panic!("Expected key completions");
+    };
+    let Some(CompletionItemTextEdit::TextEdit(edit)) = &items[0].text_edit else {
+        panic!("Expected a text edit");
+    };
+    assert_eq!(edit.new_text, "'name']");
+    assert_eq!(edit.range.start, Position::new(3, 7));
+    assert_eq!(edit.range.end, Position::new(3, 8));
+}
+
+#[tokio::test]
+async fn test_array_shape_key_completion_on_call_resolves_names_in_namespace() {
+    let text = r#"<?php
+namespace {
+    /** @return array{global: int} */
+    function test(): array { return []; }
+    class Storage {
+        /** @return array{global: int} */
+        public function getData(): array { return []; }
+    }
+}
+namespace App {
+    /** @return array{local: int} */
+    function test(): array { return []; }
+    class Storage {
+        /** @return array{local: int} */
+        public function getData(): array { return []; }
+    }
+    CODE
+}
+"#;
+    let cases: &[(&str, &[&str])] = &[
+        ("test()['|'];", &["local"]),
+        ("\\test()['|'];", &["global"]),
+        ("(new Storage())->getData()['|'];", &["local"]),
+        ("(new \\Storage())->getData()['|'];", &["global"]),
+    ];
+    for (code, expected) in cases {
+        let text = text.replace("CODE", code);
+        assert_eq!(keys_at_marker(&text).await, *expected, "for {code}");
+    }
+}

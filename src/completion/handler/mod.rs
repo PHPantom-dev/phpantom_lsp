@@ -583,7 +583,8 @@ impl Backend {
     // ─── Strategy: array shape key completion ────────────────────────────
 
     /// Try to offer known array shape keys when the cursor is inside
-    /// `$var['` or `$var["`.
+    /// `$var['`, `$var["` or an access on another expression, such as
+    /// `foo()['`.
     ///
     /// Returns `None` when the cursor is not in an array-key context or
     /// when no shape keys could be resolved.

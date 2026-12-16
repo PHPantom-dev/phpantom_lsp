@@ -342,6 +342,30 @@ A run can still find it by accident when an unrelated lookup parses its
 file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
 declares should be indexed as ordinary vendor code.
 
+### B1137. A function declared below an unclosed string is not found
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$x = later();
+$x['          // no completion: `later()` is unknown
+
+/** @return array{after: string} */
+function later(): array { return []; }
+```
+
+The string left open at the cursor swallows the rest of the file, so the
+parse that follows the keystroke drops every function declared below it
+from the index. Completion and signature help recover the classes by
+re-parsing a patched copy of the file (`Backend::with_reparsed_classes`),
+but the function loader still reads the index. The same goes for indexing
+the call directly (`later()['`). An editor that closes the quote itself
+does not run into it.
+
+**Fix:** let a re-parsed `FileContext` carry the functions its patched
+copy declares as well, and have `function_loader` read those before the
+index.
+
 ## Code actions
 
 No outstanding items.

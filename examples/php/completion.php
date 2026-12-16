@@ -2834,6 +2834,7 @@ class ArrayShapeDemo
         // Shape from function return type
         $cfg = Scaffolding\getAppConfig();
         $cfg['logger']->write();
+        Scaffolding\getAppConfig()[''];           // Try: key completion straight on the call
     }
 }
 

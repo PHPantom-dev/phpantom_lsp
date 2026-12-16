@@ -1,18 +1,18 @@
 //! Array shape key completion.
 //!
 //! This module detects when the cursor is inside an array access expression
-//! with a string key (e.g. `$config['`) and offers completion items for
-//! the known keys of the array shape type annotation.
+//! with a string key (e.g. `$config['` or `getConfig()['`) and offers
+//! completion items for the known keys of the array shape type.
 //!
-//! It also provides helpers for resolving the raw type annotation of a
-//! variable so that array shape entries can be extracted.
+//! It also provides helpers for resolving the raw type of the accessed
+//! variable or expression so that array shape entries can be extracted.
 //!
 //! # Supported annotation sources
 //!
 //! - `/** @var array{name: string, age: int} $var */` — inline `@var`
 //! - `@param array{name: string, age: int} $param` — method/function parameter
 //! - `@return array{name: string}` — return type of a function/method call
-//!   assigned to the variable
+//!   assigned to the variable, or indexed directly
 //! - Property type annotations (`@var` on class properties)
 //! - `$_SERVER` superglobal — hardcoded key completions for all 40 well-known keys
 //!
@@ -28,15 +28,20 @@
 //! The detector collects prefix keys (`["meta"]`) and the resolver walks
 //! through each level of the shape to offer keys from the inner type.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use mago_span::HasSpan;
+use mago_syntax::cst::Node;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{ResolvedClassLoader, find_class_at_offset};
+use crate::parser::{innermost_node_at, with_parsed_program};
 use crate::php_type::PhpType;
-use crate::text_position::{position_to_offset, utf16_col_to_char_index};
+use crate::text_position::{position_to_byte_offset, position_to_offset, utf16_col_to_char_index};
 use crate::type_engine::resolver::{FileCtx, Loaders};
+use crate::type_engine::variable::iterable_elements::resolve_expression_type;
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::{ClassInfo, FileContext, ResolvedType};
 
@@ -93,14 +98,25 @@ const SERVER_KEYS: &[(&str, &str)] = &[
     ("ORIG_PATH_INFO", "string — Original PATH_INFO"),
 ];
 
+/// What the array access under the cursor reads its key from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ArrayKeySubject {
+    /// A variable, including the `$` prefix (e.g. `"$config"`).
+    Variable(String),
+    /// Any other expression, such as a call or a property. It is found in
+    /// the AST as the expression that ends at the `[`, so nothing about it
+    /// is recorded here.
+    Expression,
+}
+
 /// The result of detecting an array key completion context.
 ///
 /// Returned by [`detect_array_key_context`] when the cursor is positioned
 /// inside an array access with a string key (or right after `[`).
 #[derive(Debug, Clone)]
 pub(crate) struct ArrayKeyContext {
-    /// The variable name including the `$` prefix (e.g. `"$config"`).
-    pub var_name: String,
+    /// What is being indexed.
+    pub subject: ArrayKeySubject,
     /// The partial key the user has typed so far (may be empty).
     /// Does **not** include the opening quote character.
     pub partial_key: String,
@@ -114,7 +130,25 @@ pub(crate) struct ArrayKeyContext {
     ///
     /// For `$response['meta']['page'][`, this would be `["meta", "page"]`
     /// so the resolver can walk through nested array shapes.
+    ///
+    /// Always empty for [`ArrayKeySubject::Expression`], whose expression
+    /// includes the preceding accesses.
     pub prefix_keys: Vec<String>,
+}
+
+impl ArrayKeyContext {
+    /// The byte offset of the `[` that opens the access, given the
+    /// position of the cursor inside it.
+    fn bracket_offset(&self, content: &str, position: Position) -> usize {
+        let key_start = position_to_byte_offset(
+            content,
+            Position {
+                line: position.line,
+                character: self.key_start_col,
+            },
+        );
+        key_start - self.quote_char.map_or(0, char::len_utf8) - 1
+    }
 }
 
 /// Detect whether the cursor is in an array key completion context.
@@ -127,6 +161,9 @@ pub(crate) struct ArrayKeyContext {
 ///   - `$var[`                     — no quote yet
 ///   - `$var['key1']['key2'][`     — chained access (nested shapes)
 ///   - `$var['key1']['key2']['`    — chained access with quote
+///   - `foo()['`, `$this->bar()['` — access on a call
+///   - `$this->prop['`, `A::$b['`  — access on a property or constant
+///   - `$rows[0]['`                — access on any other array element
 ///
 /// Returns `None` if the cursor is not in such a context.
 pub(crate) fn detect_array_key_context(
@@ -171,6 +208,7 @@ pub(crate) fn detect_array_key_context(
         return None;
     }
     i -= 1; // skip `[`
+    let access_pos = i;
 
     let key_start_col: u32 = chars[..partial_start]
         .iter()
@@ -225,27 +263,20 @@ pub(crate) fn detect_array_key_context(
     // Reverse so prefix_keys[0] is the outermost key.
     prefix_keys.reverse();
 
-    // 5. Extract the variable name before the first `[`.
-    //    Walk backward through identifier chars, then expect `$`.
-    let bracket_pos = i;
-    while i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_') {
-        i -= 1;
-    }
-    if i == 0 || chars[i - 1] != '$' {
-        return None;
-    }
-    i -= 1; // include `$`
-
-    let var_name: String = chars[i..bracket_pos].iter().collect();
-    if var_name.len() < 2 {
-        // Must be at least `$x`
-        return None;
-    }
-
     let partial_key: String = chars[partial_start..partial_end].iter().collect();
 
+    // 5. Extract the variable name before the first `[`, or fall back to
+    //    the whole expression before the access being typed.
+    let (subject, prefix_keys) = match variable_before(&chars, i) {
+        Some(name) => (ArrayKeySubject::Variable(name), prefix_keys),
+        None if may_end_indexable_expression(&chars, access_pos) => {
+            (ArrayKeySubject::Expression, Vec::new())
+        }
+        None => return None,
+    };
+
     Some(ArrayKeyContext {
-        var_name,
+        subject,
         partial_key,
         quote_char,
         key_start_col,
@@ -253,10 +284,53 @@ pub(crate) fn detect_array_key_context(
     })
 }
 
+/// The start of the identifier that ends at `end`.
+fn identifier_start(chars: &[char], end: usize) -> usize {
+    let mut i = end;
+    while i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_') {
+        i -= 1;
+    }
+    i
+}
+
+/// The variable (with its `$`) whose name ends at `end`, unless it is the
+/// name of a static property (`Foo::$bar`).
+fn variable_before(chars: &[char], end: usize) -> Option<String> {
+    let name_start = identifier_start(chars, end);
+    if name_start == end || name_start == 0 || chars[name_start - 1] != '$' {
+        return None;
+    }
+    let sigil = name_start - 1;
+    if chars[..sigil].ends_with(&[':', ':']) {
+        return None;
+    }
+    Some(chars[sigil..end].iter().collect())
+}
+
+/// Whether the text before `end` can be the end of an expression other
+/// than a plain variable that a `[` would index: a call or parenthesised
+/// expression, an array access, or a member.
+///
+/// Keeps the parse an expression subject needs from running at every `[`
+/// that opens an array literal (`return [`, `= [`) or an attribute.
+fn may_end_indexable_expression(chars: &[char], end: usize) -> bool {
+    if matches!(chars[..end].last(), Some(')' | ']')) {
+        return true;
+    }
+    let name_start = identifier_start(chars, end);
+    if name_start == end {
+        return false;
+    }
+    let before = &chars[..name_start];
+    before.ends_with(&['-', '>'])
+        || before.ends_with(&[':', ':'])
+        || before.ends_with(&[':', ':', '$'])
+}
+
 impl Backend {
     /// Build completion items for array shape keys.
     ///
-    /// Given an `ArrayKeyContext`, resolves the variable's type annotation
+    /// Given an `ArrayKeyContext`, resolves the type of what is indexed
     /// and, if it is an array shape, returns completion items for each key.
     ///
     /// Uses `text_edit` with a range that covers any auto-inserted trailing
@@ -269,83 +343,26 @@ impl Backend {
         position: Position,
         file_ctx: &FileContext,
     ) -> Vec<CompletionItem> {
-        // ── $_SERVER superglobal — hardcoded keys ────────────────────
-        if ctx.var_name == "$_SERVER" && ctx.prefix_keys.is_empty() {
-            return self.build_server_key_completions(ctx, content, position);
-        }
-
-        let cursor_offset = position_to_offset(content, position);
-
-        // Try to find the raw type annotation for this variable.
-        // We also track which set of classes was used for resolution so
-        // that type alias expansion can consult the same set (important
-        // when the original parse fails and patched classes are used).
-        let raw_type = self.resolve_variable_raw_type(
-            &ctx.var_name,
-            content,
-            cursor_offset as usize,
-            file_ctx,
-        );
-
-        // If initial resolution failed, the content likely has a syntax
-        // error (e.g. unclosed `$var['`) that prevented the parser from
-        // recovering the class structure.  Patch the cursor line to close
-        // the array access, re-parse, and retry.
-        let patched_classes_storage;
-        let (raw_type, effective_classes) = match raw_type {
-            Some(t) if find_class_at_offset(&file_ctx.classes, cursor_offset).is_some() => {
-                (t, file_ctx.classes.as_slice())
+        let resolved = match &ctx.subject {
+            // ── $_SERVER superglobal — hardcoded keys ────────────────
+            ArrayKeySubject::Variable(name) if name == "$_SERVER" && ctx.prefix_keys.is_empty() => {
+                return self.build_server_key_completions(ctx, content, position);
             }
-            Some(t) => {
-                // The type resolved even though the AST failed to recover
-                // the class enclosing the cursor (typically
-                // because of the unclosed `$var['` bracket at the cursor —
-                // classes parsed *before* the error can still show up in
-                // `file_ctx.classes`, so an emptiness check alone is not
-                // enough). Type alias expansion below looks the alias name up
-                // on a real `ClassInfo.type_aliases`, so it needs the
-                // patched-and-reparsed classes even when `t` itself is
-                // already resolved.
-                let patched = patch_array_access_at_cursor(content, position);
-                if patched == content {
-                    (t, file_ctx.classes.as_slice())
-                } else {
-                    patched_classes_storage = self
-                        .parse_php_resolved(&patched)
-                        .into_iter()
-                        .map(Arc::new)
-                        .collect::<Vec<_>>();
-                    (t, patched_classes_storage.as_slice())
-                }
+            ArrayKeySubject::Variable(name) => {
+                self.resolve_variable_subject(name, content, position, file_ctx)
             }
-            None => {
-                let patched = patch_array_access_at_cursor(content, position);
-                if patched == content {
-                    return vec![];
-                }
-                patched_classes_storage = self
-                    .parse_php_resolved(&patched)
-                    .into_iter()
-                    .map(Arc::new)
-                    .collect::<Vec<_>>();
-                let patched_offset = position_to_offset(&patched, position);
-                let patched_ctx =
-                    self.with_reparsed_classes(file_ctx, patched_classes_storage.clone());
-                match self.resolve_variable_raw_type(
-                    &ctx.var_name,
-                    &patched,
-                    patched_offset as usize,
-                    &patched_ctx,
-                ) {
-                    Some(t) => (t, patched_classes_storage.as_slice()),
-                    None => return vec![],
-                }
+            ArrayKeySubject::Expression => {
+                self.resolve_expression_subject(ctx, content, position, file_ctx)
             }
         };
+        let Some((raw_type, effective_classes)) = resolved else {
+            return vec![];
+        };
+        let effective_classes = effective_classes.as_ref();
 
-        // Uses `effective_classes` which may be the patched classes when
-        // the original parse failed due to syntax errors.  The shape's
-        // names are resolved, so is the alias source a lookup reaches.
+        // `effective_classes` may be the patched classes when the original
+        // parse failed due to syntax errors.  The shape's names are
+        // resolved, so is the alias source a lookup reaches.
         let class_loader = self.resolved_class_loader_with(effective_classes);
 
         // If there are prefix keys (chained access), resolve through each
@@ -429,6 +446,117 @@ impl Backend {
         }
 
         items
+    }
+
+    /// Resolve the raw type of the variable being indexed, with the classes
+    /// its type aliases are to be looked up in.
+    fn resolve_variable_subject<'a>(
+        &self,
+        var_name: &str,
+        content: &str,
+        position: Position,
+        file_ctx: &'a FileContext,
+    ) -> Option<(PhpType, Cow<'a, [Arc<ClassInfo>]>)> {
+        let cursor_offset = position_to_offset(content, position);
+
+        // Try to find the raw type annotation for this variable.
+        // We also track which set of classes was used for resolution so
+        // that type alias expansion can consult the same set (important
+        // when the original parse fails and patched classes are used).
+        let raw_type =
+            self.resolve_variable_raw_type(var_name, content, cursor_offset as usize, file_ctx);
+
+        // If initial resolution failed, the content likely has a syntax
+        // error (e.g. unclosed `$var['`) that prevented the parser from
+        // recovering the class structure.  Patch the cursor line to close
+        // the array access, re-parse, and retry.
+        match raw_type {
+            Some(t) if find_class_at_offset(&file_ctx.classes, cursor_offset).is_some() => {
+                Some((t, Cow::Borrowed(file_ctx.classes.as_slice())))
+            }
+            Some(t) => {
+                // The type resolved even though the AST failed to recover
+                // the class enclosing the cursor (typically
+                // because of the unclosed `$var['` bracket at the cursor —
+                // classes parsed *before* the error can still show up in
+                // `file_ctx.classes`, so an emptiness check alone is not
+                // enough). Type alias expansion below looks the alias name up
+                // on a real `ClassInfo.type_aliases`, so it needs the
+                // patched-and-reparsed classes even when `t` itself is
+                // already resolved.
+                let patched = patch_array_access_at_cursor(content, position);
+                if patched == content {
+                    Some((t, Cow::Borrowed(file_ctx.classes.as_slice())))
+                } else {
+                    Some((t, Cow::Owned(self.parse_patched_classes(&patched))))
+                }
+            }
+            None => {
+                let patched = patch_array_access_at_cursor(content, position);
+                if patched == content {
+                    return None;
+                }
+                let patched_classes = self.parse_patched_classes(&patched);
+                let patched_offset = position_to_offset(&patched, position);
+                let patched_ctx = self.with_reparsed_classes(file_ctx, patched_classes.clone());
+                let raw_type = self.resolve_variable_raw_type(
+                    var_name,
+                    &patched,
+                    patched_offset as usize,
+                    &patched_ctx,
+                )?;
+                Some((raw_type, Cow::Owned(patched_classes)))
+            }
+        }
+    }
+
+    /// Resolve the type of the expression that the array access under the
+    /// cursor indexes, with the classes its type aliases are to be looked
+    /// up in.
+    ///
+    /// The access is cut out of the source first: an unclosed `foo()['`
+    /// swallows the code after it, while what remains without it is the
+    /// expression itself in an otherwise intact file.
+    fn resolve_expression_subject<'a>(
+        &self,
+        ctx: &ArrayKeyContext,
+        content: &str,
+        position: Position,
+        file_ctx: &FileContext,
+    ) -> Option<(PhpType, Cow<'a, [Arc<ClassInfo>]>)> {
+        let subject_end = ctx.bracket_offset(content, position);
+        let cursor = position_to_byte_offset(content, position);
+        let patched = format!(
+            "{}{}",
+            content.get(..subject_end)?,
+            after_array_access(content.get(cursor..)?, ctx.quote_char)
+        );
+        let subject_end = subject_end as u32;
+
+        let classes = self.parse_patched_classes(&patched);
+        let patched_ctx = self.with_reparsed_classes(file_ctx, classes.clone());
+        let loaders = self.file_loaders(&patched_ctx);
+
+        let raw_type = with_parsed_program(&patched, "array_key_subject", |program, source| {
+            // Indexing binds tighter than any operator, so of the
+            // expressions ending here (`$a . foo()`) it reads the innermost.
+            let expr = innermost_node_at(Node::Program(program), subject_end - 1, |node| {
+                let Node::Expression(expr) = node else {
+                    return None;
+                };
+                (expr.span().end.offset == subject_end).then_some(expr)
+            })?;
+            resolve_expression_type(expr, &loaders.var_ctx_at(source, expr.span().start.offset))
+        })?;
+        Some((raw_type, Cow::Owned(classes)))
+    }
+
+    /// The classes a patched copy of the current file declares.
+    fn parse_patched_classes(&self, patched: &str) -> Vec<Arc<ClassInfo>> {
+        self.parse_php_resolved(patched)
+            .into_iter()
+            .map(Arc::new)
+            .collect()
     }
 
     /// Build completion items for `$_SERVER` superglobal keys.
@@ -601,6 +729,17 @@ impl Backend {
             Some(ResolvedType::types_joined(&resolved))
         }
     }
+}
+
+/// What follows the array access under the cursor, given the text after the
+/// cursor: the rest of the key, its closing quote and the `]` are skipped,
+/// as far as they have been written.
+fn after_array_access(rest: &str, quote_char: Option<char>) -> &str {
+    let rest = rest.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let rest = quote_char
+        .and_then(|quote| rest.strip_prefix(quote))
+        .unwrap_or(rest);
+    rest.strip_prefix(']').unwrap_or(rest)
 }
 
 /// Patch the content at the cursor line to close an unclosed array key
