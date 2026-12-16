@@ -460,16 +460,3 @@ A call through a first-class callable (of a function, a method or a
 static method) or through an object's `__invoke()` does not write the
 callee's by-reference parameters back to the caller's variables. Found by
 four mir cases in `tests/mir/param_out/`.
-
-### B1124. `@psalm-self-out` does not retype a property receiver
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-$h->factory->prepare();   // `@psalm-self-out ReadyFactory`
-$h->factory;              // `Container`, should be `ReadyFactory`
-```
-
-A self-out applies to a variable receiver but not to a property, a chain
-of properties, a static property or a nullsafe property receiver. Found by
-mir's four `*_receiver_retypes_property.phpt` (`tests/mir/self_out/`).

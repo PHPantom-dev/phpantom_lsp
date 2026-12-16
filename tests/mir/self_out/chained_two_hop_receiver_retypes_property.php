@@ -34,7 +34,7 @@ class Wrapper {
 
     public function test(): void {
         $this->holder->factory->prepare();
-        assertType('ReadyFactory', $this->holder->factory); // SKIP `@psalm-self-out` does not retype a property receiver (PHPantom gives `Container`)
+        assertType('ReadyFactory', $this->holder->factory);
         $_ = 1;
         $this->holder->factory->build();
     }

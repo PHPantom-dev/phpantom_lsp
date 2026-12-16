@@ -1023,7 +1023,13 @@ impl<'b> ExprWalk<'b> {
         if result.wrote {
             self.flush(scope, ctx);
         }
-        scope.merge_branch(&ran);
+        let mut joined = scope.clone();
+        joined.merge_branch(&ran);
+        // A property receiver the scope did not hold is in `ran` only as
+        // the call narrowed it, which says nothing of the path that
+        // short-circuited.
+        retain_synthetic_keys_common_to_all(&mut joined, &[scope, &ran]);
+        *scope = joined;
         // What follows the call reads the receiver as it was.
         record_node_scope(call.argument_list.span().end.offset, scope);
         result

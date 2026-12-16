@@ -34,6 +34,6 @@ function test(?Holder $h): void {
     // (matching the existing bare-variable-receiver nullsafe behavior) --
     // the bug this fixture targets is whether the retype to ReadyFactory
     // happens AT ALL for a nullsafe property-access receiver, not the null.
-    assertType('ReadyFactory|null', $h->factory); // SKIP `@psalm-self-out` does not retype a property receiver (PHPantom gives `?Container`)
+    assertType('ReadyFactory|null', $h->factory);
     $_ = 1;
 }

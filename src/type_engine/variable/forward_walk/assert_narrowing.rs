@@ -5,6 +5,8 @@
 
 use super::*;
 
+use std::borrow::Cow;
+
 use mago_span::HasSpan;
 use mago_syntax::cst::argument::Argument;
 
@@ -430,8 +432,10 @@ pub(crate) fn process_assert_narrowing<'b>(
 /// the same expression or after it.
 ///
 /// Only fires for a receiver that is a plain variable already in scope
-/// with a resolved class, or for `$this` through `parent::`, `self::` or
-/// `static::`.  The self-out type replaces the receiver's, except that on
+/// with a resolved class, a property path (see
+/// [`self_out_receiver_key`]), or `$this` through `parent::`, `self::` or
+/// `static::`.  A `?->` call that found its receiver null changed nothing,
+/// so a receiver that may be null still may be.  The self-out type replaces the receiver's, except that on
 /// the enclosing class's own `$this` a self-out naming `static` or `$this`
 /// is still the instance the method runs on, so its late-bound type stays
 /// beside the new one (see [`this_after_self_out`]).
@@ -443,31 +447,37 @@ pub(crate) fn process_self_out_narrowing<'b>(
     ctx: &ForwardWalkCtx<'_>,
 ) {
     // `parent::m()`, `self::m()` and `static::m()` act on `$this`.
-    let (var_name, method, argument_list, via_parent) = match expr {
-        Expression::Call(Call::Method(mc)) => {
-            let Expression::Variable(Variable::Direct(dv)) = mc.object else {
-                return;
-            };
-            (bytes_to_str(dv.name), &mc.method, &mc.argument_list, false)
-        }
+    let (receiver, method, argument_list) = match expr {
+        Expression::Call(Call::Method(mc)) => (Some(mc.object), &mc.method, &mc.argument_list),
         Expression::Call(Call::NullSafeMethod(mc)) => {
-            let Expression::Variable(Variable::Direct(dv)) = mc.object else {
-                return;
-            };
-            (bytes_to_str(dv.name), &mc.method, &mc.argument_list, false)
+            (Some(mc.object), &mc.method, &mc.argument_list)
         }
-        Expression::Call(Call::StaticMethod(sc)) => match sc.class {
-            Expression::Parent(_) => ("$this", &sc.method, &sc.argument_list, true),
-            Expression::Self_(_) | Expression::Static(_) => {
-                ("$this", &sc.method, &sc.argument_list, false)
-            }
-            _ => return,
-        },
+        Expression::Call(Call::StaticMethod(sc))
+            if matches!(
+                sc.class,
+                Expression::Parent(_) | Expression::Self_(_) | Expression::Static(_)
+            ) =>
+        {
+            (None, &sc.method, &sc.argument_list)
+        }
         _ => return,
     };
+    let nullsafe = matches!(expr, Expression::Call(Call::NullSafeMethod(_)));
+    let via_parent = matches!(
+        expr,
+        Expression::Call(Call::StaticMethod(sc)) if matches!(sc.class, Expression::Parent(_))
+    );
     let ClassLikeMemberSelector::Identifier(ident) = method else {
         return;
     };
+    let key = match receiver {
+        Some(object) => match self_out_receiver_key(object) {
+            Some(key) => key,
+            None => return,
+        },
+        None => Cow::Borrowed("$this"),
+    };
+    let var_name: &str = &key;
     // A trait's `$this` is whichever class uses it, which has no single
     // late-bound type to keep beside the new one.
     let this_class = (var_name == "$this").then_some(ctx.current_class);
@@ -481,6 +491,9 @@ pub(crate) fn process_self_out_narrowing<'b>(
     let method_name = bytes_to_str(ident.value).to_string();
 
     let mut before = scope.get(var_name).to_vec();
+    if before.is_empty() && condition_facts::is_member_path_key(var_name) {
+        before = super::cond_narrowing::declared_key_type(var_name, scope, ctx);
+    }
     if before.is_empty() {
         return;
     }
@@ -601,8 +614,9 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 &var_ctx,
             )?;
             let late_bound = substituted.contains_late_bound();
+            let non_null = rt.type_string.non_null_type();
             let final_ty = if substituted.contains_self_ref() {
-                substituted.replace_self_with_type(&rt.type_string)
+                substituted.replace_self_with_type(non_null.as_ref().unwrap_or(&rt.type_string))
             } else {
                 substituted
             };
@@ -622,11 +636,15 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 ctx.file.all_classes,
                 ctx.file.class_loader,
             );
-            Some(if classes.is_empty() {
+            let mut types = if classes.is_empty() {
                 vec![ResolvedType::from_type_string(final_ty)]
             } else {
                 ResolvedType::from_classes_with_hint(classes, final_ty)
-            })
+            };
+            if nullsafe && rt.type_string.accepts_null() {
+                types.push(ResolvedType::from_type_string(PhpType::null()));
+            }
+            Some(types)
         });
         match mutated {
             Some(new_rts) => {
@@ -640,6 +658,30 @@ pub(crate) fn process_self_out_narrowing<'b>(
     if changed {
         scope.set(var_name, results);
     }
+}
+
+/// The scope key of a receiver a self-out type can be recorded for: a
+/// variable, or a chain of property reads off a variable or a static
+/// property (`$h->factory`, `$h?->a?->b`, `Holder::$factory->next`).
+///
+/// A chain that goes through a call or an array element is left out: the
+/// next read of it may well give another object.
+fn self_out_receiver_key<'b>(object: &'b Expression<'b>) -> Option<Cow<'b, str>> {
+    let object = crate::parser::unwrap_parens(object);
+    if let Expression::Variable(Variable::Direct(dv)) = object {
+        return Some(Cow::Borrowed(bytes_to_str(dv.name)));
+    }
+    let mut base = object;
+    loop {
+        match base {
+            Expression::Access(Access::Property(pa)) => base = pa.object,
+            Expression::Access(Access::NullSafeProperty(pa)) => base = pa.object,
+            Expression::Access(Access::StaticProperty(_))
+            | Expression::Variable(Variable::Direct(_)) => break,
+            _ => return None,
+        }
+    }
+    condition_facts::expr_to_subject_key(object).map(Cow::Owned)
 }
 
 /// Subtract from each argument the values a `never` branch of the callee's

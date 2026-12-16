@@ -272,3 +272,111 @@ function f(Slot $box): void {{
         );
     }
 }
+
+/// A property receiver is rebound the way a variable is, whichever way the
+/// property is reached.
+#[test]
+fn a_property_receiver_is_rebound() {
+    let classes = r#"
+/** @template T */
+class BaseSlot {
+    /**
+     * @template U
+     * @param U $value
+     * @phpstan-self-out self<U>
+     */
+    public function swap(mixed $value): void {}
+}
+/**
+ * @template T
+ * @extends BaseSlot<T>
+ */
+class Slot extends BaseSlot {}
+class Holder {
+    /** @var Slot<int> */
+    public Slot $slot;
+    /** @var Slot<int>|null */
+    public ?Slot $maybe = null;
+    /** @var Slot<int> */
+    public static Slot $shared;
+    public Holder $next;
+    public function next(): Holder { return new Holder(); }
+    public function touch(): void {}
+}
+"#;
+    for (statements, read, expected) in [
+        ("$h->slot->swap('x');", "$h->slot;", "Slot<string>"),
+        ("($h->slot)->swap('x');", "$h->slot;", "Slot<string>"),
+        (
+            "$h->next->slot->swap('x');",
+            "$h->next->slot;",
+            "Slot<string>",
+        ),
+        (
+            "Holder::$shared->swap('x');",
+            "Holder::$shared;",
+            "Slot<string>",
+        ),
+        ("$h->maybe->swap('x');", "$h->maybe;", "Slot<string>"),
+        ("$h->maybe?->swap('x');", "$h->maybe;", "Slot<string>|null"),
+        ("$n?->slot->swap('x');", "$n?->slot;", "Slot<string>|null"),
+        ("$s?->swap('x');", "$s;", "Slot<string>|null"),
+        // Another property, or the same one of another object, is another object.
+        ("$h->slot->swap('x');", "$h->next->slot;", "Slot<int>"),
+        // The property may hold something else by the time it is read.
+        (
+            "$h->slot->swap('x'); $h->touch();",
+            "$h->slot;",
+            "Slot<int>",
+        ),
+        (
+            "$h->slot->swap('x'); $h = new Holder();",
+            "$h->slot;",
+            "Slot<int>",
+        ),
+        // Each call may return a different object.
+        (
+            "$h->next()->slot->swap('x');",
+            "$h->next()->slot;",
+            "Slot<int>",
+        ),
+    ] {
+        let content = format!(
+            r#"<?php
+{classes}
+/** @param Slot<int>|null $s */
+function f(Holder $h, ?Holder $n, ?Slot $s): void {{
+    {statements}
+    $result = {read}
+    $result;
+}}
+"#
+        );
+        let text = hover_last(&create_test_backend(), &content, "$result;");
+        assert!(
+            text.contains(&format!("$result = {expected}\n"))
+                || text.contains(&format!("$result = ?{}\n", expected.replace("|null", ""))),
+            "`{statements} {read}`: expected {expected}, got: {text}"
+        );
+    }
+}
+
+/// The arguments of a `?->` call see the receiver as not null; what runs
+/// after the call does not.
+#[test]
+fn a_nullsafe_call_with_arguments_leaves_a_property_receiver_nullable() {
+    let content = r#"<?php
+class Slot { public function put(string $value): int { return 1; } }
+class Holder { public ?Slot $maybe = null; }
+function f(Holder $h): void {
+    $h->maybe?->put('x');
+    $result = $h->maybe;
+    $result;
+}
+"#;
+    let text = hover_last(&create_test_backend(), content, "$result;");
+    assert!(
+        text.contains("?Slot") || text.contains("Slot|null"),
+        "expected $h->maybe to stay nullable, got: {text}"
+    );
+}

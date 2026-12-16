@@ -2261,6 +2261,16 @@ class SelfOutDemo
         $box->replace(new Scaffolding\Pencil());
         $box->value->sketch();      // Try: `$box->value->` — T = Scaffolding\Pencil now
     }
+
+    /** @param Scaffolding\ScaffoldingMutableBox<Scaffolding\Pen> $box */
+    public function __construct(private Scaffolding\ScaffoldingMutableBox $box) {}
+
+    public function property(): string
+    {
+        // A property is rebound the same way a variable is.
+        $this->box->replace(new Scaffolding\Pencil());
+        return $this->box->value->sketch();  // Try: `$this->box->value->` — T = Scaffolding\Pencil
+    }
 }
 
 

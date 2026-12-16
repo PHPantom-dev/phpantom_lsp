@@ -88,6 +88,8 @@ function runDemoAssertions(): void
     $selfOutBox->replace(new Scaffolding\Pencil());
     assert($selfOutBox->value instanceof Scaffolding\Pencil, 'replace() swaps the contents, so the box holds a Scaffolding\Pencil after the call');
     assert(!$selfOutBox->value instanceof Scaffolding\Pen, 'a Scaffolding\Pencil is not a Scaffolding\Pen — the template argument really changed');
+    $selfOutDemo = new SelfOutDemo(new Scaffolding\ScaffoldingMutableBox(new Scaffolding\Pen('red')));
+    assert($selfOutDemo->property() === (new Scaffolding\Pencil())->sketch(), 'replace() on a property swaps what the property\'s box holds');
 
     $genericDemo = new GenericsDemo();
     assert($genericDemo->callableBox(new Scaffolding\Box(new Scaffolding\Pen())) instanceof Scaffolding\Pen, 'array callables retain the receiver generic return type');

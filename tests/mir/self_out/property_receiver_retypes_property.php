@@ -31,7 +31,7 @@ class Holder {
 
 function test(Holder $h): void {
     $h->factory->prepare();
-    assertType('ReadyFactory', $h->factory); // SKIP `@psalm-self-out` does not retype a property receiver (PHPantom gives `Container`)
+    assertType('ReadyFactory', $h->factory);
     $_ = 1;
     $h->factory->build();
 }
