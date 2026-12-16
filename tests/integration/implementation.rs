@@ -1,4 +1,7 @@
-use crate::common::{create_psr4_workspace, create_test_backend, open_php};
+use crate::common::{
+    create_psr4_workspace, create_test_backend, initialize_with_options, open_php, open_php_file,
+    position_of, relative_path, write_file_at,
+};
 use phpantom_lsp::Backend;
 use phpantom_lsp::composer::parse_autoload_classmap;
 use std::fs;
@@ -1939,5 +1942,371 @@ async fn implementation_forgets_a_class_edited_out_of_the_interface() {
         implementation_at(&backend, &interface_uri, 2, 12)
             .await
             .is_empty()
+    );
+}
+
+// ─── User and vendor implementations in an indexed project ──────────────────
+
+const VENDOR_IFACE: &str = "vendor/symfony/http-kernel/HttpKernelInterface.php";
+const VENDOR_IMPL: &str = "vendor/symfony/http-kernel/HttpKernel.php";
+const VENDOR_SUB_IFACE: &str = "vendor/symfony/http-kernel/KernelInterface.php";
+const VENDOR_ABSTRACT: &str = "vendor/symfony/http-kernel/Kernel.php";
+const PROJECT_KERNEL: &str = "src/Kernel.php";
+
+/// A project of `files` whose `App\` namespace is `src/`, with `package`
+/// (its name and the PSR-4 namespace of its root) installed by Composer,
+/// indexed by the `initialize` handshake.
+async fn indexed_project(
+    files: &[(&str, &str)],
+    package: Option<(&str, &str)>,
+) -> (Backend, tempfile::TempDir) {
+    let (backend, dir) = create_psr4_workspace(r#"{"autoload":{"psr-4":{"App\\":"src/"}}}"#, files);
+    if let Some((name, namespace)) = package {
+        let installed = serde_json::json!({ "packages": [{
+            "name": name,
+            "install-path": format!("../{name}"),
+            "autoload": { "psr-4": { namespace: "" } },
+        }]});
+        write_file_at(
+            dir.path(),
+            "vendor/composer/installed.json",
+            &installed.to_string(),
+        );
+    }
+    initialize_with_options(&backend, dir.path(), None).await;
+    (backend, dir)
+}
+
+/// Open `rel` and answer go-to-implementation on `needle` in it, as the
+/// files the locations are in, relative to the workspace, and their lines.
+async fn implementations_of(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    rel: &str,
+    needle: &str,
+) -> Vec<(String, u32)> {
+    let uri = open_php_file(backend, rel).await;
+    let text = fs::read_to_string(dir.path().join(rel)).unwrap();
+    let position = position_of(&text, needle);
+    let mut found: Vec<(String, u32)> =
+        implementation_at(backend, &uri, position.line, position.character)
+            .await
+            .iter()
+            .map(|location| (relative_path(dir, &location.uri), location.range.start.line))
+            .collect();
+    found.sort();
+    found
+}
+
+/// A Symfony-like `vendor/` tree: an interface, a concrete direct
+/// implementor, a sub-interface, an abstract class whose `handle()` is
+/// concrete, and a project subclass that only inherits `handle()`.
+async fn symfony_like_project() -> (Backend, tempfile::TempDir) {
+    indexed_project(
+        &[
+            (
+                VENDOR_IFACE,
+                concat!(
+                    "<?php\n",
+                    "namespace Symfony\\Component\\HttpKernel;\n",
+                    "interface HttpKernelInterface\n",
+                    "{\n",
+                    "    public function handle(string $request): string;\n",
+                    "}\n",
+                ),
+            ),
+            (
+                VENDOR_IMPL,
+                concat!(
+                    "<?php\n",
+                    "namespace Symfony\\Component\\HttpKernel;\n",
+                    "class HttpKernel implements HttpKernelInterface\n",
+                    "{\n",
+                    "    public function handle(string $request): string\n",
+                    "    {\n",
+                    "        return 'response';\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                VENDOR_SUB_IFACE,
+                concat!(
+                    "<?php\n",
+                    "namespace Symfony\\Component\\HttpKernel;\n",
+                    "interface KernelInterface extends HttpKernelInterface\n",
+                    "{\n",
+                    "}\n",
+                ),
+            ),
+            (
+                VENDOR_ABSTRACT,
+                concat!(
+                    "<?php\n",
+                    "namespace Symfony\\Component\\HttpKernel;\n",
+                    "abstract class Kernel implements KernelInterface\n",
+                    "{\n",
+                    "    public function handle(string $request): string\n",
+                    "    {\n",
+                    "        return 'kernel';\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                PROJECT_KERNEL,
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "use Symfony\\Component\\HttpKernel\\Kernel as BaseKernel;\n",
+                    "class Kernel extends BaseKernel\n",
+                    "{\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        Some(("symfony/http-kernel", "Symfony\\Component\\HttpKernel\\")),
+    )
+    .await
+}
+
+/// A method or class of a vendor interface resolves to the implementations
+/// that vendor package ships.  The workspace index covers project files
+/// only, so the vendor implementors have to come from the class index.  The
+/// abstract `Kernel` counts for the method, since it owns a concrete
+/// `handle()`, but not for the class.
+#[tokio::test]
+async fn implementation_of_a_vendor_interface_reaches_vendor_classes() {
+    let (backend, dir) = symfony_like_project().await;
+    assert_eq!(
+        implementations_of(&backend, &dir, VENDOR_IFACE, "handle").await,
+        [
+            (VENDOR_IMPL.to_string(), 4),
+            (VENDOR_ABSTRACT.to_string(), 4)
+        ]
+    );
+    assert_eq!(
+        implementations_of(&backend, &dir, VENDOR_IFACE, "HttpKernelInterface").await,
+        [
+            (PROJECT_KERNEL.to_string(), 3),
+            (VENDOR_IMPL.to_string(), 2)
+        ]
+    );
+}
+
+/// A concrete subclass that inherits the method without overriding it
+/// resolves to the nearest ancestor that actually declares the method.
+#[tokio::test]
+async fn implementation_of_an_inherited_method_is_the_ancestor_declaring_it() {
+    let (backend, dir) = indexed_project(
+        &[
+            (
+                "src/Handler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "interface Handler\n",
+                    "{\n",
+                    "    public function handle(): void;\n",
+                    "}\n",
+                ),
+            ),
+            // Declares handle() but is unrelated to Handler, so it is
+            // never itself an implementor of the interface.
+            (
+                "src/BaseHandler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "abstract class BaseHandler\n",
+                    "{\n",
+                    "    public function handle(): void\n",
+                    "    {\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/AppHandler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "class AppHandler extends BaseHandler implements Handler\n",
+                    "{\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(
+        implementations_of(&backend, &dir, "src/Handler.php", "handle").await,
+        [("src/BaseHandler.php".to_string(), 4)]
+    );
+}
+
+/// An abstract re-declaration is another declaration, not an
+/// implementation, so only the class with the body is returned.
+#[tokio::test]
+async fn an_abstract_redeclaration_is_not_an_implementation() {
+    let (backend, dir) = indexed_project(
+        &[
+            (
+                "src/Handler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "interface Handler\n",
+                    "{\n",
+                    "    public function handle(): void;\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/AbstractHandler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "abstract class AbstractHandler implements Handler\n",
+                    "{\n",
+                    "    abstract public function handle(): void;\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/RealHandler.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App;\n",
+                    "class RealHandler extends AbstractHandler\n",
+                    "{\n",
+                    "    public function handle(): void\n",
+                    "    {\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(
+        implementations_of(&backend, &dir, "src/Handler.php", "handle").await,
+        [("src/RealHandler.php".to_string(), 4)]
+    );
+}
+
+/// A vendor class implementing a *project* interface stays excluded, both
+/// when it is only known to the class index and once it has been parsed.
+#[tokio::test]
+async fn implementation_of_a_project_interface_excludes_vendor_classes() {
+    let (backend, dir) = indexed_project(
+        &[
+            (
+                "src/Contracts/Cacheable.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App\\Contracts;\n",
+                    "interface Cacheable\n",
+                    "{\n",
+                    "    public function cacheKey(): string;\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/Cache/FileCache.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App\\Cache;\n",
+                    "use App\\Contracts\\Cacheable;\n",
+                    "class FileCache implements Cacheable\n",
+                    "{\n",
+                    "    public function cacheKey(): string\n",
+                    "    {\n",
+                    "        return 'file';\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "vendor/acme/cache/AcmeCache.php",
+                concat!(
+                    "<?php\n",
+                    "namespace Acme\\Cache;\n",
+                    "use App\\Contracts\\Cacheable;\n",
+                    "class AcmeCache implements Cacheable\n",
+                    "{\n",
+                    "    public function cacheKey(): string\n",
+                    "    {\n",
+                    "        return 'acme';\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        Some(("acme/cache", "Acme\\Cache\\")),
+    )
+    .await;
+    assert!(
+        backend
+            .fqn_uri_index()
+            .read()
+            .contains_key("Acme\\Cache\\AcmeCache"),
+        "the class index knows the vendor implementor"
+    );
+    const INTERFACE: &str = "src/Contracts/Cacheable.php";
+    let method = [("src/Cache/FileCache.php".to_string(), 5)];
+    let class = [("src/Cache/FileCache.php".to_string(), 3)];
+    assert_eq!(
+        implementations_of(&backend, &dir, INTERFACE, "cacheKey").await,
+        method
+    );
+    assert_eq!(
+        implementations_of(&backend, &dir, INTERFACE, "Cacheable").await,
+        class
+    );
+
+    open_php_file(&backend, "vendor/acme/cache/AcmeCache.php").await;
+    assert_eq!(
+        implementations_of(&backend, &dir, INTERFACE, "cacheKey").await,
+        method
+    );
+    assert_eq!(
+        implementations_of(&backend, &dir, INTERFACE, "Cacheable").await,
+        class
+    );
+}
+
+/// An implementation that shares the interface's short name, imported under
+/// an alias, is told apart from it.
+#[tokio::test]
+async fn implementation_with_the_short_name_of_its_interface_is_found() {
+    let (backend, dir) = indexed_project(
+        &[
+            (
+                "src/Contracts/HttpClient.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App\\Contracts;\n",
+                    "interface HttpClient {}\n",
+                ),
+            ),
+            (
+                "src/Foo/HttpClient.php",
+                concat!(
+                    "<?php\n",
+                    "namespace App\\Foo;\n",
+                    "use App\\Contracts\\HttpClient as HttpClientInterface;\n",
+                    "class HttpClient implements HttpClientInterface {}\n",
+                ),
+            ),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(
+        implementations_of(&backend, &dir, "src/Contracts/HttpClient.php", "HttpClient").await,
+        [("src/Foo/HttpClient.php".to_string(), 3)]
     );
 }

@@ -3,112 +3,33 @@
 
 use std::collections::BTreeMap;
 
-use crate::common::{
-    absolute_uri, apply_edits, create_test_backend, create_test_backend_with_full_stubs,
-    edits_for_uri, open_php,
-};
+use crate::common::marked_project::{CARET, MarkedProject};
+use crate::common::{create_test_backend, create_test_backend_with_full_stubs};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
-const CARET: &str = "/*|*/";
-
-struct Project {
-    backend: Backend,
-    files: BTreeMap<String, String>,
-    open: String,
-    caret: Position,
-}
-
-fn position_of(text: &str, at: usize) -> Position {
-    let before = &text[..at];
-    let line = before.matches('\n').count() as u32;
-    let character = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
-    Position::new(line, character)
-}
-
-/// A project of `files`; the one holding the `/*|*/` caret is where the
-/// actions are asked for.
-async fn open_project(files: &[(&str, &str)]) -> Project {
+async fn open_project(files: &[(&str, &str)]) -> MarkedProject {
     project_on(create_test_backend(), files).await
 }
 
-async fn project_on(backend: Backend, files: &[(&str, &str)]) -> Project {
-    let mut written = BTreeMap::new();
-    let mut open = None;
-    for (name, marked) in files {
-        let text = marked.replacen(CARET, "", 1);
-        if let Some(at) = marked.find(CARET) {
-            open = Some((name.to_string(), position_of(&text, at)));
-        }
-        open_php(&backend, &absolute_uri(name), &text).await;
-        written.insert(name.to_string(), text);
-    }
-    let (open, caret) = open.expect("a caret");
-    Project {
-        backend,
-        files: written,
-        open,
-        caret,
-    }
+async fn project_on(backend: Backend, files: &[(&str, &str)]) -> MarkedProject {
+    MarkedProject::open(backend, "Remove parameter", files).await
 }
 
-impl Project {
-    fn actions(&self, diagnostics: Vec<Diagnostic>) -> Vec<CodeAction> {
-        let uri = absolute_uri(&self.open);
-        let params = CodeActionParams {
-            text_document: TextDocumentIdentifier { uri: uri.clone() },
-            range: Range::new(self.caret, self.caret),
-            context: CodeActionContext {
-                diagnostics,
-                only: None,
-                trigger_kind: None,
-            },
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        };
-        self.backend
-            .handle_code_action(uri.as_str(), &self.files[&self.open], &params)
-            .into_iter()
-            .filter_map(|action| match action {
-                CodeActionResponse::CodeAction(action)
-                    if action.title.starts_with("Remove parameter") =>
-                {
-                    Some(action)
-                }
-                _ => None,
-            })
-            .collect()
-    }
+/// The resolved edit of the action titled `title`, if it resolves.
+fn resolve(project: &MarkedProject, title: &str) -> Option<WorkspaceEdit> {
+    let action = project
+        .actions(Vec::new())
+        .into_iter()
+        .find(|action| action.title == title)
+        .unwrap_or_else(|| panic!("no action {title:?} in {:?}", project.titles()));
+    project.resolve(action)
+}
 
-    fn titles(&self) -> Vec<String> {
-        self.actions(Vec::new())
-            .into_iter()
-            .map(|action| action.title)
-            .collect()
-    }
-
-    /// The resolved edit of the action titled `title`, if it resolves.
-    fn resolve(&self, title: &str) -> Option<WorkspaceEdit> {
-        let action = self
-            .actions(Vec::new())
-            .into_iter()
-            .find(|action| action.title == title)
-            .unwrap_or_else(|| panic!("no action {title:?} in {:?}", self.titles()));
-        let (resolved, _) = self.backend.resolve_code_action(action);
-        resolved.edit
-    }
-
-    /// The files `title` changes, with their new text.
-    fn apply(&self, title: &str) -> BTreeMap<String, String> {
-        let edit = self.resolve(title).expect("the action resolves to an edit");
-        self.files
-            .iter()
-            .filter_map(|(name, text)| {
-                let edits = edits_for_uri(&edit, &absolute_uri(name));
-                (!edits.is_empty()).then(|| (name.clone(), apply_edits(text, &edits)))
-            })
-            .collect()
-    }
+/// The files `title` changes, with their new text.
+fn apply(project: &MarkedProject, title: &str) -> BTreeMap<String, String> {
+    let edit = resolve(project, title).expect("the action resolves to an edit");
+    project.changed_files(&edit)
 }
 
 #[tokio::test]
@@ -155,7 +76,7 @@ async fn the_argument_goes_from_every_call() {
     let util = "<?php\nnamespace App;\n\n/**\n * @param string $text the text\n * @param string $before what goes first\n *   when it is set\n * @param string $after what goes last\n */\nfunction wrap($text, /*|*/$before = '<', $after = '>')\n{\n    return $text . $after;\n}\n";
     let main = "<?php\nnamespace App;\n\nuse function App\\wrap;\n\necho wrap('a');\necho wrap('a', '[');\necho wrap('a', '[', ']');\necho \\App\\wrap('a', before: '[', after: ']');\necho wrap(\n    'a',\n    '[',\n);\n";
     let project = open_project(&[("util.php", util), ("main.php", main)]).await;
-    let changed = project.apply("Remove parameter `$before`");
+    let changed = apply(&project, "Remove parameter `$before`");
     assert_eq!(
         changed["util.php"],
         "<?php\nnamespace App;\n\n/**\n * @param string $text the text\n * @param string $after what goes last\n */\nfunction wrap($text, $after = '>')\n{\n    return $text . $after;\n}\n"
@@ -170,7 +91,7 @@ async fn the_argument_goes_from_every_call() {
 async fn a_variadic_parameter_takes_all_its_arguments() {
     let text = "<?php\nfunction log_all(string $level, string /*|*/...$messages)\n{\n    return $level;\n}\nlog_all('info', 'a', 'b');\nlog_all('warn');\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$messages`");
+    let changed = apply(&project, "Remove parameter `$messages`");
     assert_eq!(
         changed["a.php"],
         "<?php\nfunction log_all(string $level)\n{\n    return $level;\n}\nlog_all('info');\nlog_all('warn');\n"
@@ -190,7 +111,7 @@ async fn the_whole_hierarchy_and_calls_through_it_change() {
         ("main.php", main),
     ])
     .await;
-    let changed = project.apply("Remove parameter `$round`");
+    let changed = apply(&project, "Remove parameter `$round`");
     assert_eq!(
         changed["Shape.php"],
         "<?php\nnamespace App;\n\ninterface Shape\n{\n    public function scale(float $factor): float;\n}\n"
@@ -213,7 +134,7 @@ async fn the_whole_hierarchy_and_calls_through_it_change() {
 async fn starting_from_an_override_changes_its_parent_too() {
     let text = "<?php\nclass Base\n{\n    public function take(int $a, int $b): int\n    {\n        return $a;\n    }\n}\nclass Child extends Base\n{\n    public function take(int $a, int /*|*/$b): int\n    {\n        return $a * 2;\n    }\n}\n(new Base())->take(1, 2);\n(new Child())->take(3, 4);\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$b`");
+    let changed = apply(&project, "Remove parameter `$b`");
     assert_eq!(
         changed["a.php"],
         "<?php\nclass Base\n{\n    public function take(int $a): int\n    {\n        return $a;\n    }\n}\nclass Child extends Base\n{\n    public function take(int $a): int\n    {\n        return $a * 2;\n    }\n}\n(new Base())->take(1);\n(new Child())->take(3);\n"
@@ -224,14 +145,14 @@ async fn starting_from_an_override_changes_its_parent_too() {
 async fn an_override_that_reads_the_parameter_refuses() {
     let text = "<?php\nclass Base\n{\n    public function take(int $a, int /*|*/$b): int\n    {\n        return $a;\n    }\n}\nclass Child extends Base\n{\n    public function take(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n";
     let project = open_project(&[("a.php", text)]).await;
-    assert!(project.resolve("Remove parameter `$b`").is_none());
+    assert!(resolve(&project, "Remove parameter `$b`").is_none());
 }
 
 #[tokio::test]
 async fn constructors_change_at_new_self_static_and_parent_calls() {
     let text = "<?php\nclass Money\n{\n    public function __construct(public readonly int $amount, string /*|*/$currency = 'EUR')\n    {\n    }\n\n    public static function of(int $amount): static\n    {\n        return new static($amount, 'EUR');\n    }\n\n    public function copy(): self\n    {\n        return new self(1, 'USD');\n    }\n}\nclass Priced extends Money\n{\n    public function __construct(string $label)\n    {\n        parent::__construct(1, 'DKK');\n    }\n}\nclass Other\n{\n    public function __construct(int $a, int $b)\n    {\n    }\n\n    public function make(): self\n    {\n        return new self(1, 2);\n    }\n}\n$a = new Money(1, 'USD');\n$b = new Priced('x');\n$c = new Money(2);\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$currency`");
+    let changed = apply(&project, "Remove parameter `$currency`");
     let a = &changed["a.php"];
     assert!(
         a.contains("__construct(public readonly int $amount)"),
@@ -260,7 +181,7 @@ async fn offered_on_a_call_argument() {
     let main = "<?php\npair(1, /*|*/2);\npair(3, b: 4);\n";
     let project = open_project(&[("util.php", util), ("main.php", main)]).await;
     assert_eq!(project.titles(), ["Remove parameter `$b`"]);
-    let changed = project.apply("Remove parameter `$b`");
+    let changed = apply(&project, "Remove parameter `$b`");
     assert_eq!(
         changed["util.php"],
         "<?php\nfunction pair($a)\n{\n    return [$a];\n}\n"
@@ -272,7 +193,7 @@ async fn offered_on_a_call_argument() {
 async fn recursive_calls_change_with_the_declaration() {
     let text = "<?php\nfunction countdown(int $n, int /*|*/$unused = 1): int\n{\n    return $n > 0 ? countdown($n - 1, 1) : 0;\n}\ncountdown(3, 1);\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$unused`");
+    let changed = apply(&project, "Remove parameter `$unused`");
     assert_eq!(
         changed["a.php"],
         "<?php\nfunction countdown(int $n): int\n{\n    return $n > 0 ? countdown($n - 1) : 0;\n}\ncountdown(3);\n"
@@ -283,7 +204,7 @@ async fn recursive_calls_change_with_the_declaration() {
 async fn a_call_that_unpacks_before_it_is_left_alone() {
     let text = "<?php\nfunction sum(int $a, int /*|*/$b = 0)\n{\n    return $a;\n}\nsum(1, 2);\nsum(...[1, 2]);\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$b`");
+    let changed = apply(&project, "Remove parameter `$b`");
     assert!(
         changed["a.php"].ends_with("sum(1);\nsum(...[1, 2]);\n"),
         "{}",
@@ -297,11 +218,11 @@ async fn an_argument_with_side_effects_needs_review() {
         "<?php\nfunction run(int $a, int /*|*/$b = 0)\n{\n    return 1;\n}\nrun(1, compute());\n";
     let project = open_project(&[("a.php", text)]).await;
     // This client cannot show an edit for review, so nothing happens.
-    assert!(project.resolve("Remove parameter `$b`").is_none());
+    assert!(resolve(&project, "Remove parameter `$b`").is_none());
 
     let text = "<?php\nfunction run(int $a, int /*|*/$b = 0)\n{\n    return 1;\n}\nrun(1, $b);\n";
     let project = open_project(&[("a.php", text)]).await;
-    let changed = project.apply("Remove parameter `$b`");
+    let changed = apply(&project, "Remove parameter `$b`");
     assert!(
         changed["a.php"].ends_with("run(1);\n"),
         "{}",
@@ -336,20 +257,20 @@ async fn an_editor_with_change_annotations_reviews_a_risky_removal() {
     let text =
         "<?php\nfunction run(int $a, int /*|*/$b = 0)\n{\n    return 1;\n}\nrun(1, compute());\n";
     let project = project_on(backend, &[("a.php", text)]).await;
-    let edit = project
-        .resolve("Remove parameter `$b`")
-        .expect("the removal is offered for review");
+    let edit =
+        resolve(&project, "Remove parameter `$b`").expect("the removal is offered for review");
     let annotation = edit
         .change_annotations
         .as_ref()
         .and_then(|annotations| annotations.values().next())
         .expect("the edit carries a change annotation");
     assert_eq!(annotation.needs_confirmation, Some(true));
-    let changed = apply_edits(
-        &project.files["a.php"],
-        &edits_for_uri(&edit, &absolute_uri("a.php")),
+    let changed = project.changed_files(&edit);
+    assert!(
+        changed["a.php"].ends_with("run(1);\n"),
+        "{}",
+        changed["a.php"]
     );
-    assert!(changed.ends_with("run(1);\n"), "{changed}");
 }
 
 #[tokio::test]

@@ -2,110 +2,39 @@
 
 use std::collections::BTreeMap;
 
+use crate::common::marked_project::MarkedProject;
 use crate::common::{
-    absolute_uri, apply_edits, create_test_backend, create_test_backend_with_full_stubs,
-    create_test_backend_with_function_stubs, edits_for_uri, get_code_actions_at, open_php,
+    create_test_backend, create_test_backend_with_full_stubs,
+    create_test_backend_with_function_stubs,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
-const CARET: &str = "/*|*/";
-
-fn position_of(text: &str, at: usize) -> Position {
-    let before = &text[..at];
-    let line = before.matches('\n').count() as u32;
-    let character = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
-    Position::new(line, character)
+async fn open_project(backend: Backend, files: &[(&str, &str)]) -> MarkedProject {
+    MarkedProject::open(backend, "Inline", files).await
 }
 
-struct Project {
-    backend: Backend,
-    files: BTreeMap<String, String>,
-    open: String,
-    caret: Position,
-}
-
-/// A project of `files`; the one holding the `/*|*/` caret is where the
-/// actions are asked for.
-async fn open_project(backend: Backend, files: &[(&str, &str)]) -> Project {
-    let mut written = BTreeMap::new();
-    let mut open = None;
-    for (name, marked) in files {
-        let text = marked.replacen(CARET, "", 1);
-        if let Some(at) = marked.find(CARET) {
-            open = Some((name.to_string(), position_of(&text, at)));
-        }
-        open_php(&backend, &absolute_uri(name), &text).await;
-        written.insert(name.to_string(), text);
-    }
-    let (open, caret) = open.expect("a caret");
-    Project {
-        backend,
-        files: written,
-        open,
-        caret,
-    }
-}
-
-impl Project {
-    fn actions(&self) -> Vec<CodeAction> {
-        let uri = absolute_uri(&self.open);
-        get_code_actions_at(
-            &self.backend,
-            uri.as_str(),
-            &self.files[&self.open],
-            self.caret.line,
-            self.caret.character,
-        )
+/// The files the action whose title starts with `title` changes, with
+/// their new text; `None` when it is not offered or does not resolve.
+fn apply(project: &MarkedProject, title: &str) -> Option<BTreeMap<String, String>> {
+    let action = project
+        .actions(Vec::new())
         .into_iter()
-        .filter_map(|action| match action {
-            CodeActionResponse::CodeAction(action)
-                if action.kind == Some(CodeActionKind::RefactorInline)
-                    && action.title.starts_with("Inline") =>
-            {
-                Some(action)
-            }
-            _ => None,
-        })
-        .collect()
-    }
+        .find(|action| action.title.starts_with(title))?;
+    assert_eq!(action.kind, Some(CodeActionKind::RefactorInline));
+    let edit = project.resolve(action)?;
+    Some(project.changed_files(&edit))
+}
 
-    fn titles(&self) -> Vec<String> {
-        self.actions().into_iter().map(|a| a.title).collect()
-    }
-
-    /// The files the action whose title starts with `prefix` changes, with
-    /// their new text; `None` when it is not offered or does not resolve.
-    fn apply(&self, prefix: &str) -> Option<BTreeMap<String, String>> {
-        let action = self
-            .actions()
-            .into_iter()
-            .find(|a| a.title.starts_with(prefix))?;
-        let (resolved, _) = self.backend.resolve_code_action(action);
-        let edit = resolved.edit?;
-        Some(
-            self.files
-                .iter()
-                .filter_map(|(name, text)| {
-                    let edits = edits_for_uri(&edit, &absolute_uri(name));
-                    (!edits.is_empty()).then(|| (name.clone(), apply_edits(text, &edits)))
-                })
-                .collect(),
-        )
-    }
-
-    /// The open file after inlining the call under the caret.
-    fn inline_call(&self) -> Option<String> {
-        self.apply("Inline call to")
-            .map(|mut files| files.remove(&self.open).expect("the open file changes"))
-    }
+/// The open file after inlining the call under the caret.
+fn inline_call(project: &MarkedProject) -> Option<String> {
+    apply(project, "Inline call to")
+        .map(|mut files| files.remove(&project.open).expect("the open file changes"))
 }
 
 /// The text after inlining the call under the caret in a single file.
 async fn inline_one(marked: &str) -> Option<String> {
-    open_project(create_test_backend(), &[("a.php", marked)])
-        .await
-        .inline_call()
+    inline_call(&open_project(create_test_backend(), &[("a.php", marked)]).await)
 }
 
 fn shop(call: &str) -> String {
@@ -257,7 +186,7 @@ async fn names_are_qualified_for_another_namespace() {
     )
     .await;
     assert_eq!(
-        project.inline_call().as_deref(),
+        inline_call(&project).as_deref(),
         Some("<?php\nnamespace App;\n\n$x = new \\App\\Model\\Item(strlen('a') + 1);\n")
     );
 }
@@ -294,7 +223,7 @@ async fn inline_all_calls_and_remove_the_function() {
             "Inline all calls to `twice()` and remove the function"
         ]
     );
-    let changed = project.apply("Inline all calls").expect("it resolves");
+    let changed = apply(&project, "Inline all calls").expect("it resolves");
     assert_eq!(
         changed,
         BTreeMap::from([
@@ -323,8 +252,7 @@ async fn inline_all_calls_and_remove_the_method() {
         ["Inline all calls to `double()` and remove the method"]
     );
     assert_eq!(
-        project
-            .apply("Inline all calls")
+        apply(&project, "Inline all calls")
             .and_then(|mut files| files.remove("a.php"))
             .as_deref(),
         Some(
@@ -343,13 +271,13 @@ async fn inline_all_is_refused_when_a_call_cannot_be_inlined() {
     ];
     for marked in refused {
         let project = open_project(create_test_backend(), &[("a.php", marked)]).await;
-        assert_eq!(project.apply("Inline all calls"), None, "{marked}");
+        assert_eq!(apply(&project, "Inline all calls"), None, "{marked}");
     }
 
     // Never called.
     let unused = "<?php\nfunction unused/*|*/_one($n)\n{\n    return $n;\n}\n";
     let project = open_project(create_test_backend(), &[("a.php", unused)]).await;
-    assert_eq!(project.apply("Inline all calls"), None);
+    assert_eq!(apply(&project, "Inline all calls"), None);
 }
 
 #[tokio::test]
@@ -389,7 +317,7 @@ async fn a_parameter_passed_by_reference_is_copied_first() {
     let text = "<?php\nfunction sorted(array $items): array\n{\n    sort($items);\n    return $items;\n}\n\nfunction run(array $list): array\n{\n    $out = /*|*/sorted($list);\n    return $out;\n}\n";
     let project = open_project(create_test_backend_with_full_stubs(), &[("a.php", text)]).await;
     assert_eq!(
-        project.inline_call().as_deref(),
+        inline_call(&project).as_deref(),
         Some(
             "<?php\nfunction sorted(array $items): array\n{\n    sort($items);\n    return $items;\n}\n\nfunction run(array $list): array\n{\n    $items = $list;\n    sort($items);\n    $out = $items;\n    return $out;\n}\n"
         )

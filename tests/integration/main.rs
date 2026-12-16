@@ -613,6 +613,7 @@ mod type_hierarchy;
 mod watched_files;
 #[cfg(feature = "wordpress")]
 mod wordpress_hooks;
+mod workspace_diagnostics;
 mod workspace_symbols;
 #[cfg(feature = "yii")]
 mod yii_active_record;

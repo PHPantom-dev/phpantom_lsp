@@ -851,9 +851,8 @@ mod tests {
     use super::*;
     use tower_lsp_server::LanguageServer;
     use tower_lsp_server::gen_lsp_types::{
-        Code, DiagnosticSeverity, PartialResultParams, Position, PreviousResultId, Range, Uri,
-        WorkDoneProgressParams, WorkspaceDiagnosticParams, WorkspaceDiagnosticReport,
-        WorkspaceDocumentDiagnosticReport,
+        Code, DiagnosticSeverity, PartialResultParams, Position, PreviousResultId, Range,
+        WorkDoneProgressParams, WorkspaceDiagnosticParams, WorkspaceDocumentDiagnosticReport,
     };
 
     /// A file outside any workspace, as the URI it is opened under and the
@@ -871,132 +870,6 @@ mod tests {
             message: format!("test {code}").into(),
             ..Default::default()
         }
-    }
-
-    /// End-to-end: the native pass diagnoses unopened workspace files,
-    /// skips open ones, and the `workspace/diagnostic` handler reports
-    /// the cached results with working `Unchanged` support.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn native_pass_diagnoses_unopened_files() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let src = dir.path().join("src");
-        std::fs::create_dir_all(&src).expect("src dir");
-
-        // Unopened file referencing a class that does not exist.
-        std::fs::write(
-            src.join("Broken.php"),
-            "<?php\nnamespace App;\nclass Broken { public function f(): void { $x = new MissingClass(); } }\n",
-        )
-        .expect("broken file");
-        // Unopened file with no problems.
-        std::fs::write(
-            src.join("Clean.php"),
-            "<?php\nnamespace App;\nclass Clean { public function f(): void {} }\n",
-        )
-        .expect("clean file");
-        // A file that is open in the editor: owned by the live
-        // pipeline, so the pass must skip it even though it has the
-        // same unknown-class problem.
-        std::fs::write(
-            src.join("Open.php"),
-            "<?php\nnamespace App;\nclass Open { public function f(): void { $x = new MissingClass(); } }\n",
-        )
-        .expect("open file");
-
-        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
-        backend.ensure_workspace_indexed();
-
-        let open_uri = crate::util::path_to_uri(&src.join("Open.php"));
-        backend.open_files.write().insert(
-            open_uri.clone(),
-            Arc::new("<?php\nnamespace App;\nclass Open {}\n".to_string()),
-        );
-
-        let progress = ScanProgress::new();
-        backend.run_native_workspace_pass(&progress).await;
-
-        let broken_uri = crate::util::path_to_uri(&src.join("Broken.php"));
-        let clean_uri = crate::util::path_to_uri(&src.join("Clean.php"));
-
-        let (broken_diags, clean_tracked, open_tracked) = {
-            let ws = backend.diag.workspace_diags.lock();
-            (
-                ws.merged(&broken_uri),
-                ws.result_id(&clean_uri).is_some(),
-                ws.result_id(&open_uri).is_some(),
-            )
-        };
-
-        assert!(
-            broken_diags
-                .iter()
-                .any(|d| { matches!(&d.code, Some(Code::String(c)) if c == "unknown_class") }),
-            "Broken.php should have an unknown_class diagnostic, got: {:?}",
-            broken_diags
-        );
-        assert!(
-            !clean_tracked,
-            "Clean.php has no diagnostics and should not be tracked"
-        );
-        assert!(
-            !open_tracked,
-            "Open.php is open in the editor and must be skipped"
-        );
-
-        // ── workspace/diagnostic reports the cached results ──────────
-        let params = WorkspaceDiagnosticParams {
-            identifier: None,
-            previous_result_ids: Vec::new(),
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        };
-        let report: WorkspaceDiagnosticReport = backend
-            .workspace_diagnostic(params)
-            .await
-            .expect("workspace diagnostic");
-
-        let full_item =
-            report
-                .items
-                .iter()
-                .find_map(|item| match item {
-                    WorkspaceDocumentDiagnosticReport::WorkspaceFullDocumentDiagnosticReport(
-                        full,
-                    ) if full.uri.as_str() == broken_uri => Some(full),
-                    _ => None,
-                })
-                .expect("Broken.php should be reported");
-        assert!(!full_item.full_document_diagnostic_report.items.is_empty());
-        let result_id = full_item
-            .full_document_diagnostic_report
-            .result_id
-            .clone()
-            .expect("workspace reports carry a result id");
-        assert!(result_id.starts_with("ws"));
-
-        // ── A re-pull with the previous id answers Unchanged ─────────
-        let params = WorkspaceDiagnosticParams {
-            identifier: None,
-            previous_result_ids: vec![PreviousResultId {
-                uri: broken_uri.parse::<Uri>().expect("uri"),
-                value: result_id.clone(),
-            }],
-            work_done_progress_params: WorkDoneProgressParams::default(),
-            partial_result_params: PartialResultParams::default(),
-        };
-        let report: WorkspaceDiagnosticReport = backend
-            .workspace_diagnostic(params)
-            .await
-            .expect("workspace diagnostic");
-        assert!(
-            report.items.iter().any(|item| matches!(
-                item,
-                WorkspaceDocumentDiagnosticReport::WorkspaceUnchangedDocumentDiagnosticReport(u)
-                    if u.uri.as_str() == broken_uri
-                        && u.unchanged_document_diagnostic_report.result_id == result_id
-            )),
-            "a matching previous result id should answer Unchanged"
-        );
     }
 
     /// Switching `[diagnostics] workspace` on through a live config

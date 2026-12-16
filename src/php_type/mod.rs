@@ -883,5 +883,4 @@ pub struct CallableParam {
 }
 
 #[cfg(test)]
-#[path = "../php_type_tests.rs"]
 mod tests;

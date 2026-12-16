@@ -2,92 +2,21 @@
 
 use std::collections::BTreeMap;
 
-use crate::common::{
-    absolute_uri, apply_edits, create_test_backend, edits_for_uri, get_code_actions_at, open_php,
-};
-use phpantom_lsp::Backend;
+use crate::common::create_test_backend;
+use crate::common::marked_project::{CARET, MarkedProject};
 use tower_lsp_server::gen_lsp_types::*;
 
-const CARET: &str = "/*|*/";
-
-fn position_of(text: &str, at: usize) -> Position {
-    let before = &text[..at];
-    let line = before.matches('\n').count() as u32;
-    let character = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
-    Position::new(line, character)
+async fn open_project(files: &[(&str, &str)]) -> MarkedProject {
+    MarkedProject::open(create_test_backend(), "Pull `", files).await
 }
 
-struct Project {
-    backend: Backend,
-    files: BTreeMap<String, String>,
-    open: String,
-    caret: Position,
-}
-
-/// A project of `files`; the one holding the `/*|*/` caret is where the
-/// actions are asked for.
-async fn open_project(files: &[(&str, &str)]) -> Project {
-    let backend = create_test_backend();
-    let mut written = BTreeMap::new();
-    let mut open = None;
-    for (name, marked) in files {
-        let text = marked.replacen(CARET, "", 1);
-        if let Some(at) = marked.find(CARET) {
-            open = Some((name.to_string(), position_of(&text, at)));
-        }
-        open_php(&backend, &absolute_uri(name), &text).await;
-        written.insert(name.to_string(), text);
-    }
-    let (open, caret) = open.expect("a caret");
-    Project {
-        backend,
-        files: written,
-        open,
-        caret,
-    }
-}
-
-impl Project {
-    fn actions(&self) -> Vec<CodeAction> {
-        let uri = absolute_uri(&self.open);
-        get_code_actions_at(
-            &self.backend,
-            uri.as_str(),
-            &self.files[&self.open],
-            self.caret.line,
-            self.caret.character,
-        )
-        .into_iter()
-        .filter_map(|action| match action {
-            CodeActionResponse::CodeAction(action) if action.title.starts_with("Pull `") => {
-                Some(action)
-            }
-            _ => None,
-        })
-        .collect()
-    }
-
-    fn titles(&self) -> Vec<String> {
-        self.actions().into_iter().map(|a| a.title).collect()
-    }
-
-    /// The files pulling the method up changes, with their new text;
-    /// `None` when it is not offered or does not resolve.
-    fn pull_up(&self) -> Option<BTreeMap<String, String>> {
-        let action = self.actions().into_iter().next()?;
-        assert_eq!(action.kind, Some(CodeActionKind::new("refactor.move")));
-        let (resolved, _) = self.backend.resolve_code_action(action);
-        let edit = resolved.edit?;
-        Some(
-            self.files
-                .iter()
-                .filter_map(|(name, text)| {
-                    let edits = edits_for_uri(&edit, &absolute_uri(name));
-                    (!edits.is_empty()).then(|| (name.clone(), apply_edits(text, &edits)))
-                })
-                .collect(),
-        )
-    }
+/// The files pulling the method up changes, with their new text; `None`
+/// when it is not offered or does not resolve.
+fn pull_up(project: &MarkedProject) -> Option<BTreeMap<String, String>> {
+    let action = project.actions(Vec::new()).into_iter().next()?;
+    assert_eq!(action.kind, Some(CodeActionKind::new("refactor.move")));
+    let edit = project.resolve(action)?;
+    Some(project.changed_files(&edit))
 }
 
 const ANIMAL: &str = "<?php
@@ -134,7 +63,7 @@ class Dog extends Animal
 async fn moves_the_method_with_its_docblock_and_attributes() {
     let project = open_project(&[("Animal.php", ANIMAL), ("Dog.php", DOG)]).await;
     assert_eq!(project.titles(), ["Pull `greet()` up to `Animal`"]);
-    let after = project.pull_up().expect("an edit");
+    let after = pull_up(&project).expect("an edit");
     assert_eq!(
         after["Animal.php"],
         "<?php
@@ -202,7 +131,7 @@ class Child extends Base
 }
 ";
     let project = open_project(&[("a.php", child)]).await;
-    let after = project.pull_up().expect("an edit");
+    let after = pull_up(&project).expect("an edit");
     assert_eq!(
         after["a.php"],
         "<?php
@@ -253,7 +182,7 @@ class Item extends Base
         ("Tax.php", tax),
     ])
     .await;
-    let after = project.pull_up().expect("an edit");
+    let after = pull_up(&project).expect("an edit");
     assert_eq!(
         after["Base.php"],
         "<?php
@@ -309,7 +238,7 @@ class Item extends Base
 }
 ";
     let project = open_project(&[("Base.php", base), ("Item.php", item)]).await;
-    let after = project.pull_up().expect("an edit");
+    let after = pull_up(&project).expect("an edit");
     assert!(
         after["Base.php"].contains(
             "    public function price(): \\App\\Money\\Price\n    {\n        return new \\App\\Money\\Price(\\App\\Shop\\discount());\n    }\n}\n"
@@ -345,7 +274,7 @@ async fn an_identical_copy_in_a_sibling_is_removed() {
         ("Circle.php", circle),
     ])
     .await;
-    let after = project.pull_up().expect("an edit");
+    let after = pull_up(&project).expect("an edit");
     assert_eq!(
         after["Square.php"],
         "<?php\nclass Square extends Shape\n{\n}\n"
@@ -376,7 +305,7 @@ async fn a_sibling_with_a_narrower_copy_refuses_when_resolved() {
     ])
     .await;
     assert_eq!(project.titles().len(), 1);
-    assert_eq!(project.pull_up(), None);
+    assert_eq!(pull_up(&project), None);
 }
 
 /// Whether the action is offered on the method under the caret, with

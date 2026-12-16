@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod lsp_transport;
+pub mod marked_project;
 
 use phpantom_lsp::Backend;
 use std::collections::HashMap;
