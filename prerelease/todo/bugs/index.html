@@ -1280,17 +1280,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1139. A variable first mentioned as a reference in an array is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2187,17 +2176,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1139. A variable first mentioned as a reference in an array is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2605,13 +2583,6 @@ still report it as undefined.</p>
 find the function or method such a value names and write back through
 <code>seed_by_ref_parameters</code>, and have <code>resolve_invoked_value_callable</code>
 (<code>call_resolution/callable_target.rs</code>) answer with the same parameters.</p>
-<h3 id="b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined">B1139. A variable first mentioned as a reference in an array is reported as undefined<a class="headerlink" href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">call_user_func_array(fill(...), [&amp;$result]);</span>
-</code></pre></div>
-<p>Taking a reference to a variable that does not exist creates it, holding
-<code>null</code>, so <code>$result</code> is defined here. The undefined-variable check
-(<code>scope_collector/collector.rs</code>) records the array entry as a plain read.</p>
 
 
 
