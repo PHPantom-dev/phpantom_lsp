@@ -1186,6 +1186,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1137. A function declared below an unclosed string is not found
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2049,6 +2060,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1137. A function declared below an unclosed string is not found
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2388,6 +2410,24 @@ PHPStan's <code>tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php</code>
 A run can still find it by accident when an unrelated lookup parses its
 file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
 declares should be indexed as ordinary vendor code.</p>
+<h3 id="b1137-a-function-declared-below-an-unclosed-string-is-not-found">B1137. A function declared below an unclosed string is not found<a class="headerlink" href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$x = later();</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$x['          // no completion: `later()` is unknown</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">/** @return array{after: string} */</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">function later(): array { return []; }</span>
+</code></pre></div>
+<p>The string left open at the cursor swallows the rest of the file, so the
+parse that follows the keystroke drops every function declared below it
+from the index. Completion and signature help recover the classes by
+re-parsing a patched copy of the file (<code>Backend::with_reparsed_classes</code>),
+but the function loader still reads the index. The same goes for indexing
+the call directly (<code>later()['</code>). An editor that closes the quote itself
+does not run into it.</p>
+<p><strong>Fix:</strong> let a re-parsed <code>FileContext</code> carry the functions its patched
+copy declares as well, and have <code>function_loader</code> read those before the
+index.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
@@ -2404,12 +2444,12 @@ PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.</p>
 <h3 id="b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back">B1122. A by-reference argument through a first-class callable or an invokable object is not written back<a class="headerlink" href="#b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @param-out int $n */</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">function nextId(mixed &amp;$n): void {}</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">$gen = nextId(...);</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">$gen($id);</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">$id;   // nothing, should be `int`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/** @param-out int $n */</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">function nextId(mixed &amp;$n): void {}</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">$gen = nextId(...);</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">$gen($id);</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">$id;   // nothing, should be `int`</span>
 </code></pre></div>
 <p>A call through a first-class callable (of a function, a method or a
 static method) or through an object's <code>__invoke()</code> does not write the
@@ -2417,8 +2457,8 @@ callee's by-reference parameters back to the caller's variables. Found by
 four mir cases in <code>tests/mir/param_out/</code>.</p>
 <h3 id="b1124-psalm-self-out-does-not-retype-a-property-receiver">B1124. <code>@psalm-self-out</code> does not retype a property receiver<a class="headerlink" href="#b1124-psalm-self-out-does-not-retype-a-property-receiver" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">$h-&gt;factory-&gt;prepare();   // `@psalm-self-out ReadyFactory`</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">$h-&gt;factory;              // `Container`, should be `ReadyFactory`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">$h-&gt;factory-&gt;prepare();   // `@psalm-self-out ReadyFactory`</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">$h-&gt;factory;              // `Container`, should be `ReadyFactory`</span>
 </code></pre></div>
 <p>A self-out applies to a variable receiver but not to a property, a chain
 of properties, a static property or a nullsafe property receiver. Found by
