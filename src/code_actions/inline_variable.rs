@@ -809,7 +809,7 @@ impl Backend {
         // An argument passed to a by-reference parameter is a write, which
         // only the callee's signature tells apart from a read.
         let resolver: ByRefResolver<'_> = &|call_kind: &ByRefCallKind<'_>, enclosing| {
-            self.resolve_by_ref_positions(call_kind, enclosing, &site)
+            self.resolve_call_parameters(call_kind, enclosing, &site)
         };
         with_parsed_program(content, "inline_variable", |program, content| {
             let assignment = plain_assignment_at(program, cursor)?;

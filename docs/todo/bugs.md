@@ -483,23 +483,3 @@ call_user_func_array(fill(...), [&$result]);
 Taking a reference to a variable that does not exist creates it, holding
 `null`, so `$result` is defined here. The undefined-variable check
 (`scope_collector/collector.rs`) records the array entry as a plain read.
-
-### B1140. A variable defined by a named by-reference argument is reported as undefined
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-function fill(int $n, ?string &$out): void { $out = 'a'; }
-
-fill(out: $result, n: 1);
-echo $result;   // reported as undefined
-```
-
-The variable has its type, but `resolve_by_ref_positions`
-(`diagnostics/undefined_variables/mod.rs`) answers with parameter
-positions, which the scope collector compares with argument positions. A
-named argument in another position is then read as an ordinary argument,
-and one written in the by-reference position as a write.
-
-**Fix:** answer with the parameters' names as well, and match a named
-argument by name.

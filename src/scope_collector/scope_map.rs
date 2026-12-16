@@ -6,6 +6,8 @@
 //! *output* of a collection pass (see [`super::collector`] and
 //! [`super::build`]).
 
+use crate::types::{ParameterInfo, SharedVec};
+
 // ─── By-reference parameter resolution ──────────────────────────────────────
 
 /// Describes a call expression so the by-ref resolver can look up
@@ -29,17 +31,17 @@ pub(crate) enum ByRefCallKind<'a> {
     CallAt(u32),
 }
 
-/// Callback that resolves by-reference parameter positions for a call.
+/// Callback that resolves the parameters of the callee of a call.
 ///
 /// Given a [`ByRefCallKind`] describing the call and the name of the
-/// class enclosing the call site (`None` outside any class), returns a
-/// list of 0-based argument positions that are by-reference.  The
-/// enclosing class name lets the resolver turn `self`/`static`/`parent`
+/// class enclosing the call site (`None` outside any class), returns the
+/// parameters the callee declares, which the collector binds the call's
+/// arguments to, positional and named alike.  The enclosing class name lets the resolver turn `self`/`static`/`parent`
 /// in a [`ByRefCallKind::StaticMethod`] or [`ByRefCallKind::Constructor`]
 /// into a real class before looking up the callee.  Returns `None` if
 /// the function/method cannot be resolved.
 pub(crate) type ByRefResolver<'a> =
-    &'a dyn Fn(&ByRefCallKind<'_>, Option<&str>) -> Option<Vec<usize>>;
+    &'a dyn Fn(&ByRefCallKind<'_>, Option<&str>) -> Option<SharedVec<ParameterInfo>>;
 
 // ─── Core types ─────────────────────────────────────────────────────────────
 

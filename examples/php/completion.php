@@ -4984,6 +4984,10 @@ class PassByReferenceDemo
         $create($callablePen);
         $callablePen->write();            // $callablePen is now Scaffolding\Pen
 
+        // A by-ref argument passed by name, in any order:
+        Scaffolding\initPenWhen(pen: $namedPen, write: true);
+        $namedPen?->write();              // $namedPen is now ?Scaffolding\Pen
+
         // The declared type says what may go *in*. What the callee assigns
         // on every path is what comes back out, so the null `?Pen` allows
         // is gone by the time the call returns and a parameter that will

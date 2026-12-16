@@ -2020,11 +2020,23 @@ function test(string $file): void {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Helper: parse PHP and collect scope from the first function body,
-/// using a custom by-ref resolver callback.
+/// using a resolver callback that answers with the 0-based positions of the
+/// callee's by-reference parameters.
 fn collect_from_function_with_resolver<F>(php: &str, resolver: F) -> ScopeMap
 where
     F: Fn(&super::ByRefCallKind<'_>, Option<&str>) -> Option<Vec<usize>>,
 {
+    let resolver = |kind: &super::ByRefCallKind<'_>, enclosing: Option<&str>| {
+        let positions = resolver(kind, enclosing)?;
+        let count = positions.iter().max().map_or(0, |last| last + 1);
+        let parameters: Vec<_> = (0..count)
+            .map(|at| crate::types::ParameterInfo {
+                is_reference: positions.contains(&at),
+                ..crate::test_fixtures::make_param(&format!("$p{at}"), None, true)
+            })
+            .collect();
+        Some(parameters.into())
+    };
     with_parsed_program(php, "test", |program, _content| {
         for stmt in program.statements.iter() {
             if let Statement::Function(func) = stmt {

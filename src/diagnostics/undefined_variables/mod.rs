@@ -66,7 +66,7 @@ use crate::scope_collector::{
     collect_hook_scope_with_resolver, hook_body_span,
 };
 use crate::symbol_map::SymbolMap;
-use crate::types::FileContext;
+use crate::types::{FileContext, ParameterInfo, SharedVec};
 
 use super::helpers::{FileDiagnosticContext, SUPERGLOBALS, make_diagnostic};
 
@@ -173,7 +173,7 @@ impl Backend {
                 };
                 let resolver: ByRefResolver<'_> =
                     &|call_kind: &ByRefCallKind<'_>, enclosing_class_name: Option<&str>| {
-                        self.resolve_by_ref_positions(call_kind, enclosing_class_name, &site)
+                        self.resolve_call_parameters(call_kind, enclosing_class_name, &site)
                     };
                 collect_from_statement(stmt, &mut ctx, Some(&resolver));
             }
@@ -182,16 +182,14 @@ impl Backend {
         });
     }
 
-    /// Look up which parameter positions are by-reference for a given call.
-    ///
-    /// Returns `Some(vec![...])` with 0-based argument positions that are
-    /// by-reference, or `None` if the callee cannot be resolved.
-    pub(crate) fn resolve_by_ref_positions(
+    /// The parameters the callee of a given call declares, or `None` if it
+    /// cannot be resolved.
+    pub(crate) fn resolve_call_parameters(
         &self,
         call_kind: &ByRefCallKind<'_>,
         enclosing_class_name: Option<&str>,
         site: &ByRefSite<'_>,
-    ) -> Option<Vec<usize>> {
+    ) -> Option<SharedVec<ParameterInfo>> {
         let file_ctx = site.file_ctx;
         let file_use_map = file_ctx.use_map_at(site.at);
         let file_namespace = file_ctx.namespace_at(site.at);
@@ -203,7 +201,7 @@ impl Backend {
                     &file_ctx.symbol_imports_at(site.at).functions,
                     file_namespace,
                 )?;
-                return Some(by_ref_positions(&func_info.parameters));
+                return Some(func_info.parameters);
             }
             ByRefCallKind::StaticMethod(class_name, method_name)
             | ByRefCallKind::InstanceMethod(class_name, method_name) => (*class_name, *method_name),
@@ -218,7 +216,7 @@ impl Backend {
                     *args_start,
                     file_ctx,
                 )?;
-                return Some(by_ref_positions(&target.parameters));
+                return Some(target.parameters);
             }
         };
         let cls = self.resolve_call_class(
@@ -232,9 +230,7 @@ impl Backend {
             &|name: Fqn<'_>| self.find_or_load_class(&name),
             Some(&self.resolved_class_cache),
         );
-        Some(by_ref_positions(
-            &merged.get_method(method_name)?.parameters,
-        ))
+        Some(merged.get_method(method_name)?.parameters.clone())
     }
 
     /// Resolve the class a call names (`Cls::method()`, `new Cls()`,
@@ -279,17 +275,6 @@ pub(crate) struct ByRefSite<'a> {
     /// The file's call sites, which a call on an inferred receiver is
     /// resolved through.
     pub(crate) symbol_map: &'a SymbolMap,
-}
-
-/// The 0-based positions of `parameters` that take their argument by
-/// reference.
-fn by_ref_positions(parameters: &[crate::types::ParameterInfo]) -> Vec<usize> {
-    parameters
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.is_reference)
-        .map(|(i, _)| i)
-        .collect()
 }
 
 // ─── Internal context ───────────────────────────────────────────────────────

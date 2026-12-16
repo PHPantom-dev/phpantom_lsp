@@ -6,6 +6,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
+use crate::call_args::resolve_declared_arg_indices;
 use crate::parser::unwrap_parens;
 
 use super::scope_map::*;
@@ -26,7 +27,7 @@ pub(super) struct Collector<'a> {
     /// `(start, kind)`.  Used to attribute a `&$var` binding to the
     /// scope that owns it.
     scope_stack: Vec<(u32, FrameKind)>,
-    /// Optional callback that resolves by-reference parameter positions
+    /// Optional callback that resolves the parameters of the callee
     /// for function/static-method/constructor calls.
     by_ref_resolver: Option<ByRefResolver<'a>>,
     /// Name of the enclosing class (when walking a method body).
@@ -1035,64 +1036,43 @@ fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Co
         // A call of a value (`$fn($out)`, `($this->handler)($out)`).
         _ => {
             let args_start = func_call.argument_list.left_parenthesis.end.offset;
-            let written = written_argument_positions(
+            walk_call_arguments(
                 &ByRefCallKind::CallAt(args_start),
                 &func_call.argument_list,
                 collector,
             );
-            walk_arguments_writing(&func_call.argument_list, &written, collector);
             return;
         }
     };
     // `\preg_match` names the same builtin the table lists.
     let func_name = written_name.strip_prefix('\\').unwrap_or(written_name);
 
-    // Look up by-ref out-parameter positions: first the hardcoded
-    // table, then the optional resolver callback.
-    let hardcoded = BY_REF_OUT_PARAMS
+    // The table needs no lookup, but it only knows positions: a named
+    // argument is matched against the declaration when there is one.
+    let arguments = &func_call.argument_list;
+    let listed = BY_REF_OUT_PARAMS
         .iter()
         .find(|(name, _)| *name == func_name)
         .map(|(_, positions)| *positions);
-
-    let resolved_positions: Vec<usize>;
-    let out_positions: Option<&[usize]> = if let Some(positions) = hardcoded {
-        Some(positions)
-    } else if let Some(ref resolver) = collector.by_ref_resolver {
-        let kind = ByRefCallKind::Function(written_name);
-        if let Some(positions) = resolver(&kind, collector.enclosing_class_name()) {
-            resolved_positions = positions;
-            if resolved_positions.is_empty() {
-                None
-            } else {
-                Some(&resolved_positions)
-            }
-        } else {
-            None
-        }
-    } else {
-        None
+    let has_named = || {
+        arguments
+            .arguments
+            .iter()
+            .any(|arg| matches!(arg, Argument::Named(_)))
     };
-
-    match out_positions {
-        Some(positions) => {
-            for (idx, arg) in func_call.argument_list.arguments.iter().enumerate() {
-                if positions.contains(&idx) {
-                    // By-ref out-parameters are recorded as ReadWrite:
-                    // the variable is "used" by being passed to the
-                    // function, even though the function overwrites it.
-                    // This prevents false "unused variable" diagnostics
-                    // for variables that exist solely to satisfy PHP's API
-                    // (e.g. `getmxrr($domain, $dummy)`).
-                    walk_expression_as_readwrite(arg.value(), collector);
-                } else {
-                    walk_expression(arg.value(), collector);
-                }
-            }
+    let written = match listed {
+        Some(positions) if !has_named() => positions.to_vec(),
+        _ => {
+            resolve_written_arguments(&ByRefCallKind::Function(written_name), arguments, collector)
+                .unwrap_or_else(|| listed.unwrap_or_default().to_vec())
         }
-        None => {
-            walk_arguments(&func_call.argument_list, collector);
-        }
-    }
+    };
+    // By-ref out-parameters are recorded as ReadWrite: the variable is
+    // "used" by being passed to the function, even though the function
+    // overwrites it.  This prevents false "unused variable" diagnostics
+    // for variables that exist solely to satisfy PHP's API (e.g.
+    // `getmxrr($domain, $dummy)`).
+    walk_arguments_writing(arguments, &written, collector);
 }
 
 /// Walk a member-name selector (the `method` in `$obj->{$name}()` or the
@@ -1157,28 +1137,51 @@ fn walk_method_call_arguments_inner(
         None => ByRefCallKind::CallAt(argument_list.left_parenthesis.end.offset),
     };
 
-    let written = written_argument_positions(&kind, argument_list, collector);
+    let written = resolve_written_arguments(&kind, argument_list, collector).unwrap_or_default();
     walk_arguments_writing(argument_list, &written, collector);
 }
 
-/// The positions of the arguments the call `kind` describes passes by
-/// reference, as far as the resolver can tell.
-fn written_argument_positions(
+/// Walk a call's arguments, those the callee `kind` describes takes by
+/// reference as writes.
+fn walk_call_arguments(
+    kind: &ByRefCallKind<'_>,
+    argument_list: &ArgumentList<'_>,
+    collector: &mut Collector<'_>,
+) {
+    let written = resolve_written_arguments(kind, argument_list, collector).unwrap_or_default();
+    walk_arguments_writing(argument_list, &written, collector);
+}
+
+/// The indices, in call order, of the arguments the call `kind` describes
+/// passes by reference.  `None` when the resolver cannot find the callee,
+/// or no argument is one a by-ref parameter could define.
+fn resolve_written_arguments(
     kind: &ByRefCallKind<'_>,
     argument_list: &ArgumentList<'_>,
     collector: &Collector<'_>,
-) -> Vec<usize> {
+) -> Option<Vec<usize>> {
+    let resolver = collector.by_ref_resolver?;
     // Only an argument a by-ref parameter could define needs the callee:
     // anything else walks the same either way.
-    let Some(resolver) = collector.by_ref_resolver.as_ref().filter(|_| {
-        argument_list
-            .arguments
-            .iter()
-            .any(|arg| is_by_ref_write_target(arg.value()))
-    }) else {
-        return Vec::new();
-    };
-    resolver(kind, collector.enclosing_class_name()).unwrap_or_default()
+    if !argument_list
+        .arguments
+        .iter()
+        .any(|arg| is_by_ref_write_target(arg.value()))
+    {
+        return None;
+    }
+    let parameters = resolver(kind, collector.enclosing_class_name())?;
+    if !parameters.iter().any(|param| param.is_reference) {
+        return Some(Vec::new());
+    }
+    Some(
+        resolve_declared_arg_indices(&parameters, argument_list)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, param)| param.is_some_and(|param| parameters[param].is_reference))
+            .map(|(arg, _)| arg)
+            .collect(),
+    )
 }
 
 /// Walk a call's arguments, those at the `written` positions as writes.
@@ -1236,23 +1239,11 @@ fn walk_static_method_call_arguments(
         }
     };
 
-    if let Some(ref resolver) = collector.by_ref_resolver {
-        let kind = ByRefCallKind::StaticMethod(class_name, method_name);
-        if let Some(positions) = resolver(&kind, collector.enclosing_class_name())
-            && !positions.is_empty()
-        {
-            for (idx, arg) in static_call.argument_list.arguments.iter().enumerate() {
-                if positions.contains(&idx) {
-                    walk_expression_as_readwrite(arg.value(), collector);
-                } else {
-                    walk_expression(arg.value(), collector);
-                }
-            }
-            return;
-        }
-    }
-
-    walk_arguments(&static_call.argument_list, collector);
+    walk_call_arguments(
+        &ByRefCallKind::StaticMethod(class_name, method_name),
+        &static_call.argument_list,
+        collector,
+    );
 }
 
 /// Walk arguments for a constructor call (`new Cls(...)`), checking
@@ -1274,23 +1265,7 @@ fn walk_constructor_arguments(
         }
     };
 
-    if let Some(ref resolver) = collector.by_ref_resolver {
-        let kind = ByRefCallKind::Constructor(class_name);
-        if let Some(positions) = resolver(&kind, collector.enclosing_class_name())
-            && !positions.is_empty()
-        {
-            for (idx, arg) in args.arguments.iter().enumerate() {
-                if positions.contains(&idx) {
-                    walk_expression_as_readwrite(arg.value(), collector);
-                } else {
-                    walk_expression(arg.value(), collector);
-                }
-            }
-            return;
-        }
-    }
-
-    walk_arguments(args, collector);
+    walk_call_arguments(&ByRefCallKind::Constructor(class_name), args, collector);
 }
 
 /// Walk array elements in a read context.

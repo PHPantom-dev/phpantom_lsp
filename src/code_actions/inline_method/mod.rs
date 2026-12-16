@@ -189,7 +189,7 @@ impl Backend {
         };
         let resolver: ByRefResolver<'_> =
             &|call_kind: &ByRefCallKind<'_>, enclosing: Option<&str>| {
-                self.resolve_by_ref_positions(call_kind, enclosing, &site)
+                self.resolve_call_parameters(call_kind, enclosing, &site)
             };
         let callee = crate::parser::with_parsed_program(&content, "inline_method", |p, text| {
             Some(Callee::analyse(p, text, name_start, Some(resolver)))

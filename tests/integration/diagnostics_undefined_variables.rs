@@ -2666,6 +2666,87 @@ class Svc {
 }
 
 #[test]
+fn named_byref_argument_defines_its_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function fill(int $n, ?string &$out): void { $out = 'a'; }
+class Filler {
+    public function __construct(int $n, ?string &$out) { $out = 'a'; }
+    public function fill(int $n, ?string &$out): void { $out = 'a'; }
+    public static function make(int $n, ?string &$out): void { $out = 'a'; }
+}
+function test(Filler $filler): void {
+    fill(out: $a, n: 1);
+    $filler->fill(out: $b, n: 1);
+    Filler::make(out: $c, n: 1);
+    new Filler(out: $d, n: 1);
+    $call = fill(...);
+    $call(out: $e, n: 1);
+    echo $a, $b, $c, $d, $e;
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {diags:?}");
+}
+
+#[test]
+fn named_by_value_argument_in_the_byref_position_is_a_read() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function fill(int $n, ?string &$out): void { $out = 'a'; }
+class Filler {
+    public static function make(int $n, ?string &$out): void { $out = 'a'; }
+}
+function test(): void {
+    fill(out: $a, n: $first);
+    Filler::make(out: $b, n: $second);
+}
+"#,
+    );
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 2, "Got: {messages:?}");
+    for name in ["$first", "$second"] {
+        assert!(
+            messages.iter().any(|m| m.contains(name)),
+            "{name} is only read. Got: {messages:?}"
+        );
+    }
+}
+
+#[test]
+fn named_arguments_of_a_builtin_out_parameter_function() {
+    let backend = crate::common::create_test_backend_with_full_stubs();
+    let uri = "file:///test.php";
+    let php = r#"<?php
+function test(): void {
+    preg_match(matches: $a, pattern: '/a/', subject: 'a');
+    preg_match(pattern: '/a/', matches: $b, subject: 'b');
+    preg_match('/a/', matches: $c, subject: $typo);
+    echo $a[0], $b[0], $c[0];
+}
+"#;
+    backend.update_ast(uri, php);
+    let mut diags = Vec::new();
+    backend.collect_undefined_variable_diagnostics(uri, php, &mut diags);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages, ["Undefined variable $typo"]);
+}
+
+#[test]
+fn every_argument_of_a_byref_variadic_defines_its_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function fill(int $n, ?string &...$outs): void {}
+function test(): void {
+    fill(1, $a, $b, $c);
+    echo $a, $b, $c;
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {diags:?}");
+}
+
+#[test]
 fn diagnostic_still_fires_for_truly_undefined_after_non_byref_call() {
     let diags = undefined_var_diagnostics(
         r#"<?php
