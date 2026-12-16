@@ -5873,3 +5873,124 @@ fn a_label_is_not_a_reference_to_a_property_the_parameter_does_not_promote() {
         "the parameter is declared, read in the body, and named by the label: {parameter_lines:?}"
     );
 }
+
+/// A template file outside any class types `$this` with a file-level
+/// `@var` tag (Magento `.phtml`, plain PHP views).  A method called on that
+/// `$this` is a reference to the hinted class's method, found from a search
+/// that never opened the template.
+#[test]
+fn method_called_on_var_hinted_this_outside_a_class_is_a_reference() {
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{
+            "autoload": {
+                "psr-4": {
+                    "App\\": "src/"
+                }
+            }
+        }"#,
+        &[
+            (
+                "src/Block.php",
+                r#"<?php
+namespace App;
+
+class Block {
+    public function tiles(): array { return []; }
+}
+"#,
+            ),
+            (
+                "templates/list.php",
+                r#"<?php
+
+use App\Block;
+
+/** @var Block $this */
+$this->tiles();
+"#,
+            ),
+        ],
+    );
+
+    let block_path = dir.path().join("src/Block.php");
+    let block_uri = crate::common::file_uri(&block_path);
+    let block_content = std::fs::read_to_string(&block_path).unwrap();
+    open_file(&backend, &block_uri, &block_content);
+
+    let results = backend
+        .find_references(&block_uri, &block_content, Position::new(4, 21), false)
+        .unwrap_or_default();
+
+    let template_lines: Vec<u32> = results
+        .iter()
+        .filter(|location| location.uri.as_str().ends_with("templates/list.php"))
+        .map(|location| location.range.start.line)
+        .collect();
+    assert_eq!(
+        template_lines,
+        vec![5],
+        "the `$this->tiles()` call in the template is a reference: {results:?}"
+    );
+}
+
+/// A template that declares a helper class of its own still types its
+/// top-level `$this` by the `@var` tag, not by the class it happens to
+/// declare further down.
+#[test]
+fn var_hinted_this_outside_a_class_ignores_a_class_the_template_declares() {
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{
+            "autoload": {
+                "psr-4": {
+                    "App\\": "src/"
+                }
+            }
+        }"#,
+        &[
+            (
+                "src/Block.php",
+                r#"<?php
+namespace App;
+
+class Block {
+    public function tiles(): array { return []; }
+}
+"#,
+            ),
+            (
+                "templates/list.php",
+                r#"<?php
+
+use App\Block;
+
+/** @var Block $this */
+$this->tiles();
+
+class TemplateHelper {
+    public function tiles(): array { return []; }
+}
+"#,
+            ),
+        ],
+    );
+
+    let block_path = dir.path().join("src/Block.php");
+    let block_uri = crate::common::file_uri(&block_path);
+    let block_content = std::fs::read_to_string(&block_path).unwrap();
+    open_file(&backend, &block_uri, &block_content);
+
+    let results = backend
+        .find_references(&block_uri, &block_content, Position::new(4, 21), false)
+        .unwrap_or_default();
+
+    let template_lines: Vec<u32> = results
+        .iter()
+        .filter(|location| location.uri.as_str().ends_with("templates/list.php"))
+        .map(|location| location.range.start.line)
+        .collect();
+    assert_eq!(
+        template_lines,
+        vec![5],
+        "the `$this->tiles()` call is on the hinted `Block`: {results:?}"
+    );
+}
