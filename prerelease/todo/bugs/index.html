@@ -1214,17 +1214,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1139-concatenating-relative-path-fragments-breaks-include-links" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1139. Concatenating relative path fragments breaks include links
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2055,17 +2044,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1139-concatenating-relative-path-fragments-breaks-include-links" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1139. Concatenating relative path fragments breaks include links
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2398,19 +2376,6 @@ Closing the file and restoring the copy on disk can race the same way.</p>
 a barrier that holds the first scan after its buffer check. Once both
 updates finish, navigation and references must agree with the latest
 buffer, or with the file on disk after a close.</p>
-<h3 id="b1139-concatenating-relative-path-fragments-breaks-include-links">B1139. Concatenating relative path fragments breaks include links<a class="headerlink" href="#b1139-concatenating-relative-path-fragments-breaks-include-links" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>Run this script from its own directory with a file at <code>lib/file.php</code>.
-PHP loads the same file three times. Only the first expression gets a
-document link.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">require __DIR__ . '/lib/file.php';</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">require __DIR__ . '/lib/' . 'file.php';</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">require 'lib/' . 'file.php';</span>
-</code></pre></div>
-<p><code>try_evaluate_path_expr</code> in <code>src/document_links.rs</code> prefixes each
-relative literal with the source directory. Concatenate the fragments
-first and resolve a relative result once. Check go-to-definition and
-the Laravel, Symfony and Yii callers that use the same evaluator.</p>
 
 
 
