@@ -20,6 +20,25 @@ against that bar.
 
 ---
 
+## P108. Batched edits rescan the buffer for every range
+
+**Impact: Medium-High · Complexity: Medium**
+
+Before the background parse, `on_did_change` in
+`src/backend/documents.rs` copies the open buffer and walks from byte
+zero for each endpoint of every edit. An optimized harness applying
+same-length replacements on successive lines from the bottom of a
+350 KB, 10,000-line file took 1.5 ms for one edit, 151 ms for 100 and
+725 ms for 500. These timings cover range conversion and replacement
+only.
+
+Measure service loop latency during a large rename and ordinary typing.
+Locate both endpoints together and reuse line starts where they remain
+valid. Each LSP change refers to the result of the previous change, so
+test edits that shift lines, CRLF and UTF-16 columns. A whole-document
+replacement can skip copying the old buffer. The non-overlapping edits
+in `text_position::apply_text_edits` can use the original line table.
+
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

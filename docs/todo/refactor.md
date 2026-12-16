@@ -222,6 +222,72 @@ Each item must include:
 
 ---
 
+## Architecture review notes
+
+These are directions for focused cleanup as the code changes. The sprint
+gate tracks concrete prerequisites separately under “Outstanding items”.
+
+### Publish results for the same document revision
+
+`src/file_state.rs` already identifies the buffer a PHP parse read by a
+weak reference to it. Reuse that identity in `src/backend/documents.rs`
+and `src/resource_index.rs`. A resource scan checks the buffer before
+starting, which leaves a window for a later edit or close to overtake it.
+Order publication per URI so an old scan cannot put back any of its
+framework entries, symbol map or references. Test with two scans forced
+to finish out of order and with a close followed by a reopen.
+
+### Give document state one owner
+
+The open buffers, per-file parse locks and published file states are
+separate fields of `BackendState` in `src/lib.rs`. Group them behind
+document operations in `src/file_state.rs`, following the example of
+`SymbolIndex`. Start with the buffer checks in `src/backend/requests.rs`
+and `src/backend/documents.rs`. Callers should be able to ask for a
+current parse without each having to know which locks to take and when
+to read the buffer again.
+
+### Make cache invalidation survive an in-flight build
+
+For each shared cache, identify its inputs, what invalidates it and when
+its memory is released. Start with `src/lazy_index.rs`. A clear during a
+build must prevent the old result from being stored even when the cache
+was empty. Test that ordering and check for builds that invalidate their
+own inputs. Keep the finer dependency tracking in `src/resolution_deps.rs`
+for expensive member lookups, including lookups that found nothing.
+
+### Compare the fast scanner with the parser
+
+In `tests/integration/classmap_scanner.rs`, run the same PHP through
+`src/classmap_scanner/lexer.rs` and `src/parser/mod.rs` and compare the
+declarations each scan promises to discover. Vary keyword case, comments
+between tokens, multibyte names and declaration syntax. Check for extra
+names as well as missing ones. Keep this comparison in tests so a cold
+workspace scan still needs no AST.
+
+### Share line offsets for repeated position conversions
+
+Make the `LineIndex` in `src/text_position.rs` easy to reuse for the
+lifetime of one source text. Start with the three link producers in
+`src/document_links.rs`. Build the table on the first link and share it
+for the rest of the request. In `src/backend/documents.rs`, each edit
+can change the offsets the next one needs. Test multiline edits, CRLF
+and UTF-16 columns before reusing offsets across edits. Measure memory
+and single-keystroke latency before retaining tables between requests.
+
+### Refine the framework facades
+
+Build on the [framework facades](../ARCHITECTURE.md#framework-features)
+and their disabled implementations. Start with `resource_symbol_map`
+in `src/resource_index.rs`, where the shared scan decides how to read
+Symfony catalogues and which template extractor applies. Move format
+rules behind the corresponding facades in `src/symfony/mod.rs`,
+`src/twig/mod.rs` and `src/drupal/mod.rs` as those rules grow. Keep
+cross-framework precedence explicit in one place. Check a Drupal site
+with Symfony dependencies and run the build with frameworks disabled.
+
+---
+
 # Outstanding items
 
 No outstanding items.

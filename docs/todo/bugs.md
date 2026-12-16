@@ -366,11 +366,68 @@ does not run into it.
 copy declares as well, and have `function_loader` read those before the
 index.
 
+### B1140. The workspace scanner misses or truncates PHP declarations
+
+**Impact: High · Complexity: Medium**
+
+The fast scan in `src/classmap_scanner/lexer.rs` can put a declaration
+under a name no file declares. Before the full parse, a lookup can then
+miss the right file or pick the wrong one.
+
+| PHP | Expected | Found by `find_symbols` |
+| --- | --- | --- |
+| `namespace Café; class Démo {}` | `Café\Démo` | `Caf\D` |
+| `NAMESPACE Shop; class Product {}` | `Shop\Product` | `Product` |
+| `CLASS Example {}` | `Example` | Nothing |
+| `class/**/Commented {}` | `Commented` | Nothing |
+| `function &getRef() {}` | `getRef` | Nothing |
+| `const A = 1, B = 2;` | `A` and `B` | `A` |
+
+Check the keyword prefilter as well as the lexer. Compare the names with
+the parser across the class, header and full scans where applicable.
+Include a file declaring the truncated name to catch false matches.
+Measure the cost on a cold workspace scan.
+
 ## Code actions
 
 No outstanding items.
 
 ## Miscellaneous
+
+### B1138. An older resource scan can overwrite a newer edit
+
+**Impact: High · Complexity: Medium**
+
+A race found by inspection, still to reproduce. In
+`src/backend/documents.rs` a background resource scan checks the open
+buffer before it starts. While it scans a large Twig, XML or YAML file,
+a later edit can finish first. The older scan can then replace the
+framework entries, symbol map and references in `src/resource_index.rs`.
+Closing the file and restoring the copy on disk can race the same way.
+
+Order updates per URI across edits, saves, closes and reopens. Test with
+a barrier that holds the first scan after its buffer check. Once both
+updates finish, navigation and references must agree with the latest
+buffer, or with the file on disk after a close.
+
+### B1139. Concatenating relative path fragments breaks include links
+
+**Impact: Medium · Complexity: Low-Medium**
+
+Run this script from its own directory with a file at `lib/file.php`.
+PHP loads the same file three times. Only the first expression gets a
+document link.
+
+```php
+require __DIR__ . '/lib/file.php';
+require __DIR__ . '/lib/' . 'file.php';
+require 'lib/' . 'file.php';
+```
+
+`try_evaluate_path_expr` in `src/document_links.rs` prefixes each
+relative literal with the source directory. Concatenate the fragments
+first and resolve a relative result once. Check go-to-definition and
+the Laravel, Symfony and Yii callers that use the same evaluator.
 
 ### B1136. A lazily built index can keep what it read before a change
 

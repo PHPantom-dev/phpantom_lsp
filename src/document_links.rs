@@ -14,7 +14,7 @@ use tower_lsp_server::gen_lsp_types::{DocumentLink, Location, Position, Range};
 
 use crate::Backend;
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
-use crate::text_position::offset_to_position;
+use crate::text_position::LineIndex;
 
 /// A resolved include/require path with its source range in the document.
 struct IncludeLink {
@@ -40,6 +40,15 @@ impl Backend {
         let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
 
         let mut links: Vec<DocumentLink> = Vec::new();
+        // Built on the first link, so a file without any pays no line scan.
+        let mut line_index: Option<LineIndex> = None;
+        let mut range = |start: usize, end: usize| {
+            let index = line_index.get_or_insert_with(|| LineIndex::new(content));
+            Range {
+                start: index.position(start),
+                end: index.position(end),
+            }
+        };
 
         if let Some(dir) = file_dir {
             let mut include_links = Vec::new();
@@ -50,10 +59,8 @@ impl Backend {
             );
             for il in include_links {
                 if let Some(target_url) = crate::util::path_to_url(&il.resolved_path) {
-                    let start = offset_to_position(content, il.start_offset);
-                    let end = offset_to_position(content, il.end_offset);
                     links.push(DocumentLink {
-                        range: Range { start, end },
+                        range: range(il.start_offset, il.end_offset),
                         target: Some(target_url),
                         tooltip: Some(il.resolved_path.display().to_string()),
                         data: None,
@@ -67,10 +74,7 @@ impl Backend {
         {
             if let Some(target_url) = crate::util::path_to_url(&target) {
                 links.push(DocumentLink {
-                    range: Range {
-                        start: offset_to_position(content, start),
-                        end: offset_to_position(content, end),
-                    },
+                    range: range(start, end),
                     target: Some(target_url),
                     tooltip: Some(target.display().to_string()),
                     data: None,
@@ -81,10 +85,7 @@ impl Backend {
         for (start, end, target) in self.yii_alias_links(uri, content) {
             if let Some(target_url) = crate::util::path_to_url(&target) {
                 links.push(DocumentLink {
-                    range: Range {
-                        start: offset_to_position(content, start),
-                        end: offset_to_position(content, end),
-                    },
+                    range: range(start, end),
                     target: Some(target_url),
                     tooltip: Some(target.display().to_string()),
                     data: None,

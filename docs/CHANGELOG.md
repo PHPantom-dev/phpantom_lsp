@@ -151,6 +151,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An array appended to itself no longer stalls analysis.** Code that conditionally appends an array to itself again and again, such as `if ($x) { $row[] = $row; }` repeated, took minutes to analyse after a handful of statements and never finished after more. Past a size limit the array is now typed as a general array, as PHPStan types it.
 - **Deeply nested `for` loops no longer stall analysis.** Each level of `for` loops with their own counters made analysis, hover and completion several times slower than the level before, so a ten-level nest took minutes. It now takes about as long as the same nest of `foreach` loops.
 - **Faster indexing and diagnostics in files with many docblocks.** Each docblock in a file is read once while indexing it instead of twice, and the undefined-variable check reads the file's inline `@var` annotations once per file instead of once per function.
+- **Faster links in files with many includes.** An autoload file with thousands of `require` lines no longer makes its document links, or go-to-definition on one of its paths, take hundreds of milliseconds.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed
