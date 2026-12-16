@@ -158,9 +158,6 @@ Then open a PHP file and run `M-x eglot`.
 
 ### Emacs (lsp-mode)
 
-!!! note
-    This configuration is untested. If you get it working (or run into issues), please [open an issue](https://github.com/PHPantom-dev/phpantom_lsp/issues).
-
 Add to your `init.el`:
 
 ```elisp
@@ -169,10 +166,23 @@ Add to your `init.el`:
    (make-lsp-client
     :new-connection (lsp-stdio-connection '("phpantom_lsp"))
     :activation-fn (lsp-activate-on "php")
+    :completion-in-comments? t
     :server-id 'phpantom)))
 ```
 
 Then open a PHP file and run `M-x lsp`.
+
+By default, lsp-mode skips completion requests inside comments. The `:completion-in-comments? t` setting enables PHPDoc completion. If you already registered PHPantom, restart Emacs after updating the registration.
+
+Try `M-x completion-at-point` after `@par` in a PHPDoc block. If Emacs reports “No match”, it may be matching `par` against `@param`. Add this to your `init.el` to try substring matching when the default lsp-mode completion style finds nothing in PHP buffers:
+
+```elisp
+(add-hook 'php-mode-hook
+  (lambda ()
+    (setq-local completion-category-overrides
+                (cons '(lsp-capf (styles lsp-passthrough substring))
+                      completion-category-overrides))))
+```
 
 ### Kate
 
