@@ -4384,7 +4384,7 @@ fn returned_array_entry_uses_the_first_bad_key_or_value_in_source_order() {
             "array<string, int>",
             "['count' => 'bad', 1]",
             "'bad'",
-            "Return expects array<string, int>, got 'bad' (at key 'count')",
+            "Returned array value expects int, got 'bad' (key 'count')",
         ),
         (
             "array<string, mixed>",
@@ -4396,7 +4396,7 @@ fn returned_array_entry_uses_the_first_bad_key_or_value_in_source_order() {
             "int[]",
             "[3 => 1, 'bad']",
             "'bad'",
-            "Return expects array<int>, got 'bad' (at key 4)",
+            "Returned array value expects int, got 'bad' (key 4)",
         ),
         (
             "list<int>",
@@ -4464,7 +4464,7 @@ fn returned_array_entry_keeps_the_whole_expression_when_positions_are_uncertain(
 #[test]
 fn returned_array_entry_requires_a_positional_shape() {
     for (count, expected) in [
-        (32, "Return expects list<int>, got 'bad' (at key 0)"),
+        (32, "Returned array value expects int, got 'bad' (key 0)"),
         (33, "Return expects list<int>, got list<'bad'>"),
     ] {
         let items = vec!["'bad'"; count].join(", ");
@@ -4533,9 +4533,11 @@ function bad(): array {
 "#;
     let diags = collect(php);
     let msgs = messages_with_code(&diags, "type_mismatch_return");
-    assert!(
-        msgs.iter().any(|m| m.contains("array<string, int>")),
-        "Expected the docblock map type to be checked, not the bare `array` hint, got: {msgs:?}"
+    // The bare `array` hint would take `'x'`; only the docblock map rejects it.
+    assert_eq!(
+        msgs,
+        ["Returned array value expects int, got 'x' (key 'a')"],
+        "Expected the docblock map type to be checked, not the bare `array` hint"
     );
 }
 
@@ -4549,9 +4551,10 @@ function bad(): array {
 "#;
     let diags = collect(php);
     let msgs = messages_with_code(&diags, "type_mismatch_return");
-    assert!(
-        msgs.iter().any(|m| m.contains("list<int>")),
-        "Expected the docblock list type to be checked, got: {msgs:?}"
+    assert_eq!(
+        msgs,
+        ["Returned array value expects int, got 'x' (key 0)"],
+        "Expected the docblock list type to be checked"
     );
 }
 

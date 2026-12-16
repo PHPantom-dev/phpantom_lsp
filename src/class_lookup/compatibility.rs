@@ -385,7 +385,7 @@ fn shape_fits_array(
 /// The part of a listed entry that fails the declared array type.
 pub(crate) enum ArrayMismatch {
     Key(PhpType),
-    Value,
+    Value(PhpType),
 }
 
 /// Locate a mismatch only when every entry and its runtime key are known.
@@ -427,7 +427,7 @@ fn rejected_entry(
         if let Some(expected) = demand.value
             && !is_type_compatible(&entry.value_type, expected, class_loader, strict_types)
         {
-            return Some((index, key, ArrayMismatch::Value));
+            return Some((index, key, ArrayMismatch::Value(expected.clone())));
         }
     }
     None

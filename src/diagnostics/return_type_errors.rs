@@ -122,11 +122,10 @@ impl ResolvedReturn<'_> {
                     key.widen_scalar_literals()
                 ),
             ),
-            ArrayMismatch::Value => (
+            ArrayMismatch::Value(expected) => (
                 value,
                 format!(
-                    "Return expects {}, got {} (at key {key})",
-                    self.declared_type,
+                    "Returned array value expects {expected}, got {} (key {key})",
                     shape.entries.get(index)?.value_type
                 ),
             ),
