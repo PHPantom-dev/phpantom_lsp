@@ -932,10 +932,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" class="md-nav__link">
+  <a href="#b1143-a-static-property-written-through-a-nested-call-keeps-its-narrowing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change
+        B1143. A static property written through a nested call keeps its narrowing
       </span>
     </span>
   </a>
@@ -943,43 +943,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1127-an-assertion-about-an-array-key-makes-the-array-never" class="md-nav__link">
+  <a href="#b1142-a-failed-empty-on-a-key-does-not-make-the-key-required" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1127. An assertion about an array key makes the array <code>never</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1128. <code>!array_key_exists()</code> drops a shape in which the key is optional
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1129. A check on a key of an array property does not narrow the property
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1130-method_exists-and-property_exists-do-not-narrow-their-subject" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1130. <code>method_exists()</code> and <code>property_exists()</code> do not narrow their subject
+        B1142. A failed <code>empty()</code> on a key does not make the key required
       </span>
     </span>
   </a>
@@ -1828,10 +1795,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" class="md-nav__link">
+  <a href="#b1143-a-static-property-written-through-a-nested-call-keeps-its-narrowing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change
+        B1143. A static property written through a nested call keeps its narrowing
       </span>
     </span>
   </a>
@@ -1839,43 +1806,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1127-an-assertion-about-an-array-key-makes-the-array-never" class="md-nav__link">
+  <a href="#b1142-a-failed-empty-on-a-key-does-not-make-the-key-required" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1127. An assertion about an array key makes the array <code>never</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1128. <code>!array_key_exists()</code> drops a shape in which the key is optional
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1129. A check on a key of an array property does not narrow the property
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1130-method_exists-and-property_exists-do-not-narrow-their-subject" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1130. <code>method_exists()</code> and <code>property_exists()</code> do not narrow their subject
+        B1142. A failed <code>empty()</code> on a key does not make the key required
       </span>
     </span>
   </a>
@@ -2247,76 +2181,48 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change">B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change<a class="headerlink" href="#b1123-a-call-through-a-closure-a-dynamic-name-or-a-static-method-keeps-property-narrowing-it-could-change" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$this-&gt;state = 'set';</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$fn($h);                  // an unknown closure</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$this-&gt;state;             // `'set'`, should be `string|null`</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">Box::$value = 'set';</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">Box::reset();             // a static method that may set `Box::$value = null`</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">Box::$value;              // `'set'`, should be `'set'|null`</span>
+<h3 id="b1143-a-static-property-written-through-a-nested-call-keeps-its-narrowing">B1143. A static property written through a nested call keeps its narrowing<a class="headerlink" href="#b1143-a-static-property-written-through-a-nested-call-keeps-its-narrowing" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Box {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    public static ?string $value = null;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    public static function reset(): void { self::clear(); }</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    private static function clear(): void { self::$value = null; }</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">Box::$value = 'set';</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">Box::reset();</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">Box::$value;              // `'set'`, should be `?string`</span>
 </code></pre></div>
-<p>A void method on <code>$this</code> drops what was narrowed about <code>$this</code>'s
-properties, but a call through a closure variable, an arrow function that
-writes a captured object's property, a method called by a dynamic name,
-and a static method that writes a static property all leave the narrowing
-in place. Found by mir's <code>property_narrowing_invalidation/</code> cases.</p>
-<h3 id="b1127-an-assertion-about-an-array-key-makes-the-array-never">B1127. An assertion about an array key makes the array <code>never</code><a class="headerlink" href="#b1127-an-assertion-about-an-array-key-makes-the-array-never" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @psalm-assert-if-true string $config['status'] */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function hasStatus(array $config): bool {}</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">/** @param array{status?: string} $c */</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">function f(array $c): void {</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    if (hasStatus($c)) { $c; }   // `never`, should be `array{status: string}`</span>
+<p>A call forgets the static properties its callee's own body assigns, but
+not one the callee writes through another call it makes, or through a
+closure it is handed. Following the calls in the body would need a
+per-callable summary of the calls it makes, resolved once its class is
+known, so the written set can be closed over the call graph with a
+visited set.</p>
+<h3 id="b1142-a-failed-empty-on-a-key-does-not-make-the-key-required">B1142. A failed <code>empty()</code> on a key does not make the key required<a class="headerlink" href="#b1142-a-failed-empty-on-a-key-does-not-make-the-key-required" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param array{name?: string} $data */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(array $data): void {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if (empty($data['name'])) {</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">        return;</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    }</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    $data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
 </code></pre></div>
-<p>An <code>@psalm-assert</code>, <code>-assert-if-true</code> or <code>-assert-if-false</code> whose target
-is an array element (<code>$arr['k']</code>, <code>$arr['a']['b']</code>) wipes out the whole
-argument instead of narrowing that key, for function, method and static
-calls alike. Found by six mir cases in <code>tests/mir/type_check_mismatch/</code>.</p>
-<h3 id="b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional">B1128. <code>!array_key_exists()</code> drops a shape in which the key is optional<a class="headerlink" href="#b1128-array_key_exists-drops-a-shape-in-which-the-key-is-optional" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{a?: int, type: string}|array{type: string, b: string} $arr */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $arr): void {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if (!array_key_exists('a', $arr)) {</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        $arr;   // `array{type: string, b: string}`, should be `array{type: string}|array{type: string, b: string}`</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    }</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>A shape whose key is optional can lack it, so it should stay, without the
-key. Found by mir's <code>array_key_exists_false_branch_narrows_union.phpt</code>.</p>
-<h3 id="b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property">B1129. A check on a key of an array property does not narrow the property<a class="headerlink" href="#b1129-a-check-on-a-key-of-an-array-property-does-not-narrow-the-property" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @var array{name?: string} */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">public array $data;</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">if (!empty($this-&gt;data['name'])) {</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    $this-&gt;data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>isset()</code>, <code>empty()</code> and <code>array_key_exists()</code> on a key of a local array
-narrow the array; on a property's or static property's array they do not.
-Found by mir's two <code>isset_empty_array_key_exists_shape_key_on_*_base.phpt</code>.</p>
-<h3 id="b1130-method_exists-and-property_exists-do-not-narrow-their-subject">B1130. <code>method_exists()</code> and <code>property_exists()</code> do not narrow their subject<a class="headerlink" href="#b1130-method_exists-and-property_exists-do-not-narrow-their-subject" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">function f(mixed $x, int|Foo $y): void {</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    if (method_exists($x, 'bar')) { $x; }    // `mixed`, should be `object|string`</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    if (!method_exists($y, 'bar')) { $y; }   // `int|Foo`, should be `Foo`</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>Both accept only an object or a class name (anything else is a
-<code>TypeError</code>), so a call that returns proves the subject is one: <code>mixed</code>
-becomes <code>object|string</code> and a <code>scalar</code> becomes <code>string</code>. Found by five mir
-cases in <code>tests/mir/type_check_mismatch/</code>.</p>
+<p><code>!empty($data['name'])</code> makes the key required in the branch it guards,
+but the code past an <code>empty()</code> guard clause, or the <code>else</code> of an <code>if
+(empty(…))</code>, only narrows the entry it read. Writing the key into the
+array there makes the branches join as <code>array|array{id: non-empty-mixed,
+...}</code> for a plain <code>array</code> (<code>$_GET</code> in PHPStan's <code>superglobals.php</code>), since
+an open array that holds the key is not folded back into the array it
+came from.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1141-conditional-literal-key-array-writes-are-slow-again">B1141. Conditional literal-key array writes are slow again<a class="headerlink" href="#b1141-conditional-literal-key-array-writes-are-slow-again" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$data = [];</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">if ($flag) { $data['k0'] = 0; }</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">if ($flag) { $data['k1'] = 1; }</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">// … 300 of these</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$data = [];</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">if ($flag) { $data['k0'] = 0; }</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">if ($flag) { $data['k1'] = 1; }</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">// … 300 of these</span>
 </code></pre></div>
 <p>The diagnostic pass over 300 such writes takes 9 to 10 s on a debug build,
 where it measured about 1 s when the proofs these writes leave behind were
@@ -2324,20 +2230,20 @@ bounded. <code>diag_timing::conditional_array_writes_stay_bounded</code> fails i
 budget, also when run on its own.</p>
 <h3 id="b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float">B1115. A ternary between shapes holding an <code>int</code> and a <code>float</code> keeps only the <code>float</code><a class="headerlink" href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$a = $b ? ['v' =&gt; 1] : ['v' =&gt; $f];   // `array{v: float}`, should be `array{v: 1}|array{v: float}`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$a = $b ? ['v' =&gt; 1] : ['v' =&gt; $f];   // `array{v: float}`, should be `array{v: 1}|array{v: float}`</span>
 </code></pre></div>
 <p>Merging the two shapes folds the <code>int</code> value into the <code>float</code> one as if
 an <code>int</code> were a <code>float</code>. PHPStan keeps both. Found by mir's
 <code>covered_arrays_fold_in_unions.phpt</code> (<code>tests/mir/flow/</code>).</p>
 <h3 id="b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth">B1116. A variable a loop wraps in an array on every pass stalls analysis or loses depth<a class="headerlink" href="#b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$s = 0;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">        foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">            foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">                foreach ($xs as $x) { if (rand(0, 1)) { break; } $s = [$s]; }</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x">}}}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$s = 0;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">foreach ($xs as $x) { $s = [$s];</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    foreach ($xs as $x) { $s = [$s];</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">        foreach ($xs as $x) { $s = [$s];</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">            foreach ($xs as $x) { $s = [$s];</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">                foreach ($xs as $x) { if (rand(0, 1)) { break; } $s = [$s]; }</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">}}}}</span>
 </code></pre></div>
 <p>With every level of a loop nest wrapping the variable, analysis time
 explodes with the depth: on a debug build, <code>analyze</code> takes 0.2s at four
@@ -2352,9 +2258,9 @@ and <code>loop_continue_states_reset_each_pass.phpt</code> (<code>tests/mir/flow
 stalling functions are skipped there.</p>
 <h3 id="b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores">B1131. A <code>null</code>, <code>true</code> or float array key is not cast to the key PHP stores<a class="headerlink" href="#b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$arr = [];</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$arr[null] = 1;                        // `non-empty-array&lt;string, 1&gt;`, should be `array{'': 1}`</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">[true =&gt; $v] = [1 =&gt; 'x', 0 =&gt; 'y'];   // nothing, should be `'x'`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$arr = [];</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$arr[null] = 1;                        // `non-empty-array&lt;string, 1&gt;`, should be `array{'': 1}`</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">[true =&gt; $v] = [1 =&gt; 'x', 0 =&gt; 'y'];   // nothing, should be `'x'`</span>
 </code></pre></div>
 <p>PHP stores <code>null</code> as <code>''</code>, a bool as <code>0</code> or <code>1</code> and a float as its
 truncated int. A write or a destructuring with such a key should use the
@@ -2366,11 +2272,11 @@ key PHP stores; a <code>bool</code> key gives <code>0|1</code>. Found by mir's
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <h3 id="b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys">B1135. A global class extending a facade turns off the facade's string keys<a class="headerlink" href="#b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">// _ide_helper.php, or any file that declares the global alias itself</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">class Cache extends \Illuminate\Support\Facades\Cache {}</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">// elsewhere</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">Cache::store('redis'); // no completion, go-to-definition or diagnostic</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// _ide_helper.php, or any file that declares the global alias itself</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">class Cache extends \Illuminate\Support\Facades\Cache {}</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">// elsewhere</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">Cache::store('redis'); // no completion, go-to-definition or diagnostic</span>
 </code></pre></div>
 <p>A bare <code>Cache::</code>, <code>Route::</code>, <code>Config::</code> (every name
 <code>StringKeyDependency::root_facade</code> lists) keeps its string-key span
@@ -2386,19 +2292,19 @@ the dormant-span check should ask the same question.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name">B1119. A template is confused with a parent's template or a class of the same name<a class="headerlink" href="#b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">class Box implements Iterator { /** @return T */ public function current(): mixed {} /* … */ }</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">/**</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x"> * @template T</span>
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x"> * @extends Box&lt;int&gt;</span>
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x"> */</span>
-<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="x">class Wrapper extends Box {}</span>
-<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>
-<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="x">/** @param Wrapper&lt;string&gt; $w */</span>
-<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="x">function f(Wrapper $w): void {</span>
-<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="x">    foreach ($w as $v) { $v; }   // `string`, should be `int`</span>
-<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @template T */</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">class Box implements Iterator { /** @return T */ public function current(): mixed {} /* … */ }</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">/**</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x"> * @template T</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x"> * @extends Box&lt;int&gt;</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x"> */</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="x">class Wrapper extends Box {}</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="x">/** @param Wrapper&lt;string&gt; $w */</span>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="x">function f(Wrapper $w): void {</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="x">    foreach ($w as $v) { $v; }   // `string`, should be `int`</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>Box::current()</code>'s <code>T</code> is <code>Box</code>'s template, bound to <code>int</code> by the
 <code>@extends</code>; it is read as <code>Wrapper</code>'s <code>T</code>. Likewise a native return type
@@ -2409,15 +2315,15 @@ mir's <code>foreach_template_binding_collision_by_owner.phpt</code> and
 <code>known_limitation_native_return_type_collides_with_template_name.phpt</code>.</p>
 <h3 id="b1121-a-param-out-naming-a-template-or-static-is-not-substituted">B1121. A <code>@param-out</code> naming a template or <code>static</code> is not substituted<a class="headerlink" href="#b1121-a-param-out-naming-a-template-or-static-is-not-substituted" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">/**</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x"> * @param T $in</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x"> * @param-out T $out</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x"> */</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">function copy($in, mixed &amp;$out): void {}</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>
-<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="x">copy(42, $result);</span>
-<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="x">$result;   // nothing, should be `int`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/**</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x"> * @param T $in</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x"> * @param-out T $out</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x"> */</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">function copy($in, mixed &amp;$out): void {}</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">copy(42, $result);</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">$result;   // nothing, should be `int`</span>
 </code></pre></div>
 <p>A <code>@param-out</code> type that names the function's or method's own template,
 the class template of the receiver or of a static factory, or <code>static</code>
@@ -2425,13 +2331,13 @@ reaches the caller unsubstituted: the variable gets no type, or <code>static</co
 Found by six mir cases in <code>tests/mir/param_out/</code>.</p>
 <h3 id="b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments">B1134. A static method does not bind its class's templates from its arguments<a class="headerlink" href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">class Box {</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    /** @param T $v @return static&lt;T&gt; */</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">    public static function make($v) { return new static(); }</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">}</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">Box::make('x');   // `Box&lt;mixed&gt;`, should be `Box&lt;string&gt;`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @template T */</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">class Box {</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    /** @param T $v @return static&lt;T&gt; */</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">    public static function make($v) { return new static(); }</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">}</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">Box::make('x');   // `Box&lt;mixed&gt;`, should be `Box&lt;string&gt;`</span>
 </code></pre></div>
 <p>A class <code>@template</code> that a static method's parameters name is bound only
 from a receiver, which a static call does not have, so it stays unbound
@@ -2455,11 +2361,11 @@ file first, so the result depends on what else was analysed. A class a stub pack
 declares should be indexed as ordinary vendor code.</p>
 <h3 id="b1137-a-function-declared-below-an-unclosed-string-is-not-found">B1137. A function declared below an unclosed string is not found<a class="headerlink" href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$x = later();</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$x['          // no completion: `later()` is unknown</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">/** @return array{after: string} */</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">function later(): array { return []; }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$x = later();</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">$x['          // no completion: `later()` is unknown</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">/** @return array{after: string} */</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">function later(): array { return []; }</span>
 </code></pre></div>
 <p>The string left open at the cursor swallows the rest of the file, so the
 parse that follows the keystroke drops every function declared below it
@@ -2541,9 +2447,9 @@ buffer, or with the file on disk after a close.</p>
 <p>Run this script from its own directory with a file at <code>lib/file.php</code>.
 PHP loads the same file three times. Only the first expression gets a
 document link.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">require __DIR__ . '/lib/file.php';</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">require __DIR__ . '/lib/' . 'file.php';</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">require 'lib/' . 'file.php';</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">require __DIR__ . '/lib/file.php';</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">require __DIR__ . '/lib/' . 'file.php';</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">require 'lib/' . 'file.php';</span>
 </code></pre></div>
 <p><code>try_evaluate_path_expr</code> in <code>src/document_links.rs</code> prefixes each
 relative literal with the source directory. Concatenate the fragments
@@ -2562,16 +2468,16 @@ PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.</p>
 <h3 id="b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back">B1138. A by-reference argument of a callable held as a string or an array is not written back<a class="headerlink" href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/** @param-out Foo $out */</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">function fill(mixed &amp;$out): void {}</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">$fn = 'fill';</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">$fn($a);</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">$a;   // no type, and reported as undefined; should be `Foo`</span>
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="x">$method = [$filler, 'fill'];</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="x">$method($b);</span>
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="x">$b;   // the same</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">/** @param-out Foo $out */</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">function fill(mixed &amp;$out): void {}</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">$fn = 'fill';</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">$fn($a);</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">$a;   // no type, and reported as undefined; should be `Foo`</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">$method = [$filler, 'fill'];</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">$method($b);</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">$b;   // the same</span>
 </code></pre></div>
 <p>A call through a closure, a first-class callable or an invokable object
 writes its by-reference arguments. A call through a callable string or a
