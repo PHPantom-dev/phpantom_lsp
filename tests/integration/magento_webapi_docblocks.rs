@@ -299,3 +299,26 @@ async fn the_quick_fix_writes_the_docblock_from_the_native_types() {
         vec![]
     );
 }
+
+/// Which methods the routes reach follows an edit that has not been saved.
+#[tokio::test]
+async fn a_type_an_edit_makes_a_route_return_is_reached() {
+    let (backend, dir) = store().await;
+    assert_eq!(
+        php_diagnostics(&backend, &dir, HELPER_PATH, HELPER).await,
+        vec![]
+    );
+    let edited = REPOSITORY.replace(
+        "@return \\Acme\\Shop\\Api\\Data\\CartInterface[]",
+        "@return \\Acme\\Shop\\Model\\Helper[]",
+    );
+    assert_ne!(edited, REPOSITORY);
+    php_diagnostics(&backend, &dir, REPOSITORY_PATH, &edited).await;
+    assert_eq!(
+        by_line(&php_diagnostics(&backend, &dir, HELPER_PATH, HELPER).await),
+        vec![(
+            line_of(HELPER, "public function getName"),
+            "Acme\\Shop\\Model\\Helper::getName() has no docblock, so Magento cannot describe it for the web API".to_string()
+        )]
+    );
+}

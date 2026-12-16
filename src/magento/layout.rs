@@ -946,7 +946,9 @@ pub(crate) struct RenderingBlocks {
 pub(crate) struct LayoutState {
     /// The assembled index, until a file changes.
     index: LazyIndex<LayoutIndex>,
-    /// Each layout file as last read.
+    /// Each layout file as last read.  This and `blocks` are locked while a
+    /// change clears `index`, so that a file read before the change is not
+    /// kept after it.
     layouts: RwLock<HashMap<PathBuf, Arc<LayoutFile>>>,
     /// The templates each block file names, as last read.
     blocks: RwLock<HashMap<PathBuf, BlockTemplates>>,
@@ -959,9 +961,13 @@ pub(crate) struct LayoutState {
 impl LayoutState {
     /// Forget everything, for a change to the modules.
     pub(crate) fn clear(&self) {
-        self.index.clear();
-        self.layouts.write().clear();
-        self.blocks.write().clear();
+        {
+            let mut layouts = self.layouts.write();
+            let mut blocks = self.blocks.write();
+            layouts.clear();
+            blocks.clear();
+            self.index.clear();
+        }
         self.renderings.lock().clear();
         *self.names.lock() = None;
     }
@@ -976,8 +982,10 @@ impl LayoutState {
         {
             return;
         }
-        self.layouts.write().remove(path);
-        self.blocks.write().remove(path);
+        let mut layouts = self.layouts.write();
+        let mut blocks = self.blocks.write();
+        layouts.remove(path);
+        blocks.remove(path);
         self.index.clear();
     }
 }
@@ -1057,8 +1065,17 @@ impl Backend {
         if let Some(file) = cache.read().get(path) {
             return Some(Arc::clone(file));
         }
+        let index = &self.magento.layout.index;
+        let clears = index.clears();
         let file = read(&self.content_at_path(path)?);
-        cache.write().insert(path.to_path_buf(), Arc::clone(&file));
+        let mut cache = cache.write();
+        // Kept by an edit to the block while this read it.
+        if let Some(file) = cache.get(path) {
+            return Some(Arc::clone(file));
+        }
+        if index.clears() == clears {
+            cache.insert(path.to_path_buf(), Arc::clone(&file));
+        }
         Some(file)
     }
 
@@ -1118,15 +1135,18 @@ impl Backend {
         let path = dunce::canonicalize(&path).unwrap_or(path);
         let named: BlockTemplates = block_templates(content).into();
         let state = &self.magento.layout;
-        let unchanged = match state.blocks.read().get(&path) {
-            Some(known) => **known == *named,
+        let mut blocks = state.blocks.write();
+        let unchanged = match blocks.get(&path) {
+            Some(known) if **known == *named => return,
+            Some(_) => false,
             None => named.is_empty(),
         };
-        if unchanged {
-            return;
+        // Kept even when it names nothing, for an index being built that has
+        // read the block as it was.
+        blocks.insert(path, named);
+        if !unchanged {
+            state.index.clear();
         }
-        state.blocks.write().insert(path, named);
-        state.index.clear();
     }
 
     /// Forget what a changed layout file or block declared, so that the

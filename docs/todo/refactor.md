@@ -250,10 +250,11 @@ to read the buffer again.
 ### Make cache invalidation survive an in-flight build
 
 For each shared cache, identify its inputs, what invalidates it and when
-its memory is released. Start with `src/lazy_index.rs`. A clear during a
-build must prevent the old result from being stored even when the cache
-was empty. Test that ordering and check for builds that invalidate their
-own inputs. Keep the finer dependency tracking in `src/resolution_deps.rs`
+its memory is released. `src/lazy_index.rs` counts its clears, so a clear
+during a build prevents the old result from being stored even when the
+cache was empty. Do the same for the resolved class cache, where a class
+resolved from what was just forgotten can still be stored. Test that
+ordering and check for builds that invalidate their own inputs. Keep the finer dependency tracking in `src/resolution_deps.rs`
 for expensive member lookups, including lookups that found nothing.
 
 ### Compare the fast scanner with the parser

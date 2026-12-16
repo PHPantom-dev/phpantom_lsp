@@ -162,10 +162,15 @@ pub(crate) struct ExtensionAttributesState {
 }
 
 impl ExtensionAttributesState {
-    /// Forget everything.  Whether anything was known, which the classes
-    /// generated from it may have read.
+    /// Forget everything.  Whether anything was known, or being read, which
+    /// the classes generated from it may have read.
     pub(crate) fn clear(&self) -> bool {
         self.attributes.clear()
+    }
+
+    /// How many times they were forgotten (see [`LazyIndex::clears`]).
+    pub(super) fn clears(&self) -> u64 {
+        self.attributes.clears()
     }
 }
 

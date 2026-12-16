@@ -53,6 +53,7 @@ impl Backend {
         );
 
         self.refresh_laravel_before_parse(uri, content);
+        let was_parsed = self.symbols.uri_classes_index.read().contains_key(uri);
 
         // The mago-syntax parser contains `unreachable!()` and `.expect()`
         // calls that can panic on malformed PHP (e.g. partially-written
@@ -81,6 +82,9 @@ impl Backend {
         // Keep the templates a Magento block names for itself coherent with
         // edits to it.  Cheap no-op outside a `Block` folder.
         self.note_magento_block_source(uri, content);
+        if was_parsed && result == Some(true) {
+            self.note_magento_webapi_php_change(uri);
+        }
 
         match result {
             Some(changed) => changed,

@@ -306,6 +306,7 @@ impl Backend {
         {
             return Some(Arc::clone(&known.class));
         }
+        let clears = self.magento.extension_attributes.clears();
         let attributes = match kind {
             Generated::ExtensionInterface | Generated::Extension => {
                 Some(self.magento_extension_attributes())
@@ -322,14 +323,19 @@ impl Backend {
                 .map_or(&[], |attributes| attributes.of(&source_fqn)),
         );
         let class = Arc::new(self.parse_php_resolved(&php).into_iter().next()?);
-        generated.write().insert(
-            key,
-            GeneratedClass {
-                source: source_fqn.to_string(),
-                source_kind: source.kind,
-                class: Arc::clone(&class),
-            },
-        );
+        let mut generated = generated.write();
+        // The classes are forgotten after the attributes are, so one made
+        // from attributes forgotten since is either seen here or dropped.
+        if self.magento.extension_attributes.clears() == clears {
+            generated.insert(
+                key,
+                GeneratedClass {
+                    source: source_fqn.to_string(),
+                    source_kind: source.kind,
+                    class: Arc::clone(&class),
+                },
+            );
+        }
         Some(class)
     }
 

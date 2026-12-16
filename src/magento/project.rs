@@ -708,9 +708,10 @@ impl Backend {
     pub(crate) fn clear_magento_projects(&self) {
         self.magento.projects.write().clear();
         *self.magento.components.write() = Arc::default();
-        self.magento.generated.clear();
-        self.magento.extension_attributes.clear();
+        // First, for the module order the others are read in.
         self.magento.di.clear();
+        self.magento.extension_attributes.clear();
+        self.magento.generated.clear();
         self.magento.layout.clear();
         self.magento.events.clear();
         self.magento.template_names.clear();
@@ -744,8 +745,9 @@ impl Backend {
         let mut components = MagentoComponents::clone(&self.magento.components.read());
         components.merge(found);
         *self.magento.components.write() = Arc::new(components);
-        self.forget_magento_extension_attributes();
+        // First, for the module order the others are read in.
         self.magento.di.clear();
+        self.forget_magento_extension_attributes();
         self.magento.events.clear();
         self.magento.config_paths.clear();
         self.magento.routes.clear();
@@ -811,8 +813,9 @@ impl Backend {
             ));
         }
         *self.magento.components.write() = Arc::new(components);
-        self.forget_magento_extension_attributes();
+        // First, for the module order the others are read in.
         self.magento.di.clear();
+        self.forget_magento_extension_attributes();
         self.magento.events.clear();
         self.magento.config_paths.clear();
         self.magento.routes.clear();

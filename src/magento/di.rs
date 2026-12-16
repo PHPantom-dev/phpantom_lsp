@@ -678,29 +678,32 @@ pub(crate) type Sequences = HashMap<String, Vec<String>>;
 pub(crate) struct DiState {
     /// The assembled configuration, until a file changes.
     config: LazyIndex<DiConfig>,
-    /// Each file as last read.
+    /// Each file as last read.  Locked while a change clears `config`, so
+    /// that a file read before the change is not kept after it.
     files: RwLock<HashMap<PathBuf, Arc<DiFile>>>,
     /// Each module's `module.xml` sequence, by module name.
-    sequences: RwLock<Option<Arc<Sequences>>>,
+    sequences: LazyIndex<Sequences>,
 }
 
 impl DiState {
     /// Forget everything, for a change to the modules or their order.
     pub(crate) fn clear(&self) {
+        self.sequences.clear();
+        let mut files = self.files.write();
+        files.clear();
         self.config.clear();
-        self.files.write().clear();
-        *self.sequences.write() = None;
     }
 
     /// Forget what the file at `path` declares.
     fn forget_file(&self, path: &Path) {
-        self.files.write().remove(path);
+        let mut files = self.files.write();
+        files.remove(path);
         self.config.clear();
     }
 
     /// Forget the module order.
     fn forget_order(&self) {
-        *self.sequences.write() = None;
+        self.sequences.clear();
         self.config.clear();
     }
 }
@@ -750,34 +753,34 @@ impl Backend {
     /// What the `di.xml` at `path` declares, read from its open buffer when
     /// it has one.
     fn di_file(&self, path: &Path) -> Option<Arc<DiFile>> {
-        let files = &self.magento.di.files;
-        if let Some(file) = files.read().get(path) {
+        let state = &self.magento.di;
+        if let Some(file) = state.files.read().get(path) {
             return Some(Arc::clone(file));
         }
+        let clears = state.config.clears();
         let file = Arc::new(read_di_file(&self.content_at_path(path)?));
-        files.write().insert(path.to_path_buf(), Arc::clone(&file));
+        let mut files = state.files.write();
+        if state.config.clears() == clears {
+            files.insert(path.to_path_buf(), Arc::clone(&file));
+        }
         Some(file)
     }
 
     /// Each module's `module.xml` sequence, by module name.
     pub(crate) fn module_sequences(&self, components: &MagentoComponents) -> Arc<Sequences> {
-        let state = &self.magento.di.sequences;
-        if let Some(sequences) = state.read().as_ref() {
-            return Arc::clone(sequences);
-        }
-        let sequences: Sequences = components
-            .modules()
-            .iter()
-            .map(|module| {
-                let sequence = crate::util::read_file_to_string(module.dir.join("etc/module.xml"))
-                    .map(|content| module_sequence(&content))
-                    .unwrap_or_default();
-                (module.name.clone(), sequence)
-            })
-            .collect();
-        let sequences = Arc::new(sequences);
-        *state.write() = Some(Arc::clone(&sequences));
-        sequences
+        self.magento.di.sequences.get_or_build(|| {
+            components
+                .modules()
+                .iter()
+                .map(|module| {
+                    let path = module.dir.join("etc/module.xml");
+                    let sequence = crate::util::read_file_to_string(path)
+                        .map(|content| module_sequence(&content))
+                        .unwrap_or_default();
+                    (module.name.clone(), sequence)
+                })
+                .collect()
+        })
     }
 
     /// Forget what a changed `di.xml` or `module.xml` declared, so that the

@@ -873,6 +873,8 @@ impl Backend {
 
     pub(crate) fn note_magento_file_change(&self, _uri: &str) {}
 
+    pub(crate) fn note_magento_webapi_php_change(&self, _uri: &str) {}
+
     pub(crate) fn reads_magento_xml_names(&self, _uri: &str) -> bool {
         false
     }

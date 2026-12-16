@@ -768,3 +768,34 @@ async fn a_themes_override_replaces_the_blocks_of_the_file_it_overrides() {
     // Neither theme does.
     assert_eq!(classes(&["plain", "red"]).await, (None, None));
 }
+
+/// What was read from a file before it changed is not kept after it.
+#[test]
+fn a_file_that_changes_while_it_is_read_is_read_again() {
+    use crate::test_fixtures::write_file_at;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let path = write_file_at(&root, "Acme/Shop/Block/Cart.php", "<?php\n");
+    let uri = crate::util::path_to_uri(&path);
+    let backend = Backend::new_test();
+    backend.mark_magento_project();
+    let blocks = &backend.magento.layout.blocks;
+    let old: BlockTemplates = vec![(CART.to_string(), "old.phtml".to_string())].into();
+    let read = |change: &dyn Fn()| {
+        backend
+            .magento_view_file(blocks, &path, |_| {
+                change();
+                Arc::clone(&old)
+            })
+            .unwrap()
+    };
+
+    read(&|| backend.note_magento_layout_change(&uri));
+    assert!(blocks.read().is_empty());
+
+    // An edit that leaves the block naming no template wins over the read.
+    let named = read(&|| backend.note_magento_block_source(&uri, "<?php\n"));
+    assert!(named.is_empty());
+    assert!(blocks.read().get(&path).unwrap().is_empty());
+}

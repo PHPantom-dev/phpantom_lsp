@@ -26,11 +26,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::{Area, MagentoComponents};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::references::extend_unique;
 use crate::symbol_map::StringKeyKind;
 use crate::xml::TypingSite;
@@ -167,13 +167,13 @@ type ReadComponents = (Arc<MagentoComponents>, Arc<UiComponents>);
 /// were listed for.
 #[derive(Default)]
 pub(crate) struct UiComponentsState {
-    files: RwLock<Option<ReadComponents>>,
+    files: LazyIndex<ReadComponents>,
 }
 
 impl UiComponentsState {
     /// Forget the files, for one that was added or removed.
     pub(crate) fn clear(&self) {
-        *self.files.write() = None;
+        self.files.clear();
     }
 }
 
@@ -184,15 +184,14 @@ impl Backend {
             return Arc::default();
         }
         let components = self.magento_components();
-        let state = &self.magento.ui_components;
-        if let Some((known, files)) = state.files.read().as_ref()
-            && Arc::ptr_eq(known, &components)
-        {
-            return Arc::clone(files);
-        }
-        let files = Arc::new(UiComponents::read(&components));
-        *state.files.write() = Some((components, Arc::clone(&files)));
-        files
+        let read = self.magento.ui_components.files.get_current_or_build(
+            |(known, _)| Arc::ptr_eq(known, &components),
+            || {
+                let files = Arc::new(UiComponents::read(&components));
+                (Arc::clone(&components), files)
+            },
+        );
+        Arc::clone(&read.1)
     }
 
     /// Forget the components' files when the file at `uri` is one, which

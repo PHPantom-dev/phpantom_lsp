@@ -185,6 +185,10 @@ impl Backend {
 
         if !batch.php_changes.is_empty() {
             self.reindex_watched_php_files(&batch.php_changes);
+            // Read from the parsed classes, so only now as they are on disk.
+            for (uri, ..) in &batch.php_changes {
+                self.note_magento_webapi_php_change(uri);
+            }
             // A kernel's `getConfigDir()` says where the configuration is.
             if batch
                 .php_changes

@@ -600,7 +600,9 @@ impl Backend {
         (problems, children)
     }
 
-    /// Forget which methods the routes reach, after a PHP file changed.
+    /// Forget which methods the routes reach, after a PHP file changed and
+    /// was parsed again.  Not for one only loaded, which finding the methods
+    /// does itself.
     pub(crate) fn note_magento_webapi_php_change(&self, uri: &str) {
         if uri.ends_with(".php") {
             self.magento.webapi.forget_reach();

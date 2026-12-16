@@ -384,18 +384,3 @@ require 'lib/' . 'file.php';
 relative literal with the source directory. Concatenate the fragments
 first and resolve a relative result once. Check go-to-definition and
 the Laravel, Symfony and Yii callers that use the same evaluator.
-
-### B1136. A lazily built index can keep what it read before a change
-
-**Impact: Low · Complexity: Low-Medium**
-
-`LazyIndex::clear` (`src/lazy_index.rs`) drops the value there is, but not
-one being built. When a file changes after the build has read it and before
-the build is stored, the clear finds nothing, and the index built from the
-old text is then kept until the next change. The Magento indexes and the
-header subtypes are all built this way.
-
-**Fix:** count the clears, and store a built value only when none happened
-while it was built. Building some of them loads classes, and publishing a
-PHP file clears the web API reach, so check first that no build clears its
-own index, or it would never be kept.

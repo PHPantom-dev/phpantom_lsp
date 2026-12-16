@@ -25,12 +25,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::layout::{LayoutBlock, block_module, read_layout_file};
 use super::{Area, MagentoComponents, TEMPLATE_EXTENSION, Theme};
 use crate::Backend;
+use crate::lazy_index::LazyIndex;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 
 /// The key of the template `name` names, a template written without its
@@ -263,13 +263,13 @@ type ReadNames = (Arc<MagentoComponents>, Arc<[String]>);
 /// Every template name, as last read for the components it was read for.
 #[derive(Default)]
 pub(crate) struct TemplateNamesState {
-    names: RwLock<Option<ReadNames>>,
+    names: LazyIndex<ReadNames>,
 }
 
 impl TemplateNamesState {
     /// Forget the names, for a template that was added or removed.
     pub(crate) fn clear(&self) {
-        *self.names.write() = None;
+        self.names.clear();
     }
 }
 
@@ -277,15 +277,14 @@ impl Backend {
     /// Every template name of the workspace's Magento projects.
     fn magento_template_names(&self) -> Arc<[String]> {
         let components = self.magento_components();
-        let state = &self.magento.template_names;
-        if let Some((known, names)) = state.names.read().as_ref()
-            && Arc::ptr_eq(known, &components)
-        {
-            return Arc::clone(names);
-        }
-        let names: Arc<[String]> = all_template_names(&components).into();
-        *state.names.write() = Some((components, Arc::clone(&names)));
-        names
+        let read = self.magento.template_names.names.get_current_or_build(
+            |(known, _)| Arc::ptr_eq(known, &components),
+            || {
+                let names = all_template_names(&components).into();
+                (Arc::clone(&components), names)
+            },
+        );
+        Arc::clone(&read.1)
     }
 
     /// Forget the template names when the file at `uri` is a template, which
