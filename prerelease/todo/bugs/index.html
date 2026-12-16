@@ -1200,23 +1200,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1138-an-older-resource-scan-can-overwrite-a-newer-edit" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1138. An older resource scan can overwrite a newer edit
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2030,23 +2013,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1138-an-older-resource-scan-can-overwrite-a-newer-edit" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1138. An older resource scan can overwrite a newer edit
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2370,18 +2336,7 @@ Measure the cost on a cold workspace scan.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1138-an-older-resource-scan-can-overwrite-a-newer-edit">B1138. An older resource scan can overwrite a newer edit<a class="headerlink" href="#b1138-an-older-resource-scan-can-overwrite-a-newer-edit" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: Medium</strong></p>
-<p>A race found by inspection, still to reproduce. In
-<code>src/backend/documents.rs</code> a background resource scan checks the open
-buffer before it starts. While it scans a large Twig, XML or YAML file,
-a later edit can finish first. The older scan can then replace the
-framework entries, symbol map and references in <code>src/resource_index.rs</code>.
-Closing the file and restoring the copy on disk can race the same way.</p>
-<p>Order updates per URI across edits, saves, closes and reopens. Test with
-a barrier that holds the first scan after its buffer check. Once both
-updates finish, navigation and references must agree with the latest
-buffer, or with the file on disk after a close.</p>
+<p>No outstanding items.</p>
 
 
 

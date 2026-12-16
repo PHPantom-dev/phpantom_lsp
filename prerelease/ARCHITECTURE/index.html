@@ -3906,7 +3906,11 @@ emits it.</p>
   Whether a file is a resource document is mostly its extension, but an
   <code>.html</code> file is a Twig template only under a root discovered from the
   names other templates reference (<code>twig/roots.rs</code>), so the check is
-  <code>Backend::is_resource_uri</code>, not the URI alone.</li>
+  <code>Backend::is_resource_uri</code>, not the URI alone.
+  Every update of one reads its current text under the file's parse lock
+  (<code>Backend::refresh_resource_symbol_index</code>), so a slow scan of older
+  text never lands on a newer one. The workspace walk publishes in one
+  batch instead, and indexes again what was updated meanwhile.</li>
 </ul>
 <p>Completion asks the same questions: it judges the call under the cursor
 with the predicates extraction uses (<code>receiver_method</code>, the
