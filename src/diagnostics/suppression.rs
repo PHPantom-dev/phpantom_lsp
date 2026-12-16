@@ -238,8 +238,7 @@ pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, conte
         return;
     }
 
-    diagnostics.retain(|d| {
-        let line = d.range.start.line;
+    let keep_on_line = |d: &Diagnostic, line| {
         if let Some(ignored) = phpstan_map.get(&line)
             && let Some(Code::String(code)) = d.code.as_ref()
             && d.source.as_deref() == Some("phpantom")
@@ -273,6 +272,10 @@ pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, conte
         } else {
             true
         }
+    };
+    diagnostics.retain(|d| {
+        keep_on_line(d, d.range.start.line)
+            && super::return_expression_line(d).is_none_or(|line| keep_on_line(d, line))
     });
 }
 
@@ -371,6 +374,31 @@ mod tests {
             related_information: None,
             tags: None,
             data: None,
+        }
+    }
+
+    #[test]
+    fn returned_array_entry_accepts_ignores_on_the_return_or_the_entry() {
+        let mut diagnostic = make_diagnostic(
+            make_range(4, 4, 4, 5),
+            DiagnosticSeverity::Error,
+            "type_mismatch_return",
+            "Returned array key expects string, got int (key 0)",
+        );
+        diagnostic.data = Some(serde_json::json!({"returnLineOffset": 2}));
+        for line in [2, 4] {
+            for (comment, above) in [
+                ("// @phpantom-ignore type_mismatch_return", true),
+                ("// @phpstan-ignore return.type", true),
+                ("// @phpstan-ignore-next-line", true),
+                ("// @phpstan-ignore-line", false),
+            ] {
+                let mut lines = ["<?php", "", "return [", "", "    2,", "];"].map(str::to_owned);
+                lines[if above { line - 1 } else { line }].push_str(comment);
+                let mut diagnostics = vec![diagnostic.clone()];
+                filter_ignored_by_comment(&mut diagnostics, &lines.join("\n"));
+                assert!(diagnostics.is_empty(), "{comment} on line {line}");
+            }
         }
     }
 

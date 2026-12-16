@@ -71,6 +71,31 @@ pub(crate) fn collect_type_check<S>(
     collect: impl FnOnce(&TypeCheckCtx<'_>) -> Vec<S>,
     report: impl Fn(&S, &TypeCheckCtx<'_>) -> Option<(ByteRange, String)>,
 ) -> Vec<Diagnostic> {
+    with_type_check_ctx(backend, file_ctx, content, |ctx| {
+        collect(ctx)
+            .iter()
+            .filter_map(|site| {
+                let ((start, end), message) = report(site, ctx)?;
+                let range = backend.offset_range_to_lsp_range(uri, content, start, end)?;
+                Some(make_diagnostic(
+                    range,
+                    DiagnosticSeverity::Error,
+                    code,
+                    message,
+                ))
+            })
+            .collect()
+    })
+}
+
+/// Keep the loaders and parse cache alive for checks that need the AST
+/// while choosing the diagnostic range.
+pub(super) fn with_type_check_ctx<T>(
+    backend: &Backend,
+    file_ctx: &FileContext,
+    content: &str,
+    check: impl FnOnce(&TypeCheckCtx<'_>) -> T,
+) -> T {
     // Activate the thread-local parse cache so every `with_parsed_program`
     // in the resolution pipeline below reuses one parsed AST.
     let _parse_guard = crate::parser::with_parse_cache(content);
@@ -86,19 +111,7 @@ pub(crate) fn collect_type_check<S>(
         strict_types,
     };
 
-    collect(&ctx)
-        .iter()
-        .filter_map(|site| {
-            let ((start, end), message) = report(site, &ctx)?;
-            let range = backend.offset_range_to_lsp_range(uri, content, start, end)?;
-            Some(make_diagnostic(
-                range,
-                DiagnosticSeverity::Error,
-                code,
-                message,
-            ))
-        })
-        .collect()
+    check(&ctx)
 }
 
 /// Per-file snapshot shared by every slow diagnostic collector.

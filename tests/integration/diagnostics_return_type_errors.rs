@@ -4371,7 +4371,157 @@ function gate(?string $grade): string {
     );
 }
 
+#[test]
+fn returned_array_entry_uses_the_first_bad_key_or_value_in_source_order() {
+    for (declared, expression, marked, expected) in [
+        (
+            "array<int, string>",
+            "array(0 => '📦', 'count' => 3)",
+            "'count'",
+            "Returned array key expects int, got string (key 'count')",
+        ),
+        (
+            "array<string, int>",
+            "['count' => 'bad', 1]",
+            "'bad'",
+            "Returned array value expects int, got 'bad' (key 'count')",
+        ),
+        (
+            "array<string, mixed>",
+            "['8' => 1]",
+            "'8'",
+            "Returned array key expects string, got int (key 8)",
+        ),
+        (
+            "int[]",
+            "[3 => 1, 'bad']",
+            "'bad'",
+            "Returned array value expects int, got 'bad' (key 4)",
+        ),
+        (
+            "list<int>",
+            "['name' => 1]",
+            "'name'",
+            "Returned array key expects int, got string (key 'name')",
+        ),
+    ] {
+        let php = format!(
+            "<?php\r\n/** @return {declared} */\r\nfunction items(): array {{\r\n    return {expression};\r\n}}"
+        );
+        let diags = collect(&php);
+        assert_eq!(
+            messages_with_code(&diags, "type_mismatch_return"),
+            [expected],
+            "{expression}"
+        );
+        let (prefix, _) = expression.split_once(marked).unwrap();
+        let start = 11 + prefix.encode_utf16().count() as u32;
+        let end = start + marked.encode_utf16().count() as u32;
+        assert_eq!(
+            diags[0].range,
+            Range::new(Position::new(3, start), Position::new(3, end)),
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn returned_array_entry_keeps_the_whole_expression_when_positions_are_uncertain() {
+    for (declared, expr) in [
+        ("array<string, int>", "['key' => 1, 'key' => 'bad']"),
+        ("array<string, int>", "[...['key' => 'bad']]"),
+        ("array<string, int>", "[$name => 'bad']"),
+        ("array<string, int>", "['Foo::KEY' => 'bad']"),
+        ("array<string, int>", r#"["\x8b" => 'bad', "\213" => 1, 3]"#),
+        ("array<string, int>|null", "['name' => 'bad']"),
+        ("array<string, int>|false", "['name' => 'bad']"),
+        ("array<int, int>", "['-3' => 1, 'bad']"),
+        ("array<int, int>", "[0x10 => 1, 'bad']"),
+        ("array<string, int>", "['08' => 1, 2]"),
+        ("array{count: int}", "['count' => 'bad']"),
+        ("non-empty-array<string, int>", "[]"),
+    ] {
+        let php = format!(
+            "<?php\nclass Foo {{ const KEY = 1; }}\n/** @return {declared} */\nfunction items(string $name) {{\n    return {expr};\n}}"
+        );
+        let diags = collect(&php);
+        assert_eq!(diags.len(), 1, "{expr}: {diags:?}");
+        assert_eq!(
+            diags[0].range,
+            Range::new(
+                Position::new(4, 11),
+                Position::new(4, 11 + expr.len() as u32)
+            ),
+            "{expr}"
+        );
+        assert!(
+            messages_with_code(&diags, "type_mismatch_return")[0].starts_with("Return expects "),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn returned_array_entry_requires_a_positional_shape() {
+    for (count, expected) in [
+        (32, "Returned array value expects int, got 'bad' (key 0)"),
+        (33, "Return expects list<int>, got list<'bad'>"),
+    ] {
+        let items = vec!["'bad'"; count].join(", ");
+        let php = format!(
+            "<?php\n/** @return list<int> */\nfunction numbers(): array {{\n    return [{items}];\n}}"
+        );
+        let diags = collect(&php);
+        assert_eq!(
+            messages_with_code(&diags, "type_mismatch_return"),
+            [expected]
+        );
+        let (start, end) = if count == 32 {
+            (12, 17)
+        } else {
+            (11, 13 + items.len() as u32)
+        };
+        assert_eq!(
+            diags[0].range,
+            Range::new(Position::new(3, start), Position::new(3, end))
+        );
+    }
+}
+
 // ── A function's `@return` docblock refines its native `array` hint ──────────
+
+#[test]
+fn returned_array_entry_with_an_implicit_key_points_at_the_expression() {
+    let php = r#"<?php
+class Resource {
+    public function mergeWhen(bool $include, array $data): object {}
+
+    /** @return array<string, mixed> */
+    public function fields(bool $include): array {
+        return [
+            'id' => 1,
+            $this->mergeWhen($include, [
+                'name' => 'Inventory',
+            ]),
+            'total' => 2,
+        ];
+    }
+}
+"#;
+    let diags = collect(php);
+    let [diag] = diags.as_slice() else {
+        panic!("Expected one return type error, got {diags:?}");
+    };
+    assert_eq!(diag.severity, Some(DiagnosticSeverity::Error));
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_return"),
+        ["Returned array key expects string, got int (key 0)"]
+    );
+    assert_eq!(
+        diag.range,
+        Range::new(Position::new(8, 12), Position::new(10, 14))
+    );
+}
 
 #[test]
 fn flags_shape_value_mismatch_against_docblock_map_on_plain_function() {
@@ -4383,9 +4533,11 @@ function bad(): array {
 "#;
     let diags = collect(php);
     let msgs = messages_with_code(&diags, "type_mismatch_return");
-    assert!(
-        msgs.iter().any(|m| m.contains("array<string, int>")),
-        "Expected the docblock map type to be checked, not the bare `array` hint, got: {msgs:?}"
+    // The bare `array` hint would take `'x'`; only the docblock map rejects it.
+    assert_eq!(
+        msgs,
+        ["Returned array value expects int, got 'x' (key 'a')"],
+        "Expected the docblock map type to be checked, not the bare `array` hint"
     );
 }
 
@@ -4399,9 +4551,10 @@ function bad(): array {
 "#;
     let diags = collect(php);
     let msgs = messages_with_code(&diags, "type_mismatch_return");
-    assert!(
-        msgs.iter().any(|m| m.contains("list<int>")),
-        "Expected the docblock list type to be checked, got: {msgs:?}"
+    assert_eq!(
+        msgs,
+        ["Returned array value expects int, got 'x' (key 0)"],
+        "Expected the docblock list type to be checked"
     );
 }
 

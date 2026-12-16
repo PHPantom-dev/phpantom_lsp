@@ -87,6 +87,32 @@ fn assert_edit(before: &str, after: &str, expected: SlowPassKind) -> Vec<Diagnos
     diagnostics
 }
 
+#[test]
+fn returned_array_entry_moves_with_the_return_and_keeps_its_ignore() {
+    let before = r#"<?php
+function preceding(): int { return 0; }
+/** @return array<string, mixed> */
+function items(): array {
+    // @phpstan-ignore return.type
+    return [
+        'id' => 1,
+        2,
+    ];
+}
+"#;
+    let after = before.replace("return 0;", "\n    return 1;\n");
+    let mut diagnostics = assert_edit(before, &after, SlowPassKind::Partial { units: 1 });
+    assert_eq!(
+        codes_and_lines(&diagnostics),
+        [("type_mismatch_return".into(), 9)]
+    );
+    crate::diagnostics::suppression::filter_ignored_by_comment(&mut diagnostics, &after);
+    assert!(diagnostics.is_empty());
+
+    let fixed = after.replace("        2,", "        'count' => 2,");
+    assert!(assert_edit(&after, &fixed, SlowPassKind::Partial { units: 1 }).is_empty());
+}
+
 const SERVICE: &str = r#"<?php
 namespace App;
 

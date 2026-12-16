@@ -44,7 +44,7 @@ impl Backend {
     ) {
         // Look at all cached PHPStan diagnostics for the file; overlap
         // with the requested range is checked per-diagnostic below.
-        let phpstan_diags = self.phpstan_diags_overlapping(uri, &params.range);
+        let phpstan_diags = self.phpstan_diags_including_returns(uri, params);
 
         // ── Add @phpstan-ignore ─────────────────────────────────────────
         // For each PHPStan diagnostic overlapping the request range that
