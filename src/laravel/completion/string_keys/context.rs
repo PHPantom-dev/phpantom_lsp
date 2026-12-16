@@ -669,7 +669,7 @@ pub(super) fn detect_laravel_string_key_context_inner<'a>(
         && operator.is_static
         && is_lang_string_receiver(content, operator, resolved_names, indexed_class_exists)
     {
-        (call.argument.slot == ArgumentSlot::Positional(0)
+        (call.argument.slot.is_first_or_named("key")
             && call.argument.shape == StringArgumentShape::Scalar)
             .then_some(StringKey::Whole(StringKeyKind::Trans))?
     } else if let Some(before_colons) = before_name.strip_suffix("::") {

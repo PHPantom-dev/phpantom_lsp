@@ -553,14 +553,13 @@ Found by Phoxite's `artisan_tests.rs`.
   and its keys don't navigate.
 - `trans()->get('messages.nope')` is no translation site.
 - Keys passed to a `Translator` instance are not checked
-  (`$translator->get('messages.nope')`, `choice()`).
+  (`$translator->get('messages.nope')`, `choice()`, `string()`). Only
+  the concrete `Translator` class declares `string()`; the Laravel LSP
+  added it in `eeade57`.
 - `Vite::withEntryPoints(['resources/js/nope.js'])` is not checked or
   navigated, while `Vite::asset()` and `Vite::content()` are.
 - `'debug' => (bool) env('APP_DEBUG', true)` leaves `config('app.debug')`
   untyped; the cast decides the type (`bool`, `int`, …).
-- `$translator->string('messages.nope')` is not checked. Only the concrete
-  `Translator` class declares `string()`. The Laravel LSP added support in
-  `eeade57`.
 
 Found by Phoxite's `refs/tests.rs` and `data_tests.rs`.
 
