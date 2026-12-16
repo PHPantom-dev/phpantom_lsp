@@ -1291,17 +1291,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1140. A variable defined by a named by-reference argument is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2209,17 +2198,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1140. A variable defined by a named by-reference argument is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2634,20 +2612,6 @@ find the function or method such a value names and write back through
 <p>Taking a reference to a variable that does not exist creates it, holding
 <code>null</code>, so <code>$result</code> is defined here. The undefined-variable check
 (<code>scope_collector/collector.rs</code>) records the array entry as a plain read.</p>
-<h3 id="b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined">B1140. A variable defined by a named by-reference argument is reported as undefined<a class="headerlink" href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">function fill(int $n, ?string &amp;$out): void { $out = 'a'; }</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">fill(out: $result, n: 1);</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">echo $result;   // reported as undefined</span>
-</code></pre></div>
-<p>The variable has its type, but <code>resolve_by_ref_positions</code>
-(<code>diagnostics/undefined_variables/mod.rs</code>) answers with parameter
-positions, which the scope collector compares with argument positions. A
-named argument in another position is then read as an ordinary argument,
-and one written in the by-reference position as a write.</p>
-<p><strong>Fix:</strong> answer with the parameters' names as well, and match a named
-argument by name.</p>
 
 
 
