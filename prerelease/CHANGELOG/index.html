@@ -8088,6 +8088,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Hover shows <code>readonly</code> properties.</strong> A property declared <code>readonly</code>, promoted as one, or belonging to a <code>readonly</code> class shows the keyword in its hover.</li>
 <li><strong>DNF types are spelled as PHP writes them.</strong> A union holding an intersection shows as <code>(A&amp;B)|null</code> in hover and anywhere else a type is written out, instead of <code>A&amp;B|null</code>, which is not valid PHP.</li>
 <li><strong>Tables in docblocks show as tables.</strong> An HTML table in a docblock, such as the list of flags <code>file_put_contents()</code> accepts, now shows in hover as a Markdown table instead of a single line of raw HTML. Reported by @sully-vian.</li>
+<li><strong>Deleted files drop out of workspace diagnostics.</strong> With workspace diagnostics on, every file that once had a problem was sent to the editor again on each update for the rest of the session, even after it was fixed or deleted. It is now cleared once and then left out.</li>
+<li><strong>Closing a file without saving clears its unsaved problems.</strong> With workspace diagnostics on, an editor that requests diagnostics could keep listing a problem that only existed in the discarded edit.</li>
 </ul>
 <h4 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8136,6 +8138,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Semantic export names global constants read in a namespace correctly.</strong> An unqualified constant such as <code>PHP_EOL</code> in namespaced code is exported under the global constant's name when the namespace declares no constant of that name.</li>
 <li><strong>Project tools run on files opened during startup.</strong> PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.</li>
 <li><strong><code>fix</code> and <code>format</code> only rewrite the project's own files.</strong> Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An <code>[indexing] include</code> entry such as <code>../shared</code> is treated as library code, as documented, rather than as part of the project.</li>
+<li><strong><code>phpantom_lsp init</code> asks again for an invalid PHP version.</strong> Answering with quotes, such as <code>"8.3"</code>, wrote a config file that could not be loaded.</li>
 </ul>
 <h4 id="performance-and-stability">Performance and stability<a class="headerlink" href="#performance-and-stability" title="Permanent link">&para;</a></h4>
 <ul>

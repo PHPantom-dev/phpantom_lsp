@@ -1855,7 +1855,60 @@ inline during feature work should just be done inline.</p>
 </ul>
 <hr />
 <h1 id="outstanding-items">Outstanding items<a class="headerlink" href="#outstanding-items" title="Permanent link">&para;</a></h1>
-<p>No outstanding items.</p>
+<h2 id="module-boundaries">Module boundaries<a class="headerlink" href="#module-boundaries" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Split Doctrine query typing by stage.</strong> Move builder argument binding
+  and replay from <code>src/doctrine/query.rs</code> (2,981 lines) into
+  <code>src/doctrine/query/builder.rs</code> and hydration into
+  <code>src/doctrine/query/hydration.rs</code>. Keep the DQL reader independent of
+  builder state and move the corresponding tests with each stage.</li>
+<li><strong>Separate DQL flow analysis from extraction.</strong> In
+  <code>src/doctrine/extraction/dql.rs</code> (2,395 lines), isolate statement flow,
+  joins and loop handling in <code>src/doctrine/extraction/dql/flow.rs</code> and
+  method summaries in <code>src/doctrine/extraction/dql/methods.rs</code>. Keep
+  fragment reading and symbol emission in the extractor.</li>
+<li><strong>Group array function rules by operation.</strong> In
+  <code>src/type_engine/variable/array_func_rules.rs</code> (2,402 lines), move
+  arithmetic and extrema, callable decoding, and fill/key construction
+  into sibling files under <code>src/type_engine/variable/array_func_rules/</code>,
+  following <code>slice.rs</code>. Keep one dispatcher and one argument interface.</li>
+<li><strong>Narrow the scope state module.</strong> Extract proof invalidation and
+  array key tracking from
+  <code>src/type_engine/variable/forward_walk/scope_state/mod.rs</code> (1,102 lines)
+  into <code>invalidation.rs</code> and <code>keys.rs</code> alongside it. Keep the existing
+  state and snapshot representation shared.</li>
+<li><strong>Separate remove-parameter analysis from edit planning.</strong> Move cursor
+  and call-site classification, including side-effect checks, out of
+  <code>src/code_actions/remove_parameter/mod.rs</code> (873 lines) into
+  <code>src/code_actions/remove_parameter/sites.rs</code>. Keep declaration lookup
+  and cross-file edit planning independent of the AST lifetimes.</li>
+</ul>
+<h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Split the largest unit test files by behaviour.</strong> Move the subtype,
+  simplification and predicate modules in <code>src/php_type_tests.rs</code> (6,758
+  lines) into separate test files. Separate framework extraction from
+  span lookup in <code>src/symbol_map/tests.rs</code> (6,489 lines), and builder
+  scopes from collection substitution in
+  <code>src/laravel/virtual_members/tests.rs</code> (3,134 lines). Keep private
+  fixtures shared and retain each feature guard.</li>
+<li><strong>Move workspace scenarios into integration tests.</strong> Move the public
+  behaviour checks for user and vendor implementations from
+  <code>src/definition/implementation_tests.rs</code> to
+  <code>tests/integration/implementation.rs</code>, and the unopened-file diagnostic
+  pass and pull sequence from <code>src/diagnostics/workspace.rs</code> to
+  <code>tests/integration/workspace_diagnostics.rs</code>. Register the new suite
+  alongside the others. Drive indexing through the test workspace.
+  Keep checks of private index and worker state local.</li>
+<li><strong>Share the marked project fixture.</strong> Extract file opening, caret
+  conversion and action requests from
+  <code>tests/integration/code_action_inline_method.rs</code>,
+  <code>tests/integration/code_action_pull_up_method.rs</code> and
+  <code>tests/integration/code_action_remove_parameter.rs</code> into
+  <code>tests/integration/common/mod.rs</code> or a child module. Accept a configured
+  backend and request diagnostics. Reuse the existing per-URI edit
+  helpers and keep action-specific assertions in each suite.</li>
+</ul>
 
 
 
