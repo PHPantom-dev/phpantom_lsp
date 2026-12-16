@@ -3084,17 +3084,13 @@ renders is not reported".</p>
   and its keys don't navigate.</li>
 <li><code>trans()-&gt;get('messages.nope')</code> is no translation site.</li>
 <li>Keys passed to a <code>Translator</code> instance are not checked
-  (<code>$translator-&gt;get('messages.nope')</code>, <code>choice()</code>).</li>
+  (<code>$translator-&gt;get('messages.nope')</code>, <code>choice()</code>, <code>string()</code>). Only
+  the concrete <code>Translator</code> class declares <code>string()</code>; the Laravel LSP
+  added it in <code>eeade57</code>.</li>
 <li><code>Vite::withEntryPoints(['resources/js/nope.js'])</code> is not checked or
   navigated, while <code>Vite::asset()</code> and <code>Vite::content()</code> are.</li>
 <li><code>'debug' =&gt; (bool) env('APP_DEBUG', true)</code> leaves <code>config('app.debug')</code>
   untyped; the cast decides the type (<code>bool</code>, <code>int</code>, …).</li>
-<li><code>Lang::string('messages.nope')</code> and <code>$translator-&gt;string(…)</code> are not
-  translation sites. <code>Translator::string()</code> (a <code>string</code>-typed <code>get()</code>) is
-  on the concrete class and the <code>Lang</code> facade's <code>@method</code>, not the
-  contract; <code>is_lang_key_call()</code> in
-  <code>symbol_map/extraction/laravel/facade_calls.rs</code> lists only <code>get</code>, <code>has</code>,
-  <code>hasForLocale</code> and <code>choice</code>. The Laravel LSP added it in <code>eeade57</code>.</li>
 </ul>
 <p>Found by Phoxite's <code>refs/tests.rs</code> and <code>data_tests.rs</code>.</p>
 <hr />
