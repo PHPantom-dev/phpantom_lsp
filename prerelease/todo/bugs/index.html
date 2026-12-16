@@ -1270,10 +1270,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back" class="md-nav__link">
+  <a href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1122. A by-reference argument through a first-class callable or an invokable object is not written back
+        B1138. A by-reference argument of a callable held as a string or an array is not written back
       </span>
     </span>
   </a>
@@ -1281,10 +1281,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1124-psalm-self-out-does-not-retype-a-property-receiver" class="md-nav__link">
+  <a href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1124. <code>@psalm-self-out</code> does not retype a property receiver
+        B1139. A variable first mentioned as a reference in an array is reported as undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1140. A variable defined by a named by-reference argument is reported as undefined
       </span>
     </span>
   </a>
@@ -2177,10 +2188,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back" class="md-nav__link">
+  <a href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1122. A by-reference argument through a first-class callable or an invokable object is not written back
+        B1138. A by-reference argument of a callable held as a string or an array is not written back
       </span>
     </span>
   </a>
@@ -2188,10 +2199,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1124-psalm-self-out-does-not-retype-a-property-receiver" class="md-nav__link">
+  <a href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1124. <code>@psalm-self-out</code> does not retype a property receiver
+        B1139. A variable first mentioned as a reference in an array is reported as undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1140. A variable defined by a named by-reference argument is reported as undefined
       </span>
     </span>
   </a>
@@ -2582,27 +2604,50 @@ header subtypes are all built this way.</p>
 while it was built. Building some of them loads classes, and publishing a
 PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.</p>
-<h3 id="b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back">B1122. A by-reference argument through a first-class callable or an invokable object is not written back<a class="headerlink" href="#b1122-a-by-reference-argument-through-a-first-class-callable-or-an-invokable-object-is-not-written-back" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/** @param-out int $n */</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">function nextId(mixed &amp;$n): void {}</span>
+<h3 id="b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back">B1138. A by-reference argument of a callable held as a string or an array is not written back<a class="headerlink" href="#b1138-a-by-reference-argument-of-a-callable-held-as-a-string-or-an-array-is-not-written-back" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/** @param-out Foo $out */</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">function fill(mixed &amp;$out): void {}</span>
 <a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">$gen = nextId(...);</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">$gen($id);</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">$id;   // nothing, should be `int`</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">$fn = 'fill';</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">$fn($a);</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">$a;   // no type, and reported as undefined; should be `Foo`</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="x">$method = [$filler, 'fill'];</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="x">$method($b);</span>
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="x">$b;   // the same</span>
 </code></pre></div>
-<p>A call through a first-class callable (of a function, a method or a
-static method) or through an object's <code>__invoke()</code> does not write the
-callee's by-reference parameters back to the caller's variables. Found by
-four mir cases in <code>tests/mir/param_out/</code>.</p>
-<h3 id="b1124-psalm-self-out-does-not-retype-a-property-receiver">B1124. <code>@psalm-self-out</code> does not retype a property receiver<a class="headerlink" href="#b1124-psalm-self-out-does-not-retype-a-property-receiver" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">$h-&gt;factory-&gt;prepare();   // `@psalm-self-out ReadyFactory`</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">$h-&gt;factory;              // `Container`, should be `ReadyFactory`</span>
+<p>A call through a closure, a first-class callable or an invokable object
+writes its by-reference arguments. A call through a callable string or a
+callable array does not, and the undefined-variable check does not see
+the write either. A callable made from a string (<code>'fill'(...)</code>) and one
+invoked on the spot (<code>(fill(...))($a)</code>) give the variable its type but
+still report it as undefined.</p>
+<p><strong>Fix:</strong> have <code>apply_callable_by_ref_types</code> (<code>forward_walk/by_ref.rs</code>)
+find the function or method such a value names and write back through
+<code>seed_by_ref_parameters</code>, and have <code>resolve_invoked_value_callable</code>
+(<code>call_resolution/callable_target.rs</code>) answer with the same parameters.</p>
+<h3 id="b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined">B1139. A variable first mentioned as a reference in an array is reported as undefined<a class="headerlink" href="#b1139-a-variable-first-mentioned-as-a-reference-in-an-array-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">call_user_func_array(fill(...), [&amp;$result]);</span>
 </code></pre></div>
-<p>A self-out applies to a variable receiver but not to a property, a chain
-of properties, a static property or a nullsafe property receiver. Found by
-mir's four <code>*_receiver_retypes_property.phpt</code> (<code>tests/mir/self_out/</code>).</p>
+<p>Taking a reference to a variable that does not exist creates it, holding
+<code>null</code>, so <code>$result</code> is defined here. The undefined-variable check
+(<code>scope_collector/collector.rs</code>) records the array entry as a plain read.</p>
+<h3 id="b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined">B1140. A variable defined by a named by-reference argument is reported as undefined<a class="headerlink" href="#b1140-a-variable-defined-by-a-named-by-reference-argument-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">function fill(int $n, ?string &amp;$out): void { $out = 'a'; }</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">fill(out: $result, n: 1);</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">echo $result;   // reported as undefined</span>
+</code></pre></div>
+<p>The variable has its type, but <code>resolve_by_ref_positions</code>
+(<code>diagnostics/undefined_variables/mod.rs</code>) answers with parameter
+positions, which the scope collector compares with argument positions. A
+named argument in another position is then read as an ordinary argument,
+and one written in the by-reference position as a write.</p>
+<p><strong>Fix:</strong> answer with the parameters' names as well, and match a named
+argument by name.</p>
 
 
 
