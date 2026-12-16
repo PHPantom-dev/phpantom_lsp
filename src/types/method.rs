@@ -263,6 +263,9 @@ pub struct MethodExtras {
     /// is the namespace's constant when one is declared and the global one
     /// otherwise, which is decided where the default is read.
     pub default_namespace: Option<Atom>,
+    /// The static properties the body writes, so a call to it forgets what
+    /// was narrowed about them (see [`crate::parser::StaticWrites`]).
+    pub static_writes: crate::parser::StaticWrites,
 }
 
 /// A relation a Yii Active Record's `relationQuery()` declares with an arm
@@ -303,6 +306,7 @@ impl MethodExtras {
             && self.record_relations.is_none()
             && self.record_table.is_none()
             && self.default_namespace.is_none()
+            && self.static_writes.is_empty()
     }
 
     /// Box `self` for [`MethodInfo::extras`], or `None` when it is empty.
@@ -414,6 +418,11 @@ impl MethodInfo {
     /// The `#[Deprecated(replacement: ...)]` code template.
     pub fn deprecated_replacement(&self) -> Option<&str> {
         self.extras.as_ref()?.deprecated_replacement.as_deref()
+    }
+
+    /// The static properties the body writes.
+    pub fn static_writes(&self) -> &[Atom] {
+        self.extras.as_ref().map_or(&[], |e| &e.static_writes)
     }
 
     /// Method-level `@template` parameter names.

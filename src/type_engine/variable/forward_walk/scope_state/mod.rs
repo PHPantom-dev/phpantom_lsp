@@ -449,18 +449,22 @@ impl ScopeState {
             .map_or(&[], |v| v.as_slice())
     }
 
+    /// Whether `var_name` holds the closure literal or arrow function it
+    /// was last assigned, so what calling it does is known
+    /// ([`Self::closure_capture_effects`], possibly nothing).
+    pub fn holds_closure_literal(&self, var_name: &str) -> bool {
+        existing_atom(var_name).is_some_and(|key| self.closure_captures.get(&key).is_some())
+    }
+
     /// Record what invoking the closure literal just assigned to `var_name`
-    /// does to its captures.  A no-op for an empty list, matching
-    /// [`Self::set`]: nothing worth recording is the same as nothing
-    /// recorded.
+    /// does to its captures.  An empty list is recorded too: it is what
+    /// tells a closure known to change nothing from one the walk has not
+    /// seen.
     pub fn set_closure_capture_effects(
         &mut self,
         var_name: &str,
         effects: Vec<ClosureCaptureEffect>,
     ) {
-        if effects.is_empty() {
-            return;
-        }
         self.closure_captures.insert(atom(var_name), effects);
     }
 

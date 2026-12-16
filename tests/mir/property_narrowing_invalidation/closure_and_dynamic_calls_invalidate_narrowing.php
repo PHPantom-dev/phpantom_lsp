@@ -23,7 +23,7 @@ class Widget {
         $this->state = 'set';
         $h->value = 'set';
         $fn($h);
-        assertType('string|null', $this->state); // SKIP A call through an unknown closure or a static method keeps property narrowing it could change (PHPantom gives `'set'`)
+        assertType('string|null', $this->state);
         $_ = 1;
         assertType('string|null', $h->value);
         $_ = 1;

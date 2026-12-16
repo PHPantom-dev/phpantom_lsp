@@ -2501,6 +2501,7 @@ fn stub_function_info(name: &str, return_type: Option<PhpType>) -> crate::types:
         is_pure: false,
         is_impure: false,
         reads_func_args: false,
+        static_writes: Box::default(),
         is_no_discard: false,
         unverified_doc_types: Default::default(),
     }

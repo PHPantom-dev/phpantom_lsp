@@ -57,28 +57,28 @@ No outstanding items.
 
 ## Narrowing
 
-### B1123. A call through an unknown closure or a static method keeps property narrowing it could change
+### B1143. A static property written through a nested call keeps its narrowing
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
-$this->state = 'set';
-$fn($h);                  // an unknown closure
-$this->state;             // `'set'`, should be `string|null`
+class Box {
+    public static ?string $value = null;
+    public static function reset(): void { self::clear(); }
+    private static function clear(): void { self::$value = null; }
+}
 
 Box::$value = 'set';
-Box::reset();             // a static method that may set `Box::$value = null`
-Box::$value;              // `'set'`, should be `'set'|null`
+Box::reset();
+Box::$value;              // `'set'`, should be `?string`
 ```
 
-A void method on `$this` drops what was narrowed about `$this`'s
-properties, but a call through a closure variable the walk knows nothing
-about, an arrow function that writes a captured object's property, and a
-static method that writes a static property all leave the narrowing in
-place. Forgetting static properties after every state-changing call would
-also forget the singleton idiom's `self::$instance = new self()`, so the
-fix has to tell which calls can reach the property. Found by mir's
-`property_narrowing_invalidation/` cases.
+A call forgets the static properties its callee's own body assigns, but
+not one the callee writes through another call it makes, or through a
+closure it is handed. Following the calls in the body would need a
+per-callable summary of the calls it makes, resolved once its class is
+known, so the written set can be closed over the call graph with a
+visited set.
 
 ### B1142. A failed `empty()` on a key does not make the key required
 

@@ -28,6 +28,6 @@ function viaArrowFunction(Box $o): void {
     $f = static fn (): int => $o->n = 1;
     $o->n = null;
     $f();
-    assertType('int|null', $o->n); // SKIP A call through an unknown closure or a static method keeps property narrowing it could change (PHPantom gives `null`)
+    assertType('int|null', $o->n);
     echo 1;
 }

@@ -20,49 +20,162 @@ use super::{
     merge_deprecation_info,
 };
 
-/// Whether a function or method body calls `func_get_args()`,
-/// `func_get_arg()` or `func_num_args()`, which makes it accept more
-/// arguments than it declares.
-///
-/// Nested closures, arrow functions, classes and named functions have their
-/// own argument list, so their calls do not count.
-pub(super) fn body_reads_func_args<'a>(
-    statements: impl Iterator<Item = &'a Statement<'a>>,
-) -> bool {
-    let mut found = false;
-    for stmt in statements {
-        mago_syntax::walker::Walker::walk_statement(&FuncArgsWalker, stmt, &mut found);
-    }
-    found
+/// What one walk of a function or method body finds out about it.
+#[derive(Default)]
+pub(super) struct BodyFacts {
+    /// Whether the body calls `func_get_args()`, `func_get_arg()` or
+    /// `func_num_args()`, which makes it accept more arguments than it
+    /// declares.  Nested closures and arrow functions have their own
+    /// argument list, so their calls do not count.
+    pub reads_func_args: bool,
+    /// The static properties the body writes (see [`StaticWrites`]).
+    pub static_writes: StaticWrites,
 }
 
-/// [`body_reads_func_args`] for any scope body, an arrow function's
+/// The names of the static properties a body writes, without the `$`,
+/// sorted and deduplicated.  [`ANY_STATIC_PROPERTY`] stands for a write
+/// through a name only known at runtime (`static::$$name = …`).
+pub(crate) type StaticWrites = Box<[crate::atom::Atom]>;
+
+/// The entry of [`StaticWrites`] for a write whose property name is
+/// computed.
+pub(crate) const ANY_STATIC_PROPERTY: &str = "*";
+
+/// Walk a function or method body once for the [`BodyFacts`] the parser
+/// records about it.
+///
+/// A static property written inside a closure or arrow function counts:
+/// the body usually defines one to run it (`array_map`, a callback).
+/// Nested classes and named functions do not run when the body does, so
+/// nothing in them counts.
+pub(super) fn body_facts<'a>(statements: impl Iterator<Item = &'a Statement<'a>>) -> BodyFacts {
+    let mut walk = BodyWalk::default();
+    for stmt in statements {
+        mago_syntax::walker::Walker::walk_statement(&BodyFactsWalker, stmt, &mut walk);
+    }
+    walk.static_writes.sort_unstable();
+    walk.static_writes.dedup();
+    BodyFacts {
+        reads_func_args: walk.reads_func_args,
+        static_writes: walk.static_writes.into_boxed_slice(),
+    }
+}
+
+/// [`BodyFacts::reads_func_args`] for any scope body, an arrow function's
 /// expression included.
 pub(crate) fn scope_body_reads_func_args(body: crate::scope_collector::ScopeBody<'_, '_>) -> bool {
-    let mut found = false;
-    body.walk_with(&FuncArgsWalker, &mut found);
-    found
+    let mut walk = BodyWalk::default();
+    body.walk_with(&BodyFactsWalker, &mut walk);
+    walk.reads_func_args
 }
 
-struct FuncArgsWalker;
+#[derive(Default)]
+struct BodyWalk {
+    reads_func_args: bool,
+    static_writes: Vec<crate::atom::Atom>,
+    closure_depth: u32,
+}
 
-impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, bool> for FuncArgsWalker {
-    crate::ast_walk::iterative_binary_walk!(bool);
+impl BodyWalk {
+    /// Record the static property `target` writes, when it is one or is
+    /// read through one (`self::$items[] = …`, `self::$inst->x = …`).
+    fn record_write(&mut self, target: &Expression<'_>) {
+        let mut target = target;
+        loop {
+            match target {
+                Expression::Parenthesized(inner) => target = inner.expression,
+                Expression::ArrayAccess(access) => target = access.array,
+                Expression::ArrayAppend(append) => target = append.array,
+                Expression::Access(Access::Property(pa)) => target = pa.object,
+                Expression::Access(Access::NullSafeProperty(pa)) => target = pa.object,
+                Expression::Access(Access::StaticProperty(sp)) => {
+                    let name = match &sp.property {
+                        Variable::Direct(dv) => {
+                            let name = bytes_to_str(dv.name);
+                            name.strip_prefix('$').unwrap_or(name)
+                        }
+                        _ => ANY_STATIC_PROPERTY,
+                    };
+                    self.static_writes.push(crate::atom::atom(name));
+                    return;
+                }
+                // `[self::$a, self::$b] = …` writes each element.
+                Expression::Array(array) => {
+                    for element in array.elements.iter() {
+                        self.record_element_write(element);
+                    }
+                    return;
+                }
+                Expression::List(list) => {
+                    for element in list.elements.iter() {
+                        self.record_element_write(element);
+                    }
+                    return;
+                }
+                _ => return,
+            }
+        }
+    }
 
-    fn walk_in_function_call(&self, call: &'ast FunctionCall<'arena>, found: &mut bool) {
+    fn record_element_write(&mut self, element: &ArrayElement<'_>) {
+        match element {
+            ArrayElement::KeyValue(kv) => self.record_write(kv.value),
+            ArrayElement::Value(v) => self.record_write(v.value),
+            _ => {}
+        }
+    }
+}
+
+struct BodyFactsWalker;
+
+impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, BodyWalk> for BodyFactsWalker {
+    crate::ast_walk::iterative_binary_walk!(BodyWalk);
+
+    fn walk_in_function_call(&self, call: &'ast FunctionCall<'arena>, walk: &mut BodyWalk) {
+        if walk.closure_depth > 0 {
+            return;
+        }
         if let Expression::Identifier(ident) = call.function {
             let name = bytes_to_str(ident.value());
             let name = name.strip_prefix('\\').unwrap_or(name);
-            *found |= ["func_get_args", "func_get_arg", "func_num_args"]
+            walk.reads_func_args |= ["func_get_args", "func_get_arg", "func_num_args"]
                 .iter()
                 .any(|f| name.eq_ignore_ascii_case(f));
         }
     }
-    fn walk_closure(&self, _: &'ast Closure<'arena>, _: &mut bool) {}
-    fn walk_arrow_function(&self, _: &'ast ArrowFunction<'arena>, _: &mut bool) {}
-    fn walk_anonymous_class(&self, _: &'ast AnonymousClass<'arena>, _: &mut bool) {}
-    fn walk_function(&self, _: &'ast Function<'arena>, _: &mut bool) {}
-    fn walk_class(&self, _: &'ast Class<'arena>, _: &mut bool) {}
+    fn walk_in_assignment(&self, assignment: &'ast Assignment<'arena>, walk: &mut BodyWalk) {
+        walk.record_write(assignment.lhs);
+    }
+    fn walk_in_unary_prefix(&self, unary: &'ast UnaryPrefix<'arena>, walk: &mut BodyWalk) {
+        if unary.operator.is_increment_or_decrement() {
+            walk.record_write(unary.operand);
+        }
+    }
+    fn walk_in_unary_postfix(&self, unary: &'ast UnaryPostfix<'arena>, walk: &mut BodyWalk) {
+        walk.record_write(unary.operand);
+    }
+    fn walk_in_unset(&self, unset: &'ast Unset<'arena>, walk: &mut BodyWalk) {
+        for value in unset.values.iter() {
+            walk.record_write(value);
+        }
+    }
+    fn walk_in_closure(&self, _: &'ast Closure<'arena>, walk: &mut BodyWalk) {
+        walk.closure_depth += 1;
+    }
+    fn walk_out_closure(&self, _: &'ast Closure<'arena>, walk: &mut BodyWalk) {
+        walk.closure_depth -= 1;
+    }
+    fn walk_in_arrow_function(&self, _: &'ast ArrowFunction<'arena>, walk: &mut BodyWalk) {
+        walk.closure_depth += 1;
+    }
+    fn walk_out_arrow_function(&self, _: &'ast ArrowFunction<'arena>, walk: &mut BodyWalk) {
+        walk.closure_depth -= 1;
+    }
+    fn walk_anonymous_class(&self, _: &'ast AnonymousClass<'arena>, _: &mut BodyWalk) {}
+    fn walk_function(&self, _: &'ast Function<'arena>, _: &mut BodyWalk) {}
+    fn walk_class(&self, _: &'ast Class<'arena>, _: &mut BodyWalk) {}
+    fn walk_trait(&self, _: &'ast Trait<'arena>, _: &mut BodyWalk) {}
+    fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut BodyWalk) {}
 }
 
 /// Try to extract the guarded function name from a
@@ -261,7 +374,7 @@ impl Backend {
                     let is_pure = info.as_ref().is_some_and(docblock::declares_pure);
                     let is_impure = info.as_ref().is_some_and(docblock::declares_impure);
 
-                    let reads_func_args = body_reads_func_args(func.body.statements.iter());
+                    let body = body_facts(func.body.statements.iter());
 
                     let since = info
                         .as_ref()
@@ -313,7 +426,8 @@ impl Backend {
                             overloads: Vec::new(),
                             is_pure,
                             is_impure,
-                            reads_func_args,
+                            reads_func_args: body.reads_func_args,
+                            static_writes: body.static_writes,
                             is_no_discard: super::has_no_discard_attribute(
                                 &func.attribute_lists,
                                 doc_ctx,

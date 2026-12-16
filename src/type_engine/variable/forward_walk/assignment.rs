@@ -439,8 +439,7 @@ pub(crate) fn process_assignment_expr<'b>(
         // `call_user_func($cb)` can apply it without the closure's body in
         // view.  `invalidate_proofs` above already dropped whatever was
         // recorded for a closure `$cb` held before this assignment.
-        if let Expression::Closure(closure) = crate::parser::unwrap_parens(assignment.rhs) {
-            let effects = closure_literal_capture_effects(closure, scope, ctx);
+        if let Some(effects) = closure_literal_capture_effects(assignment.rhs, scope, ctx) {
             scope.set_closure_capture_effects(&lhs_name, effects);
         }
         record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);

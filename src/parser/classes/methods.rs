@@ -122,11 +122,11 @@ pub(super) fn extract_method<'a>(
         }
     }
 
-    let reads_func_args = match &method.body {
+    let body = match &method.body {
         MethodBody::Concrete(block) => {
-            crate::parser::functions::body_reads_func_args(block.statements.iter())
+            crate::parser::functions::body_facts(block.statements.iter())
         }
-        MethodBody::Abstract(_) => false,
+        MethodBody::Abstract(_) => Default::default(),
     };
 
     let info = method_docblock_info.as_ref();
@@ -165,7 +165,7 @@ pub(super) fn extract_method<'a>(
         // give it away.
         is_pure: info.is_some_and(docblock::declares_pure),
         is_impure: info.is_some_and(docblock::declares_impure),
-        reads_func_args,
+        reads_func_args: body.reads_func_args,
         is_no_discard: crate::parser::has_no_discard_attribute(&method.attribute_lists, doc_ctx),
         extras: MethodExtras {
             has_attribute_setter,
@@ -205,6 +205,7 @@ pub(super) fn extract_method<'a>(
             record_table: crate::yii::active_record::declared_table(method),
             // Set when the names are qualified, which knows the namespace.
             default_namespace: None,
+            static_writes: body.static_writes,
         }
         .into_option(),
     })

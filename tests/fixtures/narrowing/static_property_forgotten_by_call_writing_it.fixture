@@ -1,0 +1,49 @@
+// test: a call forgets the static properties its callee writes and keeps the rest
+// feature: hover
+// expect_hover: $after => ?string
+// expect_hover: $untouched => 1
+// expect_hover: $untouched => !null
+// expect_hover: $inst => Registry
+// expect_hover: $inst => !null
+---
+<?php
+
+class Box
+{
+    public static ?string $value = null;
+    public static ?int $other = null;
+
+    public static function reset(): void
+    {
+        if (rand(0, 1) === 1) {
+            self::$value = null;
+        }
+    }
+}
+
+class Registry
+{
+    private static ?Registry $instance = null;
+
+    public static function get(): Registry
+    {
+        self::$instance = new self();
+        self::$instance->boot();
+        $inst = self::$instance;
+        echo $inst;
+        return self::$instance;
+    }
+
+    public function boot(): void {}
+}
+
+function test(): void
+{
+    Box::$value = 'set';
+    Box::$other = 1;
+    Box::reset();
+    $after = Box::$value;
+    $untouched = Box::$other;
+    echo $after;
+    echo $untou<>ched;
+}

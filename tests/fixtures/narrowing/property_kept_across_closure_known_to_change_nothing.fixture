@@ -1,0 +1,29 @@
+// test: calling a closure the walk saw written keeps $this's narrowed properties unless it writes them
+// feature: hover
+// expect_hover: $kept => 'set'
+// expect_hover: $kept => !null
+// expect_hover: $dropped => ?string
+---
+<?php
+
+class Widget
+{
+    public ?string $state = null;
+
+    public function known(): void
+    {
+        $f = fn (): int => 1;
+        $this->state = 'set';
+        $f();
+        $kept = $this->state;
+        echo $ke<>pt;
+    }
+
+    public function unknown(callable $g): void
+    {
+        $this->state = 'set';
+        $g();
+        $dropped = $this->state;
+        echo $dropped;
+    }
+}

@@ -187,13 +187,17 @@ fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeStat
     }
 }
 
-/// Forget what the scope knows through a static property when the call
-/// `expr` is declared impure.
+/// Forget what the scope knows through a static property the call or
+/// instantiation `expr` may have written.
 ///
 /// A static property is no object's state, so no receiver or argument of
-/// the call stands for it: any impure call may have written one.  A path
-/// through one goes back to what its declaration promises, and a call read
-/// through one is forgotten, the same as a receiver's.
+/// the call stands for it.  A call declared impure may have written any of
+/// them; any other call writes the ones its callee's body assigns
+/// ([`crate::parser::StaticWrites`]), which is what keeps
+/// `self::$instance = new self(); self::$instance->boot();` reading the
+/// instance just stored.  A path through one goes back to what its
+/// declaration promises, and a call read through one is forgotten, the
+/// same as a receiver's.
 fn forget_static_properties_after_impure_call(
     expr: &Expression<'_>,
     scope: &mut ScopeState,
@@ -208,13 +212,26 @@ fn forget_static_properties_after_impure_call(
     {
         return;
     }
-    if !call_is_impure(expr, scope, ctx) {
-        return;
-    }
+    let written = if call_is_impure(expr, scope, ctx) {
+        None
+    } else {
+        let written = callee_static_writes(expr, scope, ctx);
+        if written.is_empty() {
+            return;
+        }
+        Some(written)
+    };
+    let writes = |key: &str| match &written {
+        None => true,
+        Some(names) => names.iter().any(|name| {
+            name.as_str() == crate::parser::ANY_STATIC_PROPERTY
+                || static_property_name(key).is_some_and(|prop| prop == name.as_str())
+        }),
+    };
     let keys: Vec<String> = scope
         .locals
         .compound_keys()
-        .filter(|key| is_static_property_key(key))
+        .filter(|key| is_static_property_key(key) && writes(key))
         .map(|key| key.to_string())
         .collect();
     for key in keys {
@@ -229,6 +246,88 @@ fn forget_static_properties_after_impure_call(
             scope.set(&key, declared);
         }
     }
+}
+
+/// The static properties the body of the callee of `expr` writes, by
+/// name, joined over every class the receiver may be.
+///
+/// Only the callee's own body is read: a static property it writes
+/// through another call it makes is not seen.
+fn callee_static_writes(
+    expr: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<crate::atom::Atom> {
+    let mut out = Vec::new();
+    let mut add_method = |cls: &crate::types::ClassInfo, method_name: &str| {
+        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+            cls,
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        );
+        if let Some(method) = merged.get_method_ci(method_name) {
+            out.extend_from_slice(method.static_writes());
+        }
+    };
+    match expr {
+        Expression::Instantiation(inst) => {
+            if let Some(cls) = static_receiver_class(inst.class, ctx) {
+                add_method(&cls, "__construct");
+            }
+        }
+        Expression::Call(
+            Call::Method(MethodCall { object, method, .. })
+            | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }),
+        ) => {
+            let ClassLikeMemberSelector::Identifier(ident) = method else {
+                return out;
+            };
+            let class_names = match object {
+                Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
+                    subject_class_names("$this", scope, ctx)
+                }
+                _ => match condition_facts::expr_to_subject_key(object) {
+                    Some(key) => subject_class_names(&key, scope, ctx),
+                    None => return out,
+                },
+            };
+            for name in &class_names {
+                if let Some(cls) = (ctx.file.class_loader)(Fqn::new(name)) {
+                    add_method(&cls, bytes_to_str(ident.value));
+                }
+            }
+        }
+        Expression::Call(Call::StaticMethod(sc)) => {
+            let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
+                return out;
+            };
+            if let Some(cls) = static_receiver_class(sc.class, ctx) {
+                add_method(&cls, bytes_to_str(ident.value));
+            }
+        }
+        Expression::Call(Call::Function(fc)) => {
+            let Expression::Identifier(ident) = fc.function else {
+                return out;
+            };
+            if let Some(info) = ctx.loaders.function_loader.and_then(|loader| {
+                loader(bytes_to_str(ident.value()), fc.function.span().start.offset)
+            }) {
+                out.extend_from_slice(&info.static_writes);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The name, without the `$`, of the static property a scope key reads
+/// through (`value` for `Box::$value['k']`).
+fn static_property_name(key: &str) -> Option<&str> {
+    let (_, rest) = key.split_once("::$")?;
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || !c.is_ascii()))
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
 }
 
 /// Whether a scope key reads through a static property: `self::$x`,
@@ -574,10 +673,53 @@ fn call_node_invalidations<'b>(
                     Expression::ArrowFunction(arrow) => {
                         collect_arrow_function_invalidations(arrow, scope, true, ctx, out);
                     }
-                    Expression::Variable(Variable::Direct(dv)) => {
+                    Expression::Variable(Variable::Direct(dv))
+                        if scope.holds_closure_literal(bytes_to_str(dv.name)) =>
+                    {
                         apply_stored_closure_effects(scope, bytes_to_str(dv.name), true, out);
                     }
-                    _ => {}
+                    // A name, or a string naming a function, is looked up
+                    // below like any function call.
+                    Expression::Identifier(_) | Expression::Literal(_) => {}
+                    // A closure the walk has not seen written (a parameter,
+                    // a property, another call's result) may have captured
+                    // the object `$this` is and write any property of it,
+                    // the way a method that returns nothing may.
+                    callee => {
+                        if let Some((literal, this_is_callers)) =
+                            rebound_closure_literal(callee, ctx)
+                        {
+                            match literal {
+                                Expression::Closure(closure) => collect_closure_invalidations(
+                                    closure,
+                                    scope,
+                                    this_is_callers,
+                                    ctx,
+                                    out,
+                                ),
+                                Expression::ArrowFunction(arrow) => {
+                                    collect_arrow_function_invalidations(
+                                        arrow,
+                                        scope,
+                                        this_is_callers,
+                                        ctx,
+                                        out,
+                                    )
+                                }
+                                _ => {}
+                            }
+                        } else if scope_reads_through(scope, "$this") {
+                            push_unique(
+                                out,
+                                Invalidation {
+                                    subject: "$this".to_string(),
+                                    made: None,
+                                    members: true,
+                                    method: None,
+                                },
+                            );
+                        }
+                    }
                 }
             }
 
@@ -759,6 +901,54 @@ fn call_node_invalidations<'b>(
         }
         _ => {}
     }
+}
+
+/// The closure or arrow function written in place that `callee` rebinds,
+/// `(function () { … })->bindTo($obj)` or `Closure::bind(fn () => …,
+/// $obj)`, and whether it then runs on the caller's `$this`: it does only
+/// when bound to `$this` itself.
+fn rebound_closure_literal<'b>(
+    callee: &'b Expression<'b>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<(&'b Expression<'b>, bool)> {
+    let (literal, new_this) = match crate::parser::unwrap_parens(callee) {
+        Expression::Call(Call::Method(mc)) => {
+            let ClassLikeMemberSelector::Identifier(ident) = &mc.method else {
+                return None;
+            };
+            if !bytes_to_str(ident.value).eq_ignore_ascii_case("bindTo") {
+                return None;
+            }
+            (mc.object, mc.argument_list.arguments.iter().next())
+        }
+        Expression::Call(Call::StaticMethod(sc)) => {
+            let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
+                return None;
+            };
+            if !bytes_to_str(ident.value).eq_ignore_ascii_case("bind")
+                || !ctx
+                    .written_names()
+                    .static_receiver_class_name(sc.class)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Closure"))
+            {
+                return None;
+            }
+            let mut args = sc.argument_list.arguments.iter();
+            (args.next()?.value(), args.next())
+        }
+        _ => return None,
+    };
+    let literal = crate::parser::unwrap_parens(literal);
+    if !matches!(
+        literal,
+        Expression::Closure(_) | Expression::ArrowFunction(_)
+    ) {
+        return None;
+    }
+    let on_this = new_this.is_some_and(|arg| {
+        matches!(arg.value(), Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this")
+    });
+    Some((literal, on_this))
 }
 
 /// The global state the call or instantiation `expr` writes (see
@@ -1107,20 +1297,29 @@ fn this_bound_elsewhere(
     (!same_instance).then_some(bound)
 }
 
-/// What invoking `closure` does to its captures, computed once at the
-/// point it is assigned to a variable so [`process_receiver_mutation`] can
-/// apply it later without the closure's body in view (`$cb =
-/// function () { $this->stop(); }; call_user_func($cb);`).
+/// What invoking the closure or arrow function `expr` does to its
+/// captures, computed once at the point it is assigned to a variable so
+/// [`process_call_effects`] can apply it later without the body in view
+/// (`$cb = function () { $this->stop(); }; call_user_func($cb);`).  `None`
+/// when `expr` is neither.
 ///
 /// Only what it does to the objects it captures is recorded, not what it
 /// does to state no variable holds (the stat cache, the last error).
 pub(crate) fn closure_literal_capture_effects<'b>(
-    closure: &'b Closure<'b>,
+    expr: &'b Expression<'b>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) -> Vec<ClosureCaptureEffect> {
+) -> Option<Vec<ClosureCaptureEffect>> {
     let mut invalidations = Invalidations::default();
-    collect_closure_invalidations(closure, scope, true, ctx, &mut invalidations);
+    match crate::parser::unwrap_parens(expr) {
+        Expression::Closure(closure) => {
+            collect_closure_invalidations(closure, scope, true, ctx, &mut invalidations)
+        }
+        Expression::ArrowFunction(arrow) => {
+            collect_arrow_function_invalidations(arrow, scope, true, ctx, &mut invalidations)
+        }
+        _ => return None,
+    }
     let written = invalidations
         .written
         .iter()
@@ -1131,7 +1330,7 @@ pub(crate) fn closure_literal_capture_effects<'b>(
             method: None,
             written: true,
         });
-    invalidations
+    let effects = invalidations
         .objects
         .iter()
         .map(|inv| ClosureCaptureEffect {
@@ -1142,7 +1341,8 @@ pub(crate) fn closure_literal_capture_effects<'b>(
             written: false,
         })
         .chain(written)
-        .collect()
+        .collect();
+    Some(effects)
 }
 
 fn collect_call_invalidations_in_stmts<'b>(
