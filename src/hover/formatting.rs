@@ -242,9 +242,9 @@ pub(super) fn build_param_return_section(
             (Some(eff_type), None) => !eff_type.is_mixed(),
             _ => false,
         };
-        let has_desc = p.description.as_ref().is_some_and(|d| !d.is_empty());
+        let desc = p.description.as_deref().filter(|d| !d.is_empty());
 
-        if !type_differs && !has_desc {
+        if !type_differs && desc.is_none() {
             continue;
         }
 
@@ -256,14 +256,14 @@ pub(super) fn build_param_return_section(
             if p.is_variadic {
                 entry.push_str(" ...");
             }
-            if has_desc {
+            if let Some(desc) = desc {
                 entry.push_str("  \n\u{00a0}\u{00a0}\u{00a0}\u{00a0}");
-                entry.push_str(p.description.as_deref().unwrap());
+                entry.push_str(desc);
             }
-        } else if has_desc {
+        } else if let Some(desc) = desc {
             // Types match — show description directly after the name.
             entry.push(' ');
-            entry.push_str(p.description.as_deref().unwrap());
+            entry.push_str(desc);
         }
         entries.push(entry);
     }
@@ -274,9 +274,10 @@ pub(super) fn build_param_return_section(
         (Some(eff), None) => !eff.is_mixed(),
         _ => false,
     };
-    let has_ret_desc = return_description.is_some_and(|d| !d.is_empty());
+    let ret_desc = return_description.filter(|d| !d.is_empty());
 
-    if ret_type_differs || has_ret_desc || (is_inferred_return && effective_return.is_some()) {
+    if ret_type_differs || ret_desc.is_some() || (is_inferred_return && effective_return.is_some())
+    {
         let mut entry = String::from("**return**");
         if ret_type_differs || (is_inferred_return && effective_return.is_some()) {
             if let Some(eff) = effective_return {
@@ -285,13 +286,13 @@ pub(super) fn build_param_return_section(
             if is_inferred_return {
                 entry.push_str(" *(inferred)*");
             }
-            if has_ret_desc {
+            if let Some(desc) = ret_desc {
                 entry.push_str("  \n\u{00a0}\u{00a0}\u{00a0}\u{00a0}");
-                entry.push_str(return_description.unwrap());
+                entry.push_str(desc);
             }
-        } else if has_ret_desc {
+        } else if let Some(desc) = ret_desc {
             entry.push(' ');
-            entry.push_str(return_description.unwrap());
+            entry.push_str(desc);
         }
         entries.push(entry);
     }

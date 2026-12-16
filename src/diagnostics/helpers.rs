@@ -373,6 +373,80 @@ impl<'a> CallTargetCache<'a> {
     }
 }
 
+/// The calls of `calls` whose resolved callee `applies` accepts, each as
+/// the range of the whole call and the callee as a message names it
+/// (`function flush()`, `method Order::total()`).
+///
+/// `calls` is one of the symbol map's lists of `(call start, args start)`
+/// pairs sorted by `args_start`, as its call sites are.
+pub(crate) fn matching_call_results(
+    backend: &Backend,
+    ctx: &FileDiagnosticContext,
+    uri: &str,
+    content: &str,
+    calls: &[(u32, u32)],
+    applies: impl Fn(&crate::types::ResolvedCallableTarget) -> bool,
+) -> Vec<(Range, String)> {
+    let mut found = Vec::new();
+    if calls.is_empty() {
+        return found;
+    }
+    let file_ctx = &ctx.file;
+    let _parse_guard = crate::parser::with_parse_cache(content);
+    let call_targets = CallTargetCache::new(file_ctx);
+
+    // Both lists are sorted by `args_start`, so one merge pass pairs each
+    // call with its call site.
+    let mut calls = calls.iter().peekable();
+    for call_site in &ctx.symbol_map.call_sites {
+        while calls
+            .next_if(|&&(_, args_start)| args_start < call_site.args_start)
+            .is_some()
+        {}
+        let Some(&(call_start, _)) =
+            calls.next_if(|&&(_, args_start)| args_start == call_site.args_start)
+        else {
+            continue;
+        };
+        if !super::incremental::reports_site(call_site.args_start) {
+            continue;
+        }
+
+        let expr = call_site.call_expression;
+        let target = if is_position_independent_call_expression(expr) {
+            call_targets.target(backend, expr, content, call_site.args_start, file_ctx)
+        } else {
+            backend.resolve_callable_target_at_offset(expr, content, call_site.args_start, file_ctx)
+        };
+        let Some(target) = target.filter(&applies) else {
+            continue;
+        };
+
+        let Some(range) = backend.offset_range_to_lsp_range(
+            uri,
+            content,
+            call_start as usize,
+            call_site.args_end.saturating_add(1) as usize,
+        ) else {
+            continue;
+        };
+        let callee = match (&target.owner_class, member_name(expr)) {
+            (Some(owner), Some(method)) => format!("method {owner}::{method}()"),
+            _ => format!("function {}()", expr.trim_start_matches('\\')),
+        };
+        found.push((range, callee));
+    }
+    found
+}
+
+/// The method a `$subject->method` or `Class::method` call expression
+/// names.
+fn member_name(expr: &str) -> Option<&str> {
+    let arrow = expr.rfind("->").map(|i| i + 2);
+    let colons = expr.rfind("::").map(|i| i + 2);
+    Some(&expr[arrow.max(colons)?..])
+}
+
 /// The classes `new $var` builds at the context's offset, when `$var` can
 /// only hold strings spelling them (`'Foo'`, `'\\Foo'`).
 ///

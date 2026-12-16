@@ -12,10 +12,11 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
+use crate::completion::route_params::route_parameter_completion;
 use crate::completion::source::code_context::{CodeContext, OpenBracket};
 use crate::completion::source::string_call::detect_string_call_context;
 use crate::symbol_map::StringKeyKind;
-use crate::text_position::{offset_to_position, position_to_offset};
+use crate::text_position::position_to_offset;
 use crate::types::FileContext;
 
 impl Backend {
@@ -50,36 +51,13 @@ impl Backend {
         }
         let route = string_argument(content, call.offset, route_index)?;
 
-        let prefix = content.get(quote + 1..cursor)?.as_bytes();
-        let edit_range = Range {
-            start: offset_to_position(content, quote + 1),
-            end: position,
-        };
-        let mut items: Vec<CompletionItem> = Vec::new();
-        for path in self.drupal_route_paths(&route) {
-            for name in crate::drupal::routing::path_parameter_names(&path) {
-                let matches = name
-                    .as_bytes()
-                    .get(..prefix.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(prefix));
-                if !matches || items.iter().any(|item| item.label == name) {
-                    continue;
-                }
-                items.push(CompletionItem {
-                    label: name.to_string(),
-                    kind: Some(CompletionItemKind::Field),
-                    detail: Some(path.clone()),
-                    sort_text: Some(format!("{:05}", items.len())),
-                    filter_text: Some(name.to_string()),
-                    text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
-                        range: edit_range,
-                        new_text: name.to_string(),
-                    })),
-                    ..Default::default()
-                });
-            }
-        }
-        (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
+        route_parameter_completion(
+            content,
+            quote + 1,
+            position,
+            &self.drupal_route_paths(&route),
+            |path| crate::drupal::routing::path_parameter_names(path).collect(),
+        )
     }
 
     /// The argument the call whose `(` is `call` takes a Drupal route name

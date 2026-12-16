@@ -31,6 +31,8 @@
 ///   `Route::patch('path', '|')` within a `->controller()->group()` block
 /// - **laravel_route_params**: Route parameter name completion driven by the
 ///   named route's URI (`route('users.show', ['|' => 1])`)
+/// - **route_params**: The items for a key of a route's parameters array,
+///   shared by the framework integrations that recognise such a call
 /// - **string_keys**: Route/config/view/translation key completion
 ///   (`route('|')`, `config('|')`, `view('|')`, `__('|')`)
 /// - **mock_methods**: Method name completion inside mock expectations
@@ -86,6 +88,8 @@ pub(crate) mod match_arms;
 mod mock_methods;
 pub mod named_args;
 pub(crate) mod resolve;
+#[cfg(any(feature = "drupal", feature = "laravel", feature = "yii"))]
+pub(crate) mod route_params;
 pub(crate) mod string_keys;
 pub(crate) mod target;
 pub(crate) mod use_edit;

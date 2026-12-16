@@ -224,24 +224,65 @@ impl Backend {
     /// demand through PSR-4 or the class map).
     pub(crate) fn import_block_in_source(content: &str, offset: u32) -> ImportBlock {
         with_parsed_program(content, "import_block_in_source", |program, _content| {
-            let blocks = Self::namespace_blocks(program);
-            if let Some(span) = NamespaceSpan::containing(&blocks, offset) {
-                return ImportBlock::of_span(span);
-            }
-            let mut use_map = HashMap::new();
-            let mut symbol_imports = crate::types::SymbolImports::default();
+            Self::import_block_in_program(program, offset)
+        })
+    }
+
+    /// The imports in effect at `offset` in a parsed file, or those of the
+    /// last block for an offset past every block.  Only the block the offset
+    /// is in is read when the file declares several.
+    pub(crate) fn import_block_in_program(program: &Program<'_>, offset: u32) -> ImportBlock {
+        let namespaces = || {
+            program
+                .statements
+                .iter()
+                .filter_map(|statement| match statement {
+                    Statement::Namespace(namespace) => Some(namespace),
+                    _ => None,
+                })
+        };
+        let block = if namespaces().nth(1).is_some() {
+            namespaces()
+                .find(|namespace| {
+                    let span = namespace.span();
+                    offset >= span.start.offset && offset <= span.end.offset
+                })
+                .or_else(|| namespaces().next_back())
+        } else {
+            None
+        };
+
+        let mut use_map = HashMap::new();
+        let mut symbol_imports = crate::types::SymbolImports::default();
+        let Some(block) = block else {
             Self::extract_use_statements_from_statements(
                 program.statements.iter(),
                 &mut use_map,
                 Some(&mut symbol_imports),
             );
-            ImportBlock {
+            return ImportBlock {
                 namespace: Self::extract_namespace_from_statements(program.statements.iter()),
                 use_map,
                 symbol_imports,
                 range: None,
-            }
-        })
+            };
+        };
+        Self::extract_use_statements_from_statements(
+            block.statements().iter(),
+            &mut use_map,
+            Some(&mut symbol_imports),
+        );
+        let span = block.span();
+        ImportBlock {
+            namespace: block
+                .name
+                .as_ref()
+                .map(|name| bytes_to_str(name.value()).to_string())
+                .filter(|name| !name.is_empty()),
+            use_map,
+            symbol_imports,
+            range: Some((span.start.offset as usize, span.end.offset as usize)),
+        }
     }
 
     /// The namespace and imports of `content`, read from the source itself,
@@ -487,5 +528,45 @@ impl Backend {
         with_parsed_program(content, "parse_namespace", |program, _content| {
             Self::extract_namespace_from_statements(program.statements.iter())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_are_read_from_the_block_at_the_offset() {
+        let content = "<?php\nnamespace A { use X\\Foo; use function X\\run; foo(); }\n\
+                       namespace { use Y\\Foo; bar(); }\n";
+        let at = |needle: &str| {
+            let offset = content.find(needle).unwrap() as u32;
+            Backend::import_block_in_source(content, offset)
+        };
+
+        let first = at("foo();");
+        assert_eq!(first.namespace.as_deref(), Some("A"));
+        assert_eq!(first.use_map["Foo"], "X\\Foo");
+        assert_eq!(first.symbol_imports.functions["run"], "X\\run");
+        let start = content.find("namespace A").unwrap();
+        assert_eq!(first.range.map(|(start, _)| start), Some(start));
+
+        let second = at("bar();");
+        assert_eq!(second.namespace, None);
+        assert_eq!(second.use_map["Foo"], "Y\\Foo");
+        assert!(second.symbol_imports.is_empty());
+        assert_ne!(second.range, first.range);
+
+        let past_the_end = Backend::import_block_in_source(content, content.len() as u32);
+        assert_eq!(past_the_end.range, second.range);
+    }
+
+    #[test]
+    fn a_single_namespace_block_covers_the_whole_file() {
+        let content = "<?php\nnamespace A;\nuse X\\Foo;\n";
+        let block = Backend::import_block_in_source(content, 0);
+        assert_eq!(block.namespace.as_deref(), Some("A"));
+        assert_eq!(block.use_map["Foo"], "X\\Foo");
+        assert_eq!(block.range, None);
     }
 }

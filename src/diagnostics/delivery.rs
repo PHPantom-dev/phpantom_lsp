@@ -1015,6 +1015,21 @@ impl Backend {
             for (source, diags) in migrations {
                 ws.set_external_for_uri(source, uri_str, diags);
             }
+            // A pull client keeps what it was last shown for the file, so
+            // the file is reported again even when its stored set is empty.
+            // A missing set was invalidated by an edit, and what the client
+            // shows is then unknown.
+            if self.caps().pull_diagnostics
+                && self.diag.result_ids.lock().contains_key(uri_str)
+                && self
+                    .diag
+                    .last_full
+                    .lock()
+                    .get(uri_str)
+                    .is_none_or(|diags| !diags.is_empty())
+            {
+                ws.bump(uri_str);
+            }
         }
 
         // Remove all per-source caches so we don't leak memory.

@@ -27,72 +27,24 @@ mod plan;
 
 use std::collections::{HashMap, HashSet};
 
-use mago_span::HasSpan;
-use mago_syntax::cst::{Node, Program, Statement};
+use mago_syntax::cst::{Node, Program};
 use tower_lsp_server::gen_lsp_types::*;
 
 use self::plan::{ByteEdit, CallSite, Callee, Checks, NameKind, NameRef, Receiver};
 use super::cursor_context::{FunctionLike, innermost_at};
 use super::{CodeActionData, make_code_action_data};
 use crate::Backend;
+use crate::backend::file_access::ImportBlock;
 use crate::class_lookup::Fqn;
 use crate::diagnostics::undefined_variables::ByRefSite;
 use crate::scope_collector::{ByRefCallKind, ByRefResolver};
 use crate::text_position::{byte_range_to_lsp_range, offset_to_position, position_to_byte_offset};
-use crate::types::{SymbolImports, Visibility};
+use crate::types::Visibility;
 
 /// The action kind of inlining the call under the cursor.
 pub(super) const CALL_KIND: &str = "refactor.inlineCall";
 /// The action kind of inlining every call and removing the declaration.
 pub(super) const ALL_KIND: &str = "refactor.inlineAllCalls";
-
-/// How names read at one place in a file: its namespace and imports.
-struct NameScope {
-    namespace: Option<String>,
-    use_map: HashMap<String, String>,
-    imports: SymbolImports,
-    /// Where the namespace block starts, to tell a file's blocks apart.
-    block: usize,
-}
-
-impl NameScope {
-    fn at(program: &Program<'_>, offset: usize) -> Self {
-        let block = program
-            .statements
-            .iter()
-            .find_map(|statement| match statement {
-                Statement::Namespace(namespace) => {
-                    let span = namespace.span();
-                    (span.start.offset as usize <= offset && offset <= span.end.offset as usize)
-                        .then_some(namespace)
-                }
-                _ => None,
-            });
-        let mut use_map = HashMap::new();
-        let mut imports = SymbolImports::default();
-        match block {
-            Some(namespace) => Backend::extract_use_statements_from_statements(
-                namespace.statements().iter(),
-                &mut use_map,
-                Some(&mut imports),
-            ),
-            None => Backend::extract_use_statements_from_statements(
-                program.statements.iter(),
-                &mut use_map,
-                Some(&mut imports),
-            ),
-        }
-        Self {
-            namespace: block
-                .and_then(|n| n.name.as_ref())
-                .map(|name| crate::atom::bytes_to_str(name.value()).to_string())
-                .filter(|name| !name.is_empty()),
-            use_map,
-            imports,
-            block: block.map_or(0, |n| n.span().start.offset as usize),
-        }
-    }
-}
 
 /// What the cursor is on.
 enum Site {
@@ -325,7 +277,8 @@ impl Backend {
         let callee = &target.callee;
         let (call, caller_scope) =
             crate::parser::with_parsed_program(content, "inline_method", |p, text| {
-                CallSite::at(p, text, name_start).map(|call| (call, NameScope::at(p, name_start)))
+                CallSite::at(p, text, name_start)
+                    .map(|call| (call, Backend::import_block_in_program(p, name_start as u32)))
             })
             .ok_or("the reference is not a call")?;
         if call.is_method != callee.is_method() {
@@ -356,10 +309,13 @@ impl Backend {
 
         let decl_scope =
             crate::parser::with_parsed_program(&target.content, "inline_method", |p, _| {
-                Some(NameScope::at(p, callee.name_start))
+                Some(Backend::import_block_in_program(
+                    p,
+                    callee.name_start as u32,
+                ))
             })
             .ok_or("the declaration changed since the action was offered")?;
-        let same_names = same_file && decl_scope.block == caller_scope.block;
+        let same_names = same_file && decl_scope.range == caller_scope.range;
         let qualify = |name: &NameRef| {
             if same_names {
                 None
@@ -381,8 +337,8 @@ impl Backend {
     fn qualified_name(
         &self,
         name: &NameRef,
-        decl: &NameScope,
-        caller: &NameScope,
+        decl: &ImportBlock,
+        caller: &ImportBlock,
     ) -> Option<String> {
         let text = name.text.as_str();
         if text.starts_with('\\') {
@@ -390,7 +346,7 @@ impl Backend {
         }
         let (there, here) = match name.kind {
             NameKind::Class => {
-                let resolve = |scope: &NameScope| {
+                let resolve = |scope: &ImportBlock| {
                     crate::names::resolve_to_fqn(text, &scope.use_map, &scope.namespace)
                 };
                 let (there, here) = (resolve(decl), resolve(caller));
@@ -400,11 +356,11 @@ impl Backend {
                 (there, here)
             }
             NameKind::Function => {
-                let resolve = |scope: &NameScope| {
+                let resolve = |scope: &ImportBlock| {
                     let (fqn, fallback) = crate::names::function_lookup_names(
                         text,
                         &scope.use_map,
-                        &scope.imports.functions,
+                        &scope.symbol_imports.functions,
                         &scope.namespace,
                     );
                     match fallback {
@@ -420,7 +376,7 @@ impl Backend {
                 (resolve(decl), resolve(caller))
             }
             NameKind::Constant => {
-                let resolve = |scope: &NameScope| {
+                let resolve = |scope: &ImportBlock| {
                     if text.contains('\\') {
                         return crate::names::resolve_to_fqn(
                             text,
@@ -428,7 +384,7 @@ impl Backend {
                             &scope.namespace,
                         );
                     }
-                    if let Some(fqn) = scope.imports.constants.get(text) {
+                    if let Some(fqn) = scope.symbol_imports.constants.get(text) {
                         return fqn.clone();
                     }
                     match &scope.namespace {

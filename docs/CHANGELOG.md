@@ -677,6 +677,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Hover shows `readonly` properties.** A property declared `readonly`, promoted as one, or belonging to a `readonly` class shows the keyword in its hover.
 - **DNF types are spelled as PHP writes them.** A union holding an intersection shows as `(A&B)|null` in hover and anywhere else a type is written out, instead of `A&B|null`, which is not valid PHP.
 - **Tables in docblocks show as tables.** An HTML table in a docblock, such as the list of flags `file_put_contents()` accepts, now shows in hover as a Markdown table instead of a single line of raw HTML. Reported by @sully-vian.
+- **Deleted files drop out of workspace diagnostics.** With workspace diagnostics on, every file that once had a problem was sent to the editor again on each update for the rest of the session, even after it was fixed or deleted. It is now cleared once and then left out.
+- **Closing a file without saving clears its unsaved problems.** With workspace diagnostics on, an editor that requests diagnostics could keep listing a problem that only existed in the discarded edit.
 
 #### Code actions
 
@@ -725,6 +727,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Semantic export names global constants read in a namespace correctly.** An unqualified constant such as `PHP_EOL` in namespaced code is exported under the global constant's name when the namespace declares no constant of that name.
 - **Project tools run on files opened during startup.** PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.
 - **`fix` and `format` only rewrite the project's own files.** Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An `[indexing] include` entry such as `../shared` is treated as library code, as documented, rather than as part of the project.
+- **`phpantom_lsp init` asks again for an invalid PHP version.** Answering with quotes, such as `"8.3"`, wrote a config file that could not be loaded.
 
 #### Performance and stability
 

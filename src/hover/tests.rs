@@ -3,6 +3,7 @@ use super::member::format_property_source;
 use super::variable::build_variable_hover_body;
 use super::*;
 use crate::php_type::PhpType;
+use crate::test_fixtures::make_param;
 use crate::util::short_name;
 
 #[test]
@@ -572,5 +573,48 @@ fn a_definition_outside_the_workspace_hovers_without_a_path() {
     assert!(
         detail.contains("User $user"),
         "the callback signature is known regardless, got: {detail}"
+    );
+}
+
+/// A description follows the type on a line of its own when the type is
+/// shown, and the name directly when it is not.  An empty one counts as
+/// absent.
+#[test]
+fn param_return_section_places_descriptions_by_layout() {
+    let indent = "  \n\u{00a0}\u{00a0}\u{00a0}\u{00a0}";
+    let string = PhpType::parse("string");
+    let refined = PhpType::parse("non-empty-string");
+    let section = |effective: &PhpType, description: Option<&str>| {
+        let param = ParameterInfo {
+            type_hint: Some(effective.clone()),
+            description: description.map(str::to_string),
+            ..make_param("$name", Some("string"), true)
+        };
+        formatting::build_param_return_section(
+            &[param],
+            Some(effective),
+            Some(&string),
+            description,
+            false,
+        )
+    };
+
+    for absent in [None, Some("")] {
+        assert_eq!(section(&string, absent), None);
+        assert_eq!(
+            section(&refined, absent).as_deref(),
+            Some("**$name** `non-empty-string`\n\n**return** `non-empty-string`")
+        );
+    }
+    assert_eq!(
+        section(&string, Some("The name.")).as_deref(),
+        Some("**$name** The name.\n\n**return** The name.")
+    );
+    assert_eq!(
+        section(&refined, Some("The name.")),
+        Some(format!(
+            "**$name** `non-empty-string`{indent}The name.\n\n\
+             **return** `non-empty-string`{indent}The name."
+        ))
     );
 }

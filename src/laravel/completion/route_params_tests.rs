@@ -4,7 +4,7 @@ fn ctx_at(content: &str, needle: &str) -> Option<RouteParamContext> {
     // Place the cursor right after `needle` (which ends inside a quote).
     let idx = content.find(needle).expect("needle not found") + needle.len();
     let code = crate::completion::source::code_context::code_context_at(content, idx)?;
-    detect_context(content, idx, &code)
+    detect_context(content, &code)
 }
 
 #[test]
@@ -12,7 +12,7 @@ fn detects_first_key_of_route_parameters() {
     let content = "<?php\nroute('users.show', ['us']);\n";
     let ctx = ctx_at(content, "['us").expect("should detect");
     assert_eq!(ctx.route_name, "users.show");
-    assert_eq!(ctx.prefix, "us");
+    assert!(content[ctx.content_start_offset..].starts_with("us'"));
 }
 
 #[test]
@@ -20,7 +20,7 @@ fn detects_subsequent_key_of_route_parameters() {
     let content = "<?php\nroute('users.posts', ['user' => 1, 'po']);\n";
     let ctx = ctx_at(content, "'po").expect("should detect");
     assert_eq!(ctx.route_name, "users.posts");
-    assert_eq!(ctx.prefix, "po");
+    assert!(content[ctx.content_start_offset..].starts_with("po'"));
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn detects_key_in_a_multiline_parameters_array() {
     let content = "<?php\nroute('users.show', [\n    'us',\n]);\n";
     let ctx = ctx_at(content, "    'us").expect("should detect across lines");
     assert_eq!(ctx.route_name, "users.show");
-    assert_eq!(ctx.prefix, "us");
+    assert!(content[ctx.content_start_offset..].starts_with("us'"));
 }
 
 /// A comment between the call and the key may hold any punctuation; it must
@@ -64,7 +64,7 @@ fn detects_a_key_below_a_comment_holding_brackets_and_quotes() {
         "<?php\nroute('users.show', [   // TODO: check (parameters), don't\n    'us' => 1,\n]);\n";
     let ctx = ctx_at(content, "    'us").expect("should detect past the comment");
     assert_eq!(ctx.route_name, "users.show");
-    assert_eq!(ctx.prefix, "us");
+    assert!(content[ctx.content_start_offset..].starts_with("us'"));
 }
 
 #[test]

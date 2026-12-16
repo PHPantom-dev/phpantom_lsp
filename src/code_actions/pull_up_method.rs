@@ -33,12 +33,13 @@ use super::cursor_context::{CursorContext, MemberContext, find_cursor_context, i
 use super::{CodeActionData, make_code_action_data};
 use crate::Backend;
 use crate::atom::bytes_to_str;
+use crate::backend::file_access::ImportBlock;
 use crate::class_lookup::Fqn;
 use crate::completion::use_edit::{analyze_use_block_in, build_use_edit};
 use crate::references::MemberRefKind;
 use crate::symbol_map::{SymbolKind, SymbolMap};
 use crate::text_position::{byte_range_to_lsp_range, position_to_byte_offset};
-use crate::types::{ClassInfo, ClassLikeKind, SymbolImports, Visibility};
+use crate::types::{ClassInfo, ClassLikeKind, Visibility};
 
 /// The action kind used for the deferred resolve dispatch.
 pub(super) const ACTION_KIND: &str = "refactor.pullUpMethod";
@@ -208,57 +209,6 @@ enum NameKind {
     Constant,
 }
 
-/// How names read at one place in a file: its namespace and imports.
-struct NameScope {
-    namespace: Option<String>,
-    use_map: HashMap<String, String>,
-    imports: SymbolImports,
-    /// The namespace block, when the file declares more than one.
-    block: Option<Span>,
-}
-
-impl NameScope {
-    fn at(program: &Program<'_>, offset: usize) -> Self {
-        let namespaces: Vec<_> = program
-            .statements
-            .iter()
-            .filter_map(|statement| match statement {
-                Statement::Namespace(namespace) => Some(namespace),
-                _ => None,
-            })
-            .collect();
-        let block = namespaces.iter().copied().find(|namespace| {
-            let span = namespace.span();
-            span.start.offset as usize <= offset && offset <= span.end.offset as usize
-        });
-        let mut use_map = HashMap::new();
-        let mut imports = SymbolImports::default();
-        match block {
-            Some(namespace) => Backend::extract_use_statements_from_statements(
-                namespace.statements().iter(),
-                &mut use_map,
-                Some(&mut imports),
-            ),
-            None => Backend::extract_use_statements_from_statements(
-                program.statements.iter(),
-                &mut use_map,
-                Some(&mut imports),
-            ),
-        }
-        Self {
-            namespace: block
-                .and_then(|n| n.name.as_ref())
-                .map(|name| bytes_to_str(name.value()).to_string())
-                .filter(|name| !name.is_empty()),
-            use_map,
-            imports,
-            block: block
-                .filter(|_| namespaces.len() > 1)
-                .map(|n| span_of(n.span())),
-        }
-    }
-}
-
 /// Everything the action needs to know, gathered from the source file.
 struct Plan {
     moved: Moved,
@@ -403,7 +353,7 @@ impl Backend {
         let ctx = self.file_context_at(uri, moved.name_start as u32);
         let (members, mut names) = method_uses(&symbol_map, content, &moved, &ctx);
         let scope = crate::parser::with_parsed_program(content, "pull_up_method", |p, _| {
-            Some(NameScope::at(p, moved.name_start))
+            Some(Backend::import_block_in_program(p, moved.name_start as u32))
         })
         .ok_or(STALE)?;
         for name in names.iter_mut().filter(|name| name.kind != NameKind::Class) {
@@ -608,7 +558,7 @@ impl Backend {
                 let method = method_at(p, name_offset)?;
                 Some((
                     Moved::analyse(p, text, method),
-                    NameScope::at(p, name_offset as usize),
+                    Backend::import_block_in_program(p, name_offset),
                 ))
             })?;
         let moved = &plan.moved;
@@ -650,7 +600,7 @@ impl Backend {
     }
 
     /// What `name` means when written where `scope` reads it.
-    fn read_name(&self, name: &NameUse, scope: &NameScope) -> String {
+    fn read_name(&self, name: &NameUse, scope: &ImportBlock) -> String {
         let text = name.text.as_str();
         match name.kind {
             NameKind::Class => crate::names::resolve_to_fqn(text, &scope.use_map, &scope.namespace),
@@ -658,7 +608,7 @@ impl Backend {
                 let (fqn, fallback) = crate::names::function_lookup_names(
                     text,
                     &scope.use_map,
-                    &scope.imports.functions,
+                    &scope.symbol_imports.functions,
                     &scope.namespace,
                 );
                 match fallback {
@@ -675,7 +625,7 @@ impl Backend {
                 if text.contains('\\') {
                     return crate::names::resolve_to_fqn(text, &scope.use_map, &scope.namespace);
                 }
-                if let Some(fqn) = scope.imports.constants.get(text) {
+                if let Some(fqn) = scope.symbol_imports.constants.get(text) {
                     return fqn.clone();
                 }
                 match &scope.namespace {
@@ -716,7 +666,10 @@ impl Backend {
 
         let (scope, declared_here) =
             crate::parser::with_parsed_program(parent_content, "pull_up_method", |p, _| {
-                Some((NameScope::at(p, open), declared_short_names(p)))
+                Some((
+                    Backend::import_block_in_program(p, open as u32),
+                    declared_short_names(p),
+                ))
             })
             .ok_or(STALE)?;
 
@@ -775,7 +728,7 @@ impl Backend {
         let mut edits: Vec<TextEdit> = Vec::new();
         if !imports.is_empty() {
             imports.sort_by_key(|fqn| fqn.to_lowercase());
-            let use_block = analyze_use_block_in(parent_content, scope.block);
+            let use_block = analyze_use_block_in(parent_content, scope.range);
             for (i, fqn) in imports.iter().enumerate() {
                 if let Some(mut import) = build_use_edit(fqn, &use_block, &scope.namespace) {
                     if i > 0 {
@@ -809,7 +762,7 @@ impl Backend {
     fn can_import(
         &self,
         fqn: &str,
-        scope: &NameScope,
+        scope: &ImportBlock,
         declared_here: &HashSet<String>,
         planned: &[String],
     ) -> bool {
