@@ -224,4 +224,191 @@ Each item must include:
 
 # Outstanding items
 
-No outstanding items.
+## Delete the stray `loops.rs.orig`
+
+`src/type_engine/variable/forward_walk/loops.rs.orig` is a patch leftover
+committed with 47f7b1d3d. It is not compiled, its doc comments have
+already drifted from `loops.rs`, and anyone grepping the forward walker
+reads it as live code.
+
+**What to do:** delete `src/type_engine/variable/forward_walk/loops.rs.orig`.
+
+## Split the JSON and `filter_var` returns out of `call_site_returns.rs`
+
+`src/type_engine/type_ops/call_site_returns.rs` (1,610 lines) already
+keeps most function families in submodules (`array_search`, `date_create`,
+`parse_url`, `preg_split`, `scanf`, ...), but two large families still sit
+inline: the JSON returns (`json_encode_return`, `json_decode_return`,
+`JsonValue` and its `Deserialize` impl, `json_value_type`, lines 518 to
+731) and the `filter_var` family (`filter_flags` through
+`filter_failure`, plus `mask_value` and `term_value`, lines 1246 to 1516).
+
+**What to do:** move the JSON items into
+`src/type_engine/type_ops/call_site_returns/json.rs` and the filter items
+into `src/type_engine/type_ops/call_site_returns/filter.rs`, the way the
+existing submodules are laid out. The helpers other families share
+(`literal_int`, `bitmask_sets_flag`, `split_bitwise_or`, `without_false`,
+`flatten_union`) stay in the parent and become `pub(super)`.
+
+## Move property writes out of `forward_walk/assignment.rs`
+
+`src/type_engine/variable/forward_walk/assignment.rs` (2,270 lines, +1,043
+since 1.1.0) handles plain, compound, reference and property
+assignments. The property-write code is a self-contained concern:
+`process_property_assignment`, `record_property_write`,
+`propagate_property_write`, `record_property_write_at`,
+`written_property_declaration`, `stored_property_types`,
+`stored_values`, `holds_value`, `is_property_target` (lines 562 to 972),
+and `writes_hidden_property_through_set` and
+`property_write_dispatches_to_magic_set` (lines 1587 to 1678).
+
+**What to do:** move those functions into a new
+`src/type_engine/variable/forward_walk/property_writes.rs`, declared in
+`forward_walk/mod.rs`, keeping their current visibility. Update the
+callers in `assignment.rs`, `foreach.rs`, `array_assignment.rs` and
+wherever else `record_property_write` and `is_property_target` are
+imported.
+
+## Split `inline_method/plan.rs` along its section markers
+
+`src/code_actions/inline_method/plan.rs` (1,680 lines, new since 1.1.0)
+is already divided by `// ───` headings into expression facts, tree
+helpers, the callee (lines 459 to 954), the call (955 to 1172) and the
+plan (1173 onwards).
+
+**What to do:** move the callee section (`Nesting`, `impl Callee`,
+`this_member`, `is_this`, `recursive_member`, `walk_body`,
+`binding_group`) into `src/code_actions/inline_method/callee.rs` and the
+call section (`call_name_at`, `call_name`, `impl CallSite`) into
+`src/code_actions/inline_method/call_site.rs`. The type definitions and
+the expression and tree helpers stay in `plan.rs`, made `pub(super)` where
+the new files need them.
+
+## Separate parsing, diagnostics and completion in `magento/xml_names.rs`
+
+`src/magento/xml_names.rs` (1,427 lines) reads the class and method names
+Magento XML files write (lines 52 to 557), then holds a Backend impl that
+reports diagnostics on them (`collect_magento_xml_name_diagnostics`,
+`collect_magento_xml_method_diagnostics`, `magento_xml_method_problem`,
+`collect_magento_webapi_route_diagnostics`) and offers completion on them
+(`magento_xml_class_completion`, `magento_class_name_completion`,
+`magento_xml_method_completion`). Three jobs in one file.
+
+**What to do:** move the diagnostic methods into
+`src/magento/xml_name_diagnostics.rs` and the completion methods into
+`src/magento/xml_name_completion.rs`, each with its own `impl Backend`.
+`xml_names.rs` keeps the reading (`read_xml_names`, `xml_name_spans`,
+`class_typing_start`, `tag_attribute` and their helpers) and the small
+lookups (`reads_magento_xml_names`, `magento_named_class`,
+`magento_subject_classes`).
+
+## Move the `diagnostics/mod.rs` tests into their own file
+
+`src/diagnostics/mod.rs` is 1,430 lines, of which lines 416 to 1430 are
+its `tests` module. The rest is the module declarations and two range
+helpers, so the file is a thin layer apart from the tests.
+
+**What to do:** move the `pub(crate) mod tests` body into
+`src/diagnostics/tests.rs` and leave `#[cfg(test)] pub(crate) mod tests;`
+in `mod.rs`.
+
+## Share the test helpers copied across the framework test files
+
+These helpers are byte-identical in three or more files under
+`tests/integration/`:
+
+- `relative(dir, uri)` in 14 `magento_*.rs` files (`magento_acl_resources`,
+  `magento_view_files`, `magento_extension_attributes`,
+  `magento_menu_items`, `magento_db_tables`, `magento_layout_methods`,
+  `magento_xml_names`, `magento_layout_names`, `magento_routes`,
+  `magento_template_names`, `magento_module_names`,
+  `magento_data_fixtures`, `magento_config_paths`, `magento_ui_components`).
+- `references(backend, uri, position) -> Vec<(Uri, u32)>` in 7 files
+  (`yii_routes`, `symfony_routes`, `symfony_serializer_groups`,
+  `symfony_forms`, `drupal_mixed_workspace`, `symfony_templates`,
+  `symfony_container`). It re-implements `common::find_references`.
+- `definitions(backend, uri, position) -> Vec<(Uri, u32)>` in 5 files
+  (`symfony_routes`, `symfony_service_calls`, `symfony_forms`,
+  `symfony_templates`, `drupal_mixed_workspace`). It re-implements
+  `common::goto_definition_at` plus `common::definition_locations`, and
+  panics on location links where the shared one converts them.
+- `store(open)` in 8 `magento_*.rs` files (`magento_acl_resources`,
+  `magento_extension_attributes`, `magento_layout_names`,
+  `magento_db_tables`, `magento_events`, `magento_declaration_names`,
+  `magento_module_names`, `magento_config_paths`), identical apart from
+  the file-local `COMPOSER` and `FILES` it reads.
+- `hover(backend, uri, position) -> String` in `twig_callables`,
+  `twig_variables` and `twig_variable_types`.
+
+**What to do:** in `tests/integration/common/mod.rs`, add
+`relative_path(dir, uri)`, `reference_lines(backend, uri, position)` (on
+top of `find_references`, sorted), `definition_lines(backend, uri,
+position)` (on top of `goto_definition_at` and `definition_locations`),
+`magento_store(composer, files, open)` and `hover_string(backend, uri,
+position)`, then delete the copies and call the shared ones from each
+file listed above.
+
+## Share the lazily built index and the string-key references lookup
+
+Eleven Magento indexes repeat the same double-checked build of an
+`RwLock<Option<Arc<T>>>` guarded by a `building: Mutex<()>` (about 15
+lines each): `magento_acl_resources` in `src/magento/acl.rs`, and the
+matching getters in `config_paths.rs`, `db_schema.rs`, `di.rs`,
+`events.rs`, `extension_attributes.rs`, `layout.rs`, `menu.rs`,
+`routes.rs`, `webapi.rs` and `webapi_docblocks.rs`, plus
+`header_subtypes` in `src/subtype_index.rs`. Each state struct also
+repeats the same `clear()`.
+
+Seven of them then repeat the same 20-line "references to a string key,
+plus its declarations when asked" method: build the reference key,
+snapshot the symbol maps, call `find_string_key_usages`, and append each
+declaration location not already found (`magento_acl_resource_references`
+in `acl.rs`, and the same in `db_schema.rs`, `layout_names.rs`,
+`menu.rs`, `module_names.rs`, `routes.rs`, `ui_components.rs`).
+
+**What to do:** add a `LazyIndex<T>` type (in a new `src/lazy_index.rs`)
+holding the lock pair, with `get_or_build(&self, build: impl FnOnce() ->
+T) -> Arc<T>` and `clear(&self)`, and replace the hand-written pairs in
+the files above with it (`layout.rs` keeps its components check in front
+of the call). Add a `Backend::string_key_references_with(kind, key,
+include_declaration, declarations: impl FnOnce() -> Vec<Location>)`
+helper beside `find_string_key_usages` in `src/references/`, and make the
+seven Magento methods call it.
+
+## Evict the Symfony routing-file and Blade multi-file caches, and set the Magento block names
+
+Two per-file caches have no eviction path:
+
+- `ForeignRoutingFiles::files` in `src/symfony/route_world.rs` keys each
+  routing file read from disk by path and is never cleared, not on a
+  workspace reload and not when the file is gone (a deleted file returns
+  early from `foreign_routing_file` and its entry stays).
+- `BladeState::multi_file_classes` in `src/blade/state.rs` keeps a copied
+  `ClassInfo` for each multi-file Livewire component ever named, and
+  `forget_blade_uri` does not drop the entries of a deleted component's
+  PHP file.
+
+Separately, `rendering` in `src/magento/layout.rs` (line 446) dedups the
+block names of every applicable layout through a `Vec<&str>` and
+`contains`, which is quadratic in the number of named blocks a template's
+layouts declare (thousands in Magento core).
+
+**What to do:** in `route_world.rs`, remove the entry when
+`std::fs::metadata` fails, and clear the cache in
+`refresh_symfony_kernel_config` (`src/symfony/kernel.rs`), beside the
+other state it forgets when the kernel's configuration moves. In
+`src/blade/state.rs`, make `forget_blade_uri` drop the
+`multi_file_classes` entries whose `uri` is the forgotten one. In
+`layout.rs`, make `seen` a `HashSet<&str>`.
+
+## Log a rejected capability registration
+
+`src/backend/startup.rs` (line 520) and `src/indexing/watch.rs` (lines
+771 to 777) discard the result of `register_capability` and
+`unregister_capability`. When a client refuses the watched-files
+registration, PHPantom never hears about changes on disk and nothing in
+the log says why.
+
+**What to do:** in both places, report the error at `MessageType::WARNING`
+the way `Backend::log` (`src/progress.rs`) sends a message, instead of
+`let _ =`.
