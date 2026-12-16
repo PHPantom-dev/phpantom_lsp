@@ -18,7 +18,7 @@ class A {}
 function bar($x): void {
     match (true) {
         $x instanceof A, is_string($x) => (function () use ($x) {
-            assertType('A|string', $x); // SKIP A `match (true)` arm listing several conditions narrows to `never` (PHPantom gives `never`)
+            assertType('A|string', $x);
             $_ = 1;
         })(),
         default => null,

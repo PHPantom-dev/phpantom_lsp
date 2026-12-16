@@ -1280,6 +1280,50 @@ impl<'b> ArmTest<'b> {
     }
 }
 
+/// Narrow `scope` to what the body of `arm` runs under, for walks that
+/// reach into one arm without walking the `match` around it (the closures
+/// an arm holds): every condition of the arms tested before it failed, and
+/// then one of its own matched.  `default` is tested last, wherever it is
+/// written.  See [`ForwardWalker::match_arms`].
+pub(crate) fn apply_match_arm_body_narrowing<'b>(
+    match_expr: &'b Match<'b>,
+    arm: &'b MatchArm<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let test = if match_expr.expression.is_true() {
+        ArmTest::True
+    } else {
+        ArmTest::Subject(match_expr.expression)
+    };
+    for earlier in match_expr.arms.iter() {
+        if std::ptr::eq(earlier, arm) {
+            break;
+        }
+        if let MatchArm::Expression(expr_arm) = earlier {
+            for condition in expr_arm.conditions.iter() {
+                test.narrow_failed(condition, scope, ctx);
+            }
+        }
+    }
+    if let MatchArm::Expression(expr_arm) = arm {
+        let conditions: Vec<&'b Expression<'b>> = expr_arm.conditions.iter().copied().collect();
+        test.narrow_matched(&conditions, scope, ctx);
+    } else {
+        let after = match_expr
+            .arms
+            .iter()
+            .skip_while(|earlier| !std::ptr::eq(*earlier, arm));
+        for later in after {
+            if let MatchArm::Expression(expr_arm) = later {
+                for condition in expr_arm.conditions.iter() {
+                    test.narrow_failed(condition, scope, ctx);
+                }
+            }
+        }
+    }
+}
+
 /// Whether the operator always evaluates both of its operands, unlike the
 /// short-circuiting `&&`, `||` and `??`.
 fn evaluates_both_operands(operator: &BinaryOperator<'_>) -> bool {

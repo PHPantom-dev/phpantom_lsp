@@ -57,23 +57,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1120. A `match (true)` arm listing several conditions narrows to `never`
-
-**Impact: Medium · Complexity: Low**
-
-```php
-match (true) {
-    is_int($x), is_string($x) => (function () use ($x) {
-        $x;   // `never`, should be `int|string`
-    })(),
-    default => null,
-};
-```
-
-An arm with more than one condition should narrow by their union (any of
-them may have matched); it narrows by all of them at once. Found by mir's
-three `match_true_comma_*.phpt` (`tests/mir/generics/`).
-
 ### B1123. A call through a closure, a dynamic name or a static method keeps property narrowing it could change
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -163,6 +146,22 @@ becomes `object|string` and a `scalar` becomes `string`. Found by five mir
 cases in `tests/mir/type_check_mismatch/`.
 
 ## Array types
+
+### B1141. Conditional literal-key array writes are slow again
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$data = [];
+if ($flag) { $data['k0'] = 0; }
+if ($flag) { $data['k1'] = 1; }
+// … 300 of these
+```
+
+The diagnostic pass over 300 such writes takes 9 to 10 s on a debug build,
+where it measured about 1 s when the proofs these writes leave behind were
+bounded. `diag_timing::conditional_array_writes_stay_bounded` fails its 8 s
+budget, also when run on its own.
 
 ### B1115. A ternary between shapes holding an `int` and a `float` keeps only the `float`
 

@@ -244,22 +244,9 @@ pub(crate) fn walk_closures_in_expr<'b>(
         Expression::Match(m) => {
             walk_closures_in_expr(m.expression, outer_scope, ctx, None);
             for arm in m.arms.iter() {
-                let MatchArm::Expression(expr_arm) = arm else {
-                    walk_closures_in_expr(arm.expression(), outer_scope, ctx, None);
-                    continue;
-                };
-                if m.expression.is_true() {
-                    walk_closures_in_branch(expr_arm.expression, outer_scope, ctx, |scope| {
-                        for condition in expr_arm.conditions.iter() {
-                            apply_condition_narrowing(condition, scope, ctx);
-                        }
-                    });
-                } else {
-                    walk_closures_in_branch(expr_arm.expression, outer_scope, ctx, |scope| {
-                        let conditions: Vec<_> = expr_arm.conditions.iter().copied().collect();
-                        apply_subject_match_narrowing(m.expression, &conditions, true, scope, ctx);
-                    });
-                }
+                walk_closures_in_branch(arm.expression(), outer_scope, ctx, |scope| {
+                    apply_match_arm_body_narrowing(m, arm, scope, ctx);
+                });
             }
         }
         Expression::Instantiation(inst) => {

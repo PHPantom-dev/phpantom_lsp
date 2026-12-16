@@ -17,7 +17,7 @@ use function PHPStan\Testing\assertType;
 function bar($x): void {
     match (true) {
         is_int($x), is_string($x) => (function () use ($x) {
-            assertType('int|string', $x); // SKIP A `match (true)` arm listing several conditions narrows to `never` (PHPantom gives `never`)
+            assertType('int|string', $x);
             $_ = 1;
         })(),
         default => null,

@@ -1618,6 +1618,14 @@ fn expression_narrowing_reaches_closures_created_in_the_narrowed_branch() {
             "$run = match (true) { $c !== null => fn () => $this->take($c), default => null };",
         ),
         (
+            "match (true) default arm below a failed arm",
+            "$run = match (true) { $c === null => null, default => fn () => $this->take($c) };",
+        ),
+        (
+            "match (true) arm below a failed arm",
+            "$run = match (true) { $c === null => null, rand() > 0 => fn () => $this->take($c), default => null };",
+        ),
+        (
             "ternary in an array element",
             "$run = [$c ? fn () => $this->take($c) : null];",
         ),
@@ -1683,6 +1691,10 @@ fn closures_outside_the_narrowed_branch_still_see_null() {
         (
             "match (true) default arm",
             "$run = match (true) { $c !== null => null, default => fn () => $this->take($c) };",
+        ),
+        (
+            "match (true) arm where another condition may have matched",
+            "$run = match (true) { $c !== null, rand() > 0 => fn () => $this->take($c), default => null };",
         ),
         (
             "after the ternary",

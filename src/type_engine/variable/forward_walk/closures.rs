@@ -1190,26 +1190,16 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 else {
                     return false;
                 };
-                let MatchArm::Expression(expr_arm) = arm else {
-                    expr = arm.expression();
-                    inferred_params = None;
-                    continue;
-                };
-                if !span_holds_cursor(expr_arm.expression, ctx) {
+                if let MatchArm::Expression(expr_arm) = arm
+                    && !span_holds_cursor(expr_arm.expression, ctx)
+                {
                     return expr_arm
                         .conditions
                         .iter()
                         .any(|condition| try_enter_closure_expr(condition, scope, ctx, None));
                 }
-                return try_enter_closure_in_branch(expr_arm.expression, scope, ctx, |s| {
-                    if m.expression.is_true() {
-                        for condition in expr_arm.conditions.iter() {
-                            apply_condition_narrowing(condition, s, ctx);
-                        }
-                    } else {
-                        let conditions: Vec<_> = expr_arm.conditions.iter().copied().collect();
-                        apply_subject_match_narrowing(m.expression, &conditions, true, s, ctx);
-                    }
+                return try_enter_closure_in_branch(arm.expression(), scope, ctx, |s| {
+                    apply_match_arm_body_narrowing(m, arm, s, ctx);
                 });
             }
             Expression::Binary(bin) => {

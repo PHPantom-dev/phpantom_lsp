@@ -19,7 +19,7 @@ class B implements Foo {}
 function bar(Foo $foo): void {
     match (true) {
         $foo instanceof A, $foo instanceof B => (function () use ($foo) {
-            assertType('A|B', $foo); // SKIP A `match (true)` arm listing several conditions narrows to `never` (PHPantom gives `never`)
+            assertType('A|B', $foo);
             $_ = 1;
         })(),
         default => null,
