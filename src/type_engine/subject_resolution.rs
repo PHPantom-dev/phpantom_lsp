@@ -77,10 +77,12 @@ pub(crate) fn resolve_subject_type(
             let fqn = find_enclosing_class_fqn(ctx.local_classes, access_offset)?;
             Some(PhpType::static_type(atom(&fqn)))
         }
-        "$this" => match find_enclosing_class_fqn(ctx.local_classes, access_offset) {
-            Some(fqn) => Some(PhpType::this_type(atom(&fqn))),
-            // A template outside any class types `$this` with a `@var` tag,
-            // which the forward walker reads like any other variable's.
+        // Unlike the class keywords, `$this` outside a class does not fall
+        // back to some class the file declares: a template types it with a
+        // `@var` tag and a bound closure through its binding, both of which
+        // the forward walker reads like any other variable's.
+        "$this" => match class_enclosing(ctx.local_classes, access_offset) {
+            Some(cls) => Some(PhpType::this_type(cls.fqn())),
             None => crate::type_engine::variable::resolution::resolve_variable_php_type(VarQuery {
                 loaders: Loaders::with_function(Some(ctx.function_loader)),
                 ..VarQuery::new(trimmed, ctx.file(), None, access_offset)
@@ -146,27 +148,29 @@ pub(crate) fn resolve_subject_type(
     }
 }
 
-/// Find the FQN of the class enclosing `offset`.
+/// The named class whose declaration encloses `offset`.
+fn class_enclosing(local_classes: &[Arc<ClassInfo>], offset: u32) -> Option<&Arc<ClassInfo>> {
+    local_classes.iter().find(|c| {
+        // Use the declaration start (which includes leading attributes) so
+        // a `self::` reference inside a class-level attribute, which sits
+        // before the body braces, still maps to the class it decorates.
+        let start = if c.decl_start_offset != 0 {
+            c.decl_start_offset
+        } else {
+            c.start_offset
+        };
+        !c.name.starts_with("__anonymous@") && offset >= start && offset <= c.end_offset
+    })
+}
+
+/// Find the FQN of the class enclosing `offset`, else the file's first
+/// named class.
 fn find_enclosing_class_fqn(local_classes: &[Arc<ClassInfo>], offset: u32) -> Option<String> {
-    let cls = local_classes
-        .iter()
-        .find(|c| {
-            // Use the declaration start (which includes leading
-            // attributes) so a `self::` reference inside a class-level
-            // attribute, which sits before the body braces, still maps
-            // to the class it decorates.
-            let start = if c.decl_start_offset != 0 {
-                c.decl_start_offset
-            } else {
-                c.start_offset
-            };
-            !c.name.starts_with("__anonymous@") && offset >= start && offset <= c.end_offset
-        })
-        .or_else(|| {
-            local_classes
-                .iter()
-                .find(|c| !c.name.starts_with("__anonymous@"))
-        })?;
+    let cls = class_enclosing(local_classes, offset).or_else(|| {
+        local_classes
+            .iter()
+            .find(|c| !c.name.starts_with("__anonymous@"))
+    })?;
 
     Some(cls.fqn().to_string())
 }
