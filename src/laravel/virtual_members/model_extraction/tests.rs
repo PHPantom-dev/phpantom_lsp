@@ -134,6 +134,118 @@ class EventRecord {}
 }
 
 #[test]
+fn laravel_model_table_reads_literal_keys_by_position_and_name() {
+    use crate::laravel::virtual_members::LaravelModelProvider;
+    use crate::test_fixtures::no_loader;
+    use crate::virtual_members::VirtualMemberProvider;
+
+    for (attribute, name, key, ty) in [
+        (
+            "Storage(null, 'uuid', 'string', false)",
+            None,
+            "uuid",
+            "string",
+        ),
+        (
+            "Storage('users', 'code', keyType: 'string')",
+            Some("users"),
+            "code",
+            "string",
+        ),
+        (
+            "Storage(keyType: 'string', key: 'ref', name: 'accounts')",
+            Some("accounts"),
+            "ref",
+            "string",
+        ),
+        (
+            r"\Illuminate\Database\Eloquent\Attributes\Table(key: 'number')",
+            None,
+            "number",
+            "int",
+        ),
+        ("Storage(keyType: 'string')", None, "id", "string"),
+        (
+            "Storage(key: (('uuid')), keyType: ('string'))",
+            None,
+            "uuid",
+            "string",
+        ),
+        (
+            "Storage(key: self::KEY, keyType: 'string')",
+            None,
+            "id",
+            "string",
+        ),
+        (
+            "Storage(key: 'u' . 'uid', keyType: self::TYPE)",
+            None,
+            "id",
+            "int",
+        ),
+        ("Table(key: 'uuid', keyType: 'string')", None, "id", "int"),
+    ] {
+        let src = format!(
+            r"<?php
+namespace App;
+use Illuminate\Database\Eloquent\Attributes\Table as Storage;
+#[{attribute}]
+class Member extends \Illuminate\Database\Eloquent\Model {{
+    public $timestamps = false;
+}}"
+        );
+        let classes = Backend::parse_php_versioned_with_namespaces(&src, None);
+        let model = &classes[0].0;
+        assert_eq!(
+            model.laravel().unwrap().table_name.as_deref(),
+            name,
+            "{attribute}"
+        );
+        let members = LaravelModelProvider.provide(model, &no_loader, None);
+        let keys: Vec<_> = members
+            .properties
+            .iter()
+            .map(|property| (property.name.as_str(), property.type_hint_str()))
+            .collect();
+        assert_eq!(keys, [(key, Some(ty.into()))], "{attribute}");
+    }
+}
+
+#[test]
+fn laravel_model_table_applies_to_escaped_default_properties() {
+    let src = r#"<?php
+use Illuminate\Database\Eloquent\Attributes\Table;
+#[Table(key: 'uuid', keyType: 'string')]
+class Member extends \Illuminate\Database\Eloquent\Model {
+    protected $primaryKey = "\x69d";
+    protected $keyType = "\x69nt";
+}"#;
+    let classes = Backend::parse_php_versioned_with_namespaces(src, None);
+    let metadata = classes[0].0.laravel().unwrap();
+    assert_eq!(metadata.effective_primary_key(), ("uuid", "string"));
+}
+
+#[test]
+fn laravel_model_table_casts_string_keys_case_insensitively() {
+    use crate::laravel::virtual_members::LaravelModelProvider;
+    use crate::test_fixtures::no_loader;
+    use crate::virtual_members::VirtualMemberProvider;
+
+    let src = r"<?php
+use Illuminate\Database\Eloquent\Attributes\Table;
+#[Table(key: 'uuid', keyType: ' String ')]
+class Member extends \Illuminate\Database\Eloquent\Model {}";
+    let classes = Backend::parse_php_versioned_with_namespaces(src, None);
+    let members = LaravelModelProvider.provide(&classes[0].0, &no_loader, None);
+    let key = members
+        .properties
+        .iter()
+        .find(|p| p.name == "uuid")
+        .unwrap();
+    assert_eq!(key.type_hint_str().as_deref(), Some("string"));
+}
+
+#[test]
 fn local_connection_and_table_attributes_are_ignored() {
     let src = r#"<?php
 namespace App\Models;
@@ -569,4 +681,55 @@ class Record {}
         metadata.declared,
         FILLABLE_ATTRIBUTE | HIDDEN_ATTRIBUTE | UNGUARDED_ATTRIBUTE
     );
+}
+
+#[test]
+fn key_declaring_traits_only_reach_models() {
+    use std::sync::Arc;
+
+    use crate::class_lookup::Fqn;
+    use crate::types::ClassInfo;
+
+    let src = r"<?php
+trait HasCode {
+    protected $primaryKey = 'code';
+    protected $keyType = 'string';
+    public function getKeyName(): string { return 'code'; }
+}
+class Plain { use HasCode; }
+class Member extends Model { use HasCode; }
+";
+    // The parser leaves names as written; the backend resolves them later.
+    let classes: Vec<Arc<ClassInfo>> = Backend::parse_php_versioned_with_namespaces(src, None)
+        .into_iter()
+        .map(|(mut class, _)| {
+            if class.parent_class.is_some() {
+                class.parent_class = Some(atom("Illuminate\\Database\\Eloquent\\Model"));
+            }
+            Arc::new(class)
+        })
+        .collect();
+    let find = |fqn: &str| classes.iter().find(|c| c.fqn().as_str() == fqn).cloned();
+    let model = ClassInfo {
+        name: atom("Model"),
+        file_namespace: Some(atom("Illuminate\\Database\\Eloquent")),
+        ..ClassInfo::default()
+    };
+    let loader = |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
+        if name.as_str() == "Illuminate\\Database\\Eloquent\\Model" {
+            Some(Arc::new(model.clone()))
+        } else {
+            find(name.as_str())
+        }
+    };
+
+    let plain = crate::resolve_class_fully(&find("Plain").unwrap(), &loader);
+    assert!(plain.laravel().is_none_or(|l| l.primary_key.is_none()
+        && l.key_type.is_none()
+        && !l.has_get_key_name_method));
+
+    let member = crate::resolve_class_fully(&find("Member").unwrap(), &loader);
+    let laravel = member.laravel().unwrap();
+    assert_eq!(laravel.primary_key.as_deref(), Some("code"));
+    assert!(laravel.has_get_key_name_method);
 }

@@ -556,6 +556,11 @@ fn laravel_meta(l: &LaravelMetadata) -> Sz {
     if let Some(ids) = &l.unique_ids {
         z += vs(ids);
     }
+    if let Some(table) = &l.table_primary_key {
+        z.add(size_of::<crate::types::TablePrimaryKey>());
+        z += s(&table.key);
+        z += s(&table.key_type);
+    }
     for o in [
         &l.connection_name,
         &l.table_name,

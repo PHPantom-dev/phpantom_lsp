@@ -2416,6 +2416,12 @@ check(
         === $uuidOrder->id . ':' . $ulidDelivery->tracking_id
 );
 
+$membership = new \App\Models\Membership();
+$membership->uuid = 'f348d500-ef37-4f0f-a3dc-e48a8964709f';
+check('Table sets the primary key name', $membership->getKeyName() === 'uuid');
+check('Table sets the primary key type', $membership->getKeyType() === 'string');
+check('The membership demo reads the primary key', (new \App\Demo())->membershipKey($membership) === $membership->getKey());
+
 // ─── Class-based casts ──────────────────────────────────────────────────────
 
 check(

@@ -357,39 +357,6 @@ Larastan fixed the same gaps in `eca04bfd` (`foreignUuidFor()`,
 functions), `84bb905e` and `8f878f21` (constants as column and table
 names).
 
-#### L92. `#[Table]`'s `key`, `keyType` and `incrementing` arguments are not read
-
-**Impact: Low · Complexity: Low**
-
-```php
-#[Table(name: 'users', key: 'uuid', keyType: 'string')]
-class Member extends Model {}
-
-$member->uuid;   // unknown; should be string
-$member->id;     // int; Member has no id key
-```
-
-Laravel 13's `#[Table]` takes `key`, `keyType`, `incrementing`,
-`timestamps` and `dateFormat` besides `name`, and
-`Model::initializeModelAttributes()` copies each onto the model when the
-property still has its default (`$primaryKey === 'id'`,
-`$keyType === 'int'`). PHPantom reads only `name`
-(`extract_laravel_model_string_attribute()` in
-`virtual_members/laravel/model_extraction/attributes.rs` takes the first
-positional or the `name:` argument). The primary-key property the model
-provider synthesizes reads `$primaryKey` and `$keyType`
-(`model_extraction/mod.rs`) but not the attribute, so a model keyed by
-attribute gets an `int $id` instead of a `string $uuid`. `incrementing`
-is read nowhere, from the attribute, `$incrementing` or
-`#[WithoutIncrementing]`; it decides nothing PHPantom types today, so
-read it with the rest only if a consumer needs it. `timestamps: false`
-and `#[WithoutTimestamps]` belong to the timestamps bullet in L75.
-
-The Larastan fixture models `tests/larastan/app/MemberWithCustomKey.php`
-and `MemberWithNonIncrementingStringKey.php` exist, but no assertion uses
-them; add ones for the key name and type. Larastan picked the attribute
-up in `3bb4dcd0` by calling `initializeModelAttributes()`.
-
 ---
 
 ## Laravel string-context intelligence (completion, hover, diagnostics)

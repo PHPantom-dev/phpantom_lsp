@@ -27,6 +27,7 @@ use App\Models\CustomerProfile;
 use App\Models\Danish;
 use App\Models\Delivery;
 use App\Models\Loaf;
+use App\Models\Membership;
 use App\Models\PostCollection;
 use App\Models\Review;
 use App\Models\ReviewCollection;
@@ -89,6 +90,12 @@ class Demo
         $trackingId = $delivery->tracking_id; // HasUlids, custom primary key → string
 
         return $orderId . ':' . $trackingId;
+    }
+
+    // Try: hover over uuid. The model's #[Table] sets the key type to string.
+    public function membershipKey(Membership $membership): string
+    {
+        return $membership->uuid;
     }
 
     // ── Eloquent Virtual Properties ─────────────────────────────────────────

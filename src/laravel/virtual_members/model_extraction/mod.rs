@@ -15,10 +15,14 @@
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
-use crate::atom::{Atom, atom, bytes_to_str};
+use crate::atom::{Atom, AtomSet, atom, bytes_to_str};
+use crate::class_lookup::ResolvedClassLoader;
 use crate::parser::DocblockCtx;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{CastSources, LaravelMetadata, MethodInfo, model_declaration};
+use crate::types::{
+    CastSources, ClassInfo, ClassLikeKind, LaravelMetadata, MethodInfo, TablePrimaryKey,
+    model_declaration,
+};
 use crate::util::short_name;
 
 use super::relationships::{
@@ -189,6 +193,9 @@ pub(crate) fn extract_laravel_trait_metadata<'a>(
     let morph_type_columns = extract_morph_type_columns(trait_def.members.iter(), content);
     let config_related_models = extract_config_related_models(trait_def.members.iter(), content);
     let table_name = extract_string_property(trait_def.members.iter(), content, "table");
+    let (_, table_primary_key) =
+        extract_laravel_table_attribute(&trait_def.attribute_lists, content, doc_ctx);
+    let (primary_key, key_type) = extract_key_properties(trait_def.members.iter(), content);
     let has_get_table_method = methods.iter().any(|method| {
         !method.is_abstract && !method.is_virtual && method.name.eq_ignore_ascii_case("getTable")
     });
@@ -210,6 +217,9 @@ pub(crate) fn extract_laravel_trait_metadata<'a>(
         || !morph_type_columns.is_empty()
         || !config_related_models.is_empty()
         || table_name.is_some()
+        || table_primary_key.is_some()
+        || primary_key.is_some()
+        || key_type.is_some()
         || has_get_table_method
         || custom_builder.is_some())
     .then(|| {
@@ -220,6 +230,9 @@ pub(crate) fn extract_laravel_trait_metadata<'a>(
             morph_type_columns,
             config_related_models,
             table_name,
+            table_primary_key,
+            primary_key,
+            key_type,
             has_get_table_method,
             custom_builder,
             ..Default::default()
@@ -353,7 +366,9 @@ pub(crate) fn extract_laravel_metadata<'a>(
         extract_laravel_connection_attribute(&class.attribute_lists, content, doc_ctx)
             .or_else(|| extract_string_property(class.members.iter(), content, "connection"));
 
-    let table_name = extract_laravel_table_attribute(&class.attribute_lists, content, doc_ctx)
+    let (table_name, table_primary_key) =
+        extract_laravel_table_attribute(&class.attribute_lists, content, doc_ctx);
+    let table_name = model_attribute_name(table_name, content)
         .or_else(|| extract_string_property(class.members.iter(), content, "table"));
 
     let has_get_connection_name_method = methods
@@ -363,8 +378,7 @@ pub(crate) fn extract_laravel_metadata<'a>(
         .iter()
         .any(|m| m.name.eq_ignore_ascii_case("getTable"));
 
-    let primary_key = extract_string_property(class.members.iter(), content, "primaryKey");
-    let key_type = extract_string_property(class.members.iter(), content, "keyType");
+    let (primary_key, key_type) = extract_key_properties(class.members.iter(), content);
     let has_get_key_name_method = methods
         .iter()
         .any(|m| m.name.eq_ignore_ascii_case("getKeyName"));
@@ -409,6 +423,7 @@ pub(crate) fn extract_laravel_metadata<'a>(
         table_name,
         has_get_connection_name_method,
         has_get_table_method,
+        table_primary_key,
         primary_key,
         key_type,
         has_get_key_name_method,
@@ -497,6 +512,7 @@ fn cast_parts(meta: &LaravelMetadata, flags: u16) -> (Option<&[CastEntry]>, Opti
 /// [`inherit_model_metadata`].
 pub(crate) fn has_inheritable_model_metadata(meta: &LaravelMetadata) -> bool {
     declared_flags(meta) != 0
+        || meta.table_primary_key.is_some()
         || meta.primary_key.is_some()
         || meta.key_type.is_some()
         || meta.timestamps.is_some()
@@ -561,13 +577,8 @@ pub(crate) fn inherit_model_metadata(child: &mut LaravelMetadata, parent: &Larav
 
     child.declared = child_flags | inherited;
 
-    fn inherit<T: std::clone::Clone>(own: &mut Option<T>, parent: &Option<T>) {
-        if own.is_none() {
-            own.clone_from(parent);
-        }
-    }
-    inherit(&mut child.primary_key, &parent.primary_key);
-    inherit(&mut child.key_type, &parent.key_type);
+    inherit(&mut child.table_primary_key, &parent.table_primary_key);
+    inherit_key_properties(child, parent);
     inherit(&mut child.timestamps, &parent.timestamps);
     inherit(&mut child.created_at_name, &parent.created_at_name);
     inherit(&mut child.updated_at_name, &parent.updated_at_name);
@@ -580,15 +591,44 @@ pub(crate) fn inherit_model_metadata(child: &mut LaravelMetadata, parent: &Larav
     child.has_get_key_name_method |= parent.has_get_key_name_method;
 }
 
-/// Inherit attributes from a directly used trait, after the class's own
-/// attributes and before those on its parent class.
-pub(crate) fn inherit_model_column_attributes(
-    child: &mut LaravelMetadata,
-    parent: &LaravelMetadata,
+fn inherit<T: std::clone::Clone>(own: &mut Option<T>, parent: &Option<T>) {
+    if own.is_none() {
+        own.clone_from(parent);
+    }
+}
+
+fn inherit_key_properties(child: &mut LaravelMetadata, parent: &LaravelMetadata) {
+    inherit(&mut child.primary_key, &parent.primary_key);
+    inherit(&mut child.key_type, &parent.key_type);
+}
+
+/// PHP composes properties through nested traits. Laravel only reads
+/// attributes on the traits directly used at each class level.
+pub(crate) fn inherit_model_trait_metadata(
+    class: &mut ClassInfo,
+    source: &ClassInfo,
+    depth: u32,
+    class_loader: &ResolvedClassLoader<'_>,
 ) {
-    let inherited = parent.declared
-        & !child.declared
-        & (model_declaration::COLUMN_ATTRIBUTES | model_declaration::UNGUARDED_ATTRIBUTE);
+    let Some(parent) = source.laravel() else {
+        return;
+    };
+    let has_keys = parent.primary_key.is_some() || parent.key_type.is_some();
+    let attributes = model_declaration::COLUMN_ATTRIBUTES | model_declaration::UNGUARDED_ATTRIBUTE;
+    let has_attributes =
+        depth == 0 && (parent.table_primary_key.is_some() || parent.declared & attributes != 0);
+    if !(has_keys || has_attributes) || !may_hold_model_metadata(class, class_loader) {
+        return;
+    }
+    if has_keys {
+        inherit_key_properties(class.laravel_mut(), parent);
+    }
+    if !has_attributes {
+        return;
+    }
+    let child = class.laravel_mut();
+    inherit(&mut child.table_primary_key, &parent.table_primary_key);
+    let inherited = parent.declared & !child.declared & attributes;
     inherit_column_lists(
         child,
         parent,
@@ -597,6 +637,30 @@ pub(crate) fn inherit_model_column_attributes(
         inherited,
     );
     child.declared |= inherited;
+}
+
+/// Read the merged method after trait adaptations and before the framework's
+/// own Model::getKeyName() enters the parent chain.
+pub(crate) fn inherit_model_trait_methods(
+    class: &mut ClassInfo,
+    names: &AtomSet,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    if names.contains(&atom("getkeyname"))
+        && class
+            .get_method("getKeyName")
+            .is_some_and(|m| !m.is_abstract && !m.is_virtual)
+        && may_hold_model_metadata(class, class_loader)
+    {
+        class.laravel_mut().has_get_key_name_method = true;
+    }
+}
+
+/// Only models read this metadata. A trait keeps it so that a model using
+/// the trait sees what the trait's own traits declare.
+fn may_hold_model_metadata(class: &ClassInfo, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    class.kind == ClassLikeKind::Trait
+        || crate::laravel::extends_eloquent_model(class, class_loader)
 }
 
 fn inherit_column_lists(

@@ -567,6 +567,43 @@ pub(super) fn extract_unique_ids<'a>(
         .collect()
 }
 
+pub(super) fn key_literal(value: &Expression<'_>, content: &str) -> Option<String> {
+    crate::parser::resolved_string_literal_including_empty(
+        crate::parser::unwrap_parens(value),
+        content,
+    )
+    .map(|(text, _, _)| text.to_owned())
+}
+
+pub(super) fn extract_key_properties<'a>(
+    members: impl Iterator<Item = &'a class_like::member::ClassLikeMember<'a>>,
+    content: &str,
+) -> (Option<String>, Option<String>) {
+    let mut primary_key = None;
+    let mut key_type = None;
+    for member in members {
+        let ClassLikeMember::Property(Property::Plain(plain)) = member else {
+            continue;
+        };
+        for item in plain.items.iter() {
+            let target = match property_item_name(item) {
+                "primaryKey" => &mut primary_key,
+                "keyType" => &mut key_type,
+                _ => continue,
+            };
+            if let PropertyItem::Concrete(property) = item {
+                *target = match property.value {
+                    Expression::Literal(Literal::String(_)) | Expression::Parenthesized(_) => {
+                        key_literal(property.value, content)
+                    }
+                    _ => initializer_text(item, content).and_then(extract_string_literal),
+                };
+            }
+        }
+    }
+    (primary_key, key_type)
+}
+
 pub(super) fn extract_string_property<'a>(
     members: impl Iterator<Item = &'a class_like::member::ClassLikeMember<'a>>,
     content: &str,

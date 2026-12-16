@@ -1535,6 +1535,233 @@ async fn where_method_follows_a_custom_primary_key() {
     assert!(!methods.contains(&"whereId"), "{methods:?}");
 }
 
+const USER_WITH_TABLE_KEY: &str = r#"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Model;
+#[Table(key: 'uuid', keyType: 'string')]
+class User extends Model {}
+"#;
+
+#[tokio::test]
+async fn table_primary_key_reaches_completion_hover_and_return_diagnostics() {
+    let extra = [("src/Models/User.php", USER_WITH_TABLE_KEY)];
+    let items = complete_in(&[], &extra, &consumer_running("(new User())->§")).await;
+    assert_eq!(single_property_detail(&items, "uuid"), "string");
+    assert!(!property_names(&items).contains(&"id"));
+
+    let (backend, _dir, uri, text, pos) = open_with(
+        &[],
+        &extra,
+        r"<?php declare(strict_types=1);
+namespace App\Models;
+function accepts(User $user): string { return $user->u§uid; }
+function rejects(User $user): int { return $user->uuid; }
+",
+    )
+    .await;
+    let hover = crate::common::markup_hover_at(&backend, &uri, pos.line, pos.character).await;
+    assert_mentions(&hover, &["string", "uuid"]);
+
+    let mut diagnostics = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), &text, &mut diagnostics);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].range.start.line, 3);
+    assert_eq!(
+        diagnostics[0].code,
+        Some(Code::String("type_mismatch_return".into()))
+    );
+    assert_eq!(
+        crate::common::message_text(&diagnostics[0].message),
+        "Return expects int, got string"
+    );
+}
+
+#[tokio::test]
+async fn table_primary_key_supplies_where_methods_and_column_names() {
+    let extra = [("src/Models/User.php", USER_WITH_TABLE_KEY)];
+    for call in ["User::where§", "User::query()->where§"] {
+        let items = complete_in(&[], &extra, &consumer_running(call)).await;
+        let methods = method_names(&items);
+        assert!(methods.contains(&"whereUuid"), "{call}: {methods:?}");
+        assert!(!methods.contains(&"whereId"), "{call}: {methods:?}");
+    }
+    let items = complete_in(&[], &extra, &consumer_running("User::where('§');")).await;
+    let columns: Vec<_> = items.iter().map(|item| item.label.as_str()).collect();
+    assert!(columns.contains(&"uuid"), "{columns:?}");
+    assert!(!columns.contains(&"id"), "{columns:?}");
+}
+
+#[tokio::test]
+async fn table_primary_key_combines_inherited_properties_with_the_nearest_table() {
+    let base = r"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Model;
+#[Table(key: 'legacy', keyType: 'string')]
+class BaseUser extends Model {}";
+    let custom = r"<?php
+namespace App\Models;
+class CustomUser extends \Illuminate\Database\Eloquent\Model { protected $primaryKey = 'code'; }";
+    let direct = r"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Attributes\Table as Storage;
+#[\Deprecated, Storage(key: 'serial')]
+trait HasSerial {}";
+    let nested = r"<?php
+namespace App\Models;
+trait NestedSerial { use HasSerial; }";
+    let named = r"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Attributes as Mapping;
+#[Mapping\Table(name: 'users')]
+trait HasTable {}";
+    let code = r"<?php
+namespace App\Models;
+trait HasCode { protected $primaryKey = 'code'; protected $keyType = 'string'; }";
+    let nested_key = r"<?php
+namespace App\Models;
+trait NestedCode { use HasCode; }";
+    let parent = r"<?php
+namespace App\Models;
+class ParentUser extends \Illuminate\Database\Eloquent\Model { use HasCode; }";
+    for (declaration, key, ty) in [
+        ("class User extends BaseUser {}", "legacy", "string"),
+        (
+            "class User extends BaseUser { protected $keyType = 'int'; }",
+            "legacy",
+            "string",
+        ),
+        (
+            "#[Table(name: 'users')] class User extends BaseUser {}",
+            "id",
+            "int",
+        ),
+        (
+            "class User extends BaseUser { use HasSerial; }",
+            "serial",
+            "int",
+        ),
+        (
+            "class User extends BaseUser { use NestedSerial; }",
+            "legacy",
+            "string",
+        ),
+        ("class User extends BaseUser { use HasTable; }", "id", "int"),
+        (
+            "#[Table] class User extends BaseUser { use HasSerial; }",
+            "id",
+            "int",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'string')] class User extends CustomUser {}",
+            "code",
+            "string",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'string')] class User extends CustomUser { protected $primaryKey = 'id'; }",
+            "uuid",
+            "string",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'int')] class User extends BaseUser { protected $keyType = 'string'; }",
+            "uuid",
+            "string",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'int')] class User extends BaseUser { use HasCode; }",
+            "code",
+            "string",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'int')] class User extends BaseUser { use NestedCode; }",
+            "code",
+            "string",
+        ),
+        (
+            "#[Table(key: 'uuid', keyType: 'int')] class User extends ParentUser {}",
+            "code",
+            "string",
+        ),
+    ] {
+        let user = format!(
+            "<?php\nnamespace App\\Models;\nuse Illuminate\\Database\\Eloquent\\Attributes\\Table;\n{declaration}"
+        );
+        let items = complete_in(
+            &[],
+            &[
+                ("src/Models/BaseUser.php", base),
+                ("src/Models/CustomUser.php", custom),
+                ("src/Models/HasSerial.php", direct),
+                ("src/Models/NestedSerial.php", nested),
+                ("src/Models/HasTable.php", named),
+                ("src/Models/HasCode.php", code),
+                ("src/Models/NestedCode.php", nested_key),
+                ("src/Models/ParentUser.php", parent),
+                ("src/Models/User.php", &user),
+            ],
+            &consumer_running("(new User())->§"),
+        )
+        .await;
+        let props = property_names(&items);
+        for candidate in ["id", "uuid", "legacy", "serial", "code"] {
+            assert_eq!(
+                props.contains(&candidate),
+                candidate == key,
+                "{declaration}: {props:?}"
+            );
+        }
+        assert_eq!(single_property_detail(&items, key), ty, "{declaration}");
+    }
+}
+
+#[tokio::test]
+async fn table_primary_key_respects_get_key_name_from_traits() {
+    let key = r"<?php
+namespace App\Models;
+trait CustomKey { public function getKeyName(): string { return 'code'; } }";
+    let nested = r"<?php
+namespace App\Models;
+trait NestedKey { use CustomKey; }";
+    let alias = r"<?php
+namespace App\Models;
+trait AliasedKey { public function keyName(): string { return 'code'; } }";
+    let parent = r"<?php
+namespace App\Models;
+class ParentUser extends \Illuminate\Database\Eloquent\Model { use CustomKey; }";
+    for declaration in [
+        "class User extends Model { use CustomKey; }",
+        "class User extends Model { use NestedKey; }",
+        "class User extends Model { use AliasedKey { keyName as getKeyName; } }",
+        "class User extends ParentUser {}",
+    ] {
+        let user = USER_WITH_TABLE_KEY.replace("class User extends Model {}", declaration);
+        let extra = [
+            ("src/Models/CustomKey.php", key),
+            ("src/Models/NestedKey.php", nested),
+            ("src/Models/AliasedKey.php", alias),
+            ("src/Models/ParentUser.php", parent),
+            ("src/Models/User.php", &user),
+        ];
+        let items = complete_in(&[], &extra, &consumer_running("(new User())->§")).await;
+        assert!(
+            method_names(&items).contains(&"getKeyName"),
+            "{declaration}"
+        );
+        let props = property_names(&items);
+        assert!(
+            !props.contains(&"uuid") && !props.contains(&"id"),
+            "{declaration}: {props:?}"
+        );
+        let items = complete_in(&[], &extra, &consumer_running("User::where§")).await;
+        let methods = method_names(&items);
+        assert!(
+            !methods.contains(&"whereUuid") && !methods.contains(&"whereId"),
+            "{declaration}: {methods:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn soft_deletes_contributes_a_deleted_at_column() {
     let soft_deletes = "<?php\nnamespace Illuminate\\Database\\Eloquent;\ntrait SoftDeletes {\n    public static function withTrashed() {}\n}\n";

@@ -216,7 +216,6 @@ ships, remove every row that names it.
 | BL31 | [A signature type that does not parse](todo/blade.md#bl31-a-signature-type-that-does-not-parse) | Low | Low |
 | BL32 | [A child that widens its layout's type](todo/blade.md#bl32-a-child-that-widens-its-layouts-type) | Low | Low |
 | L78 | [A config key that names a whole file](todo/laravel.md#l78-a-config-key-that-names-a-whole-file) | Low | Low-Medium |
-| L92 | [`#[Table]`'s `key`, `keyType` and `incrementing` arguments are not read](todo/laravel.md#l92-tables-key-keytype-and-incrementing-arguments-are-not-read) | Low | Low |
 | L93 | [`assertViewIs()` and a test's `$this->view()` are not view-name sites](todo/laravel.md#l93-assertviewis-and-a-tests-this-view-are-not-view-name-sites) | Low | Low |
 | BL35 | [A component tag written in a PHP string is not a reference to the component](todo/blade.md#bl35-a-component-tag-written-in-a-php-string-is-not-a-reference-to-the-component) | Low | Low |
 | BL36 | [Livewire's reserved tag parameters are passed to `mount()`](todo/blade.md#bl36-livewires-reserved-tag-parameters-are-passed-to-mount) | Low | Low |

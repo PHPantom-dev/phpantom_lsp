@@ -52,6 +52,26 @@ pub mod model_declaration {
 }
 
 impl LaravelMetadata {
+    /// Eloquent applies each `#[Table]` argument only while the corresponding
+    /// property still has its default, even if the model explicitly set it.
+    #[cfg(feature = "laravel")]
+    pub(crate) fn effective_primary_key(&self) -> (&str, &str) {
+        let table = self.table_primary_key.as_deref();
+        let key = self
+            .primary_key
+            .as_deref()
+            .filter(|key| *key != "id")
+            .or_else(|| table?.key.as_deref())
+            .unwrap_or("id");
+        let key_type = self
+            .key_type
+            .as_deref()
+            .filter(|ty| *ty != "int")
+            .or_else(|| table?.key_type.as_deref())
+            .unwrap_or("int");
+        (key, key_type)
+    }
+
     /// Column-list entries with their effective property flags, after Laravel
     /// merges class attributes into the independently inherited properties.
     #[cfg(feature = "laravel")]
@@ -104,6 +124,15 @@ pub struct CastSources {
     pub property: Vec<(String, String)>,
     /// Entries returned by the `casts()` method.
     pub method: Vec<(String, String)>,
+}
+
+/// The primary key arguments of one Eloquent `#[Table]` attribute.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TablePrimaryKey {
+    /// Literal `key` argument.
+    pub key: Option<String>,
+    /// Literal `keyType` argument.
+    pub key_type: Option<String>,
 }
 
 /// Laravel-specific metadata extracted from class declarations.
@@ -197,14 +226,17 @@ pub struct LaravelMetadata {
     pub has_get_connection_name_method: bool,
     /// Whether the model declares `getTable()`.
     pub has_get_table_method: bool,
+    /// The nearest `#[Table]` hides an ancestor's entire attribute, even
+    /// when it declares neither key argument.
+    pub table_primary_key: Option<Box<TablePrimaryKey>>,
     /// Explicit Eloquent `$primaryKey` property.
     ///
-    /// - `None` — not declared (inherits the default `"id"`).
+    /// - `None` means the property is undeclared.
     /// - `Some("uuid")` — custom primary key column name.
     pub primary_key: Option<String>,
     /// Explicit Eloquent `$keyType` property.
     ///
-    /// - `None` — not declared (inherits the default `"int"`).
+    /// - `None` means the property is undeclared.
     /// - `Some("string")` — custom key type (e.g. for UUID/ULID keys).
     ///
     /// Determines the PHP type of the synthesized primary key property,
