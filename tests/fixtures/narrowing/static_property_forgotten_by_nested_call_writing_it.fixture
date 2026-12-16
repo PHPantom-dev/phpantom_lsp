@@ -1,0 +1,55 @@
+// test: a call forgets the static properties its callee writes through other methods of its class
+// feature: hover
+// expect_hover: $after => ?string
+// expect_hover: $deep => ?int
+// expect_hover: $untouched => true
+---
+<?php
+
+class Box
+{
+    public static ?string $value = null;
+    public static ?int $count = null;
+    public static ?bool $flag = null;
+
+    public static function reset(): void
+    {
+        self::clear();
+    }
+
+    public function wipe(): void
+    {
+        $this->level1();
+    }
+
+    private function level1(): void
+    {
+        static::level2();
+    }
+
+    private function level2(): void
+    {
+        $this->level1();
+        self::$count = null;
+    }
+
+    private static function clear(): void
+    {
+        self::$value = null;
+    }
+}
+
+function test(Box $box): void
+{
+    Box::$value = 'set';
+    Box::$count = 1;
+    Box::$flag = true;
+    Box::reset();
+    $box->wipe();
+    $after = Box::$value;
+    $deep = Box::$count;
+    $untouched = Box::$flag;
+    echo $after;
+    echo $deep;
+    echo $untou<>ched;
+}

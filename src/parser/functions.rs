@@ -30,6 +30,11 @@ pub(super) struct BodyFacts {
     pub reads_func_args: bool,
     /// The static properties the body writes (see [`StaticWrites`]).
     pub static_writes: StaticWrites,
+    /// The methods the body calls on its own class, through `self::`,
+    /// `static::` or `$this`, by name as written (duplicates kept).  Read
+    /// only while the class is parsed, to close [`Self::static_writes`]
+    /// over the calls between its methods.
+    pub own_calls: Vec<crate::atom::Atom>,
 }
 
 /// The names of the static properties a body writes, without the `$`,
@@ -58,6 +63,69 @@ pub(super) fn body_facts<'a>(statements: impl Iterator<Item = &'a Statement<'a>>
     BodyFacts {
         reads_func_args: walk.reads_func_args,
         static_writes: walk.static_writes.into_boxed_slice(),
+        own_calls: walk.own_calls,
+    }
+}
+
+/// Add to each method's [`StaticWrites`] the ones of the methods of the
+/// same class it calls, directly or through others, so that a call to
+/// `reset()` forgets `self::$value` when `reset()` only writes it through
+/// `self::clear()`.  `own_calls[i]` is [`BodyFacts::own_calls`] of
+/// `methods[i]`.
+///
+/// Only calls between methods declared in the same body are followed: an
+/// inherited method, a trait's, another class's or a function's writes are
+/// not seen through.
+pub(super) fn close_static_writes_over_own_calls(
+    methods: &mut [MethodInfo],
+    own_calls: &[Vec<crate::atom::Atom>],
+) {
+    if methods.iter().all(|m| m.static_writes().is_empty()) {
+        return;
+    }
+    let index_of = |name: &str| {
+        methods
+            .iter()
+            .position(|m| m.name.as_str().eq_ignore_ascii_case(name))
+    };
+    // Resolved once, so the fixed point below only moves indices around.
+    let callees: Vec<Vec<usize>> = own_calls
+        .iter()
+        .map(|calls| {
+            let mut idx: Vec<usize> = calls.iter().filter_map(|c| index_of(c)).collect();
+            idx.sort_unstable();
+            idx.dedup();
+            idx
+        })
+        .collect();
+    let mut writes: Vec<Vec<crate::atom::Atom>> =
+        methods.iter().map(|m| m.static_writes().to_vec()).collect();
+    // The sets only grow, and are bounded by the names in the class, so
+    // this ends; one pass per link of the longest call chain.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (i, callees) in callees.iter().enumerate() {
+            for &j in callees {
+                if i == j {
+                    continue;
+                }
+                for k in 0..writes[j].len() {
+                    let name = writes[j][k];
+                    if !writes[i].contains(&name) {
+                        writes[i].push(name);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    for (method, mut names) in methods.iter_mut().zip(writes) {
+        if names.len() == method.static_writes().len() {
+            continue;
+        }
+        names.sort_unstable();
+        method.extras_mut().static_writes = names.into_boxed_slice();
     }
 }
 
@@ -73,6 +141,7 @@ pub(crate) fn scope_body_reads_func_args(body: crate::scope_collector::ScopeBody
 struct BodyWalk {
     reads_func_args: bool,
     static_writes: Vec<crate::atom::Atom>,
+    own_calls: Vec<crate::atom::Atom>,
     closure_depth: u32,
 }
 
@@ -117,6 +186,12 @@ impl BodyWalk {
         }
     }
 
+    fn record_own_call(&mut self, method: &ClassLikeMemberSelector<'_>) {
+        if let ClassLikeMemberSelector::Identifier(ident) = method {
+            self.own_calls.push(atom_bytes(ident.value));
+        }
+    }
+
     fn record_element_write(&mut self, element: &ArrayElement<'_>) {
         match element {
             ArrayElement::KeyValue(kv) => self.record_write(kv.value),
@@ -124,6 +199,10 @@ impl BodyWalk {
             _ => {}
         }
     }
+}
+
+fn is_this(expr: &Expression<'_>) -> bool {
+    matches!(expr, Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this")
 }
 
 struct BodyFactsWalker;
@@ -141,6 +220,29 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, BodyWalk> for BodyF
             walk.reads_func_args |= ["func_get_args", "func_get_arg", "func_num_args"]
                 .iter()
                 .any(|f| name.eq_ignore_ascii_case(f));
+        }
+    }
+    fn walk_in_method_call(&self, call: &'ast MethodCall<'arena>, walk: &mut BodyWalk) {
+        if is_this(call.object) {
+            walk.record_own_call(&call.method);
+        }
+    }
+    fn walk_in_null_safe_method_call(
+        &self,
+        call: &'ast NullSafeMethodCall<'arena>,
+        walk: &mut BodyWalk,
+    ) {
+        if is_this(call.object) {
+            walk.record_own_call(&call.method);
+        }
+    }
+    fn walk_in_static_method_call(
+        &self,
+        call: &'ast StaticMethodCall<'arena>,
+        walk: &mut BodyWalk,
+    ) {
+        if matches!(call.class, Expression::Self_(_) | Expression::Static(_)) {
+            walk.record_own_call(&call.method);
         }
     }
     fn walk_in_assignment(&self, assignment: &'ast Assignment<'arena>, walk: &mut BodyWalk) {

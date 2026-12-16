@@ -16,16 +16,17 @@ use crate::types::*;
 
 use super::resolve_written_class;
 
-/// The [`MethodInfo`] of a method declaration, or `None` when the target
-/// PHP version excludes it.  A constructor's promoted parameters are
-/// pushed onto `properties` as they are found.
+/// The [`MethodInfo`] of a method declaration, with the methods its body
+/// calls on its own class (see `BodyFacts::own_calls`), or `None` when the
+/// target PHP version excludes it.  A constructor's promoted parameters
+/// are pushed onto `properties` as they are found.
 pub(super) fn extract_method<'a>(
     method: &'a Method<'a>,
     doc_ctx: Option<&DocblockCtx<'a>>,
     class_template_params: &[Atom],
     class_template_param_bounds: &AtomMap<PhpType>,
     properties: &mut Vec<PropertyInfo>,
-) -> Option<MethodInfo> {
+) -> Option<(MethodInfo, Vec<Atom>)> {
     let is_constructor = method.name.value == b"__construct".as_slice();
     let mut signature = extract_signature(
         method,
@@ -141,7 +142,7 @@ pub(super) fn extract_method<'a>(
         &parameters,
         &mut type_assertions,
     );
-    Some(MethodInfo {
+    let method_info = MethodInfo {
         name: atom_bytes(method.name.value),
         name_offset: method.name.span.start.offset,
         parameters: parameters.into(),
@@ -208,7 +209,8 @@ pub(super) fn extract_method<'a>(
             static_writes: body.static_writes,
         }
         .into_option(),
-    })
+    };
+    Some((method_info, body.own_calls))
 }
 
 /// Push a [`PropertyInfo`] for each promoted constructor parameter (one

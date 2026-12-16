@@ -38,11 +38,12 @@ impl Backend {
     ) -> ExtractedMembers {
         let mut extracted = ExtractedMembers::default();
         let mut method_bodies: Vec<(usize, &MethodBody<'_>)> = Vec::new();
+        let mut own_calls: Vec<Vec<Atom>> = Vec::new();
 
         for member in members {
             match member {
                 ClassLikeMember::Method(method) => {
-                    let Some(info) = extract_method(
+                    let Some((info, calls)) = extract_method(
                         method,
                         doc_ctx,
                         class_template_params,
@@ -52,6 +53,7 @@ impl Backend {
                         continue;
                     };
                     extracted.methods.push(info);
+                    own_calls.push(calls);
                     method_bodies.push((extracted.methods.len() - 1, &method.body));
                 }
                 ClassLikeMember::Property(property) => {
@@ -76,6 +78,10 @@ impl Backend {
             }
         }
 
+        crate::parser::functions::close_static_writes_over_own_calls(
+            &mut extracted.methods,
+            &own_calls,
+        );
         infer_assigned_property_types(
             &mut extracted.properties,
             &extracted.methods,

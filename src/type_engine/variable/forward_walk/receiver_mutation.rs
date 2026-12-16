@@ -251,8 +251,9 @@ fn forget_static_properties_after_impure_call(
 /// The static properties the body of the callee of `expr` writes, by
 /// name, joined over every class the receiver may be.
 ///
-/// Only the callee's own body is read: a static property it writes
-/// through another call it makes is not seen.
+/// A method's writes include those of the methods of its own class it
+/// calls, which the parser closes over; a static property written through
+/// any other call the callee makes is not seen.
 fn callee_static_writes(
     expr: &Expression<'_>,
     scope: &ScopeState,

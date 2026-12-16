@@ -57,28 +57,34 @@ No outstanding items.
 
 ## Narrowing
 
-### B1143. A static property written through a nested call keeps its narrowing
+### B1143. A static property written through a call to another class keeps its narrowing
 
 **Impact: Low · Complexity: Medium**
 
 ```php
-class Box {
+class Store {
     public static ?string $value = null;
-    public static function reset(): void { self::clear(); }
-    private static function clear(): void { self::$value = null; }
+    public static function clear(): void { self::$value = null; }
+}
+class Box extends Store {
+    public static function reset(): void { parent::clear(); }
 }
 
-Box::$value = 'set';
+Store::$value = 'set';
 Box::reset();
-Box::$value;              // `'set'`, should be `?string`
+Store::$value;            // `'set'`, should be `?string`
 ```
 
-A call forgets the static properties its callee's own body assigns, but
-not one the callee writes through another call it makes, or through a
-closure it is handed. Following the calls in the body would need a
+A call forgets the static properties its callee writes, directly or
+through the methods of the same class it calls on `self::`, `static::`
+or `$this`. A write made through an inherited or trait method, a method
+called on a class by name (its own included), a function, or a closure
+the callee is handed is not seen. Following those calls would need a
 per-callable summary of the calls it makes, resolved once its class is
 known, so the written set can be closed over the call graph with a
-visited set.
+visited set. Kept per method, that summary would cost memory on most
+methods for a rare case, so the calls within one class are closed while
+it is parsed and no call list is stored.
 
 ### B1142. A failed `empty()` on a key does not make the key required
 
