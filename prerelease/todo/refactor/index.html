@@ -2041,10 +2041,11 @@ current parse without each having to know which locks to take and when
 to read the buffer again.</p>
 <h3 id="make-cache-invalidation-survive-an-in-flight-build">Make cache invalidation survive an in-flight build<a class="headerlink" href="#make-cache-invalidation-survive-an-in-flight-build" title="Permanent link">&para;</a></h3>
 <p>For each shared cache, identify its inputs, what invalidates it and when
-its memory is released. Start with <code>src/lazy_index.rs</code>. A clear during a
-build must prevent the old result from being stored even when the cache
-was empty. Test that ordering and check for builds that invalidate their
-own inputs. Keep the finer dependency tracking in <code>src/resolution_deps.rs</code>
+its memory is released. <code>src/lazy_index.rs</code> counts its clears, so a clear
+during a build prevents the old result from being stored even when the
+cache was empty. Do the same for the resolved class cache, where a class
+resolved from what was just forgotten can still be stored. Test that
+ordering and check for builds that invalidate their own inputs. Keep the finer dependency tracking in <code>src/resolution_deps.rs</code>
 for expensive member lookups, including lookups that found nothing.</p>
 <h3 id="compare-the-fast-scanner-with-the-parser">Compare the fast scanner with the parser<a class="headerlink" href="#compare-the-fast-scanner-with-the-parser" title="Permanent link">&para;</a></h3>
 <p>In <code>tests/integration/classmap_scanner.rs</code>, run the same PHP through

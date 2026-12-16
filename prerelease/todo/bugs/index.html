@@ -1225,17 +1225,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1136-a-lazily-built-index-can-keep-what-it-read-before-a-change" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1136. A lazily built index can keep what it read before a change
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2077,17 +2066,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1136-a-lazily-built-index-can-keep-what-it-read-before-a-change" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1136. A lazily built index can keep what it read before a change
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2433,17 +2411,6 @@ document link.</p>
 relative literal with the source directory. Concatenate the fragments
 first and resolve a relative result once. Check go-to-definition and
 the Laravel, Symfony and Yii callers that use the same evaluator.</p>
-<h3 id="b1136-a-lazily-built-index-can-keep-what-it-read-before-a-change">B1136. A lazily built index can keep what it read before a change<a class="headerlink" href="#b1136-a-lazily-built-index-can-keep-what-it-read-before-a-change" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<p><code>LazyIndex::clear</code> (<code>src/lazy_index.rs</code>) drops the value there is, but not
-one being built. When a file changes after the build has read it and before
-the build is stored, the clear finds nothing, and the index built from the
-old text is then kept until the next change. The Magento indexes and the
-header subtypes are all built this way.</p>
-<p><strong>Fix:</strong> count the clears, and store a built value only when none happened
-while it was built. Building some of them loads classes, and publishing a
-PHP file clears the web API reach, so check first that no build clears its
-own index, or it would never be kept.</p>
 
 
 
