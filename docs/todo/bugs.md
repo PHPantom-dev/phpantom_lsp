@@ -443,20 +443,63 @@ while it was built. Building some of them loads classes, and publishing a
 PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.
 
-### B1122. A by-reference argument through a first-class callable or an invokable object is not written back
+### B1138. A by-reference argument of a callable held as a string or an array is not written back
 
-**Impact: Low-Medium · Complexity: Low-Medium**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @param-out int $n */
-function nextId(mixed &$n): void {}
+/** @param-out Foo $out */
+function fill(mixed &$out): void {}
 
-$gen = nextId(...);
-$gen($id);
-$id;   // nothing, should be `int`
+$fn = 'fill';
+$fn($a);
+$a;   // no type, and reported as undefined; should be `Foo`
+
+$method = [$filler, 'fill'];
+$method($b);
+$b;   // the same
 ```
 
-A call through a first-class callable (of a function, a method or a
-static method) or through an object's `__invoke()` does not write the
-callee's by-reference parameters back to the caller's variables. Found by
-four mir cases in `tests/mir/param_out/`.
+A call through a closure, a first-class callable or an invokable object
+writes its by-reference arguments. A call through a callable string or a
+callable array does not, and the undefined-variable check does not see
+the write either. A callable made from a string (`'fill'(...)`) and one
+invoked on the spot (`(fill(...))($a)`) give the variable its type but
+still report it as undefined.
+
+**Fix:** have `apply_callable_by_ref_types` (`forward_walk/by_ref.rs`)
+find the function or method such a value names and write back through
+`seed_by_ref_parameters`, and have `resolve_invoked_value_callable`
+(`call_resolution/callable_target.rs`) answer with the same parameters.
+
+### B1139. A variable first mentioned as a reference in an array is reported as undefined
+
+**Impact: Low · Complexity: Low**
+
+```php
+call_user_func_array(fill(...), [&$result]);
+```
+
+Taking a reference to a variable that does not exist creates it, holding
+`null`, so `$result` is defined here. The undefined-variable check
+(`scope_collector/collector.rs`) records the array entry as a plain read.
+
+### B1140. A variable defined by a named by-reference argument is reported as undefined
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+function fill(int $n, ?string &$out): void { $out = 'a'; }
+
+fill(out: $result, n: 1);
+echo $result;   // reported as undefined
+```
+
+The variable has its type, but `resolve_by_ref_positions`
+(`diagnostics/undefined_variables/mod.rs`) answers with parameter
+positions, which the scope collector compares with argument positions. A
+named argument in another position is then read as an ordinary argument,
+and one written in the by-reference position as a write.
+
+**Fix:** answer with the parameters' names as well, and match a named
+argument by name.

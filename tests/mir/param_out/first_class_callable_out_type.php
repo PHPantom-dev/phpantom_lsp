@@ -19,5 +19,5 @@ function nextId(mixed &$n): void {
 
 $gen = nextId(...);
 $gen($id);
-assertType('int', $id); // SKIP A by-reference argument through a first-class callable or an invokable object is not written back (PHPantom gives nothing)
+assertType('int', $id);
 echo $id;

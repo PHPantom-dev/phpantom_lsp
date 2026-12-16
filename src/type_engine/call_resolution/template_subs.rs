@@ -1070,6 +1070,7 @@ pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[Ph
             .iter()
             .map(|p| CallableParam {
                 type_hint: p.type_hint.substitute(&subs),
+                out_type: p.out_type.as_ref().map(|out| out.substitute(&subs)),
                 ..p.clone()
             })
             .collect(),

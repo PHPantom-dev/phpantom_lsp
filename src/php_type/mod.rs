@@ -880,6 +880,10 @@ pub struct CallableParam {
     /// Whether the parameter takes its argument by reference (`&`), so a
     /// call can write the variable passed for it.
     pub by_ref: bool,
+    /// What a call leaves in a by-reference argument, where the callable is
+    /// known to wrap a function or method that says so. Not part of the
+    /// signature as it is spelled.
+    pub out_type: Option<PhpType>,
 }
 
 #[cfg(test)]

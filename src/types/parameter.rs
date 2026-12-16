@@ -119,6 +119,11 @@ impl From<&ParameterInfo> for crate::php_type::CallableParam {
             optional: !param.is_required && !param.is_variadic,
             variadic: param.is_variadic,
             by_ref: param.is_reference,
+            out_type: param
+                .param_out_type
+                .as_ref()
+                .filter(|_| param.is_reference)
+                .cloned(),
         }
     }
 }

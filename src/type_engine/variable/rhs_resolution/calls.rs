@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
@@ -14,9 +15,11 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{CallableParam, PhpType, TypeKind};
-use crate::types::ResolvedType;
+use crate::types::{ClassInfo, ParameterInfo, ResolvedType, SharedVec};
 
+use crate::type_engine::call_resolution::{OutParamCallee, effective_out_type};
 use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::variable::closure_resolution::resolve_static_receiver_classes;
 
 use super::function_calls::{
     callable_invocation, first_class_function_return_type, partial_application_return,
@@ -1064,7 +1067,7 @@ fn closure_from_value(
         PhpType::closure()
     } else {
         let params = if all_params {
-            invoke_parameters(&resolved, &ctx.as_resolution_ctx())
+            invoke_parameters(&resolved, ctx)
                 .or_else(|| callable_string_parameters(value, ctx))
                 .map(|params| params.iter().map(CallableParam::from).collect())
                 .unwrap_or_default()
@@ -1095,7 +1098,10 @@ fn partial_application_params(
             Expression::Identifier(ident) => ctx
                 .function_loader()
                 .and_then(|load| load(bytes_to_str(ident.value()), ident.span().start.offset))
-                .map(|func| func.parameters),
+                .map(|func| {
+                    let parameters = func.parameters.clone();
+                    with_out_types(parameters, OutParamCallee::Function(Box::new(func)), ctx)
+                }),
             _ => None,
         },
         PartialApplication::Method(ma) => selected_member_name(&ma.method, ctx).and_then(|name| {
@@ -1108,8 +1114,7 @@ fn partial_application_params(
             };
             receivers
                 .iter()
-                .find_map(|rt| Backend::method_target_on_receiver(rt, &name, &rctx, None))
-                .map(|target| target.parameters)
+                .find_map(|rt| method_parameters(rt, &name, &rctx, ctx))
         }),
         PartialApplication::StaticMethod(sma) => {
             selected_member_name(&sma.method, ctx).and_then(|name| {
@@ -1118,8 +1123,20 @@ fn partial_application_params(
                     .file
                     .content
                     .get(span.start.offset as usize..span.end.offset as usize)?;
-                Backend::resolve_static_method_callable(class, &name, &rctx, None)
-                    .map(|target| target.parameters)
+                Backend::resolve_static_method_callable(class, &name, &rctx, None).map(|target| {
+                    let takes_reference = target.parameters.iter().any(|p| p.is_reference);
+                    let owner = takes_reference
+                        .then(|| {
+                            resolve_static_receiver_classes(sma.class, &rctx)
+                                .into_iter()
+                                .find_map(|class| method_callee(&class, &name, ctx))
+                        })
+                        .flatten();
+                    match owner {
+                        Some(callee) => with_out_types(target.parameters, callee, ctx),
+                        None => target.parameters,
+                    }
+                })
             })
         }
     };
@@ -1143,12 +1160,84 @@ fn partial_application_params(
         .collect()
 }
 
-/// The parameters calling an object of one of `types` takes through its
-/// class's `__invoke()`.
+/// `parameters` of `callee`, each by-reference one stating in its
+/// `param_out_type` what a call leaves in its argument, so the type of a
+/// closure over the callee still says so once the callee is out of sight.
 ///
-/// When several classes declare one (`A&E`, `A|E`), the longest parameter
-/// list wins: the extra parameters of `__invoke(B $b, bool $option = true)`
-/// are optional, so it accepts every call `__invoke(B $b)` does.
+/// An out type only a call's own arguments decide (one naming the callee's
+/// templates) becomes `mixed`, which leaves the argument as it was.
+fn with_out_types(
+    parameters: SharedVec<ParameterInfo>,
+    callee: OutParamCallee,
+    ctx: &VarResolutionCtx<'_>,
+) -> SharedVec<ParameterInfo> {
+    if !parameters.iter().any(|param| param.is_reference) {
+        return parameters;
+    }
+    let templates = callee.template_params();
+    let typed: Vec<ParameterInfo> = parameters
+        .iter()
+        .enumerate()
+        .map(|(index, param)| {
+            let mut param = param.clone();
+            if param.is_reference {
+                // Nor can a conditional out type be decided here, but the
+                // declared type still bounds what every branch may write.
+                let out = effective_out_type(&param, index, &callee, ctx.file.backend)
+                    .filter(|out| !matches!(out.kind(), TypeKind::Conditional(_)))
+                    .or_else(|| param.type_hint.clone());
+                param.param_out_type = out.map(|out| {
+                    if out.references_any_name(templates) {
+                        PhpType::mixed()
+                    } else {
+                        out
+                    }
+                });
+            }
+            param
+        })
+        .collect();
+    typed.into()
+}
+
+/// The method `name` on `class`, once everything the class inherits is
+/// merged in, as the callee its out types are read from.
+fn method_callee(
+    class: &Arc<ClassInfo>,
+    name: &str,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<OutParamCallee> {
+    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+        class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let name = merged.get_method_ci(name)?.name;
+    Some(OutParamCallee::Method(merged, name))
+}
+
+/// The parameters of the method `name` on the receiver `rt`, with what a
+/// call leaves in its by-reference ones.
+fn method_parameters(
+    rt: &ResolvedType,
+    name: &str,
+    rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<SharedVec<ParameterInfo>> {
+    let parameters = Backend::method_target_on_receiver(rt, name, rctx, None)?.parameters;
+    if !parameters.iter().any(|param| param.is_reference) {
+        return Some(parameters);
+    }
+    let callee = rt
+        .class_info
+        .as_ref()
+        .and_then(|class| method_callee(class, name, ctx));
+    Some(match callee {
+        Some(callee) => with_out_types(parameters, callee, ctx),
+        None => parameters,
+    })
+}
+
 /// The parameters of the function a callable string (`'strlen'`) names.
 ///
 /// The string is always read as a fully qualified name, whatever namespace
@@ -1156,7 +1245,7 @@ fn partial_application_params(
 fn callable_string_parameters(
     value: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
-) -> Option<crate::types::SharedVec<crate::types::ParameterInfo>> {
+) -> Option<SharedVec<ParameterInfo>> {
     let Expression::Literal(Literal::String(literal)) = value else {
         return None;
     };
@@ -1164,17 +1253,29 @@ fn callable_string_parameters(
         bytes_to_str(literal.raw),
     )?;
     let load = ctx.function_loader()?;
-    Some(load(&format!("\\{name}"), 0)?.parameters)
+    let function = load(&format!("\\{name}"), 0)?;
+    let parameters = function.parameters.clone();
+    Some(with_out_types(
+        parameters,
+        OutParamCallee::Function(Box::new(function)),
+        ctx,
+    ))
 }
 
+/// The parameters calling an object of one of `types` takes through its
+/// class's `__invoke()`.
+///
+/// When several classes declare one (`A&E`, `A|E`), the longest parameter
+/// list wins: the extra parameters of `__invoke(B $b, bool $option = true)`
+/// are optional, so it accepts every call `__invoke(B $b)` does.
 fn invoke_parameters(
     types: &[ResolvedType],
-    rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
-) -> Option<crate::types::SharedVec<crate::types::ParameterInfo>> {
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<SharedVec<ParameterInfo>> {
+    let rctx = ctx.as_resolution_ctx();
     types
         .iter()
-        .filter_map(|rt| Backend::method_target_on_receiver(rt, "__invoke", rctx, None))
-        .map(|target| target.parameters)
+        .filter_map(|rt| method_parameters(rt, "__invoke", &rctx, ctx))
         .max_by_key(|params| params.len())
 }
 
@@ -1224,6 +1325,7 @@ fn declared_closure_params(
             optional: param.default_value.is_some(),
             variadic: param.ellipsis.is_some(),
             by_ref: param.ampersand.is_some(),
+            out_type: None,
         })
         .collect()
 }

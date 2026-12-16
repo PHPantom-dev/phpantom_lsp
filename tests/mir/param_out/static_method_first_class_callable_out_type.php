@@ -21,5 +21,5 @@ class Counter {
 
 $fn = Counter::next(...);
 $fn($out);
-assertType('int', $out); // SKIP A by-reference argument through a first-class callable or an invokable object is not written back (PHPantom gives nothing)
+assertType('int', $out);
 echo $out;

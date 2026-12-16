@@ -711,7 +711,8 @@ pub(crate) fn process_pass_by_ref<'b>(
 /// a value rather than a function by name.
 ///
 /// The value's signature is all there is to go by: a closure the variable
-/// holds, or a `callable(bool &$save): void` it is declared as.
+/// holds, or a `callable(bool &$save): void` it is declared as. An object
+/// is called through its `__invoke()`, a method like any other.
 fn apply_callable_by_ref_types<'b>(
     expr: &'b Expression<'b>,
     scope: &mut ScopeState,
@@ -727,8 +728,11 @@ fn apply_callable_by_ref_types<'b>(
     if callee.is_empty() {
         return true;
     }
-    let callee = ResolvedType::types_joined(&callee);
-    let Some(params) = callee.callable_param_types() else {
+    let joined = ResolvedType::types_joined(&callee);
+    let Some(params) = joined.callable_param_types() else {
+        if let Some(call) = invoke_call(&call.argument_list, callee, ctx) {
+            seed_by_ref_parameters(expr, &call, scope, ctx);
+        }
         return true;
     };
     if !params.iter().any(|param| param.by_ref) {
@@ -750,10 +754,11 @@ fn apply_callable_by_ref_types<'b>(
         };
         // A parameter that names no type leaves nothing sounder than what
         // the variable held, as for a declared function's.
-        if !param.by_ref || param.type_hint.is_mixed() {
+        let out_type = param.out_type.as_ref().unwrap_or(&param.type_hint);
+        if !param.by_ref || out_type.is_mixed() {
             continue;
         }
-        let written = ctx.resolved_types_for(param.type_hint.clone());
+        let written = ctx.resolved_types_for(out_type.clone());
         match arg.value {
             Expression::Variable(Variable::Direct(dv)) => {
                 let name = bytes_to_str(dv.name);
@@ -816,7 +821,8 @@ fn by_ref_call<'b>(
     match expr {
         Expression::Call(Call::Function(call)) => {
             let Expression::Identifier(ident) = call.function else {
-                return None;
+                let callee = resolve_rhs_with_scope(call.function, scope, ctx);
+                return invoke_call(&call.argument_list, callee, ctx);
             };
             let function_loader = ctx.loaders.function_loader?;
             let function = function_loader(
@@ -855,6 +861,33 @@ fn by_ref_call<'b>(
         ),
         _ => None,
     }
+}
+
+/// The `__invoke()` call that calling a value of one of `types` makes.
+///
+/// `None` when one of them is a closure or another callable, whose
+/// parameters its own signature gives: the `Closure` class declares an
+/// `__invoke()` that says nothing about them.
+fn invoke_call<'b>(
+    arguments: &'b ArgumentList<'b>,
+    types: Vec<ResolvedType>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ByRefCall<'b>> {
+    let calls_signature = types.iter().any(|rt| {
+        rt.type_string
+            .union_members()
+            .iter()
+            .any(|member| member.is_callable())
+    });
+    if calls_signature {
+        return None;
+    }
+    method_call_on(
+        arguments,
+        "__invoke",
+        &ResolvedType::into_arced_classes(types),
+        ctx,
+    )
 }
 
 /// The method a call's `selector` names on the first of `classes` that has

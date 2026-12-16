@@ -63,6 +63,7 @@ impl Backend {
                     optional: false,
                     variadic: false,
                     by_ref: false,
+                    out_type: None,
                 })
                 .collect();
             let ret = Self::infer_closure_return_type(trimmed, ctx);

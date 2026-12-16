@@ -21,11 +21,12 @@ pub(crate) enum ByRefCallKind<'a> {
     /// (e.g. `$this->method($var)`, `new A()->method($var)`).
     /// The first string is the class name, the second the method name.
     InstanceMethod(&'a str, &'a str),
-    /// An instance method call whose receiver only type inference can
-    /// name (e.g. `$loader->load($var)`, `$this->loader->load($var)`),
-    /// identified by the byte offset just after its `(`, which is where
+    /// A call whose callee only type inference can name: an instance
+    /// method of such a receiver (e.g. `$loader->load($var)`,
+    /// `$this->loader->load($var)`) or a callable value (`$fn($var)`).
+    /// Identified by the byte offset just after its `(`, which is where
     /// the symbol map records the call site.
-    MethodCallAt(u32),
+    CallAt(u32),
 }
 
 /// Callback that resolves by-reference parameter positions for a call.

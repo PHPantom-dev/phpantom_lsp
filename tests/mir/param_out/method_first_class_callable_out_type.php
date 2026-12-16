@@ -22,5 +22,5 @@ class Formatter {
 $f = new Formatter();
 $fn = $f->format(...);
 $fn($result, 'hello');
-assertType('string', $result); // SKIP A by-reference argument through a first-class callable or an invokable object is not written back (PHPantom gives nothing)
+assertType('non-falsy-string', $result); // mir says `string`.
 echo $result;

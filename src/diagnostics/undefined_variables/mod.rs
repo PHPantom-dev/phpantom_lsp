@@ -208,8 +208,8 @@ impl Backend {
             ByRefCallKind::StaticMethod(class_name, method_name)
             | ByRefCallKind::InstanceMethod(class_name, method_name) => (*class_name, *method_name),
             ByRefCallKind::Constructor(class_name) => (*class_name, "__construct"),
-            ByRefCallKind::MethodCallAt(args_start) => {
-                // The receiver's type comes from the same inference every
+            ByRefCallKind::CallAt(args_start) => {
+                // The callee's type comes from the same inference every
                 // other consumer of a call site uses.
                 let call = site.symbol_map.call_sites.site_at(*args_start)?;
                 let target = self.resolve_callable_target_at_offset(

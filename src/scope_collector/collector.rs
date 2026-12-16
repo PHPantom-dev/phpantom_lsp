@@ -1032,9 +1032,15 @@ fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Co
     // Try to extract a function name, as written.
     let written_name = match func_call.function {
         Expression::Identifier(ident) => bytes_to_str(ident.value()),
+        // A call of a value (`$fn($out)`, `($this->handler)($out)`).
         _ => {
-            // Not a bare name — fall through to default handling.
-            walk_arguments(&func_call.argument_list, collector);
+            let args_start = func_call.argument_list.left_parenthesis.end.offset;
+            let written = written_argument_positions(
+                &ByRefCallKind::CallAt(args_start),
+                &func_call.argument_list,
+                collector,
+            );
+            walk_arguments_writing(&func_call.argument_list, &written, collector);
             return;
         }
     };
@@ -1128,18 +1134,6 @@ fn walk_method_call_arguments_inner(
     };
     let method_name = bytes_to_str(ident.value);
 
-    // Only an argument a by-ref parameter could define needs the callee:
-    // anything else walks the same either way.
-    if collector.by_ref_resolver.is_none()
-        || !argument_list
-            .arguments
-            .iter()
-            .any(|arg| is_by_ref_write_target(arg.value()))
-    {
-        walk_arguments(argument_list, collector);
-        return;
-    }
-
     let object = unwrap_parens(object);
     let is_relative_new = |inst: &Instantiation<'_>| {
         matches!(
@@ -1160,24 +1154,50 @@ fn walk_method_call_arguments_inner(
     };
     let kind = match class_name {
         Some(class_name) => ByRefCallKind::InstanceMethod(class_name, method_name),
-        None => ByRefCallKind::MethodCallAt(argument_list.left_parenthesis.end.offset),
+        None => ByRefCallKind::CallAt(argument_list.left_parenthesis.end.offset),
     };
 
-    if let Some(ref resolver) = collector.by_ref_resolver
-        && let Some(positions) = resolver(&kind, collector.enclosing_class_name())
-        && !positions.is_empty()
-    {
-        for (idx, arg) in argument_list.arguments.iter().enumerate() {
-            if positions.contains(&idx) {
-                walk_expression_as_readwrite(arg.value(), collector);
-            } else {
-                walk_expression(arg.value(), collector);
-            }
-        }
+    let written = written_argument_positions(&kind, argument_list, collector);
+    walk_arguments_writing(argument_list, &written, collector);
+}
+
+/// The positions of the arguments the call `kind` describes passes by
+/// reference, as far as the resolver can tell.
+fn written_argument_positions(
+    kind: &ByRefCallKind<'_>,
+    argument_list: &ArgumentList<'_>,
+    collector: &Collector<'_>,
+) -> Vec<usize> {
+    // Only an argument a by-ref parameter could define needs the callee:
+    // anything else walks the same either way.
+    let Some(resolver) = collector.by_ref_resolver.as_ref().filter(|_| {
+        argument_list
+            .arguments
+            .iter()
+            .any(|arg| is_by_ref_write_target(arg.value()))
+    }) else {
+        return Vec::new();
+    };
+    resolver(kind, collector.enclosing_class_name()).unwrap_or_default()
+}
+
+/// Walk a call's arguments, those at the `written` positions as writes.
+fn walk_arguments_writing(
+    argument_list: &ArgumentList<'_>,
+    written: &[usize],
+    collector: &mut Collector<'_>,
+) {
+    if written.is_empty() {
+        walk_arguments(argument_list, collector);
         return;
     }
-
-    walk_arguments(argument_list, collector);
+    for (idx, arg) in argument_list.arguments.iter().enumerate() {
+        if written.contains(&idx) {
+            walk_expression_as_readwrite(arg.value(), collector);
+        } else {
+            walk_expression(arg.value(), collector);
+        }
+    }
 }
 
 /// Whether passing `expr` to a by-reference parameter writes a local

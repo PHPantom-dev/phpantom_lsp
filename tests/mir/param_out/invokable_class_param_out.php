@@ -20,5 +20,5 @@ class Filler {
 
 $fn = new Filler();
 $fn($out);
-assertType('string', $out); // SKIP A by-reference argument through a first-class callable or an invokable object is not written back (PHPantom gives nothing)
+assertType('"hello"', $out); // mir says `string`.
 $_ = $out;

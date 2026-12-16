@@ -1595,6 +1595,10 @@ function runDemoAssertions(): void
     Scaffolding\PenFactory::create($staticPen);
     assert($staticPen instanceof Scaffolding\Pen, 'Scaffolding\PenFactory::create(&$pen) must give $pen type Scaffolding\Pen');
 
+    $create = Scaffolding\PenFactory::create(...);
+    $create($callablePen);
+    assert($callablePen instanceof Scaffolding\Pen, 'a first-class callable of Scaffolding\PenFactory::create(&$pen) must give $pen type Scaffolding\Pen');
+
     $ctorPen = null;
     new Scaffolding\PenBuilder($ctorPen);
     assert($ctorPen instanceof Scaffolding\Pen, 'new Scaffolding\PenBuilder(&$pen) must give $pen type Scaffolding\Pen');

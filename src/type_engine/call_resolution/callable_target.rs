@@ -1251,7 +1251,7 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                     description: None,
                     default_value: None,
                     is_variadic: p.variadic,
-                    is_reference: false,
+                    is_reference: p.by_ref,
                     closure_this_type: None,
                     param_out_type: None,
                     callable_invocation: None,

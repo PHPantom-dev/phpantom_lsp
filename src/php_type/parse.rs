@@ -889,6 +889,7 @@ fn convert_callable(
                         optional: p.is_optional(),
                         variadic: p.is_variadic(),
                         by_ref: p.is_by_reference(),
+                        out_type: None,
                     }
                 })
                 .collect();

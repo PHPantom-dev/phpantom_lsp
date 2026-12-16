@@ -4979,6 +4979,11 @@ class PassByReferenceDemo
         $this->init($thisPen);
         $thisPen->write();                // $thisPen is now Scaffolding\Pen
 
+        // Calls through a first-class callable with by-ref parameters:
+        $create = Scaffolding\PenFactory::create(...);
+        $create($callablePen);
+        $callablePen->write();            // $callablePen is now Scaffolding\Pen
+
         // The declared type says what may go *in*. What the callee assigns
         // on every path is what comes back out, so the null `?Pen` allows
         // is gone by the time the call returns and a parameter that will

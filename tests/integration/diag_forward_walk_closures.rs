@@ -355,6 +355,110 @@ class Holder {
 }
 
 #[test]
+fn pass_by_ref_reaches_the_variable_through_a_callable_value() {
+    let backend = create_test_backend();
+    let uri = "file:///test_by_ref_callable_values.php";
+    let text = r#"<?php
+class Foo {}
+/** @param-out Foo $out */
+function fill(mixed &$out): void {}
+/** @template T
+ *  @param T $value
+ *  @param-out T $out */
+function copyTo($value, mixed &$out): void { $out = $value; }
+class Filler {
+    /** @param-out Foo $out */
+    public function fill(mixed &$out): void {}
+    /** @param-out Foo $out */
+    public static function fillStatic(mixed &$out): void {}
+    /** @param-out Foo $out */
+    public function __invoke(mixed &$out, int $times = 1): void {}
+}
+class Holder {
+    public Filler $filler;
+    /** @param callable(Foo &$out): void $callback */
+    public function run(Filler $filler, callable $callback): void {
+        $function = fill(...);
+        $function($a);
+        /*FUNCTION*/$a;
+        $method = $filler->fill(...);
+        $method($c);
+        /*METHOD*/$c;
+        $static = Filler::fillStatic(...);
+        $static($d);
+        /*STATIC*/$d;
+        $filler($e);
+        /*INVOKED*/$e;
+        $f = null;
+        $filler(times: 2, out: $f);
+        /*NAMED*/$f;
+        $wrapped = $filler(...);
+        $wrapped($g);
+        /*WRAPPED*/$g;
+        ($this->filler)($h);
+        /*PROPERTY*/$h;
+        $i = null;
+        (fill(...))($i);
+        /*IMMEDIATE*/$i;
+        $callback($k);
+        /*DECLARED*/$k;
+        $copy = copyTo(...);
+        $l = new Foo();
+        $copy(1, $l);
+        /*TEMPLATE*/$l;
+    }
+}
+"#;
+    backend.update_ast(uri, text);
+    for marker in [
+        "FUNCTION",
+        "METHOD",
+        "STATIC",
+        "INVOKED",
+        "NAMED",
+        "WRAPPED",
+        "PROPERTY",
+        "IMMEDIATE",
+        "DECLARED",
+        "TEMPLATE",
+    ] {
+        assert_eq!(
+            type_at_marker(&backend, uri, text, marker),
+            "Foo",
+            "the call at {marker}"
+        );
+    }
+
+    let mut out = Vec::new();
+    backend.collect_undefined_variable_diagnostics(uri, text, &mut out);
+    let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
+    assert!(
+        messages.is_empty(),
+        "each call defines its variable: {messages:?}"
+    );
+}
+
+#[test]
+fn by_value_argument_of_a_callable_value_stays_undefined() {
+    let backend = create_test_backend();
+    let uri = "file:///test_by_value_callable_values.php";
+    let text = r#"<?php
+function take(mixed $in): void {}
+class Taker { public function __invoke(mixed $in): void {} }
+function run(Taker $taker): void {
+    $function = take(...);
+    $function($a);
+    $taker($b);
+}
+"#;
+    backend.update_ast(uri, text);
+    let mut out = Vec::new();
+    backend.collect_undefined_variable_diagnostics(uri, text, &mut out);
+    let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+}
+
+#[test]
 fn pass_by_ref_reaches_the_variable_through_a_constructor() {
     let backend = create_test_backend();
     let uri = "file:///test_by_ref_constructor.php";
