@@ -152,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deeply nested `for` loops no longer stall analysis.** Each level of `for` loops with their own counters made analysis, hover and completion several times slower than the level before, so a ten-level nest took minutes. It now takes about as long as the same nest of `foreach` loops.
 - **Faster indexing and diagnostics in files with many docblocks.** Each docblock in a file is read once while indexing it instead of twice, and the undefined-variable check reads the file's inline `@var` annotations once per file instead of once per function.
 - **Faster links in files with many includes.** An autoload file with thousands of `require` lines no longer makes its document links, or go-to-definition on one of its paths, take hundreds of milliseconds.
+- **Large renames stay responsive.** An edit that changes hundreds of places in a large open file at once, such as a rename or a multi-cursor edit, is taken in a millisecond or two instead of holding up other requests for up to a second.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed

@@ -121,40 +121,12 @@ impl Backend {
             return;
         }
 
-        // Apply incremental edits to the current content.
-        // Each change event either has a range (incremental) or replaces
-        // the entire document (range is None).
         let text = {
-            let open_files = self.open_files.read();
-            let mut current = open_files
-                .get(&uri)
-                .map(|s| s.to_string())
-                .unwrap_or_default();
-            drop(open_files);
-
-            for change in &params.content_changes {
-                match change {
-                    TextDocumentContentChangeEvent::TextDocumentContentChangePartial(partial) => {
-                        let range = partial.range;
-                        let start =
-                            crate::text_position::position_to_byte_offset(&current, range.start);
-                        let end =
-                            crate::text_position::position_to_byte_offset(&current, range.end);
-                        // A range whose start lies after its end would panic
-                        // `replace_range`, and this runs on the service loop
-                        // where a panic takes the whole server down.
-                        let (start, end) = (start.min(end), start.max(end));
-                        current.replace_range(start..end, &partial.text);
-                    }
-                    TextDocumentContentChangeEvent::TextDocumentContentChangeWholeDocument(
-                        whole,
-                    ) => {
-                        // Full content replacement (fallback)
-                        current = whole.text.clone();
-                    }
-                }
-            }
-            Arc::new(current)
+            let current = self.open_files.read().get(&uri).cloned();
+            Arc::new(crate::text_position::apply_content_changes(
+                current.as_deref().map_or("", |s| s.as_str()),
+                &params.content_changes,
+            ))
         };
 
         self.open_files

@@ -33,7 +33,6 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| P108  | [Batched edits rescan the buffer for every range](todo/performance.md#p108-batched-edits-rescan-the-buffer-for-every-range)                                     | Medium-High | Medium      |
 |       | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

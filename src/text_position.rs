@@ -322,26 +322,102 @@ pub(crate) fn find_line_end(content: &str, offset: usize) -> usize {
 /// If the position is past the end of the file, the content length is
 /// returned.
 pub(crate) fn position_to_byte_offset(content: &str, position: Position) -> usize {
+    let line_start = line_start_byte_offset(content, position.line as usize);
+    column_to_byte_offset(content, line_start, position.character)
+}
+
+/// [`position_to_byte_offset`] over a table built by [`line_starts`] for the
+/// same `content`.
+pub(crate) fn byte_offset_in(content: &str, line_starts: &[usize], position: Position) -> usize {
+    match line_starts.get(position.line as usize) {
+        Some(&line_start) => column_to_byte_offset(content, line_start, position.character),
+        None => content.len(),
+    }
+}
+
+/// The byte offset of UTF-16 column `character` on the line starting at
+/// `line_start`, clamped to the line's terminator (the `\n` of a `\r\n`
+/// pair, whose `\r` counts as a column) or to the end of the content.
+fn column_to_byte_offset(content: &str, line_start: usize, character: u32) -> usize {
     let bytes = content.as_bytes();
-    let mut line = 0u32;
+    let line_end = memchr::memchr2_iter(b'\n', b'\r', &bytes[line_start..])
+        .map(|i| line_start + i)
+        .find(|&i| ends_line(bytes, i))
+        .unwrap_or(bytes.len());
     let mut col = 0u32;
-    for (i, ch) in content.char_indices() {
-        if line == position.line && col == position.character {
-            return i;
+    for (i, ch) in content[line_start..line_end].char_indices() {
+        if col == character {
+            return line_start + i;
         }
-        if ends_line(bytes, i) {
-            if line == position.line {
-                // Position is past the end of this line — clamp to newline.
-                return i;
-            }
-            line += 1;
-            col = 0;
-        } else {
-            col += ch.len_utf16() as u32;
+        col += ch.len_utf16() as u32;
+    }
+    line_end
+}
+
+/// A text buffer that keeps its line table up to date across edits, so a
+/// run of LSP range edits locates each one without rescanning the buffer
+/// from the start.
+pub(crate) struct EditableText {
+    text: String,
+    line_starts: Vec<usize>,
+}
+
+impl EditableText {
+    pub(crate) fn new(text: String) -> Self {
+        let line_starts = line_starts(&text);
+        Self { text, line_starts }
+    }
+
+    /// The byte offset of `position` in the current text, with the same
+    /// clamping as [`position_to_byte_offset`].
+    pub(crate) fn byte_offset(&self, position: Position) -> usize {
+        byte_offset_in(&self.text, &self.line_starts, position)
+    }
+
+    /// Replace `range` (in the current text) with `new_text`.  An inverted
+    /// range replaces the text between its two ends.
+    pub(crate) fn replace(&mut self, range: Range, new_text: &str) {
+        let a = self.byte_offset(range.start);
+        let b = self.byte_offset(range.end);
+        self.replace_bytes(a.min(b), a.max(b), new_text);
+    }
+
+    /// Replace the bytes `start..end` with `new_text`, then patch the line
+    /// table: entries inside the replaced span are recomputed from the new
+    /// text and the ones after it shift.
+    fn replace_bytes(&mut self, start: usize, end: usize, new_text: &str) {
+        self.text.replace_range(start..end, new_text);
+        let new_end = start + new_text.len();
+
+        // A line start `x` exists when byte `x - 1` ends a line, which reads
+        // bytes `x - 1` and `x`.  The ones from `start` to `end` depend on
+        // replaced bytes (`start` itself through a `\r` before it); the
+        // rest are unchanged apart from the shift.
+        let lo = self.line_starts.partition_point(|&x| x < start.max(1));
+        let hi = self.line_starts.partition_point(|&x| x <= end);
+        let bytes = self.text.as_bytes();
+        let scan_from = start.saturating_sub(1);
+        let fresh = memchr::memchr2_iter(b'\n', b'\r', &bytes[scan_from..new_end])
+            .map(|i| scan_from + i)
+            .filter(|&i| ends_line(bytes, i))
+            .map(|i| i + 1);
+        let before = self.line_starts.len();
+        self.line_starts.splice(lo..hi, fresh);
+        let tail = hi + self.line_starts.len() - before;
+        if new_end > end {
+            let grow = new_end - end;
+            self.line_starts[tail..].iter_mut().for_each(|x| *x += grow);
+        } else if new_end < end {
+            let shrink = end - new_end;
+            self.line_starts[tail..]
+                .iter_mut()
+                .for_each(|x| *x -= shrink);
         }
     }
-    // Position at end of content.
-    content.len()
+
+    pub(crate) fn into_string(self) -> String {
+        self.text
+    }
 }
 
 /// Convert an LSP Position (line, character) to a byte offset in content.
@@ -473,27 +549,96 @@ pub(crate) fn byte_range_to_lsp_range(content: &str, start: usize, end: usize) -
 
 /// Apply non-overlapping `TextEdit`s to `content` and return the result.
 ///
-/// Edits are applied bottom-to-top so an earlier edit never shifts the
-/// positions of a later one; columns are UTF-16 code units, as in LSP.
-/// An edit whose range is inverted is skipped rather than applied.
+/// Every range refers to the original `content`, as in a `WorkspaceEdit`;
+/// columns are UTF-16 code units.  Inserts at the same position land in
+/// array order.  An edit whose range is inverted is skipped rather than
+/// applied.
 pub(crate) fn apply_text_edits(content: &str, edits: &[TextEdit]) -> String {
-    let mut sorted: Vec<&TextEdit> = edits.iter().collect();
-    sorted.sort_by(|a, b| {
-        b.range
-            .start
-            .line
-            .cmp(&a.range.start.line)
-            .then(b.range.start.character.cmp(&a.range.start.character))
-    });
-    let mut result = content.to_string();
-    for edit in sorted {
-        let start = position_to_byte_offset(&result, edit.range.start);
-        let end = position_to_byte_offset(&result, edit.range.end);
-        if start <= end {
-            result.replace_range(start..end, &edit.new_text);
+    let starts = line_starts(content);
+    let mut spans: Vec<(usize, usize, &str)> = edits
+        .iter()
+        .map(|edit| {
+            (
+                byte_offset_in(content, &starts, edit.range.start),
+                byte_offset_in(content, &starts, edit.range.end),
+                edit.new_text.as_str(),
+            )
+        })
+        .filter(|&(start, end, _)| start <= end)
+        .collect();
+    spans.sort_by_key(|&(start, _, _)| start);
+
+    if spans.windows(2).any(|w| w[1].0 < w[0].1) {
+        // Overlapping edits have no well-defined result; apply them one by
+        // one from the bottom up, each against the text the last one left.
+        let mut sorted: Vec<&TextEdit> = edits.iter().collect();
+        sorted.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
+        let mut buffer = EditableText::new(content.to_string());
+        for edit in sorted {
+            let start = buffer.byte_offset(edit.range.start);
+            let end = buffer.byte_offset(edit.range.end);
+            if start <= end {
+                buffer.replace_bytes(start, end, &edit.new_text);
+            }
+        }
+        return buffer.into_string();
+    }
+
+    let grow: usize = spans.iter().map(|(_, _, text)| text.len()).sum();
+    let mut result = String::with_capacity(content.len() + grow);
+    let mut copied = 0;
+    for (start, end, text) in spans {
+        result.push_str(&content[copied..start]);
+        result.push_str(text);
+        copied = end;
+    }
+    result.push_str(&content[copied..]);
+    result
+}
+
+/// Apply one `textDocument/didChange` notification's content changes to
+/// `current`, each change applying to the text the one before it left.
+///
+/// Only the changes after the last whole-document replacement are applied,
+/// and the line table is patched per edit rather than rebuilt, so a batch
+/// of many range edits (a rename across a large file) stays linear.
+pub(crate) fn apply_content_changes(
+    current: &str,
+    changes: &[tower_lsp_server::gen_lsp_types::TextDocumentContentChangeEvent],
+) -> String {
+    use tower_lsp_server::gen_lsp_types::TextDocumentContentChangeEvent as Change;
+
+    let last_whole = changes
+        .iter()
+        .rposition(|c| matches!(c, Change::TextDocumentContentChangeWholeDocument(_)));
+    let (base, partials) = match last_whole {
+        Some(i) => {
+            let Change::TextDocumentContentChangeWholeDocument(whole) = &changes[i] else {
+                unreachable!()
+            };
+            (whole.text.as_str(), &changes[i + 1..])
+        }
+        None => (current, changes),
+    };
+    match partials {
+        [] => base.to_string(),
+        [Change::TextDocumentContentChangePartial(only)] => {
+            let mut text = base.to_string();
+            let a = position_to_byte_offset(&text, only.range.start);
+            let b = position_to_byte_offset(&text, only.range.end);
+            text.replace_range(a.min(b)..a.max(b), &only.text);
+            text
+        }
+        _ => {
+            let mut buffer = EditableText::new(base.to_string());
+            for change in partials {
+                if let Change::TextDocumentContentChangePartial(partial) = change {
+                    buffer.replace(partial.range, &partial.text);
+                }
+            }
+            buffer.into_string()
         }
     }
-    result
 }
 
 #[cfg(test)]
@@ -528,6 +673,133 @@ mod tests {
             },
         ];
         assert_eq!(apply_text_edits(content, &edits), "ń = 2;\nbar();\n");
+    }
+
+    /// The char-by-char walk `position_to_byte_offset` used to be, kept as
+    /// the reference the faster lookups must agree with.
+    fn naive_byte_offset(content: &str, position: Position) -> usize {
+        let bytes = content.as_bytes();
+        let (mut line, mut col) = (0u32, 0u32);
+        for (i, ch) in content.char_indices() {
+            if line == position.line && col == position.character {
+                return i;
+            }
+            if ends_line(bytes, i) {
+                if line == position.line {
+                    return i;
+                }
+                line += 1;
+                col = 0;
+            } else {
+                col += ch.len_utf16() as u32;
+            }
+        }
+        content.len()
+    }
+
+    const SAMPLES: &[&str] = &[
+        "",
+        "abc",
+        "a\nbc\n\ndef",
+        "a\r\nbc\r\n\r\ndef\r\n",
+        "a\rbc\r\rdef\r",
+        "ń = 1;\n\u{1F600}x\r\ny\rz\n",
+        "\r\n\n\r\r\n",
+    ];
+
+    #[test]
+    fn position_lookups_match_the_char_walk() {
+        for content in SAMPLES {
+            let starts = line_starts(content);
+            for line in 0..8 {
+                for character in 0..8 {
+                    let pos = Position::new(line, character);
+                    let expected = naive_byte_offset(content, pos);
+                    assert_eq!(position_to_byte_offset(content, pos), expected);
+                    assert_eq!(byte_offset_in(content, &starts, pos), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn editable_text_keeps_its_line_table_across_edits() {
+        let inserts = ["", "x", "\n", "\r", "\r\n", "a\nb", "ń\u{1F600}", "\n\r"];
+        for content in SAMPLES {
+            for insert in inserts {
+                for (sl, sc, el, ec) in [
+                    (0, 0, 0, 0),
+                    (0, 1, 1, 0),
+                    (1, 0, 1, 2),
+                    (0, 2, 3, 1),
+                    (2, 0, 0, 1),
+                    (9, 0, 9, 0),
+                ] {
+                    let range = Range::new(Position::new(sl, sc), Position::new(el, ec));
+                    let mut buffer = EditableText::new(content.to_string());
+                    buffer.replace(range, insert);
+                    // A second edit must locate against the patched table.
+                    buffer.replace(Range::new(Position::new(1, 1), Position::new(1, 1)), "q");
+
+                    let mut expected = content.to_string();
+                    for (range, text) in [
+                        (range, insert),
+                        (Range::new(Position::new(1, 1), Position::new(1, 1)), "q"),
+                    ] {
+                        let a = naive_byte_offset(&expected, range.start);
+                        let b = naive_byte_offset(&expected, range.end);
+                        expected.replace_range(a.min(b)..a.max(b), text);
+                    }
+                    assert_eq!(buffer.line_starts, line_starts(&buffer.text));
+                    assert_eq!(buffer.into_string(), expected, "{content:?} {insert:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn content_changes_apply_in_sequence_after_the_last_whole_document() {
+        use tower_lsp_server::gen_lsp_types::{
+            TextDocumentContentChangeEvent as Change, TextDocumentContentChangePartial,
+            TextDocumentContentChangeWholeDocument,
+        };
+        let partial = |sl, sc, el, ec, text: &str| {
+            Change::TextDocumentContentChangePartial(TextDocumentContentChangePartial {
+                range: Range::new(Position::new(sl, sc), Position::new(el, ec)),
+                range_length: None,
+                text: text.into(),
+            })
+        };
+        let whole = |text: &str| {
+            Change::TextDocumentContentChangeWholeDocument(TextDocumentContentChangeWholeDocument {
+                text: text.into(),
+            })
+        };
+
+        // The second edit's line 2 only exists after the first one.
+        let changes = [partial(0, 1, 0, 1, "\r\n"), partial(2, 0, 2, 1, "Z")];
+        assert_eq!(apply_content_changes("ab\r\ncd", &changes), "a\r\nb\r\nZd");
+
+        let changes = [
+            partial(0, 0, 0, 2, "lost"),
+            whole("new\ntext"),
+            partial(1, 0, 1, 4, "x"),
+        ];
+        assert_eq!(apply_content_changes("old", &changes), "new\nx");
+
+        assert_eq!(
+            apply_content_changes("ń\nb", &[partial(1, 1, 0, 1, "!")]),
+            "ń!"
+        );
+    }
+
+    #[test]
+    fn inserts_at_one_position_land_in_array_order() {
+        let insert = |text: &str| TextEdit {
+            range: Range::new(Position::new(0, 1), Position::new(0, 1)),
+            new_text: text.into(),
+        };
+        assert_eq!(apply_text_edits("ab", &[insert("1"), insert("2")]), "a12b");
     }
 
     #[test]
