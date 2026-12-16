@@ -1855,7 +1855,165 @@ inline during feature work should just be done inline.</p>
 </ul>
 <hr />
 <h1 id="outstanding-items">Outstanding items<a class="headerlink" href="#outstanding-items" title="Permanent link">&para;</a></h1>
-<p>No outstanding items.</p>
+<h2 id="delete-the-stray-loopsrsorig">Delete the stray <code>loops.rs.orig</code><a class="headerlink" href="#delete-the-stray-loopsrsorig" title="Permanent link">&para;</a></h2>
+<p><code>src/type_engine/variable/forward_walk/loops.rs.orig</code> is a patch leftover
+committed with 47f7b1d3d. It is not compiled, its doc comments have
+already drifted from <code>loops.rs</code>, and anyone grepping the forward walker
+reads it as live code.</p>
+<p><strong>What to do:</strong> delete <code>src/type_engine/variable/forward_walk/loops.rs.orig</code>.</p>
+<h2 id="split-the-json-and-filter_var-returns-out-of-call_site_returnsrs">Split the JSON and <code>filter_var</code> returns out of <code>call_site_returns.rs</code><a class="headerlink" href="#split-the-json-and-filter_var-returns-out-of-call_site_returnsrs" title="Permanent link">&para;</a></h2>
+<p><code>src/type_engine/type_ops/call_site_returns.rs</code> (1,610 lines) already
+keeps most function families in submodules (<code>array_search</code>, <code>date_create</code>,
+<code>parse_url</code>, <code>preg_split</code>, <code>scanf</code>, ...), but two large families still sit
+inline: the JSON returns (<code>json_encode_return</code>, <code>json_decode_return</code>,
+<code>JsonValue</code> and its <code>Deserialize</code> impl, <code>json_value_type</code>, lines 518 to
+731) and the <code>filter_var</code> family (<code>filter_flags</code> through
+<code>filter_failure</code>, plus <code>mask_value</code> and <code>term_value</code>, lines 1246 to 1516).</p>
+<p><strong>What to do:</strong> move the JSON items into
+<code>src/type_engine/type_ops/call_site_returns/json.rs</code> and the filter items
+into <code>src/type_engine/type_ops/call_site_returns/filter.rs</code>, the way the
+existing submodules are laid out. The helpers other families share
+(<code>literal_int</code>, <code>bitmask_sets_flag</code>, <code>split_bitwise_or</code>, <code>without_false</code>,
+<code>flatten_union</code>) stay in the parent and become <code>pub(super)</code>.</p>
+<h2 id="move-property-writes-out-of-forward_walkassignmentrs">Move property writes out of <code>forward_walk/assignment.rs</code><a class="headerlink" href="#move-property-writes-out-of-forward_walkassignmentrs" title="Permanent link">&para;</a></h2>
+<p><code>src/type_engine/variable/forward_walk/assignment.rs</code> (2,270 lines, +1,043
+since 1.1.0) handles plain, compound, reference and property
+assignments. The property-write code is a self-contained concern:
+<code>process_property_assignment</code>, <code>record_property_write</code>,
+<code>propagate_property_write</code>, <code>record_property_write_at</code>,
+<code>written_property_declaration</code>, <code>stored_property_types</code>,
+<code>stored_values</code>, <code>holds_value</code>, <code>is_property_target</code> (lines 562 to 972),
+and <code>writes_hidden_property_through_set</code> and
+<code>property_write_dispatches_to_magic_set</code> (lines 1587 to 1678).</p>
+<p><strong>What to do:</strong> move those functions into a new
+<code>src/type_engine/variable/forward_walk/property_writes.rs</code>, declared in
+<code>forward_walk/mod.rs</code>, keeping their current visibility. Update the
+callers in <code>assignment.rs</code>, <code>foreach.rs</code>, <code>array_assignment.rs</code> and
+wherever else <code>record_property_write</code> and <code>is_property_target</code> are
+imported.</p>
+<h2 id="split-inline_methodplanrs-along-its-section-markers">Split <code>inline_method/plan.rs</code> along its section markers<a class="headerlink" href="#split-inline_methodplanrs-along-its-section-markers" title="Permanent link">&para;</a></h2>
+<p><code>src/code_actions/inline_method/plan.rs</code> (1,680 lines, new since 1.1.0)
+is already divided by <code>// ───</code> headings into expression facts, tree
+helpers, the callee (lines 459 to 954), the call (955 to 1172) and the
+plan (1173 onwards).</p>
+<p><strong>What to do:</strong> move the callee section (<code>Nesting</code>, <code>impl Callee</code>,
+<code>this_member</code>, <code>is_this</code>, <code>recursive_member</code>, <code>walk_body</code>,
+<code>binding_group</code>) into <code>src/code_actions/inline_method/callee.rs</code> and the
+call section (<code>call_name_at</code>, <code>call_name</code>, <code>impl CallSite</code>) into
+<code>src/code_actions/inline_method/call_site.rs</code>. The type definitions and
+the expression and tree helpers stay in <code>plan.rs</code>, made <code>pub(super)</code> where
+the new files need them.</p>
+<h2 id="separate-parsing-diagnostics-and-completion-in-magentoxml_namesrs">Separate parsing, diagnostics and completion in <code>magento/xml_names.rs</code><a class="headerlink" href="#separate-parsing-diagnostics-and-completion-in-magentoxml_namesrs" title="Permanent link">&para;</a></h2>
+<p><code>src/magento/xml_names.rs</code> (1,427 lines) reads the class and method names
+Magento XML files write (lines 52 to 557), then holds a Backend impl that
+reports diagnostics on them (<code>collect_magento_xml_name_diagnostics</code>,
+<code>collect_magento_xml_method_diagnostics</code>, <code>magento_xml_method_problem</code>,
+<code>collect_magento_webapi_route_diagnostics</code>) and offers completion on them
+(<code>magento_xml_class_completion</code>, <code>magento_class_name_completion</code>,
+<code>magento_xml_method_completion</code>). Three jobs in one file.</p>
+<p><strong>What to do:</strong> move the diagnostic methods into
+<code>src/magento/xml_name_diagnostics.rs</code> and the completion methods into
+<code>src/magento/xml_name_completion.rs</code>, each with its own <code>impl Backend</code>.
+<code>xml_names.rs</code> keeps the reading (<code>read_xml_names</code>, <code>xml_name_spans</code>,
+<code>class_typing_start</code>, <code>tag_attribute</code> and their helpers) and the small
+lookups (<code>reads_magento_xml_names</code>, <code>magento_named_class</code>,
+<code>magento_subject_classes</code>).</p>
+<h2 id="move-the-diagnosticsmodrs-tests-into-their-own-file">Move the <code>diagnostics/mod.rs</code> tests into their own file<a class="headerlink" href="#move-the-diagnosticsmodrs-tests-into-their-own-file" title="Permanent link">&para;</a></h2>
+<p><code>src/diagnostics/mod.rs</code> is 1,430 lines, of which lines 416 to 1430 are
+its <code>tests</code> module. The rest is the module declarations and two range
+helpers, so the file is a thin layer apart from the tests.</p>
+<p><strong>What to do:</strong> move the <code>pub(crate) mod tests</code> body into
+<code>src/diagnostics/tests.rs</code> and leave <code>#[cfg(test)] pub(crate) mod tests;</code>
+in <code>mod.rs</code>.</p>
+<h2 id="share-the-test-helpers-copied-across-the-framework-test-files">Share the test helpers copied across the framework test files<a class="headerlink" href="#share-the-test-helpers-copied-across-the-framework-test-files" title="Permanent link">&para;</a></h2>
+<p>These helpers are byte-identical in three or more files under
+<code>tests/integration/</code>:</p>
+<ul>
+<li><code>relative(dir, uri)</code> in 14 <code>magento_*.rs</code> files (<code>magento_acl_resources</code>,
+  <code>magento_view_files</code>, <code>magento_extension_attributes</code>,
+  <code>magento_menu_items</code>, <code>magento_db_tables</code>, <code>magento_layout_methods</code>,
+  <code>magento_xml_names</code>, <code>magento_layout_names</code>, <code>magento_routes</code>,
+  <code>magento_template_names</code>, <code>magento_module_names</code>,
+  <code>magento_data_fixtures</code>, <code>magento_config_paths</code>, <code>magento_ui_components</code>).</li>
+<li><code>references(backend, uri, position) -&gt; Vec&lt;(Uri, u32)&gt;</code> in 7 files
+  (<code>yii_routes</code>, <code>symfony_routes</code>, <code>symfony_serializer_groups</code>,
+  <code>symfony_forms</code>, <code>drupal_mixed_workspace</code>, <code>symfony_templates</code>,
+  <code>symfony_container</code>). It re-implements <code>common::find_references</code>.</li>
+<li><code>definitions(backend, uri, position) -&gt; Vec&lt;(Uri, u32)&gt;</code> in 5 files
+  (<code>symfony_routes</code>, <code>symfony_service_calls</code>, <code>symfony_forms</code>,
+  <code>symfony_templates</code>, <code>drupal_mixed_workspace</code>). It re-implements
+  <code>common::goto_definition_at</code> plus <code>common::definition_locations</code>, and
+  panics on location links where the shared one converts them.</li>
+<li><code>store(open)</code> in 8 <code>magento_*.rs</code> files (<code>magento_acl_resources</code>,
+  <code>magento_extension_attributes</code>, <code>magento_layout_names</code>,
+  <code>magento_db_tables</code>, <code>magento_events</code>, <code>magento_declaration_names</code>,
+  <code>magento_module_names</code>, <code>magento_config_paths</code>), identical apart from
+  the file-local <code>COMPOSER</code> and <code>FILES</code> it reads.</li>
+<li><code>hover(backend, uri, position) -&gt; String</code> in <code>twig_callables</code>,
+  <code>twig_variables</code> and <code>twig_variable_types</code>.</li>
+</ul>
+<p><strong>What to do:</strong> in <code>tests/integration/common/mod.rs</code>, add
+<code>relative_path(dir, uri)</code>, <code>reference_lines(backend, uri, position)</code> (on
+top of <code>find_references</code>, sorted), <code>definition_lines(backend, uri,
+position)</code> (on top of <code>goto_definition_at</code> and <code>definition_locations</code>),
+<code>magento_store(composer, files, open)</code> and <code>hover_string(backend, uri,
+position)</code>, then delete the copies and call the shared ones from each
+file listed above.</p>
+<h2 id="share-the-lazily-built-index-and-the-string-key-references-lookup">Share the lazily built index and the string-key references lookup<a class="headerlink" href="#share-the-lazily-built-index-and-the-string-key-references-lookup" title="Permanent link">&para;</a></h2>
+<p>Eleven Magento indexes repeat the same double-checked build of an
+<code>RwLock&lt;Option&lt;Arc&lt;T&gt;&gt;&gt;</code> guarded by a <code>building: Mutex&lt;()&gt;</code> (about 15
+lines each): <code>magento_acl_resources</code> in <code>src/magento/acl.rs</code>, and the
+matching getters in <code>config_paths.rs</code>, <code>db_schema.rs</code>, <code>di.rs</code>,
+<code>events.rs</code>, <code>extension_attributes.rs</code>, <code>layout.rs</code>, <code>menu.rs</code>,
+<code>routes.rs</code>, <code>webapi.rs</code> and <code>webapi_docblocks.rs</code>, plus
+<code>header_subtypes</code> in <code>src/subtype_index.rs</code>. Each state struct also
+repeats the same <code>clear()</code>.</p>
+<p>Seven of them then repeat the same 20-line "references to a string key,
+plus its declarations when asked" method: build the reference key,
+snapshot the symbol maps, call <code>find_string_key_usages</code>, and append each
+declaration location not already found (<code>magento_acl_resource_references</code>
+in <code>acl.rs</code>, and the same in <code>db_schema.rs</code>, <code>layout_names.rs</code>,
+<code>menu.rs</code>, <code>module_names.rs</code>, <code>routes.rs</code>, <code>ui_components.rs</code>).</p>
+<p><strong>What to do:</strong> add a <code>LazyIndex&lt;T&gt;</code> type (in a new <code>src/lazy_index.rs</code>)
+holding the lock pair, with <code>get_or_build(&amp;self, build: impl FnOnce() -&gt;
+T) -&gt; Arc&lt;T&gt;</code> and <code>clear(&amp;self)</code>, and replace the hand-written pairs in
+the files above with it (<code>layout.rs</code> keeps its components check in front
+of the call). Add a <code>Backend::string_key_references_with(kind, key,
+include_declaration, declarations: impl FnOnce() -&gt; Vec&lt;Location&gt;)</code>
+helper beside <code>find_string_key_usages</code> in <code>src/references/</code>, and make the
+seven Magento methods call it.</p>
+<h2 id="evict-the-symfony-routing-file-and-blade-multi-file-caches-and-set-the-magento-block-names">Evict the Symfony routing-file and Blade multi-file caches, and set the Magento block names<a class="headerlink" href="#evict-the-symfony-routing-file-and-blade-multi-file-caches-and-set-the-magento-block-names" title="Permanent link">&para;</a></h2>
+<p>Two per-file caches have no eviction path:</p>
+<ul>
+<li><code>ForeignRoutingFiles::files</code> in <code>src/symfony/route_world.rs</code> keys each
+  routing file read from disk by path and is never cleared, not on a
+  workspace reload and not when the file is gone (a deleted file returns
+  early from <code>foreign_routing_file</code> and its entry stays).</li>
+<li><code>BladeState::multi_file_classes</code> in <code>src/blade/state.rs</code> keeps a copied
+  <code>ClassInfo</code> for each multi-file Livewire component ever named, and
+  <code>forget_blade_uri</code> does not drop the entries of a deleted component's
+  PHP file.</li>
+</ul>
+<p>Separately, <code>rendering</code> in <code>src/magento/layout.rs</code> (line 446) dedups the
+block names of every applicable layout through a <code>Vec&lt;&amp;str&gt;</code> and
+<code>contains</code>, which is quadratic in the number of named blocks a template's
+layouts declare (thousands in Magento core).</p>
+<p><strong>What to do:</strong> in <code>route_world.rs</code>, remove the entry when
+<code>std::fs::metadata</code> fails, and clear the cache in
+<code>refresh_symfony_kernel_config</code> (<code>src/symfony/kernel.rs</code>), beside the
+other state it forgets when the kernel's configuration moves. In
+<code>src/blade/state.rs</code>, make <code>forget_blade_uri</code> drop the
+<code>multi_file_classes</code> entries whose <code>uri</code> is the forgotten one. In
+<code>layout.rs</code>, make <code>seen</code> a <code>HashSet&lt;&amp;str&gt;</code>.</p>
+<h2 id="log-a-rejected-capability-registration">Log a rejected capability registration<a class="headerlink" href="#log-a-rejected-capability-registration" title="Permanent link">&para;</a></h2>
+<p><code>src/backend/startup.rs</code> (line 520) and <code>src/indexing/watch.rs</code> (lines
+771 to 777) discard the result of <code>register_capability</code> and
+<code>unregister_capability</code>. When a client refuses the watched-files
+registration, PHPantom never hears about changes on disk and nothing in
+the log says why.</p>
+<p><strong>What to do:</strong> in both places, report the error at <code>MessageType::WARNING</code>
+the way <code>Backend::log</code> (<code>src/progress.rs</code>) sends a message, instead of
+<code>let _ =</code>.</p>
 
 
 
