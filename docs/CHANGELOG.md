@@ -394,7 +394,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Callbacks over an array shape see its keys.** A callback handed a shape's key, as in `array_find_key(['foo' => 1, 'bar' => 2], fn ($value, $key) => …)`, types the key as `'foo'|'bar'` rather than `string`.
 - **A closure's return type comes from its whole body.** Every `return` counts, including those inside `if`/`else`, locals assigned in the body, and a bare `return;`. A closure that returns nothing is `void`, and one that always throws or calls a `never` function is `never`. Generator closures keep their yielded literals, follow `yield from`, and refine a declared `Generator` or `iterable` return.
 - **`$invokable(...)` keeps the object's parameters.** First-class callable syntax on an object with `__invoke()` makes a closure that takes the parameters `__invoke()` declares, not just one that returns what it does.
-- **By-reference arguments of a callable value.** After `$fill = $loader->fill(...); $fill($row);`, or a call of an object with `__invoke()`, `$row` has the type the call leaves in it, `@param-out` included, and is no longer reported as undefined.
+- **Calls through a callable string or array are checked.** In `$fn = 'App\\format'; $fn($row);`, or a call of `[$formatter, 'format']`, signature help shows the parameters of the function or method named, and the arguments are checked against them.
+- **By-reference arguments of a callable value.** After `$fill = $loader->fill(...); $fill($row);`, or a call of an object with `__invoke()`, a callable string or a callable array, `$row` has the type the call leaves in it, `@param-out` included, and is no longer reported as undefined.
 - **Closure parameters with a `null` default are nullable.** In `function (string $x = null)`, `$x` is `?string` in the closure's signature and in what calling it returns.
 
 #### Arrays

@@ -14,7 +14,7 @@ use mago_syntax::walker::Walker;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{PhpType, TypeKind};
-use crate::type_engine::call_resolution::OutParamCallee;
+use crate::type_engine::call_resolution::{OutParamCallee, named_callees};
 use crate::types::{CallableInvocation, ClassInfo, ParameterInfo, ResolvedType};
 
 pub(crate) fn process_by_ref_closure_captures<'b>(
@@ -712,7 +712,8 @@ pub(crate) fn process_pass_by_ref<'b>(
 ///
 /// The value's signature is all there is to go by: a closure the variable
 /// holds, or a `callable(bool &$save): void` it is declared as. An object
-/// is called through its `__invoke()`, a method like any other.
+/// is called through its `__invoke()`, a method like any other, and a
+/// callable string or array is a call of the function or method it names.
 fn apply_callable_by_ref_types<'b>(
     expr: &'b Expression<'b>,
     scope: &mut ScopeState,
@@ -730,8 +731,19 @@ fn apply_callable_by_ref_types<'b>(
     }
     let joined = ResolvedType::types_joined(&callee);
     let Some(params) = joined.callable_param_types() else {
-        if let Some(call) = invoke_call(&call.argument_list, callee, ctx) {
-            seed_by_ref_parameters(expr, &call, scope, ctx);
+        let calls = value_calls(&call.argument_list, callee, ctx);
+        // Only one of several callees runs, so each writes to the scope
+        // the call found.
+        let before = (calls.len() > 1).then(|| scope.clone());
+        for (index, call) in calls.iter().enumerate() {
+            match &before {
+                Some(before) if index > 0 => {
+                    let mut branch = before.clone();
+                    seed_by_ref_parameters(expr, call, &mut branch, ctx);
+                    scope.merge_branch(&branch);
+                }
+                _ => seed_by_ref_parameters(expr, call, scope, ctx),
+            }
         }
         return true;
     };
@@ -822,7 +834,8 @@ fn by_ref_call<'b>(
         Expression::Call(Call::Function(call)) => {
             let Expression::Identifier(ident) = call.function else {
                 let callee = resolve_rhs_with_scope(call.function, scope, ctx);
-                return invoke_call(&call.argument_list, callee, ctx);
+                let mut calls = value_calls(&call.argument_list, callee, ctx);
+                return if calls.len() == 1 { calls.pop() } else { None };
             };
             let function_loader = ctx.loaders.function_loader?;
             let function = function_loader(
@@ -861,6 +874,32 @@ fn by_ref_call<'b>(
         ),
         _ => None,
     }
+}
+
+/// The calls that calling a value of one of `types` may make: of each
+/// function or method a callable string or array names, and of an object's
+/// `__invoke()`.
+fn value_calls<'b>(
+    arguments: &'b ArgumentList<'b>,
+    types: Vec<ResolvedType>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ByRefCall<'b>> {
+    let (callees, _) = named_callees(
+        types.iter().map(|rt| &rt.type_string),
+        &ctx.file,
+        &ctx.current_class.fqn(),
+        ctx.loaders.function_loader,
+        ctx.resolved_class_cache,
+    );
+    callees
+        .into_iter()
+        .map(|callee| ByRefCall {
+            arguments,
+            parameters: callee.parameters(),
+            callee,
+        })
+        .chain(invoke_call(arguments, types, ctx))
+        .collect()
 }
 
 /// The `__invoke()` call that calling a value of one of `types` makes.

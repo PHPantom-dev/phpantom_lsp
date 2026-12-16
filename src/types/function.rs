@@ -49,6 +49,10 @@ pub(crate) struct ResolvedCallableTarget {
     /// it has no value to use.  A docblock `@return void` does not count,
     /// as nothing stops an untyped body returning a value.
     pub native_void: bool,
+    /// The name of the function called, when it is one of the global
+    /// namespace and the call passes it all its arguments, however the
+    /// call names it (`array_keys($a)`, `$fn = 'array_keys'; $fn($a)`).
+    pub global_function: Option<Atom>,
     /// Alternate parameter lists from overloaded function declarations.
     ///
     /// Populated from `FunctionInfo::overloads` when resolving standalone

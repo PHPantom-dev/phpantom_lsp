@@ -1956,4 +1956,50 @@ new Timestamps(notion_at_all: 'now');
         );
         assert_eq!(diags.len(), 1, "got: {diags:?}");
     }
+
+    /// A callable string or array is checked against what it names, but not
+    /// when it may name several callees that take different arguments.
+    #[test]
+    fn a_callable_string_or_array_is_checked_against_what_it_names() {
+        let php = r#"<?php
+function one(int $a): void {}
+function two(int $a, int $b): void {}
+class Svc { public function run(int $a): void {} }
+function test(Svc $svc, bool $flag): void {
+    $string = 'one';
+    $string(1);
+    $string();
+    $array = [$svc, 'run'];
+    $array(1);
+    $array();
+    $either = $flag ? 'one' : 'two';
+    $either(1);
+    [$svc, 'run']();
+}
+class Other { public function run(): void {} }
+function other(Other $svc): void {
+    [$svc, 'run']();
+}
+"#;
+        let lines: Vec<u32> = collect(php).iter().map(|d| d.range.start.line).collect();
+        assert_eq!(lines, vec![7, 10, 13]);
+    }
+
+    #[test]
+    fn a_builtin_called_through_a_value_keeps_its_lower_minimum() {
+        let php = r#"<?php
+$string = 'mt_rand';
+$string();
+$closure = mt_rand(...);
+$closure();
+$string(1, 2);
+$control = 'strlen';
+$control();
+"#;
+        let backend = crate::common::create_test_backend_with_full_stubs();
+        let diags =
+            collect_diagnostics_with(&backend, php, Backend::collect_argument_count_diagnostics);
+        let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+        assert_eq!(lines, vec![7], "{diags:?}");
+    }
 }

@@ -361,9 +361,26 @@ fn render_spine(
 /// the callable resolver tells an invoked value apart from a method name.
 /// So does a freshly built instance: `(new Action())()` invokes the object,
 /// where its lowered text alone (`Action`) would read as a function name.
+///
+/// A callable string keeps its quotes, and a first-class callable invoked
+/// on the spot (`(fill(...))($out)`) is a call of what it wraps.
 pub(super) fn invoked_callee_text(callee: &Expression<'_>) -> String {
     if is_closure_literal(callee) {
         return String::new();
+    }
+    match crate::parser::unwrap_parens(callee) {
+        Expression::Literal(Literal::String(literal)) => {
+            return bytes_to_str(literal.raw).to_string();
+        }
+        Expression::PartialApplication(pa) if pa.is_first_class_callable() => {
+            return match pa {
+                PartialApplication::Function(fpa) => invoked_callee_text(fpa.function),
+                _ => wrapped_callee(pa)
+                    .map(|callee| callee.to_subject_text())
+                    .unwrap_or_default(),
+            };
+        }
+        _ => {}
     }
     if matches!(
         crate::parser::unwrap_parens(callee),
@@ -681,7 +698,16 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
 /// The call a partial application `pa` makes when it is invoked, given the
 /// arguments the wrapped call receives as `args_text`.
 fn lower_invoked_callable(pa: &PartialApplication<'_>, args_text: String) -> Option<SubjectExpr> {
-    let callee = match pa {
+    Some(SubjectExpr::CallExpr {
+        callee: std::rc::Rc::new(wrapped_callee(pa)?),
+        args_text,
+    })
+}
+
+/// The function or method a partial application `pa` wraps, as the callee
+/// of a call.
+fn wrapped_callee(pa: &PartialApplication<'_>) -> Option<SubjectExpr> {
+    Some(match pa {
         PartialApplication::Function(fpa) => expr_to_subject_expr(fpa.function)?,
         PartialApplication::Method(mpa) => SubjectExpr::MethodCall {
             base: std::rc::Rc::new(expr_to_subject_expr(mpa.object)?),
@@ -691,10 +717,6 @@ fn lower_invoked_callable(pa: &PartialApplication<'_>, args_text: String) -> Opt
             class: expr_to_subject_expr(spa.class)?.to_subject_text(),
             method: selector_member_name(&spa.method)?,
         },
-    };
-    Some(SubjectExpr::CallExpr {
-        callee: std::rc::Rc::new(callee),
-        args_text,
     })
 }
 

@@ -346,13 +346,13 @@ impl Backend {
 
             // Consult the overload map: if this function has an
             // alternative minimum that is lower than the stub's
-            // required count, use that instead.  The call expression
-            // for standalone function calls is just the function name
-            // (e.g. "array_keys"), so we can look it up directly.
-            let overload_applied = overload_min_args(expr).is_some_and(|m| m < required_count);
-            if let Some(overload_min) = overload_min_args(expr)
-                && overload_min < required_count
-            {
+            // required count, use that instead.
+            let overload_min = resolved
+                .global_function
+                .and_then(|name| overload_min_args(&name))
+                .filter(|min| *min < required_count);
+            let overload_applied = overload_min.is_some();
+            if let Some(overload_min) = overload_min {
                 required_count = overload_min;
             }
 

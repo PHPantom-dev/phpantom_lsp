@@ -17,7 +17,7 @@ use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{CallableParam, PhpType, TypeKind};
 use crate::types::{ClassInfo, ParameterInfo, ResolvedType, SharedVec};
 
-use crate::type_engine::call_resolution::{OutParamCallee, effective_out_type};
+use crate::type_engine::call_resolution::{OutParamCallee, effective_out_type, named_callees};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::closure_resolution::resolve_static_receiver_classes;
 
@@ -1029,7 +1029,7 @@ pub(crate) fn first_class_callable_return_type<'b>(
 /// carries a callable signature with that signature, and otherwise a
 /// closure returning what invoking the value does (an array callable, a
 /// callable string, an object with `__invoke()`), taking the parameters
-/// `__invoke()` declares.
+/// what it calls declares.
 pub(crate) fn closure_from_callable(value: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> PhpType {
     closure_from_value(value, true, ctx)
 }
@@ -1063,23 +1063,20 @@ fn closure_from_value(
         });
     }
     let returned = super::function_calls::value_invocation(&resolved, ctx);
-    if returned.is_empty() {
-        PhpType::closure()
+    let params: Vec<CallableParam> = if all_params {
+        invoke_parameters(&resolved, ctx)
+            .or_else(|| named_callee_parameters(&resolved, ctx))
+            .map(|params| params.iter().map(CallableParam::from).collect())
+            .unwrap_or_default()
     } else {
-        let params = if all_params {
-            invoke_parameters(&resolved, ctx)
-                .or_else(|| callable_string_parameters(value, ctx))
-                .map(|params| params.iter().map(CallableParam::from).collect())
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        PhpType::callable_spec(
-            "Closure",
-            params,
-            Some(ResolvedType::types_joined(&returned)),
-        )
+        Vec::new()
+    };
+    // Without a signature to show, the closure is only known to be one.
+    if returned.is_empty() && params.is_empty() {
+        return PhpType::closure();
     }
+    let returned = (!returned.is_empty()).then(|| ResolvedType::types_joined(&returned));
+    PhpType::callable_spec("Closure", params, returned)
 }
 
 /// The parameters a call to the closure the partial application `pa` makes
@@ -1238,28 +1235,24 @@ fn method_parameters(
     })
 }
 
-/// The parameters of the function a callable string (`'strlen'`) names.
-///
-/// The string is always read as a fully qualified name, whatever namespace
-/// it is written in, as PHP reads it.
-fn callable_string_parameters(
-    value: &Expression<'_>,
+/// The parameters of the function or method a callable string or array of
+/// one of `types` names, when they name just one.
+fn named_callee_parameters(
+    types: &[ResolvedType],
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<SharedVec<ParameterInfo>> {
-    let Expression::Literal(Literal::String(literal)) = value else {
+    let (mut callees, all_named) = named_callees(
+        types.iter().map(|rt| &rt.type_string),
+        &ctx.file,
+        &ctx.current_class.fqn(),
+        ctx.function_loader(),
+        ctx.resolved_class_cache,
+    );
+    if !all_named || callees.len() != 1 {
         return None;
-    };
-    let name = crate::type_engine::variable::array_func_rules::callable_string_function_name(
-        bytes_to_str(literal.raw),
-    )?;
-    let load = ctx.function_loader()?;
-    let function = load(&format!("\\{name}"), 0)?;
-    let parameters = function.parameters.clone();
-    Some(with_out_types(
-        parameters,
-        OutParamCallee::Function(Box::new(function)),
-        ctx,
-    ))
+    }
+    let callee = callees.pop()?;
+    Some(with_out_types(callee.parameters(), callee, ctx))
 }
 
 /// The parameters calling an object of one of `types` takes through its

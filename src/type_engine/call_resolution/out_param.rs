@@ -42,7 +42,7 @@ use crate::type_engine::conditional_resolution::{
 use crate::type_engine::resolver::{FileCtx, Loaders, ResolutionCtx};
 use crate::type_engine::variable::forward_walk::{BodyOwner, FunctionLikeBody};
 use crate::type_engine::variable::resolution::VarQuery;
-use crate::types::{ClassInfo, FunctionInfo, ParameterInfo};
+use crate::types::{ClassInfo, FunctionInfo, ParameterInfo, SharedVec};
 
 // ─── Callee identity ────────────────────────────────────────────────────────
 
@@ -60,6 +60,17 @@ pub(crate) enum OutParamCallee {
 }
 
 impl OutParamCallee {
+    /// The parameters the callee declares.
+    pub(crate) fn parameters(&self) -> SharedVec<ParameterInfo> {
+        match self {
+            Self::Function(fi) => fi.parameters.clone(),
+            Self::Method(cls, name) => cls
+                .get_method(name)
+                .map(|m| m.parameters.clone())
+                .unwrap_or_default(),
+        }
+    }
+
     /// The `@template` parameters the callee declares.
     ///
     /// An out type written in one of them (`usort`'s

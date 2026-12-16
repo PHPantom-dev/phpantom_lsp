@@ -335,7 +335,8 @@ fn find_method_name_in_members<'a>(
 pub(crate) fn is_position_independent_call_expression(expr: &str) -> bool {
     // An invoked value (`($this->handler)`) depends on its inner expression.
     let expr = expr.trim_start_matches('(');
-    if expr.starts_with('$') || expr.starts_with("new $") {
+    // So does an array callable (`[$object, 'method']`).
+    if expr.starts_with(['$', '[']) || expr.starts_with("new $") {
         return false;
     }
     if expr.starts_with("self::") || expr.starts_with("static::") || expr.starts_with("parent::") {

@@ -1,6 +1,7 @@
 //! Parameters forwarded to callables by Tempest and Laravel containers.
 
 use std::ops::Range as ByteRange;
+use std::sync::Arc;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
@@ -49,7 +50,7 @@ struct Callable {
     declaration: Declaration,
 }
 
-fn method_callable(owner: &ClassInfo, method: &MethodInfo) -> Option<Callable> {
+fn method_callable(owner: &Arc<ClassInfo>, method: &MethodInfo) -> Option<Callable> {
     (method.visibility == Visibility::Public && !method.is_virtual).then(|| Callable {
         parameters: method.parameters.clone(),
         declaration: Declaration::Method(owner.fqn(), method.name),

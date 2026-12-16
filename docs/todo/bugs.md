@@ -399,32 +399,3 @@ header subtypes are all built this way.
 while it was built. Building some of them loads classes, and publishing a
 PHP file clears the web API reach, so check first that no build clears its
 own index, or it would never be kept.
-
-### B1138. A by-reference argument of a callable held as a string or an array is not written back
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param-out Foo $out */
-function fill(mixed &$out): void {}
-
-$fn = 'fill';
-$fn($a);
-$a;   // no type, and reported as undefined; should be `Foo`
-
-$method = [$filler, 'fill'];
-$method($b);
-$b;   // the same
-```
-
-A call through a closure, a first-class callable or an invokable object
-writes its by-reference arguments. A call through a callable string or a
-callable array does not, and the undefined-variable check does not see
-the write either. A callable made from a string (`'fill'(...)`) and one
-invoked on the spot (`(fill(...))($a)`) give the variable its type but
-still report it as undefined.
-
-**Fix:** have `apply_callable_by_ref_types` (`forward_walk/by_ref.rs`)
-find the function or method such a value names and write back through
-`seed_by_ref_parameters`, and have `resolve_invoked_value_callable`
-(`call_resolution/callable_target.rs`) answer with the same parameters.

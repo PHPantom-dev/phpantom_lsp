@@ -439,6 +439,129 @@ class Holder {
 }
 
 #[test]
+fn pass_by_ref_reaches_the_variable_through_a_callable_string_or_array() {
+    let backend = create_test_backend();
+    let uri = "file:///test_by_ref_named_callables.php";
+    let text = r#"<?php
+namespace App;
+class Foo {}
+/** @param-out Foo $out */
+function fill(mixed &$out): void {}
+/** @param-out int $out */
+function fillInt(mixed &$out): void {}
+/** @param-out string $out */
+function fillString(mixed &$out): void {}
+function untyped(Foo &$out) {}
+class Filler {
+    /** @param-out Foo $out */
+    public function fill(mixed &$out, int $times = 1): void {}
+    /** @param-out Foo $out */
+    public static function fillStatic(mixed &$out): void {}
+}
+class Holder {
+    public Filler $filler;
+    public function run(Filler $filler, bool $flag): void {
+        $function = 'App\\fill';
+        $function($a);
+        /*STRING*/$a;
+        $method = [$filler, 'fill'];
+        $method($b);
+        /*ARRAY*/$b;
+        $static = 'App\\Filler::fillStatic';
+        $static($c);
+        /*STATIC_STRING*/$c;
+        $classArray = [Filler::class, 'fillStatic'];
+        $classArray($d);
+        /*STATIC_ARRAY*/$d;
+        $wrapped = 'App\\fill'(...);
+        $wrapped($e);
+        /*WRAPPED_STRING*/$e;
+        $wrappedArray = [$this->filler, 'fill'](...);
+        $wrappedArray($f);
+        /*WRAPPED_ARRAY*/$f;
+        (fill(...))($g);
+        /*IMMEDIATE*/$g;
+        ($filler->fill(...))($h);
+        /*IMMEDIATE_METHOD*/$h;
+        (Filler::fillStatic(...))($i);
+        /*IMMEDIATE_STATIC*/$i;
+        ('App\\fill')($j);
+        /*LITERAL*/$j;
+        [$this->filler, 'fill']($k);
+        /*LITERAL_ARRAY*/$k;
+        $method(times: 2, out: $l);
+        /*NAMED*/$l;
+        $untyped = 'App\\untyped'(...);
+        $untyped($m);
+        /*UNTYPED*/$m;
+        $either = $flag ? 'App\\fillInt' : 'App\\fillString';
+        $either($n);
+        /*EITHER*/$n;
+    }
+}
+"#;
+    backend.update_ast(uri, text);
+    for marker in [
+        "STRING",
+        "ARRAY",
+        "STATIC_STRING",
+        "STATIC_ARRAY",
+        "WRAPPED_STRING",
+        "WRAPPED_ARRAY",
+        "IMMEDIATE",
+        "IMMEDIATE_METHOD",
+        "IMMEDIATE_STATIC",
+        "LITERAL",
+        "LITERAL_ARRAY",
+        "NAMED",
+        "UNTYPED",
+    ] {
+        assert_eq!(
+            type_at_marker(&backend, uri, text, marker),
+            "Foo",
+            "the call at {marker}"
+        );
+    }
+    assert_eq!(
+        type_at_marker(&backend, uri, text, "EITHER"),
+        "int|string",
+        "either function may have run"
+    );
+
+    let mut out = Vec::new();
+    backend.collect_undefined_variable_diagnostics(uri, text, &mut out);
+    let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
+    assert!(
+        messages.is_empty(),
+        "each call defines its variable: {messages:?}"
+    );
+}
+
+/// A callable string is a fully qualified name, so the function of that
+/// short name in the file's own namespace is not the one called.
+#[test]
+fn callable_string_does_not_name_a_function_of_the_current_namespace() {
+    let backend = create_test_backend();
+    let uri = "file:///test_by_ref_unqualified_string.php";
+    let text = r#"<?php
+namespace App;
+function fill(mixed &$out): void { $out = 1; }
+function run(): void {
+    $function = 'fill';
+    $function($a);
+    $qualified = 'App\\fill';
+    $qualified($b);
+}
+"#;
+    backend.update_ast(uri, text);
+    let mut out = Vec::new();
+    backend.collect_undefined_variable_diagnostics(uri, text, &mut out);
+    let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("$a"), "{messages:?}");
+}
+
+#[test]
 fn by_value_argument_of_a_callable_value_stays_undefined() {
     let backend = create_test_backend();
     let uri = "file:///test_by_value_callable_values.php";
@@ -449,13 +572,17 @@ function run(Taker $taker): void {
     $function = take(...);
     $function($a);
     $taker($b);
+    $string = 'take';
+    $string($c);
+    $array = [$taker, '__invoke'];
+    $array($d);
 }
 "#;
     backend.update_ast(uri, text);
     let mut out = Vec::new();
     backend.collect_undefined_variable_diagnostics(uri, text, &mut out);
     let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
-    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(messages.len(), 4, "{messages:?}");
 }
 
 #[test]

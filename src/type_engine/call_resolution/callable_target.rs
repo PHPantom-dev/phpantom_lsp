@@ -17,6 +17,7 @@ use crate::type_engine::resolver::{CtxLoaders, FileCtx, ResolutionCtx};
 
 use tower_lsp_server::gen_lsp_types::Position;
 
+use super::OutParamCallee;
 use super::constant_operands::evaluate_constant_operands;
 use super::target_cache::CALLABLE_TARGET_CACHE;
 
@@ -423,16 +424,28 @@ impl Backend {
             )
         };
 
+        Self::method_target_of_class(&merged, method_name, true, rctx, args_text)
+    }
+
+    /// The method `method_name` on `merged`, a class with everything it
+    /// inherits merged in, as a [`ResolvedCallableTarget`].
+    fn method_target_of_class(
+        merged: &Arc<ClassInfo>,
+        method_name: &str,
+        is_static: bool,
+        rctx: &ResolutionCtx<'_>,
+        args_text: Option<&str>,
+    ) -> Option<ResolvedCallableTarget> {
         let m = merged.get_method_ci(method_name)?;
 
-        if reachability_depends_on_call_site(m, &merged)
-            && let Some(target) = unreachable_method_target(m, &merged, method_name, true, rctx)
+        if reachability_depends_on_call_site(m, merged)
+            && let Some(target) = unreachable_method_target(m, merged, method_name, is_static, rctx)
         {
             return Some(target);
         }
 
         let (result_method, self_bound_params) =
-            Self::bind_method_to_call_site(m, &merged, method_name, args_text, rctx);
+            Self::bind_method_to_call_site(m, merged, method_name, args_text, rctx);
 
         Some(ResolvedCallableTarget {
             parameters: result_method.parameters.clone(),
@@ -444,7 +457,7 @@ impl Backend {
                 .native_return_type
                 .as_ref()
                 .is_some_and(PhpType::is_void),
-            owner_class: Some(owner.fqn()),
+            owner_class: Some(merged.fqn()),
             self_bound_params,
             ..Default::default()
         })
@@ -462,6 +475,7 @@ impl Backend {
                 .native_return_type
                 .as_ref()
                 .is_some_and(PhpType::is_void),
+            global_function: func.namespace.is_none().then_some(func.name),
             overloads: func.overloads.clone(),
             ..Default::default()
         }
@@ -512,6 +526,7 @@ impl Backend {
                         .native_return_type
                         .as_ref()
                         .is_some_and(PhpType::is_void),
+                    global_function: func.namespace.is_none().then_some(func.name),
                     self_bound_params: super::template_subs::self_bound_template_params(
                         &func.template_bindings,
                         &func.parameters,
@@ -782,6 +797,24 @@ impl Backend {
             return Some(target);
         }
 
+        // ── Callable called where it is written: `'strlen'(…)`,
+        //    `[$object, 'method'](…)` ─────────────────────────────
+        let written_callable = match expr.as_bytes().first() {
+            Some(b'\'' | b'"') => super::literal_arg_type(expr),
+            Some(b'[')
+                if crate::text_scan::find_matching_forward(expr, 0, b'[', b']')
+                    == Some(expr.len() - 1) =>
+            {
+                Self::resolve_arg_text_to_type(expr, &rctx)
+            }
+            _ => None,
+        };
+        if let Some(callable) = written_callable {
+            let mut target = Self::named_callee_target(&[callable], &rctx, call_args_text)?;
+            evaluate_constant_operands_in_target(&mut target, &rctx);
+            return Some(target);
+        }
+
         // A call site's text spells every link of the chain before it, so
         // a call of a long chain is parsed sharing the parse of the chain
         // inside it, when the pass holds the text.
@@ -916,6 +949,7 @@ impl Backend {
                             crate::call_args::partial_application_params(&target.parameters, bound)
                                 .into();
                         target.overloads.clear();
+                        target.global_function = None;
                         target.binds_named_args = false;
                         Some(target)
                     }
@@ -1015,7 +1049,8 @@ impl Backend {
 impl Backend {
     /// Resolve what invoking `value` accepts: a typed callable
     /// (`Closure(A, B): void`) contributes its parameters, a bare
-    /// `callable` or `Closure` accepts anything, and an object is invoked
+    /// `callable` or `Closure` accepts anything, a callable string or array
+    /// calls the function or method it names, and an object is invoked
     /// through its `__invoke()` method.
     fn resolve_invoked_value_callable(
         value: &SubjectExpr,
@@ -1028,17 +1063,73 @@ impl Backend {
             rctx,
         );
         let mut untyped = None;
-        for ty in invoked_value_types(value, &resolved, rctx) {
-            if let Some(target) = callable_type_as_target(&ty) {
+        let types = invoked_value_types(value, &resolved, rctx);
+        for ty in &types {
+            if let Some(target) = callable_type_as_target(ty) {
                 if !target.accepts_any_args {
                     return Some(target);
                 }
                 untyped.get_or_insert(target);
             }
         }
-        untyped.or_else(|| {
-            Self::resolve_instance_method_callable(value, None, "__invoke", rctx, args_text)
-        })
+        untyped
+            .or_else(|| Self::named_callee_target(&types, rctx, args_text))
+            .or_else(|| {
+                Self::resolve_instance_method_callable(value, None, "__invoke", rctx, args_text)
+            })
+    }
+
+    /// What calling a callable string or array of one of `types` accepts:
+    /// the parameters of the function or method it names.
+    ///
+    /// When the value may name several, or be something else, no one
+    /// signature decides how many arguments the call takes, so it accepts
+    /// any number, and the other signatures are its overloads.
+    fn named_callee_target(
+        types: &[PhpType],
+        rctx: &ResolutionCtx<'_>,
+        args_text: Option<&str>,
+    ) -> Option<ResolvedCallableTarget> {
+        let current_class = rctx.current_class.map(|class| class.fqn());
+        let (callees, all_named) = super::named_callees(
+            types,
+            &rctx.file,
+            current_class.as_deref().unwrap_or(""),
+            rctx.function_loader,
+            rctx.resolved_class_cache,
+        );
+        let mut targets: Vec<ResolvedCallableTarget> = callees
+            .iter()
+            .filter_map(|callee| match callee {
+                OutParamCallee::Function(function) => Some(Self::function_to_callable_with_subs(
+                    function, args_text, rctx,
+                )),
+                OutParamCallee::Method(class, name) => {
+                    let is_static = class.get_method(name)?.is_static;
+                    Self::method_target_of_class(class, name, is_static, rctx, args_text)
+                }
+            })
+            .collect();
+        if targets.is_empty() {
+            return None;
+        }
+        // The call may write an argument when any of the callees does.
+        let first = targets
+            .iter()
+            .position(|target| target.parameters.iter().any(|param| param.is_reference))
+            .unwrap_or(0);
+        let mut target = targets.swap_remove(first);
+        if !all_named || !targets.is_empty() {
+            target.accepts_any_args = true;
+            target.binds_named_args = false;
+            target.no_discard &= all_named && targets.iter().all(|other| other.no_discard);
+            target.native_void &= all_named && targets.iter().all(|other| other.native_void);
+            for other in targets {
+                target.overloads.push(other.parameters.to_vec());
+                target.overloads.extend(other.overloads);
+            }
+        }
+        Some(target)
     }
 }
 

@@ -1,11 +1,14 @@
-//! What invoking an array callable returns.
+//! What invoking an array callable or a callable string calls and returns.
 //!
 //! `[$object, 'method']`, `[Foo::class, 'method']` and `['Foo', 'method']`
 //! name the method they call exactly, so invoking one is the same call as
 //! `$object->method()` or `Foo::method()`.
 
+use std::sync::Arc;
+
+use super::OutParamCallee;
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
-use crate::type_engine::resolver::FileCtx;
+use crate::type_engine::resolver::{FileCtx, FunctionLoaderFn};
 use crate::types::{ClassInfo, MethodInfo};
 use crate::virtual_members::ResolvedClassCache;
 
@@ -41,15 +44,34 @@ pub(crate) fn array_callable_return_type(
 /// The return type of what the callable string `callable` names: the
 /// function `'strlen'`, or the static method `'Foo::bar'`, with `self` and
 /// `static` bound to the class it is called on.
-///
-/// PHP reads a callable string as a fully qualified name, whatever
-/// namespace the string is written in.
 pub(crate) fn string_callable_return_type(
     callable: &PhpType,
     file: &FileCtx<'_>,
-    function_loader: crate::type_engine::resolver::FunctionLoaderFn<'_>,
+    function_loader: FunctionLoaderFn<'_>,
     resolved_class_cache: Option<&ResolvedClassCache>,
 ) -> Option<PhpType> {
+    match string_callee(callable, file, function_loader, resolved_class_cache)? {
+        OutParamCallee::Function(function) => function.return_type,
+        OutParamCallee::Method(class, name) => Some(
+            class
+                .get_method(&name)?
+                .return_type
+                .as_ref()?
+                .replace_self_bound(&class.fqn(), None),
+        ),
+    }
+}
+
+/// The function or static method the callable string `callable` names.
+///
+/// PHP reads a callable string as a fully qualified name, whatever
+/// namespace the string is written in.
+fn string_callee(
+    callable: &PhpType,
+    file: &FileCtx<'_>,
+    function_loader: FunctionLoaderFn<'_>,
+    resolved_class_cache: Option<&ResolvedClassCache>,
+) -> Option<OutParamCallee> {
     let TypeKind::Literal(literal) = callable.kind() else {
         return None;
     };
@@ -74,18 +96,53 @@ pub(crate) fn string_callable_return_type(
         );
         // Named by its class, the method is called statically, which PHP
         // refuses for an instance method.
-        let method = merged.get_method(method_name).filter(|m| m.is_static)?;
-        return Some(
-            method
-                .return_type
-                .as_ref()?
-                .replace_self_bound(&owner.fqn(), None),
-        );
+        let name = merged.get_method(method_name).filter(|m| m.is_static)?.name;
+        return Some(OutParamCallee::Method(merged, name));
     }
     if !is_name(text) {
         return None;
     }
-    function_loader?(&format!("\\{text}"), 0)?.return_type
+    let function = function_loader?(&format!("\\{text}"), 0)?;
+    Some(OutParamCallee::Function(Box::new(function)))
+}
+
+/// The functions and methods that calling a value of one of `types` runs,
+/// one for each callable string or array callable among the alternatives.
+///
+/// The flag says whether every alternative but `null` named one.
+pub(crate) fn named_callees<'t>(
+    types: impl IntoIterator<Item = &'t PhpType>,
+    file: &FileCtx<'_>,
+    current_class_fqn: &str,
+    function_loader: FunctionLoaderFn<'_>,
+    resolved_class_cache: Option<&ResolvedClassCache>,
+) -> (Vec<OutParamCallee>, bool) {
+    let mut callees = Vec::new();
+    let mut all_named = true;
+    for ty in types {
+        for member in ty.union_members() {
+            if member.is_null() {
+                continue;
+            }
+            let callee = string_callee(member, file, function_loader, resolved_class_cache)
+                .or_else(|| {
+                    with_array_callable_method(
+                        member,
+                        file,
+                        current_class_fqn,
+                        resolved_class_cache,
+                        |class, method| {
+                            Some(OutParamCallee::Method(Arc::clone(class), method.name))
+                        },
+                    )
+                });
+            match callee {
+                Some(callee) => callees.push(callee),
+                None => all_named = false,
+            }
+        }
+    }
+    (callees, all_named)
 }
 
 /// Read a resolved array callable's method through the shared type engine.
@@ -94,7 +151,7 @@ pub(crate) fn with_array_callable_method<T>(
     file: &FileCtx<'_>,
     current_class_fqn: &str,
     resolved_class_cache: Option<&ResolvedClassCache>,
-    mut visit: impl FnMut(&ClassInfo, &MethodInfo) -> Option<T>,
+    mut visit: impl FnMut(&Arc<ClassInfo>, &MethodInfo) -> Option<T>,
 ) -> Option<T> {
     let [receiver, method] = callable.shape_entries()? else {
         return None;
@@ -127,7 +184,7 @@ pub(crate) fn with_callable_method<T>(
     file: &FileCtx<'_>,
     current_class_fqn: &str,
     resolved_class_cache: Option<&ResolvedClassCache>,
-    visit: &mut dyn FnMut(&ClassInfo, &MethodInfo) -> Option<T>,
+    visit: &mut dyn FnMut(&Arc<ClassInfo>, &MethodInfo) -> Option<T>,
 ) -> Option<T> {
     match receiver.kind() {
         TypeKind::Nullable(inner) => {
@@ -194,6 +251,6 @@ pub(crate) fn with_callable_method<T>(
         if static_only && !method.is_static {
             return None;
         }
-        visit(owner, method)
+        visit(&merged, method)
     })
 }
