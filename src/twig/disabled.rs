@@ -110,12 +110,18 @@ impl Backend {
         true
     }
 
-    pub(crate) fn note_twig_source(&self, _uri: &str, _content: &str) {}
+    pub(crate) fn record_twig_source(&self, _uri: &str, _content: &str) -> bool {
+        false
+    }
 
     pub(crate) fn note_twig_sources<'a>(&self, _sources: impl Iterator<Item = (&'a str, &'a str)>) {
     }
 
-    pub(crate) fn forget_twig_source(&self, _uri: &str) {}
+    pub(crate) fn remove_twig_source(&self, _uri: &str) -> bool {
+        false
+    }
+
+    pub(crate) fn refresh_other_twig_templates(&self, _uri: &str) {}
 
     pub(crate) fn twig_template_names(&self) -> Option<Vec<String>> {
         None

@@ -356,18 +356,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1138. An older resource scan can overwrite a newer edit
-
-**Impact: High · Complexity: Medium**
-
-A race found by inspection, still to reproduce. In
-`src/backend/documents.rs` a background resource scan checks the open
-buffer before it starts. While it scans a large Twig, XML or YAML file,
-a later edit can finish first. The older scan can then replace the
-framework entries, symbol map and references in `src/resource_index.rs`.
-Closing the file and restoring the copy on disk can race the same way.
-
-Order updates per URI across edits, saves, closes and reopens. Test with
-a barrier that holds the first scan after its buffer check. Once both
-updates finish, navigation and references must agree with the latest
-buffer, or with the file on disk after a close.
+No outstanding items.

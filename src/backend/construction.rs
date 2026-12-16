@@ -117,6 +117,9 @@ impl BackendState {
             symbols: SymbolIndex::new(),
             workspace,
             did_change_parse_locks: Arc::new(Mutex::new(HashMap::new())),
+            resource_walk: Mutex::default(),
+            #[cfg(test)]
+            resource_scan_hook: None,
             kept_parse: Mutex::new(None),
             whole_file_coalesce: Arc::new(WholeFileCoalesce::default()),
             client: None,

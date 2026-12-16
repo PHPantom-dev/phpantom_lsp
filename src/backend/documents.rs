@@ -30,13 +30,13 @@ impl Backend {
 
         // A file that can be a Twig template is one only once root
         // discovery has seen what it references.
-        self.note_twig_source(&uri, &text);
+        self.note_opened_twig_source(&uri);
 
         // Resource documents are not PHP source. Build a lightweight symbol
         // map so navigation, references, rename, and PHP declaration lenses
         // all consume the same indexed occurrences.
         if self.is_resource_uri(&uri) {
-            self.update_resource_symbol_index(&uri, &text);
+            self.refresh_resource_symbol_index(&uri);
             self.rediagnose_template_namers(template_names);
             if self.has_resource_diagnostics(&uri) {
                 self.schedule_diagnostics_on_open(uri.clone());
@@ -49,11 +49,7 @@ impl Backend {
         // Parse and update AST map, use map, and namespace map.  Under the
         // parse lock, so a re-parse from disk queued by closing the file
         // just before cannot publish over it.
-        {
-            let parse_lock = self.buffer_parse_lock(&uri);
-            let _parse_guard = parse_lock.lock();
-            self.update_ast(&uri, &text);
-        }
+        self.with_parse_lock(&uri, || self.update_ast(&uri, &text));
         // An HTML file that is no template may still have moved the roots
         // the templates are named from.
         self.rediagnose_template_namers(template_names);
@@ -143,7 +139,7 @@ impl Backend {
         // against the scan, so their diagnostics follow it.
         if self.is_resource_uri(&uri) {
             if self.sync_ast_updates {
-                self.update_resource_symbol_index(&uri, &text);
+                self.index_resource_edit(&uri, &text);
                 if self.has_resource_diagnostics(&uri) {
                     self.schedule_diagnostics(uri);
                 }
@@ -155,15 +151,9 @@ impl Backend {
                 let refresh_backend = backend.clone_for_blocking();
                 let (parsed_uri, parsed_text) = (uri.clone(), Arc::clone(&text));
                 let committed = run_blocking_cancel_safe("did_change resource scan", move || {
-                    let is_latest_text = backend
-                        .open_files
-                        .read()
-                        .get(&uri)
-                        .is_some_and(|current| Arc::ptr_eq(current, &text));
-                    if !is_latest_text {
+                    if !backend.index_resource_edit(&uri, &text) {
                         return false;
                     }
-                    backend.update_resource_symbol_index(&uri, &text);
                     if backend.has_resource_diagnostics(&uri) {
                         backend.schedule_diagnostics(uri);
                     }
@@ -263,71 +253,17 @@ impl Backend {
         // across an editing session.
         self.whole_file_coalesce.forget_uri(&uri);
 
-        if self.is_resource_uri(&uri) {
-            if let Some(content) = self.get_file_content(&uri) {
-                self.update_resource_symbol_index(&uri, &content);
-            } else {
-                // A buffer never saved leaves no file behind.
-                self.note_drupal_config_document(&uri, None);
-                self.clear_file_maps(&uri);
-            }
-        } else if let Some(path) = self.workspace_index_path(&uri) {
-            // A workspace file stays in the index once closed, as the file
-            // on disk rather than the buffer: unsaved edits are discarded
-            // with the buffer, and the references it made keep counting.
-            // The re-parse (and the Laravel refreshes `update_ast` runs
-            // for a provider or config file) goes to a blocking task, as
-            // `did_change` does, so closing a file does not stall the
-            // service loop.
-            let reparse =
-                move |backend: &Backend, uri: &str| match crate::util::read_php_source(&path) {
-                    Some(content) => {
-                        backend.update_ast(uri, &content);
-                        if backend.affects_tempest_inference(uri) {
-                            backend.refresh_tempest_inference_after_edit(uri);
-                        }
-                        backend.put_to_sleep([uri]);
-                    }
-                    None => {
-                        let tempest = backend.affects_tempest_inference(uri);
-                        backend.forget_closed_file(uri);
-                        if tempest {
-                            backend.refresh_tempest_inference_after_edit(uri);
-                        }
-                    }
-                };
-            if self.sync_ast_updates {
-                reparse(self, &uri);
-                self.did_change_parse_locks.lock().remove(&uri);
-            } else {
-                let backend = self.clone_for_blocking();
-                let uri = uri.clone();
-                tokio::spawn(async move {
-                    run_blocking_cancel_safe("did_close parse", move || {
-                        // Under the parse lock an edit's parse holds, so the
-                        // parse of a buffer edited just before closing it
-                        // cannot publish over this one, and a reopen parses
-                        // after this one or makes it skip.
-                        let parse_lock = backend.buffer_parse_lock(&uri);
-                        let _parse_guard = parse_lock.lock();
-                        // The file was reopened before this ran; its buffer
-                        // is the truth now and `did_change` owns the parse.
-                        if backend.open_files.read().contains_key(&uri) {
-                            return;
-                        }
-                        reparse(&backend, &uri);
-                        backend.did_change_parse_locks.lock().remove(&uri);
-                    })
-                    .await;
-                });
-            }
+        // What is indexed of the file follows the disk again: unsaved edits
+        // are discarded with the buffer, and the references a workspace file
+        // makes keep counting.  The re-read goes to a blocking task, as
+        // `did_change` does, so closing a file, or waiting for the scan of
+        // its last edit, does not stall the service loop.
+        if self.sync_ast_updates {
+            self.index_closed_file(&uri);
         } else {
-            self.did_change_parse_locks.lock().remove(&uri);
-            let tempest = self.affects_tempest_inference(&uri);
-            self.forget_closed_file(&uri);
-            if tempest {
-                self.refresh_tempest_inference_after_edit(&uri);
-            }
+            let backend = self.clone_for_blocking();
+            let uri = uri.clone();
+            spawn_blocking_detached("did_close parse", move || backend.index_closed_file(&uri));
         }
 
         // Clear diagnostics so stale warnings don't linger after the file is closed
@@ -335,6 +271,42 @@ impl Backend {
 
         self.log(MessageType::Info, format!("Closed file: {}", uri))
             .await;
+    }
+
+    /// Index a file that was just closed as it is on disk, or forget it
+    /// when there is no such file or the workspace index does not cover it.
+    fn index_closed_file(&self, uri: &str) {
+        if self.is_resource_uri(uri) {
+            self.refresh_resource_symbol_index(uri);
+            return;
+        }
+        // Under the parse lock an edit's parse holds, so the parse of a
+        // buffer edited just before closing it cannot publish over this
+        // one, and a reopen parses after this one or makes it skip.
+        let tempest = self.with_parse_lock(uri, || {
+            // The file was reopened before this ran; its buffer is the truth
+            // now and `did_open` and `did_change` own the parse.
+            if self.open_files.read().contains_key(uri) {
+                return false;
+            }
+            let tempest = self.affects_tempest_inference(uri);
+            let content = self
+                .workspace_index_path(uri)
+                .and_then(|path| crate::util::read_php_source(&path));
+            match content {
+                Some(content) => {
+                    self.update_ast(uri, &content);
+                }
+                None => self.forget_closed_file(uri),
+            }
+            tempest || self.affects_tempest_inference(uri)
+        });
+        // Republishing a view takes its parse lock, so not under this one.
+        if tempest {
+            self.refresh_tempest_inference_after_edit(uri);
+        }
+        // After the refresh, which reads the parse this lets go of.
+        self.with_parse_lock(uri, || self.put_to_sleep([uri]));
     }
 
     pub(crate) async fn on_did_save(&self, params: DidSaveTextDocumentParams) {
@@ -347,11 +319,14 @@ impl Backend {
                 .write()
                 .insert(uri.clone(), Arc::clone(&text));
             if is_resource {
-                self.update_resource_symbol_index(&uri, &text);
+                self.refresh_resource_symbol_index(&uri);
+                // An edit still waiting for its scan finds its text
+                // replaced and leaves the pass it would queue to this.
+                if self.has_resource_diagnostics(&uri) {
+                    self.schedule_diagnostics(uri.clone());
+                }
             } else {
-                let parse_lock = self.buffer_parse_lock(&uri);
-                let _parse_guard = parse_lock.lock();
-                self.update_ast(&uri, &text);
+                self.with_parse_lock(&uri, || self.update_ast(&uri, &text));
             }
         }
 
@@ -363,9 +338,8 @@ impl Backend {
         // started naming one, which can make it a template.  Its edits are
         // only read for that once saved.
         if self.is_twig_project() && crate::twig::is_template_candidate_uri(&uri) {
-            let content = self.open_files.read().get(&uri).cloned();
-            if let Some(content) = content {
-                self.update_resource_symbol_index(&uri, &content);
+            if self.open_files.read().contains_key(&uri) {
+                self.refresh_resource_symbol_index(&uri);
             }
             return;
         }

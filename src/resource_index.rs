@@ -6,6 +6,7 @@
 //! [`crate::resource_navigation`]) and published like a PHP file's, so go
 //! to definition, Find References and rename read it the same way.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -28,15 +29,140 @@ enum ResourceSource<'a> {
     Path(&'a std::path::Path),
 }
 
+/// See [`BackendState::resource_scan_hook`](crate::BackendState).
+#[cfg(test)]
+pub(crate) type ResourceScanHook = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+/// Which resource documents were updated on their own while a workspace
+/// walk was reading and publishing a batch of them.
+#[derive(Default)]
+pub(crate) struct ResourceWalk {
+    /// How many walks are under way.
+    walks: usize,
+    /// The documents updated since the first of them began.
+    updated: HashSet<String>,
+}
+
+impl ResourceWalk {
+    fn begin(&mut self) {
+        self.walks += 1;
+    }
+
+    fn note_update(&mut self, uri: &str) {
+        if self.walks > 0 {
+            self.updated.insert(uri.to_owned());
+        }
+    }
+
+    /// End one walk, and return the documents updated during it.
+    fn end(&mut self) -> HashSet<String> {
+        self.walks -= 1;
+        if self.walks == 0 {
+            std::mem::take(&mut self.updated)
+        } else {
+            self.updated.clone()
+        }
+    }
+}
+
 impl Backend {
-    /// Replace one resource document's synthetic symbol map and reference
-    /// contributions.  A file that can be a Twig template is remembered for
-    /// root discovery first, which may make it a template or stop it being
-    /// one.
+    /// Bring what is indexed of the resource document `uri` up to its
+    /// current text: its buffer while it is open, else the file on disk,
+    /// and nothing once there is neither.
+    ///
+    /// The text is read under the file's parse lock, so of two updates
+    /// racing each other the later one publishes the newer text, however
+    /// long the earlier one takes to scan.
+    pub(crate) fn refresh_resource_symbol_index(&self, uri: &str) {
+        let roots_moved = self.with_resource_lock(uri, || {
+            let content = self.current_resource_content(uri);
+            self.index_resource(uri, content.as_ref().map(|content| content.as_str()))
+        });
+        if roots_moved {
+            self.refresh_other_twig_templates(uri);
+        }
+    }
+
+    /// [`Self::refresh_resource_symbol_index`] for the edit that made `text`
+    /// the buffer of `uri`.  Returns `false`, having done nothing, when the
+    /// buffer has moved on: the update that moved it indexes it.
+    pub(crate) fn index_resource_edit(&self, uri: &str, text: &Arc<String>) -> bool {
+        let roots_moved = self.with_resource_lock(uri, || {
+            let is_latest_text = self
+                .open_files
+                .read()
+                .get(uri)
+                .is_some_and(|current| Arc::ptr_eq(current, text));
+            is_latest_text.then(|| self.index_resource(uri, Some(text)))
+        });
+        if roots_moved == Some(true) {
+            self.refresh_other_twig_templates(uri);
+        }
+        roots_moved.is_some()
+    }
+
+    /// Index `content` as the text of `uri`, whatever its buffer or the
+    /// disk holds.
+    #[cfg(all(test, any(feature = "drupal", feature = "symfony")))]
     pub(crate) fn update_resource_symbol_index(&self, uri: &str, content: &str) {
-        self.note_twig_source(uri, content);
-        self.note_drupal_config_document(uri, Some(content));
+        if self.with_resource_lock(uri, || self.index_resource(uri, Some(content))) {
+            self.refresh_other_twig_templates(uri);
+        }
+    }
+
+    /// Record what the opened file `uri` references, if it can be a Twig
+    /// template, which is what decides whether it is one.
+    pub(crate) fn note_opened_twig_source(&self, uri: &str) {
+        if !crate::twig::is_template_candidate_uri(uri) {
+            return;
+        }
+        let roots_moved = self.with_resource_lock(uri, || {
+            let content = self.open_files.read().get(uri).cloned();
+            content.is_some_and(|content| self.record_twig_source(uri, &content))
+        });
+        if roots_moved {
+            self.refresh_other_twig_templates(uri);
+        }
+    }
+
+    /// Run `f`, which reads the current text of the resource document `uri`
+    /// and publishes what it holds, as the only update of that document.
+    /// See [`Backend::with_parse_lock`] for what `f` must not do.
+    pub(crate) fn with_resource_lock<T>(&self, uri: &str, f: impl FnOnce() -> T) -> T {
+        self.with_parse_lock(uri, || {
+            self.resource_walk.lock().note_update(uri);
+            f()
+        })
+    }
+
+    /// The text of `uri`: its buffer, else what is on disk.
+    fn current_resource_content(&self, uri: &str) -> Option<Arc<String>> {
+        if let Some(content) = self.open_files.read().get(uri) {
+            return Some(Arc::clone(content));
+        }
+        let path = crate::util::uri_to_path(uri)?;
+        // Checked first, since a deleted file is no read failure to log.
+        path.is_file()
+            .then(|| crate::util::read_php_source(&path))
+            .flatten()
+            .map(Arc::new)
+    }
+
+    /// Replace everything recorded of `uri` with what `content` holds, or
+    /// forget it when the file is gone.  A file that can be a Twig template
+    /// is remembered for root discovery first, which may make it a template
+    /// or stop it being one.
+    ///
+    /// Returns whether that moved the Twig roots, for the caller to
+    /// re-index the other templates once it has released this file's lock.
+    fn index_resource(&self, uri: &str, content: Option<&str>) -> bool {
+        self.note_drupal_config_document(uri, content);
         self.note_magento_file_change(uri);
+        let Some(content) = content else {
+            self.clear_file_maps(uri);
+            return self.remove_twig_source(uri);
+        };
+        let roots_moved = self.record_twig_source(uri, content);
         if self.is_resource_uri(uri) {
             self.publish_resource_symbol_index(uri, content);
         } else if self.published_symbol_map(uri).is_some() {
@@ -47,10 +173,13 @@ impl Backend {
                 self.clear_file_maps(uri);
             }
         }
+        roots_moved
     }
 
     /// Replace one resource document's synthetic symbol map and reference
-    /// contributions, leaving root discovery alone.
+    /// contributions, leaving root discovery alone.  The caller holds the
+    /// document's lock ([`Self::with_resource_lock`]) and read `content`
+    /// under it.
     pub(crate) fn publish_resource_symbol_index(&self, uri: &str, content: &str) {
         let (symbol_map, scan) = self.resource_symbol_map(uri, content);
         self.record_framework_scans(scan);
@@ -65,7 +194,24 @@ impl Backend {
     ///
     /// The files that can be Twig templates are read first, all of them, so
     /// that the roots are discovered before any template is named.
+    ///
+    /// The batch is published in one go rather than under each file's lock,
+    /// so a file opened, edited or closed while the batch was read is
+    /// indexed again at the end, over what the batch read of it.
     pub(crate) fn index_resource_paths_batch(&self, files: &[(String, PathBuf)]) {
+        self.resource_walk.lock().begin();
+        self.publish_resource_paths_batch(files);
+        let updated = self.resource_walk.lock().end();
+        if updated.is_empty() {
+            return;
+        }
+        for (uri, _) in files.iter().filter(|(uri, _)| updated.contains(uri)) {
+            self.refresh_resource_symbol_index(uri);
+        }
+    }
+
+    /// Read, scan and publish the files of a batch.
+    fn publish_resource_paths_batch(&self, files: &[(String, PathBuf)]) {
         // An XLIFF catalogue holds nothing but Symfony names, and a template
         // nothing but Twig's, so neither is even read in another project.
         let is_symfony = self.is_symfony_project();
@@ -78,19 +224,19 @@ impl Backend {
             })
             .partition(|(uri, _)| crate::twig::is_template_candidate_uri(uri));
         // An open file is read from its buffer.
+        let read = |uri: &str, path: &std::path::Path| {
+            let open = self.open_files.read().get(uri).cloned();
+            match open {
+                Some(content) => Some(content),
+                None => Some(Arc::new(crate::util::read_file_to_string(path).ok()?)),
+            }
+        };
         let candidates: Vec<(&String, Arc<String>)> = if is_twig {
             crate::parallel::map_in_blocks(
                 "resource-read",
                 &candidates,
                 RESOURCE_BLOCK,
-                |(uri, path)| {
-                    let open = self.open_files.read().get(uri.as_str()).cloned();
-                    let content = match open {
-                        Some(content) => content,
-                        None => Arc::new(crate::util::read_file_to_string(path).ok()?),
-                    };
-                    Some((uri, content))
-                },
+                |(uri, path)| Some((uri, read(uri, path)?)),
             )
         } else {
             Vec::new()
@@ -118,15 +264,11 @@ impl Backend {
             &work,
             RESOURCE_BLOCK,
             |(uri, source)| {
-                let read;
                 let content = match source {
-                    ResourceSource::Read(content) => content.as_str(),
-                    ResourceSource::Path(path) => {
-                        read = crate::util::read_file_to_string(path).ok()?;
-                        read.as_str()
-                    }
+                    ResourceSource::Read(content) => Arc::clone(content),
+                    ResourceSource::Path(path) => read(uri, path)?,
                 };
-                Some(((*uri).clone(), self.resource_symbol_map(uri, content)))
+                Some(((*uri).clone(), self.resource_symbol_map(uri, &content)))
             },
         );
         let mut scans = Vec::new();
@@ -149,6 +291,10 @@ impl Backend {
     /// The synthetic symbol map of the resource document `uri`, beside
     /// what it declares to the framework indexes, which the caller records.
     fn resource_symbol_map(&self, uri: &str, content: &str) -> (SymbolMap, Option<FrameworkScan>) {
+        #[cfg(test)]
+        if let Some(hook) = &self.resource_scan_hook {
+            hook(uri, content);
+        }
         let mut mapping_spans = Vec::new();
         let scan = self.scan_framework_document(uri, content, Some(&mut mapping_spans));
         let is_symfony = self.is_symfony_project();
@@ -253,3 +399,7 @@ impl Backend {
         (map, scan)
     }
 }
+
+#[cfg(test)]
+#[path = "resource_index_tests.rs"]
+mod tests;

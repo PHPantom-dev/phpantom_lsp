@@ -66,17 +66,17 @@ impl Backend {
 
     /// Read every open file again from its buffer, as opening it does.
     pub(crate) fn reparse_open_files(&self) {
-        let open: Vec<(String, std::sync::Arc<String>)> = self
-            .open_files
-            .read()
-            .iter()
-            .map(|(uri, text)| (uri.clone(), std::sync::Arc::clone(text)))
-            .collect();
-        for (uri, text) in open {
+        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
+        for uri in open {
             if self.is_resource_uri(&uri) {
-                self.update_resource_symbol_index(&uri, &text);
+                self.refresh_resource_symbol_index(&uri);
             } else {
-                self.update_ast(&uri, &text);
+                self.with_parse_lock(&uri, || {
+                    let text = self.open_files.read().get(&uri).cloned();
+                    if let Some(text) = text {
+                        self.update_ast(&uri, &text);
+                    }
+                });
             }
             self.schedule_diagnostics(uri);
         }

@@ -209,6 +209,34 @@ impl Backend {
         )
     }
 
+    /// Run `f` holding the parse lock of `uri` (see
+    /// [`Self::buffer_parse_lock`]), and drop the lock again once nobody
+    /// uses it: files nobody has open are locked too, and would each leave
+    /// one behind.
+    ///
+    /// The lock is not reentrant, and `f` must not take another file's:
+    /// two updates each holding one and wanting the other would never
+    /// finish.
+    pub(crate) fn with_parse_lock<T>(&self, uri: &str, f: impl FnOnce() -> T) -> T {
+        let lock = self.buffer_parse_lock(uri);
+        let result = {
+            let _guard = lock.lock();
+            f()
+        };
+        drop(lock);
+        // A lock someone still waits on has to stay the one the next update
+        // finds.  It is only ever cloned under the map's own lock, so the
+        // count cannot rise in between.
+        let mut locks = self.did_change_parse_locks.lock();
+        if locks
+            .get(uri)
+            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+        {
+            locks.remove(uri);
+        }
+        result
+    }
+
     /// Whether what `uri`'s last parse published was parsed from `buffer`.
     pub(crate) fn parsed_from_buffer(&self, uri: &str, buffer: &Arc<String>) -> bool {
         self.files

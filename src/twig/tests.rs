@@ -67,8 +67,7 @@ fn a_root_goes_with_the_files_that_made_it() {
     for path in ["theme/default/index.html", "theme/default/admin/list.html"] {
         let uri = crate::util::path_to_uri(&dir.path().join(path));
         std::fs::remove_file(dir.path().join(path)).unwrap();
-        backend.clear_file_maps(&uri);
-        backend.forget_twig_source(&uri);
+        backend.refresh_resource_symbol_index(&uri);
     }
     assert!(backend.twig_roots().is_empty());
     assert!(

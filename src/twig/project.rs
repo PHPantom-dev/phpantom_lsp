@@ -104,30 +104,33 @@ impl Backend {
     }
 
     /// Record what the file at `uri`, which may be a template, references.
-    /// When that moves the roots, the other templates are re-indexed, since
-    /// what they are named and which files are templates moved with them.
-    pub(crate) fn note_twig_source(&self, uri: &str, content: &str) {
+    /// Returns whether that moved the roots, which calls for
+    /// [`Self::refresh_other_twig_templates`].
+    pub(crate) fn record_twig_source(&self, uri: &str, content: &str) -> bool {
         let Some(path) = self.twig_candidate_path(uri) else {
-            return;
+            return false;
         };
         let references = templates::template_references(content);
         {
             let files = self.twig.files.read();
             if files.get(&path) == Some(&references) {
-                return;
+                return false;
             }
         }
-        let moved = {
-            let mut files = self.twig.files.write();
-            files.insert(path.clone(), references);
-            self.rediscover_twig_roots(&files)
-        };
-        if moved {
-            self.refresh_twig_templates(|other| other == path);
-        }
+        let mut files = self.twig.files.write();
+        files.insert(path, references);
+        self.rediscover_twig_roots(&files)
     }
 
-    /// [`Self::note_twig_source`] for a batch of files read by the
+    /// Re-index every template but `uri` after recording it moved the
+    /// roots, since what they are named and which files are templates moved
+    /// with them.  Takes each file's lock in turn, so the caller holds none.
+    pub(crate) fn refresh_other_twig_templates(&self, uri: &str) {
+        let path = crate::util::uri_to_path(uri);
+        self.refresh_twig_templates(|other| path.as_deref() == Some(other));
+    }
+
+    /// [`Self::record_twig_source`] for a batch of files read by the
     /// workspace walk, which are indexed after this returns.  The files
     /// indexed before (the open ones) are re-indexed when the roots moved.
     pub(crate) fn note_twig_sources<'a>(&self, sources: impl Iterator<Item = (&'a str, &'a str)>) {
@@ -150,22 +153,18 @@ impl Backend {
         }
     }
 
-    /// Forget a file that no longer exists.
-    pub(crate) fn forget_twig_source(&self, uri: &str) {
+    /// Forget a file that no longer exists.  Returns whether that moved the
+    /// roots, as [`Self::record_twig_source`] does.
+    pub(crate) fn remove_twig_source(&self, uri: &str) -> bool {
         let Some(path) = crate::util::uri_to_path(uri) else {
-            return;
+            return false;
         };
         if !self.twig.files.read().contains_key(&path) {
-            return;
+            return false;
         }
-        let moved = {
-            let mut files = self.twig.files.write();
-            files.remove(&path);
-            self.rediscover_twig_roots(&files)
-        };
-        if moved {
-            self.refresh_twig_templates(|_| false);
-        }
+        let mut files = self.twig.files.write();
+        files.remove(&path);
+        self.rediscover_twig_roots(&files)
     }
 
     /// The template names the project declares, sorted, to hand to
@@ -246,25 +245,31 @@ impl Backend {
             .collect();
         for path in paths {
             let uri = crate::util::path_to_uri(&path);
-            let open = self.open_buffer_at_path(&path);
-            if self.is_resource_uri(&uri) {
-                let content = match open {
-                    Some(content) => content,
-                    None => match crate::util::read_file_to_string(&path) {
-                        Ok(content) => Arc::new(content),
-                        Err(_) => continue,
-                    },
-                };
-                self.publish_resource_symbol_index(&uri, &content);
-            } else if self.published_symbol_map(&uri).is_some() {
-                match open {
-                    // An open file that stopped being a template is read
-                    // the way any other open file is.
-                    Some(content) => {
-                        self.update_ast(&uri, &content);
-                    }
-                    None => self.clear_file_maps(&uri),
+            self.with_resource_lock(&uri, || self.reindex_twig_candidate(&uri, &path));
+        }
+    }
+
+    /// Index the file at `path`, which can be a template, again as what the
+    /// roots now make it.  The caller holds its lock.
+    fn reindex_twig_candidate(&self, uri: &str, path: &Path) {
+        let open = self.open_buffer_at_path(path);
+        if self.is_resource_uri(uri) {
+            let content = match open {
+                Some(content) => content,
+                None => match crate::util::read_file_to_string(path) {
+                    Ok(content) => Arc::new(content),
+                    Err(_) => return,
+                },
+            };
+            self.publish_resource_symbol_index(uri, &content);
+        } else if self.published_symbol_map(uri).is_some() {
+            match open {
+                // An open file that stopped being a template is read the
+                // way any other open file is.
+                Some(content) => {
+                    self.update_ast(uri, &content);
                 }
+                None => self.clear_file_maps(uri),
             }
         }
     }

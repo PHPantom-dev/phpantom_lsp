@@ -506,7 +506,8 @@ pub struct BackendState {
     /// find-references, rename, or CodeLens request, so populating
     /// the index would be pure wasted CPU and short-lived allocation.
     pub(crate) skip_reference_index: bool,
-    /// Per-URI locks for background `didChange` parses.
+    /// Per-URI locks for background `didChange` parses and for every update
+    /// of a resource document.
     ///
     /// `didChange` handlers offload parsing to blocking tasks.  Without a
     /// per-file lock, an older parse can finish after a newer edit and publish
@@ -514,6 +515,13 @@ pub struct BackendState {
     /// handler also verifies that the captured text is still current before
     /// updating shared maps.
     pub(crate) did_change_parse_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    /// The resource documents updated while the workspace walk reads and
+    /// publishes its own batch of them.
+    pub(crate) resource_walk: Mutex<resource_index::ResourceWalk>,
+    /// Called with the URI and text of every resource document scanned,
+    /// before anything of the scan is published, for a test to hold it.
+    #[cfg(test)]
+    pub(crate) resource_scan_hook: Option<resource_index::ResourceScanHook>,
     /// The last open file `update_ast` parsed, keyed by URI, kept for the
     /// diagnostic pass its edit schedules and the requests against the same
     /// text until the next edit.

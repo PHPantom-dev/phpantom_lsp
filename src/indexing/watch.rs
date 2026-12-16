@@ -454,13 +454,10 @@ impl Backend {
             "PHPantom: {} watched resource file(s) changed on disk, refreshing references",
             resource_changes.len()
         );
-        for (uri, path, change_type) in resource_changes {
-            if *change_type == FileChangeType::Deleted {
-                self.clear_file_maps(uri);
-                self.forget_twig_source(uri);
-            } else if let Ok(content) = crate::util::read_file_to_string(path) {
-                self.update_resource_symbol_index(uri, &content);
-            }
+        // Each is read as it is by now, which may be newer than the event:
+        // deleted, created again, or opened.
+        for (uri, ..) in resource_changes {
+            self.refresh_resource_symbol_index(uri);
         }
     }
 

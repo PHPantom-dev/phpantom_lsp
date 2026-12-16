@@ -251,9 +251,11 @@ impl Backend {
                 if !self.is_resource_uri(&uri) || self.published_symbol_map(&uri).is_none() {
                     continue;
                 }
-                if let Some(content) = self.get_file_content_arc(&uri) {
-                    self.publish_resource_symbol_index(&uri, &content);
-                }
+                self.with_resource_lock(&uri, || {
+                    if let Some(content) = self.get_file_content_arc(&uri) {
+                        self.publish_resource_symbol_index(&uri, &content);
+                    }
+                });
             }
         }
     }

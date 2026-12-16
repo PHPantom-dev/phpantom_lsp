@@ -334,6 +334,10 @@ The spans come from two places, and nowhere else:
   `.html` file is a Twig template only under a root discovered from the
   names other templates reference (`twig/roots.rs`), so the check is
   `Backend::is_resource_uri`, not the URI alone.
+  Every update of one reads its current text under the file's parse lock
+  (`Backend::refresh_resource_symbol_index`), so a slow scan of older
+  text never lands on a newer one. The workspace walk publishes in one
+  batch instead, and indexes again what was updated meanwhile.
 
 Completion asks the same questions: it judges the call under the cursor
 with the predicates extraction uses (`receiver_method`, the
