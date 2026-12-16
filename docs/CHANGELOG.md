@@ -692,6 +692,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Hover shows `readonly` properties.** A property declared `readonly`, promoted as one, or belonging to a `readonly` class shows the keyword in its hover.
 - **DNF types are spelled as PHP writes them.** A union holding an intersection shows as `(A&B)|null` in hover and anywhere else a type is written out, instead of `A&B|null`, which is not valid PHP.
 - **Tables in docblocks show as tables.** An HTML table in a docblock, such as the list of flags `file_put_contents()` accepts, now shows in hover as a Markdown table instead of a single line of raw HTML. Reported by @sully-vian.
+- **Paths concatenated from several strings resolve.** `require 'lib/' . 'file.php'` and `require __DIR__ . '/lib/' . 'file.php'` now link to the file and work with go-to-definition. Laravel, Symfony and Yii paths written this way resolve too, as do Symfony route imports that start with `dirname(__DIR__)`.
 - **Deleted files drop out of workspace diagnostics.** With workspace diagnostics on, every file that once had a problem was sent to the editor again on each update for the rest of the session, even after it was fixed or deleted. It is now cleared once and then left out.
 - **Closing a file without saving clears its unsaved problems.** With workspace diagnostics on, an editor that requests diagnostics could keep listing a problem that only existed in the discarded edit.
 

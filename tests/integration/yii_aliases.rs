@@ -256,6 +256,35 @@ async fn hovering_an_alias_shows_its_path() {
 }
 
 #[tokio::test]
+async fn an_alias_declared_from_concatenated_strings_is_one_path() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, content) in files() {
+        let content = if path == "config/common/aliases.php" {
+            content.replace("'@root/resources/views'", "'@root/' . 'resources/views'")
+        } else {
+            content.to_string()
+        };
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, content).unwrap();
+    }
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), None).await;
+    let uri = uri_for(&dir, "src/Web/Asset.php");
+    open_document(&backend, &uri, "php", ASSET_PHP).await;
+
+    let position = position_in(ASSET_PHP, "'@views/blog'", 2);
+    let hover = hover_response(&backend, &uri, position.line, position.character)
+        .await
+        .expect("a hover");
+    let markup = hover_text(&hover);
+    assert!(
+        markup.contains("`@root/resources/views`, which is `resources/views`"),
+        "{markup}"
+    );
+}
+
+#[tokio::test]
 async fn the_path_after_an_alias_links_to_what_it_names() {
     let (backend, dir) = workspace(&["src/Web/Asset.php"]).await;
     let root = dir.path();

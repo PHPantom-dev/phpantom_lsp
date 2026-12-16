@@ -365,22 +365,3 @@ Order updates per URI across edits, saves, closes and reopens. Test with
 a barrier that holds the first scan after its buffer check. Once both
 updates finish, navigation and references must agree with the latest
 buffer, or with the file on disk after a close.
-
-### B1139. Concatenating relative path fragments breaks include links
-
-**Impact: Medium · Complexity: Low-Medium**
-
-Run this script from its own directory with a file at `lib/file.php`.
-PHP loads the same file three times. Only the first expression gets a
-document link.
-
-```php
-require __DIR__ . '/lib/file.php';
-require __DIR__ . '/lib/' . 'file.php';
-require 'lib/' . 'file.php';
-```
-
-`try_evaluate_path_expr` in `src/document_links.rs` prefixes each
-relative literal with the source directory. Concatenate the fragments
-first and resolve a relative result once. Check go-to-definition and
-the Laravel, Symfony and Yii callers that use the same evaluator.

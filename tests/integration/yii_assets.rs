@@ -67,7 +67,7 @@ namespace App\Asset;
 
 final class LocalAsset extends \Yiisoft\Assets\AssetBundle
 {
-    public ?string $basePath = __DIR__ . '/dist';
+    public ?string $basePath = __DIR__ . '/' . 'dist';
     public array $js = ['local.js', 'gone.js'];
 }
 "#;

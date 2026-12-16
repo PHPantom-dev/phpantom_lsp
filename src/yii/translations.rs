@@ -380,14 +380,13 @@ impl MessageSourceFinder<'_> {
                     .first()
                     .map(|argument| argument.value())
             }
-            Expression::Literal(Literal::String(_)) => Some(value),
-            _ => None,
+            _ => Some(value),
         };
-        if let Some(Expression::Literal(Literal::String(literal))) = aliased
-            && let Some(text) = literal.value.and_then(crate::atom::literal_bytes_to_str)
+        if let Some(text) =
+            aliased.and_then(|value| crate::document_links::path_expr_text(value, self.dir))
             && text.starts_with('@')
         {
-            return self.aliases.resolve(text).map(PathBuf::from);
+            return self.aliases.resolve(&text).map(PathBuf::from);
         }
         let path = crate::document_links::try_evaluate_path_expr(value, self.dir)?;
         Some(crate::document_links::normalize_path(Path::new(&path)))

@@ -607,3 +607,57 @@ async fn an_included_path_goes_to_the_file() {
     let locations = crate::common::definitions_at(&backend, &uri, content, "'/views'").await;
     assert!(locations.is_empty(), "{locations:?}");
 }
+
+#[tokio::test]
+async fn concatenated_fragments_name_one_path() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("lib")).unwrap();
+    fs::write(dir.path().join("lib/file.php"), "<?php").unwrap();
+    // What resolving each fragment on its own could find instead.
+    fs::write(dir.path().join("file.php"), "<?php").unwrap();
+
+    let lines = [
+        "require __DIR__ . '/lib/file.php';",
+        "require __DIR__ . '/lib/' . 'file.php';",
+        "require __DIR__ . '/' . ('lib' . '/file.php');",
+        "require 'lib/' . 'file.php';",
+        "require 'lib' . '/' . 'file.php';",
+        "require '' . 'lib/file.php';",
+        "require dirname('lib/other.php') . '/file.php';",
+        "require dirname('other.php') . '/lib/' . 'file.php';",
+        "require dirname('other.php', 3) . '/lib/file.php';",
+    ];
+    let content = format!("<?php\n{}\n", lines.join("\n"));
+    let uri: Uri = crate::common::file_uri(&dir.path().join("main.php"))
+        .parse()
+        .unwrap();
+    let backend = create_test_backend();
+    let links = get_document_links(&backend, uri.as_str(), &content);
+    let expected = dunce::canonicalize(dir.path().join("lib/file.php")).unwrap();
+    for (index, line) in lines.iter().enumerate() {
+        let link = links
+            .iter()
+            .find(|link| link.range.start.line == index as u32 + 1)
+            .unwrap_or_else(|| panic!("no link for {line}"));
+        let target = link.target.as_ref().unwrap().to_file_path().unwrap();
+        assert_eq!(target, expected, "for {line}");
+    }
+
+    crate::common::open_document(&backend, &uri, "php", &content).await;
+    let locations =
+        crate::common::definitions_at(&backend, &uri, &content, "'lib/' . 'file.php'").await;
+    assert_eq!(locations.len(), 1, "{locations:?}");
+    assert_eq!(locations[0].uri.to_file_path().unwrap(), expected);
+}
+
+#[test]
+fn fragments_that_join_without_a_separator_name_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("lib")).unwrap();
+    fs::write(dir.path().join("lib/file.php"), "<?php").unwrap();
+
+    let content = "<?php\nrequire __DIR__ . 'lib/file.php';\nrequire '';\n";
+    let uri = crate::common::file_uri(&dir.path().join("main.php"));
+    let links = get_document_links(&create_test_backend(), &uri, content);
+    assert!(links.is_empty(), "{:?}", link_targets(&links));
+}

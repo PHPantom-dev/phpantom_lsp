@@ -712,8 +712,8 @@ fn merge_value(
     }
 }
 
-/// The string `value` names: a string literal as written, or a path built
-/// from `__DIR__` and `dirname()` in a file in `dir`.
+/// The string `value` names: one as written, or a path built from `__DIR__`
+/// and `dirname()` in a file in `dir`.
 fn named_string(value: &Expression<'_>, dir: &Path) -> Option<String> {
     if let Expression::Literal(Literal::String(literal)) = value {
         return literal
@@ -721,9 +721,15 @@ fn named_string(value: &Expression<'_>, dir: &Path) -> Option<String> {
             .and_then(crate::atom::literal_bytes_to_str)
             .map(str::to_string);
     }
-    crate::document_links::try_evaluate_path_expr(value, dir)
-        .map(|path| crate::document_links::normalize_path(Path::new(&path)))
-        .map(|path| path.to_string_lossy().into_owned())
+    let text = crate::document_links::path_expr_text(value, dir)?;
+    if !super::views::is_absolute_view_path(&text) {
+        return Some(text);
+    }
+    Some(
+        crate::document_links::normalize_path(Path::new(&text))
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 /// The type of a value that is not an array with keys.  An empty array is

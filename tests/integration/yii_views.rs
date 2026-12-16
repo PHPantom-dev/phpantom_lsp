@@ -127,6 +127,7 @@ final class Action
     public function __invoke(): object
     {
         $this->viewRenderer->render(__DIR__ . '/nope');
+        $this->viewRenderer->render('sub/' . 'elsewhere');
         return $this->viewRenderer->render(__DIR__ . '/template');
     }
 }

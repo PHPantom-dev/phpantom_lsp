@@ -541,7 +541,7 @@ fn an_invokable_controller_named_by_its_own_constant() {
 
 #[test]
 fn configurator_collections_and_imports_are_recorded() {
-    let php = "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nreturn static function (RoutingConfigurator $routes, $container): void {\n    $routes->add('home', '/');\n    $routes->collection('blog_')->collection('post_')->add('show', '/x')->add('edit', '/y');\n    $archive = $routes->collection('archive_');\n    $archive->add('list', '/archive');\n    $archive = $routes;\n    $archive->add('top', '/top');\n    $routes->collection($name)->add('lost', '/lost');\n    $routes->import('../src/Admin/', 'attribute')->prefix('/admin')->namePrefix('admin_');\n    $routes->import(__DIR__.'/legacy.yaml');\n    $container->import('../config/packages/*.yaml');\n};\n";
+    let php = "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nreturn static function (RoutingConfigurator $routes, $container): void {\n    $routes->add('home', '/');\n    $routes->collection('blog_')->collection('post_')->add('show', '/x')->add('edit', '/y');\n    $archive = $routes->collection('archive_');\n    $archive->add('list', '/archive');\n    $archive = $routes;\n    $archive->add('top', '/top');\n    $routes->collection($name)->add('lost', '/lost');\n    $routes->import('../src/Admin/', 'attribute')->prefix('/admin')->namePrefix('admin_');\n    $routes->import(__DIR__.'/legacy.yaml');\n    $routes->import(__DIR__.'/routes/'.'old.yaml');\n    $routes->import(dirname(__DIR__).'/src/');\n    $routes->import(dirname(__DIR__, 2).'/src/');\n    $routes->import('@AcmeBundle/'.'routes.yaml');\n    $container->import('../config/packages/*.yaml');\n};\n";
     let map = map_of(php);
     let added: Vec<&str> = receivers(&map)
         .into_iter()
@@ -573,6 +573,14 @@ fn configurator_collections_and_imports_are_recorded() {
             import(None, None, ""),
             import(Some("../src/Admin/"), Some("attribute"), "admin_"),
             import(Some("./legacy.yaml"), None, ""),
+            import(Some("./routes/old.yaml"), None, ""),
+            import(Some("../src/"), None, ""),
+            import(
+                Some(&format!("..{}../src/", std::path::MAIN_SEPARATOR)),
+                None,
+                ""
+            ),
+            import(Some("@AcmeBundle/routes.yaml"), None, ""),
         ]
     );
 }

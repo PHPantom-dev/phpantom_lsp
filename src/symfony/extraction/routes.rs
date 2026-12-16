@@ -189,14 +189,14 @@ pub(super) fn record_route_import(
     ));
 }
 
-/// What an `import()` loads: a literal, or a path built from `__DIR__`,
+/// What an `import()` loads: a string, or a path built from `__DIR__`,
 /// which is the importing file's own directory and so reads as relative to
 /// it.
 fn import_resource(value: &Expression<'_>, content: &str) -> Option<String> {
     if let Some((resource, _, _)) = resolved_string_literal(value, content) {
         return Some(resource.to_string());
     }
-    crate::document_links::try_evaluate_path_expr(value, std::path::Path::new("."))
+    crate::document_links::path_expr_text(value, std::path::Path::new("."))
 }
 
 /// Put a `namePrefix()` in front of the names of the routes the `import()`

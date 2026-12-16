@@ -153,7 +153,7 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Vec<IncludeLink>>
 /// Try to resolve an include/require expression value to a file path.
 ///
 /// Supports:
-/// - String literals: `'path/to/file.php'`
+/// - String literals: `'path/to/file.php'`, whole or concatenated
 /// - `__DIR__ . '/relative.php'`
 /// - `dirname(__DIR__) . '/relative.php'`
 /// - `dirname(__FILE__) . '/relative.php'`
@@ -175,49 +175,58 @@ fn try_resolve_include(expr: &Expression<'_>, file_dir: &Path, links: &mut Vec<I
     }
 }
 
-/// Try to statically evaluate an expression to a path string.
+/// Try to statically evaluate an expression to the path it names, a
+/// relative one being relative to `file_dir`.
 ///
 /// Returns `None` for dynamic expressions that cannot be resolved.
 pub(crate) fn try_evaluate_path_expr(expr: &Expression<'_>, file_dir: &Path) -> Option<String> {
+    resolve_path_text(path_expr_text(expr, file_dir)?, file_dir)
+}
+
+/// The path `text` names in a file in `file_dir`, or `None` when it is
+/// empty.
+pub(crate) fn resolve_path_text(text: String, file_dir: &Path) -> Option<String> {
+    if text.is_empty() {
+        return None;
+    }
+    // A leading `/` is not absolute to `Path` on Windows, and joining it
+    // there would add a drive.
+    if text.starts_with('/') || Path::new(&text).is_absolute() {
+        return Some(text);
+    }
+    Some(file_dir.join(text).to_string_lossy().into_owned())
+}
+
+/// The string a path expression evaluates to, exactly as PHP builds it.
+///
+/// A relative result is left relative, for callers that give one a meaning
+/// of its own, such as an alias or a view name.  Returns `None` for dynamic
+/// expressions.
+pub(crate) fn path_expr_text(expr: &Expression<'_>, file_dir: &Path) -> Option<String> {
     match expr {
-        // Simple string literal: 'file.php' or "file.php"
         Expression::Literal(literal::Literal::String(s)) => {
             // Prefer the parsed value, fall back to raw (which includes quotes).
             let value = match s.value {
                 Some(v) => literal_bytes_to_str(v)?,
                 None => strip_quotes(bytes_to_str(s.raw)),
             };
-            if value.is_empty() {
-                return None;
-            }
-            // If absolute path, return as-is.
-            if value.starts_with('/') {
-                return Some(value.to_string());
-            }
-            // Relative path: resolve relative to file_dir.
-            Some(file_dir.join(value).to_string_lossy().to_string())
+            Some(value.to_string())
         }
-        // __DIR__ → file_dir
         Expression::MagicConstant(magic_constant::MagicConstant::Directory(_)) => {
-            Some(file_dir.to_string_lossy().to_string())
+            Some(file_dir.to_string_lossy().into_owned())
         }
-        // __FILE__ → not useful for include path resolution on its own.
-        // dirname(__FILE__) is equivalent to __DIR__, which is already
-        // handled above. We return None here; the dirname() handler
-        // has a special case for __FILE__ arguments.
+        // `__FILE__` is only of use as the argument of `dirname()`, which
+        // handles it itself.
         Expression::MagicConstant(magic_constant::MagicConstant::File(_)) => None,
-        // Binary concatenation: lhs . rhs
         Expression::Binary(binary) if binary.operator.is_concatenation() => {
-            let lhs = try_evaluate_path_expr(binary.lhs, file_dir)?;
-            let rhs = try_evaluate_path_expr(binary.rhs, file_dir)?;
-            Some(format!("{}{}", lhs, rhs))
+            let mut text = path_expr_text(binary.lhs, file_dir)?;
+            text.push_str(&path_expr_text(binary.rhs, file_dir)?);
+            Some(text)
         }
-        // dirname(...) calls
         Expression::Call(call::Call::Function(func_call)) => {
             try_evaluate_dirname_call(func_call, file_dir)
         }
-        // Parenthesized expression
-        Expression::Parenthesized(p) => try_evaluate_path_expr(p.expression, file_dir),
+        Expression::Parenthesized(p) => path_expr_text(p.expression, file_dir),
         _ => None,
     }
 }
@@ -248,7 +257,7 @@ fn try_evaluate_dirname_call(call: &call::FunctionCall<'_>, file_dir: &Path) -> 
 
     // First argument: the path expression.
     // Special-case __FILE__: dirname(__FILE__) == __DIR__ == file_dir,
-    // but try_evaluate_path_expr returns None for __FILE__ on its own.
+    // but path_expr_text returns None for __FILE__ on its own.
     let first_arg = args[0].value();
     let is_file_magic = matches!(
         first_arg,
@@ -259,7 +268,7 @@ fn try_evaluate_dirname_call(call: &call::FunctionCall<'_>, file_dir: &Path) -> 
         // path under file_dir so that dirname() strips it back to file_dir.
         file_dir.join("__file__").to_string_lossy().to_string()
     } else {
-        try_evaluate_path_expr(first_arg, file_dir)?
+        path_expr_text(first_arg, file_dir)?
     };
 
     // Second argument (optional): levels to go up (default 1).
@@ -276,10 +285,38 @@ fn try_evaluate_dirname_call(call: &call::FunctionCall<'_>, file_dir: &Path) -> 
 
     let mut result = PathBuf::from(&path_value);
     for _ in 0..levels {
-        result = result.parent()?.to_path_buf();
+        match parent_directory(&result, file_dir) {
+            Some(parent) => result = parent,
+            None => break,
+        }
     }
 
-    Some(result.to_string_lossy().to_string())
+    Some(result.to_string_lossy().into_owned())
+}
+
+/// What one level of `dirname()` makes of `path`, or `None` when it stays
+/// as it is.
+fn parent_directory(path: &Path, file_dir: &Path) -> Option<PathBuf> {
+    // A caller that does not know the file's directory passes `.` for it,
+    // and the directory above that is `..`, where PHP's `dirname('.')` is
+    // `.` again.
+    if file_dir.is_relative() {
+        if path.as_os_str() == "." {
+            return Some(PathBuf::from(".."));
+        }
+        if path.components().next().is_some()
+            && path
+                .components()
+                .all(|component| component == std::path::Component::ParentDir)
+        {
+            return Some(path.join(".."));
+        }
+    }
+    let parent = path.parent()?;
+    if !parent.as_os_str().is_empty() {
+        return Some(parent.to_path_buf());
+    }
+    (path.as_os_str() != ".").then(|| PathBuf::from("."))
 }
 
 fn normalize_and_resolve(file_dir: &Path, path_str: &str) -> PathBuf {

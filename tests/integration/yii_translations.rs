@@ -76,7 +76,7 @@ return [
     'translation.extra' => [
         'definition' => static fn () => new \Yiisoft\Translator\CategorySource(
             'extra',
-            new \Yiisoft\Translator\Message\Php\MessageSource(\dirname(__DIR__) . '/lang'),
+            new \Yiisoft\Translator\Message\Php\MessageSource(\dirname(__DIR__) . '/' . 'lang'),
         ),
         'tags' => ['translation.categorySource'],
     ],

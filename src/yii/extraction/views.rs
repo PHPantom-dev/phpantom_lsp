@@ -17,7 +17,7 @@ use mago_span::HasSpan;
 use mago_syntax::walker::Walker;
 
 use super::*;
-use crate::document_links::try_evaluate_path_expr;
+use crate::document_links::path_expr_text;
 use crate::parser::{extract_string_literal, resolved_string_literal};
 use crate::symbol_map::{ReceiverClass, StringKeyKind};
 use crate::yii::view_parameters::{
@@ -231,7 +231,7 @@ pub(crate) fn record_yii_view_sites(
     if let Expression::Binary(binary) = argument.value
         && binary.operator.is_concatenation()
     {
-        let Some(path) = try_evaluate_path_expr(argument.value, dir) else {
+        let Some(path) = path_expr_text(argument.value, dir) else {
             return;
         };
         if !is_absolute_view_path(&path) {

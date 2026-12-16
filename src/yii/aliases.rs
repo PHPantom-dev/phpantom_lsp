@@ -400,13 +400,12 @@ pub(crate) fn alias_prefix(text: &str) -> Option<&str> {
 /// The path an alias is declared with: a string, which may start with
 /// another alias, or a path built from `__DIR__` and `dirname()`.
 fn alias_path(value: &Expression<'_>, dir: &Path) -> Option<String> {
-    if let Expression::Literal(Literal::String(literal)) = value
-        && let Some(text) = literal.value.and_then(crate::atom::literal_bytes_to_str)
-        && (text.starts_with('@') || super::views::is_absolute_view_path(text))
-    {
-        return Some(text.to_string());
+    let text = crate::document_links::path_expr_text(value, dir)?;
+    let is_literal = matches!(value, Expression::Literal(_));
+    if text.starts_with('@') || (is_literal && super::views::is_absolute_view_path(&text)) {
+        return Some(text);
     }
-    let path = crate::document_links::try_evaluate_path_expr(value, dir)?;
+    let path = crate::document_links::resolve_path_text(text, dir)?;
     Some(
         crate::document_links::normalize_path(Path::new(&path))
             .to_string_lossy()
