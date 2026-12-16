@@ -682,3 +682,54 @@ class Record {}
         FILLABLE_ATTRIBUTE | HIDDEN_ATTRIBUTE | UNGUARDED_ATTRIBUTE
     );
 }
+
+#[test]
+fn key_declaring_traits_only_reach_models() {
+    use std::sync::Arc;
+
+    use crate::class_lookup::Fqn;
+    use crate::types::ClassInfo;
+
+    let src = r"<?php
+trait HasCode {
+    protected $primaryKey = 'code';
+    protected $keyType = 'string';
+    public function getKeyName(): string { return 'code'; }
+}
+class Plain { use HasCode; }
+class Member extends Model { use HasCode; }
+";
+    // The parser leaves names as written; the backend resolves them later.
+    let classes: Vec<Arc<ClassInfo>> = Backend::parse_php_versioned_with_namespaces(src, None)
+        .into_iter()
+        .map(|(mut class, _)| {
+            if class.parent_class.is_some() {
+                class.parent_class = Some(atom("Illuminate\\Database\\Eloquent\\Model"));
+            }
+            Arc::new(class)
+        })
+        .collect();
+    let find = |fqn: &str| classes.iter().find(|c| c.fqn().as_str() == fqn).cloned();
+    let model = ClassInfo {
+        name: atom("Model"),
+        file_namespace: Some(atom("Illuminate\\Database\\Eloquent")),
+        ..ClassInfo::default()
+    };
+    let loader = |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
+        if name.as_str() == "Illuminate\\Database\\Eloquent\\Model" {
+            Some(Arc::new(model.clone()))
+        } else {
+            find(name.as_str())
+        }
+    };
+
+    let plain = crate::resolve_class_fully(&find("Plain").unwrap(), &loader);
+    assert!(plain.laravel().is_none_or(|l| l.primary_key.is_none()
+        && l.key_type.is_none()
+        && !l.has_get_key_name_method));
+
+    let member = crate::resolve_class_fully(&find("Member").unwrap(), &loader);
+    let laravel = member.laravel().unwrap();
+    assert_eq!(laravel.primary_key.as_deref(), Some("code"));
+    assert!(laravel.has_get_key_name_method);
+}

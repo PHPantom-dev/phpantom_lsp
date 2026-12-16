@@ -167,10 +167,16 @@ pub(crate) fn inherit_model_trait_metadata(
     _class: &mut ClassInfo,
     _source: &ClassInfo,
     _depth: u32,
+    _class_loader: &ResolvedClassLoader<'_>,
 ) {
 }
 
-pub(crate) fn inherit_model_trait_methods(_class: &mut ClassInfo, _names: &crate::atom::AtomSet) {}
+pub(crate) fn inherit_model_trait_methods(
+    _class: &mut ClassInfo,
+    _names: &crate::atom::AtomSet,
+    _class_loader: &ResolvedClassLoader<'_>,
+) {
+}
 
 pub(crate) fn is_factory_class(_class_name: &str) -> bool {
     false

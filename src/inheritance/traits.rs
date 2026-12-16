@@ -61,7 +61,7 @@ pub(crate) fn merge_traits_into(
             continue;
         };
 
-        inherit_model_trait_metadata(merged, &trait_info, depth);
+        inherit_model_trait_metadata(merged, &trait_info, depth, class_loader);
 
         // Build a substitution map for this trait if the using class
         // declared `@use TraitName<Type1, Type2>` and the trait has
@@ -386,7 +386,7 @@ pub(crate) fn merge_traits_into(
     }
 
     if depth == 0 && !trait_names.is_empty() {
-        inherit_model_trait_methods(merged, &dedup.methods);
+        inherit_model_trait_methods(merged, &dedup.methods, class_loader);
     }
 }
 

@@ -16,10 +16,12 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::{Atom, AtomSet, atom, bytes_to_str};
+use crate::class_lookup::ResolvedClassLoader;
 use crate::parser::DocblockCtx;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{
-    CastSources, ClassInfo, LaravelMetadata, MethodInfo, TablePrimaryKey, model_declaration,
+    CastSources, ClassInfo, ClassLikeKind, LaravelMetadata, MethodInfo, TablePrimaryKey,
+    model_declaration,
 };
 use crate::util::short_name;
 
@@ -602,15 +604,26 @@ fn inherit_key_properties(child: &mut LaravelMetadata, parent: &LaravelMetadata)
 
 /// PHP composes properties through nested traits. Laravel only reads
 /// attributes on the traits directly used at each class level.
-pub(crate) fn inherit_model_trait_metadata(class: &mut ClassInfo, source: &ClassInfo, depth: u32) {
+pub(crate) fn inherit_model_trait_metadata(
+    class: &mut ClassInfo,
+    source: &ClassInfo,
+    depth: u32,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
     let Some(parent) = source.laravel() else {
         return;
     };
-    if parent.primary_key.is_some() || parent.key_type.is_some() {
+    let has_keys = parent.primary_key.is_some() || parent.key_type.is_some();
+    let attributes = model_declaration::COLUMN_ATTRIBUTES | model_declaration::UNGUARDED_ATTRIBUTE;
+    let has_attributes =
+        depth == 0 && (parent.table_primary_key.is_some() || parent.declared & attributes != 0);
+    if !(has_keys || has_attributes) || !may_hold_model_metadata(class, class_loader) {
+        return;
+    }
+    if has_keys {
         inherit_key_properties(class.laravel_mut(), parent);
     }
-    let attributes = model_declaration::COLUMN_ATTRIBUTES | model_declaration::UNGUARDED_ATTRIBUTE;
-    if depth != 0 || (parent.table_primary_key.is_none() && parent.declared & attributes == 0) {
+    if !has_attributes {
         return;
     }
     let child = class.laravel_mut();
@@ -628,14 +641,26 @@ pub(crate) fn inherit_model_trait_metadata(class: &mut ClassInfo, source: &Class
 
 /// Read the merged method after trait adaptations and before the framework's
 /// own Model::getKeyName() enters the parent chain.
-pub(crate) fn inherit_model_trait_methods(class: &mut ClassInfo, names: &AtomSet) {
+pub(crate) fn inherit_model_trait_methods(
+    class: &mut ClassInfo,
+    names: &AtomSet,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
     if names.contains(&atom("getkeyname"))
         && class
             .get_method("getKeyName")
             .is_some_and(|m| !m.is_abstract && !m.is_virtual)
+        && may_hold_model_metadata(class, class_loader)
     {
         class.laravel_mut().has_get_key_name_method = true;
     }
+}
+
+/// Only models read this metadata. A trait keeps it so that a model using
+/// the trait sees what the trait's own traits declare.
+fn may_hold_model_metadata(class: &ClassInfo, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    class.kind == ClassLikeKind::Trait
+        || crate::laravel::extends_eloquent_model(class, class_loader)
 }
 
 fn inherit_column_lists(
