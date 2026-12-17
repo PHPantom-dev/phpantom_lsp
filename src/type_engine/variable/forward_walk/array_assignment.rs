@@ -140,7 +140,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
     for elem in elements {
         let (value_expr, shape_key) = match elem {
             ArrayElement::KeyValue(kv) => {
-                let key = extract_foreach_destr_key(kv.key);
+                let key = condition_facts::array_index_literal_key(kv.key);
                 (kv.value, key)
             }
             ArrayElement::Value(val) => {

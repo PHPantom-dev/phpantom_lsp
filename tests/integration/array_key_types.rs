@@ -1595,3 +1595,46 @@ function byReference(int $x): void
     let mut diagnostics = Vec::new();
     backend.collect_slow_diagnostics(uri, content, &mut diagnostics);
 }
+
+/// A bool, a float or `null` names the key PHP casts it to, whether the
+/// array is read, written, unset or destructured through it.
+#[test]
+fn keys_php_casts_name_the_entry_they_are_stored_under() {
+    let content = r#"<?php
+/** @param list<array{0: 'zero', 1: 'one', '': 'none'}> $rows */
+function cast_keys(array $rows, bool $flag): void {
+    $row = [0 => 'zero', 1 => 'one', '' => 'none'];
+    $true = $row[true];
+    $float = $row[1.9];
+    $null = $row[null];
+    $either = $row[$flag];
+    echo /*TRUE*/$true, /*FLOAT*/$float, /*NULL*/$null, /*EITHER*/$either;
+
+    $written = [];
+    $written[null] = 'a';
+    $written[false] = 'b';
+    echo /*WRITTEN*/$written;
+
+    $unset = $row;
+    unset($unset[true], $unset[null]);
+    echo /*UNSET*/$unset;
+
+    foreach ($rows as [null => $none, true => $one]) {
+        echo /*NONE*/$none, /*ONE*/$one;
+    }
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("TRUE", "'one'"),
+            ("FLOAT", "'one'"),
+            ("NULL", "'none'"),
+            ("EITHER", "'zero'|'one'"),
+            ("WRITTEN", "array{'': 'a', 'b'}"),
+            ("UNSET", "array{0: 'zero'}"),
+            ("NONE", "'none'"),
+            ("ONE", "'one'"),
+        ],
+    );
+}

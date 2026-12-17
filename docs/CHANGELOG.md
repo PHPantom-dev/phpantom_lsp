@@ -160,6 +160,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type inference
 
+- **Array keys PHP casts.** A `null`, bool or float key, as in `$arr[null] = 1` or `[true => $v] = $row`, now names the entry PHP stores it under when an array is read, written, unset or destructured.
+- **An array literal with a runtime key is not empty.** `[$key => 1]` is now `non-empty-array<string, 1>`, so passing it where an empty array is not allowed is no longer in doubt.
+- **Arrays holding an `int` or a `float` stay apart.** `$flag ? ['v' => 1] : ['v' => $float]` now keeps the array with the `int` beside the one with the `float`, instead of reading both as `float`.
+- **Values a loop wraps in arrays.** A variable that loops nested in each other keep wrapping in an array no longer stalls analysis, and one a loop wraps in one of several arrays now has a type that holds every depth the loop can build.
+- **Faster analysis of arrays filled under many `if`s.** A long function that sets one array key after another, each under a condition, is analysed several times faster.
 - **`self::` constants passed to a function in an anonymous class.** `array_flip(self::PREFIXES)` and other calls whose return type follows their argument now read the constant inside an anonymous class, such as a Laravel migration, as they already did in a named class, instead of falling back to the function's declared return type.
 - **`static` on an intersection keeps every part.** A method returning `static`, such as a mock's `makePartial()`, called on a `Foo&MockInterface` value now returns `Foo&MockInterface` instead of the interface alone.
 - **A trait method that implements another trait's abstract one.** When one used trait declares a method abstract and another, or a parent class, implements it, hover, go-to-definition and the inferred return type now follow the implementation, as PHP does, whatever the order of the `use` list.

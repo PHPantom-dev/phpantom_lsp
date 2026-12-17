@@ -30,6 +30,6 @@ function nestedNullKeyCoercesToEmptyString(): void {
     $arr = [];
     $n = null;
     $arr[$n]['x'] = 1;
-    assertType('non-empty-array<string, array{x: 1}>', $arr); // mir says `array<string, array{x: 1}>`.
+    assertType("array{'': array{x: 1}}", $arr); // mir says `array<string, array{x: 1}>`.
     $_ = $arr;
 }

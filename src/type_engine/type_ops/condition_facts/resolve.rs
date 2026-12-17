@@ -862,8 +862,9 @@ const NON_DETERMINISTIC_FUNCTIONS: &[&str] = &[
 ///
 /// Returns the key string for `$a["test"]`, `$a['test']`, and `$a[0]`
 /// (integer indices are stringified, matching PHP's integer/string key
-/// coercion so `$a[0]` and `$a["0"]` narrow the same subject).  Returns
-/// `None` for non-literal keys like `$a[$i]`.
+/// coercion so `$a[0]` and `$a["0"]` narrow the same subject).  A bool, a
+/// float and `null` name the key PHP casts them to.  Returns `None` for
+/// non-literal keys like `$a[$i]`.
 pub(in crate::type_engine) fn array_access_key_as_string(
     aa: &mago_syntax::cst::ArrayAccess<'_>,
 ) -> Option<String> {
@@ -899,6 +900,15 @@ pub(in crate::type_engine) fn array_index_literal_key(index: &Expression<'_>) ->
             i.value
                 .map(|v| v.to_string())
                 .or_else(|| Some(bytes_to_str(i.raw).to_string()))
+        }
+        Expression::Literal(Literal::True(_)) => Some("1".to_string()),
+        Expression::Literal(Literal::False(_)) => Some("0".to_string()),
+        Expression::Literal(Literal::Null(_)) => Some(String::new()),
+        // A float key is truncated toward zero.
+        Expression::Literal(Literal::Float(f)) => {
+            let value = f.value.0;
+            (value.is_finite() && value.abs() < i64::MAX as f64)
+                .then(|| (value.trunc() as i64).to_string())
         }
         // A heredoc or nowdoc with nothing interpolated spells a plain
         // string, the same key as the quoted one.

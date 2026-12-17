@@ -48,7 +48,7 @@ function literalShapeFoldsIntoBase(bool $b, int $n): void {
 
 function intShapeDoesNotFoldIntoFloat(bool $b, float $f): void {
     $a = $b ? ['v' => 1] : ['v' => $f];
-    assertType('array{v: 1}|array{v: float}', $a); // SKIP A ternary between shapes holding an `int` and a `float` keeps only the `float` (PHPantom gives `array{v: float}`; PHPStan agrees with mir)
+    assertType('array{v: 1}|array{v: float}', $a);
     var_dump($a);
     if (is_int($a['v'])) { echo "int"; }
 }

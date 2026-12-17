@@ -1406,6 +1406,53 @@ fn array_snapshot_covered_by(covered: &PhpType, cover: &PhpType) -> bool {
         && cover.is_array_like()
         && (!matches!(cover.kind(), TypeKind::Named(_)) || holds_only_mixed(covered))
         && covered.is_subtype_of(cover)
+        && !entries_read_int_as_float(covered, cover)
+}
+
+/// Whether `covered`, an array `cover` accepts, is only accepted because
+/// an `int` it holds passes where `cover` holds a `float`.  That is a
+/// parameter coercion: the array still holds an `int`, which `cover` does
+/// not say.
+fn entries_read_int_as_float(covered: &PhpType, cover: &PhpType) -> bool {
+    fn value_reads_int_as_float(covered: &PhpType, cover: &PhpType) -> bool {
+        let cover_members = cover.union_members();
+        covered.union_members().into_iter().any(|member| {
+            if member.is_int_subtype() {
+                return cover_members.iter().any(|m| m.is_float_subtype())
+                    && !cover_members.iter().any(|m| {
+                        m.is_mixed() || crate::php_type::is_runtime_value_subtype(member, m)
+                    });
+            }
+            if !member.is_array_like() {
+                return false;
+            }
+            let mut accepting = cover_members
+                .iter()
+                .filter(|m| m.is_array_like() && member.is_subtype_of(m))
+                .peekable();
+            accepting.peek().is_some() && accepting.all(|m| entries_read_int_as_float(member, m))
+        })
+    }
+
+    if covered == cover {
+        return false;
+    }
+    let element = cover.iterable_element_type();
+    let keyed = covered
+        .shape_entries()
+        .and_then(|entries| Some((entries, crate::php_type::runtime_shape_keys(entries)?)));
+    match keyed {
+        Some((entries, keys)) => entries.iter().zip(&keys).any(|(entry, key)| {
+            cover
+                .shape_value_type(key)
+                .or(element.as_ref())
+                .is_some_and(|held| value_reads_int_as_float(&entry.value_type, held))
+        }),
+        None => covered
+            .iterable_element_type()
+            .zip(element)
+            .is_some_and(|(value, held)| value_reads_int_as_float(&value, &held)),
+    }
 }
 
 /// Whether `ty` is a shape whose every entry is `mixed`, beyond the listed

@@ -17301,7 +17301,7 @@ fn hover_array_literal_with_a_runtime_key_is_a_generic_array() {
     let hover = hover_at(&backend, uri, content, 3, 6).expect("hover $byKey");
     let text = hover_text(&hover);
     assert!(
-        text.contains("$byKey = array<string, int>"),
+        text.contains("$byKey = non-empty-array<string, int>"),
         "a runtime key should produce a generic array, got: {text}"
     );
     assert!(

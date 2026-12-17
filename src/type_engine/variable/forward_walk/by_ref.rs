@@ -543,7 +543,7 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
                     seed_scope.get(var_name),
                     entry_scope.get(var_name),
                     &combined,
-                    PhpType::fold_loop_nesting,
+                    crate::php_type::Folding::Entry,
                 ) {
                     combined = folded;
                 }

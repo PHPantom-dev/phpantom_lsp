@@ -709,19 +709,24 @@ pub(super) fn join_implied_narrowings(
 /// the shape itself puts there tells a later test nothing the trigger does
 /// not, and a branch that fills an array one key at a time would otherwise
 /// record one such proof per key at every join.
-struct PinnedOffsets<'a> {
+pub(crate) struct PinnedOffsets<'a> {
     entries: Option<&'a [crate::php_type::ShapeEntry]>,
     by_key: std::cell::OnceCell<HashMap<&'a str, &'a PhpType>>,
 }
 
 impl<'a> PinnedOffsets<'a> {
     fn new(trigger: &'a ProofTrigger) -> Self {
-        let entries = match trigger {
-            ProofTrigger::Within(shapes) => match shapes.as_slice() {
-                [shape] => match shape.type_string.kind() {
-                    TypeKind::ArrayShape(entries, _) => Some(&entries[..]),
-                    _ => None,
-                },
+        match trigger {
+            ProofTrigger::Within(types) => Self::of_types(types),
+            _ => Self::of_types(&[]),
+        }
+    }
+
+    /// What an array holding `types` says each of its offsets holds.
+    pub(crate) fn of_types(types: &'a [ResolvedType]) -> Self {
+        let entries = match types {
+            [shape] => match shape.type_string.kind() {
+                TypeKind::ArrayShape(entries, _) => Some(&entries[..]),
                 _ => None,
             },
             _ => None,
@@ -734,13 +739,13 @@ impl<'a> PinnedOffsets<'a> {
 
     /// Whether the trigger already says that `key`, one of `holder`'s
     /// offsets, holds `types`.
-    fn pins(&self, holder: &Atom, key: &Atom, types: &[ResolvedType]) -> bool {
+    pub(crate) fn pins(&self, holder: &str, key: &Atom, types: &[ResolvedType]) -> bool {
         let (Some(entries), [only]) = (self.entries, types) else {
             return false;
         };
         let Some(offset) = key
             .as_str()
-            .strip_prefix(holder.as_str())
+            .strip_prefix(holder)
             .and_then(|rest| rest.strip_prefix("[\""))
             .and_then(|rest| rest.strip_suffix("\"]"))
             .filter(|offset| !offset.contains("\"]"))

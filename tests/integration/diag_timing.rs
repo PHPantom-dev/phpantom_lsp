@@ -2559,6 +2559,50 @@ function probe(Holder $h): void {
     );
 }
 
+/// Regression test for a variable every level of a loop nest wraps in an
+/// array.
+///
+/// Each pass of an outer loop nested the value a different number of levels
+/// deeper, so no pass ended on a type an earlier one had, every loop was
+/// walked in full again, and the time multiplied with each level: six
+/// levels took over two minutes on a debug build.
+#[test]
+fn value_wrapped_at_every_level_of_a_loop_nest_stays_bounded() {
+    const LEVELS: usize = 8;
+
+    let mut php = String::from(
+        "<?php\nfunction takesString(string $x): void {}\nfunction nest(array $xs, bool $stop): void {\n    $s = 0;\n",
+    );
+    php.push_str(&"foreach ($xs as $x) { $s = [$s];\n".repeat(LEVELS));
+    php.push_str("if ($stop) { break; } $s = [$s];\n");
+    php.push_str(&"}".repeat(LEVELS));
+    php.push_str("\n    takesString($s);\n}\n");
+
+    let uri = "file:///test/loop_nest_wrapping.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    assert_eq!(
+        out.len(),
+        1,
+        "expected one diagnostic, got: {:?}",
+        out.iter().map(|d| &d.message).collect::<Vec<_>>()
+    );
+
+    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    eprintln!("  {LEVELS} wrapping loops: {elapsed:>10.3?}");
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "{LEVELS} nested wrapping loops took {elapsed:.3?} which exceeds the \
+         {budget_secs:.0} s budget.",
+    );
+}
+
 /// Regression test for an array filled one literal key at a time, each
 /// write under its own `if`.
 ///
@@ -2613,9 +2657,10 @@ fn conditional_array_writes_stay_bounded() {
         message_text(&out[0].message)
     );
 
-    // Budget: 8 s in debug, 1 s in release.  This measures ~1 s and ~0.15 s
-    // respectively, against 2.2 s in release before the fix.
-    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    // Budget: 3 s in debug, 1 s in release.  This measures ~0.35 s in debug,
+    // against ~4 s when every test of `$flag` read each key off the array
+    // again.
+    let budget_secs = if cfg!(debug_assertions) { 3.0 } else { 1.0 };
     assert!(
         elapsed.as_secs_f64() < budget_secs,
         "{WRITES} conditional array writes took {elapsed:.3?} which exceeds \

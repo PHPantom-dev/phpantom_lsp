@@ -22,11 +22,11 @@ final class Holder {
 /** @param list<int> $items */
 function literals(string $k, int $i, array $items): void {
     $a = [$k => 1];
-    assertType('array<string, 1>', $a); // mir says `non-empty-array<string, 1>`.
+    assertType('non-empty-array<string, 1>', $a);
     $b = [$k => 1, 'x' => 2];
-    assertType('array<string, 1|2>', $b); // mir says `non-empty-array<string, 1|2>`.
+    assertType('non-empty-array<string, 1|2>', $b);
     $c = [$i => 'v', ...$items];
-    assertType("array<int, 'v'|int>", $c); // mir says `non-empty-array<int, "v"|int>`.
+    assertType("non-empty-array<int, 'v'|int>", $c);
     $d = [...$items, ...$items];
     assertType('list<int>', $d); // mir says `array<int, int>`.
     $_ = [$a, $b, $c, $d];

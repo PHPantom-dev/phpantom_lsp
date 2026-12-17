@@ -17,7 +17,7 @@ function foreachContinueShape(array $xs): void {
         if ($x) { $s = [$s]; continue; }
         $s = ['k' => $s];
     }
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('0|array{k: 0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}|array{0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int`.
     echo 1;
 }
 
@@ -27,7 +27,7 @@ function whileContinueShape(): void {
         if (rand(0, 1)) { $s = [$s]; continue; }
         $s = ['k' => $s];
     }
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('0|array{k: 0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}|array{0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int`.
     echo 1;
 }
 
@@ -37,7 +37,7 @@ function forContinueShape(): void {
         if (rand(0, 1)) { $s = [$s]; continue; }
         $s = ['k' => $s];
     }
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('array{k: 0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}|array{0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>`.
     echo 1;
 }
 
@@ -47,7 +47,7 @@ function dowhileContinueShape(): void {
         if (rand(0, 1)) { $s = [$s]; continue; }
         $s = ['k' => $s];
     } while (rand(0, 1));
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('array{k: 0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}|array{0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>`.
     echo 1;
 }
 
@@ -58,7 +58,7 @@ function infiniteLoopContinueShape(): void {
         if (rand(0, 1)) { break; }
         $s = ['k' => $s];
     }
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int`.
     echo 1;
 }
 
@@ -71,7 +71,7 @@ function outerContinueFromInnerLoop(array $xs): void {
         }
         $s = ['k' => $s];
     }
-    assertType('non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth
+    assertType('0|array{k: 0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}|array{0|__recursive<array{k: 0|__recursive<array{0|__recursion|__recursion<2>}>|__recursion}>|__recursive<array{0|__recursion|__recursive<array{k: 0|__recursion<2>|__recursion}>}>}', $s); // mir says `non-empty-array<string, non-empty-array<string, mixed>|non-empty-list|int>|non-empty-list<non-empty-array<string, mixed>|non-empty-list|int>|int`.
     echo 1;
 }
 

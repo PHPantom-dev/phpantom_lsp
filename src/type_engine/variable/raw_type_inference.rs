@@ -15,6 +15,7 @@ use crate::parser::extract_hint_type;
 use crate::php_type::PhpType;
 
 use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::ResolvedType;
 
@@ -37,6 +38,7 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
     for elem in elements {
         match elem {
             ArrayElement::KeyValue(kv) => {
+                builder.non_empty = true;
                 let value_type = infer_element_type(kv.value, ctx).unwrap_or_else(PhpType::mixed);
                 match extract_array_key_text(kv.key) {
                     Some(key_text) => {
@@ -76,6 +78,7 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
                 // A positional shape must keep one entry per element to
                 // preserve arity, so an unresolvable element becomes
                 // `mixed`. The `list<T>` fallback ignores it instead.
+                builder.non_empty = true;
                 let resolved = infer_element_type(v.value, ctx);
                 builder.append(resolved);
             }
@@ -231,6 +234,9 @@ struct LiteralBuilder {
     is_list: bool,
     /// Whether a spread copied keys in an order that is not known.
     unordered: bool,
+    /// Whether an element is written out, rather than copied by a spread that
+    /// may copy none.
+    non_empty: bool,
 }
 
 impl Default for LiteralBuilder {
@@ -246,6 +252,7 @@ impl Default for LiteralBuilder {
             unknown_values: false,
             is_list: true,
             unordered: false,
+            non_empty: false,
         }
     }
 }
@@ -537,14 +544,16 @@ impl LiteralBuilder {
         } else {
             join_alternatives(self.types, MAX_ELEMENT_ALTERNATIVES)?
         };
-        if self.is_list {
-            Some(PhpType::list(value_type))
+        let array = if self.is_list {
+            PhpType::list(value_type)
         } else {
-            Some(PhpType::generic_array(
-                join_key_types(self.key_types),
-                value_type,
-            ))
-        }
+            PhpType::generic_array(join_key_types(self.key_types), value_type)
+        };
+        Some(if self.non_empty {
+            array.non_empty_array_form()
+        } else {
+            array
+        })
     }
 }
 
@@ -788,9 +797,16 @@ fn join_key_types(key_types: Vec<PhpType>) -> PhpType {
 /// not resolve to one of those (`mixed`, a union spanning both, a value the
 /// walker could not place) is reported as `array-key`.
 fn dynamic_key_type<'b>(key: &'b Expression<'b>, ctx: &VarResolutionCtx<'_>) -> PhpType {
+    let is_key = |ty: &PhpType| ty.is_int_subtype() || ty.is_string_subtype();
     match infer_element_type(key, ctx) {
-        Some(resolved) if resolved.is_int_subtype() || resolved.is_string_subtype() => resolved,
-        _ => array_key_type(),
+        Some(resolved) if is_key(&resolved) => resolved,
+        // A bool, a float or `null` is cast to the key PHP stores.
+        Some(resolved) => {
+            super::array_shape_writes::normalize_array_key_type_keeping_literals(&resolved)
+                .filter(is_key)
+                .unwrap_or_else(array_key_type)
+        }
+        None => array_key_type(),
     }
 }
 
@@ -835,17 +851,7 @@ fn extract_array_key_text<'b>(key: &'b Expression<'b>) -> Option<String> {
                     }),
             )
         }
-        Expression::Literal(Literal::Integer(i)) => Some(bytes_to_str(i.raw).to_string()),
-        // A float key is truncated toward zero.
-        Expression::Literal(Literal::Float(f)) => {
-            let value = f.value.0;
-            (value.is_finite() && value.abs() < i64::MAX as f64)
-                .then(|| (value.trunc() as i64).to_string())
-        }
-        Expression::Literal(Literal::True(_)) => Some("1".to_string()),
-        Expression::Literal(Literal::False(_)) => Some("0".to_string()),
-        Expression::Literal(Literal::Null(_)) => Some(String::new()),
-        _ => None,
+        _ => condition_facts::array_index_literal_key(key),
     }
 }
 

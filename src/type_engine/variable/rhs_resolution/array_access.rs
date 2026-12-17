@@ -10,10 +10,12 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
 use crate::class_lookup::Fqn;
-use crate::php_type::{LiteralValue, PhpType, TypeKind};
+use crate::php_type::{LiteralValue, PhpType, TypeKind, is_decimal_int_array_key};
 use crate::types::ResolvedType;
 
 use crate::type_engine::resolver::{ResolutionCtx, VarResolutionCtx};
+use crate::type_engine::type_ops::condition_facts::array_index_literal_key;
+use crate::type_engine::variable::array_shape_writes::cast_array_key;
 
 use super::{resolve_rhs_expression, resolve_var_types};
 
@@ -235,7 +237,7 @@ fn literal_variable_index(
     let [only] = resolved.as_slice() else {
         return None;
     };
-    only.type_string
+    cast_array_key(&only.type_string)
         .union_members()
         .into_iter()
         .map(literal_key_segment)
@@ -574,7 +576,12 @@ pub(super) fn classify_array_index(index: &Expression<'_>) -> ArrayBracketSegmen
             Some(value) => ArrayBracketSegment::IntKey(value.to_string()),
             None => ArrayBracketSegment::ElementAccess,
         },
-        _ => ArrayBracketSegment::ElementAccess,
+        // `null`, a bool and a float address the key PHP casts them to.
+        _ => match array_index_literal_key(index) {
+            Some(key) if is_decimal_int_array_key(&key) => ArrayBracketSegment::IntKey(key),
+            Some(key) => ArrayBracketSegment::StringKey(key),
+            None => ArrayBracketSegment::ElementAccess,
+        },
     }
 }
 

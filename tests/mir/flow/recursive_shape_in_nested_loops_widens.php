@@ -17,7 +17,7 @@ function nestedForeachContinue(array $xs): void {
             foreach ($xs as $x) { $s = [$s];
                 foreach ($xs as $x) { if ($x) { continue; } $s = [$s]; }
     }}}
-    assertType('0|array{array{array{0|array{0|__recursive<array{0|__recursive<array{array{array{0|array{0|__recursion}|__recursion}}}>|__recursion}>}}}}', $s); // mir says `non-empty-list<non-empty-list|int>|int`; every loop walks the same `$xs`, so once the outer one runs they all do.
+    assertType('0|array{array{array{0|__recursive<array{0|__recursion}>}}}', $s); // mir says `non-empty-list<non-empty-list|int>|int`.
     $s;
 }
 
@@ -77,7 +77,7 @@ function foreachContinue(array $xs): void {
                                     foreach ($xs as $x) { $s = [$s];
                                         foreach ($xs as $x) { if (rand(0, 1)) { continue; } $s = [$s];
     }}}}}}}}}}
-    assertType('non-empty-list<non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('0|array{0|__recursive<array{0|__recursion}>}', $s); // mir says `non-empty-list<non-empty-list|int>|int`.
     $s;
 }
 
@@ -92,7 +92,7 @@ function foreachBreak(array $xs): void {
                             foreach ($xs as $x) { $s = [$s];
                                 foreach ($xs as $x) { if (rand(0, 1)) { break; } $s = [$s];
     }}}}}}}}
-    assertType('non-empty-list<non-empty-list|int>|int', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('0|array{0|__recursive<array{0|__recursion}>}', $s); // mir says `non-empty-list<non-empty-list|int>|int`.
     $s;
 }
 
@@ -141,7 +141,7 @@ function forContinue(): void {
                                     for ($i8 = 0; $i8 < 10; $i8++) { $s = [$s];
                                         for ($i9 = 0; $i9 < 10; $i9++) { if (rand(0, 1)) { continue; } $s = [$s];
     }}}}}}}}}}
-    assertType('non-empty-list<non-empty-list>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('__recursive<array{0|__recursion}>', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }
 
@@ -156,7 +156,7 @@ function forBreak(): void {
                             for ($i6 = 0; $i6 < 10; $i6++) { $s = [$s];
                                 for ($i7 = 0; $i7 < 10; $i7++) { if (rand(0, 1)) { break; } $s = [$s];
     }}}}}}}}
-    assertType('non-empty-list<non-empty-list>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('__recursive<array{0|__recursion}>', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }
 
@@ -173,7 +173,7 @@ function dowhileContinue(): void {
                                     do { $s = [$s];
                                         do { if (rand(0, 1)) { continue; } $s = [$s];
     } while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));
-    assertType('non-empty-list<non-empty-list>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('array{0|__recursive<array{0|__recursion}>}', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }
 
@@ -188,6 +188,6 @@ function dowhileBreak(): void {
                             do { $s = [$s];
                                 do { if (rand(0, 1)) { break; } $s = [$s];
     } while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));} while (rand(0, 1));
-    assertType('non-empty-list<non-empty-list>', $s); // SKIP A variable a loop wraps in an array on every pass stalls analysis or loses depth (stalls analysis)
+    assertType('array{0|__recursive<array{0|__recursion}>}', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }

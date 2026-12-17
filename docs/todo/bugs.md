@@ -78,75 +78,7 @@ and serves assertions and `array_key_exists()` already.
 
 ## Array types
 
-### B1141. Conditional literal-key array writes are slow again
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$data = [];
-if ($flag) { $data['k0'] = 0; }
-if ($flag) { $data['k1'] = 1; }
-// … 300 of these
-```
-
-The diagnostic pass over 300 such writes takes 9 to 10 s on a debug build,
-where it measured about 1 s when the proofs these writes leave behind were
-bounded. `diag_timing::conditional_array_writes_stay_bounded` fails its 8 s
-budget, also when run on its own.
-
-### B1115. A ternary between shapes holding an `int` and a `float` keeps only the `float`
-
-**Impact: Medium · Complexity: Low**
-
-```php
-$a = $b ? ['v' => 1] : ['v' => $f];   // `array{v: float}`, should be `array{v: 1}|array{v: float}`
-```
-
-Merging the two shapes folds the `int` value into the `float` one as if
-an `int` were a `float`. PHPStan keeps both. Found by mir's
-`covered_arrays_fold_in_unions.phpt` (`tests/mir/flow/`).
-
-### B1116. A variable a loop wraps in an array on every pass stalls analysis or loses depth
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$s = 0;
-foreach ($xs as $x) { $s = [$s];
-    foreach ($xs as $x) { $s = [$s];
-        foreach ($xs as $x) { $s = [$s];
-            foreach ($xs as $x) { $s = [$s];
-                foreach ($xs as $x) { if (rand(0, 1)) { break; } $s = [$s]; }
-}}}}
-```
-
-With every level of a loop nest wrapping the variable, analysis time
-explodes with the depth: on a debug build, `analyze` takes 0.2s at four
-levels, 6.8s at five and more than two minutes at six. A single loop, or
-nested loops that wrap only in the innermost one, settle on a recursive
-type quickly. Separately, a loop that wraps the variable in one of two
-different arrays (`if ($x) { $s = [$s]; continue; } $s = ['k' => $s];`)
-stops after a few passes with the depth those passes reached, which leaves
-out deeper values the loop can build; it should end on a recursive or a
-widened type. Found by mir's `recursive_shape_in_nested_loops_widens.phpt`
-and `loop_continue_states_reset_each_pass.phpt` (`tests/mir/flow/`); the
-stalling functions are skipped there.
-
-### B1131. A `null`, `true` or float array key is not cast to the key PHP stores
-
-**Impact: Low · Complexity: Low**
-
-```php
-$arr = [];
-$arr[null] = 1;                        // `non-empty-array<string, 1>`, should be `array{'': 1}`
-[true => $v] = [1 => 'x', 0 => 'y'];   // nothing, should be `'x'`
-```
-
-PHP stores `null` as `''`, a bool as `0` or `1` and a float as its
-truncated int. A write or a destructuring with such a key should use the
-key PHP stores; a `bool` key gives `0|1`. Found by mir's
-`destructure_bool_float_null_key.phpt` and
-`array_key_bool_float_null_coercion.phpt`.
+No outstanding items.
 
 ## Enums
 

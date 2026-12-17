@@ -24,6 +24,6 @@ function test(array $x, string $dynamicKey): void {
     $_ = $merged;
 
     $withDynamicKey = [$before, $dynamicKey => 'mid', $after];
-    assertType("array<string|int, 1|'mid'|'z'>", $withDynamicKey); // mir says `non-empty-array<int|string, 1|"mid"|"z">`.
+    assertType("non-empty-array<string|int, 1|'mid'|'z'>", $withDynamicKey);
     $_ = $withDynamicKey;
 }

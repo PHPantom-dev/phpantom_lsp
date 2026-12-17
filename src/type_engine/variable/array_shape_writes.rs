@@ -863,16 +863,7 @@ pub(super) fn extract_array_key_for_shape(index: &Expression<'_>) -> Option<Stri
 /// takes it: a string key as written, an integer key (or a string PHP casts
 /// to one) in decimal. `None` for a key that is not a literal.
 pub(super) fn extract_unset_key(index: &Expression<'_>) -> Option<String> {
-    match index {
-        Expression::Literal(Literal::Integer(integer)) => integer.value.map(|v| v.to_string()),
-        Expression::Literal(Literal::String(s)) => {
-            extract_array_key_for_shape(index).or_else(|| {
-                let key = literal_bytes_to_str(s.value?)?;
-                is_decimal_int_array_key(key).then(|| key.to_string())
-            })
-        }
-        _ => None,
-    }
+    crate::type_engine::type_ops::condition_facts::array_index_literal_key(index)
 }
 
 /// The key a write through an index resolved to `key_type` lands on, when
@@ -1956,17 +1947,7 @@ pub(super) fn infer_array_key_type(index: &Expression<'_>, resolved: &[ResolvedT
     if !resolved.is_empty() {
         let joined = ResolvedType::types_joined(resolved);
         if !joined.is_mixed() {
-            // `$a[true]` writes key `1`, `$a[2.7]` key `2`.
-            if joined.union_members().iter().any(|member| {
-                member.is_bool()
-                    || member.is_true()
-                    || member.is_false()
-                    || matches!(member.as_literal(), Some(LiteralValue::Float(_)))
-            }) && let Some(cast) = normalize_array_key_type_keeping_literals(&joined)
-            {
-                return cast;
-            }
-            return joined;
+            return cast_array_key(&joined).into_owned();
         }
     }
 
@@ -1974,6 +1955,32 @@ pub(super) fn infer_array_key_type(index: &Expression<'_>, resolved: &[ResolvedT
     // `int|string` is PHP's whole key domain standing in for a type nobody
     // measured, so the array it keys must not be held to both branches.
     PhpType::benevolent(PhpType::union(vec![PhpType::int(), PhpType::string()]))
+}
+
+/// The type of the key PHP stores for an index of type `ty`, when one of
+/// its alternatives is a value PHP casts: `$a[true]` is key `1`, `$a[2.7]`
+/// key `2` and `$a[null]` key `''`. Any other type comes back as it is.
+pub(super) fn cast_array_key(ty: &PhpType) -> std::borrow::Cow<'_, PhpType> {
+    use std::borrow::Cow;
+    let is_cast = |member: &PhpType| {
+        member.is_null()
+            || member.is_bool()
+            || member.is_true()
+            || member.is_false()
+            || matches!(member.as_literal(), Some(LiteralValue::Float(_)))
+    };
+    let casts =
+        matches!(ty.kind(), TypeKind::Nullable(_)) || ty.union_members().into_iter().any(is_cast);
+    if !casts {
+        return Cow::Borrowed(ty);
+    }
+    match normalize_array_key_type_keeping_literals(ty) {
+        // The `''` a `null` is stored as is one of the strings beside it.
+        Some(cast) => Cow::Owned(PhpType::join_runtime_value_types(
+            cast.union_members().into_iter().cloned().collect(),
+        )),
+        None => Cow::Borrowed(ty),
+    }
 }
 
 /// Whether a key of type `key_type` may name the entry stored under the

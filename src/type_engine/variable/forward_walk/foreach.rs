@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use mago_span::HasSpan;
 
-use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
+use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::variable::iterable_elements::{
@@ -1775,7 +1775,9 @@ pub(crate) fn bind_foreach_value<'b>(
         let mut positional_index: usize = 0;
         for elem in elements_iter {
             let (target, shape_key) = match elem {
-                ArrayElement::KeyValue(kv) => (kv.value, extract_foreach_destr_key(kv.key)),
+                ArrayElement::KeyValue(kv) => {
+                    (kv.value, condition_facts::array_index_literal_key(kv.key))
+                }
                 ArrayElement::Value(val) => {
                     let key = Some(positional_index.to_string());
                     positional_index += 1;
@@ -1857,25 +1859,6 @@ pub(crate) fn extract_foreach_var_name(expr: &Expression<'_>) -> Option<String> 
         Some(bytes_to_str(dv.name).to_string())
     } else {
         None
-    }
-}
-
-/// Extract a string key from a foreach destructuring key expression.
-///
-/// Handles string literals (`'user'`, `"user"`) and integer literals.
-pub(crate) fn extract_foreach_destr_key(key_expr: &Expression<'_>) -> Option<String> {
-    match key_expr {
-        Expression::Literal(Literal::String(lit_str)) => match lit_str.value {
-            Some(bytes) => Some(literal_bytes_to_str(bytes)?.to_string()),
-            None => {
-                let raw = bytes_to_str(lit_str.raw).to_string();
-                Some(raw.trim_matches('\'').trim_matches('"').to_string())
-            }
-        },
-        Expression::Literal(Literal::Integer(lit_int)) => {
-            Some(bytes_to_str(lit_int.raw).to_string())
-        }
-        _ => None,
     }
 }
 

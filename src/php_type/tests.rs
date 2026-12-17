@@ -1,5 +1,6 @@
 use super::*;
 
+mod loop_nesting;
 mod predicates;
 mod simplification;
 mod subtype;

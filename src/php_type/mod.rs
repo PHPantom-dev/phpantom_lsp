@@ -38,6 +38,7 @@ mod keywords;
 mod literal;
 #[cfg(feature = "laravel")]
 pub(crate) use literal::is_php_numeric_string;
+mod loop_nesting;
 mod normalize;
 mod parse;
 mod predicates;
@@ -58,6 +59,7 @@ pub(crate) use keywords::*;
 pub use literal::LiteralValue;
 pub(crate) use normalize::*;
 pub(crate) use parse::*;
+pub(crate) use recursive::Folding;
 pub(crate) use runtime_join::{
     is_foldable_generic_array, is_runtime_value_subtype, join_generic_arrays,
 };

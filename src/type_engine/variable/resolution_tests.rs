@@ -922,7 +922,7 @@ function test(bool $flag, ?int $nullable_key, string $broad_string_key) {
     );
     assert_eq!(
         resolve_literal_test_var(content, "$null_map"),
-        "non-empty-array<string, 'x'>"
+        "array{'': 'x'}"
     );
     assert_eq!(
         resolve_literal_test_var(content, "$nullable_map"),

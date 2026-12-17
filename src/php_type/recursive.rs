@@ -196,7 +196,7 @@ impl PhpType {
 
 /// Where in a pass of a loop a value is folded.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Folding {
+pub(crate) enum Folding {
     /// Where the pass begins, the value the next walk starts from: see
     /// [`PhpType::fold_loop_nesting`].
     Entry,
@@ -334,7 +334,7 @@ fn with_entries(shape: &PhpType, entries: Vec<ShapeEntry>) -> Option<PhpType> {
 }
 
 /// The alternatives of `ty`, with a type that contains itself kept whole.
-fn alternatives(ty: &PhpType) -> Vec<&PhpType> {
+pub(super) fn alternatives(ty: &PhpType) -> Vec<&PhpType> {
     match ty.raw_kind() {
         TypeKind::Union(members) => members.iter().collect(),
         _ => vec![ty],
@@ -343,7 +343,7 @@ fn alternatives(ty: &PhpType) -> Vec<&PhpType> {
 
 /// The keys a sealed array shape lists, in order, or `None` for any other
 /// type.
-fn shape_keys(ty: &PhpType) -> Option<Vec<String>> {
+pub(super) fn shape_keys(ty: &PhpType) -> Option<Vec<String>> {
     if ty.as_unsealed_shape().is_some() || ty.as_recursive().is_some() {
         return None;
     }
@@ -374,7 +374,11 @@ fn replace_nested(
 }
 
 /// Whether [`replace_nested`] replaces anything in `ty`.
-fn nests(ty: &PhpType, nested: bool, replace: &dyn Fn(&PhpType) -> Option<PhpType>) -> bool {
+pub(super) fn nests(
+    ty: &PhpType,
+    nested: bool,
+    replace: &dyn Fn(&PhpType) -> Option<PhpType>,
+) -> bool {
     if nested && replace(ty).is_some() {
         return true;
     }

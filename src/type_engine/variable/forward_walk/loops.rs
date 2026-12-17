@@ -8,7 +8,7 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
-use crate::php_type::{PhpType, ShapeEntry, TypeKind};
+use crate::php_type::{Folding, PhpType, ShapeEntry, TypeKind};
 use crate::type_engine::type_ops::int_interval::widen_grown_ints;
 use crate::type_engine::variable::rhs_resolution::widen_grown_strings;
 
@@ -471,7 +471,7 @@ fn widen_grown_locals(
                     .locals
                     .get(name)
                     .map_or(&[][..], Vec::as_slice);
-                let folded = fold_recursion(entered, before, now, PhpType::fold_loop_nesting);
+                let folded = fold_recursion(entered, before, now, Folding::Entry);
                 match widen_grown(before, folded.as_deref().unwrap_or(now), arrays) {
                     Some(types) => widened.push((*name, types)),
                     None => {
@@ -545,16 +545,49 @@ fn widen_unsettled_exit(
 /// rather than a pass nested in the next one, so it is neither folded nor
 /// folded into: it is where the nesting ends.
 ///
-/// `fold` is [`PhpType::fold_loop_nesting`] for the entry of a pass, or
-/// [`PhpType::fold_loop_exit`] for the end of the last one.
+/// Where the value nests in itself in more than one way, or too deep for one
+/// repeated step to show, all its arrays are folded together; see
+/// [`PhpType::fold_loop_growth`].
+///
+/// `folding` says whether `now` is the entry of a pass
+/// ([`PhpType::fold_loop_nesting`]) or the end of the last one
+/// ([`PhpType::fold_loop_exit`]).
 pub(super) fn fold_recursion(
     entered: &[ResolvedType],
     before: &[ResolvedType],
     now: &[ResolvedType],
-    fold: fn(&PhpType, &PhpType, &PhpType) -> Option<PhpType>,
+    folding: Folding,
 ) -> Option<Vec<ResolvedType>> {
     let entered = ResolvedType::types_joined(entered);
     let before = ResolvedType::types_joined(before);
+    if !now.iter().any(|rt| {
+        rt.type_string
+            .union_members()
+            .iter()
+            .any(|member| member.is_array_like())
+    }) {
+        return None;
+    }
+    // The alternatives of one value may each have an entry, and only all of
+    // them together show that they hold each other.
+    let (plain, with_class): (Vec<&ResolvedType>, Vec<&ResolvedType>) =
+        now.iter().partition(|rt| rt.class_info.is_none());
+    let joined = PhpType::union(
+        plain
+            .iter()
+            .flat_map(|rt| rt.type_string.union_members())
+            .cloned()
+            .collect(),
+    );
+    if let Some(folded) = joined.fold_loop_growth(&before, &entered, folding) {
+        let mut types = vec![ResolvedType::from_type_string(folded)];
+        types.extend(with_class.into_iter().cloned());
+        return Some(types);
+    }
+    let fold = match folding {
+        Folding::Entry => PhpType::fold_loop_nesting,
+        Folding::Exit => PhpType::fold_loop_exit,
+    };
     let mut folded_any = false;
     let types = now
         .iter()
@@ -594,7 +627,7 @@ fn fold_exit_locals(
                 .locals
                 .get(name)
                 .map_or(&[][..], Vec::as_slice);
-            if let Some(types) = fold_recursion(entered, before, now, PhpType::fold_loop_exit) {
+            if let Some(types) = fold_recursion(entered, before, now, Folding::Exit) {
                 folded.push((*name, types));
             }
         }

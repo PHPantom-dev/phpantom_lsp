@@ -516,13 +516,53 @@ pub(super) fn apply_non_null_implication_narrowing(
                 .map(|proof| (proof.key, proof.types.clone()))
         })
         .collect();
-    for (key, types) in proven {
-        seed_synthetic_key_if_needed(&key, scope, ctx);
-        if recorded_narrows_current(&types, scope.get(&key), ctx) {
-            scope.set(&key, types);
-        } else if let Some(met) = meet_recorded_arrays(&types, scope.get(&key), ctx) {
-            scope.set(&key, met);
-        }
+    // An array goes before its offsets: once it is the shape the branch left,
+    // an offset that shape already spells out needs no entry of its own. An
+    // array filled one key at a time under the same condition holds a proof
+    // per key, and giving each its entry at every test of the condition would
+    // read every key off the array again.
+    let (offsets, values): (Vec<_>, Vec<_>) = proven
+        .into_iter()
+        .partition(|(key, _)| key.as_str().ends_with(']'));
+    for (key, types) in values {
+        apply_recorded(key, types, scope, ctx);
+    }
+    let offsets: Vec<_> = {
+        let mut arrays: std::collections::HashMap<&str, PinnedOffsets<'_>> = Default::default();
+        offsets
+            .iter()
+            .filter(|(key, types)| {
+                let Some((array, _)) = condition_facts::split_trailing_bracket(key.as_str()) else {
+                    return true;
+                };
+                scope.locals.contains_key(key)
+                    || types.iter().any(|rt| rt.class_info.is_some())
+                    || !arrays
+                        .entry(array)
+                        .or_insert_with(|| PinnedOffsets::of_types(scope.get(array)))
+                        .pins(array, key, types)
+            })
+            .cloned()
+            .collect()
+    };
+    for (key, types) in offsets {
+        apply_recorded(key, types, scope, ctx);
+    }
+}
+
+/// Narrow `key` to `types`, what a proof that holds says it is, as far as
+/// that adds to what the scope knows.
+fn apply_recorded(
+    key: Atom,
+    types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    seed_synthetic_key_if_needed(&key, scope, ctx);
+    if recorded_narrows_current(&types, scope.get(&key), ctx) {
+        scope.set(&key, types);
+    } else if let Some(met) = meet_recorded_arrays(&types, scope.get(&key), ctx) {
+        scope.set(&key, met);
     }
 }
 

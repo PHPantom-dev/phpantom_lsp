@@ -4465,7 +4465,7 @@ fn returned_array_entry_keeps_the_whole_expression_when_positions_are_uncertain(
 fn returned_array_entry_requires_a_positional_shape() {
     for (count, expected) in [
         (32, "Returned array value expects int, got 'bad' (key 0)"),
-        (33, "Return expects list<int>, got list<'bad'>"),
+        (33, "Return expects list<int>, got non-empty-list<'bad'>"),
     ] {
         let items = vec!["'bad'"; count].join(", ");
         let php = format!(

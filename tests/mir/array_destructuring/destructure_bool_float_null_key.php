@@ -14,20 +14,20 @@ use function PHPStan\Testing\assertType;
 function destructureBoolKeyResolvesToCanonicalSlot(): void {
     $arr = [1 => 'x', 0 => 'y'];
     [true => $v] = $arr;
-    assertType("'x'", $v); // SKIP A `null`, `true` or float array key is not cast to the key PHP stores
+    assertType("'x'", $v);
     $_ = $v;
 }
 
 function destructureNullKeyResolvesToCanonicalSlot(): void {
     $arr = ['' => 'empty', 'x' => 'other'];
     [null => $v] = $arr;
-    assertType("'empty'", $v); // SKIP A `null`, `true` or float array key is not cast to the key PHP stores
+    assertType("'empty'", $v);
     $_ = $v;
 }
 
 function destructureFloatKeyResolvesToCanonicalSlot(): void {
     $arr = [1 => 'x'];
     [1.9 => $v] = $arr;
-    assertType("'x'", $v); // SKIP A `null`, `true` or float array key is not cast to the key PHP stores
+    assertType("'x'", $v);
     $_ = $v;
 }

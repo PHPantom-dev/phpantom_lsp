@@ -13,6 +13,7 @@ use mago_syntax::cst::*;
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::type_ops::condition_facts::array_index_literal_key;
 use crate::type_engine::type_resolution;
 use crate::type_engine::variable::forward_walk::{self, condition_narrowing_overrides};
 use crate::types::{ClassInfo, ResolvedType};
@@ -223,7 +224,7 @@ fn operand_presence(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Presen
             if base == Presence::Unset {
                 return Presence::Unset;
             }
-            let Some(key) = literal_offset_key(access.index) else {
+            let Some(key) = array_index_literal_key(peel_type_transparent(access.index)) else {
                 return Presence::MaybeUnset;
             };
             let held = resolve_rhs_expression(access.array, ctx);
@@ -268,18 +269,6 @@ fn operand_presence(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Presen
             _ => Presence::Set,
         },
         _ => Presence::Set,
-    }
-}
-
-/// The key a literal offset (`['name']`, `[0]`) names, spelled the way a
-/// shape entry's key is.
-fn literal_offset_key(index: &Expression<'_>) -> Option<String> {
-    match peel_type_transparent(index) {
-        Expression::Literal(Literal::String(string)) => {
-            string.value.map(|bytes| bytes_to_str(bytes).to_string())
-        }
-        Expression::Literal(Literal::Integer(integer)) => integer.value.map(|v| v.to_string()),
-        _ => None,
     }
 }
 

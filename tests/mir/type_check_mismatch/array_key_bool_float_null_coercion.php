@@ -28,7 +28,7 @@ function writeFloatKey(): void {
 function writeNullKey(): void {
     $arr = [];
     $arr[null] = 1;
-    assertType("array{'': 1}", $arr); // SKIP A `null`, `true` or float array key is not cast to the key PHP stores (PHPantom gives `non-empty-array<string, 1>`)
+    assertType("array{'': 1}", $arr);
     $_ = $arr;
 }
 
@@ -52,6 +52,6 @@ function literalNullKey(): void {
 
 function dynamicBoolKeyFallsBackToInt(bool $b): void {
     $arr = [$b => 1];
-    assertType('non-empty-array<int, 1>', $arr); // SKIP A `null`, `true` or float array key is not cast to the key PHP stores (PHPantom gives `array<array-key, 1>`)
+    assertType('non-empty-array<0|1, 1>', $arr); // mir says `non-empty-array<int, 1>`.
     $_ = $arr;
 }
