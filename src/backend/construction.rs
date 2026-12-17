@@ -174,6 +174,7 @@ impl BackendState {
             pest_configs: Arc::new(RwLock::new(None)),
             member_completion_cache: Arc::new(Mutex::new(HashMap::new())),
             diag: crate::diagnostics::state::DiagnosticState::new(),
+            static_writes: Default::default(),
             phpstan_tool: ExternalToolWorker::new(),
             phpcs_tool: ExternalToolWorker::new(),
             phpmd_tool: ExternalToolWorker::new(),

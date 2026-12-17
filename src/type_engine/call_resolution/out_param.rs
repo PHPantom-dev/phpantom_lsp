@@ -266,6 +266,11 @@ pub(super) fn with_out_type_memo(scope: crate::type_engine::MemoScope) -> OutTyp
     crate::type_engine::activate_memo(&OUT_TYPE_MEMO, scope)
 }
 
+/// Set the readings in progress aside, for an inference that starts afresh.
+pub(super) fn set_out_types_aside() -> crate::type_engine::SetAside<HashSet<OutTypeKey>> {
+    crate::type_engine::SetAside::new(&OUT_TYPE_VISITED)
+}
+
 /// How deep a chain of out-parameter readings may go.
 ///
 /// Cycles are broken by [`OUT_TYPE_VISITED`]; this bounds the *cost* of

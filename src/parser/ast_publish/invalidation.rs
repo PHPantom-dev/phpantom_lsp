@@ -3,8 +3,9 @@
 //! the per-file caches that depend on the changed signatures.
 
 use crate::Backend;
-use crate::atom::Atom;
+use crate::atom::{Atom, AtomSet, atom};
 use crate::class_lookup::Fqn;
+use crate::resolution_deps::dep_key;
 use crate::types::ClassInfo;
 use std::sync::Arc;
 
@@ -34,7 +35,7 @@ impl Backend {
             // A name this batch took over was resolved from the other file's
             // declaration, even when this is the taking file's first parse.
             for fqn in reowned_fqns {
-                changed_names.push(crate::resolution_deps::dep_key(fqn));
+                changed_names.push(dep_key(fqn));
                 evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
                 any_signature_changed = true;
             }
@@ -53,7 +54,7 @@ impl Backend {
                     self.multi_file_class_names_in(&update.uri)
                 };
                 for fqn in update.old_anon_fqns.iter().chain(&named) {
-                    changed_names.push(crate::resolution_deps::dep_key(fqn));
+                    changed_names.push(dep_key(fqn));
                     evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
                     any_signature_changed = true;
                 }
@@ -83,7 +84,7 @@ impl Backend {
                             }) {
                                 reparented.push(fqn);
                             }
-                            changed_names.push(crate::resolution_deps::dep_key(fqn));
+                            changed_names.push(dep_key(fqn));
                             evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
                             any_signature_changed = true;
                         }
@@ -93,7 +94,7 @@ impl Backend {
                 for fqn in &update.new_fqns {
                     if !update.old_fqns.contains(fqn) {
                         reparented.push(fqn);
-                        changed_names.push(crate::resolution_deps::dep_key(fqn));
+                        changed_names.push(dep_key(fqn));
                         evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
                         any_signature_changed = true;
                     }
@@ -110,11 +111,7 @@ impl Backend {
         // such class; carrying its result into the changed set is what makes
         // the dependency-keyed invalidation of other files sound for
         // inheritance.
-        changed_names.extend(
-            evicted_fqns
-                .iter()
-                .map(|fqn| crate::resolution_deps::dep_key(fqn)),
-        );
+        changed_names.extend(evicted_fqns.iter().map(|fqn| dep_key(fqn)));
         changed_names.sort_unstable();
         changed_names.dedup();
 
@@ -147,6 +144,42 @@ impl Backend {
             &self.resolved_class_cache,
             &class_loader,
         );
+    }
+
+    /// Drop the static property writes read from the bodies of a batch, or
+    /// that looked for one of the names it is the first to declare, which
+    /// no signature change reports.
+    ///
+    /// A file parsed for the first time with none of those is one a lookup
+    /// led to, which read it the same way then.
+    pub(super) fn evict_batch_static_writes(
+        &self,
+        prepared: &[PreparedAstIndexUpdate],
+        appeared: &[Atom],
+    ) {
+        let reparsed: AtomSet = prepared
+            .iter()
+            .filter(|update| {
+                !(update.old_classes.is_empty()
+                    && update.old_function_fqns.is_empty()
+                    && update.old_define_names.is_empty())
+            })
+            .map(|update| atom(&update.uri))
+            .collect();
+        if reparsed.is_empty() && appeared.is_empty() {
+            return;
+        }
+        // The value of a constant can decide what a body calls, and its
+        // lookup is not recorded.
+        if prepared
+            .iter()
+            .any(|update| !update.old_define_names.is_empty())
+        {
+            self.static_writes.clear();
+            return;
+        }
+        self.static_writes
+            .evict(&reparsed, &appeared.iter().copied().collect());
     }
 
     /// Drop what other files cached about the signatures a batch changed.

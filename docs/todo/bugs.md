@@ -57,40 +57,32 @@ No outstanding items.
 
 ## Narrowing
 
-### B1144. A static property written more than one object away keeps its narrowing
+### B1144. A static property written inside a package, or by the running method itself, keeps its narrowing
 
-**Impact: Low · Complexity: High**
+**Impact: Low · Complexity: Medium**
 
 ```php
-class Store {
-    public static ?string $value = null;
-    public function clear(): void { self::$value = null; }
+class Registry {
+    private static ?string $name = null;
+    public function load(Loader $loader): void {
+        self::$name = 'set';
+        $loader->run($this);   // calls `$this->load()` again
+        self::$name;           // `'set'`, should be `?string`
+    }
 }
-class Box {
-    public function __construct(private Store $store) {}
-    public function reset(): void { $this->store->clear(); }
-}
-class Shelf {
-    public function __construct(private Box $box) {}
-    public function reset(): void { $this->box->reset(); }
-}
-
-Store::$value = 'set';
-$shelf->reset();
-Store::$value;            // `'set'`, should be `?string`
 ```
 
-A call forgets the static properties written by the bodies it runs, and
-by the methods those call on other objects, but not by what such a method
-calls on an object in turn (`OBJECT_HOPS` in
-`type_engine/call_resolution/static_writes.rs`). The bodies of installed
-packages are not followed through objects at all, and neither is anything
-when the property is private and only the method being read writes it.
-Finding the class of an object takes a walk of the body, and every file
-repeats the walks: following every object raised the CPU time of
-analyzing phpstan-src by 63% and Moodle by 31%. Following further needs the
-calls each body makes kept across files, or a way to tell which methods
-can reach a write before walking them.
+A call forgets the static properties written by the bodies it runs,
+however many objects away, with two exceptions. The calls an installed
+package's bodies make on objects are not followed, and no call on an
+object is when the property is private and only the method being read
+writes it, as here (`written_elsewhere` in
+`type_engine/call_resolution/static_writes.rs`).
+
+Both are left out for their cost: each body followed is walked once per
+project, which the first file to reach them pays for. Following them
+changed no diagnostic in the sample projects and made the first check of
+a file that writes static properties up to half again as slow.
 
 ### B1142. A failed `empty()` on a key does not make the key required
 

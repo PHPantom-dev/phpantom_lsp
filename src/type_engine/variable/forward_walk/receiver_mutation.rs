@@ -13,7 +13,7 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::call_resolution::static_writes::{
-    self, BodyClasses, BodyStatics, StaticCallee, WrittenStatic, is_this,
+    self, BodyClasses, BodyStatics, FollowObjects, StaticCallee, WrittenStatic, is_this,
 };
 use crate::type_engine::type_ops::condition_facts;
 
@@ -246,18 +246,18 @@ fn forget_static_properties_after_impure_call(
                 )
             })
         };
-        let hops = match ctx.file.backend {
+        let objects = match ctx.file.backend {
             Some(backend)
                 if scope
                     .locals
                     .compound_keys()
                     .any(|key| written_elsewhere(backend, key)) =>
             {
-                static_writes::OBJECT_HOPS
+                FollowObjects::Yes
             }
-            _ => 0,
+            _ => FollowObjects::No,
         };
-        let written = call_static_writes(expr, hops, scope, ctx);
+        let written = call_static_writes(expr, objects, scope, ctx);
         if written.is_empty() {
             return;
         }
@@ -295,11 +295,10 @@ fn forget_static_properties_after_impure_call(
 /// The static properties the call or instantiation `expr` may write: the
 /// ones the bodies of its callee, joined over every class the receiver may
 /// be, and of the closures it runs assign, themselves or through the calls
-/// they make.  `hops` is how many calls on objects in a row those are
-/// followed through (see [`static_writes::OBJECT_HOPS`]).
+/// they make, with the ones on objects when `objects` says so.
 fn call_static_writes(
     expr: &Expression<'_>,
-    hops: u8,
+    objects: FollowObjects,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<WrittenStatic> {
@@ -308,7 +307,7 @@ fn call_static_writes(
     static_writes::add_callee_static_writes(
         backend,
         &static_callees(expr, scope, ctx),
-        hops,
+        objects,
         &mut out,
     );
     let mut add_body = |body: &BodyStatics, this: Option<Atom>| {
@@ -323,7 +322,7 @@ fn call_static_writes(
             let info = ctx.loaders.function_loader?(name, offset)?;
             Some(static_writes::function_fqn(&info))
         });
-        static_writes::add_static_writes(backend, resolved, hops, &mut out);
+        static_writes::add_static_writes(backend, resolved, objects, &mut out);
     };
     let Expression::Call(call) = expr else {
         return out;
@@ -335,7 +334,7 @@ fn call_static_writes(
         let callee = rebound_closure_literal(callee, ctx).map_or(callee, |(literal, _)| literal);
         if let Some((body, offset)) = closure_statics(callee, scope, ctx) {
             add_body(&body, None);
-            if body.calls_objects && hops > 0 {
+            if body.calls_objects && objects == FollowObjects::Yes {
                 let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
                 let inferred = (!args.is_empty()).then_some(args.as_slice());
                 object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
@@ -356,7 +355,7 @@ fn call_static_writes(
             let this = this_bound_elsewhere(call, arg_idx, scope, ctx)
                 .and_then(|bound| bound.first()?.type_string.base_name().map(atom));
             add_body(&body, this);
-            if body.calls_objects && hops > 0 {
+            if body.calls_objects && objects == FollowObjects::Yes {
                 object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
                     match crate::parser::unwrap_parens(arg_expr) {
                         literal @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
@@ -377,7 +376,12 @@ fn call_static_writes(
             }
         }
     }
-    static_writes::add_callee_static_writes(backend, &object_callees_of_closures, hops, &mut out);
+    static_writes::add_callee_static_writes(
+        backend,
+        &object_callees_of_closures,
+        objects,
+        &mut out,
+    );
     out
 }
 

@@ -149,11 +149,13 @@ impl Backend {
     /// it removes.
     ///
     /// Adds the function names whose signature changed, or which appeared
-    /// or went away, to `changed_names`, and returns whether there were any.
+    /// or went away, to `changed_names`, and the ones a lookup had missed to
+    /// `appeared`.  Returns whether any changed.
     pub(super) fn publish_batch_globals(
         &self,
         prepared: &mut [PreparedAstIndexUpdate],
         changed_names: &mut Vec<Atom>,
+        appeared: &mut Vec<Atom>,
     ) -> bool {
         // Only touch a file's function entries when this parse contributes
         // functions or the previous parse did (so removals can be evicted).
@@ -295,7 +297,9 @@ impl Backend {
                 let mut nf_cache = self.symbols.function_not_found_cache.write();
                 for update in prepared.iter() {
                     for fqn in &update.new_function_fqns {
-                        nf_cache.remove(fqn);
+                        if nf_cache.remove(fqn) {
+                            appeared.push(crate::resolution_deps::dep_key(fqn));
+                        }
                     }
                 }
             }

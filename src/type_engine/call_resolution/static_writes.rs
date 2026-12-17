@@ -11,14 +11,18 @@
 //! narrowed, which is rare, instead of a list of calls being kept for every
 //! method in the project.  Most say what they need to as written; only one
 //! that calls a method on an object other than `$this` is walked with the
-//! forward walker, for the class of that object.
+//! forward walker, for the class of that object.  In code that hands many
+//! objects around, most of the project is reached from any one call, so
+//! what is read stays in the [`StaticWriteStore`] for every other file.
+//!
+//! [`StaticWriteStore`]: super::static_write_store::StaticWriteStore
 //!
 //! The bodies of installed packages are not walked.  Following every object
 //! a framework hands around reaches most of it from any one call, and what
 //! it reaches cannot name the project's classes.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -30,6 +34,7 @@ use crate::Backend;
 use crate::atom::{Atom, atom, atom_bytes, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::scope_collector::ScopeBody;
+use crate::type_engine::BoundedInference::ObjectCalls;
 use crate::types::{ClassInfo, ClassLikeKind, FileContext, FunctionInfo, MethodInfo, Visibility};
 
 // ─── What one body says ─────────────────────────────────────────────────────
@@ -466,11 +471,13 @@ impl BodyStatics {
 #[derive(Default)]
 pub(crate) struct StaticWriteMemo {
     files: HashMap<String, Option<Rc<(FileContext, FileBodies)>>>,
-    bodies: HashMap<StaticCallee, Option<Rc<ReadBody>>>,
+    /// Everything a callee writes, through the calls it makes included,
+    /// with and without the ones on objects.
+    totals: HashMap<(StaticCallee, FollowObjects), Rc<[WrittenStatic]>>,
 }
 
 /// The body of a callee, its names resolved.
-struct ReadBody {
+pub(super) struct ReadBody {
     statics: ResolvedStatics,
     /// Where the body is declared, when it calls methods on objects other
     /// than `$this` and is the project's own.
@@ -478,56 +485,17 @@ struct ReadBody {
 }
 
 /// The file a function or method is declared in, and where its name is.
-type DeclarationSite = (Atom, u32);
-
-/// Everything a callee writes, through the calls it makes included, by the
-/// calls on objects followed from it.
-type TotalMemo = crate::type_engine::BoundedMemo<(StaticCallee, u8), Rc<[WrittenStatic]>>;
-
-/// The methods each body calls on objects other than `$this`.
-type ObjectCallMemo = crate::type_engine::BoundedMemo<DeclarationSite, Rc<[StaticCallee]>>;
+pub(super) type DeclarationSite = (Atom, u32);
 
 thread_local! {
     static STATIC_WRITE_MEMO: RefCell<Option<StaticWriteMemo>> = const { RefCell::new(None) };
-    static TOTAL_MEMO: RefCell<Option<TotalMemo>> = const { RefCell::new(None) };
-    static OBJECT_CALL_MEMO: RefCell<Option<ObjectCallMemo>> = const { RefCell::new(None) };
-
-    /// The callees being followed, and the bodies being walked.  Walking
-    /// one may read another body for its return type, and that walk may
-    /// meet a call to follow.
-    static TOTALS_VISITED: RefCell<HashSet<StaticCallee>> = RefCell::new(HashSet::new());
-    static OBJECT_CALLS_VISITED: RefCell<HashSet<DeclarationSite>> = RefCell::new(HashSet::new());
 }
 
-/// How many times in a row a call on an object other than `$this` leads to
-/// the next body read, counted from a body the call site runs itself:
-/// `$box->reset()` is followed into the `$this->store->clear()` it makes,
-/// and that into what it calls on its own class, by name or as a function.
-///
-/// Each body followed this way has to be walked.  In code that hands many
-/// objects around, going on from there reaches most of the project from
-/// any one call, so following one more doubles what it costs.
-pub(crate) const OBJECT_HOPS: u8 = 1;
-
-/// How many followings, and walks of a body for its calls, may nest.
-///
-/// The call graph itself is followed in a loop and costs no depth.  They
-/// nest only where walking a body reads another one to type an expression.
-const MAX_STATIC_WRITE_DEPTH: u8 = 2;
-
 /// The guard [`with_static_write_memo`] hands back.
-pub(crate) type StaticWriteMemoGuard = (
-    crate::type_engine::MemoGuard<StaticWriteMemo>,
-    crate::type_engine::MemoGuard<TotalMemo>,
-    crate::type_engine::MemoGuard<ObjectCallMemo>,
-);
+pub(crate) type StaticWriteMemoGuard = crate::type_engine::MemoGuard<StaticWriteMemo>;
 
 pub(super) fn with_static_write_memo(scope: crate::type_engine::MemoScope) -> StaticWriteMemoGuard {
-    (
-        crate::type_engine::activate_memo(&STATIC_WRITE_MEMO, scope),
-        crate::type_engine::activate_memo(&TOTAL_MEMO, scope),
-        crate::type_engine::activate_memo(&OBJECT_CALL_MEMO, scope),
-    )
+    crate::type_engine::activate_memo(&STATIC_WRITE_MEMO, scope)
 }
 
 /// Read the memo.  It must not be borrowed while a body is read, which
@@ -536,25 +504,31 @@ fn memo<T>(read: impl FnOnce(&mut StaticWriteMemo) -> T) -> Option<T> {
     STATIC_WRITE_MEMO.with(|cell| cell.borrow_mut().as_mut().map(read))
 }
 
+/// Whether the calls a body makes on objects other than `$this` are
+/// followed, which takes a walk of every body reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum FollowObjects {
+    Yes,
+    No,
+}
+
 /// Add to `out` every static property `body` writes, itself or through the
-/// calls it makes, following calls on objects as many times in a row as
-/// `hops` says (see [`OBJECT_HOPS`]).
+/// calls it makes.
 pub(crate) fn add_static_writes(
     backend: Option<&Backend>,
     body: ResolvedStatics,
-    hops: u8,
+    objects: FollowObjects,
     out: &mut Vec<WrittenStatic>,
 ) {
     out.extend(body.writes);
-    add_callee_static_writes(backend, &body.callees, hops, out);
+    add_callee_static_writes(backend, &body.callees, objects, out);
 }
 
-/// Add to `out` every static property the `callees` write, with `hops` as
-/// for [`add_static_writes`].
+/// Add to `out` every static property the `callees` write.
 pub(crate) fn add_callee_static_writes(
     backend: Option<&Backend>,
     callees: &[StaticCallee],
-    hops: u8,
+    objects: FollowObjects,
     out: &mut Vec<WrittenStatic>,
 ) {
     let Some(backend) = backend else {
@@ -566,7 +540,7 @@ pub(crate) fn add_callee_static_writes(
     // Outside a request, what one callee reads still serves the others.
     let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
     for callee in callees {
-        out.extend_from_slice(&total(backend, *callee, hops));
+        out.extend_from_slice(&total(backend, *callee, objects));
     }
 }
 
@@ -624,65 +598,70 @@ pub(crate) fn written_elsewhere(
 }
 
 /// Everything `root` writes: what its body does, and every body reachable
-/// from it in `hops` calls on objects, each read once.
-fn total(backend: &Backend, root: StaticCallee, hops: u8) -> Rc<[WrittenStatic]> {
-    crate::type_engine::memoized_bounded_inference(
-        &TOTAL_MEMO,
-        &TOTALS_VISITED,
-        crate::type_engine::BoundedInference::StaticWrites,
-        MAX_STATIC_WRITE_DEPTH,
-        (root, hops),
-        root,
-        || {
-            let mut writes: HashSet<WrittenStatic> = HashSet::new();
-            let mut visited = HashSet::from([root]);
-            // First in, first out, so a callee is first met with the most
-            // hops left that it is ever met with.
-            let mut pending = VecDeque::from([(root, hops)]);
-            while let Some((callee, hops)) = pending.pop_front() {
-                if let Some(total) =
-                    crate::type_engine::memoized_answer(&TOTAL_MEMO, &(callee, hops))
-                {
-                    writes.extend(total.iter().copied());
-                    continue;
-                }
-                let Some(body) = body(backend, callee) else {
-                    continue;
-                };
-                writes.extend(body.statics.writes.iter().copied());
-                // Ahead of the calls on objects of every body at this hop.
-                for callee in body.statics.callees.iter().copied() {
-                    if visited.insert(callee) {
-                        pending.push_front((callee, hops));
-                    }
-                }
-                if hops > 0
-                    && let Some(site) = body.objects_at
-                {
-                    for callee in object_callees(backend, site).iter().copied() {
-                        if visited.insert(callee) {
-                            pending.push_back((callee, hops - 1));
-                        }
-                    }
-                }
+/// from it, each read once.
+fn total(backend: &Backend, root: StaticCallee, objects: FollowObjects) -> Rc<[WrittenStatic]> {
+    if let Some(Some(total)) = memo(|memo| memo.totals.get(&(root, objects)).cloned()) {
+        return total;
+    }
+    let mut writes: HashSet<WrittenStatic> = HashSet::new();
+    let mut visited = HashSet::from([root]);
+    let mut pending = vec![root];
+    // The bodies whose calls on objects no file has asked for yet.
+    let mut unwalked: Vec<DeclarationSite> = Vec::new();
+    let store = &backend.static_writes;
+    loop {
+        let Some(callee) = pending.pop() else {
+            let Some(site) = store.next_to_walk(&mut unwalked) else {
+                break;
+            };
+            let callees = object_callees(backend, site);
+            pending.extend(callees.iter().copied().filter(|&c| visited.insert(c)));
+            continue;
+        };
+        if let Some(Some(total)) = memo(|memo| memo.totals.get(&(callee, objects)).cloned()) {
+            writes.extend(total.iter().copied());
+            continue;
+        }
+        let Some(body) = body(backend, callee) else {
+            continue;
+        };
+        writes.extend(body.statics.writes.iter().copied());
+        let mut follow = |callees: &[StaticCallee]| {
+            pending.extend(callees.iter().copied().filter(|&c| visited.insert(c)));
+        };
+        follow(&body.statics.callees);
+        if objects == FollowObjects::Yes
+            && let Some(site) = body.objects_at
+        {
+            // Walking a body may infer the return type of one that makes
+            // such a call too.  None is followed there, stored or not, or
+            // the answer would depend on which file asked first.
+            if crate::type_engine::inference_depth(ObjectCalls) > 0 {
+                crate::type_engine::note_inference_cut();
+            } else if let Some(callees) = store.object_calls.get(&site) {
+                follow(&callees);
+            } else {
+                unwalked.push(site);
             }
-            writes.into_iter().collect()
-        },
-    )
+        }
+    }
+    let total: Rc<[WrittenStatic]> = writes.into_iter().collect();
+    memo(|memo| memo.totals.insert((root, objects), Rc::clone(&total)));
+    total
 }
 
 /// The methods the body declared at `site` calls on objects other than
 /// `$this`.
-fn object_callees(backend: &Backend, site: DeclarationSite) -> Rc<[StaticCallee]> {
-    crate::type_engine::memoized_bounded_inference(
-        &OBJECT_CALL_MEMO,
-        &OBJECT_CALLS_VISITED,
-        crate::type_engine::BoundedInference::ObjectCalls,
-        MAX_STATIC_WRITE_DEPTH,
-        site,
-        site,
-        || {
-            let (uri, name_offset) = site;
+///
+/// The answer serves every other file, so it must not depend on what is
+/// being inferred where it is asked for: the body is walked afresh.
+fn object_callees(backend: &Backend, site: DeclarationSite) -> Arc<[StaticCallee]> {
+    let store = &backend.static_writes;
+    let _walking = store.note_walking(site);
+    store.get_or_compute(&store.object_calls, site, || {
+        let (uri, name_offset) = site;
+        crate::type_engine::body_reads::record(&uri, name_offset);
+        super::target_cache::infer_afresh(ObjectCalls, || {
             super::callee_body::with_callee_body(
                 backend,
                 &uri,
@@ -690,18 +669,16 @@ fn object_callees(backend: &Backend, site: DeclarationSite) -> Rc<[StaticCallee]
                 "",
                 crate::type_engine::variable::resolution::object_callees_in_body,
             )
-            .into()
-        },
-    )
+        })
+        .into()
+    })
 }
 
-fn body(backend: &Backend, callee: StaticCallee) -> Option<Rc<ReadBody>> {
-    if let Some(Some(body)) = memo(|memo| memo.bodies.get(&callee).cloned()) {
-        return body;
-    }
-    let body = read_body(backend, callee).map(Rc::new);
-    memo(|memo| memo.bodies.insert(callee, body.clone()));
-    body
+fn body(backend: &Backend, callee: StaticCallee) -> Option<Arc<ReadBody>> {
+    let store = &backend.static_writes;
+    store.get_or_compute(&store.bodies, callee, || {
+        read_body(backend, callee).map(Arc::new)
+    })
 }
 
 /// `None` for a callee without a body to read: abstract, virtual, built

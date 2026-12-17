@@ -71,6 +71,11 @@ pub(crate) fn with_include_memo(scope: crate::type_engine::MemoScope) -> Include
     )
 }
 
+/// Set the includes in progress aside, for an inference that starts afresh.
+pub(crate) fn set_includes_aside() -> crate::type_engine::SetAside<HashSet<PathBuf>> {
+    crate::type_engine::SetAside::new(&INCLUDE_VISITED)
+}
+
 /// How deep a chain of includes of includes is followed.
 ///
 /// Cycles are broken by [`INCLUDE_VISITED`]; this bounds the cost of an

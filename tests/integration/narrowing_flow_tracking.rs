@@ -3326,3 +3326,71 @@ function test(Cleaner $cleaner): void {
         &[("$written", "?string"), ("$mine", "'web'")],
     );
 }
+
+/// What the bodies a call reaches write is kept for the project, so each
+/// kind of edit that changes it has to be seen: one inside a body, one to a
+/// property's type, and one that declares a class that was missing.
+#[test]
+fn a_call_sees_edits_to_the_bodies_it_reaches_through_objects() {
+    let store = |body: &str| {
+        format!(
+            "<?php\nnamespace App;\nclass Store {{\n    public static ?string $value = null;\n    public function clear(): void {{ {body} }}\n}}\n"
+        )
+    };
+    let boxed = |held: &str| {
+        format!(
+            "<?php\nnamespace App;\nclass Box {{\n    public function __construct(private {held} $held) {{}}\n    public function reset(): void {{ $this->held->clear(); }}\n}}\n"
+        )
+    };
+    let writes = store("self::$value = null;");
+    let caller = r#"<?php
+namespace App;
+class Shelf {
+    public function __construct(private Box $box) {}
+    public function reset(): void { $this->box->reset(); }
+}
+function test(Shelf $shelf): void {
+    Store::$value = 'set';
+    $shelf->reset();
+    $value = Store::$value;
+}
+"#;
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            ("src/Store.php", &writes),
+            ("src/Box.php", &boxed("Store")),
+            ("src/caller.php", caller),
+        ],
+    );
+    let uri = |name: &str| crate::common::file_uri(&dir.path().join("src").join(name));
+    let edit = |name: &str, content: &str| {
+        std::fs::write(dir.path().join("src").join(name), content).unwrap();
+        backend.update_ast(&uri(name), content);
+    };
+    let expect = |want: &str, why: &str| {
+        assert_eq!(
+            crate::common::assigned_type(&backend, &uri("caller.php"), caller, "$value"),
+            want,
+            "{why}"
+        );
+    };
+
+    expect("?string", "the store is cleared");
+    edit("Store.php", &store(""));
+    expect("'set'", "the body no longer writes the property");
+    edit("Store.php", &writes);
+    expect("?string", "the body writes the property again");
+    edit("Box.php", &boxed("Missing"));
+    expect("'set'", "the box holds a class that does not exist");
+    edit(
+        "Missing.php",
+        "<?php\nnamespace App;\nclass Missing { public function clear(): void { Store::$value = null; } }\n",
+    );
+    expect("?string", "the class exists now and writes the property");
+    edit(
+        "Box.php",
+        &boxed("Store").replace("$this->held->clear();", ""),
+    );
+    expect("'set'", "the box no longer clears what it holds");
+}

@@ -228,13 +228,17 @@ impl Backend {
                 }
             }
         });
+        // The names a lookup missed before this batch declared them.
+        let mut appeared: Vec<Atom> = Vec::new();
         {
             let nf_cache = self.symbols.class_not_found_cache.read();
             if !nf_cache.is_empty() {
                 drop(nf_cache);
                 let mut nf_cache = self.symbols.class_not_found_cache.write();
                 for fqn in &all_new_fqns {
-                    nf_cache.remove(fqn);
+                    if nf_cache.remove(fqn) {
+                        appeared.push(crate::resolution_deps::dep_key(fqn));
+                    }
                 }
             }
         }
@@ -253,7 +257,8 @@ impl Backend {
         // The names whose declarations this batch changed, for the caches
         // that can be invalidated by dependency rather than wholesale.
         let mut changed_names: Vec<Atom> = Vec::new();
-        let any_function_changed = self.publish_batch_globals(&mut prepared, &mut changed_names);
+        let any_function_changed =
+            self.publish_batch_globals(&mut prepared, &mut changed_names, &mut appeared);
 
         // These two indexes are keyed by fqn, so they have to be refilled
         // from whichever declaration won the tie-break above rather than
@@ -344,6 +349,8 @@ impl Backend {
                 self.evict_morph_column_spans(&update.uri);
             }
         }
+
+        self.evict_batch_static_writes(&prepared, &appeared);
 
         // What a query's DQL selects is fetched as the connection's driver
         // gives it, in every file.

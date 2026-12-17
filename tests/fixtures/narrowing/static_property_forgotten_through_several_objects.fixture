@@ -1,0 +1,145 @@
+// test: a call forgets the static properties written by methods its callee reaches through several objects
+// feature: hover
+// expect_hover: $two => ?string
+// expect_hover: $three => ?string
+// expect_hover: $inferred => ?string
+// expect_hover: $cycle => ?string
+// expect_hover: $closure => ?string
+// expect_hover: $unreached => 'set'
+// expect_hover: $otherProperty => 'other'
+---
+<?php
+
+namespace App;
+
+class Store
+{
+    public static ?string $value = null;
+    public static ?string $other = null;
+
+    public function clear(): void
+    {
+        self::$value = null;
+    }
+
+    public function read(): ?string
+    {
+        return self::$value;
+    }
+}
+
+class Box
+{
+    public function __construct(private Store $store, private ?Shelf $back = null)
+    {
+    }
+
+    public function reset(): void
+    {
+        $this->store->clear();
+    }
+
+    public function show(): void
+    {
+        echo $this->store->read();
+    }
+
+    public function store()
+    {
+        return $this->store;
+    }
+
+    public function around(): void
+    {
+        $this->back?->around();
+        $this->store->clear();
+    }
+}
+
+class Shelf
+{
+    public function __construct(private Box $box)
+    {
+    }
+
+    public function reset(): void
+    {
+        $this->box->reset();
+    }
+
+    public function show(): void
+    {
+        $this->box->show();
+    }
+
+    public function resetInferred(): void
+    {
+        $this->box->store()->clear();
+    }
+
+    public function around(): void
+    {
+        $this->box->around();
+    }
+}
+
+class Room
+{
+    public function __construct(private Shelf $shelf)
+    {
+    }
+
+    public function reset(): void
+    {
+        $this->shelf->reset();
+    }
+
+    public function resetInferred(): void
+    {
+        $this->shelf->resetInferred();
+    }
+}
+
+/** @param callable(): void $callback */
+function run(callable $callback): void
+{
+    $callback();
+}
+
+function test(Shelf $shelf, Room $room): void
+{
+    Store::$other = 'other';
+
+    Store::$value = 'set';
+    $shelf->reset();
+    $two = Store::$value;
+    echo $two;
+
+    Store::$value = 'set';
+    $room->reset();
+    $three = Store::$value;
+    echo $three;
+
+    Store::$value = 'set';
+    $room->resetInferred();
+    $inferred = Store::$value;
+    echo $inferred;
+
+    Store::$value = 'set';
+    $shelf->around();
+    $cycle = Store::$value;
+    echo $cycle;
+
+    Store::$value = 'set';
+    run(function () use ($room) { $room->reset(); });
+    $closure = Store::$value;
+    echo $closure;
+
+    Store::$value = 'set';
+    $shelf->show();
+    $unreached = Store::$value;
+    echo $unreached;
+
+    $otherProperty = Store::$other;
+    echo $other<>Property;
+}

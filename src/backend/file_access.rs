@@ -558,6 +558,7 @@ impl Backend {
         // never is.
         self.forget_blade_uri(uri);
         self.forget_laravel_runtime_config_keys(uri);
+        self.static_writes.clear();
         // What the file declared is gone for every other file's diagnostics.
         self.diag.epoch.note_change();
         // NOTE: We intentionally keep fqn_uri_index and fqn_class_index intact.

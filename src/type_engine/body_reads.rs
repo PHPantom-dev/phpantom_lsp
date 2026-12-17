@@ -16,6 +16,8 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 
+use crate::atom::Atom;
+
 thread_local! {
     /// `(file URI, name offset)` of each body read, or `None` when this
     /// thread is not recording.
@@ -35,6 +37,22 @@ pub(crate) fn record(uri: &str, name_offset: u32) {
     });
 }
 
+/// [`record`] for bodies an answer kept from earlier was read from.
+pub(crate) fn record_all(bodies: &[(Atom, u32)]) {
+    READS.with(|cell| {
+        let Ok(mut reads) = cell.try_borrow_mut() else {
+            return;
+        };
+        if let Some(reads) = reads.as_mut() {
+            reads.extend(
+                bodies
+                    .iter()
+                    .map(|(uri, offset)| (uri.to_string(), *offset)),
+            );
+        }
+    });
+}
+
 /// An active recording.  Reads made on this thread are collected until it
 /// is dropped.
 pub(crate) struct BodyReads {
@@ -50,6 +68,11 @@ pub(crate) fn record_body_reads() -> BodyReads {
 }
 
 impl BodyReads {
+    /// Every body read so far.
+    pub(crate) fn all(&self) -> Vec<(String, u32)> {
+        READS.with(|cell| cell.borrow().iter().flatten().cloned().collect())
+    }
+
     /// The name offsets of the bodies in `uri` read so far.
     pub(crate) fn offsets_in(&self, uri: &str) -> Vec<u32> {
         READS.with(|cell| {

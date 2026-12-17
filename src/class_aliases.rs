@@ -218,6 +218,7 @@ impl Backend {
                 let _ = crate::virtual_members::evict_fqn(&mut cache, alias);
             }
         }
+        self.static_writes.clear();
         self.diag.epoch.note_change();
     }
 }

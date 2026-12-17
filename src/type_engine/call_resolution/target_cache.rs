@@ -557,13 +557,33 @@ pub(crate) fn activate_type_engine_caches() -> TypeEngineCaches {
     type_engine_caches(MemoScope::Shared)
 }
 
-#[cfg(feature = "symfony")]
 /// [`activate_type_engine_caches`] with memos of their own, which set any
 /// an outer pass installed aside until the guard drops: for a pass whose
 /// answers may differ from the outer one's, as confirming configurator
 /// calls against a container index still being built does.
 pub(crate) fn isolated_type_engine_caches() -> TypeEngineCaches {
     type_engine_caches(MemoScope::Isolated)
+}
+
+/// Run `infer` as if nothing were being inferred around it: with memos,
+/// depth budgets and re-entry guards of its own.
+///
+/// An inference of `kind` must not start another one inside itself, or
+/// nothing bounds how deep they nest.
+pub(super) fn infer_afresh<T>(
+    kind: crate::type_engine::BoundedInference,
+    infer: impl FnOnce() -> T,
+) -> T {
+    let _caches = isolated_type_engine_caches();
+    let _depths = crate::type_engine::FreshInference::start(kind);
+    let _in_progress = (
+        crate::type_engine::SetAside::new(&BODY_INFER_VISITED),
+        crate::type_engine::SetAside::new(&BODY_INFER_ARGS),
+        crate::type_engine::SetAside::new(&DECLARATION_ARGS),
+        super::out_param::set_out_types_aside(),
+        crate::type_engine::variable::forward_walk::set_includes_aside(),
+    );
+    infer()
 }
 
 fn type_engine_caches(scope: MemoScope) -> TypeEngineCaches {

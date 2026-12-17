@@ -599,6 +599,9 @@ pub struct BackendState {
     /// Uses `parking_lot::Mutex` because it is frequently written (cache
     /// stores) and RwLock read→write upgrades are error-prone.
     pub(crate) resolved_class_cache: virtual_members::ResolvedClassCache,
+    /// The static properties each function and method body writes, and the
+    /// calls it makes that may write more.
+    pub(crate) static_writes: type_engine::call_resolution::static_write_store::StaticWriteStore,
     /// The project's Laravel indexes and caches.
     #[cfg(feature = "laravel")]
     pub(crate) laravel: crate::laravel::LaravelState,

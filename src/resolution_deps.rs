@@ -83,6 +83,19 @@ pub(crate) fn record_all(names: &[&str]) {
     });
 }
 
+/// [`record`] for names already keyed by [`dep_key`]: the ones an answer
+/// kept from earlier consulted.
+pub(crate) fn record_keys(keys: &[Atom]) {
+    CONSULTED.with(|cell| {
+        let Ok(mut recording) = cell.try_borrow_mut() else {
+            return;
+        };
+        if let Some(consulted) = recording.as_mut() {
+            consulted.extend(keys.iter().copied());
+        }
+    });
+}
+
 /// An active recording. Names consulted on this thread are collected until
 /// it is dropped.
 pub(crate) struct Recording {

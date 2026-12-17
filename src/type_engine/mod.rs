@@ -89,10 +89,6 @@ pub(crate) enum MemoScope {
     Shared,
     /// Set it aside for a fresh one until the guard drops: for a pass
     /// whose answers may differ from the outer pass's for the same keys.
-    #[cfg_attr(
-        not(feature = "symfony"),
-        expect(dead_code, reason = "only Symfony support isolates a pass")
-    )]
     Isolated,
 }
 
@@ -137,21 +133,18 @@ pub(crate) enum BoundedInference {
     OutParam = 1,
     /// Reading an included file's top level for the variables it leaves.
     Include = 2,
-    /// Following the calls a call makes for the static properties they
-    /// write.
-    StaticWrites = 3,
     /// Walking one body for the objects it calls methods on.
-    ObjectCalls = 4,
+    ObjectCalls = 3,
 }
 
 /// How deep each [`BoundedInference`] kind is nested on this thread,
 /// indexed by kind.
-type InferenceDepths = [u8; 5];
+type InferenceDepths = [u8; 4];
 
 thread_local! {
     /// The nesting depth of every [`BoundedInference`] kind on this thread.
     static INFERENCE_DEPTHS: std::cell::Cell<InferenceDepths> =
-        const { std::cell::Cell::new([0; 5]) };
+        const { std::cell::Cell::new([0; 4]) };
 
     /// Bumped whenever an inference is cut short (by a depth cap or the
     /// cycle guard) or is answered from a memo entry that was. A frame
@@ -165,8 +158,58 @@ pub(crate) fn inference_depth(kind: BoundedInference) -> u8 {
     INFERENCE_DEPTHS.with(|d| d.get()[kind as usize])
 }
 
-fn note_inference_cut() {
+pub(crate) fn note_inference_cut() {
     INFERENCE_CUTS.with(|c| c.set(c.get().wrapping_add(1)));
+}
+
+/// Lets an inference of one kind start as if nothing were being inferred
+/// around it, until dropped.
+///
+/// Its answer is then the same whoever asks, so it can be kept for every
+/// other caller.  The caller isolates the memos and re-entry guards.
+pub(crate) struct FreshInference {
+    depths: InferenceDepths,
+    cuts: u64,
+}
+
+impl FreshInference {
+    pub(crate) fn start(kind: BoundedInference) -> Self {
+        let mut fresh = InferenceDepths::default();
+        fresh[kind as usize] = 1;
+        Self {
+            depths: INFERENCE_DEPTHS.with(|depths| depths.replace(fresh)),
+            cuts: INFERENCE_CUTS.with(std::cell::Cell::get),
+        }
+    }
+}
+
+impl Drop for FreshInference {
+    fn drop(&mut self) {
+        INFERENCE_DEPTHS.with(|depths| depths.set(self.depths));
+        // What was cut short inside did not cut the inference around it.
+        INFERENCE_CUTS.with(|cuts| cuts.set(self.cuts));
+    }
+}
+
+/// A thread-local set aside for an empty one, put back on drop.
+pub(crate) struct SetAside<T: Default + 'static> {
+    cell: &'static std::thread::LocalKey<std::cell::RefCell<T>>,
+    outer: T,
+}
+
+impl<T: Default + 'static> SetAside<T> {
+    pub(crate) fn new(cell: &'static std::thread::LocalKey<std::cell::RefCell<T>>) -> Self {
+        Self {
+            cell,
+            outer: cell.take(),
+        }
+    }
+}
+
+impl<T: Default + 'static> Drop for SetAside<T> {
+    fn drop(&mut self) {
+        self.cell.set(std::mem::take(&mut self.outer));
+    }
 }
 
 /// One answer in a bounded-inference memo.
@@ -192,7 +235,7 @@ impl<V> Memoized<V> {
 
 /// The answer `memo` holds for `key`, when it holds for a caller nested as
 /// deep as this one.
-pub(crate) fn memoized_answer<K, V>(
+fn memoized_answer<K, V>(
     memo: &'static std::thread::LocalKey<std::cell::RefCell<Option<BoundedMemo<K, V>>>>,
     key: &K,
 ) -> Option<V>

@@ -90,6 +90,7 @@ mod named_arguments;
 mod out_param;
 mod reflection;
 mod return_types;
+pub(crate) mod static_write_store;
 pub(crate) mod static_writes;
 mod target_cache;
 #[cfg(feature = "magento")]

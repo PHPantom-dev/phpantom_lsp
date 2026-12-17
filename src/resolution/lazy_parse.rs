@@ -366,10 +366,12 @@ impl Backend {
         // Store in uri_classes_index for wait_for_cached_result (concurrent
         // parse deduplication) and for consumers that iterate classes
         // by URI.  The memory cost is negligible (just Arc pointers).
-        self.symbols
+        let old_classes = self
+            .symbols
             .uri_classes_index
             .write()
-            .insert(uri.to_owned(), arc_classes.clone());
+            .insert(uri.to_owned(), arc_classes.clone())
+            .unwrap_or_default();
         // NOTE: use_map and namespace_map are intentionally NOT stored
         // for lazily-loaded files (vendor, stubs, PSR-4).  These maps
         // are only needed for files open in the editor (populated by
@@ -454,6 +456,7 @@ impl Backend {
         self.publish_class_aliases(uri, class_aliases);
 
         // Remove newly-discovered FQNs from the negative-result cache.
+        let mut appeared = Vec::new();
         {
             let nf_cache = self.symbols.class_not_found_cache.read();
             if !nf_cache.is_empty() {
@@ -464,7 +467,9 @@ impl Backend {
                         continue;
                     }
                     let fqn = cls.fqn().to_string();
-                    nf_cache.remove(&fqn);
+                    if nf_cache.remove(&fqn) {
+                        appeared.push(crate::resolution_deps::dep_key(&fqn));
+                    }
                 }
             }
         }
@@ -526,6 +531,39 @@ impl Backend {
             }
             drop(cache);
             self.diag.epoch.note_change();
+        }
+
+        if was_already_parsed || !reowned_fqns.is_empty() || !appeared.is_empty() {
+            let mut changed = appeared;
+            let unchanged = old_classes.len() == arc_classes.len()
+                && old_classes
+                    .iter()
+                    .zip(&arc_classes)
+                    .all(|(old, new)| old.fqn() == new.fqn() && old.signature_eq(new));
+            if !unchanged {
+                changed.extend(
+                    old_classes
+                        .iter()
+                        .map(|class| crate::resolution_deps::dep_key(&class.fqn())),
+                );
+            }
+            if was_already_parsed && !unchanged {
+                changed.extend(
+                    arc_classes
+                        .iter()
+                        .map(|class| crate::resolution_deps::dep_key(&class.fqn())),
+                );
+            }
+            changed.extend(
+                reowned_fqns
+                    .iter()
+                    .map(|fqn| crate::resolution_deps::dep_key(fqn)),
+            );
+            let reparsed = was_already_parsed.then(|| crate::atom::atom(uri));
+            self.static_writes.evict(
+                &reparsed.into_iter().collect(),
+                &changed.into_iter().collect(),
+            );
         }
 
         Some(arc_classes)

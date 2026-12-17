@@ -247,7 +247,8 @@ impl Backend {
         built
     }
 
-    /// Drop every cached receiver resolution.
+    /// Drop every cached receiver resolution, and the static property writes
+    /// found through one.
     ///
     /// For an edit whose effect on the type engine cannot be named: a
     /// Laravel registry (the macro table, the container aliases, the pivot
@@ -255,11 +256,12 @@ impl Backend {
     /// lookup naming the provider that registered it, so an entry that read
     /// one records no dependency on it.
     pub(crate) fn clear_resolved_member_files(&self) {
+        self.static_writes.clear();
         self.reference_index.write().resolved_members.clear();
     }
 
     /// Drop the cached receiver resolutions that consulted one of `changed`,
-    /// keeping the rest.
+    /// and the static property writes found through them, keeping the rest.
     ///
     /// `changed` holds the [`dep_key`](crate::resolution_deps::dep_key) of
     /// every class and function an edit altered, *including* the classes
@@ -272,6 +274,8 @@ impl Backend {
         if changed.is_empty() {
             return;
         }
+        self.static_writes
+            .evict(&Default::default(), &changed.iter().copied().collect());
         let mut index = self.reference_index.write();
         if index.resolved_members.is_empty() {
             return;
