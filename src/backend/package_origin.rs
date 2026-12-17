@@ -1,9 +1,11 @@
 //! Which package a file belongs to, and so where a symbol a completion
 //! offers comes from.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::Backend;
+use crate::atom::{Atom, atom};
 use crate::workspace_env::{LibraryClaim, LibraryClaimant};
 
 /// Where a class, function or constant comes from, which decides how
@@ -85,6 +87,25 @@ impl Backend {
         }
 
         (ClassCompletionOrigin::Project, None)
+    }
+
+    /// The name of the package Composer installed the file at `uri` with,
+    /// wherever its installer placed it, when one is known.
+    pub(crate) fn installed_package_name(&self, uri: &str) -> Option<Atom> {
+        let path = crate::util::url_to_path(&crate::util::parse_url(uri)?)?;
+        let vendor_paths = self.workspace.vendor_dir_paths.lock();
+        let roots = self.workspace.vendor_package_origin_roots.read();
+        crate::indexing::vendor_package_root_for_path(&path, &vendor_paths, &roots)
+            .or_else(|| roots.iter().find(|(root, ..)| path.starts_with(root)))
+            .map(|(_, _, name)| atom(name))
+    }
+
+    /// The installed packages whose code can reach `package`, by name; see
+    /// [`composer::packages_reaching`](crate::composer::packages_reaching).
+    pub(crate) fn packages_reaching(&self, package: Atom) -> HashSet<Atom> {
+        let projects = self.workspace.composer_projects.read();
+        let links = projects.iter().flat_map(|project| &project.package_links);
+        crate::composer::packages_reaching(package, links)
     }
 
     /// Where a library file no Composer package claims comes from: another

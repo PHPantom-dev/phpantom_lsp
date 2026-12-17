@@ -19,8 +19,10 @@ use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind};
 use crate::return_collection::collect_returns;
 use crate::type_engine::resolver::{FileCtx, Loaders, VarResolutionCtx};
+use crate::type_engine::variable::forward_walk::{BodyOwner, FunctionLikeBody};
 use crate::type_engine::variable::iterable_elements::resolve_expression_type;
-use crate::types::{ClassInfo, FunctionLoader};
+use crate::type_engine::variable::resolution::{VarQuery, return_values_in_body};
+use crate::types::{ClassInfo, FunctionLoader, ResolvedType};
 
 // ── Return type inference result ────────────────────────────────────────────
 
@@ -187,11 +189,44 @@ fn infer_return_type_at(
                 collect_returns(function.body()?.statements.iter(), &mut returns);
             }
 
+            // Several `return`s share one walk of the body.  One it does
+            // not reach is read on its own below.
+            let owner = match function {
+                FunctionLike::Method(method) => Some(BodyOwner::method(method)),
+                FunctionLike::Function(func) => Some(BodyOwner::function(func)),
+                // Their scope starts with what the code around them holds.
+                FunctionLike::Closure(_) | FunctionLike::ArrowFunction(_) => None,
+            };
+            let body = owner
+                .zip(function.body())
+                .map(|(owner, block)| FunctionLikeBody {
+                    parameters: function.parameter_list(),
+                    block,
+                    span_start: function.span().start.offset,
+                    owner,
+                });
+            let valued = returns.iter().filter(|(expr, ..)| expr.is_some()).count();
+            let walked = body
+                .filter(|_| valued > 1)
+                .and_then(|body| {
+                    let query = VarQuery {
+                        loaders: Loaders::with_function(function_loader),
+                        ..VarQuery::new(
+                            "",
+                            file,
+                            Some(enclosing_class),
+                            body.block.right_brace.start.offset,
+                        )
+                    };
+                    return_values_in_body(program, query, body)
+                })
+                .unwrap_or_default();
+
             let mut return_types: Vec<PhpType> = Vec::new();
             let mut has_bare_return = false;
             let mut has_return_with_value = false;
 
-            for (maybe_expr, start, _end, _stmt_start) in returns {
+            for (maybe_expr, start, _end, stmt_start) in returns {
                 let Some(expr) = maybe_expr else {
                     has_bare_return = true;
                     continue;
@@ -208,13 +243,22 @@ fn infer_return_type_at(
                     continue;
                 }
 
-                let ctx = VarResolutionCtx {
-                    loaders: Loaders::with_function(function_loader),
-                    ..VarResolutionCtx::new("", file, enclosing_class, start as u32)
+                let reached = walked
+                    .iter()
+                    .find(|(at, _)| *at as usize == stmt_start)
+                    .and_then(|(_, value)| value.as_deref());
+                let resolved = match reached {
+                    Some(types) => (!types.is_empty()).then(|| ResolvedType::types_joined(types)),
+                    None => {
+                        let ctx = VarResolutionCtx {
+                            loaders: Loaders::with_function(function_loader),
+                            ..VarResolutionCtx::new("", file, enclosing_class, start as u32)
+                        };
+                        resolve_expression_type(expr, &ctx)
+                    }
                 };
-
-                let mut ty = resolve_expression_type(expr, &ctx)
-                    .map_or_else(PhpType::mixed, |ty| ty.without_closure_binding());
+                let mut ty =
+                    resolved.map_or_else(PhpType::mixed, |ty| ty.without_closure_binding());
                 // `new static()` and a copy of `$this` resolve to a type
                 // bound late over the declaring class.  Hand them back as
                 // the `static` and `$this` markers for the same reason as

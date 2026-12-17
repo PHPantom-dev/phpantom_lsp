@@ -223,64 +223,40 @@ fn forget_static_properties_after_impure_call(
 ) {
     // Checked first: the call lookups below are the expensive half, and
     // most scopes hold no static property at all.
-    if !scope
+    let mut keys: Vec<String> = scope
         .locals
         .compound_keys()
-        .any(|key| is_static_property_key(key))
-    {
-        return;
-    }
-    let written = if call_is_impure(expr, scope, ctx) {
-        None
-    } else {
-        // A call on an object is followed only for a property another body
-        // could write, or this one when the call gets the object to run it
-        // on again.
-        let may_rerun = hands_over_this(expr);
-        let written_elsewhere = |backend, key: &str| {
-            static_property_of_key(key).is_some_and(|(class, name)| {
-                static_writes::written_elsewhere(
-                    backend,
-                    &ctx.written_names().resolve_class(class),
-                    name,
-                    ctx.current_class.fqn(),
-                    expr.span().start.offset,
-                    may_rerun,
-                )
-            })
-        };
-        let objects = match ctx.file.backend {
-            Some(backend)
-                if scope
-                    .locals
-                    .compound_keys()
-                    .any(|key| written_elsewhere(backend, key)) =>
-            {
-                FollowObjects::Yes
-            }
-            _ => FollowObjects::No,
-        };
-        let written = call_static_writes(expr, objects, scope, ctx);
-        if written.is_empty() {
-            return;
-        }
-        Some(written)
-    };
-    let writes = |key: &str| match &written {
-        None => true,
-        Some(written) => static_property_of_key(key).is_some_and(|(class, name)| {
-            let class = ctx.written_names().resolve_class(class);
-            written
-                .iter()
-                .any(|w| w.writes(&class, name, ctx.file.class_loader))
-        }),
-    };
-    let keys: Vec<String> = scope
-        .locals
-        .compound_keys()
-        .filter(|key| is_static_property_key(key) && writes(key))
+        .filter(|key| is_static_property_key(key))
         .map(|key| key.to_string())
         .collect();
+    if keys.is_empty() {
+        return;
+    }
+    if !call_is_impure(expr, scope, ctx) {
+        // What the call writes, for each reach the properties ask it to be
+        // followed to.
+        let mut written: Vec<(FollowObjects, Vec<WrittenStatic>)> = Vec::new();
+        keys.retain(|key| {
+            let Some((class, name)) = static_property_of_key(key) else {
+                return false;
+            };
+            let class = ctx.written_names().resolve_class(class);
+            let objects = ctx.file.backend.map_or(FollowObjects::No, |backend| {
+                static_writes::objects_to_follow(backend, &class, name)
+            });
+            let index = written
+                .iter()
+                .position(|(followed, _)| *followed == objects)
+                .unwrap_or_else(|| {
+                    written.push((objects, call_static_writes(expr, objects, scope, ctx)));
+                    written.len() - 1
+                });
+            written[index]
+                .1
+                .iter()
+                .any(|w| w.writes(&class, name, ctx.file.class_loader))
+        });
+    }
     for key in keys {
         let declared = if condition_facts::is_call_key(&key) {
             Vec::new()
@@ -291,61 +267,6 @@ fn forget_static_properties_after_impure_call(
             scope.remove(&key);
         } else {
             scope.set(&key, declared);
-        }
-    }
-}
-
-/// Whether the call or instantiation `expr` is given `$this` itself: as an
-/// argument, in an array or another call's arguments, or through the
-/// receiver (`(new Loader($this))->run()`).
-fn hands_over_this(expr: &Expression<'_>) -> bool {
-    fn any_argument(args: &ArgumentList<'_>) -> bool {
-        args.arguments.iter().any(|arg| holds_this(arg.value()))
-    }
-    fn any_element<'e, 'a: 'e>(mut elements: impl Iterator<Item = &'e ArrayElement<'a>>) -> bool {
-        elements.any(|element| match element {
-            ArrayElement::KeyValue(kv) => holds_this(kv.value),
-            ArrayElement::Value(value) => holds_this(value.value),
-            ArrayElement::Variadic(spread) => holds_this(spread.value),
-            ArrayElement::Missing(_) => false,
-        })
-    }
-    fn holds_this(expr: &Expression<'_>) -> bool {
-        is_this(expr)
-            || match expr {
-                Expression::Parenthesized(inner) => holds_this(inner.expression),
-                Expression::Assignment(assignment) => holds_this(assignment.rhs),
-                Expression::Conditional(conditional) => {
-                    conditional.then.is_some_and(holds_this) || holds_this(conditional.r#else)
-                }
-                Expression::Array(array) => any_element(array.elements.iter()),
-                Expression::LegacyArray(array) => any_element(array.elements.iter()),
-                _ => hands_over_this(expr),
-            }
-    }
-    // A fluent chain nests on its receivers, so they are read in a loop.
-    let mut current = crate::parser::unwrap_parens(expr);
-    loop {
-        let (args, receiver) = match current {
-            Expression::Instantiation(new) => {
-                return new.argument_list.as_ref().is_some_and(any_argument);
-            }
-            Expression::Call(call) => {
-                let receiver = match call {
-                    Call::Method(mc) => Some(mc.object),
-                    Call::NullSafeMethod(mc) => Some(mc.object),
-                    Call::Function(_) | Call::StaticMethod(_) => None,
-                };
-                (call.get_argument_list(), receiver)
-            }
-            _ => return false,
-        };
-        if any_argument(args) {
-            return true;
-        }
-        match receiver {
-            Some(receiver) => current = crate::parser::unwrap_parens(receiver),
-            None => return false,
         }
     }
 }
@@ -392,7 +313,7 @@ fn call_static_writes(
         let callee = rebound_closure_literal(callee, ctx).map_or(callee, |(literal, _)| literal);
         if let Some((body, offset)) = closure_statics(callee, scope, ctx) {
             add_body(&body, None);
-            if body.calls_objects && objects == FollowObjects::Yes {
+            if body.calls_objects && objects != FollowObjects::No {
                 let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
                 let inferred = (!args.is_empty()).then_some(args.as_slice());
                 object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
@@ -413,7 +334,7 @@ fn call_static_writes(
             let this = this_bound_elsewhere(call, arg_idx, scope, ctx)
                 .and_then(|bound| bound.first()?.type_string.base_name().map(atom));
             add_body(&body, this);
-            if body.calls_objects && objects == FollowObjects::Yes {
+            if body.calls_objects && objects != FollowObjects::No {
                 object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
                     match crate::parser::unwrap_parens(arg_expr) {
                         literal @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {

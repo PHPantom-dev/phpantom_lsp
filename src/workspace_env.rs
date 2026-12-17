@@ -248,6 +248,8 @@ pub(crate) struct ComposerProjectPaths {
     pub(crate) linked_packages: Vec<PathBuf>,
     /// The subset of `linked_packages` that is not a path repository.
     pub(crate) installed_packages: Vec<PathBuf>,
+    /// What each package it installed says about the others.
+    pub(crate) package_links: Vec<composer::PackageLinks>,
     pub(crate) package_roots: Vec<(PathBuf, ClassCompletionOrigin, String)>,
     /// The roots of the stub packages it installed, which are stub paths.
     pub(crate) stub_packages: Vec<PathBuf>,

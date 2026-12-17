@@ -188,13 +188,14 @@ pub(crate) fn record_return_edge(flow: &WalkFlow, scope: &ScopeState) {
 // ─── Closure return values ──────────────────────────────────────────────────
 
 /// The values the `return`s of the body read by
-/// [`walk_closure_body_exits`] carry.
+/// [`walk_closure_body_exits`] or [`body_return_values`] carry.
 ///
 /// A `return` is matched to the body by its offset rather than by a frame
 /// on [`WalkFlow::return_edges`]: a `try … finally` collects the returns
 /// inside it into a frame of its own, and a nested closure walked on the
 /// same flow has returns of its own, but neither changes which statements
 /// belong to the body.
+#[derive(Default)]
 pub(crate) struct ReturnValues {
     /// Where each of the body's own `return` statements starts, ascending.
     own: Vec<u32>,
@@ -218,6 +219,23 @@ pub(crate) struct ReturnValues {
 pub(crate) struct YieldReading {
     pub key: Option<Vec<ResolvedType>>,
     pub value: Option<Vec<ResolvedType>>,
+}
+
+impl ReturnValues {
+    /// Nothing reached yet of the `return`s `statements` make themselves.
+    fn of_returns<'b>(statements: impl Iterator<Item = &'b Statement<'b>>) -> Self {
+        let mut own = Vec::new();
+        crate::return_collection::collect_returns(statements, &mut own);
+        let mut own: Vec<u32> = own
+            .into_iter()
+            .map(|(_, _, _, stmt_start)| stmt_start as u32)
+            .collect();
+        own.sort_unstable();
+        Self {
+            own,
+            ..Self::default()
+        }
+    }
 }
 
 /// Record the value `ret` carries out of the body being read for its
@@ -298,13 +316,6 @@ pub(crate) fn walk_closure_body_exits(
     mut scope: ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> ClosureBodyExits {
-    let mut own = Vec::new();
-    crate::return_collection::collect_returns(closure.body.statements.iter(), &mut own);
-    let mut own: Vec<u32> = own
-        .into_iter()
-        .map(|(_, _, _, stmt_start)| stmt_start as u32)
-        .collect();
-    own.sort_unstable();
     let mut own_yields = Vec::new();
     crate::parser::for_each_own_yield(closure.body.statements.iter(), |y| {
         own_yields.push(y.span().start.offset);
@@ -312,10 +323,8 @@ pub(crate) fn walk_closure_body_exits(
     own_yields.sort_unstable();
     let flow = WalkFlow {
         return_values: Some(RefCell::new(ReturnValues {
-            own,
-            reached: Vec::new(),
             own_yields,
-            yielded: Vec::new(),
+            ..ReturnValues::of_returns(closure.body.statements.iter())
         })),
         ..WalkFlow::default()
     };
@@ -343,6 +352,35 @@ pub(crate) fn walk_closure_body_exits(
         falls_through,
         scope,
     }
+}
+
+/// The value each `return` of the function or method `body` carries, by
+/// where the statement starts: `None` for a bare `return;`, and an empty
+/// list for a value nothing resolves.  A `return` no path reaches is left
+/// out.
+///
+/// One walk answers for all of them, where asking at each position would
+/// walk the body up to it once per `return`.
+pub(crate) fn body_return_values(
+    body: FunctionLikeBody<'_>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<(u32, Option<Vec<ResolvedType>>)> {
+    let flow = WalkFlow {
+        return_values: Some(RefCell::new(ReturnValues::of_returns(
+            body.block.statements.iter(),
+        ))),
+        ..WalkFlow::default()
+    };
+    walk_whole_body(
+        body,
+        &ForwardWalkCtx {
+            flow: &flow,
+            ..ctx.clone()
+        },
+    );
+    flow.return_values
+        .map(|values| values.into_inner().reached)
+        .unwrap_or_default()
 }
 
 // ─── Closure handling ───────────────────────────────────────────────────────

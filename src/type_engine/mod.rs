@@ -224,12 +224,25 @@ pub(crate) struct Memoized<V> {
 }
 
 /// A bounded-inference memo: its answers by key.
-pub(crate) type BoundedMemo<K, V> = std::collections::HashMap<K, Memoized<V>>;
+///
+/// A key has several when cuts shaped them at depths none of which is the
+/// deeper in every kind: two kinds that recurse through each other reach the
+/// same body nested two and one deep as well as one and two.  Neither answer
+/// serves the other caller, and keeping only the last one would have the two
+/// recompute it in turn.
+pub(crate) type BoundedMemo<K, V> = std::collections::HashMap<K, Vec<Memoized<V>>>;
 
 impl<V> Memoized<V> {
     fn serves(&self, depths: InferenceDepths) -> bool {
         self.cut_at
             .is_none_or(|at| at.iter().zip(depths).all(|(&at, now)| now >= at))
+    }
+
+    /// Add this answer to those of its key, in place of the ones that
+    /// served no caller it does not.
+    fn add_to(self, answers: &mut Vec<Self>) {
+        answers.retain(|old| old.cut_at.is_some_and(|at| !self.serves(at)));
+        answers.push(self);
     }
 }
 
@@ -248,7 +261,7 @@ where
         c.borrow()
             .as_ref()
             .and_then(|m| m.get(key))
-            .filter(|entry| entry.serves(depths))
+            .and_then(|answers| answers.iter().find(|entry| entry.serves(depths)))
             .map(|entry| (entry.value.clone(), entry.cut_at.is_some()))
     })?;
     if was_cut {
@@ -350,13 +363,11 @@ where
     drop(restore);
     memo.with(|c| {
         if let Some(m) = c.borrow_mut().as_mut() {
-            m.insert(
-                memo_key,
-                Memoized {
-                    value: result.clone(),
-                    cut_at: was_cut.then_some(depths),
-                },
-            );
+            Memoized {
+                value: result.clone(),
+                cut_at: was_cut.then_some(depths),
+            }
+            .add_to(m.entry(memo_key).or_default());
         }
     });
     result
@@ -369,3 +380,50 @@ where
 
 pub use type_ops::conditional as conditional_resolution;
 pub(crate) use type_ops::resolution as type_resolution;
+
+#[cfg(test)]
+mod memo_tests {
+    use super::*;
+
+    fn cut(value: u8, at: InferenceDepths) -> Memoized<u8> {
+        Memoized {
+            value,
+            cut_at: Some(at),
+        }
+    }
+
+    fn served(answers: &[Memoized<u8>], depths: InferenceDepths) -> Option<u8> {
+        answers
+            .iter()
+            .find(|answer| answer.serves(depths))
+            .map(|answer| answer.value)
+    }
+
+    #[test]
+    fn answers_cut_at_incomparable_depths_are_kept_side_by_side() {
+        let mut answers = Vec::new();
+        cut(1, [2, 1, 0, 0]).add_to(&mut answers);
+        cut(2, [1, 2, 0, 0]).add_to(&mut answers);
+        assert_eq!(served(&answers, [2, 1, 0, 0]), Some(1));
+        assert_eq!(served(&answers, [1, 2, 0, 0]), Some(2));
+        assert_eq!(served(&answers, [1, 1, 0, 0]), None);
+    }
+
+    #[test]
+    fn an_answer_replaces_the_ones_it_serves_every_caller_of() {
+        let mut answers = Vec::new();
+        cut(1, [2, 1, 0, 0]).add_to(&mut answers);
+        cut(2, [1, 2, 0, 0]).add_to(&mut answers);
+        cut(3, [1, 1, 0, 0]).add_to(&mut answers);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(served(&answers, [2, 1, 0, 0]), Some(3));
+
+        let uncut = Memoized {
+            value: 4,
+            cut_at: None,
+        };
+        uncut.add_to(&mut answers);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(served(&answers, [0, 0, 0, 0]), Some(4));
+    }
+}

@@ -57,37 +57,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1144. A static property written inside a package, or by the running method itself, can keep its narrowing
-
-**Impact: Low · Complexity: Medium**
-
-```php
-class Registry {
-    private static ?string $name = null;
-    public function __construct(private Loader $loader) {
-        $loader->registry = $this;
-    }
-    public function load(): void {
-        self::$name = 'set';
-        $this->loader->run();   // calls `$this->registry->load()`
-        self::$name;            // `'set'`, should be `?string`
-    }
-}
-```
-
-A call forgets the static properties written by the bodies it runs,
-however many objects away, with two exceptions. The calls an installed
-package's bodies make on objects are not followed. Nor is a call on an
-object when the property is private, only the method being read writes it,
-and the call is not given `$this`, as here, where the object got it
-earlier (`written_elsewhere` in
-`type_engine/call_resolution/static_writes.rs`).
-
-Both are left out for their cost: each body followed is walked once per
-project, which the first file to reach them pays for. Following them
-changed no diagnostic in the sample projects and made the first check of
-a file that writes static properties up to half again as slow.
-
 ### B1145. A check on a key of a nested array does not reach the outer shape
 
 **Impact: Low-Medium · Complexity: Low-Medium**

@@ -497,6 +497,30 @@ pub(crate) fn object_callees_in_body(
     flow.into_object_calls()
 }
 
+/// The value each `return` of `body` carries, by where the statement
+/// starts; see [`body_return_values`].  `query.cursor_offset` must sit
+/// inside `body`.
+///
+/// `None` while a diagnostic pass has the scopes of the file recorded: they
+/// answer for each position without a walk.
+///
+/// [`body_return_values`]: super::forward_walk::body_return_values
+pub(crate) fn return_values_in_body(
+    program: &Program<'_>,
+    query: VarQuery<'_>,
+    body: super::forward_walk::FunctionLikeBody<'_>,
+) -> Option<Vec<(u32, Option<Vec<ResolvedType>>)>> {
+    if super::forward_walk::is_diagnostic_scope_active()
+        && !super::forward_walk::is_building_scopes()
+    {
+        return None;
+    }
+    let flow = super::forward_walk::WalkFlow::default();
+    Some(with_body_walk(program, &query, &flow, |ctx| {
+        super::forward_walk::body_return_values(body, ctx)
+    }))
+}
+
 /// Run `walk` with the context for walking a body that `query` sits in.
 fn with_body_walk<T>(
     program: &Program<'_>,

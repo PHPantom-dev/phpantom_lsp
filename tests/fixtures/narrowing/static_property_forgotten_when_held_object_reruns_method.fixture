@@ -1,0 +1,64 @@
+// test: a private static property only the running method writes is forgotten when an object that got $this earlier runs the method again, and kept when the object does not
+// feature: hover
+// expect_hover: $kept => 'set'
+// expect_hover: $forgotten => ?string
+// expect_hover: $through => ?string
+---
+<?php
+
+class Loader
+{
+    public ?Registry $registry = null;
+
+    public function run(): void
+    {
+        $this->registry?->load();
+    }
+
+    public function idle(): void
+    {
+        $this->registry?->name();
+    }
+}
+
+class Runner
+{
+    public function __construct(private Loader $loader)
+    {
+    }
+
+    public function run(): void
+    {
+        $this->loader->run();
+    }
+}
+
+class Registry
+{
+    private static ?string $name = null;
+
+    public function __construct(private Loader $loader, private Runner $runner)
+    {
+        $loader->registry = $this;
+    }
+
+    public function name(): ?string
+    {
+        return self::$name;
+    }
+
+    public function load(): void
+    {
+        self::$name = 'set';
+        $this->loader->idle();
+        $kept = self::$name;
+        echo $kept;
+        $this->loader->run();
+        $forgotten = self::$name;
+        echo $forgotten;
+        self::$name = 'set';
+        $this->runner->run();
+        $through = self::$name;
+        echo $thr<>ough;
+    }
+}

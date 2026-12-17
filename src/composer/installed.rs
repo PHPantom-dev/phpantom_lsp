@@ -1,7 +1,10 @@
 //! `vendor/composer/installed.json`: the packages Composer installed and
 //! where each one lives on disk.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+use crate::atom::{Atom, atom};
 
 use super::psr4::{Psr4Mapping, normalise_prefix};
 
@@ -281,6 +284,65 @@ fn roots_outside_vendor(
     roots
 }
 
+/// What an installed package's `composer.json` says about other packages,
+/// as far as it decides whose classes its code can name.
+pub(crate) struct PackageLinks {
+    name: Atom,
+    /// The packages it stands in for (`replace`, `provide`).
+    provides: Vec<Atom>,
+    /// The packages its code may name classes of: what it requires, and what
+    /// it works with when installed, which it lists under `require-dev` and
+    /// `suggest`.
+    references: Vec<Atom>,
+}
+
+/// The [`PackageLinks`] of each installed package.
+pub(crate) fn package_links(installed: &InstalledPackages) -> Vec<PackageLinks> {
+    let names = |package: &serde_json::Value, sections: &[&str]| {
+        sections
+            .iter()
+            .filter_map(|section| package.get(section)?.as_object())
+            .flat_map(|section| section.keys())
+            .map(|name| atom(name))
+            .collect()
+    };
+    installed
+        .packages
+        .iter()
+        .filter_map(|package| {
+            Some(PackageLinks {
+                name: atom(package.get("name")?.as_str()?),
+                provides: names(package, &["replace", "provide"]),
+                references: names(package, &["require", "require-dev", "suggest"]),
+            })
+        })
+        .collect()
+}
+
+/// The packages whose code can reach `package`: itself, the ones that may
+/// name its classes, and the ones that may name theirs.
+pub(crate) fn packages_reaching<'a>(
+    package: Atom,
+    links: impl Iterator<Item = &'a PackageLinks> + Clone,
+) -> HashSet<Atom> {
+    let mut reaching = HashSet::from([package]);
+    let mut pending = vec![package];
+    while let Some(target) = pending.pop() {
+        let mut spellings = vec![target];
+        for link in links.clone().filter(|link| link.name == target) {
+            spellings.extend(&link.provides);
+        }
+        for link in links.clone() {
+            if link.references.iter().any(|name| spellings.contains(name))
+                && reaching.insert(link.name)
+            {
+                pending.push(link.name);
+            }
+        }
+    }
+    reaching
+}
+
 /// The install roots of the stub packages Composer installed, in
 /// `installed.json` order.
 pub(crate) fn stub_package_roots(installed: &InstalledPackages) -> Vec<PathBuf> {
@@ -290,4 +352,35 @@ pub(crate) fn stub_package_roots(installed: &InstalledPackages) -> Vec<PathBuf> 
         .filter(|package| is_stub_package(package))
         .filter_map(|package| installed.package_root(package))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_is_reached_by_what_may_name_its_classes() {
+        let installed = InstalledPackages {
+            packages: parse_installed_packages(
+                r#"{"packages": [
+                    {"name": "acme/framework", "replace": {"acme/support": "self.version"}},
+                    {"name": "acme/plugin", "require": {"acme/support": "^1.0"}},
+                    {"name": "acme/addon", "suggest": {"acme/plugin": "For more"}},
+                    {"name": "acme/bridge", "require-dev": {"acme/framework": "^1.0"}},
+                    {"name": "acme/yaml", "require": {"php": ">=8.1"}}
+                ]}"#,
+            ),
+            composer_dir: PathBuf::new(),
+            vendor_path: PathBuf::new(),
+        };
+        let links = package_links(&installed);
+        let reaching = |name: &str| packages_reaching(atom(name), links.iter());
+        let names = |names: &[&str]| names.iter().map(|name| atom(name)).collect::<HashSet<_>>();
+
+        assert_eq!(
+            reaching("acme/framework"),
+            names(&["acme/framework", "acme/plugin", "acme/addon", "acme/bridge"])
+        );
+        assert_eq!(reaching("acme/yaml"), names(&["acme/yaml"]));
+    }
 }

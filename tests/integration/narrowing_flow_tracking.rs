@@ -3327,6 +3327,63 @@ function test(Cleaner $cleaner): void {
     );
 }
 
+/// The bodies of a package, and of one that depends on it, write a static
+/// property it declares through the objects they hand each other.
+#[tokio::test]
+async fn a_call_forgets_the_static_property_the_objects_of_a_package_write() {
+    let caller = r#"<?php
+namespace App;
+use Acme\Box;
+use Acme\Store;
+use Plugin\Shelf;
+function test(Box $box, Shelf $shelf): void {
+    Store::$value = 'set';
+    $box->show();
+    $kept = Store::$value;
+    $box->reset();
+    $forgotten = Store::$value;
+    Store::$value = 'set';
+    $shelf->reset();
+    $throughPlugin = Store::$value;
+}
+"#;
+    let (backend, _dir, uri) = crate::common::create_initialized_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            (
+                "vendor/composer/installed.json",
+                r#"{"packages": [{"name": "acme/box", "install-path": "../acme/box", "autoload": {"psr-4": {"Acme\\": "src/"}}},
+                    {"name": "acme/plugin", "install-path": "../acme/plugin", "require": {"acme/box": "^1.0"}, "autoload": {"psr-4": {"Plugin\\": "src/"}}}]}"#,
+            ),
+            (
+                "vendor/acme/box/src/Store.php",
+                "<?php\nnamespace Acme;\nclass Store {\n    public static ?string $value = null;\n    public function clear(): void { self::$value = null; }\n    public function show(): void {}\n}\n",
+            ),
+            (
+                "vendor/acme/box/src/Box.php",
+                "<?php\nnamespace Acme;\nclass Box {\n    public function __construct(private Store $store) {}\n    public function reset(): void { $this->store->clear(); }\n    public function show(): void { $this->store->show(); }\n}\n",
+            ),
+            (
+                "vendor/acme/plugin/src/Shelf.php",
+                "<?php\nnamespace Plugin;\nclass Shelf {\n    public function __construct(private \\Acme\\Box $box) {}\n    public function reset(): void { $this->box->reset(); }\n}\n",
+            ),
+            ("src/caller.php", caller),
+        ],
+        "src/caller.php",
+    )
+    .await;
+    crate::common::assert_assigned_types_on(
+        &backend,
+        uri.as_str(),
+        caller,
+        &[
+            ("$kept", "'set'"),
+            ("$forgotten", "?string"),
+            ("$throughPlugin", "?string"),
+        ],
+    );
+}
+
 /// What the bodies a call reaches write is kept for the project, so each
 /// kind of edit that changes it has to be seen: one inside a body, one to a
 /// property's type, and one that declares a class that was missing.

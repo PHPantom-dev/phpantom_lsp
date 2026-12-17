@@ -367,6 +367,10 @@ impl Backend {
             .iter()
             .flat_map(composer::installed_package_roots)
             .collect();
+        let package_links = all_installed
+            .iter()
+            .flat_map(composer::package_links)
+            .collect();
         let vendor_paths = if vendor_path.is_dir() {
             path_aliases(&vendor_path)
         } else {
@@ -385,6 +389,7 @@ impl Backend {
             project.bin_vendor_paths = bin_vendor_paths;
             project.linked_packages = linked_packages;
             project.installed_packages = installed_packages;
+            project.package_links = package_links;
             *self.workspace.installed_package_uri_prefixes.lock() = projects
                 .iter()
                 .flat_map(|project| &project.installed_packages)

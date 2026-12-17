@@ -17,9 +17,10 @@
 //!
 //! [`StaticWriteStore`]: super::static_write_store::StaticWriteStore
 //!
-//! The bodies of installed packages are not walked.  Following every object
-//! a framework hands around reaches most of it from any one call, and what
-//! it reaches cannot name the project's classes.
+//! The bodies of an installed package are walked only for a property whose
+//! class they could name: one of the package's own, or of a package it
+//! depends on.  Following every object a framework hands around reaches
+//! most of it from any one call.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -474,14 +475,37 @@ pub(crate) struct StaticWriteMemo {
     /// Everything a callee writes, through the calls it makes included,
     /// with and without the ones on objects.
     totals: HashMap<(StaticCallee, FollowObjects), Rc<[WrittenStatic]>>,
+    /// The packages whose code can reach a package, by its name.
+    packages: HashMap<Atom, Rc<HashSet<Atom>>>,
 }
 
 /// The body of a callee, its names resolved.
 pub(super) struct ReadBody {
     statics: ResolvedStatics,
     /// Where the body is declared, when it calls methods on objects other
-    /// than `$this` and is the project's own.
+    /// than `$this`.
     objects_at: Option<DeclarationSite>,
+    origin: CodeOrigin,
+}
+
+/// Whose code a file is.
+#[derive(Clone, Copy, PartialEq)]
+enum CodeOrigin {
+    Project,
+    /// An installed package's, by name when it is known.
+    Package(Option<Atom>),
+}
+
+impl CodeOrigin {
+    fn of(backend: &Backend, uri: &str) -> Self {
+        let in_package =
+            backend.is_installed_package_uri(uri, &backend.workspace.vendor_uri_prefixes.lock());
+        if in_package {
+            CodeOrigin::Package(backend.installed_package_name(uri))
+        } else {
+            CodeOrigin::Project
+        }
+    }
 }
 
 /// The file a function or method is declared in, and where its name is.
@@ -508,8 +532,12 @@ fn memo<T>(read: impl FnOnce(&mut StaticWriteMemo) -> T) -> Option<T> {
 /// followed, which takes a walk of every body reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum FollowObjects {
-    Yes,
     No,
+    /// In the project's own bodies.
+    InProject,
+    /// In the bodies that can reach the classes of this installed package
+    /// too, or in those of every package when its name is not known.
+    Reaching(Option<Atom>),
 }
 
 /// Add to `out` every static property `body` writes, itself or through the
@@ -544,28 +572,33 @@ pub(crate) fn add_callee_static_writes(
     }
 }
 
-/// Whether a body other than the one around `offset`, in the class
-/// `current` being walked, may write the static property `name` read
-/// through `class`.
+/// The calls on objects to follow for a write to the static property `name`
+/// read through `class`.
 ///
-/// Only a private property of a class that uses no trait says: every body
-/// that can write it is in that class.  When the one being walked is the
-/// only one, as it is for a value a method keeps for its next call, only
-/// running that very method again could write it.  `may_rerun` says whether
-/// the call being made could, which counts the body around `offset` too.
-pub(crate) fn written_elsewhere(
-    backend: &Backend,
-    class: &str,
-    name: &str,
-    current: Atom,
-    offset: u32,
-    may_rerun: bool,
-) -> bool {
+/// A package's bodies cannot name a class of the project, so they are
+/// followed only for a property a package declares, and then only in the
+/// packages that depend on that one.  Nothing is followed for
+/// a private property of a class that uses no trait when no body of that
+/// class, the only ones that can write it, does.
+pub(crate) fn objects_to_follow(backend: &Backend, class: &str, name: &str) -> FollowObjects {
     let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
     let Some(declaring) =
         declaring_class(class, name, &loader).and_then(|declaring| loader(Fqn::new(&declaring)))
     else {
-        return true;
+        return FollowObjects::InProject;
+    };
+    let uri = backend
+        .symbols
+        .fqn_uri_index
+        .read()
+        .get(&declaring.fqn())
+        .cloned();
+    let Some(uri) = uri else {
+        return FollowObjects::InProject;
+    };
+    let follow = match CodeOrigin::of(backend, &uri) {
+        CodeOrigin::Project => FollowObjects::InProject,
+        CodeOrigin::Package(name) => FollowObjects::Reaching(name),
     };
     let confined = declaring.kind != ClassLikeKind::Trait
         && declaring.used_traits.is_empty()
@@ -574,29 +607,18 @@ pub(crate) fn written_elsewhere(
             .iter()
             .any(|p| p.name.as_str() == name && p.visibility == Visibility::Private);
     if !confined {
-        return true;
+        return follow;
     }
-    let uri = backend
-        .symbols
-        .fqn_uri_index
-        .read()
-        .get(&declaring.fqn())
-        .cloned();
     let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
-    let Some(file) = uri.and_then(|uri| file(backend, uri)) else {
-        return true;
+    let Some(file) = file(backend, uri) else {
+        return follow;
     };
-    let bodies = &file.1;
-    let here = (!may_rerun && declaring.fqn() == current)
-        .then(|| bodies.keys().copied().filter(|&at| at <= offset).max())
-        .flatten();
-    bodies.iter().any(|(&at, body)| {
-        Some(at) != here
-            && body
-                .writes
-                .iter()
-                .any(|(_, written)| written.is_none_or(|written| written == *name))
-    })
+    let written = file.1.values().any(|body| {
+        body.writes
+            .iter()
+            .any(|(_, written)| written.is_none_or(|written| written == *name))
+    });
+    if written { follow } else { FollowObjects::No }
 }
 
 /// Everything `root` writes: what its body does, and every body reachable
@@ -611,6 +633,10 @@ fn total(backend: &Backend, root: StaticCallee, objects: FollowObjects) -> Rc<[W
     // The bodies whose calls on objects no file has asked for yet.
     let mut unwalked: Vec<DeclarationSite> = Vec::new();
     let store = &backend.static_writes;
+    let packages = match objects {
+        FollowObjects::Reaching(Some(package)) => Some(packages_reaching(backend, package)),
+        _ => None,
+    };
     loop {
         let Some(callee) = pending.pop() else {
             let Some(site) = store.next_to_walk(&mut unwalked) else {
@@ -632,9 +658,16 @@ fn total(backend: &Backend, root: StaticCallee, objects: FollowObjects) -> Rc<[W
             pending.extend(callees.iter().copied().filter(|&c| visited.insert(c)));
         };
         follow(&body.statics.callees);
-        if objects == FollowObjects::Yes
-            && let Some(site) = body.objects_at
-        {
+        let followed = match (objects, body.origin) {
+            (FollowObjects::No, _) => false,
+            (_, CodeOrigin::Project) => true,
+            (FollowObjects::InProject, CodeOrigin::Package(_)) => false,
+            (FollowObjects::Reaching(_), CodeOrigin::Package(name)) => packages
+                .as_ref()
+                .zip(name)
+                .is_none_or(|(packages, name)| packages.contains(&name)),
+        };
+        if followed && let Some(site) = body.objects_at {
             // Walking a body may infer the return type of one that makes
             // such a call too.  None is followed there, stored or not, or
             // the answer would depend on which file asked first.
@@ -650,6 +683,16 @@ fn total(backend: &Backend, root: StaticCallee, objects: FollowObjects) -> Rc<[W
     let total: Rc<[WrittenStatic]> = writes.into_iter().collect();
     memo(|memo| memo.totals.insert((root, objects), Rc::clone(&total)));
     total
+}
+
+/// [`Backend::packages_reaching`], read once per request.
+fn packages_reaching(backend: &Backend, package: Atom) -> Rc<HashSet<Atom>> {
+    if let Some(Some(packages)) = memo(|memo| memo.packages.get(&package).cloned()) {
+        return packages;
+    }
+    let packages = Rc::new(backend.packages_reaching(package));
+    memo(|memo| memo.packages.insert(package, Rc::clone(&packages)));
+    packages
 }
 
 /// The methods the body declared at `site` calls on objects other than
@@ -736,8 +779,7 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
     };
     crate::type_engine::body_reads::record(&uri, name_offset);
     let site = (atom(&uri), name_offset);
-    let in_package =
-        backend.is_installed_package_uri(&uri, &backend.workspace.vendor_uri_prefixes.lock());
+    let origin = CodeOrigin::of(backend, &uri);
     let file = file(backend, uri)?;
     let (file_ctx, bodies) = &*file;
     let function_loader = backend.function_loader_with(
@@ -751,7 +793,8 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
         statics: body.resolve(classes, |name, offset| {
             function_loader(name, offset).map(|info| function_fqn(&info))
         }),
-        objects_at: (body.calls_objects && !in_package).then_some(site),
+        objects_at: body.calls_objects.then_some(site),
+        origin,
     })
 }
 

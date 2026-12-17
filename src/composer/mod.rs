@@ -47,8 +47,8 @@ pub use installed::extract_path_repo_psr4_mappings;
 #[cfg(feature = "laravel")]
 pub(crate) use installed::parse_installed_packages;
 pub(crate) use installed::{
-    InstalledPackages, installed_package_roots, linked_package_roots, path_repo_psr4_mappings,
-    read_installed_packages, stub_package_roots,
+    InstalledPackages, PackageLinks, installed_package_roots, linked_package_roots, package_links,
+    packages_reaching, path_repo_psr4_mappings, read_installed_packages, stub_package_roots,
 };
 pub(crate) use project::{
     AppFramework, detect_drupal_web_root, drupal_web_root_on_disk, explicit_dependency_names,
