@@ -1139,45 +1139,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1133. A real class shipped inside a stub package is not found
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1137. A function declared below an unclosed string is not found
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1140-the-workspace-scanner-misses-or-truncates-php-declarations" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1140. The workspace scanner misses or truncates PHP declarations
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1952,45 +1913,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1133. A real class shipped inside a stub package is not found
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1137. A function declared below an unclosed string is not found
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1140-the-workspace-scanner-misses-or-truncates-php-declarations" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1140. The workspace scanner misses or truncates PHP declarations
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2252,85 +2174,7 @@ two mir cases in <code>tests/mir/self_out/</code> that reach a self-out through
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1133-a-real-class-shipped-inside-a-stub-package-is-not-found">B1133. A real class shipped inside a stub package is not found<a class="headerlink" href="#b1133-a-real-class-shipped-inside-a-stub-package-is-not-found" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>jetbrains/phpstorm-stubs</code> is recognised as a stub package, so its
-declarations describe PHP itself. It also ships one ordinary class,
-<code>JetBrains\PHPStormStub\PhpStormStubsMap</code>, which Composer loads through
-its <code>files</code> autoload. That class is reported as not found
-(<code>unknown_class</code>, then <code>unresolved_member_access</code> on its constants), as in
-PHPStan's <code>tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php</code>.
-A run can still find it by accident when an unrelated lookup parses its
-file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
-declares should be indexed as ordinary vendor code.</p>
-<h3 id="b1137-a-function-declared-below-an-unclosed-string-is-not-found">B1137. A function declared below an unclosed string is not found<a class="headerlink" href="#b1137-a-function-declared-below-an-unclosed-string-is-not-found" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$x = later();</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">$x['          // no completion: `later()` is unknown</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">/** @return array{after: string} */</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">function later(): array { return []; }</span>
-</code></pre></div>
-<p>The string left open at the cursor swallows the rest of the file, so the
-parse that follows the keystroke drops every function declared below it
-from the index. Completion and signature help recover the classes by
-re-parsing a patched copy of the file (<code>Backend::with_reparsed_classes</code>),
-but the function loader still reads the index. The same goes for indexing
-the call directly (<code>later()['</code>). An editor that closes the quote itself
-does not run into it.</p>
-<p><strong>Fix:</strong> let a re-parsed <code>FileContext</code> carry the functions its patched
-copy declares as well, and have <code>function_loader</code> read those before the
-index.</p>
-<h3 id="b1140-the-workspace-scanner-misses-or-truncates-php-declarations">B1140. The workspace scanner misses or truncates PHP declarations<a class="headerlink" href="#b1140-the-workspace-scanner-misses-or-truncates-php-declarations" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: Medium</strong></p>
-<p>The fast scan in <code>src/classmap_scanner/lexer.rs</code> can put a declaration
-under a name no file declares. Before the full parse, a lookup can then
-miss the right file or pick the wrong one.</p>
-<table>
-<thead>
-<tr>
-<th>PHP</th>
-<th>Expected</th>
-<th>Found by <code>find_symbols</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>namespace Café; class Démo {}</code></td>
-<td><code>Café\Démo</code></td>
-<td><code>Caf\D</code></td>
-</tr>
-<tr>
-<td><code>NAMESPACE Shop; class Product {}</code></td>
-<td><code>Shop\Product</code></td>
-<td><code>Product</code></td>
-</tr>
-<tr>
-<td><code>CLASS Example {}</code></td>
-<td><code>Example</code></td>
-<td>Nothing</td>
-</tr>
-<tr>
-<td><code>class/**/Commented {}</code></td>
-<td><code>Commented</code></td>
-<td>Nothing</td>
-</tr>
-<tr>
-<td><code>function &amp;getRef() {}</code></td>
-<td><code>getRef</code></td>
-<td>Nothing</td>
-</tr>
-<tr>
-<td><code>const A = 1, B = 2;</code></td>
-<td><code>A</code> and <code>B</code></td>
-<td><code>A</code></td>
-</tr>
-</tbody>
-</table>
-<p>Check the keyword prefilter as well as the lexer. Compare the names with
-the parser across the class, header and full scans where applicable.
-Include a file declaring the truncated name to catch false matches.
-Measure the cost on a cold workspace scan.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
