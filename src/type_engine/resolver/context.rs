@@ -398,6 +398,34 @@ impl<'a> FileCtx<'a> {
         }
     }
 
+    /// The value of the global constant written as `name` at
+    /// `cursor_offset`, as [`VarResolutionCtx::lookup_constant`] gives it.
+    ///
+    /// The file's own imports and namespaces decide which constant `name`
+    /// means, or [`namespace`](Self::namespace) when the context is not tied
+    /// to a file.  The import tables are read directly: linking the file's
+    /// classes is unrelated to a constant lookup, and declaration files can
+    /// contain many classes.
+    pub(crate) fn lookup_constant_at(
+        &self,
+        name: &str,
+        cursor_offset: u32,
+    ) -> Option<Option<String>> {
+        let backend = self.backend?;
+        let Some(state) = self.uri.and_then(|uri| backend.file_state(uri)) else {
+            return backend.lookup_constant_written_in(name, self.namespace);
+        };
+        let span = crate::types::NamespaceSpan::containing(&state.namespaces, cursor_offset);
+        backend.resolve_constant_name_at(
+            name,
+            None,
+            0,
+            state.use_map_at(cursor_offset),
+            &state.symbol_imports_at(cursor_offset).constants,
+            span.map_or(&None, |span| &span.namespace),
+        )
+    }
+
     /// The class using `current_class` when it is a trait with a single
     /// user, which is what `self`, `static` and `$this` in its body name
     /// (see [`trait_sole_host`](crate::type_engine::trait_context::trait_sole_host)).
@@ -809,16 +837,11 @@ impl<'a> VarResolutionCtx<'a> {
     /// closure reads from anyway: a context built from a [`ResolutionCtx`]
     /// (which carries no constant loader) would otherwise report every
     /// global constant unknown, so a variable assigned one would resolve to
-    /// nothing on that path while resolving fine on others.  That fallback
-    /// has no imports to resolve `name` against, only the file's
-    /// [`namespace`](FileCtx::namespace).
+    /// nothing on that path while resolving fine on others.
     pub(crate) fn lookup_constant(&self, name: &str, offset: u32) -> Option<Option<String>> {
         match self.loaders.constant_loader {
             Some(loader) => loader(name, offset),
-            None => self
-                .file
-                .backend?
-                .lookup_constant_written_in(name, self.file.namespace),
+            None => self.file.lookup_constant_at(name, self.cursor_offset),
         }
     }
 

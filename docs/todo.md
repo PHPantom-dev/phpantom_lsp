@@ -33,6 +33,11 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
+| D19   | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
+| T103  | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium      | Medium      |
+| T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |
+| D53   | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint)      | Low         | Low         |
+| T97   | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook)                                                            | Low         | Medium      |
 |       | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -40,11 +45,20 @@ contributor even though it's short.
 | #    | Item                                                                                                                                                                      | Impact      | Complexity  |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                | —           | —           |
+| D55  | [Implicitly nullable parameters are not reported](todo/diagnostics.md#d55-implicitly-nullable-parameters-are-not-reported)                                                | Medium      | Low         |
 | F98  | [Stub a new PHP file from its PSR-4 path](todo/lsp-features.md#f98-stub-a-new-php-file-from-its-psr-4-path)                                                               | Medium      | Low-Medium  |
 | F82  | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings)                                                                               | Medium      | Medium      |
 | T99  | [`instanceof` a subclass drops the generic parent's type arguments](todo/type-inference.md#t99-instanceof-a-subclass-drops-the-generic-parents-type-arguments)            | Medium      | Low-Medium  |
+| D56  | [A default value of the wrong type is not reported](todo/diagnostics.md#d56-a-default-value-of-the-wrong-type-is-not-reported)                                            | Medium      | Medium      |
+| D58  | [A member access on a nullable receiver is not reported](todo/diagnostics.md#d58-a-member-access-on-a-nullable-receiver-is-not-reported)                                  | Medium      | Medium      |
+| D60  | [`#[\Override]` is not checked on constants and enum cases](todo/diagnostics.md#d60-override-is-not-checked-on-constants-and-enum-cases)                                  | Low-Medium  | Low         |
+| D57  | [A value written to an `ArrayAccess` object by key is not checked](todo/diagnostics.md#d57-a-value-written-to-an-arrayaccess-object-by-key-is-not-checked)                | Low-Medium  | Low-Medium  |
+| D61  | [A constant value that contradicts its `@var` is not reported](todo/diagnostics.md#d61-a-constant-value-that-contradicts-its-var-is-not-reported)                         | Low-Medium  | Low-Medium  |
+| D62  | [An inline `@var` that the assigned value contradicts is not reported](todo/diagnostics.md#d62-an-inline-var-that-the-assigned-value-contradicts-is-not-reported)         | Low-Medium  | Low-Medium  |
 | T75  | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body)                       | Low-Medium  | Medium      |
 | T74  | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium      | Medium-High |
+| D63  | [A type check that can never pass is not reported](todo/diagnostics.md#d63-a-type-check-that-can-never-pass-is-not-reported)                                              | Low-Medium  | Medium-High |
+| D59  | [A `@var` property type that differs from the parent's is not reported](todo/diagnostics.md#d59-a-var-property-type-that-differs-from-the-parents-is-not-reported)        | Low         | Low-Medium  |
 
 # Feature Sets
 
@@ -294,16 +308,13 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T86 | [A method template bound through `class-string<T>` resolves to its bound](todo/type-inference.md#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound) | Low | Medium |
 | T87 | [`value()` and `transform()` are not typed through a closure or a union argument](todo/type-inference.md#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument) | Low | Low-Medium |
 | T93 | [A constant's `@var` naming `static` is not used](todo/type-inference.md#t93-a-constants-var-naming-static-is-not-used) | Low | Low-Medium |
-| T88 | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases) | Medium | Medium |
 | T89 | [`@phpstan-type` and `@phpstan-import-type` above a function or method](todo/type-inference.md#t89-phpstan-type-and-phpstan-import-type-above-a-function-or-method) | Low-Medium | Medium |
 | T94 | [A template is not inferred from what the rest of a union parameter leaves, nor pinned by invariance](todo/type-inference.md#t94-a-template-is-not-inferred-from-what-the-rest-of-a-union-parameter-leaves-nor-pinned-by-invariance) | Low-Medium | Medium |
 | T95 | [A variable assigned from a ternary does not narrow when its condition is checked later](todo/type-inference.md#t95-a-variable-assigned-from-a-ternary-does-not-narrow-when-its-condition-is-checked-later) | Low-Medium | Medium |
 | T100 | [Overloaded signatures from `@psalm-overload` and repeated `@method` tags](todo/type-inference.md#t100-overloaded-signatures-from-psalm-overload-and-repeated-method-tags) | Low-Medium | Medium |
 | T101 | [A function whose body is a single type check does not narrow its argument](todo/type-inference.md#t101-a-function-whose-body-is-a-single-type-check-does-not-narrow-its-argument) | Low-Medium | Medium |
-| T103 | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium | Medium |
 | T104 | [A check on a property or array element does not prove its container exists](todo/type-inference.md#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists) | Medium | Medium |
 | T105 | [Class-name checks narrow only some subjects and spellings](todo/type-inference.md#t105-class-name-checks-narrow-only-some-subjects-and-spellings) | Low-Medium | Medium |
-| T97 | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook) | Low | Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | T91 | [A closure held in a variable and bound later does not get that `$this`](todo/type-inference.md#t91-a-closure-held-in-a-variable-and-bound-later-does-not-get-that-this) | Medium | Medium-High |
 | T96 | [`class-string-map` and templates declared by array keys](todo/type-inference.md#t96-class-string-map-and-templates-declared-by-array-keys) | Low-Medium | Medium-High |
@@ -319,13 +330,11 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F72 | [A baseline for `analyze`](todo/lsp-features.md#f72-a-baseline-for-analyze) | Medium-High | Low-Medium |
 | D29 | [`namespace` and `declare` bodies break the reachability flow](todo/diagnostics.md#d29-namespace-and-declare-bodies-break-the-reachability-flow)                              | Low         | Low-Medium  |
-| D19 | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
 | D16 | [`unreachable_match_arm` ignores literal subject types](todo/diagnostics.md#d16-unreachable_match_arm-ignores-literal-subject-types)                                        | Low-Medium  | Medium      |
 | D20 | [`Foo::$bar` and `Foo::bar` are the same span](todo/diagnostics.md#d20-foobar-and-foobar-are-the-same-span)                                                                  | Low         | Medium      |
 | D22 | [Member provenance is recomputed instead of recorded](todo/diagnostics.md#d22-member-provenance-is-recomputed-instead-of-recorded)                                        | Medium      | Medium-High |
 | D50 | [`unused-parameters` skips methods a subclass can override](todo/diagnostics.md#d50-unused-parameters-skips-methods-a-subclass-can-override) | Low         | Medium-High |
 | D52 | [`incompatible_override` only checks a `static` return type](todo/diagnostics.md#d52-incompatible_override-only-checks-a-static-return-type) | Medium      | Medium-High |
-| D53 | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint) | Low         | Low         |
 | D45 | [A promoted parameter's own `@deprecated` does not deprecate the property](todo/diagnostics.md#d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property) | Low         | Low         |
 
 ## Code Generation & Refactoring

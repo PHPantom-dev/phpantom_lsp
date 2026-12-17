@@ -1474,6 +1474,11 @@ function runDemoAssertions(): void
     }
     assert($gateRejected, 'null is not one of Scaffolding\GRADES, so the gate throws');
 
+    // ── Objects held by global constants ────────────────────────────────
+    assert(Scaffolding\DEFAULT_PEN instanceof Scaffolding\Pen, 'DEFAULT_PEN holds a Scaffolding\Pen');
+    assert(Scaffolding\DEFAULT_PEN->color() === 'blue', 'a method is called through the constant');
+    assert(Scaffolding\DEFAULT_STATUS->label() === 'Active', 'DEFAULT_STATUS holds the enum case');
+
     // ── Dynamic (non-literal) key on a shape ────────────────────────────
     $shapeDemo = new ShapeMethodDemo();
     $dynKit = $shapeDemo->getToolKit();

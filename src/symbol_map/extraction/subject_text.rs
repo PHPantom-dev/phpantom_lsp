@@ -561,14 +561,27 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             })
         }
 
-        // `new Foo(...)` as a subject lowers to just the class name: the
-        // constructed instance resolves through its own class regardless
-        // of the constructor arguments.  `new $class(...)` keeps the `new`,
-        // since the instance is of the class the variable names, not the
-        // variable's own type.
+        // A bare name read as a value is a global constant.  `true`,
+        // `false` and `null` are literals some parsers read as one.
+        Expression::ConstantAccess(access) => {
+            let name = bytes_to_str(access.name.value());
+            (!["true", "false", "null"]
+                .iter()
+                .any(|literal| crate::util::strip_fqn_prefix(name).eq_ignore_ascii_case(literal)))
+            .then(|| SubjectExpr::ClassName(name.to_string()))
+        }
+
+        // `new Foo(...)` as a subject keeps the `new` but not the
+        // constructor arguments, which the instance's class does not depend
+        // on.  Without the `new`, `(new Foo)->bar` would read as a member of
+        // the constant `Foo`, and `(new $class)->bar` as one of whatever the
+        // variable itself holds.
         Expression::Instantiation(inst) => match inst.class {
             Expression::Variable(Variable::Direct(dv)) => Some(SubjectExpr::NewExpr {
                 class_name: bytes_to_str(dv.name).to_string(),
+            }),
+            Expression::Identifier(ident) => Some(SubjectExpr::NewExpr {
+                class_name: bytes_to_str(ident.value()).to_string(),
             }),
             class => expr_to_subject_expr(class),
         },

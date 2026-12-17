@@ -44,8 +44,8 @@ use crate::laravel::{
     resolve_validated_shape_at_call,
 };
 pub(crate) use class_constants::{
-    class_constant_type, enum_case_property_literal, global_constant_class_reference_type,
-    global_constant_value_type, resolve_static_access_type,
+    claim_global_constant_initializer, class_constant_type, enum_case_property_literal,
+    global_constant_object_type, global_constant_value_type, resolve_static_access_type,
 };
 pub(crate) use literals::literal_arg_type;
 pub(super) use literals::{resolve_literal_type, resolve_operator_type};

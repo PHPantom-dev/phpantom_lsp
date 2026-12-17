@@ -153,8 +153,11 @@ pub(super) fn qualify_initializer(
     namespace: &Option<String>,
 ) -> Option<String> {
     let resolve = |name: &str| resolve_to_fqn(name, use_map, namespace);
-    let mut qualified =
-        super::initializers::qualify_closure_class_names(value, namespace.as_deref(), &resolve);
+    let mut qualified = super::initializers::qualify_new_and_closure_class_names(
+        value,
+        namespace.as_deref(),
+        &resolve,
+    );
     if let Some(constants) = super::initializers::qualify_constant_names(
         qualified.as_deref().unwrap_or(value),
         namespace,

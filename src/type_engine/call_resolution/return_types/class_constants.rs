@@ -334,40 +334,75 @@ pub(crate) fn global_constant_value_type(
     value: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value(value)
-        .or_else(|| {
-            // The initializer was written where the constant is declared, so
-            // the reader's namespace and imports must not resolve the names
-            // it uses.  The lookup spelled out the constants it names already.
-            let declared = ResolutionCtx {
-                file: ctx.file.with_uri(None).with_namespace(None),
-                ..*ctx
-            };
-            folded_global_constant_type(name, value, &declared)
-        })
-        .or_else(|| global_constant_class_reference_type(value, ctx))
+    let _guard = claim_global_constant_initializer(name)?;
+    // The initializer was written where the constant is declared, so the
+    // reader's namespace and imports must not resolve the names it uses.  The
+    // lookup spelled out the constants it names already.
+    let declared = ResolutionCtx {
+        file: ctx.file.with_uri(None).with_namespace(None),
+        ..*ctx
+    };
+    let resolve = |text: &str| Backend::resolve_arg_text_to_type(text, &declared);
+    // An array initialiser's elements fold the way a whole one does.
+    let resolve_element = |text: &str| {
+        crate::type_engine::type_ops::const_fold::fold_constant_expression(text, &resolve)
+            .or_else(|| resolve(text))
+    };
+    crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value_resolved(
+        value,
+        &resolve_element,
+    )
+    .or_else(|| folded_global_constant_type(name, value, &declared))
+    .or_else(|| global_constant_object_type(value, ctx))
 }
 
-/// The type a global constant holds when its initialiser is `Foo::class` or
-/// an enum case (`Suit::Hearts`), which the literal fold does not read.
+/// Claim the reading of the global constant `name`'s initialiser, or `None`
+/// when it is already being read: two constants can name each other, directly,
+/// in an array or in a constructor's arguments.
+///
+/// The key is apart from the one the scalar fold claims for itself, which runs
+/// inside this one.
+pub(crate) fn claim_global_constant_initializer(
+    name: &str,
+) -> Option<crate::type_engine::type_ops::const_fold::FoldGuard> {
+    crate::type_engine::type_ops::const_fold::FoldGuard::acquire(&format!("{name} initializer"))
+}
+
+/// The type a global constant holds when its initialiser is one the
+/// literal fold does not read: `Foo::class`, an enum case (`Suit::Hearts`), a
+/// `new` expression, or the name of another constant holding any of these.
 ///
 /// The initialiser was qualified against the declaring file when it was
 /// parsed, so the reader's namespace and imports are dropped.
-pub(crate) fn global_constant_class_reference_type(
-    value: &str,
-    ctx: &ResolutionCtx<'_>,
-) -> Option<PhpType> {
+pub(crate) fn global_constant_object_type(value: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
     let value = value.trim();
-    class_name_literal_type(value).or_else(|| {
-        let declared = ResolutionCtx {
-            file: ctx
-                .file
-                .with_imports(None)
-                .with_uri(None)
-                .with_namespace(None),
-            current_class: None,
-            ..*ctx
-        };
-        resolve_static_access_type(value, &declared)
-    })
+    if let Some(ty) = class_name_literal_type(value) {
+        return Some(ty);
+    }
+    let declared = ResolutionCtx {
+        file: ctx
+            .file
+            .with_imports(None)
+            .with_uri(None)
+            .with_namespace(None),
+        current_class: None,
+        ..*ctx
+    };
+    if let Some(ty) = resolve_static_access_type(value, &declared) {
+        return Some(ty);
+    }
+    let is_new = value.get(..4).is_some_and(|head| {
+        head[..3].eq_ignore_ascii_case("new") && head.as_bytes()[3].is_ascii_whitespace()
+    });
+    if !is_new {
+        return Backend::resolve_constant_name_text(value, &declared);
+    }
+    let value = format!("new {}", value[4..].trim_start());
+    let built = crate::type_engine::resolver::resolve_target_classes(
+        &value,
+        crate::AccessKind::Arrow,
+        &declared,
+    );
+    // `new` builds the class it names and nothing below it.
+    (!built.is_empty()).then(|| PhpType::exact_class(ResolvedType::types_joined(&built)))
 }

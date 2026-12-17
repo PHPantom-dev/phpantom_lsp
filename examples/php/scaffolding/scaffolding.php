@@ -1697,6 +1697,10 @@ class CachingPenRepository extends PenRepository
 /** The grades a gate accepts; a strict `in_array` against it names them. */
 const GRADES = ['a', 'b', 'c'];
 
+/** Constants that hold an object. */
+const DEFAULT_PEN = new Pen('blue');
+const DEFAULT_STATUS = Status::Active;
+
 const TOOL_DEFAULTS = ['width' => 2, 'ink' => 'black'];
 
 /**

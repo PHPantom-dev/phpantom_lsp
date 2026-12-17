@@ -37,8 +37,23 @@ pub(super) fn resolve_synthetic_key_type(
     } else if let Some((class_key, prop_name)) = split_static_property_key(key) {
         resolve_static_property_key_type(class_key, prop_name, ctx)
     } else {
-        scope.get(key).to_vec()
+        match scope.get(key) {
+            [] if key.starts_with('\\') => resolve_constant_key_type(key, ctx),
+            from_scope => from_scope.to_vec(),
+        }
     }
+}
+
+/// Resolve what the global constant a `\NAME` key stands for holds.
+///
+/// The key drops whether the source wrote the leading `\`, so the name is
+/// read as an unqualified or relative one first.
+fn resolve_constant_key_type(key: &str, ctx: &ForwardWalkCtx<'_>) -> Vec<ResolvedType> {
+    let rctx = ctx.as_resolution_ctx();
+    crate::Backend::resolve_constant_name_text(crate::util::strip_fqn_prefix(key), &rctx)
+        .or_else(|| crate::Backend::resolve_constant_name_text(key, &rctx))
+        .map(|ty| ctx.resolved_types_for(ty))
+        .unwrap_or_default()
 }
 
 /// Split `self::$repo` into the class side (`self`) and the property name
@@ -138,6 +153,7 @@ fn resolve_array_key_type(
     let base_types: &[ResolvedType] = match scope.get(base_var) {
         [] if base_var.contains("->")
             || base_var.ends_with(']')
+            || base_var.starts_with('\\')
             || split_static_property_key(base_var).is_some() =>
         {
             resolved_base = resolve_synthetic_key_type(base_var, scope, ctx);
@@ -195,7 +211,7 @@ fn receiver_types<'s>(
     ctx: &ForwardWalkCtx<'_>,
 ) -> Cow<'s, [ResolvedType]> {
     match scope.get(obj_var) {
-        [] if condition_facts::is_member_path_key(obj_var) => {
+        [] if condition_facts::is_member_path_key(obj_var) || obj_var.starts_with('\\') => {
             Cow::Owned(resolve_synthetic_key_type(obj_var, scope, ctx))
         }
         from_scope => Cow::Borrowed(from_scope),

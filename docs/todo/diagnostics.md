@@ -452,6 +452,243 @@ explains the current rule and will need updating.
 
 ---
 
+## D55. Implicitly nullable parameters are not reported
+
+**Impact: Medium · Complexity: Low**
+
+```php
+function legacy(array $values = null): void {}   // deprecated since PHP 8.4
+```
+
+PHP 8.4 deprecates a typed parameter that is only nullable through its
+`null` default. The "Make parameter explicitly nullable" quick fix exists,
+but PHPantom reports nothing itself, so the fix is only found by placing
+the cursor on the parameter or through a PHPStan report. phpy, Qodana and
+Intelephense all flag it.
+
+Report it as a `Hint` when the project's PHP version is 8.4 or later, on
+functions, methods, closures and arrow functions, and attach the existing
+fix. A type that already admits `null` (`?T`, `T|null`, `mixed`) and an
+untyped parameter are fine. A promoted parameter is not deprecated but
+refused by PHP, which belongs to D56. Do not repeat a PHPStan
+`parameter.implicitlyNullable` report on the same parameter
+(`phpstan_equivalents.rs`).
+
+**Where to look:** `src/code_actions/explicit_nullable.rs` already decides
+which parameters qualify. Share that check rather than writing a second
+one. The php-typing-conformance test is
+`historical_implicit_nullable_parameter`.
+
+---
+
+## D56. A default value of the wrong type is not reported
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+final class Config
+{
+    public int $limit = 'ten';        // fatal
+    public const int MAX = 'ten';     // fatal
+    public function __construct(public string $name = null) {}   // fatal
+}
+function wait(int $seconds = 'ten'): void {}   // fatal
+```
+
+PHP refuses each of these, and nothing reports them. Only assignments are
+checked against a property's type, not the declaration's own default, and
+the defaults of parameters and the values of typed constants are not
+checked at all.
+
+Check the default against the native type with the comparison
+`type_mismatch_*` already uses. PHP allows an `int` default on a `float`
+and no other conversion, whatever `strict_types` says. A `null` default on
+a plain parameter makes it nullable, so it is D55's, not a mismatch. A
+docblock type the default does not satisfy is not an error PHP raises.
+
+PHP 8.6 also allows a default on a `readonly` property. It counts as the
+initialization, so assigning the property again, even in the constructor,
+is an error that `readonly_writes.rs` should report.
+
+**Where to look:** `src/diagnostics/property_type_errors.rs` and
+`src/diagnostics/readonly_writes.rs`. The php-typing-conformance test
+`properties_readonly_default_value` covers the property default and the
+readonly rule.
+
+---
+
+## D57. A value written to an `ArrayAccess` object by key is not checked
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @param \WeakMap<\stdClass, int> $map */
+function f(\WeakMap $map, \stdClass $key): void
+{
+    $map->offsetSet($key, 'x');   // reported: expects int, got 'x'
+    $map[$key] = 'x';             // nothing
+}
+```
+
+`$map[$key] = $value` calls `offsetSet($key, $value)`, so both arguments
+should be checked against that method's parameters with the object's
+template arguments substituted, as the explicit call is. `$map[] = $value`
+passes `null` as the key. A reference assignment (`$map[$key] = &$value`)
+on a `WeakMap` stores the value too and should be checked the same way.
+Plain arrays are not affected.
+
+**Where to look:** `src/diagnostics/type_errors/arguments.rs` for the
+check on the explicit call. The php-typing-conformance test is
+`objects_weakmap_reference_assignment`.
+
+---
+
+## D58. A member access on a nullable receiver is not reported
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+function f(?User $user): void
+{
+    $user->rename('x');          // nothing, fatal when $user is null
+    takesString($user->name);    // nothing, `null` when $user is null
+}
+```
+
+`scalar_member_access` reports a receiver that is certainly `null`, but one
+that only may be is passed over, and `$user->name` is typed `string` as if
+the receiver were always set. Report both behind an opt-in setting, as
+`possibly-empty-mismatches` does for values that only fail on `null`, since
+loosely annotated code has many of these. Whether the read itself should be
+typed `string|null` needs deciding first: PHPStan reports the receiver and
+keeps `string`.
+
+This relies on narrowing the receiver correctly, so T104 removes false
+reports here. The php-typing-conformance test is
+`objects_nullsafe_narrowing`, whose guarded read must stay silent.
+
+---
+
+## D59. A `@var` property type that differs from the parent's is not reported
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class Base { /** @var ChildInterface|null */ public $item = null; }
+class Child extends Base { /** @var ParentInterface|null */ public $item = null; }
+```
+
+Properties are invariant: a wider type lets a read through the parent give
+a value the parent never promised, a narrower one lets a write through the
+parent store a value the child does not expect. PHP enforces this for
+native types (D52). For an untyped property only the docblock says it, so
+nothing fails at load and this must be a separate, milder report than
+`incompatible_override`.
+
+Narrowing a property's `@var` in a subclass is common in framework code, so
+measure it on the sample projects before choosing the severity and whether
+it is on by default. Psalm reports it as `NonInvariantDocblockPropertyType`.
+
+The php-typing-conformance test is `properties_docblock_type_invariance`.
+
+---
+
+## D60. `#[\Override]` is not checked on constants and enum cases
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+interface HasCode { public const string CODE = 'base'; }
+
+class Child implements HasCode
+{
+    #[\Override]
+    public const string OTHER = 'x';   // fatal in PHP 8.6, nothing reported
+}
+```
+
+PHP 8.6 allows the attribute on class constants and enum cases, and refuses
+the class when no parent or interface declares a constant of that name.
+`invalid_override_attribute` checks methods and properties only. Extend it
+to both, gated on PHP 8.6, with private parent constants and a trait's own
+constants treated as the other members are.
+
+**Where to look:** `Target` and `MemberKind` in
+`src/diagnostics/override_attribute.rs`. The php-typing-conformance test is
+`constants_override_attribute`.
+
+---
+
+## D61. A constant value that contradicts its `@var` is not reported
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @var positive-int */
+public const RETRIES = 0;   // nothing
+```
+
+Compare a constant's value with its `@var`, for class constants and
+global ones, and warn when it cannot satisfy it. A value of unknown type,
+and a constant with no `@var`, are left alone. The check D56 adds for a
+constant's native type reads the same value, so the two should share it.
+
+The php-typing-conformance test is `phpdoc_basics_constant_var`.
+
+---
+
+## D62. An inline `@var` that the assigned value contradicts is not reported
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @var int $count */
+$count = 'not-an-int';   // nothing
+```
+
+An inline `@var` is trusted, which is right when it refines what the value
+is known to be. When the two have no value in common, the tag is wrong and
+every later read of the variable is too. Warn only in that case, and stay
+silent when the value is `mixed` or unknown, when either type contains the
+other, or when they may overlap (two interfaces, a non-final class and an
+interface). Intelephense reports this by default.
+
+The php-typing-conformance test is `phpdoc_basics_local_var_contract`.
+
+---
+
+## D63. A type check that can never pass is not reported
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```php
+function f(Foo|Bar $x, int|string $y): void   // both classes final
+{
+    switch (get_class($x)) {
+        case Foo::class:
+            $x instanceof Bar;   // always false
+    }
+    switch (gettype($y)) {
+        case 'integer':
+            is_string($y);       // always false
+    }
+}
+```
+
+The branches narrow correctly (`$x` is `Foo`, `$y` is `int`), but nothing
+reports a check the narrowed type rules out. Report `instanceof` and the
+`is_*()` functions when the type before the check cannot satisfy it.
+
+Only count what PHP guarantees. A type that comes from a docblock can be
+wrong, and checking it at runtime is deliberate, so it must not trigger the
+report. Neither must a check inside a trait, where the answer depends on
+the class using it, or one in a loop before its types have settled.
+
+The php-typing-conformance test is
+`assertions_switch_get_class_gettype_narrowing`.
+
+---
+
 ## D45. A promoted parameter's own `@deprecated` does not deprecate the property
 
 **Impact: Low · Complexity: Low**

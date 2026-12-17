@@ -1456,6 +1456,22 @@ class InArrayNarrowingDemo
 }
 
 
+// ── Objects Held by Global Constants ───────────────────────────────────────
+
+class ConstantObjectDemo
+{
+    public function demo(): void
+    {
+        // Try completion after the arrow:
+        Scaffolding\DEFAULT_PEN->write();         // const DEFAULT_PEN = new Pen('blue')
+        Scaffolding\DEFAULT_STATUS->label();      // const DEFAULT_STATUS = Status::Active
+
+        $pen = Scaffolding\DEFAULT_PEN;
+        $pen->color();                            // Scaffolding\Pen
+    }
+}
+
+
 // ── Generics (@template / @extends) ────────────────────────────────────────
 
 class GenericsDemo

@@ -1999,8 +1999,17 @@ fn subject_class_names(subject: &str, scope: &ScopeState, ctx: &ForwardWalkCtx<'
     if subject == "$this" && !scope.rebound_this {
         return vec![ctx.current_class.fqn().to_string()];
     }
-    scope
-        .get(subject)
+    // Nothing assigns a global constant, so the scope only holds one a check
+    // was written on; its declaration says what it is otherwise.
+    let declared;
+    let types = match scope.get(subject) {
+        [] if subject.starts_with('\\') => {
+            declared = super::cond_narrowing::declared_key_type(subject, scope, ctx);
+            &declared
+        }
+        from_scope => from_scope,
+    };
+    types
         .iter()
         .filter_map(|rt| rt.type_string.base_name().map(str::to_owned))
         .collect()

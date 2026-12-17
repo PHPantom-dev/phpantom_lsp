@@ -105,7 +105,8 @@ pub enum SubjectExpr {
         /// The class name being instantiated.
         class_name: String,
     },
-    /// A bare class name used as a subject (e.g. after `new` or before `::`).
+    /// A bare name used as a subject: a class before `::`, and a global
+    /// constant before `->`, which PHP reads no class name in front of.
     ClassName(String),
     /// A bare function name used as a call target.
     FunctionCall(String),
@@ -421,8 +422,9 @@ impl SubjectExpr {
         }
     }
 
-    /// Whether the base of a scope key path is a variable, `$this`, or one
-    /// of the class keywords — the roots the forward walker tracks.
+    /// Whether the base of a scope key path is a variable, `$this`, one of
+    /// the class keywords, or a global constant — the roots the forward
+    /// walker tracks.
     ///
     /// Walks the same links [`Self::scope_key_base`] does, so a receiver
     /// reached through calls and element accesses (`$e->getExpr()`,
@@ -437,6 +439,7 @@ impl SubjectExpr {
                     | SubjectExpr::StaticKw
                     | SubjectExpr::Parent
                     | SubjectExpr::Variable(_)
+                    | SubjectExpr::ClassName(_)
             ) {
                 return true;
             }

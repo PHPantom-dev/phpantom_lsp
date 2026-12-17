@@ -932,7 +932,7 @@ fn map_new_expression_chain() {
     //  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
     let content = "<?php\n(new Foo())->method($x);";
     let site = map_detect(content, 1, 21).unwrap();
-    assert_eq!(site.call_expression, "Foo->method");
+    assert_eq!(site.call_expression, "(new Foo)->method");
     assert_eq!(site.active_parameter, 0);
 }
 

@@ -464,6 +464,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Built-in functions and constants
 
+- **Members of an object held by a global constant.** With `const DEFAULTS = new Settings();` or `const LEVEL = Level::Low;`, `DEFAULTS->timeout` and `LEVEL->name` now complete, hover, navigate and are checked, also through `define()`, an alias of the constant or a variable assigned from it.
 - **`Phar::setStub()` with one argument.** The stub's length is optional, as in PHP, so the usual call is no longer reported as missing an argument.
 - **`ReflectionEnum::isBacked()` narrows to a backed enum.** Inside `if ($r->isBacked())`, `getCases()` and `getCase()` give backed cases and `getName()` a `class-string<BackedEnum>`.
 - **`max()` and `min()` unpack a spread after other arguments.** `max(1, 2, ...[3, 4])` now gives `4`, where the spread array was taken as one more value.

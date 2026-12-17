@@ -53,9 +53,12 @@ enum LinkCaching {
 }
 
 impl LinkFacts {
-    /// The facts of a spine's base.
-    pub(super) fn of_base(base: &SubjectExpr) -> Self {
-        let narrowable = is_narrowable_call(base);
+    /// The facts of a spine's base, whose members are read with `access`.
+    pub(super) fn of_base(base: &SubjectExpr, access: AccessKind) -> Self {
+        // A bare name before `->` is a global constant, which a check
+        // narrows; before `::` it is a class.
+        let narrowable = is_narrowable_call(base)
+            || (access == AccessKind::Arrow && matches!(base, SubjectExpr::ClassName(_)));
         LinkFacts {
             reaches_base: true,
             narrowable,
@@ -309,9 +312,9 @@ pub(super) struct SpineKeys {
 impl SpineKeys {
     pub(super) fn new(spine: &[(&SubjectExpr, AccessKind)], ctx: &ResolutionCtx<'_>) -> Self {
         let base_index = spine.len() - 1;
-        let base = spine[base_index].0;
+        let (base, base_access) = spine[base_index];
 
-        let mut facts = vec![LinkFacts::of_base(base); spine.len()];
+        let mut facts = vec![LinkFacts::of_base(base, base_access); spine.len()];
         for index in (0..base_index).rev() {
             facts[index] = LinkFacts::of_link(spine[index].0, &facts[index + 1]);
         }
@@ -507,7 +510,8 @@ fn scope_type_discriminator(vars: &[String], ctx: &ResolutionCtx<'_>) -> Option<
 
 /// Whether a subject expression transitively roots in a variable
 /// (`$var`, `$this`, `self`, `static`, or `parent`), possibly through
-/// array accesses or nested property chains.
+/// array accesses or nested property chains, or in a global constant, whose
+/// properties are narrowed the same way.
 ///
 /// Such expressions are subject to `instanceof`/`assert` narrowing that
 /// changes their resolved type at different positions in the same method
@@ -524,7 +528,8 @@ fn base_roots_in_variable(expr: &SubjectExpr) -> bool {
             | SubjectExpr::SelfKw
             | SubjectExpr::StaticKw
             | SubjectExpr::Parent
-            | SubjectExpr::Variable(_) => return true,
+            | SubjectExpr::Variable(_)
+            | SubjectExpr::ClassName(_) => return true,
             SubjectExpr::NewExpr { class_name } => return class_name.starts_with('$'),
             SubjectExpr::PropertyChain { base, .. } | SubjectExpr::ArrayAccess { base, .. } => base,
             _ => return false,
@@ -568,10 +573,12 @@ pub(super) fn subject_scope_key(expr: &SubjectExpr) -> String {
         spine.push(base);
     }
 
-    let mut key = spine
-        .last()
-        .expect("spine is seeded with `expr`")
-        .to_subject_text();
+    let mut key = match spine.last().expect("spine is seeded with `expr`") {
+        // A global constant is keyed fully qualified, as
+        // `condition_facts::expr_to_subject_key` keys it.
+        SubjectExpr::ClassName(name) => format!("\\{}", crate::util::strip_fqn_prefix(name)),
+        base => base.to_subject_text(),
+    };
     for node in spine.iter().rev().skip(1) {
         match node {
             SubjectExpr::PropertyChain { property, .. } => {

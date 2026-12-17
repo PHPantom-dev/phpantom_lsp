@@ -250,7 +250,9 @@ fn base_keys(text: &str, expr: &SubjectExpr) -> SubjectKeys {
     vars.sort();
     vars.dedup();
     SubjectKeys {
-        facts: LinkFacts::of_base(expr),
+        // A bare name's scope key is not its text, so it is never verbatim
+        // and these facts are not read for it, whatever it is followed by.
+        facts: LinkFacts::of_base(expr, AccessKind::DoubleColon),
         chain,
         vars: vars.into(),
         verbatim: rendered == text && subject_scope_key(expr) == rendered,

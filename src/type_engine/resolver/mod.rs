@@ -278,6 +278,14 @@ fn resolve_target_classes_expr_inner(
             )
         }
 
+        // ── A bare name before `->` is a global constant ────────
+        SubjectExpr::ClassName(name)
+            if access_kind == AccessKind::Arrow
+                && let Some(ty) = Backend::resolve_constant_name_text(name, ctx) =>
+        {
+            super::type_resolution::resolved_types_for_hint(ty, "", all_classes, class_loader)
+        }
+
         // ── A bare class name, and `new ClassName` without trailing
         //    call parens, are the same reference written two ways ──
         SubjectExpr::ClassName(name) | SubjectExpr::NewExpr { class_name: name } => {

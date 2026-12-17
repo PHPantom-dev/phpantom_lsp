@@ -139,7 +139,10 @@ pub(super) fn resolve_array_access_subject(
     // non-variable expressions (chains, array access, comparisons,
     // null coalescing, boolean expressions) to avoid polluting
     // the scope cache with unsupported keys.
-    let ast_type: Option<PhpType> = if is_bare_variable(&base_var) {
+    let ast_type: Option<PhpType> = if let SubjectExpr::ClassName(name) = base {
+        // A bare name under a bracket is a global constant.
+        Backend::resolve_constant_name_text(name, ctx)
+    } else if is_bare_variable(&base_var) {
         // When a scope_var_resolver is available (i.e. we are
         // inside the forward walker), read the variable type
         // from the in-progress ScopeState instead of calling

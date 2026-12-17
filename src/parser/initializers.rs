@@ -403,15 +403,16 @@ fn constant_names(expression: &str) -> Vec<(usize, usize, bool)> {
     })
 }
 
-/// `expression`, when it is a closure literal (PHP 8.5 allows one in a
-/// constant expression), with the classes its parameter and return types
-/// and its `new` expressions name spelled fully qualified, with a leading
-/// `\`, or `None` when it is not one or no class in it needs that.
+/// `expression` with the classes its `new` expressions name, and those the
+/// parameter and return types of a closure literal name (PHP 8.5 allows one
+/// in a constant expression), spelled fully qualified, with a leading `\`,
+/// or `None` when no class in it needs that.
 ///
 /// `namespace` and `resolve` are as for [`qualify_class_names`].  The
-/// reader of the constant reads the closure's signature off this text, so
-/// the declaring block's imports have to be applied here.
-pub(crate) fn qualify_closure_class_names(
+/// reader of the constant reads the object's class and the closure's
+/// signature off this text, so the declaring block's imports have to be
+/// applied here.
+pub(crate) fn qualify_new_and_closure_class_names(
     expression: &str,
     namespace: Option<&str>,
     resolve: &dyn Fn(&str) -> String,
@@ -421,7 +422,10 @@ pub(crate) fn qualify_closure_class_names(
         cst::{Expression, Hint, Identifier, Instantiation},
         walker::Walker,
     };
-    crate::completion::source::helpers::closure_literal_parts(expression)?;
+    // Keeps the parse off nearly every initializer.
+    if !names_outside_literals(expression).any(|name| name.eq_ignore_ascii_case("new")) {
+        crate::completion::source::helpers::closure_literal_parts(expression)?;
+    }
     struct Names;
     fn push(identifier: &Identifier<'_>, names: &mut Vec<(usize, usize)>) {
         if !matches!(identifier, Identifier::FullyQualified(_)) {
@@ -450,7 +454,7 @@ pub(crate) fn qualify_closure_class_names(
     }
     const PREFIX: usize = "<?php ".len();
     let source = format!("<?php {expression};");
-    let names = crate::parser::with_parsed_program(&source, "closure_initializer", |program, _| {
+    let names = crate::parser::with_parsed_program(&source, "object_initializer", |program, _| {
         let mut names = Vec::new();
         Names.walk_program(program, &mut names);
         names

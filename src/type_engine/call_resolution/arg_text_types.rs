@@ -4,7 +4,7 @@
 
 use crate::Backend;
 use crate::atom::atom;
-use crate::class_lookup::is_self_or_static;
+use crate::class_lookup::{is_class_keyword, is_self_or_static};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::ResolutionCtx;
 
@@ -18,6 +18,37 @@ use super::return_types::{
 mod tests;
 
 impl Backend {
+    /// The type the global constant written as `name` at the cursor holds,
+    /// or `None` when `name` is not a bare name or no such constant is
+    /// declared.
+    ///
+    /// Asks the attached `Backend` (the same source `VarResolutionCtx`'s
+    /// constant loader draws from) and infers the type from the value,
+    /// mirroring the `Expression::ConstantAccess` branch of the AST-based RHS
+    /// resolver.
+    pub(in crate::type_engine) fn resolve_constant_name_text(
+        name: &str,
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        let trimmed = name.trim();
+        let is_constant_name = !trimmed.is_empty()
+            && trimmed
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '\\')
+            && !is_class_keyword(trimmed);
+        if !is_constant_name {
+            return None;
+        }
+        match ctx.file.lookup_constant_at(trimmed, ctx.cursor_offset) {
+            None => None,
+            Some(Some(value)) => super::global_constant_value_type(trimmed, &value, ctx),
+            Some(None) => crate::resolution::environment_constant_type(
+                crate::util::strip_fqn_prefix(trimmed),
+                ctx.file.backend.map(|backend| backend.php_version()),
+            ),
+        }
+    }
+
     /// Resolve an argument text string to a type name.
     ///
     /// Handles common patterns:
@@ -149,59 +180,7 @@ impl Backend {
             });
         }
 
-        // Global constant access: `PHP_VERSION`, `PHP_EOL`, etc.
-        //
-        // A bare identifier that isn't a keyword, a `::class`/enum/const
-        // access (handled above and below), or any other special form is a
-        // global constant reference.  Ask the attached `Backend` (the same
-        // source `VarResolutionCtx`'s constant loader draws from) and infer
-        // the type from its value, mirroring the
-        // `Expression::ConstantAccess` branch the AST-based RHS resolver
-        // already has for a plain `$x = PHP_EOL;` assignment. The enclosing
-        // file supplies the imports even when the expression has no AST offset.
-        // Read its import tables directly: linking the file's classes is unrelated
-        // to a constant lookup, and declaration files can contain many classes.
-        if !trimmed.is_empty()
-            && !trimmed.starts_with('$')
-            && !trimmed.contains("::")
-            && !trimmed.contains("->")
-            && !trimmed.contains('(')
-            && !trimmed.contains('[')
-            && trimmed
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '\\')
-            && !is_self_or_static(trimmed)
-            && !trimmed.eq_ignore_ascii_case("parent")
-            && let Some(backend) = ctx.file.backend
-            && let Some(ty) = match ctx
-                .file
-                .uri
-                .and_then(|uri| backend.file_state(uri))
-                .map_or_else(
-                    || backend.lookup_constant_written_in(trimmed, ctx.file.namespace),
-                    |state| {
-                        let span = crate::types::NamespaceSpan::containing(
-                            &state.namespaces,
-                            ctx.cursor_offset,
-                        );
-                        backend.resolve_constant_name_at(
-                            trimmed,
-                            None,
-                            0,
-                            state.use_map_at(ctx.cursor_offset),
-                            &state.symbol_imports_at(ctx.cursor_offset).constants,
-                            span.map_or(&None, |span| &span.namespace),
-                        )
-                    },
-                ) {
-                None => None,
-                Some(Some(value)) => super::global_constant_value_type(trimmed, &value, ctx),
-                Some(None) => crate::resolution::environment_constant_type(
-                    crate::util::strip_fqn_prefix(trimmed),
-                    Some(backend.php_version()),
-                ),
-            }
-        {
+        if let Some(ty) = Self::resolve_constant_name_text(trimmed, ctx) {
             return Some(ty);
         }
 

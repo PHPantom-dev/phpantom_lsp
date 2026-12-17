@@ -37,7 +37,12 @@ pub(super) fn resolve_rhs_constant_access(
         }
     }
     if let Some(ts) = global_constant_type(name, ca.name.span().start.offset, ctx) {
-        return vec![ResolvedType::from_type_string(ts)];
+        return crate::type_engine::type_resolution::resolved_types_for_hint(
+            ts,
+            "",
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        );
     }
     crate::resolution::environment_constant_type(
         name_clean,
@@ -61,6 +66,7 @@ pub(super) fn global_constant_type(
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let value = ctx.lookup_constant(name, offset)??;
+    let _guard = crate::type_engine::call_resolution::claim_global_constant_initializer(name)?;
     let rctx = ctx.as_resolution_ctx();
     let resolve = |text: &str| {
         let text = text.trim();
@@ -93,9 +99,7 @@ pub(super) fn global_constant_type(
             &value,
             &resolve,
         )
-        .or_else(|| {
-            crate::type_engine::call_resolution::global_constant_class_reference_type(&value, &rctx)
-        })
+        .or_else(|| crate::type_engine::call_resolution::global_constant_object_type(&value, &rctx))
         // A closure in a constant expression (PHP 8.5): the classes its
         // signature names were qualified when the declaring file was parsed.
         .or_else(|| {
