@@ -956,56 +956,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1141-conditional-literal-key-array-writes-are-slow-again" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1141. Conditional literal-key array writes are slow again
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1115. A ternary between shapes holding an <code>int</code> and a <code>float</code> keeps only the <code>float</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1116. A variable a loop wraps in an array on every pass stalls analysis or loses depth
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1131. A <code>null</code>, <code>true</code> or float array key is not cast to the key PHP stores
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1663,56 +1613,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1141-conditional-literal-key-array-writes-are-slow-again" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1141. Conditional literal-key array writes are slow again
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1115. A ternary between shapes holding an <code>int</code> and a <code>float</code> keeps only the <code>float</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1116. A variable a loop wraps in an array on every pass stalls analysis or loses depth
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1131. A <code>null</code>, <code>true</code> or float array key is not cast to the key PHP stores
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1884,56 +1784,7 @@ The same goes for <code>!empty()</code>, a failed <code>empty()</code>, a plain 
 <code>forward_walk/cond_narrowing/assertions.rs</code> carries such a proof outward
 and serves assertions and <code>array_key_exists()</code> already.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1141-conditional-literal-key-array-writes-are-slow-again">B1141. Conditional literal-key array writes are slow again<a class="headerlink" href="#b1141-conditional-literal-key-array-writes-are-slow-again" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$data = [];</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">if ($flag) { $data['k0'] = 0; }</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">if ($flag) { $data['k1'] = 1; }</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">// … 300 of these</span>
-</code></pre></div>
-<p>The diagnostic pass over 300 such writes takes 9 to 10 s on a debug build,
-where it measured about 1 s when the proofs these writes leave behind were
-bounded. <code>diag_timing::conditional_array_writes_stay_bounded</code> fails its 8 s
-budget, also when run on its own.</p>
-<h3 id="b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float">B1115. A ternary between shapes holding an <code>int</code> and a <code>float</code> keeps only the <code>float</code><a class="headerlink" href="#b1115-a-ternary-between-shapes-holding-an-int-and-a-float-keeps-only-the-float" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$a = $b ? ['v' =&gt; 1] : ['v' =&gt; $f];   // `array{v: float}`, should be `array{v: 1}|array{v: float}`</span>
-</code></pre></div>
-<p>Merging the two shapes folds the <code>int</code> value into the <code>float</code> one as if
-an <code>int</code> were a <code>float</code>. PHPStan keeps both. Found by mir's
-<code>covered_arrays_fold_in_unions.phpt</code> (<code>tests/mir/flow/</code>).</p>
-<h3 id="b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth">B1116. A variable a loop wraps in an array on every pass stalls analysis or loses depth<a class="headerlink" href="#b1116-a-variable-a-loop-wraps-in-an-array-on-every-pass-stalls-analysis-or-loses-depth" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$s = 0;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">            foreach ($xs as $x) { $s = [$s];</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">                foreach ($xs as $x) { if (rand(0, 1)) { break; } $s = [$s]; }</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">}}}}</span>
-</code></pre></div>
-<p>With every level of a loop nest wrapping the variable, analysis time
-explodes with the depth: on a debug build, <code>analyze</code> takes 0.2s at four
-levels, 6.8s at five and more than two minutes at six. A single loop, or
-nested loops that wrap only in the innermost one, settle on a recursive
-type quickly. Separately, a loop that wraps the variable in one of two
-different arrays (<code>if ($x) { $s = [$s]; continue; } $s = ['k' =&gt; $s];</code>)
-stops after a few passes with the depth those passes reached, which leaves
-out deeper values the loop can build; it should end on a recursive or a
-widened type. Found by mir's <code>recursive_shape_in_nested_loops_widens.phpt</code>
-and <code>loop_continue_states_reset_each_pass.phpt</code> (<code>tests/mir/flow/</code>); the
-stalling functions are skipped there.</p>
-<h3 id="b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores">B1131. A <code>null</code>, <code>true</code> or float array key is not cast to the key PHP stores<a class="headerlink" href="#b1131-a-null-true-or-float-array-key-is-not-cast-to-the-key-php-stores" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$arr = [];</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$arr[null] = 1;                        // `non-empty-array&lt;string, 1&gt;`, should be `array{'': 1}`</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">[true =&gt; $v] = [1 =&gt; 'x', 0 =&gt; 'y'];   // nothing, should be `'x'`</span>
-</code></pre></div>
-<p>PHP stores <code>null</code> as <code>''</code>, a bool as <code>0</code> or <code>1</code> and a float as its
-truncated int. A write or a destructuring with such a key should use the
-key PHP stores; a <code>bool</code> key gives <code>0|1</code>. Found by mir's
-<code>destructure_bool_float_null_key.phpt</code> and
-<code>array_key_bool_float_null_coercion.phpt</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
