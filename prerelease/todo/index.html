@@ -1357,6 +1357,36 @@ contributor even though it's short.</p>
 <td>—</td>
 </tr>
 <tr>
+<td>D19</td>
+<td><a href="../todo/diagnostics/#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write"><code>inaccessible_member</code> cannot tell a property read from a write</a> (includes PHP 8.4 <code>private(set)</code>)</td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T103</td>
+<td><a href="../todo/type-inference/#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property">A call to a method that writes other properties drops every narrowed property</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T88</td>
+<td><a href="../todo/type-inference/#t88-generic-phpstan-type-aliases">Generic <code>@phpstan-type</code> aliases</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>D53</td>
+<td><a href="../todo/diagnostics/#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint"><code>docblock_missing_null</code> skips a tag that refines a nullable hint</a></td>
+<td>Low</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T97</td>
+<td><a href="../todo/type-inference/#t97-phpstan-assert-on-a-property-hook"><code>@phpstan-assert</code> on a property hook</a></td>
+<td>Low</td>
+<td>Medium</td>
+</tr>
+<tr>
 <td></td>
 <td><strong>Release 1.2.0</strong></td>
 <td></td>
@@ -1382,6 +1412,12 @@ contributor even though it's short.</p>
 <td>—</td>
 </tr>
 <tr>
+<td>D55</td>
+<td><a href="../todo/diagnostics/#d55-implicitly-nullable-parameters-are-not-reported">Implicitly nullable parameters are not reported</a></td>
+<td>Medium</td>
+<td>Low</td>
+</tr>
+<tr>
 <td>F98</td>
 <td><a href="../todo/lsp-features/#f98-stub-a-new-php-file-from-its-psr-4-path">Stub a new PHP file from its PSR-4 path</a></td>
 <td>Medium</td>
@@ -1400,6 +1436,42 @@ contributor even though it's short.</p>
 <td>Low-Medium</td>
 </tr>
 <tr>
+<td>D56</td>
+<td><a href="../todo/diagnostics/#d56-a-default-value-of-the-wrong-type-is-not-reported">A default value of the wrong type is not reported</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>D58</td>
+<td><a href="../todo/diagnostics/#d58-a-member-access-on-a-nullable-receiver-is-not-reported">A member access on a nullable receiver is not reported</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>D60</td>
+<td><a href="../todo/diagnostics/#d60-override-is-not-checked-on-constants-and-enum-cases"><code>#[\Override]</code> is not checked on constants and enum cases</a></td>
+<td>Low-Medium</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>D57</td>
+<td><a href="../todo/diagnostics/#d57-a-value-written-to-an-arrayaccess-object-by-key-is-not-checked">A value written to an <code>ArrayAccess</code> object by key is not checked</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>D61</td>
+<td><a href="../todo/diagnostics/#d61-a-constant-value-that-contradicts-its-var-is-not-reported">A constant value that contradicts its <code>@var</code> is not reported</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>D62</td>
+<td><a href="../todo/diagnostics/#d62-an-inline-var-that-the-assigned-value-contradicts-is-not-reported">An inline <code>@var</code> that the assigned value contradicts is not reported</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
 <td>T75</td>
 <td><a href="../todo/type-inference/#t75-a-function-that-calls-itself-returns-nothing-from-its-body">A function that calls itself returns nothing from its body</a></td>
 <td>Low-Medium</td>
@@ -1410,6 +1482,18 @@ contributor even though it's short.</p>
 <td><a href="../todo/type-inference/#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it">An untyped property is only typed from some of what is assigned to it</a></td>
 <td>Medium</td>
 <td>Medium-High</td>
+</tr>
+<tr>
+<td>D63</td>
+<td><a href="../todo/diagnostics/#d63-a-type-check-that-can-never-pass-is-not-reported">A type check that can never pass is not reported</a></td>
+<td>Low-Medium</td>
+<td>Medium-High</td>
+</tr>
+<tr>
+<td>D59</td>
+<td><a href="../todo/diagnostics/#d59-a-var-property-type-that-differs-from-the-parents-is-not-reported">A <code>@var</code> property type that differs from the parent's is not reported</a></td>
+<td>Low</td>
+<td>Low-Medium</td>
 </tr>
 </tbody>
 </table>
@@ -2648,12 +2732,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td>Low-Medium</td>
 </tr>
 <tr>
-<td>T88</td>
-<td><a href="../todo/type-inference/#t88-generic-phpstan-type-aliases">Generic <code>@phpstan-type</code> aliases</a></td>
-<td>Medium</td>
-<td>Medium</td>
-</tr>
-<tr>
 <td>T89</td>
 <td><a href="../todo/type-inference/#t89-phpstan-type-and-phpstan-import-type-above-a-function-or-method"><code>@phpstan-type</code> and <code>@phpstan-import-type</code> above a function or method</a></td>
 <td>Low-Medium</td>
@@ -2684,12 +2762,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td>Medium</td>
 </tr>
 <tr>
-<td>T103</td>
-<td><a href="../todo/type-inference/#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property">A call to a method that writes other properties drops every narrowed property</a></td>
-<td>Medium</td>
-<td>Medium</td>
-</tr>
-<tr>
 <td>T104</td>
 <td><a href="../todo/type-inference/#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists">A check on a property or array element does not prove its container exists</a></td>
 <td>Medium</td>
@@ -2699,12 +2771,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td>T105</td>
 <td><a href="../todo/type-inference/#t105-class-name-checks-narrow-only-some-subjects-and-spellings">Class-name checks narrow only some subjects and spellings</a></td>
 <td>Low-Medium</td>
-<td>Medium</td>
-</tr>
-<tr>
-<td>T97</td>
-<td><a href="../todo/type-inference/#t97-phpstan-assert-on-a-property-hook"><code>@phpstan-assert</code> on a property hook</a></td>
-<td>Low</td>
 <td>Medium</td>
 </tr>
 <tr>
@@ -2781,12 +2847,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td>Low-Medium</td>
 </tr>
 <tr>
-<td>D19</td>
-<td><a href="../todo/diagnostics/#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write"><code>inaccessible_member</code> cannot tell a property read from a write</a> (includes PHP 8.4 <code>private(set)</code>)</td>
-<td>Medium</td>
-<td>Medium</td>
-</tr>
-<tr>
 <td>D16</td>
 <td><a href="../todo/diagnostics/#d16-unreachable_match_arm-ignores-literal-subject-types"><code>unreachable_match_arm</code> ignores literal subject types</a></td>
 <td>Low-Medium</td>
@@ -2815,12 +2875,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td><a href="../todo/diagnostics/#d52-incompatible_override-only-checks-a-static-return-type"><code>incompatible_override</code> only checks a <code>static</code> return type</a></td>
 <td>Medium</td>
 <td>Medium-High</td>
-</tr>
-<tr>
-<td>D53</td>
-<td><a href="../todo/diagnostics/#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint"><code>docblock_missing_null</code> skips a tag that refines a nullable hint</a></td>
-<td>Low</td>
-<td>Low</td>
 </tr>
 <tr>
 <td>D45</td>

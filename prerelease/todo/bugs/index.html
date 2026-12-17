@@ -1044,6 +1044,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1147-a-call-through-a-property-or-an-array-element-does-not-check-its-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1147. A call through a property or an array element does not check its arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1701,6 +1718,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1147-a-call-through-a-property-or-an-array-element-does-not-check-its-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1147. A call through a property or an array element does not check its arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1800,7 +1834,28 @@ and serves assertions and <code>array_key_exists()</code> already.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1147-a-call-through-a-property-or-an-array-element-does-not-check-its-arguments">B1147. A call through a property or an array element does not check its arguments<a class="headerlink" href="#b1147-a-call-through-a-property-or-an-array-element-does-not-check-its-arguments" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @var \Closure(string): string */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">private \Closure $format;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">/** @param list&lt;\Closure(string): string&gt; $all */</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">public function run(array $all): void</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">{</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">    ($this-&gt;format)(1);              // nothing, should expect string</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    $all[0](1);                      // nothing, should expect string</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">    $all[0]();                       // nothing, should expect 1 argument</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">    $format = $this-&gt;format;</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="x">    $format(1);                      // reported</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">}</span>
+</code></pre></div>
+<p>The same closure called through a variable is checked, for both argument
+types and argument count. The return type of the direct call is already
+known, so only the callee lookup behind the argument checks is missing
+these two shapes. See <code>src/type_engine/call_resolution/callable_target.rs</code>
+and <code>src/symbol_map/extraction/subject_text.rs</code>.</p>
+<p>The php-typing-conformance test <code>callables_array_element_signature</code> is
+partly enforced because of this.</p>
 
 
 

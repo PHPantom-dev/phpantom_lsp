@@ -7875,6 +7875,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h4 id="built-in-functions-and-constants">Built-in functions and constants<a class="headerlink" href="#built-in-functions-and-constants" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong>Members of an object held by a global constant.</strong> With <code>const DEFAULTS = new Settings();</code> or <code>const LEVEL = Level::Low;</code>, <code>DEFAULTS-&gt;timeout</code> and <code>LEVEL-&gt;name</code> now complete, hover, navigate and are checked, also through <code>define()</code>, an alias of the constant or a variable assigned from it.</li>
 <li><strong><code>Phar::setStub()</code> with one argument.</strong> The stub's length is optional, as in PHP, so the usual call is no longer reported as missing an argument.</li>
 <li><strong><code>ReflectionEnum::isBacked()</code> narrows to a backed enum.</strong> Inside <code>if ($r-&gt;isBacked())</code>, <code>getCases()</code> and <code>getCase()</code> give backed cases and <code>getName()</code> a <code>class-string&lt;BackedEnum&gt;</code>.</li>
 <li><strong><code>max()</code> and <code>min()</code> unpack a spread after other arguments.</strong> <code>max(1, 2, ...[3, 4])</code> now gives <code>4</code>, where the spread array was taken as one more value.</li>
