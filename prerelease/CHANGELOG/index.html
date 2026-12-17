@@ -7778,6 +7778,9 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Omitted arguments bind templates to their defaults.</strong> Calling <code>@param T $test = 0</code> without the argument types <code>T</code> as <code>0</code>, the value PHP passes in its place.</li>
 <li><strong><code>(string)</code> on a generic object.</strong> Casting an object whose <code>__toString()</code> returns a template type, such as <code>class-string&lt;T&gt;</code>, gives the type for that object's generic arguments.</li>
 <li><strong>Writing under a template key keeps the template.</strong> <code>$array[$key] = $value</code> with <code>$key</code> typed <code>TKey of array-key</code> builds an <code>array&lt;TKey, …&gt;</code> instead of <code>array&lt;int|string, …&gt;</code>.</li>
+<li><strong>Templates that share a name are kept apart.</strong> A subclass whose <code>@template T</code> is named like its parent's no longer takes over the parent's: a <code>foreach</code> over <code>Wrapper&lt;string&gt;</code> declared <code>@extends Box&lt;int&gt;</code> gives <code>int</code>. A native type hint naming a class that is spelled like a template is now that class.</li>
+<li><strong>Static factories bind their class's templates.</strong> <code>Box::make('x')</code>, with <code>@param T $value</code> naming the class's <code>@template T</code>, now returns a <code>Box&lt;string&gt;</code>, whether the method returns <code>static</code>, <code>static&lt;T&gt;</code> or <code>self&lt;T&gt;</code>.</li>
+<li><strong><code>@param-out</code> with templates and <code>static</code>.</strong> A variable passed by reference now gets its type when the <code>@param-out</code> names a template of the function, method or class, or <code>static</code>.</li>
 </ul>
 <h4 id="closures-and-callables">Closures and callables<a class="headerlink" href="#closures-and-callables" title="Permanent link">&para;</a></h4>
 <ul>

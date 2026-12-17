@@ -1078,45 +1078,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1119. A template is confused with a parent's template or a class of the same name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1121-a-param-out-naming-a-template-or-static-is-not-substituted" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1121. A <code>@param-out</code> naming a template or <code>static</code> is not substituted
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1134. A static method does not bind its class's templates from its arguments
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1852,45 +1813,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1119. A template is confused with a parent's template or a class of the same name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1121-a-param-out-naming-a-template-or-static-is-not-substituted" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1121. A <code>@param-out</code> naming a template or <code>static</code> is not substituted
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1134. A static method does not bind its class's templates from its arguments
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2116,61 +2038,7 @@ the dormant-span check should ask the same question.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name">B1119. A template is confused with a parent's template or a class of the same name<a class="headerlink" href="#b1119-a-template-is-confused-with-a-parents-template-or-a-class-of-the-same-name" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">class Box implements Iterator { /** @return T */ public function current(): mixed {} /* … */ }</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">/**</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x"> * @template T</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x"> * @extends Box&lt;int&gt;</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x"> */</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="x">class Wrapper extends Box {}</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>
-<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="x">/** @param Wrapper&lt;string&gt; $w */</span>
-<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="x">function f(Wrapper $w): void {</span>
-<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="x">    foreach ($w as $v) { $v; }   // `string`, should be `int`</span>
-<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>Box::current()</code>'s <code>T</code> is <code>Box</code>'s template, bound to <code>int</code> by the
-<code>@extends</code>; it is read as <code>Wrapper</code>'s <code>T</code>. Likewise a native return type
-naming a class <code>T</code> declared beside a class with a template <code>T</code>
-(<code>public function make(): T</code>) is substituted as the template. Templates
-need to be identified by their declaring class, not by name. Found by
-mir's <code>foreach_template_binding_collision_by_owner.phpt</code> and
-<code>known_limitation_native_return_type_collides_with_template_name.phpt</code>.</p>
-<h3 id="b1121-a-param-out-naming-a-template-or-static-is-not-substituted">B1121. A <code>@param-out</code> naming a template or <code>static</code> is not substituted<a class="headerlink" href="#b1121-a-param-out-naming-a-template-or-static-is-not-substituted" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/**</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x"> * @param T $in</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x"> * @param-out T $out</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x"> */</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">function copy($in, mixed &amp;$out): void {}</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">copy(42, $result);</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">$result;   // nothing, should be `int`</span>
-</code></pre></div>
-<p>A <code>@param-out</code> type that names the function's or method's own template,
-the class template of the receiver or of a static factory, or <code>static</code>
-reaches the caller unsubstituted: the variable gets no type, or <code>static</code>.
-Found by six mir cases in <code>tests/mir/param_out/</code>.</p>
-<h3 id="b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments">B1134. A static method does not bind its class's templates from its arguments<a class="headerlink" href="#b1134-a-static-method-does-not-bind-its-classs-templates-from-its-arguments" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">class Box {</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    /** @param T $v @return static&lt;T&gt; */</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">    public static function make($v) { return new static(); }</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">}</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">Box::make('x');   // `Box&lt;mixed&gt;`, should be `Box&lt;string&gt;`</span>
-</code></pre></div>
-<p>A class <code>@template</code> that a static method's parameters name is bound only
-from a receiver, which a static call does not have, so it stays unbound
-in the return type and in a <code>@psalm-self-out</code> type. PHPStan and Psalm
-infer it from the arguments, as for a method's own templates. Found by
-two mir cases in <code>tests/mir/self_out/</code> that reach a self-out through
-<code>static::</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
