@@ -932,10 +932,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1143-a-static-property-written-by-a-call-on-another-object-keeps-its-narrowing" class="md-nav__link">
+  <a href="#b1144-a-static-property-written-more-than-one-object-away-keeps-its-narrowing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1143. A static property written by a call on another object keeps its narrowing
+        B1144. A static property written more than one object away keeps its narrowing
       </span>
     </span>
   </a>
@@ -1667,10 +1667,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1143-a-static-property-written-by-a-call-on-another-object-keeps-its-narrowing" class="md-nav__link">
+  <a href="#b1144-a-static-property-written-more-than-one-object-away-keeps-its-narrowing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1143. A static property written by a call on another object keeps its narrowing
+        B1144. A static property written more than one object away keeps its narrowing
       </span>
     </span>
   </a>
@@ -1925,8 +1925,8 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1143-a-static-property-written-by-a-call-on-another-object-keeps-its-narrowing">B1143. A static property written by a call on another object keeps its narrowing<a class="headerlink" href="#b1143-a-static-property-written-by-a-call-on-another-object-keeps-its-narrowing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<h3 id="b1144-a-static-property-written-more-than-one-object-away-keeps-its-narrowing">B1144. A static property written more than one object away keeps its narrowing<a class="headerlink" href="#b1144-a-static-property-written-more-than-one-object-away-keeps-its-narrowing" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: High</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Store {</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    public static ?string $value = null;</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    public function clear(): void { self::$value = null; }</span>
@@ -1935,18 +1935,26 @@ with this entry's title and passes against the patched parser.</p>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    public function __construct(private Store $store) {}</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    public function reset(): void { $this-&gt;store-&gt;clear(); }</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">}</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">Store::$value = 'set';</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">$box-&gt;reset();</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">Store::$value;            // `'set'`, should be `?string`</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">class Shelf {</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">    public function __construct(private Box $box) {}</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">    public function reset(): void { $this-&gt;box-&gt;reset(); }</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">}</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="x">Store::$value = 'set';</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="x">$shelf-&gt;reset();</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="x">Store::$value;            // `'set'`, should be `?string`</span>
 </code></pre></div>
-<p>A call forgets the static properties written by the bodies it runs,
-following the calls they make on <code>$this</code>, on a class by name and to
-functions (<code>type_engine/call_resolution/static_writes.rs</code>). Those bodies
-are read without typing anything in them, so a call on an object held in
-a property, a parameter or a local variable is not followed. The
-receiver's class would have to come from the forward walker, which makes
-reading a callee much more expensive.</p>
+<p>A call forgets the static properties written by the bodies it runs, and
+by the methods those call on other objects, but not by what such a method
+calls on an object in turn (<code>OBJECT_HOPS</code> in
+<code>type_engine/call_resolution/static_writes.rs</code>). The bodies of installed
+packages are not followed through objects at all, and neither is anything
+when the property is private and only the method being read writes it.
+Finding the class of an object takes a walk of the body, and every file
+repeats the walks: following every object raised the CPU time of
+analyzing phpstan-src by 63% and Moodle by 31%. Following further needs the
+calls each body makes kept across files, or a way to tell which methods
+can reach a write before walking them.</p>
 <h3 id="b1142-a-failed-empty-on-a-key-does-not-make-the-key-required">B1142. A failed <code>empty()</code> on a key does not make the key required<a class="headerlink" href="#b1142-a-failed-empty-on-a-key-does-not-make-the-key-required" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param array{name?: string} $data */</span>
