@@ -946,17 +946,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        D19. <code>inaccessible_member</code> cannot tell a property read from a write
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#d20-foobar-and-foobar-are-the-same-span" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1170,6 +1159,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         D63. A type check that can never pass is not reported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        D64. A by-reference argument is not treated as a write to the property
       </span>
     </span>
   </a>
@@ -1636,17 +1636,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        D19. <code>inaccessible_member</code> cannot tell a property read from a write
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#d20-foobar-and-foobar-are-the-same-span" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1867,6 +1856,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        D64. A by-reference argument is not treated as a write to the property
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1998,33 +1998,6 @@ stands behind.</p>
 old comment was guarding against with a test: a subject whose other
 branch cannot be typed must still produce no diagnostic, because it
 now resolves to <code>mixed</code> rather than to the surviving literal.</p>
-<hr />
-<h2 id="d19-inaccessible_member-cannot-tell-a-property-read-from-a-write">D19. <code>inaccessible_member</code> cannot tell a property read from a write<a class="headerlink" href="#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>PHP dispatches an unreachable property to a different magic method
-depending on what is being done to it: <code>__get</code> for a read, <code>__set</code> for a
-write, <code>__isset</code> for <code>isset()</code>, and <code>__unset</code> for <code>unset()</code>. The span the
-visibility check runs on records only that a property was accessed, so
-the check cannot pick the handler that actually applies and treats the
-presence of any of the four as reason enough to stand down.</p>
-<p>The result is a missed report rather than a wrong one. A class that
-declares <code>__set</code> but no <code>__get</code> silences a read it would in fact fatal
-on, and the same holds for every other mismatched pairing.</p>
-<p>PHP 8.4's asymmetric visibility needs the same distinction. A
-<code>public private(set)</code> or <code>public protected(set)</code> property, plain or
-promoted (and static, since PHP 8.5), can be read from anywhere but
-written only from inside its scope. <code>PropertyInfo</code> records a single
-visibility (<code>extract_visibility</code> in <code>parser/params.rs</code> keeps the first
-modifier it finds), so a write from outside goes unreported, and
-completion offers the property in write positions too. Hover drops the
-set-visibility as well, showing <code>public PostTitle $title</code> for a
-<code>public private(set)</code> property.</p>
-<p><strong>Fix:</strong> Carry the operation on the <code>MemberAccess</code> span — read, write,
-<code>isset</code>, <code>unset</code> — the way <code>readonly_writes.rs</code> recovers write targets
-from the AST, and require the handler that matches it. The same
-information would let the readonly check drop its own separate walk.
-Record a property's set-visibility as an optional <code>set_visibility</code> on
-<code>PropertyInfo</code> and check writes against it.</p>
 <hr />
 <h2 id="d20-foobar-and-foobar-are-the-same-span">D20. <code>Foo::$bar</code> and <code>Foo::bar</code> are the same span<a class="headerlink" href="#d20-foobar-and-foobar-are-the-same-span" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
@@ -2456,17 +2429,41 @@ the class using it, or one in a loop before its types have settled.</p>
 <p>The php-typing-conformance test is
 <code>assertions_switch_get_class_gettype_narrowing</code>.</p>
 <hr />
+<h2 id="d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property">D64. A by-reference argument is not treated as a write to the property<a class="headerlink" href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">class Order</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">{</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    public private(set) array $lines = [];</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">    public readonly array $tags;</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">}</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">sort($order-&gt;lines);   // Cannot indirectly modify private(set) property</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">sort($order-&gt;tags);    // Cannot indirectly modify readonly property</span>
+</code></pre></div>
+<p>Passing a property to a by-reference parameter fetches it for writing, so
+PHP rejects it for a <code>readonly</code> array and for one whose set-visibility
+excludes the scope. Symbol extraction tags each property span with what the
+code does with it (<code>PropertyUse</code>), but it cannot see which parameters of the
+callee are taken by reference, so the argument stays a read and neither
+<code>invalid_readonly_write</code> nor <code>inaccessible_member</code> fires.</p>
+<p><strong>Fix:</strong> When a property is the whole of an argument (or of its array
+base), resolve the call and treat a by-reference parameter as
+<code>PropertyUse::Reference</code>. Only look at properties that are <code>readonly</code> or
+carry a <code>set_visibility</code>, so that ordinary arguments cost nothing.</p>
+<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/property_uses.rs</code>,
+<code>src/diagnostics/member_visibility.rs</code>, <code>src/diagnostics/readonly_writes.rs</code>.</p>
+<hr />
 <h2 id="d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property">D45. A promoted parameter's own <code>@deprecated</code> does not deprecate the property<a class="headerlink" href="#d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">class Field</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">{</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    public function __construct(</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">        /** @deprecated Use `$name` instead. */ public string $old = '',</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    ) {}</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">}</span>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">echo $field-&gt;old;                  // nothing reported</span>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">new Field(old: 'x');               // …nor the label</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">class Field</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">{</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x">    public function __construct(</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x">        /** @deprecated Use `$name` instead. */ public string $old = '',</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">    ) {}</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">}</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x">echo $field-&gt;old;                  // nothing reported</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x">new Field(old: 'x');               // …nor the label</span>
 </code></pre></div>
 <p>A property a constructor parameter promotes carries no deprecation at all:
 the parser writes <code>deprecation_message: None</code> for it, so no use of one is

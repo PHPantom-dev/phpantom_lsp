@@ -2824,16 +2824,6 @@ and enum cases. The cases are in <code>tests/fixtures/tusk/php_8_0/</code> and
 parser would have to keep the attribute text on <code>MethodInfo</code>,
 <code>FunctionInfo</code> and the rest.</p>
 <hr />
-<h2 id="f75-hover-leaves-out-asymmetric-visibility">F75. Hover leaves out asymmetric visibility<a class="headerlink" href="#f75-hover-leaves-out-asymmetric-visibility" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<p><code>public private(set) string $name</code> hovers as <code>public string $name</code>: the
-model has no field for a property's write visibility, so hover cannot show
-it. The same field is what D19 needs to tell a write outside the set scope
-from a read.</p>
-<p><strong>Where to look:</strong> <code>src/types/property.rs</code> (<code>PropertyInfo</code>), the property
-parser, <code>src/hover/member.rs</code> (<code>hover_for_property</code>). The case is
-<code>tests/fixtures/tusk/php_8_4/asymmetric_visibility_shows_in_hover.fixture</code>.</p>
-<hr />
 <h2 id="f76-php-86-parameter-doc-comments-are-not-read">F76. PHP 8.6 parameter doc comments are not read<a class="headerlink" href="#f76-php-86-parameter-doc-comments-are-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
 <p>PHP 8.6 lets a parameter carry its own doc comment:</p>
