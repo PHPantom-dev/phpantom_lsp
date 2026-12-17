@@ -103,6 +103,26 @@ fn paren_follows_cursor(content: &str, position: Position) -> bool {
     after_ident.starts_with('(')
 }
 
+/// Whether the member name at the cursor is the target of an assignment
+/// (`$obj->na| = …`, `$obj->na| .= …`) or of a postfix `++` or `--`.
+fn assignment_follows_cursor(content: &str, position: Position) -> bool {
+    let rest = &content[position_to_byte_offset(content, position)..];
+    let rest = rest
+        .trim_start_matches(|c: char| c.is_alphanumeric() || c == '_')
+        .trim_start();
+    if rest.starts_with("++") || rest.starts_with("--") {
+        return true;
+    }
+    const COMPOUND: [&str; 13] = [
+        "**=", "<<=", ">>=", "??=", "+=", "-=", "*=", "/=", ".=", "%=", "&=", "|=", "^=",
+    ];
+    match rest.strip_prefix('=') {
+        // `==`, `===` and `=>` read the member.
+        Some(after) => !after.starts_with(['=', '>']),
+        None => COMPOUND.iter().any(|operator| rest.starts_with(operator)),
+    }
+}
+
 /// Give the text every item inserts the file's line terminator `eol`.
 fn match_completion_line_endings(response: &mut CompletionResponse, eol: &str) {
     use crate::text_position::match_line_ending;

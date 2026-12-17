@@ -243,6 +243,7 @@ fn type_hint_to_classes_typed_depth(
                             description: None,
                             is_static: false,
                             visibility: Visibility::Public,
+                            set_visibility: None,
                             deprecation_message: None,
                             deprecated_replacement: None,
                             see_refs: Vec::new(),

@@ -44,6 +44,8 @@ struct QualifyingProperty {
     /// Visibility keyword (`"public"`, `"protected"`, `"private"`).
     /// Falls back to `"public"` when none is declared.
     visibility: &'static str,
+    /// Its set-visibility modifier with a trailing space, or nothing.
+    set_visibility: &'static str,
     is_readonly: bool,
     /// Byte span of the entire property declaration (for deletion in the
     /// promoted variant).  `(start, end)` where `end` is past the trailing
@@ -240,6 +242,9 @@ fn collect_qualifying_properties<'a>(
         }
 
         let visibility = extract_visibility(plain.modifiers.iter());
+        let set_visibility = crate::types::set_visibility_prefix(
+            crate::parser::extract_set_visibility(plain.modifiers.iter()),
+        );
         let is_readonly = has_readonly(plain.modifiers.iter());
 
         let native_hint = plain.hint.as_ref().map(|h| extract_hint_type(h));
@@ -292,6 +297,7 @@ fn collect_qualifying_properties<'a>(
                 type_hint,
                 default_value,
                 visibility,
+                set_visibility,
                 is_readonly,
                 declaration_span: (decl_start, decl_end),
             });
@@ -436,15 +442,18 @@ fn build_promoted_constructor(props: &[QualifyingProperty], indent: &str) -> Str
 
     // Parameters with default values must come after required parameters.
     let params = required_first_params(props, |prop| {
-        let mut param = format!("{indent}{indent}{}", prop.visibility);
+        let mut param = format!(
+            "{indent}{indent}{} {}",
+            prop.visibility, prop.set_visibility
+        );
         if prop.is_readonly {
-            param.push_str(" readonly");
+            param.push_str("readonly ");
         }
         if let Some(ref hint) = prop.type_hint {
-            param.push(' ');
             param.push_str(&hint.to_string());
+            param.push(' ');
         }
-        param.push_str(" $");
+        param.push('$');
         param.push_str(&prop.name);
         param
     });
@@ -555,6 +564,7 @@ mod tests {
             type_hint: type_hint.map(PhpType::parse),
             default_value: default.map(|s| s.to_string()),
             visibility: "public",
+            set_visibility: "",
             is_readonly: false,
             declaration_span: (0, 0),
         }
@@ -666,6 +676,7 @@ mod tests {
             type_hint: type_hint.map(PhpType::parse),
             default_value: default.map(|s| s.to_string()),
             visibility,
+            set_visibility: "",
             is_readonly,
             declaration_span: (0, 0),
         }
@@ -691,6 +702,17 @@ mod tests {
         assert!(
             !result.contains("$this->"),
             "should not have assignments: {result}"
+        );
+    }
+
+    #[test]
+    fn a_promoted_parameter_keeps_the_set_visibility() {
+        let mut prop = pprop("id", Some("string"), None, "public", true);
+        prop.set_visibility = "private(set) ";
+        let result = build_promoted_constructor(&[prop], "    ");
+        assert!(
+            result.contains("        public private(set) readonly string $id,"),
+            "should keep the set-visibility: {result}"
         );
     }
 

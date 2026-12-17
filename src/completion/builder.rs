@@ -296,6 +296,10 @@ pub(crate) fn build_method_label(method: &MethodInfo) -> String {
 ///   its subclasses.
 /// - Otherwise: only **public** members are shown.
 ///
+/// `is_write` says the member is the target of an assignment, which a
+/// property takes only where its set-visibility allows it
+/// (`public private(set)`).
+///
 /// `is_self_or_ancestor` should be `true` when the cursor is inside the
 /// target class itself or inside a class that (transitively) extends the
 /// target.  When `true`, `__construct` is offered for `::` access
@@ -308,6 +312,7 @@ pub(crate) fn build_completion_items(
     current_class_fqn: Option<&str>,
     is_self_or_ancestor: bool,
     is_descendant: bool,
+    is_write: bool,
     uri: &str,
 ) -> Vec<CompletionItem> {
     // Determine whether we are inside the same class as the target.
@@ -426,10 +431,12 @@ pub(crate) fn build_completion_items(
 
     // Properties — filtered by static / instance
     for property in &target_class.properties {
-        if property.visibility == Visibility::Private && !same_class {
-            continue;
-        }
-        if property.visibility == Visibility::Protected && !protected_visible {
+        let visible = |visibility: Visibility| match visibility {
+            Visibility::Public => true,
+            Visibility::Protected => protected_visible,
+            Visibility::Private => same_class,
+        };
+        if !visible(property.visibility) || (is_write && !visible(property.write_visibility())) {
             continue;
         }
 
@@ -646,6 +653,7 @@ pub(crate) fn is_ancestor_of(
 pub(crate) fn build_union_completion_items(
     candidates: &[Arc<ClassInfo>],
     effective_access: AccessKind,
+    is_write: bool,
     current_class: Option<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
     cache: &crate::virtual_members::ResolvedClassCache,
@@ -712,6 +720,7 @@ pub(crate) fn build_union_completion_items(
             current_class_fqn.as_deref(),
             self_or_ancestor,
             descendant,
+            is_write,
             uri,
         );
 

@@ -16,8 +16,9 @@ use super::docblock::{
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
     CallArg, CallArgKind, CallExpression, CallSites, ClassRefContext, DocblockMemberRef,
-    MorphColumnSite, NestedRanges, SelfStaticParentKind, SubjectText, SymbolKind, SymbolMap,
-    SymbolSpan, TemplateParamDef, TypedReceiverSite, UntypedClosureSite, VarDefKind, VarDefSite,
+    MorphColumnSite, NestedRanges, PropertyUse, SelfStaticParentKind, SubjectText, SymbolKind,
+    SymbolMap, SymbolSpan, TemplateParamDef, TypedReceiverSite, UntypedClosureSite, VarDefKind,
+    VarDefSite,
 };
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
 use crate::magento::{
@@ -47,6 +48,9 @@ use crate::yii::{
 pub(crate) struct ExtractionCtx<'a> {
     /// Navigable symbol spans (class refs, member accesses, variables, …).
     pub(crate) spans: Vec<SymbolSpan>,
+    /// Where the name of each property used as something other than a read
+    /// starts, and what it is used as (see [`property_uses`]).
+    pub(crate) property_uses: Vec<(u32, PropertyUse)>,
     /// Start offsets of the docblocks the AST walk has already extracted
     /// symbols from, so the sweep for floating docblocks does not parse
     /// them a second time.
@@ -469,6 +473,7 @@ mod expressions;
 mod keywords;
 mod mock_methods;
 mod phpunit;
+mod property_uses;
 mod receiver_sites;
 mod statements;
 pub(crate) mod string_spans;
@@ -518,6 +523,7 @@ use expressions::*;
 use keywords::*;
 use mock_methods::*;
 use phpunit::*;
+use property_uses::*;
 use receiver_sites::*;
 use statements::*;
 use string_spans::*;
@@ -710,6 +716,7 @@ fn extract_symbol_map_inner(
     } = frameworks;
     let mut ctx = ExtractionCtx {
         spans: Vec::new(),
+        property_uses: Vec::new(),
         walked_docblocks: Vec::new(),
         var_defs: Vec::new(),
         scopes: Vec::new(),
@@ -853,6 +860,7 @@ fn extract_symbol_map_inner(
 
     // Sort by start offset for binary search.
     ctx.spans.sort_by_key(|s| s.start);
+    apply_property_uses(&mut ctx.spans, &ctx.property_uses);
     expressions::merge_string_callable_spans(&mut ctx.spans, &mut ctx.string_callables);
 
     // Deduplicate overlapping spans (keep the first / most specific).  One

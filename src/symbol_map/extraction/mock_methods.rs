@@ -124,6 +124,7 @@ fn emit_names(
                 docblock_ref: DocblockMemberRef::MockedMethod,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: PropertyUse::Read,
             },
         });
     }

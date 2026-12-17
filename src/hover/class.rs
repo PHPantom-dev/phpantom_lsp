@@ -365,8 +365,11 @@ fn build_trait_summary_body(cls: &ClassInfo) -> String {
             .map(|t| format!("{} ", t))
             .unwrap_or_default();
         member_lines.push(format!(
-            "    public {}{}${};",
-            static_kw, native_type, prop.name
+            "    public {}{}{}${};",
+            prop.set_visibility_prefix(),
+            static_kw,
+            native_type,
+            prop.name
         ));
     }
 

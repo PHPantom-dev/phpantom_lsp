@@ -354,6 +354,7 @@ pub(crate) fn emit_route_actions(
                     docblock_ref: DocblockMemberRef::No,
                     is_array_callable: false,
                     is_nullsafe: false,
+                    usage: crate::symbol_map::PropertyUse::Read,
                 },
             };
             if let Some(dependency) = action.dependency {

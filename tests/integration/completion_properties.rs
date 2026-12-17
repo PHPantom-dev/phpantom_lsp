@@ -1,4 +1,7 @@
-use crate::common::{completion_response, create_psr4_workspace, create_test_backend, open_php};
+use crate::common::{
+    complete_at, completion_response, create_psr4_workspace, create_test_backend, open_php,
+    position_after, position_of, property_names,
+};
 use tower_lsp_server::gen_lsp_types::*;
 
 #[tokio::test]
@@ -1517,5 +1520,56 @@ async fn member_completion_inside_property_hook_bodies() {
         let properties = crate::common::property_names(&items);
         assert!(methods.contains(&"title"), "{after}: {methods:?}");
         assert!(properties.contains(&"isbn"), "{after}: {properties:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_write_target_offers_only_the_properties_the_scope_may_write() {
+    let class = r#"<?php
+class Post {
+    public private(set) string $title = '';
+    public protected(set) int $views = 0;
+    public string $slug = '';
+    public function own(Post $post): void { $post->/*own*/ = 'x'; }
+}
+class Draft extends Post {
+    public function child(Post $post): void { $post->/*child*/ = 'x'; }
+}
+"#;
+    let offered = async |text: String, position: Position| {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///write.php").unwrap();
+        let items = complete_at(&backend, &uri, &text, position.line, position.character).await;
+        let mut names: Vec<String> = property_names(&items)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        names.sort_unstable();
+        names
+    };
+
+    for (after, expected) in [
+        ("", &["slug", "title", "views"][..]),
+        (" == 'x'", &["slug", "title", "views"]),
+        (" = 'x'", &["slug"]),
+        (" .= 'x'", &["slug"]),
+        ("++", &["slug"]),
+    ] {
+        let text = format!("{class}$outside = new Post();\n$outside->{after};\n");
+        let position = position_after(&text, "$outside->");
+        assert_eq!(offered(text, position).await, expected, "before `{after}`");
+    }
+
+    // Inside the class, and inside a subclass.
+    for (cursor, expected) in [
+        ("$post->/*own*/", &["slug", "title", "views"][..]),
+        ("$post->/*child*/", &["slug", "views"]),
+    ] {
+        let position = Position {
+            character: position_of(class, cursor).character + "$post->".len() as u32,
+            ..position_of(class, cursor)
+        };
+        let text = class.replace("/*own*/", "").replace("/*child*/", "");
+        assert_eq!(offered(text, position).await, expected, "at {cursor}");
     }
 }

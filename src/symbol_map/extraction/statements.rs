@@ -123,6 +123,7 @@ pub(super) fn extract_from_statement<'a>(
         Statement::Foreach(foreach_stmt) => {
             emit_keyword(&foreach_stmt.foreach, ctx);
             emit_keyword(&foreach_stmt.r#as, ctx);
+            note_foreach_uses(foreach_stmt, &mut ctx.property_uses);
             extract_from_expression(foreach_stmt.expression, ctx, scope_start);
             // key and value are accessed via the target.
             if let Some(key_expr) = foreach_stmt.target.key() {
@@ -247,6 +248,7 @@ pub(super) fn extract_from_statement<'a>(
         Statement::Unset(unset_stmt) => {
             emit_keyword(&unset_stmt.unset, ctx);
             for val in unset_stmt.values.iter() {
+                note_write_target(val, PropertyUse::Unset, &mut ctx.property_uses);
                 extract_from_expression(val, ctx, scope_start);
                 if let Expression::Variable(Variable::Direct(dv)) = val {
                     let name = bare_variable_name(dv.name);

@@ -528,6 +528,7 @@ pub(crate) fn xml_name_spans(kind: XmlKind, content: &str) -> Vec<SymbolSpan> {
                 docblock_ref: DocblockMemberRef::No,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: crate::symbol_map::PropertyUse::Read,
             },
         });
     }

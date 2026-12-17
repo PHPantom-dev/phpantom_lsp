@@ -50,6 +50,9 @@ pub struct PropertyInfo {
     pub doc_readonly: DocReadonly,
     /// Visibility of the property (public, protected, or private).
     pub visibility: Visibility,
+    /// Where the property may be written from, when its declaration says so
+    /// apart from where it may be read (`public private(set)`, PHP 8.4).
+    pub set_visibility: Option<Visibility>,
     /// Deprecation message from the `@deprecated` PHPDoc tag.
     ///
     /// `None` means not deprecated. `Some("")` means deprecated without a
@@ -201,6 +204,17 @@ pub enum DocReadonly {
     AllowPrivateMutation,
 }
 
+/// A set-visibility modifier with the space that follows it
+/// (`"private(set) "`), or nothing when there is none.
+pub(crate) fn set_visibility_prefix(set_visibility: Option<Visibility>) -> &'static str {
+    match set_visibility {
+        Some(Visibility::Public) => "public(set) ",
+        Some(Visibility::Protected) => "protected(set) ",
+        Some(Visibility::Private) => "private(set) ",
+        None => "",
+    }
+}
+
 impl PropertyInfo {
     /// Compare two properties by signature-relevant fields only.
     ///
@@ -211,6 +225,7 @@ impl PropertyInfo {
         self.name == other.name
             && self.type_hint == other.type_hint
             && self.visibility == other.visibility
+            && self.set_visibility == other.set_visibility
             && self.is_static == other.is_static
             && self.is_readonly == other.is_readonly
             && self.doc_readonly == other.doc_readonly
@@ -251,6 +266,18 @@ impl PropertyInfo {
                     | PropertySource::DrupalItemProperty
             )
         )
+    }
+
+    /// The set-visibility as declared, with the space that follows it
+    /// (`"private(set) "`), or nothing when the declaration has none.
+    pub fn set_visibility_prefix(&self) -> &'static str {
+        set_visibility_prefix(self.set_visibility)
+    }
+
+    /// Where the property may be written from, going by its declared
+    /// visibility alone.  A `readonly` property is restricted further.
+    pub fn write_visibility(&self) -> Visibility {
+        self.set_visibility.unwrap_or(self.visibility)
     }
 
     /// Return the type hint as a string, if present.
@@ -300,6 +327,7 @@ impl PropertyInfo {
             is_readonly: false,
             doc_readonly: DocReadonly::No,
             visibility: Visibility::Public,
+            set_visibility: None,
             deprecation_message: None,
             deprecated_replacement: None,
             see_refs: Vec::new(),

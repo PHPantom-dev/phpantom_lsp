@@ -6,7 +6,7 @@
 //! the trait or to nothing known.
 
 use crate::class_lookup::find_class_at_offset;
-use crate::symbol_map::{DocblockMemberRef, MappedSource, SymbolKind, SymbolSpan};
+use crate::symbol_map::{DocblockMemberRef, MappedSource, PropertyUse, SymbolKind, SymbolSpan};
 use crate::types::{AccessKind, ClassInfo, ClassLikeKind};
 
 use super::super::existence_guards::ExistenceGuards;
@@ -44,6 +44,8 @@ pub(crate) struct MemberAccessSite<'a> {
     /// reference, rather than only one of the kind the access asks for.
     pub(super) relaxed_lookup: bool,
     pub(super) is_nullsafe: bool,
+    /// What the code does with the property.
+    pub(super) usage: PropertyUse,
     /// Whether the member is the method a mock expectation names, which
     /// is checked on the mocked class (see [`crate::mock_methods`]).
     pub(super) mock_expectation: bool,
@@ -91,6 +93,7 @@ impl<'a> MemberAccessSite<'a> {
             docblock_ref,
             is_array_callable,
             is_nullsafe,
+            usage,
         } = &span.kind
         else {
             return None;
@@ -207,6 +210,7 @@ impl<'a> MemberAccessSite<'a> {
             relaxed_lookup: is_docblock_ref
                 && !matches!(docblock_ref, DocblockMemberRef::YiiProperty { .. }),
             is_nullsafe: *is_nullsafe,
+            usage: *usage,
             mock_expectation: *docblock_ref == DocblockMemberRef::MockedMethod,
             entity_field: *docblock_ref == DocblockMemberRef::EntityField,
             yii_attribute: *docblock_ref == DocblockMemberRef::YiiAttribute,

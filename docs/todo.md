@@ -33,7 +33,6 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| D19   | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
 | T103  | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium      | Medium      |
 | T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |
 | D53   | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint)      | Low         | Low         |
@@ -335,6 +334,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | D22 | [Member provenance is recomputed instead of recorded](todo/diagnostics.md#d22-member-provenance-is-recomputed-instead-of-recorded)                                        | Medium      | Medium-High |
 | D50 | [`unused-parameters` skips methods a subclass can override](todo/diagnostics.md#d50-unused-parameters-skips-methods-a-subclass-can-override) | Low         | Medium-High |
 | D52 | [`incompatible_override` only checks a `static` return type](todo/diagnostics.md#d52-incompatible_override-only-checks-a-static-return-type) | Medium      | Medium-High |
+| D64 | [A by-reference argument is not treated as a write to the property](todo/diagnostics.md#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property) | Low | Medium |
 | D45 | [A promoted parameter's own `@deprecated` does not deprecate the property](todo/diagnostics.md#d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property) | Low         | Low         |
 
 ## Code Generation & Refactoring
@@ -395,7 +395,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | F71 | [Hover on a parameter at its declaration](todo/lsp-features.md#f71-hover-on-a-parameter-at-its-declaration) | Low         | Low         |
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
 | F97 | [Inlay hints show no type after a variable's assignment](todo/lsp-features.md#f97-inlay-hints-show-no-type-after-a-variables-assignment) | Medium | Low-Medium |
-| F75 | [Hover leaves out asymmetric visibility](todo/lsp-features.md#f75-hover-leaves-out-asymmetric-visibility) | Low | Low-Medium |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read) | Low | Low-Medium |
 | S4  | Named argument awareness in active parameter                                                                                                                                | Low         | Medium      |
 | S5  | Language construct signature help and hover                                                                                                                                 | Low         | Medium      |

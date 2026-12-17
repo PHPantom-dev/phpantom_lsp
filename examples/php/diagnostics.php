@@ -5,7 +5,7 @@
  *
  * The diagnostics PHPantom reports: unknown classes and members, member
  * access on a scalar, argument counts, writes to readonly properties,
- * the properties clone() writes, typed properties nothing initializes,
+ * writes a private(set) property does not allow, the properties clone() writes, typed properties nothing initializes,
  * private members nothing uses, docblocks that contradict their type hint, an invalid class-like kind,
  * and deprecation. These files deliberately contain a fixed set of errors,
  * so the squiggles you see here are the demo, not a mistake.
@@ -527,6 +527,41 @@ class ReadonlyWriteDemo
 
         // No diagnostic — `$label` is writable:
         $coordinate->label = 'origin';
+    }
+}
+
+
+// ── Diagnostic: Asymmetric Visibility ───────────────────────────────────────
+// A `public private(set)` property is readable everywhere and writable only
+// in its own class, and a `protected(set)` one in its subclasses too.
+//
+// Try: hover `$total`, or complete after `$ledger->` in the writes below.
+
+class AsymmetricVisibilityDemo
+{
+    public function demo(): void
+    {
+        $ledger = new Scaffolding\ScaffoldingLedger();
+
+        // No diagnostic — reading is always fine:
+        echo $ledger->total, count($ledger->entries);
+
+        // No diagnostic — the class writes its own properties:
+        $ledger->add(5);
+
+        // Error — `$total` is `private(set)`:
+        $ledger->total = 10;
+
+        // Error — so adding to the array in `$entries` is a write as well:
+        $ledger->entries[] = 10;
+
+        // Error — `$currency` is `protected(set)`:
+        $ledger->currency = 'DKK';
+
+        // Error — `$ledger` answers for an unreachable property with
+        // `__get()`, which reads it, but has no `__set()` to write it:
+        echo $ledger->secret;
+        $ledger->secret = 'x';
     }
 }
 

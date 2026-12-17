@@ -779,6 +779,7 @@ impl Backend {
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Hover {
         let visibility = format_visibility(property.visibility);
+        let set_visibility = property.set_visibility_prefix();
         let static_kw = if property.is_static { "static " } else { "" };
         // Every property of a readonly class is readonly without the keyword.
         let readonly_kw = if property.is_readonly || (owner.is_readonly && !property.is_virtual) {
@@ -795,8 +796,8 @@ impl Backend {
             .unwrap_or_default();
 
         let member_line = format!(
-            "{}{}{}{}${};",
-            visibility, static_kw, readonly_kw, native_type, property.name
+            "{}{}{}{}{}${};",
+            visibility, set_visibility, static_kw, readonly_kw, native_type, property.name
         );
 
         let var_section = build_var_section(

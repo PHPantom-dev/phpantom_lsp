@@ -5,7 +5,7 @@
 use crate::atom::{Atom, AtomSet};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{ClassInfo, Visibility};
+use crate::types::{ClassInfo, PropertyInfo, Visibility};
 
 /// Which kind of member a lookup turned out to be, so the message can
 /// name it without re-deriving it from the access syntax.
@@ -66,21 +66,28 @@ pub(super) fn declared_member(
         if let Some(constant) = class.constants.iter().find(|c| c.name == member_name) {
             return Some((constant.visibility, MemberKind::Constant));
         }
-        // A static property is written `Foo::$bar`, and the stored name
-        // may or may not carry the `$`.
-        let bare = member_name.strip_prefix('$');
-        return class
-            .properties
-            .iter()
-            .find(|p| p.is_static && (p.name == member_name || bare.is_some_and(|n| p.name == n)))
+        return declared_property(class, member_name, true)
             .map(|p| (p.visibility, MemberKind::StaticProperty));
     }
 
-    class
-        .properties
-        .iter()
-        .find(|p| p.name == member_name)
-        .map(|p| (p.visibility, MemberKind::Property))
+    declared_property(class, member_name, false).map(|p| (p.visibility, MemberKind::Property))
+}
+
+/// The property `class` declares that an instance (`$foo->bar`) or static
+/// (`Foo::$bar`) access names.
+pub(super) fn declared_property<'a>(
+    class: &'a ClassInfo,
+    member_name: &str,
+    is_static: bool,
+) -> Option<&'a PropertyInfo> {
+    let mut properties = class.properties.iter().map(|p| &**p);
+    if !is_static {
+        return properties.find(|p| p.name == member_name);
+    }
+    // A static property is written `Foo::$bar`, and the stored name may or
+    // may not carry the `$`.
+    let bare = member_name.strip_prefix('$');
+    properties.find(|p| p.is_static && (p.name == member_name || bare.is_some_and(|n| p.name == n)))
 }
 
 /// Whether an instance property access is answered by an Eloquent
@@ -131,6 +138,12 @@ pub(super) fn member_is_public(
         declared_member(class, member_name, is_static, is_method_call),
         Some((Visibility::Public, _))
     ) || is_relation_property(class, member_name, is_static, is_method_call)
+}
+
+/// Whether `class` declares the property with a set-visibility of its own,
+/// so that being able to read it does not settle whether it can be written.
+pub(super) fn restricts_writes(class: &ClassInfo, member_name: &str, is_static: bool) -> bool {
+    declared_property(class, member_name, is_static).is_some_and(|p| p.set_visibility.is_some())
 }
 
 /// Relaxed member check for docblock references (`@see Class::member`).

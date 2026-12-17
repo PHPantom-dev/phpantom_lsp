@@ -13,7 +13,7 @@ use crate::atom::{atom, bytes_to_str};
 use crate::docblock;
 use crate::parser::{
     DeprecationInfo, DocblockCtx, extract_hint_type, extract_language_level_type,
-    extract_visibility, merge_deprecation_info,
+    extract_set_visibility, extract_visibility, merge_deprecation_info,
 };
 use crate::php_type::PhpType;
 use crate::types::*;
@@ -143,6 +143,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
     let is_static = property.modifiers().iter().any(|m| m.is_static());
     let is_readonly = property.modifiers().iter().any(|m| m.is_readonly());
     let visibility = extract_visibility(property.modifiers().iter());
+    let set_visibility = extract_set_visibility(property.modifiers().iter());
 
     let native_hint = property.hint().map(|h| extract_hint_type(h));
     let has_hooks = matches!(property, Property::Hooked(_));
@@ -176,6 +177,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
             is_readonly,
             doc_readonly: DocReadonly::No,
             visibility,
+            set_visibility,
             deprecation_message: None,
             deprecated_replacement: None,
             see_refs: Vec::new(),

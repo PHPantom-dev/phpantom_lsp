@@ -37,7 +37,8 @@
 //! and, like a write in `__clone`, is legal anywhere in the declaring
 //! class; outside it, it is reported like any other write.
 //!
-//! An *indirect* write — an array offset (`$box->items[] = 1`) or a
+//! An *indirect* write — an array offset (`$box->items[] = 1`), a property
+//! of an object the array holds (`$box->items[0]->name = 'x'`), or a
 //! reference (`&$box->value`) — is the exception: PHP rejects those in
 //! every scope, including a constructor that has not initialized the
 //! property yet, so they are reported wherever they appear.
@@ -51,23 +52,16 @@
 //! rather than something PHP enforces: only the declaring class may write
 //! it whatever the PHP version, an array offset write is judged like a
 //! direct one (filling an array in the constructor is part of initializing
-//! it) and taking a reference is not judged at all, and Psalm's
+//! it) while changing an object the array holds and taking a reference are
+//! not judged at all, and Psalm's
 //! allow-private-mutation tags leave every write from inside the declaring
 //! class alone.
 
+use std::cell::LazyCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mago_syntax::cst::FunctionCall;
-use mago_syntax::cst::access::Access;
-use mago_syntax::cst::array::ArrayElement;
-use mago_syntax::cst::class_like::member::ClassLikeMemberSelector;
 use mago_syntax::cst::class_like::{AnonymousClass, Class};
-use mago_syntax::cst::expression::Expression;
-use mago_syntax::cst::r#loop::foreach::{ForeachKeyValueTarget, ForeachValueTarget};
-use mago_syntax::cst::sequence::TokenSeparatedSequence;
-use mago_syntax::cst::unary::UnaryPrefixOperator;
-use mago_syntax::cst::unset::Unset;
 
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -75,11 +69,13 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset, is_subtype_of};
 use crate::hover::{MemberKindForOrigin, find_declaring_class};
-use crate::parser::{clone_with_writes, with_parse_cache, with_parsed_program};
+use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind, is_array_like_name};
-use crate::symbol_map::SymbolKind;
+use crate::symbol_map::{PropertyUse, SymbolKind};
 use crate::type_engine::resolver::{SubjectOutcome, resolve_subject_outcome};
-use crate::types::{AccessKind, ClassInfo, ClassLikeKind, DocReadonly, PhpVersion, PropertyInfo};
+use crate::types::{
+    AccessKind, ClassInfo, ClassLikeKind, DocReadonly, PhpVersion, PropertyInfo, Visibility,
+};
 use crate::virtual_members::resolve_class_fully_cached;
 
 use super::class_init_facts::{ClassInitFacts, class_init_facts};
@@ -88,195 +84,45 @@ use super::helpers::{FileDiagnosticContext, make_diagnostic};
 /// Diagnostic code used for writes to a `readonly` property.
 pub(crate) const INVALID_READONLY_WRITE_CODE: &str = "invalid_readonly_write";
 
-// ── Collected write sites ───────────────────────────────────────────────────
+// ── Initialization facts ────────────────────────────────────────────────────
 
-/// How the source spells a write, which decides both the wording of the
-/// diagnostic and whether an uninitialized property saves it.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum WriteForm {
-    /// An assignment, a compound assignment, an increment, a
-    /// destructuring element, or a `foreach` target: legal in the
-    /// declaring class while the property may still be uninitialized.
-    Modify,
-    /// `unset($obj->prop)`, which PHP allows only before the property is
-    /// initialized.
-    Unset,
-    /// A write to an offset of the property's own value
-    /// (`$obj->prop[…] = …`, `unset($obj->prop[…])`).  Rejected in every
-    /// scope, but only when the property really holds an array: an
-    /// `ArrayAccess` object handles the offset itself and leaves the
-    /// property alone.
-    Offset,
-    /// `&$obj->prop`.  Acquiring a reference is rejected in every scope,
-    /// whatever the property holds.
-    Reference,
-    /// A key of `clone($obj, ['prop' => …])`.  The copy is being cloned,
-    /// so like a write in `__clone` it is legal anywhere in the declaring
-    /// class, however the constructor left the property.
-    CloneWith,
-}
+/// What each class body in the file says about initializing its own
+/// properties, keyed by the left-brace offset so it matches
+/// [`ClassInfo::start_offset`].
+type FileInitFacts = HashMap<u32, ClassInitFacts>;
 
-impl WriteForm {
-    /// Whether PHP rejects this form even where the property may still be
-    /// uninitialized, i.e. anywhere in the declaring class.
-    fn is_indirect(self) -> bool {
-        matches!(self, WriteForm::Offset | WriteForm::Reference)
-    }
+struct InitFactsWalker;
 
-    /// The verb the diagnostic message uses for this form.  Only the two
-    /// direct forms reach it; the indirect ones get their own message.
-    fn verb(self) -> &'static str {
-        match self {
-            WriteForm::Unset => "unset",
-            _ => "modify",
-        }
-    }
-}
+impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, FileInitFacts> for InitFactsWalker {
+    crate::ast_walk::iterative_binary_walk!(FileInitFacts);
 
-/// Everything the file's AST contributes to the check.
-#[derive(Default)]
-struct FileWrites {
-    /// Byte offsets of property identifiers that appear as the target of
-    /// a write, and how that write is spelled.  The offset is the same
-    /// one the symbol map records as the start of the matching
-    /// `MemberAccess` span.
-    targets: HashMap<u32, WriteForm>,
-    /// Per class body, keyed by the left-brace offset so it matches
-    /// [`ClassInfo::start_offset`].
-    classes: HashMap<u32, ClassInitFacts>,
-}
-
-// ── AST walk ────────────────────────────────────────────────────────────────
-
-struct WriteWalker<'c> {
-    content: &'c str,
-}
-
-impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, FileWrites> for WriteWalker<'_> {
-    crate::ast_walk::iterative_binary_walk!(FileWrites);
-
-    fn walk_in_expression(&self, node: &'ast Expression<'arena>, ctx: &mut FileWrites) {
-        match node {
-            Expression::Assignment(assign) => record_target(assign.lhs, WriteForm::Modify, ctx),
-            Expression::UnaryPrefix(unary) => match unary.operator {
-                UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_) => {
-                    record_target(unary.operand, WriteForm::Modify, ctx)
-                }
-                // `&$obj->prop` in any position — the right-hand side of
-                // an assignment, an array element, a `foreach` target.
-                UnaryPrefixOperator::Reference(_) => {
-                    record_target(unary.operand, WriteForm::Reference, ctx)
-                }
-                _ => {}
-            },
-            // The only postfix operators are `++` and `--`.
-            Expression::UnaryPostfix(unary) => record_target(unary.operand, WriteForm::Modify, ctx),
-            _ => {}
-        }
-    }
-
-    fn walk_in_function_call(&self, node: &'ast FunctionCall<'arena>, ctx: &mut FileWrites) {
-        if let Some((_, writes)) = clone_with_writes(node, self.content) {
-            for write in writes {
-                ctx.targets
-                    .entry(write.start)
-                    .or_insert(WriteForm::CloneWith);
-            }
-        }
-    }
-
-    fn walk_in_unset(&self, node: &'ast Unset<'arena>, ctx: &mut FileWrites) {
-        for value in node.values.iter() {
-            record_target(value, WriteForm::Unset, ctx);
-        }
-    }
-
-    fn walk_in_foreach_value_target(
-        &self,
-        node: &'ast ForeachValueTarget<'arena>,
-        ctx: &mut FileWrites,
-    ) {
-        record_target(node.value, WriteForm::Modify, ctx);
-    }
-
-    fn walk_in_foreach_key_value_target(
-        &self,
-        node: &'ast ForeachKeyValueTarget<'arena>,
-        ctx: &mut FileWrites,
-    ) {
-        record_target(node.key, WriteForm::Modify, ctx);
-        record_target(node.value, WriteForm::Modify, ctx);
-    }
-
-    fn walk_in_class(&self, node: &'ast Class<'arena>, ctx: &mut FileWrites) {
-        ctx.classes.insert(
+    fn walk_in_class(&self, node: &'ast Class<'arena>, facts: &mut FileInitFacts) {
+        facts.insert(
             node.left_brace.start.offset,
             class_init_facts(&node.members),
         );
     }
 
-    fn walk_in_anonymous_class(&self, node: &'ast AnonymousClass<'arena>, ctx: &mut FileWrites) {
-        ctx.classes.insert(
+    fn walk_in_anonymous_class(
+        &self,
+        node: &'ast AnonymousClass<'arena>,
+        facts: &mut FileInitFacts,
+    ) {
+        facts.insert(
             node.left_brace.start.offset,
             class_init_facts(&node.members),
         );
     }
 }
 
-/// Record the property a write in `expr` targets, if any.
-///
-/// Dynamic selectors (`$obj->$name`) and null-safe access (never a valid
-/// write target) are skipped, as are static properties: PHP rejects
-/// `static readonly` outright.
-///
-/// The walk descends through the shapes that put a property somewhere
-/// other than the top of the expression: array offsets
-/// (`$obj->items[0][1] = …`, which reach the property indirectly),
-/// destructuring patterns (`[$obj->a, [$obj->b]] = …`), and references.
-fn record_target(expr: &Expression<'_>, form: WriteForm, ctx: &mut FileWrites) {
-    match expr {
-        Expression::Access(Access::Property(access)) => {
-            if let ClassLikeMemberSelector::Identifier(ident) = &access.property {
-                let offset = ident.span.start.offset;
-                ctx.targets
-                    .entry(offset)
-                    .and_modify(|existing| *existing = (*existing).max(form))
-                    .or_insert(form);
-            }
+fn file_init_facts(content: &str) -> FileInitFacts {
+    with_parsed_program(content, "readonly_writes", |program, _| {
+        let mut facts = FileInitFacts::default();
+        for statement in program.statements.iter() {
+            mago_syntax::walker::Walker::walk_statement(&InitFactsWalker, statement, &mut facts);
         }
-        Expression::ArrayAccess(access) => {
-            record_target(access.array, WriteForm::Offset, ctx);
-        }
-        Expression::ArrayAppend(append) => {
-            record_target(append.array, WriteForm::Offset, ctx);
-        }
-        Expression::Array(array) => record_destructured(&array.elements, ctx),
-        Expression::LegacyArray(array) => record_destructured(&array.elements, ctx),
-        Expression::List(list) => record_destructured(&list.elements, ctx),
-        Expression::Parenthesized(inner) => record_target(inner.expression, form, ctx),
-        Expression::UnaryPrefix(unary) if unary.operator.is_reference() => {
-            record_target(unary.operand, WriteForm::Reference, ctx)
-        }
-        _ => {}
-    }
-}
-
-/// Record the write targets of a destructuring pattern's elements.
-///
-/// Only the values are targets: a key (`['k' => $obj->prop]`) is read.
-fn record_destructured(
-    elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
-    ctx: &mut FileWrites,
-) {
-    for element in elements.iter() {
-        let value = match element {
-            ArrayElement::KeyValue(entry) => entry.value,
-            ArrayElement::Value(entry) => entry.value,
-            ArrayElement::Variadic(entry) => entry.value,
-            ArrayElement::Missing(_) => continue,
-        };
-        record_target(value, WriteForm::Modify, ctx);
-    }
+        facts
+    })
 }
 
 // ── Verdicts ────────────────────────────────────────────────────────────────
@@ -335,8 +181,8 @@ fn declares_property(
 struct WriteSite<'a> {
     /// Name of the property being written, without the `$`.
     property: &'a str,
-    /// How the write is spelled in source.
-    form: WriteForm,
+    /// How the property is written.
+    form: PropertyUse,
     /// Byte offset of the property identifier, used to place the write
     /// relative to the enclosing class's initializer bodies.
     offset: u32,
@@ -352,7 +198,7 @@ struct WriteSite<'a> {
 /// and `iterable` covers objects like `ArrayObject` that do exactly that.
 /// An untyped property (a `readonly` one always has a type, so this means
 /// the type was lost somewhere) is left alone.
-fn holds_an_array(prop: &PropertyInfo) -> bool {
+pub(super) fn holds_an_array(prop: &PropertyInfo) -> bool {
     fn is_array(ty: &PhpType) -> bool {
         match ty.kind() {
             TypeKind::Named(name) => {
@@ -403,21 +249,6 @@ impl Backend {
         content: &str,
         out: &mut Vec<Diagnostic>,
     ) {
-        let _parse_guard = with_parse_cache(content);
-
-        let writes = with_parsed_program(content, "readonly_writes", |program, content| {
-            let mut writes = FileWrites::default();
-            let walker = WriteWalker { content };
-            for statement in program.statements.iter() {
-                mago_syntax::walker::Walker::walk_statement(&walker, statement, &mut writes);
-            }
-            writes
-        });
-
-        if writes.targets.is_empty() {
-            return;
-        }
-
         let local_classes = &ctx.file.classes;
         let loaders = self.file_loaders(&ctx.file);
         let class_loader = loaders.resolved_class_loader();
@@ -426,21 +257,23 @@ impl Backend {
             return;
         };
 
+        // Only a file that writes a property needs them.
+        let init_facts = LazyCell::new(|| file_init_facts(content));
+
         for span in &symbol_map.spans {
             let SymbolKind::MemberAccess {
                 subject_text,
                 member_name,
                 is_static,
-                is_method_call,
+                usage: form,
                 ..
             } = &span.kind
             else {
                 continue;
             };
-            let Some(form) = writes.targets.get(&span.start).copied() else {
-                continue;
-            };
-            if *is_static || *is_method_call || !super::incremental::reports_site(span.start) {
+            let form = *form;
+            // PHP rejects `static readonly` outright.
+            if !form.is_write() || *is_static || !super::incremental::reports_site(span.start) {
                 continue;
             }
 
@@ -466,14 +299,10 @@ impl Backend {
             if subject_text == "$this"
                 && !form.is_indirect()
                 && current_class.is_some_and(|class| {
-                    writes
-                        .classes
-                        .get(&class.start_offset)
-                        .is_some_and(|facts| {
-                            facts.covers_initializer(span.start)
-                                && !facts.reassigns_in_constructor(member_name, span.start)
-                        })
-                        && declares_property(class, member_name, class_loader, &mut Vec::new())
+                    init_facts.get(&class.start_offset).is_some_and(|facts| {
+                        facts.covers_initializer(span.start)
+                            && !facts.reassigns_in_constructor(member_name, span.start)
+                    }) && declares_property(class, member_name, class_loader, &mut Vec::new())
                 })
             {
                 continue;
@@ -498,7 +327,7 @@ impl Backend {
             };
             let mut verdict: Option<Verdict> = None;
             for receiver in &receivers {
-                let judged = self.judge_readonly_write(receiver, &site, &writes, class_loader);
+                let judged = self.judge_readonly_write(receiver, &site, &init_facts, class_loader);
                 if matches!(judged, Verdict::Ok) {
                     verdict = None;
                     break;
@@ -506,17 +335,20 @@ impl Backend {
                 verdict.get_or_insert(judged);
             }
 
+            // Only native readonly tells an indirect write apart, and that
+            // has a verdict of its own.
+            let verb = match form {
+                PropertyUse::Unset => "unset",
+                _ => "modify",
+            };
             let message = match verdict {
-                Some(Verdict::OutsideDeclaringClass(owner)) => format!(
-                    "Cannot {} {} from outside its declaring class",
-                    form.verb(),
-                    owner
-                ),
+                Some(Verdict::OutsideDeclaringClass(owner)) => {
+                    format!("Cannot {} {} from outside its declaring class", verb, owner)
+                }
                 Some(Verdict::AlreadyInitialized(owner) | Verdict::AssignedTwice(owner)) => {
                     format!(
                         "Cannot {} {} after the constructor has initialized it",
-                        form.verb(),
-                        owner
+                        verb, owner
                     )
                 }
                 Some(Verdict::Indirect(owner)) => {
@@ -548,7 +380,7 @@ impl Backend {
         &self,
         receiver: &Arc<ClassInfo>,
         site: &WriteSite<'_>,
-        writes: &FileWrites,
+        init_facts: &FileInitFacts,
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Verdict {
         let property = site.property;
@@ -600,17 +432,28 @@ impl Backend {
             // offset write only reaches the property when the property is
             // the array being written.  On an `ArrayAccess` object it is
             // an `offsetSet()` call, which the property survives.
-            if site.form == WriteForm::Offset && !holds_an_array(prop) {
+            if site.form != PropertyUse::Reference && !holds_an_array(prop) {
                 return Verdict::Ok;
             }
             return Verdict::Indirect(owner);
         }
 
         // Nothing happens to the property itself when an offset write goes
-        // through an `ArrayAccess` object it holds, and taking a reference
-        // only writes it if the reference is later written through.
-        if (site.form == WriteForm::Offset && !holds_an_array(prop))
-            || site.form == WriteForm::Reference
+        // through an `ArrayAccess` object it holds, or when a write changes
+        // an object its array holds, and taking a reference only writes it
+        // if the reference is later written through.
+        if (site.form == PropertyUse::Offset && !holds_an_array(prop))
+            || matches!(site.form, PropertyUse::OffsetFetch | PropertyUse::Reference)
+        {
+            return Verdict::Ok;
+        }
+
+        // `public(set)` lets any scope initialize a native readonly property.
+        let set_visibility = prop.set_visibility.filter(|_| native);
+        if set_visibility == Some(Visibility::Public)
+            && site
+                .current_class
+                .is_none_or(|current| current.fqn() != declaring.fqn())
         {
             return Verdict::Ok;
         }
@@ -619,25 +462,27 @@ impl Backend {
             return Verdict::OutsideDeclaringClass(owner);
         };
 
-        // Since PHP 8.4 a native readonly property is `protected(set)`, so
-        // a subclass may initialize it too.  The docblock contract has no
-        // such rule: only the declaring class writes the property.
+        // Since PHP 8.4 a native readonly property is `protected(set)`
+        // unless it says otherwise, so a subclass may initialize it too.
+        // The docblock contract has no such rule: only the declaring class
+        // writes the property.
         let in_declaring_scope = current.fqn() == declaring.fqn()
             || (declaring.kind == ClassLikeKind::Trait
                 && declares_property(current, property, class_loader, &mut Vec::new()))
             || (native
+                && set_visibility != Some(Visibility::Private)
                 && self.php_version() >= PhpVersion::new(8, 4)
                 && is_subtype_of(current, &declaring.fqn(), class_loader));
         if !in_declaring_scope {
             return Verdict::OutsideDeclaringClass(owner);
         }
 
-        if site.form == WriteForm::CloneWith
+        if site.form == PropertyUse::CloneWith
             || (!native && prop.doc_readonly == DocReadonly::AllowPrivateMutation)
         {
             return Verdict::Ok;
         }
-        let Some(facts) = writes.classes.get(&current.start_offset) else {
+        let Some(facts) = init_facts.get(&current.start_offset) else {
             return Verdict::Ok;
         };
         // Only native readonly turns an indirect write into an error of its

@@ -243,6 +243,7 @@ impl Backend {
         let mut items = super::builder::build_union_completion_items(
             classes,
             AccessKind::Arrow,
+            false,
             crate::class_lookup::find_class_at_offset(&ctx.classes, cursor_offset),
             &self.resolved_class_loader(ctx),
             &self.resolved_class_cache,

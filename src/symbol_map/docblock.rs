@@ -31,8 +31,8 @@ use crate::php_type::PhpType;
 use crate::types::TemplateVariance;
 
 use super::{
-    ClassRefContext, DocblockMemberRef, SelfStaticParentKind, SubjectText, SymbolKind, SymbolSpan,
-    TemplateParamDef, self_static_parent_kind,
+    ClassRefContext, DocblockMemberRef, PropertyUse, SelfStaticParentKind, SubjectText, SymbolKind,
+    SymbolSpan, TemplateParamDef, self_static_parent_kind,
 };
 use crate::util::strip_fqn_prefix;
 
@@ -880,6 +880,7 @@ fn emit_covers_reference(
             docblock_ref: DocblockMemberRef::PhpUnit,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
         None => SymbolKind::FunctionCall {
             name: crate::atom::atom(member.trim_start_matches('\\')),
@@ -1019,6 +1020,7 @@ fn emit_test_method_tag_symbol(
             docblock_ref: member_ref,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     });
 }
@@ -1055,6 +1057,7 @@ fn emit_codeception_signature(
             docblock_ref: DocblockMemberRef::Codeception,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     });
 }
@@ -1721,6 +1724,7 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
                     docblock_ref: DocblockMemberRef::See,
                     is_array_callable: false,
                     is_nullsafe: false,
+                    usage: PropertyUse::Read,
                 },
             });
         }

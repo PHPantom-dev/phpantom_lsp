@@ -213,8 +213,11 @@ pub(super) fn extract_from_expression<'a>(
             let lhs_spans = ctx.spans.len();
             extract_from_expression(leftmost, ctx, scope_start);
             for bin in spine.iter().rev() {
-                if ctx.yii_params && bin.operator.is_null_coalesce() {
-                    mark_yii_param_reads_optional(lhs_spans, ctx);
+                if bin.operator.is_null_coalesce() {
+                    note_isset_operand(bin.lhs, &mut ctx.property_uses);
+                    if ctx.yii_params {
+                        mark_yii_param_reads_optional(lhs_spans, ctx);
+                    }
                 }
                 // Tag the RHS of `instanceof` with the Instanceof context.
                 if bin.operator.is_instanceof()
@@ -249,9 +252,22 @@ pub(super) fn extract_from_expression<'a>(
                     }
                 }
             }
+            match un.operator {
+                UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_) => {
+                    note_write_target(un.operand, PropertyUse::ReadWrite, &mut ctx.property_uses)
+                }
+                // `&$obj->prop` in any position: the right-hand side of an
+                // assignment, an array element, a `foreach` target.
+                UnaryPrefixOperator::Reference(_) => {
+                    note_write_target(un.operand, PropertyUse::Reference, &mut ctx.property_uses)
+                }
+                _ => {}
+            }
             extract_from_expression(un.operand, ctx, scope_start);
         }
         Expression::UnaryPostfix(un) => {
+            // The only postfix operators are `++` and `--`.
+            note_write_target(un.operand, PropertyUse::ReadWrite, &mut ctx.property_uses);
             extract_from_expression(un.operand, ctx, scope_start);
         }
 

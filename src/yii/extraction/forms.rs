@@ -174,6 +174,7 @@ fn push_property(
             docblock_ref: DocblockMemberRef::YiiProperty { form_model },
             is_array_callable: false,
             is_nullsafe: false,
+            usage: crate::symbol_map::PropertyUse::Read,
         },
     });
 }

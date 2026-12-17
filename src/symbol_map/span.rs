@@ -438,6 +438,65 @@ impl SubjectText {
     }
 }
 
+/// What a property access does with the property.
+///
+/// PHP decides by it which magic method answers for a property the scope
+/// cannot reach, and whether a `readonly` or `private(set)` property may be
+/// used there at all.
+///
+/// A property one expression uses in two ways (`foreach ($a as &$o->p)`)
+/// keeps the greater of the two, so the indirect writes come last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PropertyUse {
+    /// The value is read.
+    Read,
+    /// Read where a missing or unreachable property counts as `null`:
+    /// `isset()`, `empty()`, and the left side of `??`.
+    Isset,
+    /// `??=`, which writes only when the property reads as `null`.
+    WriteIfNull,
+    /// A compound assignment, `++`, or `--`: read, then written.
+    ReadWrite,
+    /// A plain assignment, a destructuring element, or a `foreach` target.
+    Write,
+    /// A key of `clone($obj, ['prop' => …])`, written on the copy.
+    CloneWith,
+    /// `unset($obj->prop)`.
+    Unset,
+    /// The property's array is fetched for writing without one of its
+    /// elements being written: `$obj->items[0]->name = …`, and a `foreach`
+    /// over the property by reference.
+    OffsetFetch,
+    /// An offset of the property's own value is written or unset:
+    /// `$obj->prop[…] = …`, `unset($obj->prop[…])`.
+    Offset,
+    /// `&$obj->prop`.
+    Reference,
+}
+
+impl PropertyUse {
+    /// Whether the property is, or may be, changed.
+    pub(crate) fn is_write(self) -> bool {
+        !matches!(self, Self::Read | Self::Isset)
+    }
+
+    /// Whether the write goes through the property's value rather than
+    /// replacing it.  An object the property holds takes such a write
+    /// itself and leaves the property alone.
+    pub(crate) fn is_indirect(self) -> bool {
+        matches!(self, Self::OffsetFetch | Self::Offset | Self::Reference)
+    }
+
+    /// The verb a message about a rejected write uses.
+    pub(crate) fn write_verb(self) -> &'static str {
+        match self {
+            Self::Unset => "unset",
+            _ if self.is_indirect() => "indirectly modify",
+            _ => "modify",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum SymbolKind {
     /// Class/interface/trait/enum name in a type context:
@@ -489,6 +548,9 @@ pub(crate) enum SymbolKind {
         /// `null`, so diagnostics must not flag that one case the way
         /// they flag a plain `->` on a `null`-typed subject.
         is_nullsafe: bool,
+        /// What the code does with the property this access names.  Always
+        /// [`PropertyUse::Read`] for a method or a constant.
+        usage: PropertyUse,
     },
 
     /// A `$variable` token (usage or definition site).

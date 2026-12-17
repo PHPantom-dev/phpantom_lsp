@@ -377,6 +377,7 @@ impl Backend {
                         docblock_ref: crate::symbol_map::DocblockMemberRef::No,
                         is_array_callable: false,
                         is_nullsafe: false,
+                        usage: crate::symbol_map::PropertyUse::Read,
                     },
                 });
             }

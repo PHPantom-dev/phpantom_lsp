@@ -257,6 +257,7 @@ fn emit_definition_keys(
                 docblock_ref,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: crate::symbol_map::PropertyUse::Read,
             },
         });
         if is_method && let ArrayElement::KeyValue(entry) = element {

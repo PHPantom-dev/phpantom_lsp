@@ -2228,6 +2228,25 @@ function runDemoAssertions(): void
     } catch (\Error) {
     }
 
+    $ledger = new Scaffolding\ScaffoldingLedger();
+    $ledger->add(5);
+    assert($ledger->total === 5 && $ledger->entries === [5], 'a private(set) property is readable from outside');
+    assert($ledger->secret === 'sealed', '__get() answers for a private property');
+    $rejected = [
+        'private(set) $total' => static function () use ($ledger): void { $ledger->total = 10; },
+        'private(set) $entries' => static function () use ($ledger): void { $ledger->entries[] = 10; },
+        'protected(set) $currency' => static function () use ($ledger): void { $ledger->currency = 'DKK'; },
+        'private $secret without __set()' => static function () use ($ledger): void { $ledger->secret = 'x'; },
+    ];
+    foreach ($rejected as $property => $write) {
+        try {
+            $write();
+            assert(false, "$property cannot be written from outside its class");
+        } catch (\Error $error) {
+            assert(!$error instanceof \AssertionError, $error->getMessage());
+        }
+    }
+
     try {
         Scaffolding\Status::from('Active');
         assert(false, "Status::from('Active') throws: no case is backed by 'Active'");

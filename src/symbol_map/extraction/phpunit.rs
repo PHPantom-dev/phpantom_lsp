@@ -243,6 +243,7 @@ pub(super) fn try_emit_phpunit_attribute_spans(
             docblock_ref: DocblockMemberRef::PhpUnit,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     });
 }
@@ -272,6 +273,7 @@ pub(super) fn named_method_span(
             docblock_ref,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     }
 }

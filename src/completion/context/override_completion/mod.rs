@@ -146,7 +146,8 @@ impl OverridableMember for PropertyInfo {
     }
 
     fn is_overridable(&self, _from_own_trait: bool) -> bool {
-        self.visibility != Visibility::Private && !self.is_virtual
+        // `private(set)` makes a property final.
+        self.write_visibility() != Visibility::Private && !self.is_virtual
     }
 
     fn row(&self, declaring: &str, from_own_trait: bool) -> Self::Row {
@@ -584,8 +585,9 @@ pub(crate) fn build_property_override_completions(
                 .map(|t| format!("{t} "))
                 .unwrap_or_default();
             insert = format!(
-                "{} {readonly_kw}{static_kw}{type_prefix}${insert};",
-                visibility_keyword(prop.visibility)
+                "{} {}{readonly_kw}{static_kw}{type_prefix}${insert};",
+                visibility_keyword(prop.visibility),
+                prop.set_visibility_prefix()
             );
         }
         items.push(build_name_override_item(

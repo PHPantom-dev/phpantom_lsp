@@ -1267,21 +1267,6 @@ parser would have to keep the attribute text on `MethodInfo`,
 
 ---
 
-## F75. Hover leaves out asymmetric visibility
-
-**Impact: Low · Complexity: Low-Medium**
-
-`public private(set) string $name` hovers as `public string $name`: the
-model has no field for a property's write visibility, so hover cannot show
-it. The same field is what D19 needs to tell a write outside the set scope
-from a read.
-
-**Where to look:** `src/types/property.rs` (`PropertyInfo`), the property
-parser, `src/hover/member.rs` (`hover_for_property`). The case is
-`tests/fixtures/tusk/php_8_4/asymmetric_visibility_shows_in_hover.fixture`.
-
----
-
 ## F76. PHP 8.6 parameter doc comments are not read
 
 **Impact: Low · Complexity: Low-Medium**

@@ -9,6 +9,12 @@ pub(super) fn extract_assignment_expr<'a>(
     ctx: &mut ExtractionCtx<'a>,
     scope_start: u32,
 ) {
+    let usage = match assign.operator {
+        AssignmentOperator::Assign(_) => PropertyUse::Write,
+        AssignmentOperator::Coalesce(_) => PropertyUse::WriteIfNull,
+        _ => PropertyUse::ReadWrite,
+    };
+    note_write_target(assign.lhs, usage, &mut ctx.property_uses);
     extract_from_expression(assign.lhs, ctx, scope_start);
     extract_from_expression(assign.rhs, ctx, scope_start);
     note_route_configurator_assignment(assign, ctx);

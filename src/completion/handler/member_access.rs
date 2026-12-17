@@ -103,8 +103,14 @@ impl Backend {
             .iter()
             .map(|rt| rt.type_string.to_string())
             .collect();
-        let cache_key =
-            Self::member_completion_cache_key(uri, &target, current_class, &resolved_types);
+        let is_write = super::assignment_follows_cursor(content, position);
+        let cache_key = Self::member_completion_cache_key(
+            uri,
+            &target,
+            is_write,
+            current_class,
+            &resolved_types,
+        );
 
         // Wrap resolution + inheritance merging in catch_unwind so
         // that a stack overflow (e.g. from deep trait/inheritance
@@ -137,6 +143,7 @@ impl Backend {
                     crate::completion::builder::build_union_completion_items(
                         &candidates,
                         effective_access,
+                        is_write,
                         current_class,
                         &resolved_class_loader,
                         &self.resolved_class_cache,
@@ -215,13 +222,15 @@ impl Backend {
     fn member_completion_cache_key(
         uri: &str,
         target: &CompletionTarget,
+        is_write: bool,
         current_class: Option<&ClassInfo>,
         resolved_types: &[String],
     ) -> String {
         format!(
-            "{}\n{:?}\n{}\n{}\n{}",
+            "{}\n{:?}\n{}\n{}\n{}\n{}",
             uri,
             target.access_kind,
+            is_write,
             target.subject,
             current_class
                 .map(|c| c.fqn().to_string())

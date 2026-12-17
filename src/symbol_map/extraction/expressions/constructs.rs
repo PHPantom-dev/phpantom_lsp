@@ -14,6 +14,7 @@ pub(super) fn extract_construct_expr<'a>(
             emit_keyword(&isset.isset, ctx);
             let from = ctx.spans.len();
             for val in isset.values.iter() {
+                note_isset_operand(val, &mut ctx.property_uses);
                 extract_from_expression(val, ctx, scope_start);
             }
             if ctx.yii_params {
@@ -23,6 +24,7 @@ pub(super) fn extract_construct_expr<'a>(
         Construct::Empty(empty) => {
             emit_keyword(&empty.empty, ctx);
             let from = ctx.spans.len();
+            note_isset_operand(empty.value, &mut ctx.property_uses);
             extract_from_expression(empty.value, ctx, scope_start);
             if ctx.yii_params {
                 mark_yii_param_reads_optional(from, ctx);

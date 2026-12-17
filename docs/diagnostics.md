@@ -34,7 +34,7 @@ expects to be declared somewhere, but is not, is always `invalid_`.
 | `partial_union_member` | Warning | A member only some classes of a union declare. Off unless `partial-union-members` is on. |
 | `unresolved_member_access` | Hint | `->`, `?->`, or `::` on a value whose type is `mixed` or could not be worked out. Off unless `unresolved-member-access` is on. |
 | `scalar_member_access` | Error | `->` or `::` on a scalar, `null`, or an array. |
-| `inaccessible_member` | Error | A `private` or `protected` member reached from where it is not visible. |
+| `inaccessible_member` | Error | A `private` or `protected` member reached from where it is not visible, or a `private(set)` or `protected(set)` property written from there. |
 | `invalid_member_name` | Error | A dynamic member name (`$object->{$name}`) whose value has the wrong type. |
 | `unknown_variable` | Error | A variable read before anything defines it. |
 | `unknown_offset` | Warning | A destructuring offset the array's type rules out. |

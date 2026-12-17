@@ -321,6 +321,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         is_readonly,
         doc_readonly,
         visibility,
+        set_visibility,
         deprecation_message,
         deprecated_replacement,
         see_refs,
@@ -337,6 +338,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         && *is_readonly == b.is_readonly
         && *doc_readonly == b.doc_readonly
         && *visibility == b.visibility
+        && *set_visibility == b.set_visibility
         && *is_virtual == b.is_virtual
         && *description == b.description
         && *deprecation_message == b.deprecation_message

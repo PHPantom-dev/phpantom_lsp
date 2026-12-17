@@ -99,6 +99,7 @@ fn extract_property_hook_call<'a>(
             docblock_ref: DocblockMemberRef::No,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     });
 
@@ -302,6 +303,7 @@ fn emit_clone_with_spans(func_call: &FunctionCall<'_>, ctx: &mut ExtractionCtx<'
                 docblock_ref: DocblockMemberRef::No,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: PropertyUse::CloneWith,
             },
         });
     }
@@ -469,6 +471,7 @@ fn extract_method_call<'a>(
                 docblock_ref: DocblockMemberRef::No,
                 is_array_callable: false,
                 is_nullsafe,
+                usage: PropertyUse::Read,
             },
         });
     }
@@ -534,6 +537,7 @@ fn extract_static_method_call<'a>(
                 docblock_ref: DocblockMemberRef::No,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: PropertyUse::Read,
             },
         });
         let clean_subject = strip_fqn_prefix(&subject_text);
@@ -650,6 +654,7 @@ pub(super) fn extract_partial_application_expr<'a>(
                         docblock_ref: DocblockMemberRef::No,
                         is_array_callable: false,
                         is_nullsafe: false,
+                        usage: PropertyUse::Read,
                     },
                 });
             }
@@ -670,6 +675,7 @@ pub(super) fn extract_partial_application_expr<'a>(
                         docblock_ref: DocblockMemberRef::No,
                         is_array_callable: false,
                         is_nullsafe: false,
+                        usage: PropertyUse::Read,
                     },
                 });
             }

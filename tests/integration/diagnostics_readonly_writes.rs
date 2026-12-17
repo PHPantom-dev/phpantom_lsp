@@ -895,3 +895,54 @@ function change(Counter $counter): void {
         "{msgs:?}"
     );
 }
+
+// ─── Declared set-visibility ────────────────────────────────────────────────
+
+#[test]
+fn a_declared_set_visibility_replaces_the_implied_one() {
+    let php = r#"<?php
+class Box {
+    public private(set) readonly int $own;
+    public public(set) readonly int $open;
+    public readonly int $plain;
+}
+class Crate extends Box {
+    public function fill(): void
+    {
+        $this->own = 1;
+        $this->plain = 1;
+    }
+}
+$box = new Box();
+$box->open = 1;
+"#;
+    let found = collect(php);
+    assert_eq!(found.len(), 1, "only `$own` is closed: {found:?}");
+    assert_eq!(found[0].range.start.line, 9);
+}
+
+#[test]
+fn changing_an_object_a_readonly_array_holds_is_an_indirect_write() {
+    let php = r#"<?php
+class Line { public int $qty = 0; }
+class Order {
+    /** @var list<Line> */
+    public readonly array $lines;
+    /**
+     * @var list<Line>
+     * @readonly
+     */
+    public array $documented = [];
+
+    public function reset(): void
+    {
+        $this->lines[0]->qty = 0;
+        foreach ($this->lines as &$line) {}
+        $this->documented[0]->qty = 0;
+        echo $this->lines[0]->qty;
+    }
+}
+"#;
+    let lines: Vec<u32> = collect(php).iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [13, 14]);
+}

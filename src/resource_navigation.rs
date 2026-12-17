@@ -92,6 +92,7 @@ pub(crate) fn property_span(class: &str, property: &str, start: usize) -> Symbol
             docblock_ref: DocblockMemberRef::No,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: crate::symbol_map::PropertyUse::Read,
         },
     }
 }

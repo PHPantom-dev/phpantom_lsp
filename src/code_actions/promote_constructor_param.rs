@@ -203,11 +203,11 @@ fn find_promotion_candidate(
     let attributes = render_carried_attributes(plain_prop, param, content);
 
     let vis_str = visibility.unwrap_or("public");
-    let prefix = if is_readonly {
-        format!("{attributes}{vis_str} readonly ")
-    } else {
-        format!("{attributes}{vis_str} ")
-    };
+    let set_visibility = crate::types::set_visibility_prefix(
+        crate::parser::extract_set_visibility(plain_prop.modifiers.iter()),
+    );
+    let readonly = if is_readonly { "readonly " } else { "" };
+    let prefix = format!("{attributes}{vis_str} {set_visibility}{readonly}");
 
     // Find the `$this->name = $name;` assignment in the constructor body.
     let body_text = content
@@ -577,6 +577,27 @@ class Foo {
         assert!(
             result.contains("public string $name)"),
             "should use public visibility: {result}"
+        );
+    }
+
+    #[test]
+    fn keeps_the_set_visibility() {
+        let php = "\
+<?php
+class Foo {
+    public private(set) string $name;
+
+    public function __construct(string $name) {
+        $this->name = $name;
+    }
+}
+";
+        let pos = php.find("string $name)").unwrap() as u32;
+        let c = find_candidate(php, pos).expect("should find candidate");
+        let result = apply_candidate(php, &c);
+        assert!(
+            result.contains("(public private(set) string $name)"),
+            "should keep the set-visibility: {result}"
         );
     }
 

@@ -160,6 +160,7 @@ pub(super) fn emit_symfony_form_field_spans(class: &Class<'_>, ctx: &mut Extract
                 docblock_ref: DocblockMemberRef::PropertyPath,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: crate::symbol_map::PropertyUse::Read,
             },
         });
     }

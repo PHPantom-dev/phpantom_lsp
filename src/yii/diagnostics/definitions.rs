@@ -166,7 +166,11 @@ fn suggested_key(class: &ClassInfo, key: &str) -> Option<String> {
         .properties
         .iter()
         .find(|p| p.name == name && !p.is_virtual)
-        .filter(|p| p.visibility == Visibility::Public && !is_readonly(class, p))
+        .filter(|p| {
+            p.visibility == Visibility::Public
+                && p.write_visibility() == Visibility::Public
+                && !is_readonly(class, p)
+        })
         .map(|_| format!("${name}"))
 }
 
@@ -393,6 +397,18 @@ impl DefinitionCheck<'_> {
                 DiagnosticSeverity::Error,
                 INVALID_MEMBER_ACCESS_CODE,
                 format!("Cannot set {modifier} property {fqn}::${name} from a definition"),
+                out,
+            );
+            return;
+        }
+        if property.write_visibility() != Visibility::Public && !is_readonly(class, property) {
+            let modifier = property.set_visibility_prefix();
+            self.push(
+                start,
+                end,
+                DiagnosticSeverity::Error,
+                INVALID_MEMBER_ACCESS_CODE,
+                format!("Cannot set {modifier}property {fqn}::${name} from a definition"),
                 out,
             );
             return;

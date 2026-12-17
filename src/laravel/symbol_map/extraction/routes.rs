@@ -299,6 +299,7 @@ fn laravel_route_scan_expr(
                     docblock_ref: DocblockMemberRef::No,
                     is_array_callable: false,
                     is_nullsafe: false,
+                    usage: crate::symbol_map::PropertyUse::Read,
                 },
             });
         }

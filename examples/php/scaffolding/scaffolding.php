@@ -2916,6 +2916,29 @@ class ScaffoldingCoordinate
     ) {}
 }
 
+class ScaffoldingLedger
+{
+    public private(set) int $total = 0;
+
+    /** @var list<int> */
+    public private(set) array $entries = [];
+
+    public protected(set) string $currency = 'EUR';
+
+    private string $secret = 'sealed';
+
+    public function add(int $amount): void
+    {
+        $this->total += $amount;
+        $this->entries[] = $amount;
+    }
+
+    public function __get(string $name): string
+    {
+        return $name === 'secret' ? $this->secret : '';
+    }
+}
+
 readonly class ScaffoldingReadonlyPoint
 {
     public function __construct(

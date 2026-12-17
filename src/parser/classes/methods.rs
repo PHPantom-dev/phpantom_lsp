@@ -9,7 +9,8 @@ use crate::docblock;
 use crate::laravel::{has_scope_attribute, relationship_has_default, relationship_return_type};
 use crate::parser::signature::{Signature, extract_signature, template_bounds_in_scope};
 use crate::parser::{
-    DocblockCtx, declares_parameter, extract_hint_type, extract_visibility, merge_deprecation_info,
+    DocblockCtx, declares_parameter, extract_hint_type, extract_set_visibility, extract_visibility,
+    merge_deprecation_info,
 };
 use crate::php_type::PhpType;
 use crate::types::*;
@@ -305,6 +306,7 @@ fn push_promoted_properties<'a>(
             is_readonly: prop_readonly,
             doc_readonly: DocReadonly::No,
             visibility: prop_visibility,
+            set_visibility: extract_set_visibility(param.modifiers.iter()),
             deprecation_message: None,
             deprecated_replacement: None,
             see_refs: Vec::new(),

@@ -324,6 +324,7 @@ impl Backend {
                     docblock_ref,
                     is_array_callable: _,
                     is_nullsafe: _,
+                    usage: _,
                 } => {
                     // Telling a mock's `allows('update')` from any other
                     // object's takes the type engine, which tokens do not

@@ -36,6 +36,7 @@ pub(super) fn extract_access_expr<'a>(
                         docblock_ref: DocblockMemberRef::No,
                         is_array_callable: false,
                         is_nullsafe: false,
+                        usage: PropertyUse::Read,
                     },
                 });
             }
@@ -59,6 +60,7 @@ pub(super) fn extract_access_expr<'a>(
                         docblock_ref: DocblockMemberRef::No,
                         is_array_callable: false,
                         is_nullsafe: false,
+                        usage: PropertyUse::Read,
                     },
                 });
             }
@@ -106,6 +108,7 @@ fn extract_property_access<'a>(
                     docblock_ref: DocblockMemberRef::No,
                     is_array_callable: false,
                     is_nullsafe,
+                    usage: PropertyUse::Read,
                 },
             });
         }

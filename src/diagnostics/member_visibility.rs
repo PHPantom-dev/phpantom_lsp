@@ -54,6 +54,15 @@
 //! answered by the merged lookup the surrounding pass has already paid
 //! for, with no hierarchy walk at all.
 //!
+//! ## Reads and writes
+//!
+//! What the code does with a property decides twice over.  It picks the
+//! magic method that answers for one the scope cannot reach (`__get` for a
+//! read, `__set` for a write), and it picks which visibility counts, since
+//! a `public private(set)` property is readable everywhere and writable
+//! only in its own class.  `isset()`, `empty()` and `??` never fail: an
+//! unreachable property simply counts as unset there.
+//!
 //! ## Silence is the default
 //!
 //! Nothing is reported unless a declaration is positively found and
@@ -69,11 +78,13 @@
 
 use std::sync::Arc;
 
-use super::member_lookup::{MemberKind, declared_member, display_class_name};
+use super::member_lookup::{MemberKind, declared_member, declared_property, display_class_name};
+use super::readonly_writes::holds_an_array;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
 use crate::inheritance::ancestors;
-use crate::types::{ClassInfo, ClassLikeKind, Visibility};
+use crate::symbol_map::PropertyUse;
+use crate::types::{ClassInfo, ClassLikeKind, PropertyInfo, Visibility};
 
 /// Diagnostic code for an access to a member the calling scope may not see.
 pub(crate) const INVALID_MEMBER_ACCESS_CODE: &str = "inaccessible_member";
@@ -97,6 +108,9 @@ struct Rejection {
     owner: Arc<ClassInfo>,
     restriction: Restriction,
     kind: MemberKind,
+    /// The write that is rejected, when the scope may read the property
+    /// and only its `private(set)` or `protected(set)` stands in the way.
+    write: Option<PropertyUse>,
 }
 
 /// The two visibilities that can bar an access.
@@ -157,6 +171,7 @@ pub(crate) fn inaccessible_member_message(
     member_name: &str,
     is_static: bool,
     is_method_call: bool,
+    usage: PropertyUse,
     current_class: Option<&ClassInfo>,
     subject_binds_scope: bool,
     class_loader: &ResolvedClassLoader<'_>,
@@ -164,6 +179,11 @@ pub(crate) fn inaccessible_member_message(
     // Inside a trait the host class that supplies `$this` is unknown,
     // so every visibility answer would be a guess.
     if current_class.is_some_and(|c| c.kind == ClassLikeKind::Trait) {
+        return None;
+    }
+    // Asking whether an unreachable property is set is no error, and
+    // `??=` asks first: it fails only when the answer leaves it to write.
+    if matches!(usage, PropertyUse::Isset | PropertyUse::WriteIfNull) {
         return None;
     }
 
@@ -174,6 +194,7 @@ pub(crate) fn inaccessible_member_message(
             member_name,
             is_static,
             is_method_call,
+            usage,
             current_class,
             subject_binds_scope,
             class_loader,
@@ -193,11 +214,13 @@ pub(crate) fn inaccessible_member_message(
 }
 
 /// Judge the access against one branch of the union.
+#[allow(clippy::too_many_arguments)]
 fn judge_branch(
     merged: &Arc<ClassInfo>,
     member_name: &str,
     is_static: bool,
     is_method_call: bool,
+    usage: PropertyUse,
     current_class: Option<&ClassInfo>,
     subject_binds_scope: bool,
     class_loader: &ResolvedClassLoader<'_>,
@@ -219,7 +242,7 @@ fn judge_branch(
         // A class that answers for members the caller cannot see
         // directly turns the access into a magic-method call rather
         // than an error.
-        if handles_inaccessible_access(merged, is_static, is_method_call) {
+        if handles_inaccessible_access(merged, is_static, is_method_call, usage) {
             return BranchVerdict::Permitted;
         }
         // Not on the assembled class.  The one member PHP has and the
@@ -243,27 +266,86 @@ fn judge_branch(
     // nothing about the class can make one unreachable — so it is
     // settled before the scan for a magic handler, which is the only
     // work here proportional to the class's size.
-    let Some(restriction) = Restriction::from_visibility(visibility) else {
-        return BranchVerdict::Permitted;
-    };
-
-    // A class that answers for members the caller cannot see directly
-    // turns the access into a magic-method call rather than an error.
-    if handles_inaccessible_access(merged, is_static, is_method_call) {
-        return BranchVerdict::Permitted;
+    if let Some(restriction) = Restriction::from_visibility(visibility) {
+        // A class that answers for members the caller cannot see directly
+        // turns the access into a magic-method call rather than an error.
+        if handles_inaccessible_access(merged, is_static, is_method_call, usage) {
+            return BranchVerdict::Permitted;
+        }
+        let verdict = judge_scope(
+            merged,
+            member_name,
+            is_static,
+            is_method_call,
+            restriction,
+            kind,
+            current_class,
+            subject_binds_scope,
+            class_loader,
+        );
+        if !matches!(verdict, BranchVerdict::Permitted) {
+            return verdict;
+        }
     }
 
-    judge_scope(
+    // What is left is a member the scope may read.  A magic method does not
+    // answer for a write its set-visibility rejects: PHP only falls back on
+    // one for a property it cannot see at all.
+    if is_method_call || !usage.is_write() {
+        return BranchVerdict::Permitted;
+    }
+    let Some(property) = declared_property(merged, member_name, is_static) else {
+        return BranchVerdict::Permitted;
+    };
+    let Some(restriction) = property
+        .set_visibility
+        .and_then(Restriction::from_visibility)
+        .filter(|_| write_reaches_property(property, usage))
+    else {
+        return BranchVerdict::Permitted;
+    };
+    // The readonly check owns every write to a readonly property, its
+    // set-visibility included.
+    if property.is_readonly || (merged.is_readonly && !is_static) {
+        return BranchVerdict::Permitted;
+    }
+    match judge_scope(
         merged,
         member_name,
         is_static,
         is_method_call,
         restriction,
-        kind,
+        if is_static {
+            MemberKind::StaticProperty
+        } else {
+            MemberKind::Property
+        },
         current_class,
         subject_binds_scope,
         class_loader,
-    )
+    ) {
+        BranchVerdict::Rejected(rejection) => BranchVerdict::Rejected(Rejection {
+            write: Some(usage),
+            ..rejection
+        }),
+        verdict => verdict,
+    }
+}
+
+/// Whether a write used as `usage` is one PHP checks the set-visibility of
+/// `property` for, going by the property's type.
+///
+/// An object the property holds takes an offset write itself, and a
+/// reference to it cannot replace it, so PHP lets both through.
+fn write_reaches_property(property: &PropertyInfo, usage: PropertyUse) -> bool {
+    match usage {
+        PropertyUse::Offset | PropertyUse::OffsetFetch => holds_an_array(property),
+        PropertyUse::Reference => property
+            .type_hint
+            .as_ref()
+            .is_some_and(|ty| ty.all_members_primitive_scalar()),
+        _ => true,
+    }
 }
 
 /// Whether a call written in `current_class` reaches the non-public
@@ -401,6 +483,7 @@ fn judge_scope(
             owner,
             restriction,
             kind,
+            write: None,
         });
     }
 
@@ -434,6 +517,7 @@ fn judge_scope(
         owner,
         restriction,
         kind,
+        write: None,
     };
     if scopes
         .iter()
@@ -471,7 +555,9 @@ fn declaring_class(
         // A private member is never inherited, so the merge can only
         // have taken it from the class itself or from a trait used
         // somewhere up the chain.  The nearest level that supplies it
-        // is the scope it belongs to.
+        // is the scope it belongs to.  A `private(set)` property is
+        // inherited when it can be read, and an ancestor that declares it
+        // keeps the write to itself.
         Restriction::Private => {
             if declared_member(&raw, member_name, is_static, is_method_call).is_some()
                 || declares_through_own_traits(
@@ -487,13 +573,15 @@ fn declaring_class(
             ancestors(&raw, class_loader)
                 .map(|(_, ancestor)| ancestor)
                 .find(|ancestor| {
-                    declares_through_own_traits(
-                        ancestor,
-                        member_name,
-                        is_static,
-                        is_method_call,
-                        class_loader,
-                    )
+                    declared_member(ancestor, member_name, is_static, is_method_call)
+                        .is_some_and(|(visibility, _)| visibility != Visibility::Private)
+                        || declares_through_own_traits(
+                            ancestor,
+                            member_name,
+                            is_static,
+                            is_method_call,
+                            class_loader,
+                        )
                 })
         }
         // A protected member is visible to everything below the class
@@ -628,6 +716,7 @@ fn private_ancestor_declaration(
             owner: ancestor,
             restriction: Restriction::Private,
             kind,
+            write: None,
         });
     }
     None
@@ -667,10 +756,10 @@ fn is_accessible(
 /// Whether the class turns an inaccessible member into a magic-method
 /// call instead of an error.
 ///
-/// PHP consults `__get`, `__set`, `__isset`, and `__unset` for a
-/// property the caller cannot reach and `__call` / `__callStatic` for a
-/// method, and only fails when the handler is absent.  A class declaring
-/// any of them has opted into answering for such members.
+/// PHP consults `__get`, `__set`, or `__unset` for a property the caller
+/// cannot reach, whichever the use calls for, and `__call` / `__callStatic`
+/// for a method, and fails when that handler is absent.  A write that goes
+/// through the property's value needs `__get`, which is what fetches it.
 ///
 /// This is deliberately not `has_magic_method_for_access` in the
 /// unknown-member module, which answers a different question — whether a
@@ -679,41 +768,52 @@ fn is_accessible(
 /// `magic-properties` setting.  That setting is about which
 /// virtual property surface to trust; it has no bearing on whether PHP
 /// dispatches to `__get` for a property that demonstrably exists.
-///
-/// The four property handlers are treated as one set because the span
-/// this check runs on records that a property was accessed, not whether
-/// it was read, written, or unset.  Distinguishing them would let the
-/// exact handler be required; until then the union of them is the
-/// conservative choice, trading a missed report for never inventing one.
-fn handles_inaccessible_access(class: &ClassInfo, is_static: bool, is_method_call: bool) -> bool {
-    let handlers: &[&str] = match (is_method_call, is_static) {
-        (true, true) => &["__callStatic"],
-        (true, false) => &["__call"],
+fn handles_inaccessible_access(
+    class: &ClassInfo,
+    is_static: bool,
+    is_method_call: bool,
+    usage: PropertyUse,
+) -> bool {
+    let has = |handler: &str| {
+        class
+            .methods
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case(handler))
+    };
+    match (is_method_call, is_static) {
+        (true, true) => has("__callStatic"),
+        (true, false) => has("__call"),
         // A `::` access that is not a call reaches a constant or a
         // static property, neither of which any magic method covers.
-        (false, true) => return false,
-        (false, false) => &["__get", "__set", "__isset", "__unset"],
-    };
-    class.methods.iter().any(|m| {
-        handlers
-            .iter()
-            .any(|handler| m.name.eq_ignore_ascii_case(handler))
-    })
+        (false, true) => false,
+        (false, false) => match usage {
+            // Never an error, handler or not.
+            PropertyUse::Isset | PropertyUse::WriteIfNull => true,
+            PropertyUse::Read
+            | PropertyUse::OffsetFetch
+            | PropertyUse::Offset
+            | PropertyUse::Reference => has("__get"),
+            PropertyUse::Write | PropertyUse::CloneWith => has("__set"),
+            PropertyUse::ReadWrite => has("__get") && has("__set"),
+            PropertyUse::Unset => has("__unset"),
+        },
+    }
 }
 
 /// Word the message after the shape of the access, naming the class that
 /// declares the member rather than the one the access went through —
 /// that is the class whose scope the reader has to enter to fix it.
 fn build_message(rejection: &Rejection, member_name: &str) -> String {
-    let modifier = match rejection.restriction {
+    let visibility = match rejection.restriction {
         Restriction::Private => "private",
         Restriction::Protected => "protected",
     };
 
     let owner = display_class_name(&rejection.owner);
-    let verb = match rejection.kind {
-        MemberKind::Method => "call",
-        _ => "access",
+    let (verb, set) = match (rejection.write, rejection.kind) {
+        (Some(usage), _) => (usage.write_verb(), "(set)"),
+        (None, MemberKind::Method) => ("call", ""),
+        (None, _) => ("access", ""),
     };
     let scope = match rejection.restriction {
         Restriction::Protected => format!("outside {} or its subclasses", owner),
@@ -721,9 +821,10 @@ fn build_message(rejection: &Rejection, member_name: &str) -> String {
     };
 
     format!(
-        "Cannot {} {} {} {} from {}",
+        "Cannot {} {}{} {} {} from {}",
         verb,
-        modifier,
+        visibility,
+        set,
         rejection.kind.label(),
         rejection.kind.qualify(&owner, member_name),
         scope,

@@ -323,3 +323,16 @@ pub(crate) fn extract_visibility<'a>(
     }
     Visibility::Public
 }
+
+/// Where a property may be written from when its modifiers say so
+/// (`private(set)`), or `None` when that is wherever it may be read.
+pub(crate) fn extract_set_visibility<'a>(
+    modifiers: impl Iterator<Item = &'a Modifier<'a>>,
+) -> Option<Visibility> {
+    modifiers.into_iter().find_map(|modifier| match modifier {
+        Modifier::PrivateSet(_) => Some(Visibility::Private),
+        Modifier::ProtectedSet(_) => Some(Visibility::Protected),
+        Modifier::PublicSet(_) => Some(Visibility::Public),
+        _ => None,
+    })
+}

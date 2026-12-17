@@ -75,40 +75,6 @@ now resolves to `mixed` rather than to the surviving literal.
 
 ---
 
-## D19. `inaccessible_member` cannot tell a property read from a write
-
-**Impact: Medium · Complexity: Medium**
-
-PHP dispatches an unreachable property to a different magic method
-depending on what is being done to it: `__get` for a read, `__set` for a
-write, `__isset` for `isset()`, and `__unset` for `unset()`. The span the
-visibility check runs on records only that a property was accessed, so
-the check cannot pick the handler that actually applies and treats the
-presence of any of the four as reason enough to stand down.
-
-The result is a missed report rather than a wrong one. A class that
-declares `__set` but no `__get` silences a read it would in fact fatal
-on, and the same holds for every other mismatched pairing.
-
-PHP 8.4's asymmetric visibility needs the same distinction. A
-`public private(set)` or `public protected(set)` property, plain or
-promoted (and static, since PHP 8.5), can be read from anywhere but
-written only from inside its scope. `PropertyInfo` records a single
-visibility (`extract_visibility` in `parser/params.rs` keeps the first
-modifier it finds), so a write from outside goes unreported, and
-completion offers the property in write positions too. Hover drops the
-set-visibility as well, showing `public PostTitle $title` for a
-`public private(set)` property.
-
-**Fix:** Carry the operation on the `MemberAccess` span — read, write,
-`isset`, `unset` — the way `readonly_writes.rs` recovers write targets
-from the AST, and require the handler that matches it. The same
-information would let the readonly check drop its own separate walk.
-Record a property's set-visibility as an optional `set_visibility` on
-`PropertyInfo` and check writes against it.
-
----
-
 ## D20. `Foo::$bar` and `Foo::bar` are the same span
 
 **Impact: Low · Complexity: Medium**
@@ -686,6 +652,38 @@ the class using it, or one in a loop before its types have settled.
 
 The php-typing-conformance test is
 `assertions_switch_get_class_gettype_narrowing`.
+
+---
+
+## D64. A by-reference argument is not treated as a write to the property
+
+**Impact: Low · Complexity: Medium**
+
+```php
+class Order
+{
+    public private(set) array $lines = [];
+    public readonly array $tags;
+}
+
+sort($order->lines);   // Cannot indirectly modify private(set) property
+sort($order->tags);    // Cannot indirectly modify readonly property
+```
+
+Passing a property to a by-reference parameter fetches it for writing, so
+PHP rejects it for a `readonly` array and for one whose set-visibility
+excludes the scope. Symbol extraction tags each property span with what the
+code does with it (`PropertyUse`), but it cannot see which parameters of the
+callee are taken by reference, so the argument stays a read and neither
+`invalid_readonly_write` nor `inaccessible_member` fires.
+
+**Fix:** When a property is the whole of an argument (or of its array
+base), resolve the call and treat a by-reference parameter as
+`PropertyUse::Reference`. Only look at properties that are `readonly` or
+carry a `set_visibility`, so that ordinary arguments cost nothing.
+
+**Where to look:** `src/symbol_map/extraction/property_uses.rs`,
+`src/diagnostics/member_visibility.rs`, `src/diagnostics/readonly_writes.rs`.
 
 ---
 

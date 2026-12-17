@@ -651,6 +651,10 @@ fn build_method_detail(method: &MethodInfo, owner_kind: ClassLikeKind) -> Option
 /// (e.g. "private readonly Gateway").
 fn build_property_detail(prop: &PropertyInfo) -> String {
     let mut detail = visibility_keyword(prop.visibility).to_string();
+    if prop.set_visibility.is_some() {
+        detail.push(' ');
+        detail.push_str(prop.set_visibility_prefix().trim_end());
+    }
     if prop.is_static {
         detail.push_str(" static");
     }

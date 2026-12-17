@@ -14,7 +14,7 @@ use crate::virtual_members::resolve_class_fully_cached;
 use super::super::helpers::make_diagnostic;
 use super::super::member_lookup::{
     display_owner_name, has_magic_method_for_access, has_unloadable_ancestor, member_exists,
-    member_exists_relaxed, member_is_public,
+    member_exists_relaxed, member_is_public, restricts_writes,
 };
 use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
 use super::access::MemberAccessSite;
@@ -254,6 +254,7 @@ impl UnknownMemberPass<'_> {
             access.member_name,
             access.is_static,
             access.is_method_call,
+            access.usage,
             current_class,
             binds_scope,
             self.class_loader(),
@@ -317,7 +318,10 @@ impl UnknownMemberPass<'_> {
                     || !self.eloquent_rejects_missing_attributes(c)
                     || has_magic_method_for_access(c, is_static, false, true))
         };
-        if !is_method_call && base_classes.iter().any(|c| get_accepts(c)) {
+        // `__get` says nothing about a write to a property the class declares,
+        // which needs the merged class to judge.
+        let is_write = access.usage.is_write();
+        if !is_method_call && !is_write && base_classes.iter().any(|c| get_accepts(c)) {
             return (MemberCheckResult::Ok, diagnostics);
         }
         if base_classes.iter().any(|c| c.name == "stdClass") {
@@ -336,7 +340,8 @@ impl UnknownMemberPass<'_> {
         // settles only the public case and lets everything else fall
         // through to the merged classes below.
         if base_classes.iter().any(|c| {
-            member_is_public(c, member_name, is_static, is_method_call)
+            (member_is_public(c, member_name, is_static, is_method_call)
+                && !(is_write && restricts_writes(c, member_name, is_static)))
                 || (access.relaxed_lookup && member_exists_relaxed(c, member_name))
         }) {
             return (MemberCheckResult::Ok, diagnostics);
@@ -361,6 +366,11 @@ impl UnknownMemberPass<'_> {
                 }
             })
             .collect();
+
+        // ── A write PHP rejects whatever `__get` answers for ────────
+        if is_write && self.push_inaccessible_member(access, &resolved_classes, &mut diagnostics) {
+            return (MemberCheckResult::Ok, diagnostics);
+        }
 
         // ── Suppress property access on __get classes (resolved) ────
         if !is_method_call && resolved_classes.iter().any(|c| get_accepts(c)) {

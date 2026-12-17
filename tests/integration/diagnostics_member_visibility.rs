@@ -787,27 +787,220 @@ class Cousin extends Root {
 
 // ─── More magic handlers ────────────────────────────────────────────────────
 
-// PHP would fatal on the read below — `__unset` does not answer for one.
-// The span the check runs on records that a property was accessed, not
-// whether it was read, written, or unset, so the exact handler cannot be
-// required and any of the four stands the check down.
-#[test]
-fn any_property_handler_stands_the_check_down_for_now() {
-    let php = r#"<?php
-class Bag {
-    private string $hidden = 'x';
-
-    public function __unset(string $name): void {}
+/// The statements of `body`, each on a line of its own, that are reported
+/// in a function taking a `$o` of the class `Bag` that `members` fill.
+fn rejected_lines<'b>(members: &str, body: &'b str) -> Vec<&'b str> {
+    let php =
+        format!("<?php\nclass Bag {{\n{members}\n}}\nfunction f(Bag $o): void {{\n{body}\n}}\n");
+    let first = members.lines().count() + 4;
+    let lines: Vec<&str> = body.lines().collect();
+    collect(&php)
+        .into_iter()
+        .map(|d| lines[d.range.start.line as usize - first].trim())
+        .collect()
 }
 
-$bag = new Bag();
-echo $bag->hidden;
-"#;
-    assert!(
-        messages(php).is_empty(),
-        "a property handler anywhere on the class stands the check down: {:?}",
-        messages(php)
+/// Every way of using a property, spelled on `$o->p` (an array) unless the
+/// use needs something else.
+const USES: &str = "echo $o->p;
+    $o->p = [];
+    $o->p .= 'x';
+    $o->p++;
+    --$o->p;
+    unset($o->p);
+    $o->p[] = 1;
+    unset($o->p[0]);
+    $r = &$o->p;
+    foreach ($o->p as &$v) {}
+    foreach ([1] as $o->p) {}
+    foreach ([1] as $o->p => $v) {}
+    [$o->p] = [1];
+    $copy = clone($o, ['p' => []]);
+    $ok = isset($o->p);
+    $ok = empty($o->p['x']);
+    $ok = $o->p ?? 1;";
+
+#[test]
+fn only_get_answers_for_reads_and_for_writes_through_the_value() {
+    assert_eq!(
+        rejected_lines(
+            "private array $p = []; public function __get(string $n): mixed { return 1; }",
+            USES
+        ),
+        [
+            "$o->p = [];",
+            "$o->p .= 'x';",
+            "$o->p++;",
+            "--$o->p;",
+            "unset($o->p);",
+            "foreach ([1] as $o->p) {}",
+            "foreach ([1] as $o->p => $v) {}",
+            "[$o->p] = [1];",
+            "$copy = clone($o, ['p' => []]);",
+        ]
     );
+}
+
+#[test]
+fn only_set_answers_for_plain_writes() {
+    assert_eq!(
+        rejected_lines(
+            "private array $p = []; public function __set(string $n, mixed $v): void {}",
+            USES
+        ),
+        [
+            "echo $o->p;",
+            "$o->p .= 'x';",
+            "$o->p++;",
+            "--$o->p;",
+            "unset($o->p);",
+            "$o->p[] = 1;",
+            "unset($o->p[0]);",
+            "$r = &$o->p;",
+            "foreach ($o->p as &$v) {}",
+        ]
+    );
+}
+
+#[test]
+fn only_unset_answers_for_unset() {
+    assert_eq!(
+        rejected_lines(
+            "private array $p = []; public function __unset(string $n): void {}",
+            "echo $o->p;\n$o->p = [];\nunset($o->p);\n$ok = isset($o->p);"
+        ),
+        ["echo $o->p;", "$o->p = [];"]
+    );
+}
+
+#[test]
+fn isset_answers_for_nothing_but_needs_no_handler() {
+    let body = "echo $o->p;\n$ok = isset($o->p);\n$ok = $o->p ?? 1;\n$ok = $o->p->q ?? 1;";
+    for members in [
+        "private ?Bag $p = null; private int $q = 1;",
+        "private ?Bag $p = null; private int $q = 1; public function __isset(string $n): bool { return true; }",
+    ] {
+        assert_eq!(rejected_lines(members, body), ["echo $o->p;"]);
+    }
+}
+
+#[test]
+fn a_class_with_get_and_set_takes_every_read_and_write() {
+    assert_eq!(
+        rejected_lines(
+            "private array $p = []; public function __get(string $n): mixed { return 1; } public function __set(string $n, mixed $v): void {}",
+            USES
+        ),
+        ["unset($o->p);"]
+    );
+}
+
+// ─── Asymmetric visibility ──────────────────────────────────────────────────
+
+#[test]
+fn a_private_set_property_is_readable_but_not_writable_from_outside() {
+    assert_eq!(
+        rejected_lines("public private(set) array $p = [];", USES),
+        [
+            "$o->p = [];",
+            "$o->p .= 'x';",
+            "$o->p++;",
+            "--$o->p;",
+            "unset($o->p);",
+            "$o->p[] = 1;",
+            "unset($o->p[0]);",
+            "$r = &$o->p;",
+            "foreach ($o->p as &$v) {}",
+            "foreach ([1] as $o->p) {}",
+            "foreach ([1] as $o->p => $v) {}",
+            "[$o->p] = [1];",
+            "$copy = clone($o, ['p' => []]);",
+        ]
+    );
+}
+
+#[test]
+fn a_magic_method_does_not_answer_for_a_write_the_set_visibility_rejects() {
+    assert_eq!(
+        rejected_lines(
+            "private(set) int $p = 1; public function __get(string $n): mixed { return 1; } public function __set(string $n, mixed $v): void {} public function __unset(string $n): void {}",
+            "echo $o->p;\n$o->p = 2;\nunset($o->p);"
+        ),
+        ["$o->p = 2;", "unset($o->p);"]
+    );
+}
+
+#[test]
+fn an_object_in_a_private_set_property_can_be_changed() {
+    assert_eq!(
+        rejected_lines(
+            "public private(set) ArrayObject $p; public int $n = 0; public private(set) Bag $o; /** @var array<int, Bag> */ public private(set) array $all = [];",
+            "$o->p[] = 1;\n$r = &$o->p;\n$o->o->n = 1;\n$o->all[0]->n = 1;\necho $o->all[0]->n;"
+        ),
+        ["$o->all[0]->n = 1;"]
+    );
+}
+
+#[test]
+fn set_visibility_messages_name_the_write() {
+    let php = r#"<?php
+class Post {
+    public private(set) array $tags = [];
+    public protected(set) int $views = 0;
+    public private(set) static int $count = 0;
+    public function __construct(public private(set) string $title = '') {}
+}
+$post = new Post();
+$post->title = 'x';
+unset($post->title);
+$post->tags[] = 'x';
+$post->views++;
+Post::$count = 1;
+"#;
+    assert_eq!(
+        messages(php),
+        [
+            "Cannot modify private(set) property Post::$title from outside its declaring class",
+            "Cannot unset private(set) property Post::$title from outside its declaring class",
+            "Cannot indirectly modify private(set) property Post::$tags from outside its declaring class",
+            "Cannot modify protected(set) property Post::$views from outside Post or its subclasses",
+            "Cannot modify private(set) static property Post::$count from outside its declaring class",
+        ]
+    );
+}
+
+#[test]
+fn set_visibility_is_judged_against_the_scope_of_the_write() {
+    let php = r#"<?php
+trait Counts {
+    public private(set) int $hits = 0;
+    public function hit(): void { $this->hits++; }
+}
+class Post {
+    use Counts;
+    public private(set) string $title = '';
+    public protected(set) int $views = 0;
+    public private(set) static int $count = 0;
+    public static function make(): self {
+        $post = new self();
+        $post->title = 'x';
+        $post->hits = 1;
+        self::$count++;
+        return $post;
+    }
+}
+class Draft extends Post {
+    public function edit(Post $other): void {
+        $other->views = 1;
+        $this->views = 1;
+        $this->title = 'x';
+        $this->hits = 2;
+        static::$count = 2;
+    }
+}
+"#;
+    let lines: Vec<u32> = collect(php).iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [22, 23, 24]);
 }
 
 #[test]

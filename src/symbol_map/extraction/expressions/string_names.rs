@@ -210,6 +210,7 @@ fn array_callable_span(
             docblock_ref: DocblockMemberRef::No,
             is_array_callable: true,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     }
 }

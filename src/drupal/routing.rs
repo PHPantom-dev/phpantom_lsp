@@ -433,6 +433,7 @@ pub(crate) fn routing_value_spans(content: &str) -> Vec<SymbolSpan> {
                                 docblock_ref: DocblockMemberRef::No,
                                 is_array_callable: false,
                                 is_nullsafe: false,
+                                usage: crate::symbol_map::PropertyUse::Read,
                             },
                         });
                     }

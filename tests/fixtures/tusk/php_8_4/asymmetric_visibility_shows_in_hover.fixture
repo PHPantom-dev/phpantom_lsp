@@ -3,7 +3,6 @@
 // php: 8.5
 // feature: hover
 // expect: private(set)
-// ignore: hover leaves out asymmetric visibility
 ---
 <?php
 namespace App;

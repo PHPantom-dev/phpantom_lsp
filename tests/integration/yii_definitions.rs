@@ -124,6 +124,7 @@ final class Mailer
     public readonly string $from;
     protected string $secret = '';
     private int $sent = 0;
+    public private(set) int $failed = 0;
 
     public function __construct(private Logger $logger, string ...$headers) {}
 
@@ -158,6 +159,7 @@ return [
         'setTimeout()-again' => [6],
         '$secret' => 'x',
         '$sent' => 1,
+        '$failed' => 1,
         'reset()' => [],
         '$from' => 'me',
         '$retries' => 'three',
@@ -511,6 +513,8 @@ async fn keys_a_definition_does_not_take_are_reported() {
             "Cannot set protected property App\\Blog\\Mailer::$secret from a definition"
                 .to_string(),
             "Cannot set private property App\\Blog\\Mailer::$sent from a definition".to_string(),
+            "Cannot set private(set) property App\\Blog\\Mailer::$failed from a definition"
+                .to_string(),
             "Cannot call protected method App\\Blog\\Mailer::reset() from a definition".to_string(),
         ]
     );

@@ -109,6 +109,7 @@ impl Backend {
         }
         for property in class.properties.iter() {
             if property.visibility != Visibility::Public
+                || property.write_visibility() != Visibility::Public
                 || property.is_static
                 || property.is_readonly
             {

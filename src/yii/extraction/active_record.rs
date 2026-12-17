@@ -130,6 +130,7 @@ fn emit_attribute(object: &Expression<'_>, start: u32, end: u32, ctx: &mut Extra
             docblock_ref: DocblockMemberRef::YiiAttribute,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: crate::symbol_map::PropertyUse::Read,
         },
     });
 }

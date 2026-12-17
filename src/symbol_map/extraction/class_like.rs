@@ -480,6 +480,7 @@ pub(super) fn extract_from_trait_alias_adaptation<'a>(
                     docblock_ref: DocblockMemberRef::No,
                     is_array_callable: false,
                     is_nullsafe: false,
+                    usage: PropertyUse::Read,
                 },
             });
         }
@@ -500,6 +501,7 @@ pub(super) fn extract_from_trait_alias_adaptation<'a>(
                 docblock_ref: DocblockMemberRef::No,
                 is_array_callable: false,
                 is_nullsafe: false,
+                usage: PropertyUse::Read,
             },
         });
     }
@@ -551,6 +553,7 @@ fn extract_absolute_method_reference(
             docblock_ref: DocblockMemberRef::No,
             is_array_callable: false,
             is_nullsafe: false,
+            usage: PropertyUse::Read,
         },
     });
 }
