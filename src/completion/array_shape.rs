@@ -488,7 +488,7 @@ impl Backend {
                 if patched == content {
                     Some((t, Cow::Borrowed(file_ctx.classes.as_slice())))
                 } else {
-                    Some((t, Cow::Owned(self.parse_patched_classes(&patched))))
+                    Some((t, Cow::Owned(self.reparse_file(&patched).classes)))
                 }
             }
             None => {
@@ -496,9 +496,10 @@ impl Backend {
                 if patched == content {
                     return None;
                 }
-                let patched_classes = self.parse_patched_classes(&patched);
+                let reparsed = self.reparse_file(&patched);
+                let patched_classes = reparsed.classes.clone();
                 let patched_offset = position_to_offset(&patched, position);
-                let patched_ctx = self.with_reparsed_classes(file_ctx, patched_classes.clone());
+                let patched_ctx = self.with_reparsed_file(file_ctx, reparsed);
                 let raw_type = self.resolve_variable_raw_type(
                     var_name,
                     &patched,
@@ -533,8 +534,9 @@ impl Backend {
         );
         let subject_end = subject_end as u32;
 
-        let classes = self.parse_patched_classes(&patched);
-        let patched_ctx = self.with_reparsed_classes(file_ctx, classes.clone());
+        let reparsed = self.reparse_file(&patched);
+        let classes = reparsed.classes.clone();
+        let patched_ctx = self.with_reparsed_file(file_ctx, reparsed);
         let loaders = self.file_loaders(&patched_ctx);
 
         let raw_type = with_parsed_program(&patched, "array_key_subject", |program, source| {
@@ -549,14 +551,6 @@ impl Backend {
             resolve_expression_type(expr, &loaders.var_ctx_at(source, expr.span().start.offset))
         })?;
         Some((raw_type, Cow::Owned(classes)))
-    }
-
-    /// The classes a patched copy of the current file declares.
-    fn parse_patched_classes(&self, patched: &str) -> Vec<Arc<ClassInfo>> {
-        self.parse_php_resolved(patched)
-            .into_iter()
-            .map(Arc::new)
-            .collect()
     }
 
     /// Build completion items for `$_SERVER` superglobal keys.

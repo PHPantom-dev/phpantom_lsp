@@ -33,6 +33,7 @@
 //! - [`error_format`]: Human-readable formatting for Mago parse errors
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 mod anonymous;
 mod ast_helpers;
@@ -154,6 +155,39 @@ impl Backend {
                 cls
             })
             .collect()
+    }
+
+    /// The classes and functions `content`, a patched copy of a file,
+    /// declares, with their names resolved the way an indexed file's are.
+    pub(crate) fn reparse_file(&self, content: &str) -> ReparsedFile {
+        let _parse_guard = with_parse_cache(content);
+        let classes = self
+            .parse_php_resolved(content)
+            .into_iter()
+            .map(Arc::new)
+            .collect();
+        let php_version = Some(self.php_version());
+        let functions = with_parsed_program(content, "reparse_file", |program, content| {
+            let doc_ctx = DocblockCtx {
+                trivias: program.trivia.as_slice(),
+                content,
+                php_version,
+                reads_since: false,
+                use_map: HashMap::new(),
+                namespace: None,
+            };
+            let decls = Self::collect_file_declarations(program, &doc_ctx);
+            let mut functions = Self::extract_file_functions(program, &decls, &doc_ctx);
+            Self::qualify_function_names(
+                &mut functions,
+                &decls.namespace_spans,
+                &decls.use_map,
+                &decls.symbol_imports.constants,
+                &decls.namespace,
+            );
+            functions
+        });
+        ReparsedFile { classes, functions }
     }
 
     /// Version-aware variant of [`parse_php`].

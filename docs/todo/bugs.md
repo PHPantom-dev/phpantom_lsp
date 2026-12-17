@@ -288,65 +288,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1133. A real class shipped inside a stub package is not found
-
-**Impact: Low · Complexity: Low**
-
-`jetbrains/phpstorm-stubs` is recognised as a stub package, so its
-declarations describe PHP itself. It also ships one ordinary class,
-`JetBrains\PHPStormStub\PhpStormStubsMap`, which Composer loads through
-its `files` autoload. That class is reported as not found
-(`unknown_class`, then `unresolved_member_access` on its constants), as in
-PHPStan's `tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php`.
-A run can still find it by accident when an unrelated lookup parses its
-file first, so the result depends on what else was analysed. A class a stub package's Composer autoload
-declares should be indexed as ordinary vendor code.
-
-### B1137. A function declared below an unclosed string is not found
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-$x = later();
-$x['          // no completion: `later()` is unknown
-
-/** @return array{after: string} */
-function later(): array { return []; }
-```
-
-The string left open at the cursor swallows the rest of the file, so the
-parse that follows the keystroke drops every function declared below it
-from the index. Completion and signature help recover the classes by
-re-parsing a patched copy of the file (`Backend::with_reparsed_classes`),
-but the function loader still reads the index. The same goes for indexing
-the call directly (`later()['`). An editor that closes the quote itself
-does not run into it.
-
-**Fix:** let a re-parsed `FileContext` carry the functions its patched
-copy declares as well, and have `function_loader` read those before the
-index.
-
-### B1140. The workspace scanner misses or truncates PHP declarations
-
-**Impact: High · Complexity: Medium**
-
-The fast scan in `src/classmap_scanner/lexer.rs` can put a declaration
-under a name no file declares. Before the full parse, a lookup can then
-miss the right file or pick the wrong one.
-
-| PHP | Expected | Found by `find_symbols` |
-| --- | --- | --- |
-| `namespace Café; class Démo {}` | `Café\Démo` | `Caf\D` |
-| `NAMESPACE Shop; class Product {}` | `Shop\Product` | `Product` |
-| `CLASS Example {}` | `Example` | Nothing |
-| `class/**/Commented {}` | `Commented` | Nothing |
-| `function &getRef() {}` | `getRef` | Nothing |
-| `const A = 1, B = 2;` | `A` and `B` | `A` |
-
-Check the keyword prefilter as well as the lexer. Compare the names with
-the parser across the class, header and full scans where applicable.
-Include a file declaring the truncated name to catch false matches.
-Measure the cost on a cold workspace scan.
+No outstanding items.
 
 ## Code actions
 

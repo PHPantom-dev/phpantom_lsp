@@ -12,7 +12,6 @@
 //! scanning so that signature help still works on incomplete code.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -625,13 +624,9 @@ impl Backend {
             // a re-parsed AST so resolution can find class context.
             let patched = Self::patch_content_for_signature(content, position);
             if patched != content {
-                let patched_classes: Vec<Arc<crate::types::ClassInfo>> = self
-                    .parse_php_resolved(&patched)
-                    .into_iter()
-                    .map(Arc::new)
-                    .collect();
-                if !patched_classes.is_empty() {
-                    let patched_ctx = self.with_reparsed_classes(&ctx, patched_classes);
+                let reparsed = self.reparse_file(&patched);
+                if !reparsed.is_empty() {
+                    let patched_ctx = self.with_reparsed_file(&ctx, reparsed);
                     if let Some(result) =
                         self.resolve_signature(&site, &patched, position, &patched_ctx)
                     {

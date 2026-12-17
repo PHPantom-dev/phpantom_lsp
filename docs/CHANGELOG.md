@@ -555,6 +555,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Return types read from a function's body see its namespace's constants.** A function with no return type that returns an unqualified constant of its own namespace returns that constant's type.
 - **A guarded copy of a class no longer hides the real one.** A fallback declared behind `if (! class_exists(Foo::class))` or `if (false)` gives way to the class Composer would autoload, so members only the real class has are no longer reported unknown.
 - **A class declared in more than one file reads its own members.** Inside each declaration of a class that several files declare, such as a polyfill's variants, `$this`, `self` and `static` see the members declared there, not another file's.
+- **Declarations are found however they are written.** A class, function or constant is no longer unknown, or listed under a cut-off name, because its name or namespace has accented letters, its keyword is in upper case, a comment follows the keyword, the function returns by reference (`function &getRef()`), or it is a later name in `const A = 1, B = 2;`. A namespaced `define('App\\DEBUG', true)` no longer hides the code below it, and text outside the PHP tags is no longer read as code.
+- **`PhpStormStubsMap` resolves.** In a project that installs `jetbrains/phpstorm-stubs`, `JetBrains\PHPStormStub\PhpStormStubsMap` and its constants are no longer reported as not found.
 
 #### Type checking
 
@@ -696,6 +698,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Paths concatenated from several strings resolve.** `require 'lib/' . 'file.php'` and `require __DIR__ . '/lib/' . 'file.php'` now link to the file and work with go-to-definition. Laravel, Symfony and Yii paths written this way resolve too, as do Symfony route imports that start with `dirname(__DIR__)`.
 - **Deleted files drop out of workspace diagnostics.** With workspace diagnostics on, every file that once had a problem was sent to the editor again on each update for the rest of the session, even after it was fixed or deleted. It is now cleared once and then left out.
 - **Closing a file without saving clears its unsaved problems.** With workspace diagnostics on, an editor that requests diagnostics could keep listing a problem that only existed in the discarded edit.
+- **Array keys of a function declared further down the file.** Typing `$x['` or `later()['` without the closing quote now offers the keys when the function that returns the array is declared below the cursor.
 
 #### Code actions
 

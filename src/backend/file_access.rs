@@ -267,7 +267,7 @@ impl Backend {
             resolved_names: state.resolved_names.clone(),
             pest_uses: self.pest_uses_for(uri),
             uri: Some(Arc::from(uri)),
-            reparsed: false,
+            reparsed: None,
         }
     }
 

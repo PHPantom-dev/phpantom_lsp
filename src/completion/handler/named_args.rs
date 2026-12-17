@@ -5,8 +5,6 @@
 //! [`Backend::collect_named_arg_items`] is called up front by
 //! [`super::handle_completion`] and merged into the final response.
 
-use std::sync::Arc;
-
 use tower_lsp_server::gen_lsp_types::{CompletionItem, Position};
 
 use crate::Backend;
@@ -80,13 +78,9 @@ impl Backend {
         if params.is_empty() {
             let patched = Self::patch_content_at_cursor(content, position);
             if patched != content {
-                let patched_classes: Vec<Arc<crate::types::ClassInfo>> = self
-                    .parse_php_resolved(&patched)
-                    .into_iter()
-                    .map(Arc::new)
-                    .collect();
-                if !patched_classes.is_empty() {
-                    let patched_ctx = self.with_reparsed_classes(ctx, patched_classes);
+                let reparsed = self.reparse_file(&patched);
+                if !reparsed.is_empty() {
+                    let patched_ctx = self.with_reparsed_file(ctx, reparsed);
                     params =
                         self.resolve_named_arg_params(&na_ctx, &patched, position, &patched_ctx);
                 }

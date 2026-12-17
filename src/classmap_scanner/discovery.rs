@@ -700,7 +700,15 @@ fn read_phpstorm_stubs_map(
             .map(|(symbol, file)| ((symbol.clone(), dir.join(file)), (symbol, origin)))
             .unzip()
     };
-    let (classmap, class_origins) = section("CLASSES");
+    let (mut classmap, mut class_origins) = section("CLASSES");
+    // The map lists what describes PHP. The class holding it is an ordinary
+    // one that Composer autoloads, which nothing else would index.
+    for class in super::find_classes(content.as_bytes()) {
+        class_origins.entry(class.clone()).or_insert(origin);
+        classmap
+            .entry(class)
+            .or_insert_with(|| dir.join(PHPSTORM_STUBS_MAP));
+    }
     let (function_index, function_origins) = section("FUNCTIONS");
     let (constant_index, constant_origins) = section("CONSTANTS");
     Some(WorkspaceScanResult {

@@ -733,3 +733,35 @@ fn a_stub_path_that_is_not_phpstorm_stubs_is_left_as_written() {
     let range = backend.find_or_load_function(&["range"]).unwrap();
     assert!(range.conditional_return.is_none());
 }
+
+#[test]
+fn the_class_a_phpstorm_stubs_checkout_autoloads_is_indexed() {
+    const MAP_CLASS: &str = "JetBrains\\PHPStormStub\\PhpStormStubsMap";
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    install_packages(
+        root,
+        &[(
+            "jetbrains/phpstorm-stubs",
+            "library",
+            &[
+                (
+                    "PhpStormStubsMap.php",
+                    "<?php\nnamespace JetBrains\\PHPStormStub;\nfinal class PhpStormStubsMap\n{\nconst CLASSES = array (\n);\n\nconst FUNCTIONS = array (\n  'range' => 'standard/standard_8.php',\n);\n\nconst CONSTANTS = array (\n);\n}\n",
+                ),
+                ("standard/standard_8.php", RANGE_STUB),
+                ("tests/Helper.php", "<?php\nclass StubsTestHelper {}\n"),
+            ],
+        )],
+    );
+    let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
+    backend.rescan_composer_indexes(root, &[]);
+
+    let map = backend.find_or_load_class(MAP_CLASS).unwrap();
+    assert!(
+        map.constants
+            .iter()
+            .any(|constant| constant.name == "FUNCTIONS")
+    );
+    assert!(backend.find_or_load_class("StubsTestHelper").is_none());
+}

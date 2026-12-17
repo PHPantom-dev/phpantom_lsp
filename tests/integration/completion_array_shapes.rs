@@ -4817,6 +4817,8 @@ async fn test_array_shape_key_completion_on_expressions() {
         ("strlen(test()['|", &["name", "age"]),
         ("strlen(test()['|']);", &["name", "age"]),
         ("later()['|'];", &["after"]),
+        ("later()['|", &["after"]),
+        ("$x = later();\n    $x['|", &["after"]),
         ("(new Storage())->getData()[|]", &["name", "meta"]),
         ("(new Storage())->getData()['|", &["name", "meta"]),
         ("$storage->getData()['|'];", &["name", "meta"]),
@@ -4835,6 +4837,32 @@ async fn test_array_shape_key_completion_on_expressions() {
     for (code, expected) in cases {
         let text = SHAPE_SOURCES.replace("INSIDE", "").replace("OUTSIDE", code);
         assert_eq!(keys_at_marker(&text).await, *expected, "for {code}");
+    }
+}
+
+/// The function a name means is decided by PHP's rule even when only a
+/// re-parse of the file knows it: the namespace's own, else the global one.
+#[tokio::test]
+async fn test_array_shape_keys_of_a_function_below_an_unclosed_string() {
+    let source = |call: &str| {
+        format!(
+            "<?php\nnamespace App {{\n    $x = {call}();\n    $x['|\n\n    \
+             /** @return array{{own: string}} */\n    \
+             function later(): array {{ return []; }}\n}}\n\
+             namespace {{\n    /** @return array{{global: string}} */\n    \
+             function later(): array {{ return []; }}\n    \
+             /** @return array{{only: string}} */\n    \
+             function fallback(): array {{ return []; }}\n}}\n"
+        )
+    };
+    for (call, expected) in [
+        ("later", &["own"][..]),
+        ("\\later", &["global"]),
+        ("namespace\\later", &["own"]),
+        ("fallback", &["only"]),
+        ("\\App\\fallback", &[]),
+    ] {
+        assert_eq!(keys_at_marker(&source(call)).await, *expected, "for {call}");
     }
 }
 

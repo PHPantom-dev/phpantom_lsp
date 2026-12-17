@@ -204,11 +204,9 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
     // call needs them, since few files make one.
     let mut import_offsets: Vec<usize> = Vec::new();
     let len = content.len();
-    let mut i = 0;
 
-    // Brace depth tracking for top-level `function` / `const` detection
-    // (`SYMBOLS` only). Depth 0 = top-level, depth 1 = inside a
-    // class/namespace block.
+    // Brace depth tracking for top-level `const` detection (`SYMBOLS`
+    // only). Depth 0 = top-level, depth 1 = inside a class/namespace block.
     let mut brace_depth: u32 = 0;
     let mut in_braced_namespace = false;
     // The brace depth at which the current namespace was opened.
@@ -226,106 +224,216 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
     // the next `{` opens one.
     let mut body_pending = false;
 
-    // State flags
-    let mut in_line_comment = false;
-    let mut in_block_comment = false;
-    let mut in_single_string = false;
-    let mut in_double_string = false;
-    let mut in_heredoc = false;
-    let mut heredoc_id: &[u8] = &[];
-
+    let mut i = skip_inline_html(content, 0);
     while i < len {
-        // ── Skip: line comment (memchr to newline) ──────────────────
-        if in_line_comment {
-            if let Some(pos) = memchr(b'\n', &content[i..]) {
-                i += pos + 1;
-            } else {
-                break; // rest of file is a comment
-            }
-            in_line_comment = false;
-            continue;
-        }
-
-        // ── Skip: block comment (memmem to "*/") ────────────────────
-        if in_block_comment {
-            if let Some(pos) = memmem::find(&content[i..], b"*/") {
-                i += pos + 2;
-                in_block_comment = false;
-            } else {
-                break; // unclosed block comment
-            }
-            continue;
-        }
-
-        // ── Skip: single-quoted string (memchr to '\'' or '\\') ────
-        if in_single_string {
-            match memchr2_single_string(&content[i..]) {
-                Some((offset, b'\\')) => {
-                    i += offset + 2; // skip escaped char
-                }
-                Some((offset, _)) => {
-                    // Found closing quote
-                    i += offset + 1;
-                    in_single_string = false;
-                }
-                None => break, // unclosed string
-            }
-            continue;
-        }
-
-        // ── Skip: double-quoted string (memchr to '"' or '\\') ─────
-        if in_double_string {
-            match memchr2_double_string(&content[i..]) {
-                Some((offset, b'\\')) => {
-                    i += offset + 2; // skip escaped char
-                }
-                Some((offset, _)) => {
-                    // Found closing quote
-                    i += offset + 1;
-                    in_double_string = false;
-                }
-                None => break, // unclosed string
-            }
-            continue;
-        }
-
-        // ── Skip: heredoc / nowdoc (memchr to newline) ──────────────
-        if in_heredoc {
-            let line_start = i;
-            // Skip leading whitespace (PHP 7.3+ flexible heredoc)
-            while i < len && (content[i] == b' ' || content[i] == b'\t') {
-                i += 1;
-            }
-            if i + heredoc_id.len() <= len && &content[i..i + heredoc_id.len()] == heredoc_id {
-                let after = i + heredoc_id.len();
-                if after >= len
-                    || content[after] == b';'
-                    || content[after] == b'\n'
-                    || content[after] == b'\r'
-                    || content[after] == b','
-                    || content[after] == b')'
-                {
-                    in_heredoc = false;
-                    i = after;
-                    continue;
-                }
-            }
-            // Skip to next line
-            i = line_start;
-            if let Some(pos) = memchr(b'\n', &content[i..]) {
-                i += pos + 1;
-            } else {
-                break; // rest of file is inside heredoc
-            }
-            continue;
-        }
-
-        // ── Main code parsing ───────────────────────────────────────
         let b = content[i];
 
-        // Braces for depth tracking
-        if SYMBOLS {
-            if b == b'{' {
+        // ── Words ───────────────────────────────────────────────────
+        // Read whole, so a keyword never matches inside a longer name.
+        if is_name_byte(b) {
+            let start = i;
+            i += 1;
+            while i < len && is_name_byte(content[i]) {
+                i += 1;
+            }
+            let word = &content[start..i];
+            let Some(keyword) = keyword_of(word) else {
+                continue;
+            };
+            let before = &content[..start];
+            // The name of a member: `$node->class`, `Foo::class`.
+            if before.ends_with(b"->") || before.ends_with(b"::") {
+                continue;
+            }
+            // A part of a longer name (`Foo\Enum`), which only the calls
+            // may be, spelled from the global namespace (`\define()`).
+            if let Some(qualifier) = before.strip_suffix(b"\\")
+                && (!matches!(keyword, Keyword::Define | Keyword::ClassAlias)
+                    || qualifier.last().is_some_and(|&c| is_name_byte(c)))
+            {
+                continue;
+            }
+
+            match keyword {
+                Keyword::Global => {
+                    if GLOBALS {
+                        read_global_names(content, &mut i, &mut result.globals.imported);
+                    }
+                }
+
+                Keyword::Namespace => {
+                    let mut j = i;
+                    skip_trivia(content, &mut j);
+                    // `namespace\foo()` is a relative name, and without a
+                    // name or a block the word is something else again
+                    // (`const NAMESPACE = 'app';`).
+                    let name = match content.get(j) {
+                        Some(b'{') => &[],
+                        Some(&c) if is_name_start(c) => read_name_bytes(content, &mut j),
+                        // Back to the global namespace, unless it is an
+                        // enum case of that name.
+                        Some(b';') if !before.trim_ascii_end().ends_with(b"case") => &[],
+                        _ => continue,
+                    };
+                    namespace = String::from_utf8_lossy(name).into_owned();
+                    if !namespace.is_empty() && !namespace.ends_with('\\') {
+                        namespace.push('\\');
+                    }
+                    imports.clear();
+                    import_offsets.clear();
+                    i = j;
+
+                    // A braced namespace ends at its closing brace.
+                    skip_trivia(content, &mut j);
+                    if SYMBOLS && content.get(j) == Some(&b'{') {
+                        in_braced_namespace = true;
+                        namespace_brace_depth = brace_depth;
+                        brace_depth += 1;
+                        i = j + 1;
+                    }
+                }
+
+                // An import, outside every body: inside a class body `use`
+                // names a trait, and after a closure's parameters it lists
+                // captured variables, which start with `(` instead of a
+                // name.
+                Keyword::Use => {
+                    if SYMBOLS && !in_body {
+                        if HEADERS {
+                            read_imports(content, &mut i, Some(&mut imports));
+                        } else {
+                            import_offsets.push(i);
+                            read_imports(content, &mut i, None);
+                        }
+                    }
+                }
+
+                Keyword::Class | Keyword::Interface | Keyword::Trait | Keyword::Enum => {
+                    let mut j = i;
+                    skip_trivia(content, &mut j);
+                    let Some(name) =
+                        read_identifier(content, &mut j).filter(|name| !continues_expression(name))
+                    else {
+                        // An anonymous class, `new class(…) {` or
+                        // `new class extends Foo {`: its body still holds
+                        // methods, not functions.  Reading the `extends`
+                        // left `j` past it.
+                        if SYMBOLS
+                            && !in_body
+                            && keyword == Keyword::Class
+                            && (matches!(content.get(j), Some(b'(' | b'{'))
+                                || is_name_byte(content[j - 1]) && j > i)
+                        {
+                            body_pending = true;
+                        }
+                        continue;
+                    };
+                    i = j;
+                    if SYMBOLS && !in_body {
+                        body_pending = true;
+                    }
+                    let fqn = format!("{namespace}{}", String::from_utf8_lossy(name));
+                    if HEADERS {
+                        let is_enum = keyword == Keyword::Enum;
+                        let parents = read_parents(content, &mut i, is_enum, &namespace, &imports);
+                        result.headers.push(ClassHeader {
+                            fqn: fqn.clone(),
+                            parents,
+                        });
+                    }
+                    result.classes.push(fqn);
+                }
+
+                // A function outside every class-like and function body, or
+                // with `HEADERS` a method inside one.
+                Keyword::Function => {
+                    if !SYMBOLS || (in_body && !HEADERS) {
+                        continue;
+                    }
+                    let mut j = i;
+                    skip_trivia(content, &mut j);
+                    if content.get(j) == Some(&b'&') {
+                        j += 1;
+                        skip_trivia(content, &mut j);
+                    }
+                    if !in_body && content.get(j) == Some(&b'(') {
+                        // A closure.
+                        body_pending = true;
+                    } else if let Some(name) = read_identifier(content, &mut j) {
+                        i = j;
+                        let name = String::from_utf8_lossy(name);
+                        if in_body {
+                            push_method_name(&mut result.methods, &name);
+                        } else {
+                            body_pending = true;
+                            result.functions.push(format!("{namespace}{name}"));
+                        }
+                    }
+                }
+
+                // define('NAME', ...)
+                Keyword::Define => {
+                    if !SYMBOLS || names_class(before) {
+                        continue;
+                    }
+                    let mut j = i;
+                    skip_trivia(content, &mut j);
+                    if content.get(j) == Some(&b'(') {
+                        i = j + 1;
+                        skip_trivia(content, &mut i);
+                        if let Some(name) = read_define_name(content, &mut i) {
+                            result.constants.push(name);
+                        }
+                    }
+                }
+
+                // class_alias(Original::class, 'Alias'), outside every
+                // function and class body, where it runs as the file is
+                // included.
+                Keyword::ClassAlias => {
+                    if !SYMBOLS || in_body {
+                        continue;
+                    }
+                    let mut j = i;
+                    skip_trivia(content, &mut j);
+                    if content.get(j) == Some(&b'(') {
+                        i = j + 1;
+                        if !HEADERS {
+                            for &offset in &import_offsets {
+                                let mut at = offset;
+                                read_imports(content, &mut at, Some(&mut imports));
+                            }
+                            import_offsets.clear();
+                        }
+                        if let Some(alias) = read_class_alias(content, &mut i, &namespace, &imports)
+                        {
+                            result.class_aliases.push(alias);
+                        }
+                    }
+                }
+
+                // const A = …, B = …; (top-level only: depth 0 outside a
+                // braced namespace, or directly inside one)
+                Keyword::Const => {
+                    let top_level_depth = if in_braced_namespace {
+                        namespace_brace_depth + 1
+                    } else {
+                        0
+                    };
+                    if SYMBOLS && brace_depth == top_level_depth {
+                        read_constant_names(content, i, &namespace, &mut result.constants);
+                    }
+                }
+
+                // What follows is data, not code.
+                Keyword::HaltCompiler => break,
+            }
+            continue;
+        }
+
+        match b {
+            // Braces for depth tracking
+            b'{' if SYMBOLS => {
                 if body_pending {
                     body_pending = false;
                     in_body = true;
@@ -333,9 +441,8 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
                 }
                 brace_depth += 1;
                 i += 1;
-                continue;
             }
-            if b == b'}' {
+            b'}' if SYMBOLS => {
                 brace_depth = brace_depth.saturating_sub(1);
                 if in_body && brace_depth == body_brace_depth {
                     in_body = false;
@@ -348,360 +455,264 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
                     import_offsets.clear();
                 }
                 i += 1;
-                continue;
             }
-        }
 
-        // Comments: // and /* */
-        if b == b'/' && i + 1 < len {
-            if content[i + 1] == b'/' {
-                in_line_comment = true;
-                i += 2;
-                continue;
-            }
-            if content[i + 1] == b'*' {
-                if HEADERS {
-                    let end = memmem::find(&content[i + 2..], b"*/").map_or(len, |pos| i + 2 + pos);
-                    read_method_tags(&content[i + 2..end], &mut result.methods);
+            b'/' | b'#' => {
+                let start = i;
+                if !skip_comment(content, &mut i) {
+                    i += 1;
+                } else if HEADERS && content[start..].starts_with(b"/*") {
+                    read_method_tags(&content[start + 2..i], &mut result.methods);
                 }
-                in_block_comment = true;
-                i += 2;
-                continue;
             }
-        }
 
-        // Hash comments (but not PHP attributes #[...])
-        if b == b'#' {
-            if i + 1 < len && content[i + 1] == b'[' {
-                // PHP attribute — skip past it (it's not a comment)
-                i += 1;
-                continue;
-            }
-            in_line_comment = true;
-            i += 1;
-            continue;
-        }
+            b'\'' | b'"' => skip_quoted(content, &mut i),
 
-        // Strings
-        if b == b'\'' {
-            in_single_string = true;
-            i += 1;
-            continue;
-        }
-        if b == b'"' {
-            in_double_string = true;
-            i += 1;
-            continue;
-        }
+            b'<' if content[i..].starts_with(b"<<<") => skip_heredoc(content, &mut i),
 
-        // Heredoc / nowdoc: <<<
-        if b == b'<' && i + 2 < len && content[i + 1] == b'<' && content[i + 2] == b'<' {
-            i += 3;
-            while i < len && content[i] == b' ' {
-                i += 1;
-            }
-            // Skip optional quote (nowdoc uses single quotes)
-            if i < len && (content[i] == b'\'' || content[i] == b'"') {
-                i += 1;
-            }
-            let id_start = i;
-            while i < len && (content[i].is_ascii_alphanumeric() || content[i] == b'_') {
-                i += 1;
-            }
-            if i > id_start {
-                heredoc_id = &content[id_start..i];
-                in_heredoc = true;
-                // Skip closing quote
-                if i < len && (content[i] == b'\'' || content[i] == b'"') {
+            b'?' if content.get(i + 1) == Some(&b'>') => i = skip_inline_html(content, i + 2),
+
+            // A variable, which an assignment may write to a global.  Its
+            // name is skipped whole, so none of it reads as a keyword.  The
+            // parameters of a declaration, between its keyword and its
+            // body, are not assigned.
+            b'$' => {
+                let start = i + 1;
+                i = start;
+                while i < len && is_name_byte(content[i]) {
                     i += 1;
                 }
-                while i < len && content[i] != b'\n' {
-                    i += 1;
-                }
-                if i < len {
-                    i += 1;
-                }
-            }
-            continue;
-        }
-
-        // A variable, which an assignment may write to a global.  Its
-        // name is skipped whole, so none of it reads as a keyword.  The
-        // parameters of a declaration, between its keyword and its body,
-        // are not assigned.
-        if GLOBALS && b == b'$' {
-            let start = i + 1;
-            i = start;
-            while i < len && is_variable_name_byte(content[i]) {
-                i += 1;
-            }
-            if i > start
-                && !content[start].is_ascii_digit()
-                && !body_pending
-                && is_assignment_at(content, i)
-            {
-                let name = String::from_utf8_lossy(&content[start - 1..i]);
-                let globals = &mut result.globals;
-                if (!in_body || globals.imported.iter().any(|seen| *seen == name))
-                    && !globals.assigned.iter().any(|seen| *seen == name)
+                if GLOBALS
+                    && i > start
+                    && !content[start].is_ascii_digit()
+                    && !body_pending
+                    && is_assignment_at(content, i)
                 {
-                    globals.assigned.push(name.into_owned());
-                }
-            }
-            continue;
-        }
-
-        // ── Keyword detection ───────────────────────────────────────
-        // Only match at valid keyword boundaries to avoid matching
-        // property accesses like `$node->class`.
-        if is_keyword_boundary(content, i) {
-            if GLOBALS
-                && b == b'g'
-                && content[i..].starts_with(b"global")
-                && content.get(i + 6).is_some_and(u8::is_ascii_whitespace)
-            {
-                i += 6;
-                read_global_names(content, &mut i, &mut result.globals.imported);
-                continue;
-            }
-
-            if b == b'n'
-                && i + 9 <= len
-                && &content[i..i + 9] == b"namespace"
-                && (i + 9 >= len
-                    || content[i + 9].is_ascii_whitespace()
-                    || content[i + 9] == b';'
-                    || content[i + 9] == b'{')
-            {
-                i += 9;
-                while i < len && content[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-
-                // Braced (`namespace Foo { ... }`) or semicolon form;
-                // either way, read the name.
-                let ns_start = i;
-                while i < len {
-                    let c = content[i];
-                    if c.is_ascii_alphanumeric()
-                        || c == b'_'
-                        || c == b'\\'
-                        || c.is_ascii_whitespace()
+                    let name = String::from_utf8_lossy(&content[start - 1..i]);
+                    let globals = &mut result.globals;
+                    if (!in_body || globals.imported.iter().any(|seen| *seen == name))
+                        && !globals.assigned.iter().any(|seen| *seen == name)
                     {
-                        i += 1;
-                    } else {
-                        break;
+                        globals.assigned.push(name.into_owned());
                     }
                 }
-                namespace = content[ns_start..i]
-                    .iter()
-                    .filter(|&&c| !c.is_ascii_whitespace())
-                    .map(|&c| c as char)
-                    .collect();
-                if !namespace.is_empty() && !namespace.ends_with('\\') {
-                    namespace.push('\\');
-                }
-                imports.clear();
-                import_offsets.clear();
-
-                // A braced namespace ends at its closing brace.
-                if SYMBOLS && i < len && content[i] == b'{' {
-                    in_braced_namespace = true;
-                    namespace_brace_depth = brace_depth;
-                    brace_depth += 1;
-                    i += 1;
-                }
-                continue;
             }
 
-            // An import, outside every body: inside a class body `use`
-            // names a trait, and after a closure's parameters it lists
-            // captured variables, which start with `(` instead of a name.
-            if SYMBOLS
-                && !in_body
-                && b == b'u'
-                && content[i..].starts_with(b"use")
-                && content.get(i + 3).is_some_and(u8::is_ascii_whitespace)
-            {
-                i += 3;
-                if HEADERS {
-                    read_imports(content, &mut i, &mut imports);
-                } else {
-                    import_offsets.push(i);
-                }
-                continue;
-            }
-
-            if let Some(keyword_len) = class_keyword_at(content, i) {
-                let is_enum = b == b'e';
-                i += keyword_len;
-                if SYMBOLS && !in_body {
-                    body_pending = true;
-                }
-                if let Some(name) = read_name(content, &mut i) {
-                    let fqn = format!("{namespace}{name}");
-                    if HEADERS {
-                        let parents = read_parents(content, &mut i, is_enum, &namespace, &imports);
-                        result.headers.push(ClassHeader {
-                            fqn: fqn.clone(),
-                            parents,
-                        });
-                    }
-                    result.classes.push(fqn);
-                }
-                continue;
-            }
-
-            if SYMBOLS {
-                // An anonymous class, `new class(…) {` or `new class{`,
-                // which `class_keyword_at` leaves alone: its body still
-                // holds methods, not functions.
-                if !in_body
-                    && b == b'c'
-                    && content[i..].starts_with(b"class")
-                    && matches!(content.get(i + 5), Some(b'(' | b'{'))
-                {
-                    body_pending = true;
-                    i += 5;
-                    continue;
-                }
-
-                // Only top-level declarations: depth 0 outside a braced
-                // namespace, or directly inside the braced namespace.
-                let is_top_level = || {
-                    if in_braced_namespace {
-                        brace_depth == namespace_brace_depth + 1
-                    } else {
-                        brace_depth == 0
-                    }
-                };
-
-                // function (standalone — not inside a class-like or
-                // function body)
-                if b == b'f'
-                    && i + 8 <= len
-                    && &content[i..i + 8] == b"function"
-                    && (i + 8 >= len
-                        || content[i + 8].is_ascii_whitespace()
-                        || content[i + 8] == b'(')
-                {
-                    i += 8;
-                    // Skip `use function …;` import statements — these
-                    // are not function declarations.
-                    if is_preceded_by_use(content, i - 8) {
-                        skip_use_statement(content, &mut i);
-                    } else if HEADERS && in_body {
-                        let mut j = i;
-                        skip_whitespace(content, &mut j);
-                        if content.get(j) == Some(&b'&') {
-                            j += 1;
-                        }
-                        if let Some(name) = read_name(content, &mut j) {
-                            push_method_name(&mut result.methods, name);
-                            i = j;
-                        }
-                    } else if !in_body {
-                        body_pending = true;
-                        // Skip `function (` — that's a closure, not a named function.
-                        let mut j = i;
-                        while j < len && content[j].is_ascii_whitespace() {
-                            j += 1;
-                        }
-                        if j < len && content[j] == b'(' {
-                            // Anonymous function / closure — skip.
-                            i = j;
-                        } else if let Some(name) = read_name(content, &mut i) {
-                            result.functions.push(format!("{namespace}{name}"));
-                        }
-                    }
-                    continue;
-                }
-
-                // define('NAME', ...)
-                if b == b'd'
-                    && i + 6 <= len
-                    && &content[i..i + 6] == b"define"
-                    && (i + 6 < len && content[i + 6] == b'(')
-                {
-                    i += 7; // skip `define(`
-                    while i < len && content[i].is_ascii_whitespace() {
-                        i += 1;
-                    }
-                    // Read the constant name from the string argument.
-                    if let Some(name) = read_define_name(content, &mut i) {
-                        result.constants.push(name.to_string());
-                    }
-                    continue;
-                }
-
-                // class_alias(Original::class, 'Alias'), outside every
-                // function and class body, where it runs as the file is
-                // included.
-                if !in_body
-                    && (b | 0x20) == b'c'
-                    && content.len() >= i + 11
-                    && content[i..i + 11].eq_ignore_ascii_case(b"class_alias")
-                {
-                    let mut j = i + 11;
-                    skip_whitespace(content, &mut j);
-                    if content.get(j) == Some(&b'(') {
-                        i = j + 1;
-                        if !HEADERS {
-                            for &offset in &import_offsets {
-                                let mut at = offset;
-                                read_imports(content, &mut at, &mut imports);
-                            }
-                            import_offsets.clear();
-                        }
-                        if let Some(alias) = read_class_alias(content, &mut i, &namespace, &imports)
-                        {
-                            result.class_aliases.push(alias);
-                        }
-                        continue;
-                    }
-                }
-
-                // const NAME = ... (top-level only)
-                if b == b'c'
-                    && i + 5 <= len
-                    && &content[i..i + 5] == b"const"
-                    && (i + 5 >= len || content[i + 5].is_ascii_whitespace())
-                {
-                    i += 5;
-                    // Skip `use const …;` import statements.
-                    if is_preceded_by_use(content, i - 5) {
-                        skip_use_statement(content, &mut i);
-                    } else if is_top_level()
-                        && let Some(name) = read_name(content, &mut i)
-                    {
-                        // Top-level const names are FQN with namespace.
-                        result.constants.push(format!("{namespace}{name}"));
-                    }
-                    continue;
-                }
-            }
+            _ => i += 1,
         }
-
-        i += 1;
     }
 }
 
-/// The length of the `class`, `interface`, `trait` or `enum` keyword
-/// starting at `i` and followed by whitespace, if there is one.
-#[inline(always)]
-fn class_keyword_at(content: &[u8], i: usize) -> Option<usize> {
-    let keyword: &[u8] = match content[i] {
-        b'c' => b"class",
-        b'i' => b"interface",
-        b't' => b"trait",
-        b'e' => b"enum",
+/// The words [`scan`] acts on.  PHP reads every one of them in any case.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Keyword {
+    Namespace,
+    Use,
+    Class,
+    Interface,
+    Trait,
+    Enum,
+    Function,
+    Const,
+    Global,
+    Define,
+    ClassAlias,
+    HaltCompiler,
+}
+
+/// The keyword `word` spells, if any.
+///
+/// Every word of every file passes through here, so its length and first
+/// letter pick the one keyword it is compared with.
+#[inline]
+fn keyword_of(word: &[u8]) -> Option<Keyword> {
+    let (spelling, keyword): (&[u8], Keyword) = match (word.len(), word[0] | 0x20) {
+        (3, b'u') => (b"use", Keyword::Use),
+        (4, b'e') => (b"enum", Keyword::Enum),
+        (5, b'c') if word[1] | 0x20 == b'l' => (b"class", Keyword::Class),
+        (5, b'c') => (b"const", Keyword::Const),
+        (5, b't') => (b"trait", Keyword::Trait),
+        (6, b'd') => (b"define", Keyword::Define),
+        (6, b'g') => (b"global", Keyword::Global),
+        (8, b'f') => (b"function", Keyword::Function),
+        (9, b'i') => (b"interface", Keyword::Interface),
+        (9, b'n') => (b"namespace", Keyword::Namespace),
+        (11, b'c') => (b"class_alias", Keyword::ClassAlias),
+        (15, _) => (b"__halt_compiler", Keyword::HaltCompiler),
         _ => return None,
     };
-    let end = i + keyword.len();
-    (end <= content.len()
-        && &content[i..end] == keyword
-        && (end >= content.len() || content[end].is_ascii_whitespace()))
-    .then_some(keyword.len())
+    word.eq_ignore_ascii_case(spelling).then_some(keyword)
+}
+
+/// Whether `b` can be part of a name.
+#[inline]
+fn is_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+}
+
+/// Whether `b` can start a name.
+#[inline]
+fn is_name_start(b: u8) -> bool {
+    is_name_byte(b) && !b.is_ascii_digit()
+}
+
+/// Whether `name`, read where a class-like's name goes, is a keyword that
+/// continues an expression instead: an anonymous `new class extends Foo`,
+/// or `use Enum as Suit`, which imports a class named like the keyword.
+fn continues_expression(name: &[u8]) -> bool {
+    [&b"extends"[..], b"implements", b"as"]
+        .iter()
+        .any(|keyword| name.eq_ignore_ascii_case(keyword))
+}
+
+/// Whether the name that follows `before` is a class's, instantiated or
+/// used as an attribute (`new Define('x')`, `#[Define('x')]`).
+fn names_class(before: &[u8]) -> bool {
+    let before = before.strip_suffix(b"\\").unwrap_or(before);
+    let before = before.trim_ascii_end();
+    let Some(at) = before.len().checked_sub(3) else {
+        return false;
+    };
+    matches!(before[before.len() - 1], b'[' | b',')
+        || (before[at..].eq_ignore_ascii_case(b"new")
+            && !before[..at].last().is_some_and(|&c| is_name_byte(c)))
+}
+
+/// The offset of the PHP code after the inline HTML that starts at `i`.
+fn skip_inline_html(content: &[u8], i: usize) -> usize {
+    memmem::find(&content[i..], b"<?").map_or(content.len(), |pos| i + pos + 2)
+}
+
+/// Step past the comment at `i`, or return `false` when none starts there.
+///
+/// `#[` opens an attribute, and a line comment ends before a `?>`.
+fn skip_comment(content: &[u8], i: &mut usize) -> bool {
+    let line_start = match (content[*i], content.get(*i + 1)) {
+        (b'/', Some(b'*')) => {
+            let body = *i + 2;
+            *i = memmem::find(&content[body..], b"*/").map_or(content.len(), |pos| body + pos + 2);
+            return true;
+        }
+        (b'/', Some(b'/')) => *i + 2,
+        (b'#', next) if next != Some(&b'[') => *i + 1,
+        _ => return false,
+    };
+    let line = &content[line_start..];
+    let line = &line[..memchr(b'\n', line).unwrap_or(line.len())];
+    *i = line_start + memmem::find(line, b"?>").unwrap_or(line.len());
+    true
+}
+
+/// Advance `i` past whitespace and comments.
+#[inline]
+fn skip_trivia(content: &[u8], i: &mut usize) {
+    while let Some(&b) = content.get(*i) {
+        if b.is_ascii_whitespace() {
+            *i += 1;
+        } else if !matches!(b, b'/' | b'#') || !skip_comment(content, i) {
+            return;
+        }
+    }
+}
+
+/// Step past the string literal whose opening quote is at `i`.
+fn skip_quoted(content: &[u8], i: &mut usize) {
+    let quote = content[*i];
+    *i += 1;
+    while let Some(pos) = content
+        .get(*i..)
+        .and_then(|rest| memchr::memchr2(quote, b'\\', rest))
+    {
+        *i += pos + 1;
+        if content[*i - 1] == quote {
+            return;
+        }
+        *i += 1; // the escaped character
+    }
+    *i = content.len();
+}
+
+/// Step past the heredoc or nowdoc whose `<<<` is at `i`, or past the
+/// `<<<` alone when it opens none.
+fn skip_heredoc(content: &[u8], i: &mut usize) {
+    *i += 3;
+    while matches!(content.get(*i), Some(b' ' | b'\t')) {
+        *i += 1;
+    }
+    if matches!(content.get(*i), Some(b'\'' | b'"')) {
+        *i += 1;
+    }
+    let Some(label) = read_identifier(content, i) else {
+        return;
+    };
+    while let Some(pos) = memchr(b'\n', &content[*i..]) {
+        *i += pos + 1;
+        // The closing label may be indented, and code may follow it.
+        let mut at = *i;
+        while matches!(content.get(at), Some(b' ' | b'\t')) {
+            at += 1;
+        }
+        if content[at..].starts_with(label) {
+            let end = at + label.len();
+            if !content.get(end).is_some_and(|&c| is_name_byte(c)) {
+                *i = end;
+                return;
+            }
+        }
+    }
+    *i = content.len();
+}
+
+/// Read the names a `const` statement declares, with `i` just past the
+/// keyword.
+fn read_constant_names(content: &[u8], mut i: usize, namespace: &str, constants: &mut Vec<String>) {
+    loop {
+        skip_trivia(content, &mut i);
+        let Some(name) = read_identifier(content, &mut i) else {
+            return;
+        };
+        skip_trivia(content, &mut i);
+        if content.get(i) != Some(&b'=') {
+            return;
+        }
+        constants.push(format!("{namespace}{}", String::from_utf8_lossy(name)));
+        if !skip_to_comma(content, &mut i) {
+            return;
+        }
+    }
+}
+
+/// Step past the expression at `i` and the `,` after it, or return `false`
+/// when it ends in anything else.
+fn skip_to_comma(content: &[u8], i: &mut usize) -> bool {
+    let mut depth = 0u32;
+    while let Some(&b) = content.get(*i) {
+        match b {
+            b'\'' | b'"' => {
+                skip_quoted(content, i);
+                continue;
+            }
+            b'/' | b'#' if skip_comment(content, i) => continue,
+            b'<' if content[*i..].starts_with(b"<<<") => {
+                skip_heredoc(content, i);
+                continue;
+            }
+            b'?' if content.get(*i + 1) == Some(&b'>') => return false,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => match depth.checked_sub(1) {
+                Some(outer) => depth = outer,
+                None => return false,
+            },
+            b';' if depth == 0 => return false,
+            b',' if depth == 0 => {
+                *i += 1;
+                return true;
+            }
+            _ => {}
+        }
+        *i += 1;
+    }
+    false
 }
 
 /// Record a declared method's name, and for an Eloquent `scopeActive()`
@@ -728,7 +739,7 @@ fn read_method_tags(comment: &[u8], methods: &mut Vec<String>) {
         let before = line[..paren].trim_ascii_end();
         let start = before
             .iter()
-            .rposition(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80))
+            .rposition(|&c| !is_name_byte(c))
             .map_or(0, |pos| pos + 1);
         if let Ok(name) = std::str::from_utf8(&before[start..])
             && !name.is_empty()
@@ -738,28 +749,33 @@ fn read_method_tags(comment: &[u8], methods: &mut Vec<String>) {
     }
 }
 
-/// Advance `i` past whitespace.
-#[inline]
-fn skip_whitespace(content: &[u8], i: &mut usize) {
-    while *i < content.len() && content[*i].is_ascii_whitespace() {
-        *i += 1;
-    }
-}
-
 /// Read a possibly qualified name (`Foo`, `\Foo\Bar`, `namespace\Foo`),
 /// or `None` when no name starts at `i`.
 fn read_qualified<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
-    let start = *i;
-    while *i < content.len() {
-        let c = content[*i];
-        if c.is_ascii_alphanumeric() || c == b'_' || c == b'\\' || c >= 0x80 {
-            *i += 1;
-        } else {
-            break;
-        }
-    }
-    let name = std::str::from_utf8(&content[start..*i]).ok()?;
+    let name = std::str::from_utf8(read_name_bytes(content, i)).ok()?;
     (!name.is_empty() && name != "\\").then_some(name)
+}
+
+/// The bytes at `i` that belong to a possibly qualified name.
+fn read_name_bytes<'a>(content: &'a [u8], i: &mut usize) -> &'a [u8] {
+    let start = *i;
+    while *i < content.len() && (is_name_byte(content[*i]) || content[*i] == b'\\') {
+        *i += 1;
+    }
+    &content[start..*i]
+}
+
+/// Read the unqualified name at `i`, or `None` when none starts there.
+#[inline]
+fn read_identifier<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a [u8]> {
+    let start = *i;
+    if !is_name_start(*content.get(start)?) {
+        return None;
+    }
+    while *i < content.len() && is_name_byte(content[*i]) {
+        *i += 1;
+    }
+    Some(&content[start..*i])
 }
 
 /// Read the word at `i` if it is `keyword` (in any case) followed by
@@ -768,9 +784,7 @@ fn eat_keyword(content: &[u8], i: &mut usize, keyword: &[u8]) -> bool {
     let end = *i + keyword.len();
     let matches = end <= content.len()
         && content[*i..end].eq_ignore_ascii_case(keyword)
-        && content
-            .get(end)
-            .is_none_or(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80));
+        && content.get(end).is_none_or(|&c| !is_name_byte(c));
     if matches {
         *i = end;
     }
@@ -778,52 +792,50 @@ fn eat_keyword(content: &[u8], i: &mut usize, keyword: &[u8]) -> bool {
 }
 
 /// Read the names of a `use` import statement, with `i` just past `use`,
-/// into `imports` as (alias, FQN).  `use function` and `use const` import
-/// no class and are skipped.
-fn read_imports(content: &[u8], i: &mut usize, imports: &mut Vec<(String, String)>) {
-    skip_whitespace(content, i);
-    if eat_keyword(content, i, b"function") || eat_keyword(content, i, b"const") {
-        skip_use_statement(content, i);
-        return;
-    }
+/// into `imports` as (alias, FQN), or only step past it without `imports`.
+/// `use function` and `use const` import no class and are left out.
+fn read_imports(content: &[u8], i: &mut usize, mut imports: Option<&mut Vec<(String, String)>>) {
+    skip_trivia(content, i);
+    let skip_all = eat_import_kind(content, i);
     loop {
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         let Some(name) = read_qualified(content, i) else {
             return;
         };
-        skip_whitespace(content, i);
+        let name = name.trim_start_matches('\\');
+        skip_trivia(content, i);
         if content.get(*i) == Some(&b'{') {
             // A group import: `use Foo\{Bar, Baz as Qux};`.
             *i += 1;
-            let prefix = name.trim_start_matches('\\');
             loop {
-                skip_whitespace(content, i);
-                let skip =
-                    eat_keyword(content, i, b"function") || eat_keyword(content, i, b"const");
-                skip_whitespace(content, i);
+                skip_trivia(content, i);
+                let skip = eat_import_kind(content, i) || skip_all;
+                skip_trivia(content, i);
                 let Some(member) = read_qualified(content, i) else {
                     break;
                 };
                 let alias = read_alias(content, i);
-                if !skip {
-                    push_import(imports, &format!("{prefix}{member}"), alias);
+                if !skip && let Some(imports) = imports.as_deref_mut() {
+                    push_import(imports, format!("{name}{member}"), alias);
                 }
-                skip_whitespace(content, i);
+                skip_trivia(content, i);
                 if content.get(*i) == Some(&b',') {
                     *i += 1;
                     continue;
                 }
                 break;
             }
-            skip_whitespace(content, i);
+            skip_trivia(content, i);
             if content.get(*i) == Some(&b'}') {
                 *i += 1;
             }
         } else {
             let alias = read_alias(content, i);
-            push_import(imports, name.trim_start_matches('\\'), alias);
+            if !skip_all && let Some(imports) = imports.as_deref_mut() {
+                push_import(imports, name.to_string(), alias);
+            }
         }
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         if content.get(*i) == Some(&b',') {
             *i += 1;
             continue;
@@ -835,12 +847,26 @@ fn read_imports(content: &[u8], i: &mut usize, imports: &mut Vec<(String, String
     }
 }
 
+/// Step past the `function` or `const` of an import, if it has one.  A
+/// namespace may be named like either (`use Function\Foo;`).
+fn eat_import_kind(content: &[u8], i: &mut usize) -> bool {
+    let start = *i;
+    if !eat_keyword(content, i, b"function") && !eat_keyword(content, i, b"const") {
+        return false;
+    }
+    let is_kind = content.get(*i) != Some(&b'\\');
+    if !is_kind {
+        *i = start;
+    }
+    is_kind
+}
+
 /// Read an import's `as Alias`, if it has one.
 fn read_alias<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
     let save = *i;
-    skip_whitespace(content, i);
+    skip_trivia(content, i);
     if eat_keyword(content, i, b"as") {
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         if let Some(alias) = read_qualified(content, i) {
             return Some(alias);
         }
@@ -850,9 +876,9 @@ fn read_alias<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
 }
 
 /// Record an import of `fqn` under `alias`, or under its last segment.
-fn push_import(imports: &mut Vec<(String, String)>, fqn: &str, alias: Option<&str>) {
-    let alias = alias.unwrap_or_else(|| fqn.rsplit('\\').next().unwrap_or(fqn));
-    imports.push((alias.to_string(), fqn.to_string()));
+fn push_import(imports: &mut Vec<(String, String)>, fqn: String, alias: Option<&str>) {
+    let alias = alias.unwrap_or_else(|| fqn.rsplit('\\').next().unwrap_or(&fqn));
+    imports.push((alias.to_string(), fqn));
 }
 
 /// Read the `extends` and `implements` lists after a class-like's name
@@ -866,10 +892,10 @@ fn read_parents(
 ) -> Vec<String> {
     let mut parents = Vec::new();
     loop {
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         if is_enum && content.get(*i) == Some(&b':') {
             *i += 1;
-            skip_whitespace(content, i);
+            skip_trivia(content, i);
             read_qualified(content, i);
             continue;
         }
@@ -877,12 +903,12 @@ fn read_parents(
             return parents;
         }
         loop {
-            skip_whitespace(content, i);
+            skip_trivia(content, i);
             let Some(name) = read_qualified(content, i) else {
                 break;
             };
             parents.push(resolve_header_name(name, namespace, imports));
-            skip_whitespace(content, i);
+            skip_trivia(content, i);
             if content.get(*i) != Some(&b',') {
                 break;
             }
@@ -920,54 +946,69 @@ fn resolve_header_name(name: &str, namespace: &str, imports: &[(String, String)]
     format!("{namespace}{name}")
 }
 
-/// Advance `i` past the rest of a `use function` / `use const` import so
-/// the names it lists are not mistaken for declarations.
-#[inline]
-fn skip_use_statement(content: &[u8], i: &mut usize) {
-    let len = content.len();
-    while *i < len && content[*i] != b';' && content[*i] != b'\n' {
-        *i += 1;
-    }
-    if *i < len && content[*i] == b';' {
-        *i += 1;
-    }
-}
+/// The keywords that declare a class-like.
+const CLASS_KEYWORDS: [&[u8]; 4] = [b"class", b"interface", b"trait", b"enum"];
 
-/// SIMD-accelerated pre-screening: check whether the content contains
-/// any of the class-like keywords.
+/// The words that declare a symbol other than a class-like.
+const SYMBOL_KEYWORDS: [&[u8]; 3] = [b"function", b"define", b"const"];
+
+/// Pre-screening: check whether the content contains any of the
+/// class-like keywords.
 #[inline]
 fn has_class_keyword(content: &[u8]) -> bool {
-    memmem::find(content, b"class").is_some()
-        || memmem::find(content, b"interface").is_some()
-        || memmem::find(content, b"trait").is_some()
-        || memmem::find(content, b"enum").is_some()
+    contains_any(content, &CLASS_KEYWORDS) || contains_mixed_case_keyword(content, false)
 }
 
-/// SIMD-accelerated pre-screening: check whether the content contains
-/// any keyword relevant to symbol extraction (classes, functions,
-/// constants).
+/// Pre-screening: check whether the content contains any keyword relevant
+/// to symbol extraction (classes, functions, constants).
 #[inline]
 fn has_any_keyword(content: &[u8]) -> bool {
-    memmem::find(content, b"class").is_some()
-        || memmem::find(content, b"interface").is_some()
-        || memmem::find(content, b"trait").is_some()
-        || memmem::find(content, b"enum").is_some()
-        || memmem::find(content, b"function").is_some()
-        || memmem::find(content, b"define").is_some()
-        || memmem::find(content, b"const").is_some()
+    contains_any(content, &CLASS_KEYWORDS)
+        || contains_any(content, &SYMBOL_KEYWORDS)
+        || contains_mixed_case_keyword(content, true)
 }
 
-/// Whether `b` can be part of a variable name after its `$`.
-#[inline]
-fn is_variable_name_byte(b: u8) -> bool {
-    b == b'_' || b.is_ascii_alphanumeric() || b >= 0x80
+/// Whether `content` spells one of `words` in lowercase, as nearly all code
+/// does, which a SIMD search answers.
+fn contains_any(content: &[u8], words: &[&[u8]]) -> bool {
+    words
+        .iter()
+        .any(|word| memmem::find(content, word).is_some())
+}
+
+/// Whether `content` spells a declaring keyword in any other case
+/// (`CLASS`, `Function`), with `symbols` counting [`SYMBOL_KEYWORDS`] too.
+///
+/// Only the files [`contains_any`] finds nothing in get here: templates,
+/// configuration and translations.
+#[cold]
+fn contains_mixed_case_keyword(content: &[u8], symbols: bool) -> bool {
+    let mut i = 0;
+    while i < content.len() {
+        if !is_name_byte(content[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < content.len() && is_name_byte(content[i]) {
+            i += 1;
+        }
+        match keyword_of(&content[start..i]) {
+            Some(Keyword::Class | Keyword::Interface | Keyword::Trait | Keyword::Enum) => {
+                return true;
+            }
+            Some(Keyword::Function | Keyword::Define | Keyword::Const) if symbols => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether the code at `i`, just past a variable, assigns to it: `=` or a
 /// compound assignment such as `.=` or `??=`, but not a comparison or a
 /// `=>`.
 fn is_assignment_at(content: &[u8], mut i: usize) -> bool {
-    skip_whitespace(content, &mut i);
+    skip_trivia(content, &mut i);
     let rest = &content[i.min(content.len())..];
     let operator_len = match rest {
         [b'=', ..] => 0,
@@ -987,13 +1028,13 @@ fn is_assignment_at(content: &[u8], mut i: usize) -> bool {
 /// keyword, into `names`, each once.  A variable variable names nothing.
 fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
     loop {
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         if content.get(*i) != Some(&b'$') {
             return;
         }
         let start = *i + 1;
         *i = start;
-        while *i < content.len() && is_variable_name_byte(content[*i]) {
+        while *i < content.len() && is_name_byte(content[*i]) {
             *i += 1;
         }
         // PHP refuses to compile `global $this`, so it imports nothing.
@@ -1003,7 +1044,7 @@ fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
                 names.push(name.into_owned());
             }
         }
-        skip_whitespace(content, i);
+        skip_trivia(content, i);
         if content.get(*i) != Some(&b',') {
             return;
         }
@@ -1011,114 +1052,26 @@ fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
     }
 }
 
-/// Check if a character is a valid boundary (not part of an identifier).
-#[inline]
-fn is_boundary_char(c: u8) -> bool {
-    !c.is_ascii_alphanumeric() && c != b'_' && c != b':' && c != b'$'
-}
-
-/// Find the next single-quote or backslash in a slice, returning the
-/// offset and the byte found.  Uses `memchr` for SIMD acceleration.
-#[inline]
-fn memchr2_single_string(haystack: &[u8]) -> Option<(usize, u8)> {
-    memchr::memchr2(b'\'', b'\\', haystack).map(|pos| (pos, haystack[pos]))
-}
-
-/// Find the next double-quote or backslash in a slice, returning the
-/// offset and the byte found.  Uses `memchr` for SIMD acceleration.
-#[inline]
-fn memchr2_double_string(haystack: &[u8]) -> Option<(usize, u8)> {
-    memchr::memchr2(b'"', b'\\', haystack).map(|pos| (pos, haystack[pos]))
-}
-
-/// Check whether the keyword at position `i` is preceded by `use `
-/// (with optional whitespace), indicating a `use function` or `use const`
-/// import statement rather than a declaration.
-fn is_preceded_by_use(content: &[u8], i: usize) -> bool {
-    if i < 4 {
-        return false;
-    }
-    // Walk backwards over whitespace.
-    let mut j = i - 1;
-    while j > 0 && content[j].is_ascii_whitespace() {
-        j -= 1;
-    }
-    // Check for `use` (the 'e' is at j, 'u' at j-2).
-    if j >= 2 && &content[j - 2..=j] == b"use" {
-        // Make sure `use` itself is at a keyword boundary (not part
-        // of a longer identifier like `reuse`).
-        if j - 2 == 0 || is_boundary_char(content[j - 3]) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Check whether a keyword can start at this offset.
-///
-/// Rejects property accesses like `$node->class` and
-/// `$node?->class` to avoid false positives.
-#[inline]
-fn is_keyword_boundary(content: &[u8], i: usize) -> bool {
-    if i == 0 {
-        return true;
-    }
-
-    let prev = content[i - 1];
-    if !is_boundary_char(prev) {
-        return false;
-    }
-
-    // Reject object/nullsafe property access: ->class, ?->class
-    if prev == b'>' && i >= 2 {
-        let prev2 = content[i - 2];
-        if prev2 == b'-' || prev2 == b'?' {
-            return false;
-        }
-    }
-
-    true
-}
-
 /// Read the constant name from the first argument of a `define()` call.
 ///
 /// Expects `i` to point at the first character after `define(` (with
-/// optional whitespace already skipped).  Handles both single-quoted
-/// and double-quoted string literals.  Returns the raw name string
-/// (without quotes).
-#[inline]
-fn read_define_name<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
-    let len = content.len();
-    if *i >= len {
-        return None;
-    }
-    let quote = content[*i];
+/// whitespace already skipped), and steps past the string literal there,
+/// whether or not it is a name this reads.  An escaped backslash
+/// (`'App\\DEBUG'`) is the namespace separator it stands for.
+fn read_define_name(content: &[u8], i: &mut usize) -> Option<String> {
+    let quote = *content.get(*i)?;
     if quote != b'\'' && quote != b'"' {
         return None;
     }
-    *i += 1; // skip opening quote
-    let start = *i;
-    while *i < len && content[*i] != quote {
-        if content[*i] == b'\\' && *i + 1 < len {
-            let next = content[*i + 1];
-            if next == quote || next == b'\\' {
-                // Escaped quote or escaped backslash — the name
-                // contains a real escape sequence, which is unusual
-                // for constant names.  Bail out.
-                return None;
-            }
-            // A bare backslash (e.g. namespace separator in
-            // 'App\Config\DB_HOST') is literal in single-quoted
-            // strings and safe to include.
-        }
-        *i += 1;
-    }
-    if *i >= len {
+    let start = *i + 1;
+    skip_quoted(content, i);
+    let literal = content[start..*i].strip_suffix(&[quote])?;
+    let interpolated = quote == b'"' && memchr(b'$', literal).is_some();
+    if interpolated || memchr(quote, literal).is_some() {
         return None;
     }
-    let name = &content[start..*i];
-    *i += 1; // skip closing quote
-    std::str::from_utf8(name).ok()
+    let name = std::str::from_utf8(literal).ok()?;
+    Some(name.replace("\\\\", "\\"))
 }
 
 /// Read the alias a `class_alias()` call declares, with `i` just past its
@@ -1187,9 +1140,7 @@ fn read_class_alias(
     let valid = !alias.is_empty()
         && alias.split('\\').all(|segment| {
             segment.bytes().next().is_some_and(|b| !b.is_ascii_digit())
-                && segment
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80)
+                && segment.bytes().all(is_name_byte)
         });
     valid.then(|| alias.to_string())
 }
@@ -1199,10 +1150,7 @@ fn read_class_alias(
 fn named_argument(argument: &[u8]) -> Option<(&[u8], &[u8])> {
     let colon = memchr(b':', argument)?;
     let name = argument[..colon].trim_ascii_end();
-    let is_name = !name.is_empty()
-        && name
-            .iter()
-            .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80);
+    let is_name = !name.is_empty() && name.iter().all(|&b| is_name_byte(b));
     (is_name && argument.get(colon + 1) != Some(&b':'))
         .then(|| (name, argument[colon + 1..].trim_ascii()))
 }
@@ -1248,45 +1196,6 @@ fn static_class_name(expr: &[u8], namespace: &str, imports: &[(String, String)])
         }
     }
     Some(name)
-}
-
-/// Read a class/interface/trait/enum name after the keyword.
-///
-/// Skips whitespace, then reads an identifier.  Returns `None` for
-/// keywords like `extends`/`implements` that can follow `class` in
-/// anonymous class expressions (`new class extends Foo {}`).
-#[inline]
-fn read_name<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
-    let len = content.len();
-
-    while *i < len && content[*i].is_ascii_whitespace() {
-        *i += 1;
-    }
-
-    let start = *i;
-
-    // Read identifier characters
-    while *i < len {
-        let c = content[*i];
-        if c.is_ascii_alphanumeric() || c == b'_' {
-            *i += 1;
-        } else {
-            break;
-        }
-    }
-
-    if *i == start {
-        return None;
-    }
-
-    let name = &content[start..*i];
-
-    // Skip keywords that appear in anonymous class expressions
-    if name == b"extends" || name == b"implements" {
-        return None;
-    }
-
-    std::str::from_utf8(name).ok()
 }
 
 #[cfg(test)]

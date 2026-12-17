@@ -843,3 +843,213 @@ fn a_file_of_top_level_code_alone_is_read() {
     let globals = globals_of(b"<?php\n$CFG = new stdClass();\n");
     assert_eq!(globals.assigned, vec!["$CFG"]);
 }
+
+// ── Spellings PHP accepts ────────────────────────────────────────
+
+/// Check the names every scan reads from `source` against `classes`,
+/// `functions` and `constants`, and those against the parser, so that the
+/// scans and the index that replaces them agree.
+#[track_caller]
+fn assert_declares(source: &str, classes: &[&str], functions: &[&str], constants: &[&str]) {
+    let backend = crate::Backend::new_test();
+    let fqn = |namespace: Option<&str>, name: &str| match namespace {
+        Some(namespace) => format!("{namespace}\\{name}"),
+        None => name.to_string(),
+    };
+    let parsed_classes: Vec<String> =
+        crate::Backend::parse_php_versioned_with_namespaces(source, None)
+            .iter()
+            .filter(|(class, _)| !class.name.starts_with("__anonymous"))
+            .map(|(class, namespace)| fqn(namespace.as_deref(), &class.name))
+            .collect();
+    let parsed_functions: Vec<String> = backend
+        .parse_functions(source)
+        .iter()
+        .map(|function| fqn(function.namespace.as_deref(), &function.name))
+        .collect();
+    let parsed_constants: Vec<String> = backend
+        .parse_defines(source)
+        .into_iter()
+        .map(|(name, _, _)| name)
+        .collect();
+    assert_eq!(parsed_classes, classes, "parsed classes of {source}");
+    assert_eq!(parsed_functions, functions, "parsed functions of {source}");
+    assert_eq!(parsed_constants, constants, "parsed constants of {source}");
+
+    let content = source.as_bytes();
+    let symbols = find_symbols(content);
+    assert_eq!(symbols.classes, classes, "full scan of {source}");
+    assert_eq!(symbols.functions, functions, "full scan of {source}");
+    assert_eq!(symbols.constants, constants, "full scan of {source}");
+    assert_eq!(find_classes(content), classes, "class scan of {source}");
+    let headers: Vec<String> = find_class_headers(content)
+        .classes
+        .into_iter()
+        .map(|class| class.fqn)
+        .collect();
+    assert_eq!(headers, classes, "header scan of {source}");
+}
+
+#[test]
+fn names_outside_ascii_are_read_whole() {
+    assert_declares(
+        "<?php namespace Café; class Démo {} function été() {} const Ö = 1;",
+        &["Café\\Démo"],
+        &["Café\\été"],
+        &["Café\\Ö"],
+    );
+    // The truncated name is a class of its own.
+    assert_declares("<?php namespace Caf; class D {}", &["Caf\\D"], &[], &[]);
+    // A keyword that only ends such a name is none.
+    assert_declares("<?php éclass(1); class Real {}", &["Real"], &[], &[]);
+}
+
+#[test]
+fn keywords_are_read_in_any_case() {
+    for (source, class) in [
+        ("<?php NAMESPACE Shop; class Product {}", "Shop\\Product"),
+        ("<?php Namespace Shop { Class Product {} }", "Shop\\Product"),
+        ("<?php CLASS Example {}", "Example"),
+        ("<?php Interface Example {}", "Example"),
+        ("<?php TRAIT Example {}", "Example"),
+        ("<?php Enum Example {}", "Example"),
+    ] {
+        assert_declares(source, &[class], &[], &[]);
+    }
+    assert_declares("<?php FUNCTION run() {}", &[], &["run"], &[]);
+    assert_declares("<?php CONST A = 1;", &[], &[], &["A"]);
+    assert_declares("<?php DEFINE('A', 1);", &[], &[], &["A"]);
+    assert_eq!(
+        headers(b"<?php USE Lib\\Base; class A EXTENDS Base IMPLEMENTS I {}"),
+        vec![header("A", &["Lib\\Base", "I"])]
+    );
+}
+
+#[test]
+fn comments_may_stand_wherever_whitespace_may() {
+    assert_declares(
+        "<?php namespace/**/Shop; class/**/Commented {} class // why\n Other {} class # why\n Third {}",
+        &["Shop\\Commented", "Shop\\Other", "Shop\\Third"],
+        &[],
+        &[],
+    );
+    assert_declares(
+        "<?php function/**/run() {} const/**/A/**/=/**/1; define/**/(/**/'B', 2);",
+        &[],
+        &["run"],
+        &["A", "B"],
+    );
+    assert_eq!(
+        headers(b"<?php use/**/Lib\\Base/**/as/**/B; class A/**/extends/**/B {}"),
+        vec![header("A", &["Lib\\Base"])]
+    );
+}
+
+#[test]
+fn functions_returning_a_reference_are_read() {
+    assert_declares(
+        "<?php function &getRef() {} function & spaced() {} $f = function &() {}; function last() {}",
+        &[],
+        &["getRef", "spaced", "last"],
+        &[],
+    );
+}
+
+#[test]
+fn every_constant_of_a_statement_is_read() {
+    assert_declares(
+        "<?php const A = 1, B = [1, 2], C = 'x, Y = 1;', D = foo(1, 2) /* , E = 1 */, F = <<<T\n , G = 1;\n T, H = 2; class Real { const I = 1, J = 2; }",
+        &["Real"],
+        &[],
+        &["A", "B", "C", "D", "F", "H"],
+    );
+}
+
+#[test]
+fn keywords_used_as_names_declare_nothing() {
+    for source in [
+        "<?php namespace App; enum Kind { case Class; case Namespace; case Function; const INTERFACE = 1; const NAMESPACE = 'x'; } class After {}",
+        "<?php namespace App; class Kind { function class() {} function namespace() { return $this->namespace; } } class After {}",
+    ] {
+        assert_declares(source, &["App\\Kind", "App\\After"], &[], &[]);
+    }
+    assert_declares(
+        "<?php namespace App; use Lib\\Enum as Suit; use Trait\\Class as Other; class After extends Enum implements Suit {}",
+        &["App\\After"],
+        &[],
+        &[],
+    );
+    assert_declares(
+        "<?php #[Define('X')] class A {} $a = new Define('Y'); \\define('Z', 1);",
+        &["A"],
+        &[],
+        &["Z"],
+    );
+    assert_declares(
+        "<?php use Lib\\{function enum as a, const B, Enum as C}; function real() {}",
+        &[],
+        &["real"],
+        &[],
+    );
+}
+
+#[test]
+fn text_outside_php_tags_declares_nothing() {
+    assert_declares(
+        "<h1>Class Schedule</h1> don't <?php class Real {} // note ?>\n<p>Function of it's Interface For</p>\n<?= 1 ?> Trait List <?php function real() {}",
+        &["Real"],
+        &["real"],
+        &[],
+    );
+    assert!(find_classes(b"Class Schedule").is_empty());
+    assert_declares(
+        "<?php class Real {} __HALT_COMPILER(); class Data {}",
+        &["Real"],
+        &[],
+        &[],
+    );
+}
+
+#[test]
+fn code_may_follow_a_heredoc_label() {
+    assert_declares(
+        "<?php $a = [<<<END\n class Fake {}\n ENDS\n END]; class Real {}",
+        &["Real"],
+        &[],
+        &[],
+    );
+    assert_eq!(
+        find_classes("<?php $a = <<<Été\n class Fake {}\n Été; class Real {}".as_bytes()),
+        ["Real"]
+    );
+}
+
+#[test]
+fn methods_of_an_anonymous_class_are_not_functions() {
+    assert_declares(
+        "<?php $a = new class extends Base { function up() {} }; $b = new class implements I { function down() {} }; $c = new CLASS(1) { function c() {} }; $d = new class/**/{ function d() {} }; function real() {}",
+        &[],
+        &["real"],
+        &[],
+    );
+}
+
+#[test]
+fn a_defined_name_may_hold_an_escape() {
+    assert_declares(
+        r#"<?php define('App\\A', 1); class A {} define("App\\B", 2); class B {} define('App\C', 3);"#,
+        &["A", "B"],
+        &[],
+        &["App\\A", "App\\B", "App\\C"],
+    );
+    // No name the scan reads, but the code after it still counts.
+    assert_eq!(
+        find_classes(br"<?php define('it\'s', 1); class Real {}"),
+        ["Real"]
+    );
+    assert_eq!(
+        find_symbols(br#"<?php define("{$prefix}_A", 1); define('it\'s', 1); class Real {}"#)
+            .classes,
+        ["Real"]
+    );
+}

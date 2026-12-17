@@ -9,7 +9,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader, SourceClassLoader};
 use crate::definition::member::MemberKind;
 use crate::php_type::PhpType;
 use crate::type_engine::resolver::{CtxLoaders, FileCtx, Loaders, ResolutionCtx, VarResolutionCtx};
-use crate::types::{ClassInfo, FileContext, FunctionInfo, PerBlock, ResolvedType};
+use crate::types::{ClassInfo, FileContext, FunctionInfo, PerBlock, ReparsedFile, ResolvedType};
 
 impl Backend {
     /// Return a class-loader closure bound to a [`FileContext`].
@@ -45,7 +45,7 @@ impl Backend {
         &'a self,
         ctx: &'a FileContext,
     ) -> impl Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + 'a {
-        self.resolved_class_loader_in(&ctx.classes, ctx.reparsed)
+        self.resolved_class_loader_in(&ctx.classes, ctx.reparsed.is_some())
     }
 
     /// The [`resolved_class_loader_with`](Self::resolved_class_loader_with)
@@ -56,24 +56,21 @@ impl Backend {
         &'a self,
         ctx: &'a FileContext,
     ) -> crate::types::PerBlock<'a, impl Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + 'a> {
-        ctx.per_block(|_, _| self.resolved_class_loader_in(&ctx.classes, ctx.reparsed))
+        ctx.per_block(|_, _| self.resolved_class_loader_in(&ctx.classes, ctx.reparsed.is_some()))
     }
 
-    /// `ctx` with `classes`, a re-parse of a patched copy of its file, in
-    /// place of the file's own.
+    /// `ctx` with `file`, a re-parse of a patched copy of its file, in
+    /// place of the file's own declarations.
     ///
     /// The index still holds the parse of the unpatched text, which can
     /// declare the same names with other members (or none at all, when the
     /// patch closes something that swallowed them), so the loaders built
-    /// from the returned context load these classes in its place.  Their
+    /// from the returned context load these in its place.  The classes'
     /// merged forms are cached apart from the indexed declaration's, as a
     /// declaration that lost its name to another file's is.
-    pub(crate) fn with_reparsed_classes(
-        &self,
-        ctx: &FileContext,
-        classes: Vec<Arc<ClassInfo>>,
-    ) -> FileContext {
-        let classes: Vec<Arc<ClassInfo>> = classes
+    pub(crate) fn with_reparsed_file(&self, ctx: &FileContext, file: ReparsedFile) -> FileContext {
+        let classes: Vec<Arc<ClassInfo>> = file
+            .classes
             .into_iter()
             .map(|class| self.link_loaded_class(class))
             .collect();
@@ -83,7 +80,7 @@ impl Backend {
                 cache.note_losing_declaration(class);
             }
         }
-        ctx.with_classes(classes)
+        ctx.with_reparsed(classes, file.functions)
     }
 
     fn resolved_class_loader_in<'a>(
@@ -316,9 +313,10 @@ impl Backend {
     }
 
     /// The function loader for `ctx`'s file with one block's imports and
-    /// namespace in force.  It also binds `$this` in a Pest test's
+    /// namespace in force.  It reads the functions of a re-parse standing
+    /// in for the file before the index, and binds `$this` in a Pest test's
     /// closures.
-    fn function_loader_in<'a>(
+    pub(crate) fn function_loader_in<'a>(
         &'a self,
         ctx: &'a FileContext,
         use_map: &'a HashMap<String, String>,
@@ -332,10 +330,61 @@ impl Backend {
             namespace,
         );
         move |name: &str, offset: u32| {
-            let mut fi = load(name, offset)?;
+            let mut fi = ctx
+                .reparsed
+                .as_deref()
+                .and_then(|functions| {
+                    self.reparsed_function(functions, name, use_map, function_imports, namespace)
+                })
+                .or_else(|| load(name, offset))?;
             self.bind_pest_closure_this(&mut fi, ctx.pest_uses.as_deref());
             Some(fi)
         }
+    }
+
+    /// The one of `functions`, a re-parse's, that a call of `name` runs, or
+    /// `None` when the index has to say.
+    fn reparsed_function(
+        &self,
+        functions: &[FunctionInfo],
+        name: &str,
+        use_map: &HashMap<String, String>,
+        function_imports: &HashMap<String, String>,
+        namespace: &Option<String>,
+    ) -> Option<FunctionInfo> {
+        if functions.is_empty() {
+            return None;
+        }
+        let declared = |fqn: &str| {
+            let (namespace, short) = match fqn.rsplit_once('\\') {
+                Some((namespace, short)) => (Some(namespace), short),
+                None => (None, fqn),
+            };
+            functions.iter().find(|function| {
+                function.name.eq_ignore_ascii_case(short)
+                    && match (function.namespace.as_deref(), namespace) {
+                        (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+                        (a, b) => a.is_none() && b.is_none(),
+                    }
+            })
+        };
+        let (fqn, fallback) =
+            crate::names::function_lookup_names(name, use_map, function_imports, namespace);
+        let function = match declared(fqn.trim_start_matches('\\')) {
+            Some(function) => function,
+            // PHP falls back to the global function only when the
+            // namespace has none, which another file may declare.
+            None => {
+                let function = declared(fallback?)?;
+                if self.has_indexed_function(&fqn) {
+                    return None;
+                }
+                function
+            }
+        };
+        let mut function = function.clone();
+        self.verify_function_doc_types(&mut function);
+        Some(function)
     }
 
     /// Everything code in the file behind `ctx` resolves names and

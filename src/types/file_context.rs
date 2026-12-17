@@ -45,11 +45,27 @@ pub(crate) struct FileContext {
     pub pest_uses: Option<Arc<[String]>>,
     /// The file's URI, `None` for a context built without one.
     pub uri: Option<Arc<str>>,
-    /// `classes` are a re-parse of a patched copy of the file, which stands
-    /// in for the index's parse of it: a class they declare is loaded from
-    /// them, not from the index.  Set by
-    /// [`Backend::with_reparsed_classes`](crate::Backend::with_reparsed_classes).
-    pub reparsed: bool,
+    /// The functions a re-parse of a patched copy of the file declares,
+    /// when that re-parse stands in for the index's parse of the file.
+    /// `classes` are then the re-parse's too, and a class or function it
+    /// declares is loaded from here, not from the index.  Set by
+    /// [`Backend::with_reparsed_file`](crate::Backend::with_reparsed_file).
+    pub reparsed: Option<Arc<[FunctionInfo]>>,
+}
+
+/// What a patched copy of a file declares, re-parsed because the text as
+/// typed does not parse far enough (see
+/// [`Backend::reparse_file`](crate::Backend::reparse_file)).
+pub(crate) struct ReparsedFile {
+    pub classes: Vec<Arc<ClassInfo>>,
+    pub functions: Vec<FunctionInfo>,
+}
+
+impl ReparsedFile {
+    /// Whether the copy declares nothing to resolve against.
+    pub fn is_empty(&self) -> bool {
+        self.classes.is_empty() && self.functions.is_empty()
+    }
 }
 
 /// A class loader per `namespace` block of a file (see
@@ -218,13 +234,18 @@ impl FileContext {
             resolved_names: self.resolved_names.clone(),
             pest_uses: self.pest_uses.clone(),
             uri: self.uri.clone(),
-            reparsed: self.reparsed,
+            reparsed: self.reparsed.clone(),
         }
     }
 
-    /// This context with `classes` in place of the file's own; see
-    /// [`Backend::with_reparsed_classes`](crate::Backend::with_reparsed_classes).
-    pub(crate) fn with_classes(&self, classes: Vec<Arc<ClassInfo>>) -> FileContext {
+    /// This context with the declarations of a re-parse in place of the
+    /// file's own; see
+    /// [`Backend::with_reparsed_file`](crate::Backend::with_reparsed_file).
+    pub(crate) fn with_reparsed(
+        &self,
+        classes: Vec<Arc<ClassInfo>>,
+        functions: Vec<FunctionInfo>,
+    ) -> FileContext {
         FileContext {
             classes,
             use_map: self.use_map.clone(),
@@ -234,7 +255,7 @@ impl FileContext {
             resolved_names: self.resolved_names.clone(),
             pest_uses: self.pest_uses.clone(),
             uri: self.uri.clone(),
-            reparsed: true,
+            reparsed: Some(functions.into()),
         }
     }
 

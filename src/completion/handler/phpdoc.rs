@@ -60,10 +60,10 @@ impl Backend {
         // Must run before the docblock-interior checks below.
         {
             let open_trigger_ctx =
-                crate::completion::phpdoc::generation::classes_around_open_trigger(
+                crate::completion::phpdoc::generation::declarations_around_open_trigger(
                     self, content, position,
                 )
-                .map(|classes| self.with_reparsed_classes(ctx, classes));
+                .map(|file| self.with_reparsed_file(ctx, file));
             let ctx = open_trigger_ctx.as_ref().unwrap_or(ctx);
             let class_loader = self.class_loader(ctx);
             let resolved_class_loader = self.resolved_class_loader(ctx);

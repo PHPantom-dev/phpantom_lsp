@@ -522,7 +522,9 @@ impl Backend {
                 Expression::Identifier(ident) => ident,
                 _ => return None,
             };
-            if !ident.value().eq_ignore_ascii_case(b"define") {
+            let called = ident.value();
+            let called = called.strip_prefix(b"\\").unwrap_or(called);
+            if !called.eq_ignore_ascii_case(b"define") {
                 return None;
             }
             let args: Vec<_> = func_call.argument_list.arguments.iter().collect();

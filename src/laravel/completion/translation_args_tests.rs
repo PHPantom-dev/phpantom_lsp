@@ -31,7 +31,7 @@ fn complete(source: &str) -> Option<Vec<CompletionItem>> {
         resolved_names: None,
         pest_uses: None,
         uri: None,
-        reparsed: false,
+        reparsed: None,
     };
     match backend.try_translation_argument_completion(
         &content,
