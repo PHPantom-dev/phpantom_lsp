@@ -446,7 +446,9 @@ fn resolve_static_access_subject(
             let resolved = if resolved.is_empty() {
                 vec![ResolvedType::from_type_string(hint)]
             } else {
-                resolved.into_iter().map(ResolvedType::from_arc).collect()
+                let mut resolved = ResolvedType::from_classes(resolved);
+                restore_hint_spelling(&mut resolved, std::slice::from_ref(&hint));
+                resolved
             };
             ResolvedType::extend_unique(&mut results, resolved);
         }
@@ -629,16 +631,7 @@ fn resolve_property_chain_subject(
         })
     };
     let mut arc_results: Vec<Arc<ClassInfo>> = Vec::new();
-    // The generic members of the property's hint, e.g.
-    // `Collection<int, Post>`.  The classes resolved from it carry
-    // only its base name, so each is given its generic spelling
-    // back below.
-    let mut generic_hints: Vec<PhpType> = Vec::new();
-    // The intersections in the property's hint, e.g. `Foo&MockObject`.
-    // Their classes resolve as flat entries, which would read as the
-    // alternatives `Foo|MockObject`, so each is tagged with the whole
-    // intersection below the way a call's return type is.
-    let mut intersection_hints: Vec<PhpType> = Vec::new();
+    let mut hints: Vec<PhpType> = Vec::new();
     for (cls, hint) in property_hints() {
         let resolved = super::type_resolution::type_hint_to_classes_typed(
             &hint,
@@ -646,21 +639,7 @@ fn resolve_property_chain_subject(
             all_classes,
             class_loader,
         );
-        generic_hints.extend(
-            hint.unwrap_nullable()
-                .union_members()
-                .into_iter()
-                .filter(|member| matches!(member.kind(), TypeKind::Generic(_)))
-                .cloned(),
-        );
-        intersection_hints.extend(
-            hint.unwrap_nullable()
-                .union_members()
-                .into_iter()
-                .filter(|member| matches!(member.kind(), TypeKind::Intersection(_)))
-                .cloned(),
-        );
-
+        hints.push(hint);
         ClassInfo::extend_unique_arc(&mut arc_results, resolved);
     }
 
@@ -677,10 +656,24 @@ fn resolve_property_chain_subject(
         }
     }
 
-    // The generic spelling of each class the hint named, or the
-    // intersection it is part of.
     let mut resolved = ResolvedType::from_classes(arc_results);
-    for rt in &mut resolved {
+    restore_hint_spelling(&mut resolved, &hints);
+    resolved
+}
+
+/// Give each class resolved from a property's declared type the spelling
+/// that type has for it, since the class alone carries only its base name.
+///
+/// That is a generic's arguments (`Collection<int, Post>`), a closure's
+/// signature (`Closure(string): int`), or the whole intersection the class
+/// is part of (`Foo&MockObject`), whose members would otherwise read as the
+/// alternatives `Foo|MockObject`.
+fn restore_hint_spelling(resolved: &mut [ResolvedType], hints: &[PhpType]) {
+    let members: Vec<&PhpType> = hints
+        .iter()
+        .flat_map(|hint| hint.unwrap_nullable().union_members())
+        .collect();
+    for rt in resolved {
         let Some(class) = &rt.class_info else {
             continue;
         };
@@ -689,14 +682,20 @@ fn resolve_property_chain_subject(
             ty.base_name()
                 .is_some_and(|base| base == fqn.as_str() || crate::util::short_name(&fqn) == base)
         };
-        let intersection = intersection_hints.iter().find(|hint| {
-            matches!(hint.kind(), TypeKind::Intersection(parts) if parts.iter().any(names_class))
+        let intersection = members.iter().find(|member| {
+            matches!(member.kind(), TypeKind::Intersection(parts) if parts.iter().any(names_class))
         });
-        if let Some(hint) = intersection.or_else(|| generic_hints.iter().find(|h| names_class(h))) {
-            rt.type_string = hint.clone();
+        let spelled = intersection.or_else(|| {
+            members.iter().find(|member| match member.kind() {
+                TypeKind::Generic(_) => names_class(member),
+                TypeKind::Callable(signature) => signature.is_closure() && fqn == "Closure",
+                _ => false,
+            })
+        });
+        if let Some(&spelled) = spelled {
+            rt.type_string = spelled.clone();
         }
     }
-    resolved
 }
 
 // ── Static owner class resolution ───────────────────────────────────

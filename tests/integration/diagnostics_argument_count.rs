@@ -1206,6 +1206,69 @@ final class Highlighter
     }
 
     #[test]
+    fn invoked_array_element_checks_argument_count() {
+        let php = r#"<?php
+final class Runner
+{
+    /** @var array<string, \Closure(string): string> */
+    private array $named = [];
+    /**
+     * @param list<\Closure(string): string> $all
+     * @param list<callable> $untyped
+     */
+    public function run(array $all, array $untyped): void
+    {
+        $all[0]();
+        $this->named['x']();
+        $all[0]('a');
+        $untyped[0]();
+        $untyped[0](1, 2, 3);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 2, "got: {diags:?}");
+        assert!(
+            diags
+                .iter()
+                .all(|d| message_text(&d.message).contains("Expected 1 argument, got 0")),
+            "got: {diags:?}",
+        );
+    }
+
+    /// `make('a')()` calls what `make()` returned, so the arguments are
+    /// checked against that value's signature when it has one, and never
+    /// against the parameters of `make()` itself.
+    #[test]
+    fn invoked_call_result_is_not_checked_against_the_inner_callee() {
+        let php = r#"<?php
+function make(string $name): mixed { return $name; }
+final class Runner
+{
+    /** @var \Closure(string): (\Closure(int, int): string) */
+    private \Closure $curried;
+    /**
+     * @param list<\Closure(string): mixed> $all
+     * @param \Closure(string): mixed $one
+     */
+    public function run(array $all, \Closure $one): void
+    {
+        make('a')();
+        $all[0]('a')();
+        $one('a')();
+        ($this->curried)('a')(1);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 1, "got: {diags:?}");
+        assert!(
+            message_text(&diags[0].message).contains("Expected 2 arguments, got 1"),
+            "got: {diags:?}",
+        );
+    }
+
+    #[test]
     fn invoked_property_holding_an_invokable_object_is_checked_against_invoke() {
         let php = r#"<?php
 final class Adder

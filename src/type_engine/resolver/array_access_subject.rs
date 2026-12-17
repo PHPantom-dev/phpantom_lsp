@@ -129,6 +129,14 @@ pub(super) fn resolve_array_access_subject(
                 .collect();
             (!hints.is_empty()).then(|| PhpType::union(hints))
         })
+    } else if let SubjectExpr::StaticAccess { class, member } = base
+        && let Some(property) = member.strip_prefix('$')
+    {
+        resolve_static_owner_classes(class, ctx)
+            .iter()
+            .find_map(|cls| {
+                crate::inheritance::resolve_property_type_hint(cls, property, class_loader)
+            })
     } else {
         None
     };

@@ -19119,3 +19119,35 @@ class Factory {
         "`hit` exists on the bound class: {messages:?}"
     );
 }
+
+/// An `ArrayAccess` collection built empty can be filled before it is read,
+/// so an element of it is not `never`.
+#[test]
+fn element_of_a_collection_built_empty_is_not_never() {
+    let php = r#"<?php
+class Node { public function name(): string { return ''; } }
+/**
+ * @template T of Node
+ * @implements ArrayAccess<int, T>
+ */
+class Nodes implements ArrayAccess
+{
+    /** @param list<T> $items */
+    public function __construct(private array $items) {}
+    public function offsetExists(mixed $offset): bool { return true; }
+    /** @return T */
+    public function offsetGet(mixed $offset): Node { return $this->items[$offset]; }
+    public function offsetSet(mixed $offset, mixed $value): void {}
+    public function offsetUnset(mixed $offset): void {}
+}
+function run(int $i): void
+{
+    $nodes = new Nodes([]);
+    $nodes[0]->name();
+    $nodes[$i]->name();
+}
+"#;
+    let backend = create_test_backend();
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", php);
+    assert!(diags.is_empty(), "{diags:#?}");
+}

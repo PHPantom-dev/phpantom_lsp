@@ -93,30 +93,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1147. A call through a property or an array element does not check its arguments
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @var \Closure(string): string */
-private \Closure $format;
-
-/** @param list<\Closure(string): string> $all */
-public function run(array $all): void
-{
-    ($this->format)(1);              // nothing, should expect string
-    $all[0](1);                      // nothing, should expect string
-    $all[0]();                       // nothing, should expect 1 argument
-    $format = $this->format;
-    $format(1);                      // reported
-}
-```
-
-The same closure called through a variable is checked, for both argument
-types and argument count. The return type of the direct call is already
-known, so only the callee lookup behind the argument checks is missing
-these two shapes. See `src/type_engine/call_resolution/callable_target.rs`
-and `src/symbol_map/extraction/subject_text.rs`.
-
-The php-typing-conformance test `callables_array_element_signature` is
-partly enforced because of this.
+No outstanding items.

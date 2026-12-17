@@ -5114,6 +5114,52 @@ final class Highlighter
     assert_eq!(errors.len(), 1, "{diags:#?}");
 }
 
+/// A callable read from a property or an array element is called with its
+/// own signature, whichever way the value is reached.
+#[test]
+fn callable_held_by_property_or_element_checks_argument_types() {
+    let php = r#"<?php
+declare(strict_types=1);
+final class Formatter
+{
+    /** @var \Closure(string): string */
+    private \Closure $format;
+    /** @var (\Closure(string): string)|null */
+    private static ?\Closure $shared = null;
+    /** @var array<string, \Closure(string): string> */
+    private array $named = [];
+    /** @var array<string, callable(string): string> */
+    private static array $registry = [];
+
+    /**
+     * @param list<\Closure(string): string> $all
+     * @param list<callable(string): string> $callables
+     * @param array{a: callable(string): string} $shape
+     * @param array<string, list<callable(string): string>> $nested
+     */
+    public function run(array $all, array $callables, array $shape, array $nested, int $i): void
+    {
+        ($this->format)(ARG);
+        (self::$shared)(ARG);
+        $all[0](ARG);
+        $all[$i](ARG);
+        $callables[0](ARG);
+        $shape['a'](ARG);
+        $nested['x'][0](ARG);
+        $this->named['x'](ARG);
+        ($this->named['x'])(ARG);
+        self::$registry['x'](ARG);
+    }
+}
+"#;
+    let diags = collect(&php.replace("ARG", "1"));
+    let errors = messages_with_code(&diags, "type_mismatch_argument");
+    assert_eq!(errors.len(), 10, "{diags:#?}");
+
+    let diags = collect(&php.replace("ARG", "'a'"));
+    assert!(!has_type_error(&diags), "{diags:#?}");
+}
+
 // ─── Type guard narrowing ──────────────────────────────────────────────
 
 #[test]

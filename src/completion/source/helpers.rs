@@ -756,7 +756,7 @@ fn walk_array_segments(
         let extracted = match seg {
             BracketSegment::StringKey(key) | BracketSegment::IntKey(key) => current
                 .shape_value_type(key)
-                .or_else(|| current.extract_value_type(true))
+                .or_else(|| current.extract_value_type(false))
                 .cloned(),
             // A dynamic (non-literal) key can address any entry, so a
             // shape yields the union of its value types (via
@@ -767,6 +767,10 @@ fn walk_array_segments(
                 .cloned()
                 .or_else(|| current.iterable_element_type()),
         };
+        // A collection built empty (`new Collection([])`) has `never` for
+        // its value type, which says nothing about what a key holds once
+        // the collection has been filled.
+        let extracted = extracted.filter(|value| !value.is_never());
 
         current = if let Some(t) = extracted {
             t
