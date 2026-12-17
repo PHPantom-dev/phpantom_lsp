@@ -57,26 +57,30 @@ No outstanding items.
 
 ## Narrowing
 
-### B1144. A static property written inside a package, or by the running method itself, keeps its narrowing
+### B1144. A static property written inside a package, or by the running method itself, can keep its narrowing
 
 **Impact: Low · Complexity: Medium**
 
 ```php
 class Registry {
     private static ?string $name = null;
-    public function load(Loader $loader): void {
+    public function __construct(private Loader $loader) {
+        $loader->registry = $this;
+    }
+    public function load(): void {
         self::$name = 'set';
-        $loader->run($this);   // calls `$this->load()` again
-        self::$name;           // `'set'`, should be `?string`
+        $this->loader->run();   // calls `$this->registry->load()`
+        self::$name;            // `'set'`, should be `?string`
     }
 }
 ```
 
 A call forgets the static properties written by the bodies it runs,
 however many objects away, with two exceptions. The calls an installed
-package's bodies make on objects are not followed, and no call on an
-object is when the property is private and only the method being read
-writes it, as here (`written_elsewhere` in
+package's bodies make on objects are not followed. Nor is a call on an
+object when the property is private, only the method being read writes it,
+and the call is not given `$this`, as here, where the object got it
+earlier (`written_elsewhere` in
 `type_engine/call_resolution/static_writes.rs`).
 
 Both are left out for their cost: each body followed is walked once per
@@ -84,27 +88,24 @@ project, which the first file to reach them pays for. Following them
 changed no diagnostic in the sample projects and made the first check of
 a file that writes static properties up to half again as slow.
 
-### B1142. A failed `empty()` on a key does not make the key required
+### B1145. A check on a key of a nested array does not reach the outer shape
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low-Medium · Complexity: Low-Medium**
 
 ```php
-/** @param array{name?: string} $data */
+/** @param array{a: array{b?: string}} $data */
 function f(array $data): void {
-    if (empty($data['name'])) {
-        return;
+    if (isset($data['a']['b'])) {
+        $data;   // `array{a: array{b?: string}}`, should be `array{a: array{b: string}}`
     }
-    $data;   // `array{name?: string}`, should be `array{name: non-falsy-string}`
 }
 ```
 
-`!empty($data['name'])` makes the key required in the branch it guards,
-but the code past an `empty()` guard clause, or the `else` of an `if
-(empty(…))`, only narrows the entry it read. Writing the key into the
-array there makes the branches join as `array|array{id: non-empty-mixed,
-...}` for a plain `array` (`$_GET` in PHPStan's `superglobals.php`), since
-an open array that holds the key is not folded back into the array it
-came from.
+`$data['a']['b']` itself is narrowed, but the array it is read from is not.
+The same goes for `!empty()`, a failed `empty()`, a plain truthy test and
+`is_string()`. `write_offset_into_enclosing_shapes` in
+`forward_walk/cond_narrowing/assertions.rs` carries such a proof outward
+and serves assertions and `array_key_exists()` already.
 
 ## Array types
 

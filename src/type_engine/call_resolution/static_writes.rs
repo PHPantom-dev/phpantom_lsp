@@ -551,13 +551,15 @@ pub(crate) fn add_callee_static_writes(
 /// Only a private property of a class that uses no trait says: every body
 /// that can write it is in that class.  When the one being walked is the
 /// only one, as it is for a value a method keeps for its next call, only
-/// running that very method again could write it.
+/// running that very method again could write it.  `may_rerun` says whether
+/// the call being made could, which counts the body around `offset` too.
 pub(crate) fn written_elsewhere(
     backend: &Backend,
     class: &str,
     name: &str,
     current: Atom,
     offset: u32,
+    may_rerun: bool,
 ) -> bool {
     let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
     let Some(declaring) =
@@ -585,7 +587,7 @@ pub(crate) fn written_elsewhere(
         return true;
     };
     let bodies = &file.1;
-    let here = (declaring.fqn() == current)
+    let here = (!may_rerun && declaring.fqn() == current)
         .then(|| bodies.keys().copied().filter(|&at| at <= offset).max())
         .flatten();
     bodies.iter().any(|(&at, body)| {

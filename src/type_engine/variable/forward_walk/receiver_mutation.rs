@@ -234,7 +234,9 @@ fn forget_static_properties_after_impure_call(
         None
     } else {
         // A call on an object is followed only for a property another body
-        // could write.
+        // could write, or this one when the call gets the object to run it
+        // on again.
+        let may_rerun = hands_over_this(expr);
         let written_elsewhere = |backend, key: &str| {
             static_property_of_key(key).is_some_and(|(class, name)| {
                 static_writes::written_elsewhere(
@@ -243,6 +245,7 @@ fn forget_static_properties_after_impure_call(
                     name,
                     ctx.current_class.fqn(),
                     expr.span().start.offset,
+                    may_rerun,
                 )
             })
         };
@@ -288,6 +291,61 @@ fn forget_static_properties_after_impure_call(
             scope.remove(&key);
         } else {
             scope.set(&key, declared);
+        }
+    }
+}
+
+/// Whether the call or instantiation `expr` is given `$this` itself: as an
+/// argument, in an array or another call's arguments, or through the
+/// receiver (`(new Loader($this))->run()`).
+fn hands_over_this(expr: &Expression<'_>) -> bool {
+    fn any_argument(args: &ArgumentList<'_>) -> bool {
+        args.arguments.iter().any(|arg| holds_this(arg.value()))
+    }
+    fn any_element<'e, 'a: 'e>(mut elements: impl Iterator<Item = &'e ArrayElement<'a>>) -> bool {
+        elements.any(|element| match element {
+            ArrayElement::KeyValue(kv) => holds_this(kv.value),
+            ArrayElement::Value(value) => holds_this(value.value),
+            ArrayElement::Variadic(spread) => holds_this(spread.value),
+            ArrayElement::Missing(_) => false,
+        })
+    }
+    fn holds_this(expr: &Expression<'_>) -> bool {
+        is_this(expr)
+            || match expr {
+                Expression::Parenthesized(inner) => holds_this(inner.expression),
+                Expression::Assignment(assignment) => holds_this(assignment.rhs),
+                Expression::Conditional(conditional) => {
+                    conditional.then.is_some_and(holds_this) || holds_this(conditional.r#else)
+                }
+                Expression::Array(array) => any_element(array.elements.iter()),
+                Expression::LegacyArray(array) => any_element(array.elements.iter()),
+                _ => hands_over_this(expr),
+            }
+    }
+    // A fluent chain nests on its receivers, so they are read in a loop.
+    let mut current = crate::parser::unwrap_parens(expr);
+    loop {
+        let (args, receiver) = match current {
+            Expression::Instantiation(new) => {
+                return new.argument_list.as_ref().is_some_and(any_argument);
+            }
+            Expression::Call(call) => {
+                let receiver = match call {
+                    Call::Method(mc) => Some(mc.object),
+                    Call::NullSafeMethod(mc) => Some(mc.object),
+                    Call::Function(_) | Call::StaticMethod(_) => None,
+                };
+                (call.get_argument_list(), receiver)
+            }
+            _ => return false,
+        };
+        if any_argument(args) {
+            return true;
+        }
+        match receiver {
+            Some(receiver) => current = crate::parser::unwrap_parens(receiver),
+            None => return false,
         }
     }
 }

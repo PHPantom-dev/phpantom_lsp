@@ -186,8 +186,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     // `null` leaves `false` in a `string|false` union to reappear at the
     // merge, undoing a reassignment the taken branch made to repair it.
     if let Some(var_name) = extract_falsy_check_var(condition) {
-        seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_falsy_from_scope(&var_name, scope);
+        strip_falsy_from_subject(&var_name, scope, ctx);
     }
     // When the condition is `$x === false`, the inverse (else/guard)
     // means $x is NOT false — strip false only, mirroring the null
@@ -454,8 +453,7 @@ pub(crate) fn apply_guard_clause_null_narrowing<'b>(
         strip_null_from_subject_shape(&var_name, scope, ctx);
     }
     if let Some(var_name) = extract_falsy_check_var(if_stmt.condition) {
-        seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_falsy_from_scope(&var_name, scope);
+        strip_falsy_from_subject(&var_name, scope, ctx);
     }
     // When `if ($x === false) { throw; }`, strip only `false` from $x
     // after — the common "resource-like handle" idiom (`finfo_open()`,

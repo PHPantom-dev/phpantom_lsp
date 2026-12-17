@@ -1410,15 +1410,17 @@ fn array_snapshot_covered_by(covered: &PhpType, cover: &PhpType) -> bool {
 
 /// Whether `ty` is a shape whose every entry is `mixed`, beyond the listed
 /// ones too when it is unsealed (`array{5: mixed, ...}`, from proving a key
-/// on a bare `array`).
+/// on a bare `array`). A truthy `mixed`, which `!empty()` proves of such a
+/// key, says as little about the array once the check no longer holds.
 fn holds_only_mixed(ty: &PhpType) -> bool {
+    let is_mixed = |value: &PhpType| value.is_mixed() || value.is_named("non-empty-mixed");
     ty.shape_parts().is_some_and(|parts| {
         !parts.entries.is_empty()
             && parts
                 .entries
                 .iter()
-                .all(|entry| entry.value_type.is_mixed())
-            && parts.tail.is_none_or(|(_, value)| value.is_mixed())
+                .all(|entry| is_mixed(&entry.value_type))
+            && parts.tail.is_none_or(|(_, value)| is_mixed(value))
     })
 }
 

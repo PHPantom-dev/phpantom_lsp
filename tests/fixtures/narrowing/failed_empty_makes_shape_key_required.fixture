@@ -1,0 +1,46 @@
+// test: a failed empty() on an array key makes the key required past a guard and in an else, and the branches join back to the array they came from
+// feature: hover
+// expect_hover: $guarded => array{name: non-falsy-string}
+// expect_hover: $else => array{name: non-falsy-string}
+// expect_hover: $joined => array{name?: string}
+// expect_hover: $open => array
+// expect_absent: non-empty-mixed
+---
+<?php
+
+class Page
+{
+    /** @param array{name?: string} $data */
+    public function guard(array $data): void
+    {
+        if (empty($data['name'])) {
+            return;
+        }
+        $guarded = $data;
+        echo $guarded;
+    }
+
+    /** @param array{name?: string} $data */
+    public function branches(array $data): void
+    {
+        if (empty($data['name'])) {
+            echo 'none';
+        } else {
+            $else = $data;
+            echo $else;
+        }
+        $joined = $data;
+        echo $joined;
+    }
+
+    public function open(array $data): void
+    {
+        if (empty($data['id'])) {
+            echo 'none';
+        } else {
+            echo 'some';
+        }
+        $open = $data;
+        echo $op<>en;
+    }
+}
