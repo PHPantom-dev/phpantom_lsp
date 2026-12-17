@@ -1372,8 +1372,50 @@ function f(array $state, string $path, string $other): void {
 
     let text = hover_marked(&backend, uri, content);
     assert!(
-        text.contains("null"),
+        text.contains("$found = ?list<string>"),
         "a proof about a different element does not carry over, got: {text}"
+    );
+}
+
+/// PHPStan leaves `str_replace()`'s `array|string` unchecked, and a check on
+/// an offset of it says nothing that should make the argument check strict.
+#[test]
+fn an_offset_check_keeps_a_lenient_union_lenient() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///lenient_union_offset_check.php";
+    let php = r#"<?php
+function takesString(string $s): void {}
+/** @param mixed $subject */
+function compared($subject): void {
+    $raw = str_replace(' ', '', $subject);
+    if ($raw[0] !== '(') {
+        takesString($raw);
+    }
+    takesString($raw);
+}
+/** @param mixed $subject */
+function checked($subject, int $i): void {
+    $raw = str_replace(' ', '', $subject);
+    if (isset($raw[0])) {
+        takesString($raw);
+    }
+    if (isset($raw[$i])) {
+        takesString($raw);
+    }
+    takesString($raw);
+}
+/** @param string|array<string> $strict */
+function control($strict): void {
+    if (isset($strict[0])) {
+        takesString($strict);
+    }
+}
+"#;
+    let errors = argument_type_errors(&backend, uri, php);
+    assert_eq!(
+        errors.len(),
+        1,
+        "only the declared union is strict, got: {errors:?}"
     );
 }
 

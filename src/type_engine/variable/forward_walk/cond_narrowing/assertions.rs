@@ -140,7 +140,7 @@ pub(super) fn drop_shapes_contradicting_key(
                 return None;
             }
             let mut rt = rt.clone();
-            rt.type_string = PhpType::union(kept);
+            rt.type_string = PhpType::union(kept).with_benevolence_of(&rt.type_string);
             Some(rt)
         })
         .collect();
@@ -202,7 +202,7 @@ pub(crate) fn drop_shapes_settled_by_isset(
                 return None;
             }
             let mut rt = rt.clone();
-            rt.type_string = PhpType::union(kept);
+            rt.type_string = PhpType::union(kept).with_benevolence_of(&rt.type_string);
             Some(rt)
         })
         .collect();
@@ -278,7 +278,7 @@ pub(super) fn mark_key_present_on_open_arrays(
             }
             changed = true;
             ResolvedType {
-                type_string: PhpType::union(rewritten),
+                type_string: PhpType::union(rewritten).with_benevolence_of(&rt.type_string),
                 ..rt.clone()
             }
         })
@@ -539,9 +539,10 @@ pub(super) fn certainly_not_null(ty: &PhpType) -> bool {
 pub(super) fn write_offset_narrowing_into_shapes(
     condition: &Expression<'_>,
     scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
 ) {
     for key in collect_condition_property_keys(condition) {
-        write_offset_key_into_shapes(&key, scope);
+        write_offset_into_enclosing_shapes(&key, scope, ctx);
     }
 }
 
@@ -576,7 +577,7 @@ pub(crate) fn write_offset_into_enclosing_shapes(
 /// `array{type: 'a', …}|array{type: 'b', …}`) also loses every member whose
 /// entry cannot hold the narrowed value, so the branch sees only the
 /// shapes the check left possible.
-pub(crate) fn write_offset_key_into_shapes(key: &str, scope: &mut ScopeState) {
+fn write_offset_key_into_shapes(key: &str, scope: &mut ScopeState) {
     let Some((base, segment)) = condition_facts::split_trailing_bracket(key) else {
         return;
     };
@@ -667,7 +668,7 @@ fn discard_shapes_excluding(base_var: &str, key: &str, narrowed: &PhpType, scope
         let type_string = if surviving.len() == 1 {
             surviving.swap_remove(0)
         } else {
-            PhpType::union(surviving)
+            PhpType::union(surviving).with_benevolence_of(&rt.type_string)
         };
         kept.push(ResolvedType {
             type_string,
@@ -820,7 +821,8 @@ fn rewrite_shape_key_in(
                 .iter()
                 .map(|m| rewrite_shape_key_in(m, key, rewrite))
                 .collect(),
-        ),
+        )
+        .with_benevolence_of(ty),
         other => other.clone().into(),
     }
 }

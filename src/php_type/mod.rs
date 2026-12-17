@@ -274,6 +274,16 @@ impl PhpType {
         matches!(&*self.0, TypeKind::Benevolent(_))
     }
 
+    /// `self`, tagged benevolent when `original` is: what a narrowing that
+    /// rebuilt `original`'s union has to return to keep its leniency.
+    pub(crate) fn with_benevolence_of(self, original: &PhpType) -> PhpType {
+        if original.is_benevolent() {
+            PhpType::benevolent(self)
+        } else {
+            self
+        }
+    }
+
     /// Tag `inner` as benevolent.
     ///
     /// A marker only means something on a union — it says "one of these

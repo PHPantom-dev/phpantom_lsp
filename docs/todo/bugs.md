@@ -57,24 +57,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1145. A check on a key of a nested array does not reach the outer shape
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @param array{a: array{b?: string}} $data */
-function f(array $data): void {
-    if (isset($data['a']['b'])) {
-        $data;   // `array{a: array{b?: string}}`, should be `array{a: array{b: string}}`
-    }
-}
-```
-
-`$data['a']['b']` itself is narrowed, but the array it is read from is not.
-The same goes for `!empty()`, a failed `empty()`, a plain truthy test and
-`is_string()`. `write_offset_into_enclosing_shapes` in
-`forward_walk/cond_narrowing/assertions.rs` carries such a proof outward
-and serves assertions and `array_key_exists()` already.
+No outstanding items.
 
 ## Array types
 
