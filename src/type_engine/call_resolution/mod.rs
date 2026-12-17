@@ -62,6 +62,8 @@
 //!   callable returns.
 //! - [`facade_owner`]: picking the concrete container class that types a
 //!   static call made through a Laravel facade.
+//! - [`callee_body`]: handing the body of a callee to the forward walker,
+//!   for the readings below.
 //! - [`out_param`]: what a callee leaves in a by-reference parameter,
 //!   read out of its body when the declaration is wider than what the
 //!   body assigns.
@@ -77,6 +79,7 @@ mod arg_text_types;
 mod arg_type_resolution;
 mod array_callable;
 mod callable_target;
+mod callee_body;
 mod closure_invoke;
 mod closure_returns;
 mod constant_operands;

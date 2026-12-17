@@ -106,6 +106,9 @@ pub(crate) struct ClosureEffects {
     /// The static properties its body writes and the calls it makes, which
     /// are only followed once a call runs it while one is narrowed.
     pub statics: BodyStatics,
+    /// Where the closure literal starts in the file, to find it again for
+    /// the calls it makes on objects.
+    pub offset: u32,
 }
 
 /// A by-reference capturing closure literal a variable holds, so calling
@@ -460,12 +463,12 @@ impl ScopeState {
     }
 
     /// What the body of the closure literal `var_name` last held does to
-    /// static properties.
-    pub fn closure_statics(&self, var_name: &str) -> Option<&BodyStatics> {
+    /// static properties, and where that literal starts.
+    pub fn closure_statics(&self, var_name: &str) -> Option<(&BodyStatics, u32)> {
         existing_atom(var_name)
             .and_then(|key| self.closure_captures.get(&key))
-            .map(|v| &v.statics)
-            .filter(|statics| !statics.is_empty())
+            .map(|v| (&v.statics, v.offset))
+            .filter(|(statics, _)| !statics.is_empty())
     }
 
     /// Whether `var_name` holds the closure literal or arrow function it

@@ -9,12 +9,16 @@
 //!
 //! The bodies are read when a call is made while such a property is
 //! narrowed, which is rare, instead of a list of calls being kept for every
-//! method in the project.  Nothing is inferred while reading them, so a
-//! call on an object held in a variable or a property other than `$this`
-//! is not followed.
+//! method in the project.  Most say what they need to as written; only one
+//! that calls a method on an object other than `$this` is walked with the
+//! forward walker, for the class of that object.
+//!
+//! The bodies of installed packages are not walked.  Following every object
+//! a framework hands around reaches most of it from any one call, and what
+//! it reaches cannot name the project's classes.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,7 +30,7 @@ use crate::Backend;
 use crate::atom::{Atom, atom, atom_bytes, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::scope_collector::ScopeBody;
-use crate::types::{ClassInfo, FileContext, FunctionInfo, MethodInfo};
+use crate::types::{ClassInfo, ClassLikeKind, FileContext, FunctionInfo, MethodInfo, Visibility};
 
 // ─── What one body says ─────────────────────────────────────────────────────
 
@@ -68,6 +72,9 @@ pub(crate) struct BodyStatics {
     /// `None` is a name only known at runtime (`static::$$name = …`).
     writes: Vec<(ClassRef, Option<Atom>)>,
     calls: Vec<BodyCall>,
+    /// Whether it calls a method on an object other than `$this`, whose
+    /// class only a walk of the body knows.
+    pub(crate) calls_objects: bool,
 }
 
 impl BodyStatics {
@@ -86,7 +93,7 @@ impl BodyStatics {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.writes.is_empty() && self.calls.is_empty()
+        self.writes.is_empty() && self.calls.is_empty() && !self.calls_objects
     }
 }
 
@@ -191,6 +198,8 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
     fn walk_in_method_call(&self, call: &'ast MethodCall<'arena>, out: &mut Collector<'r>) {
         if is_this(call.object) {
             out.method_call(call.object, &call.method);
+        } else {
+            out.found.calls_objects = true;
         }
     }
     fn walk_in_null_safe_method_call(
@@ -200,6 +209,8 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
     ) {
         if is_this(call.object) {
             out.method_call(call.object, &call.method);
+        } else {
+            out.found.calls_objects = true;
         }
     }
     fn walk_in_static_method_call(
@@ -236,7 +247,7 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
     fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut Collector<'r>) {}
 }
 
-fn is_this(expr: &Expression<'_>) -> bool {
+pub(crate) fn is_this(expr: &Expression<'_>) -> bool {
     matches!(expr, Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this")
 }
 
@@ -368,6 +379,17 @@ pub(crate) enum StaticCallee {
     Function(Atom),
 }
 
+impl StaticCallee {
+    /// The method `name` called on an instance of `class`.
+    pub(crate) fn method_on(class: Atom, name: &str) -> StaticCallee {
+        StaticCallee::Method {
+            static_class: class,
+            class,
+            name: atom(name),
+        }
+    }
+}
+
 /// The classes the keywords in a body name.
 #[derive(Clone, Copy)]
 pub(crate) struct BodyClasses {
@@ -444,37 +466,95 @@ impl BodyStatics {
 #[derive(Default)]
 pub(crate) struct StaticWriteMemo {
     files: HashMap<String, Option<Rc<(FileContext, FileBodies)>>>,
-    bodies: HashMap<StaticCallee, Rc<ResolvedStatics>>,
-    /// Everything a callee writes, through the calls it makes included.
-    totals: HashMap<StaticCallee, Rc<[WrittenStatic]>>,
+    bodies: HashMap<StaticCallee, Option<Rc<ReadBody>>>,
 }
+
+/// The body of a callee, its names resolved.
+struct ReadBody {
+    statics: ResolvedStatics,
+    /// Where the body is declared, when it calls methods on objects other
+    /// than `$this` and is the project's own.
+    objects_at: Option<DeclarationSite>,
+}
+
+/// The file a function or method is declared in, and where its name is.
+type DeclarationSite = (Atom, u32);
+
+/// Everything a callee writes, through the calls it makes included, by the
+/// calls on objects followed from it.
+type TotalMemo = crate::type_engine::BoundedMemo<(StaticCallee, u8), Rc<[WrittenStatic]>>;
+
+/// The methods each body calls on objects other than `$this`.
+type ObjectCallMemo = crate::type_engine::BoundedMemo<DeclarationSite, Rc<[StaticCallee]>>;
 
 thread_local! {
     static STATIC_WRITE_MEMO: RefCell<Option<StaticWriteMemo>> = const { RefCell::new(None) };
+    static TOTAL_MEMO: RefCell<Option<TotalMemo>> = const { RefCell::new(None) };
+    static OBJECT_CALL_MEMO: RefCell<Option<ObjectCallMemo>> = const { RefCell::new(None) };
+
+    /// The callees being followed, and the bodies being walked.  Walking
+    /// one may read another body for its return type, and that walk may
+    /// meet a call to follow.
+    static TOTALS_VISITED: RefCell<HashSet<StaticCallee>> = RefCell::new(HashSet::new());
+    static OBJECT_CALLS_VISITED: RefCell<HashSet<DeclarationSite>> = RefCell::new(HashSet::new());
 }
 
+/// How many times in a row a call on an object other than `$this` leads to
+/// the next body read, counted from a body the call site runs itself:
+/// `$box->reset()` is followed into the `$this->store->clear()` it makes,
+/// and that into what it calls on its own class, by name or as a function.
+///
+/// Each body followed this way has to be walked.  In code that hands many
+/// objects around, going on from there reaches most of the project from
+/// any one call, so following one more doubles what it costs.
+pub(crate) const OBJECT_HOPS: u8 = 1;
+
+/// How many followings, and walks of a body for its calls, may nest.
+///
+/// The call graph itself is followed in a loop and costs no depth.  They
+/// nest only where walking a body reads another one to type an expression.
+const MAX_STATIC_WRITE_DEPTH: u8 = 2;
+
 /// The guard [`with_static_write_memo`] hands back.
-pub(crate) type StaticWriteMemoGuard = crate::type_engine::MemoGuard<StaticWriteMemo>;
+pub(crate) type StaticWriteMemoGuard = (
+    crate::type_engine::MemoGuard<StaticWriteMemo>,
+    crate::type_engine::MemoGuard<TotalMemo>,
+    crate::type_engine::MemoGuard<ObjectCallMemo>,
+);
 
 pub(super) fn with_static_write_memo(scope: crate::type_engine::MemoScope) -> StaticWriteMemoGuard {
-    crate::type_engine::activate_memo(&STATIC_WRITE_MEMO, scope)
+    (
+        crate::type_engine::activate_memo(&STATIC_WRITE_MEMO, scope),
+        crate::type_engine::activate_memo(&TOTAL_MEMO, scope),
+        crate::type_engine::activate_memo(&OBJECT_CALL_MEMO, scope),
+    )
+}
+
+/// Read the memo.  It must not be borrowed while a body is read, which
+/// loads classes and may come back here.
+fn memo<T>(read: impl FnOnce(&mut StaticWriteMemo) -> T) -> Option<T> {
+    STATIC_WRITE_MEMO.with(|cell| cell.borrow_mut().as_mut().map(read))
 }
 
 /// Add to `out` every static property `body` writes, itself or through the
-/// calls it makes.
+/// calls it makes, following calls on objects as many times in a row as
+/// `hops` says (see [`OBJECT_HOPS`]).
 pub(crate) fn add_static_writes(
     backend: Option<&Backend>,
     body: ResolvedStatics,
+    hops: u8,
     out: &mut Vec<WrittenStatic>,
 ) {
     out.extend(body.writes);
-    add_callee_static_writes(backend, &body.callees, out);
+    add_callee_static_writes(backend, &body.callees, hops, out);
 }
 
-/// Add to `out` every static property the `callees` write.
+/// Add to `out` every static property the `callees` write, with `hops` as
+/// for [`add_static_writes`].
 pub(crate) fn add_callee_static_writes(
     backend: Option<&Backend>,
     callees: &[StaticCallee],
+    hops: u8,
     out: &mut Vec<WrittenStatic>,
 ) {
     let Some(backend) = backend else {
@@ -483,141 +563,241 @@ pub(crate) fn add_callee_static_writes(
     if callees.is_empty() {
         return;
     }
-    // Taken out for the duration: reading a body loads classes, and the
-    // cell must not be borrowed then.
-    let installed = STATIC_WRITE_MEMO.with(|cell| cell.borrow_mut().take());
-    let active = installed.is_some();
-    let mut memo = installed.unwrap_or_default();
+    // Outside a request, what one callee reads still serves the others.
+    let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
     for callee in callees {
-        out.extend_from_slice(&memo.total(backend, *callee));
-    }
-    if active {
-        STATIC_WRITE_MEMO.with(|cell| *cell.borrow_mut() = Some(memo));
+        out.extend_from_slice(&total(backend, *callee, hops));
     }
 }
 
-impl StaticWriteMemo {
-    /// Everything `root` writes: what its body does, and every body
-    /// reachable from it, each read once.
-    fn total(&mut self, backend: &Backend, root: StaticCallee) -> Rc<[WrittenStatic]> {
-        if let Some(total) = self.totals.get(&root) {
-            return Rc::clone(total);
-        }
-        let mut writes: HashSet<WrittenStatic> = HashSet::new();
-        let mut visited = HashSet::from([root]);
-        let mut pending = vec![root];
-        while let Some(callee) = pending.pop() {
-            if let Some(total) = self.totals.get(&callee) {
-                writes.extend(total.iter().copied());
-                continue;
-            }
-            let body = self.body(backend, callee);
-            writes.extend(body.writes.iter().copied());
-            pending.extend(body.callees.iter().copied().filter(|c| visited.insert(*c)));
-        }
-        let total: Rc<[WrittenStatic]> = writes.into_iter().collect();
-        self.totals.insert(root, Rc::clone(&total));
-        total
+/// Whether a body other than the one around `offset`, in the class
+/// `current` being walked, may write the static property `name` read
+/// through `class`.
+///
+/// Only a private property of a class that uses no trait says: every body
+/// that can write it is in that class.  When the one being walked is the
+/// only one, as it is for a value a method keeps for its next call, only
+/// running that very method again could write it.
+pub(crate) fn written_elsewhere(
+    backend: &Backend,
+    class: &str,
+    name: &str,
+    current: Atom,
+    offset: u32,
+) -> bool {
+    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let Some(declaring) =
+        declaring_class(class, name, &loader).and_then(|declaring| loader(Fqn::new(&declaring)))
+    else {
+        return true;
+    };
+    let confined = declaring.kind != ClassLikeKind::Trait
+        && declaring.used_traits.is_empty()
+        && declaring
+            .properties
+            .iter()
+            .any(|p| p.name.as_str() == name && p.visibility == Visibility::Private);
+    if !confined {
+        return true;
     }
+    let uri = backend
+        .symbols
+        .fqn_uri_index
+        .read()
+        .get(&declaring.fqn())
+        .cloned();
+    let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
+    let Some(file) = uri.and_then(|uri| file(backend, uri)) else {
+        return true;
+    };
+    let bodies = &file.1;
+    let here = (declaring.fqn() == current)
+        .then(|| bodies.keys().copied().filter(|&at| at <= offset).max())
+        .flatten();
+    bodies.iter().any(|(&at, body)| {
+        Some(at) != here
+            && body
+                .writes
+                .iter()
+                .any(|(_, written)| written.is_none_or(|written| written == *name))
+    })
+}
 
-    fn body(&mut self, backend: &Backend, callee: StaticCallee) -> Rc<ResolvedStatics> {
-        if let Some(body) = self.bodies.get(&callee) {
-            return Rc::clone(body);
-        }
-        let body = Rc::new(self.read_body(backend, callee).unwrap_or_default());
-        self.bodies.insert(callee, Rc::clone(&body));
-        body
-    }
-
-    /// `None` for a callee without a body to read: abstract, virtual, built
-    /// in, or not found.  One declared `@pure` promises to write nothing.
-    fn read_body(&mut self, backend: &Backend, callee: StaticCallee) -> Option<ResolvedStatics> {
-        let (uri, name_offset, classes) = match callee {
-            StaticCallee::Method {
-                static_class,
-                class,
-                name,
-            } => {
-                let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
-                let DeclaredMethod {
-                    method,
-                    owner,
-                    host,
-                } = declared_method(loader(Fqn::new(&class))?, &name, &loader)?;
-                if method.is_pure || method.name_offset == 0 {
-                    return None;
-                }
-                if crate::stubs::is_builtin_class(backend, &owner.fqn()) {
-                    return None;
-                }
-                let uri = backend
-                    .symbols
-                    .fqn_uri_index
-                    .read()
-                    .get(&owner.fqn())
-                    .cloned()?;
-                let classes = BodyClasses {
-                    self_class: Some(host.fqn()),
-                    static_class: Some(static_class),
-                    parent: host.parent_class,
-                };
-                (uri, method.name_offset, classes)
-            }
-            StaticCallee::Function(fqn) => {
-                let functions = backend.symbols.global_functions.read();
-                let (uri, info) = functions.get(fqn.as_str())?;
-                if info.is_pure
-                    || info.name_offset == 0
-                    || uri.starts_with(crate::stubs::STUB_FUNCTION_URI_PREFIX)
+/// Everything `root` writes: what its body does, and every body reachable
+/// from it in `hops` calls on objects, each read once.
+fn total(backend: &Backend, root: StaticCallee, hops: u8) -> Rc<[WrittenStatic]> {
+    crate::type_engine::memoized_bounded_inference(
+        &TOTAL_MEMO,
+        &TOTALS_VISITED,
+        crate::type_engine::BoundedInference::StaticWrites,
+        MAX_STATIC_WRITE_DEPTH,
+        (root, hops),
+        root,
+        || {
+            let mut writes: HashSet<WrittenStatic> = HashSet::new();
+            let mut visited = HashSet::from([root]);
+            // First in, first out, so a callee is first met with the most
+            // hops left that it is ever met with.
+            let mut pending = VecDeque::from([(root, hops)]);
+            while let Some((callee, hops)) = pending.pop_front() {
+                if let Some(total) =
+                    crate::type_engine::memoized_answer(&TOTAL_MEMO, &(callee, hops))
                 {
-                    return None;
+                    writes.extend(total.iter().copied());
+                    continue;
                 }
-                let classes = BodyClasses {
-                    self_class: None,
-                    static_class: None,
-                    parent: None,
+                let Some(body) = body(backend, callee) else {
+                    continue;
                 };
-                (uri.clone(), info.name_offset, classes)
-            }
-        };
-        crate::type_engine::body_reads::record(&uri, name_offset);
-        let file = self.file(backend, uri)?;
-        let (file_ctx, bodies) = &*file;
-        let function_loader = backend.function_loader_with(
-            file_ctx.resolved_names.as_deref(),
-            file_ctx.use_map_at(name_offset),
-            &file_ctx.symbol_imports_at(name_offset).functions,
-            file_ctx.namespace_at(name_offset),
-        );
-        Some(bodies.get(&name_offset)?.resolve(classes, |name, offset| {
-            function_loader(name, offset).map(|info| function_fqn(&info))
-        }))
-    }
-
-    /// The bodies `uri` declares, all collected from one parse.
-    fn file(&mut self, backend: &Backend, uri: String) -> Option<Rc<(FileContext, FileBodies)>> {
-        if let Some(file) = self.files.get(&uri) {
-            return file.clone();
-        }
-        let file = backend.get_file_content_arc(&uri).map(|content| {
-            let file_ctx = backend.file_context_in(&uri, &content);
-            let resolve_class = |name: &str, offset: u32| file_ctx.resolve_name_at(name, offset);
-            let bodies =
-                crate::parser::with_parsed_program(&content, "static_writes", |program, _| {
-                    let mut collector = FileCollector {
-                        bodies: FileBodies::default(),
-                        resolve_class: &resolve_class,
-                    };
-                    for statement in program.statements.iter() {
-                        FileWalker.walk_statement(statement, &mut collector);
+                writes.extend(body.statics.writes.iter().copied());
+                // Ahead of the calls on objects of every body at this hop.
+                for callee in body.statics.callees.iter().copied() {
+                    if visited.insert(callee) {
+                        pending.push_front((callee, hops));
                     }
-                    collector.bodies
-                });
-            Rc::new((file_ctx, bodies))
-        });
-        self.files.insert(uri, file.clone());
-        file
+                }
+                if hops > 0
+                    && let Some(site) = body.objects_at
+                {
+                    for callee in object_callees(backend, site).iter().copied() {
+                        if visited.insert(callee) {
+                            pending.push_back((callee, hops - 1));
+                        }
+                    }
+                }
+            }
+            writes.into_iter().collect()
+        },
+    )
+}
+
+/// The methods the body declared at `site` calls on objects other than
+/// `$this`.
+fn object_callees(backend: &Backend, site: DeclarationSite) -> Rc<[StaticCallee]> {
+    crate::type_engine::memoized_bounded_inference(
+        &OBJECT_CALL_MEMO,
+        &OBJECT_CALLS_VISITED,
+        crate::type_engine::BoundedInference::ObjectCalls,
+        MAX_STATIC_WRITE_DEPTH,
+        site,
+        site,
+        || {
+            let (uri, name_offset) = site;
+            super::callee_body::with_callee_body(
+                backend,
+                &uri,
+                name_offset,
+                "",
+                crate::type_engine::variable::resolution::object_callees_in_body,
+            )
+            .into()
+        },
+    )
+}
+
+fn body(backend: &Backend, callee: StaticCallee) -> Option<Rc<ReadBody>> {
+    if let Some(Some(body)) = memo(|memo| memo.bodies.get(&callee).cloned()) {
+        return body;
     }
+    let body = read_body(backend, callee).map(Rc::new);
+    memo(|memo| memo.bodies.insert(callee, body.clone()));
+    body
+}
+
+/// `None` for a callee without a body to read: abstract, virtual, built
+/// in, or not found.  One declared `@pure` promises to write nothing.
+fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
+    let (uri, name_offset, classes) = match callee {
+        StaticCallee::Method {
+            static_class,
+            class,
+            name,
+        } => {
+            let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+            let DeclaredMethod {
+                method,
+                owner,
+                host,
+            } = declared_method(loader(Fqn::new(&class))?, &name, &loader)?;
+            if method.is_pure || method.name_offset == 0 {
+                return None;
+            }
+            if crate::stubs::is_builtin_class(backend, &owner.fqn()) {
+                return None;
+            }
+            let uri = backend
+                .symbols
+                .fqn_uri_index
+                .read()
+                .get(&owner.fqn())
+                .cloned()?;
+            let classes = BodyClasses {
+                self_class: Some(host.fqn()),
+                static_class: Some(static_class),
+                parent: host.parent_class,
+            };
+            (uri, method.name_offset, classes)
+        }
+        StaticCallee::Function(fqn) => {
+            let functions = backend.symbols.global_functions.read();
+            let (uri, info) = functions.get(fqn.as_str())?;
+            if info.is_pure
+                || info.name_offset == 0
+                || uri.starts_with(crate::stubs::STUB_FUNCTION_URI_PREFIX)
+            {
+                return None;
+            }
+            let classes = BodyClasses {
+                self_class: None,
+                static_class: None,
+                parent: None,
+            };
+            (uri.clone(), info.name_offset, classes)
+        }
+    };
+    crate::type_engine::body_reads::record(&uri, name_offset);
+    let site = (atom(&uri), name_offset);
+    let in_package =
+        backend.is_installed_package_uri(&uri, &backend.workspace.vendor_uri_prefixes.lock());
+    let file = file(backend, uri)?;
+    let (file_ctx, bodies) = &*file;
+    let function_loader = backend.function_loader_with(
+        file_ctx.resolved_names.as_deref(),
+        file_ctx.use_map_at(name_offset),
+        &file_ctx.symbol_imports_at(name_offset).functions,
+        file_ctx.namespace_at(name_offset),
+    );
+    let body = bodies.get(&name_offset)?;
+    Some(ReadBody {
+        statics: body.resolve(classes, |name, offset| {
+            function_loader(name, offset).map(|info| function_fqn(&info))
+        }),
+        objects_at: (body.calls_objects && !in_package).then_some(site),
+    })
+}
+
+/// The bodies `uri` declares, all collected from one parse.
+fn file(backend: &Backend, uri: String) -> Option<Rc<(FileContext, FileBodies)>> {
+    if let Some(Some(file)) = memo(|memo| memo.files.get(&uri).cloned()) {
+        return file;
+    }
+    let file = backend.get_file_content_arc(&uri).map(|content| {
+        let file_ctx = backend.file_context_in(&uri, &content);
+        let resolve_class = |name: &str, offset: u32| file_ctx.resolve_name_at(name, offset);
+        let bodies = crate::parser::with_parsed_program(&content, "static_writes", |program, _| {
+            let mut collector = FileCollector {
+                bodies: FileBodies::default(),
+                resolve_class: &resolve_class,
+            };
+            for statement in program.statements.iter() {
+                FileWalker.walk_statement(statement, &mut collector);
+            }
+            collector.bodies
+        });
+        Rc::new((file_ctx, bodies))
+    });
+    memo(|memo| memo.files.insert(uri, file.clone()));
+    file
 }
 
 pub(crate) fn function_fqn(info: &FunctionInfo) -> Atom {

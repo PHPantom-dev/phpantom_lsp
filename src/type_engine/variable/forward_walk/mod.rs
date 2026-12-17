@@ -140,6 +140,7 @@ pub(crate) fn walk_body_forward<'b>(
     // missing assignments made inside the branch and causing false-
     // positive diagnostics.
     let record_snapshots = is_diagnostic_scope_active();
+    let walk_closures = record_snapshots || ctx.flow.object_calls.is_some();
     let mut cursor_seen = false;
 
     let mut statements = statements;
@@ -184,7 +185,7 @@ pub(crate) fn walk_body_forward<'b>(
         // closure/arrow bodies) evaluate before the statement's
         // assignment takes effect, so they must see the pre-assignment
         // types rather than the reassigned result.
-        let pre_stmt_scope = if record_snapshots {
+        let pre_stmt_scope = if walk_closures {
             Some(scope.clone())
         } else {
             None
@@ -217,10 +218,13 @@ pub(crate) fn walk_body_forward<'b>(
         // top-level statements, but here it also covers closures
         // inside branch bodies (if/else, foreach, try, etc.) where
         // the scope reflects narrowing and bindings from the enclosing
-        // block.
-        if record_snapshots {
+        // block.  A walk collecting the calls a body makes needs the ones
+        // its closures make too.
+        if walk_closures {
             let closure_scope = pre_stmt_scope.as_ref().unwrap_or(scope);
             walk_closures_in_statement(stmt, closure_scope, ctx);
+        }
+        if record_snapshots {
             record_scope_snapshot(stmt_span.end.offset, scope);
         }
     }
@@ -418,6 +422,23 @@ pub(crate) fn resolve_at_body_exits(
         types.extend(scope.get(var_name).iter().cloned());
     }
     types
+}
+
+/// Walk all of `body` for what the walk records on its flow.
+pub(crate) fn walk_whole_body(body: FunctionLikeBody<'_>, ctx: &ForwardWalkCtx<'_>) {
+    let ctx = &ctx
+        .for_declaration(body.span_start)
+        .with_cursor_offset(u32::MAX);
+    let statements: Vec<&Statement<'_>> = body.block.statements.iter().collect();
+    let _suspend = suspend_snapshot_recording();
+    let mut scope = seed_body_scope(
+        body.parameters.parameters.iter(),
+        &statements,
+        body.span_start,
+        body.owner,
+        ctx,
+    );
+    walk_body_forward(statements.iter().copied(), &mut scope, ctx);
 }
 
 /// Resolve the target variable from top-level code (outside any

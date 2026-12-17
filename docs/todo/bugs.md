@@ -57,9 +57,9 @@ No outstanding items.
 
 ## Narrowing
 
-### B1143. A static property written by a call on another object keeps its narrowing
+### B1144. A static property written more than one object away keeps its narrowing
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: High**
 
 ```php
 class Store {
@@ -70,19 +70,27 @@ class Box {
     public function __construct(private Store $store) {}
     public function reset(): void { $this->store->clear(); }
 }
+class Shelf {
+    public function __construct(private Box $box) {}
+    public function reset(): void { $this->box->reset(); }
+}
 
 Store::$value = 'set';
-$box->reset();
+$shelf->reset();
 Store::$value;            // `'set'`, should be `?string`
 ```
 
-A call forgets the static properties written by the bodies it runs,
-following the calls they make on `$this`, on a class by name and to
-functions (`type_engine/call_resolution/static_writes.rs`). Those bodies
-are read without typing anything in them, so a call on an object held in
-a property, a parameter or a local variable is not followed. The
-receiver's class would have to come from the forward walker, which makes
-reading a callee much more expensive.
+A call forgets the static properties written by the bodies it runs, and
+by the methods those call on other objects, but not by what such a method
+calls on an object in turn (`OBJECT_HOPS` in
+`type_engine/call_resolution/static_writes.rs`). The bodies of installed
+packages are not followed through objects at all, and neither is anything
+when the property is private and only the method being read writes it.
+Finding the class of an object takes a walk of the body, and every file
+repeats the walks: following every object raised the CPU time of
+analyzing phpstan-src by 63% and Moodle by 31%. Following further needs the
+calls each body makes kept across files, or a way to tell which methods
+can reach a write before walking them.
 
 ### B1142. A failed `empty()` on a key does not make the key required
 

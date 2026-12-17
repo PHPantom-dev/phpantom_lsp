@@ -1,0 +1,168 @@
+// test: a call forgets the static properties written by methods its callee calls on other objects
+// feature: hover
+// expect_hover: $byProperty => ?string
+// expect_hover: $byParameter => ?string
+// expect_hover: $byLocal => ?string
+// expect_hover: $byChain => ?string
+// expect_hover: $byClosureInBody => ?string
+// expect_hover: $byCycle => ?string
+// expect_hover: $direct => ?string
+// expect_hover: $byClosure => ?string
+// expect_hover: $byInferredParameter => ?string
+// expect_hover: $byStoredClosure => ?string
+// expect_hover: $calledClosure => ?string
+// expect_hover: $sameMethodName => 'set'
+// expect_hover: $otherProperty => 'other'
+---
+<?php
+
+namespace App;
+
+class Store
+{
+    public static ?string $value = null;
+    public static ?string $other = null;
+
+    public function clear(): void
+    {
+        self::$value = null;
+    }
+}
+
+class Cache
+{
+    public function clear(): void
+    {
+    }
+}
+
+class Box
+{
+    public function __construct(private Store $store, private Cache $cache, private ?Box $next = null)
+    {
+    }
+
+    public function getStore(): Store
+    {
+        return $this->store;
+    }
+
+    public function byProperty(): void
+    {
+        $this->store->clear();
+    }
+
+    public function byParameter(?Store $store): void
+    {
+        $store?->clear();
+    }
+
+    public function byLocal(): void
+    {
+        $store = new Store();
+        if (rand(0, 1)) {
+            $store->clear();
+        }
+    }
+
+    public function byChain(): void
+    {
+        $this->getStore()->clear();
+    }
+
+    public function byClosure(): void
+    {
+        array_map(fn(Store $store) => $store->clear(), [$this->store]);
+    }
+
+    public function cycle(): void
+    {
+        $this->next?->cycle();
+        $this->store->clear();
+    }
+
+    public function clearCache(): void
+    {
+        $this->cache->clear();
+    }
+}
+
+function run(callable $callback): void
+{
+    $callback();
+}
+
+/** @param callable(Store): void $callback */
+function with_store(callable $callback): void
+{
+    $callback(new Store());
+}
+
+function test(Box $box, Store $store): void
+{
+    Store::$other = 'other';
+
+    Store::$value = 'set';
+    $box->byProperty();
+    $byProperty = Store::$value;
+    echo $byProperty;
+
+    Store::$value = 'set';
+    $box->byParameter($store);
+    $byParameter = Store::$value;
+    echo $byParameter;
+
+    Store::$value = 'set';
+    $box->byLocal();
+    $byLocal = Store::$value;
+    echo $byLocal;
+
+    Store::$value = 'set';
+    $box->byChain();
+    $byChain = Store::$value;
+    echo $byChain;
+
+    Store::$value = 'set';
+    $box->byClosure();
+    $byClosureInBody = Store::$value;
+    echo $byClosureInBody;
+
+    Store::$value = 'set';
+    $box->cycle();
+    $byCycle = Store::$value;
+    echo $byCycle;
+
+    Store::$value = 'set';
+    $box->getStore()->clear();
+    $direct = Store::$value;
+    echo $direct;
+
+    Store::$value = 'set';
+    run(function () use ($store) { $store->clear(); });
+    $byClosure = Store::$value;
+    echo $byClosure;
+
+    Store::$value = 'set';
+    with_store(function ($given) { $given->clear(); });
+    $byInferredParameter = Store::$value;
+    echo $byInferredParameter;
+
+    $clear = fn() => $store->clear();
+    Store::$value = 'set';
+    run($clear);
+    $byStoredClosure = Store::$value;
+    echo $byStoredClosure;
+
+    Store::$value = 'set';
+    $clear();
+    $calledClosure = Store::$value;
+    echo $calledClosure;
+
+    Store::$value = 'set';
+    $box->clearCache();
+    $sameMethodName = Store::$value;
+    echo $sameMethodName;
+
+    $otherProperty = Store::$other;
+    echo $other<>Property;
+}

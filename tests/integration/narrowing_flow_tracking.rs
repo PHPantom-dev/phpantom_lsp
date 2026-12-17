@@ -3279,3 +3279,50 @@ function test(): void {
         ],
     );
 }
+
+/// The object a callee calls a method on is typed by the callee's own file,
+/// where `Store` is another class than it is in the caller's.
+#[test]
+fn a_call_forgets_the_static_property_an_object_in_another_file_writes() {
+    let store = |namespace: &str| {
+        format!(
+            "<?php\nnamespace {namespace};\nclass Store {{\n    public static ?string $value = null;\n    public function clear(): void {{ self::$value = null; }}\n}}\n"
+        )
+    };
+    let (data_store, web_store) = (store("App\\Data"), store("App\\Web"));
+    let cleaner = r#"<?php
+namespace App\Jobs;
+use App\Data\Store;
+class Cleaner {
+    public function __construct(private Store $store) {}
+    public function run(): void { $this->store->clear(); }
+}
+"#;
+    let caller = r#"<?php
+namespace App\Web;
+use App\Jobs\Cleaner;
+function test(Cleaner $cleaner): void {
+    \App\Data\Store::$value = 'data';
+    Store::$value = 'web';
+    $cleaner->run();
+    $written = \App\Data\Store::$value;
+    $mine = Store::$value;
+}
+"#;
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            ("src/Data/Store.php", &data_store),
+            ("src/Web/Store.php", &web_store),
+            ("src/Jobs/Cleaner.php", cleaner),
+            ("src/Web/caller.php", caller),
+        ],
+    );
+    let uri = crate::common::file_uri(&dir.path().join("src/Web/caller.php"));
+    crate::common::assert_assigned_types_on(
+        &backend,
+        &uri,
+        caller,
+        &[("$written", "?string"), ("$mine", "'web'")],
+    );
+}

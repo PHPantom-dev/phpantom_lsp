@@ -154,16 +154,8 @@ fn invoke_closure_literal_held_by(
         return;
     };
     let offset = held.offset;
-    crate::parser::with_parsed_program(ctx.file.content, "invoke_closure_literal", |program, _| {
-        let mut found = None;
-        let containing = program.statements.iter().find(|stmt| {
-            let span = stmt.span();
-            span.start.offset <= offset && offset < span.end.offset
-        });
-        if let Some(stmt) = containing {
-            Walker::walk_statement(&ClosureAtOffset(offset), stmt, &mut found);
-        }
-        let Some(closure) = found else {
+    with_closure_literal_at(offset, ctx, |literal| {
+        let Expression::Closure(closure) = literal else {
             return;
         };
         let captured = by_ref_captured_names(closure);
@@ -193,19 +185,43 @@ fn invoke_closure_literal_held_by(
     });
 }
 
-/// Finds the closure literal starting at an offset.
+/// Hand `read` the closure or arrow function literal that starts at
+/// `offset` of the file being walked, if there is one.
+pub(super) fn with_closure_literal_at(
+    offset: u32,
+    ctx: &ForwardWalkCtx<'_>,
+    read: impl FnOnce(&Expression<'_>),
+) {
+    crate::parser::with_parsed_program(ctx.file.content, "closure_literal_at", |program, _| {
+        let mut found = None;
+        let containing = program.statements.iter().find(|stmt| {
+            let span = stmt.span();
+            span.start.offset <= offset && offset < span.end.offset
+        });
+        if let Some(stmt) = containing {
+            Walker::walk_statement(&ClosureAtOffset(offset), stmt, &mut found);
+        }
+        if let Some(literal) = found {
+            read(literal);
+        }
+    });
+}
+
+/// Finds the closure or arrow function literal starting at an offset.
 struct ClosureAtOffset(u32);
 
-impl<'ast, 'arena> Walker<'ast, 'arena, Option<&'ast Closure<'arena>>> for ClosureAtOffset {
-    crate::ast_walk::iterative_binary_walk!(Option<&'ast Closure<'arena>>);
+impl<'ast, 'arena> Walker<'ast, 'arena, Option<&'ast Expression<'arena>>> for ClosureAtOffset {
+    crate::ast_walk::iterative_binary_walk!(Option<&'ast Expression<'arena>>);
 
-    fn walk_in_closure(
+    fn walk_in_expression(
         &self,
-        closure: &'ast Closure<'arena>,
-        found: &mut Option<&'ast Closure<'arena>>,
+        expr: &'ast Expression<'arena>,
+        found: &mut Option<&'ast Expression<'arena>>,
     ) {
-        if closure.span().start.offset == self.0 {
-            *found = Some(closure);
+        if matches!(expr, Expression::Closure(_) | Expression::ArrowFunction(_))
+            && expr.span().start.offset == self.0
+        {
+            *found = Some(expr);
         }
     }
 }

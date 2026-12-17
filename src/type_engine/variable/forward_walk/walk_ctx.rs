@@ -10,6 +10,7 @@ use std::sync::Arc;
 use mago_span::HasSpan;
 
 use crate::php_type::PhpType;
+use crate::type_engine::call_resolution::static_writes::StaticCallee;
 use crate::type_engine::resolver::{
     FileCtx, Loaders, ResolutionCtx, VarResolutionCtx, WrittenNames,
 };
@@ -52,6 +53,13 @@ pub(crate) struct WalkFlow {
     /// throw into them, when this walk collects them (alongside
     /// `unreachable`).
     pub(super) catch_types: Option<RefCell<Vec<CatchTypeReach>>>,
+    /// The methods called on objects other than `$this`, when this walk
+    /// reads a body for them.
+    pub(super) object_calls: Option<RefCell<Vec<StaticCallee>>>,
+    /// The type of the receiver of the last link followed in each
+    /// `->method()` chain, by where the chain starts, so that the next link
+    /// is typed from it instead of from the start of the chain.
+    pub(super) chain_receivers: RefCell<HashMap<u32, ExprTypes>>,
 }
 
 impl WalkFlow {
@@ -63,6 +71,23 @@ impl WalkFlow {
             catch_types: Some(RefCell::default()),
             ..Self::default()
         }
+    }
+
+    /// A walk that collects the methods called on objects other than
+    /// `$this`, in closures too.
+    pub(crate) fn collecting_object_calls() -> Self {
+        Self {
+            object_calls: Some(RefCell::default()),
+            ..Self::default()
+        }
+    }
+
+    /// The methods the walk found called on objects other than `$this`,
+    /// empty when it collected none.
+    pub(crate) fn into_object_calls(self) -> Vec<StaticCallee> {
+        self.object_calls
+            .map(RefCell::into_inner)
+            .unwrap_or_default()
     }
 
     /// The ranges the walk proved cannot run, and the classes `catch`

@@ -137,16 +137,21 @@ pub(crate) enum BoundedInference {
     OutParam = 1,
     /// Reading an included file's top level for the variables it leaves.
     Include = 2,
+    /// Following the calls a call makes for the static properties they
+    /// write.
+    StaticWrites = 3,
+    /// Walking one body for the objects it calls methods on.
+    ObjectCalls = 4,
 }
 
 /// How deep each [`BoundedInference`] kind is nested on this thread,
 /// indexed by kind.
-type InferenceDepths = [u8; 3];
+type InferenceDepths = [u8; 5];
 
 thread_local! {
     /// The nesting depth of every [`BoundedInference`] kind on this thread.
     static INFERENCE_DEPTHS: std::cell::Cell<InferenceDepths> =
-        const { std::cell::Cell::new([0; 3]) };
+        const { std::cell::Cell::new([0; 5]) };
 
     /// Bumped whenever an inference is cut short (by a depth cap or the
     /// cycle guard) or is answered from a memo entry that was. A frame
@@ -183,6 +188,30 @@ impl<V> Memoized<V> {
         self.cut_at
             .is_none_or(|at| at.iter().zip(depths).all(|(&at, now)| now >= at))
     }
+}
+
+/// The answer `memo` holds for `key`, when it holds for a caller nested as
+/// deep as this one.
+pub(crate) fn memoized_answer<K, V>(
+    memo: &'static std::thread::LocalKey<std::cell::RefCell<Option<BoundedMemo<K, V>>>>,
+    key: &K,
+) -> Option<V>
+where
+    K: Eq + std::hash::Hash,
+    V: Clone,
+{
+    let depths = INFERENCE_DEPTHS.with(std::cell::Cell::get);
+    let (value, was_cut) = memo.with(|c| {
+        c.borrow()
+            .as_ref()
+            .and_then(|m| m.get(key))
+            .filter(|entry| entry.serves(depths))
+            .map(|entry| (entry.value.clone(), entry.cut_at.is_some()))
+    })?;
+    if was_cut {
+        note_inference_cut();
+    }
+    Some(value)
 }
 
 /// Run `compute` under the memo / depth-cap / cycle-guard protocol every
@@ -224,20 +253,10 @@ where
     VisitedKey: Eq + std::hash::Hash + Clone,
     V: Clone + Default,
 {
-    let depths = INFERENCE_DEPTHS.with(std::cell::Cell::get);
-    let memoized = memo.with(|c| {
-        c.borrow()
-            .as_ref()
-            .and_then(|m| m.get(&memo_key))
-            .filter(|entry| entry.serves(depths))
-            .map(|entry| (entry.value.clone(), entry.cut_at.is_some()))
-    });
-    if let Some((cached, was_cut)) = memoized {
-        if was_cut {
-            note_inference_cut();
-        }
+    if let Some(cached) = memoized_answer(memo, &memo_key) {
         return cached;
     }
+    let depths = INFERENCE_DEPTHS.with(std::cell::Cell::get);
 
     let d = depths[kind as usize];
     if d >= max_depth {

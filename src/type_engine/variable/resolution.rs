@@ -18,6 +18,7 @@ use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
+use crate::type_engine::call_resolution::static_writes::StaticCallee;
 use crate::type_engine::resolver::{FileCtx, Loaders, VarResolutionCtx};
 
 mod arguments;
@@ -474,17 +475,45 @@ pub(crate) fn resolve_variable_at_body_exits(
     query: VarQuery<'_>,
     body: super::forward_walk::FunctionLikeBody<'_>,
 ) -> Vec<ResolvedType> {
+    let flow = super::forward_walk::WalkFlow::default();
+    with_body_walk(program, &query, &flow, |ctx| {
+        super::forward_walk::resolve_at_body_exits(query.var_name, body, ctx)
+    })
+}
+
+/// The methods `body` calls on objects other than `$this`, by the classes
+/// the walk finds those objects to be, from a single walk of a program the
+/// caller has already parsed.  `query.cursor_offset` must sit inside
+/// `body`.
+pub(crate) fn object_callees_in_body(
+    program: &Program<'_>,
+    query: VarQuery<'_>,
+    body: super::forward_walk::FunctionLikeBody<'_>,
+) -> Vec<StaticCallee> {
+    let flow = super::forward_walk::WalkFlow::collecting_object_calls();
+    with_body_walk(program, &query, &flow, |ctx| {
+        super::forward_walk::walk_whole_body(body, ctx);
+    });
+    flow.into_object_calls()
+}
+
+/// Run `walk` with the context for walking a body that `query` sits in.
+fn with_body_walk<T>(
+    program: &Program<'_>,
+    query: &VarQuery<'_>,
+    flow: &super::forward_walk::WalkFlow,
+    walk: impl FnOnce(&super::forward_walk::ForwardWalkCtx<'_>) -> T,
+) -> T {
     let mut placeholder = None;
-    let current_class = query_class(&query, &mut placeholder);
+    let current_class = query_class(query, &mut placeholder);
     let ctx = query.var_ctx(current_class);
     let stmts: Vec<&Statement> = program.statements.iter().collect();
     let ctx = with_top_level_scope(&stmts, &ctx).unwrap_or(ctx);
-    let flow = super::forward_walk::WalkFlow::default();
     let fw_ctx = super::forward_walk::ForwardWalkCtx {
         top_level_scope: ctx.top_level_scope.clone(),
-        ..super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(&ctx, &flow)
+        ..super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(&ctx, flow)
     };
-    super::forward_walk::resolve_at_body_exits(ctx.var_name, body, &fw_ctx)
+    walk(&fw_ctx)
 }
 
 /// Try to resolve the target variable inside a `Function` declaration.

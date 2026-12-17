@@ -352,7 +352,7 @@ fn partial_application_receiver<'b>(pa: &'b PartialApplication<'b>) -> &'b Expre
 
 /// Walk `expr` as [`walk_closures_in_expr`] does, except that when it is a
 /// closure or arrow function literal it runs as `run` says.
-fn walk_closure_literal<'b>(
+pub(super) fn walk_closure_literal<'b>(
     expr: &'b Expression<'b>,
     outer_scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
@@ -628,36 +628,49 @@ pub(crate) fn walk_closures_in_call_args<'b>(
         }
         match arg_expr {
             Expression::Closure(_) | Expression::ArrowFunction(_) => {
-                let inferred = call.map_or_else(Vec::new, |call| {
-                    infer_callable_params_for_call(call, arg_idx, outer_scope, ctx)
-                });
-                let rebound = call
-                    .filter(|_| is_bindable_closure(arg_expr))
-                    .and_then(|call| closure_this_argument_scope(call, arg_idx, outer_scope, ctx));
-                let run = call.map_or(ClosureRun::Later, |call| {
-                    closure_argument_run(call, &selector, arg_expr, outer_scope, ctx)
-                });
-                walk_closure_literal(
-                    arg_expr,
-                    rebound.as_ref().unwrap_or(outer_scope),
-                    ctx,
-                    if inferred.is_empty() {
-                        None
-                    } else {
-                        Some(&inferred)
-                    },
-                    run,
-                );
-                if rebound.is_some() {
-                    // The arguments after the closure read the enclosing
-                    // `$this`, not the one it was rebound to.
-                    record_scope_snapshot(arg_expr.span().end.offset + 1, outer_scope);
-                }
+                walk_closure_argument(arg_expr, arg_idx, &selector, call, outer_scope, ctx);
             }
             _ => {
                 walk_closures_in_expr(arg_expr, outer_scope, ctx, None);
             }
         }
+    }
+}
+
+/// Walk the closure or arrow function literal `arg_expr`, which `call` is
+/// handed as argument `arg_idx`.
+pub(super) fn walk_closure_argument<'b>(
+    arg_expr: &'b Expression<'b>,
+    arg_idx: usize,
+    selector: &ArgSelector,
+    call: Option<&Call<'b>>,
+    outer_scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let inferred = call.map_or_else(Vec::new, |call| {
+        infer_callable_params_for_call(call, arg_idx, outer_scope, ctx)
+    });
+    let rebound = call
+        .filter(|_| is_bindable_closure(arg_expr))
+        .and_then(|call| closure_this_argument_scope(call, arg_idx, outer_scope, ctx));
+    let run = call.map_or(ClosureRun::Later, |call| {
+        closure_argument_run(call, selector, arg_expr, outer_scope, ctx)
+    });
+    walk_closure_literal(
+        arg_expr,
+        rebound.as_ref().unwrap_or(outer_scope),
+        ctx,
+        if inferred.is_empty() {
+            None
+        } else {
+            Some(&inferred)
+        },
+        run,
+    );
+    if rebound.is_some() {
+        // The arguments after the closure read the enclosing
+        // `$this`, not the one it was rebound to.
+        record_scope_snapshot(arg_expr.span().end.offset + 1, outer_scope);
     }
 }
 

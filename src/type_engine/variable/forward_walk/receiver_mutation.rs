@@ -13,7 +13,7 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::call_resolution::static_writes::{
-    self, BodyClasses, BodyStatics, StaticCallee, WrittenStatic,
+    self, BodyClasses, BodyStatics, StaticCallee, WrittenStatic, is_this,
 };
 use crate::type_engine::type_ops::condition_facts;
 
@@ -78,7 +78,20 @@ pub(crate) fn process_call_effects<'b>(
 ) {
     let mut invalidations = Invalidations::default();
     call_node_invalidations(expr, scope, ctx, &mut invalidations);
-    forget_static_properties_after_impure_call(expr, scope, ctx);
+    match &ctx.flow.object_calls {
+        // What static properties hold is not what such a walk is after,
+        // and finding it out would follow the calls it is collecting.
+        Some(calls) => {
+            let found = object_callees(expr, scope, ctx);
+            let mut calls = calls.borrow_mut();
+            for callee in found {
+                if !calls.contains(&callee) {
+                    calls.push(callee);
+                }
+            }
+        }
+        None => forget_static_properties_after_impure_call(expr, scope, ctx),
+    }
     apply_invalidations(invalidations, scope, ctx);
 }
 
@@ -220,7 +233,31 @@ fn forget_static_properties_after_impure_call(
     let written = if call_is_impure(expr, scope, ctx) {
         None
     } else {
-        let written = call_static_writes(expr, scope, ctx);
+        // A call on an object is followed only for a property another body
+        // could write.
+        let written_elsewhere = |backend, key: &str| {
+            static_property_of_key(key).is_some_and(|(class, name)| {
+                static_writes::written_elsewhere(
+                    backend,
+                    &ctx.written_names().resolve_class(class),
+                    name,
+                    ctx.current_class.fqn(),
+                    expr.span().start.offset,
+                )
+            })
+        };
+        let hops = match ctx.file.backend {
+            Some(backend)
+                if scope
+                    .locals
+                    .compound_keys()
+                    .any(|key| written_elsewhere(backend, key)) =>
+            {
+                static_writes::OBJECT_HOPS
+            }
+            _ => 0,
+        };
+        let written = call_static_writes(expr, hops, scope, ctx);
         if written.is_empty() {
             return;
         }
@@ -258,15 +295,22 @@ fn forget_static_properties_after_impure_call(
 /// The static properties the call or instantiation `expr` may write: the
 /// ones the bodies of its callee, joined over every class the receiver may
 /// be, and of the closures it runs assign, themselves or through the calls
-/// they make.
+/// they make.  `hops` is how many calls on objects in a row those are
+/// followed through (see [`static_writes::OBJECT_HOPS`]).
 fn call_static_writes(
     expr: &Expression<'_>,
+    hops: u8,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<WrittenStatic> {
     let mut out = Vec::new();
     let backend = ctx.file.backend;
-    static_writes::add_callee_static_writes(backend, &static_callees(expr, scope, ctx), &mut out);
+    static_writes::add_callee_static_writes(
+        backend,
+        &static_callees(expr, scope, ctx),
+        hops,
+        &mut out,
+    );
     let mut add_body = |body: &BodyStatics, this: Option<Atom>| {
         let names = ctx.written_names();
         let self_class = Some(atom(&names.resolve_class("self")));
@@ -279,46 +323,111 @@ fn call_static_writes(
             let info = ctx.loaders.function_loader?(name, offset)?;
             Some(static_writes::function_fqn(&info))
         });
-        static_writes::add_static_writes(backend, resolved, &mut out);
+        static_writes::add_static_writes(backend, resolved, hops, &mut out);
     };
     let Expression::Call(call) = expr else {
         return out;
     };
+    let mut object_callees_of_closures = Vec::new();
     // `(function () { … })()` and `$cb()`.
     if let Call::Function(fc) = call {
         let callee = crate::parser::unwrap_parens(fc.function);
         let callee = rebound_closure_literal(callee, ctx).map_or(callee, |(literal, _)| literal);
-        if let Some(body) = closure_statics(callee, scope, ctx) {
+        if let Some((body, offset)) = closure_statics(callee, scope, ctx) {
             add_body(&body, None);
+            if body.calls_objects && hops > 0 {
+                let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
+                let inferred = (!args.is_empty()).then_some(args.as_slice());
+                object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
+                    with_closure_literal(callee, offset, ctx, |literal| {
+                        walk_closure_literal(literal, scope, ctx, inferred, ClosureRun::Here);
+                    });
+                }));
+            }
         }
     }
     let mut next_positional = 0usize;
     for (arg_idx, arg) in call.get_argument_list().arguments.iter().enumerate() {
         let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-        if let Some(body) = closure_statics(arg_expr, scope, ctx)
+        if let Some((body, offset)) = closure_statics(arg_expr, scope, ctx)
             && !body.is_empty()
             && call_may_invoke_arg_before_returning(call, &selector, scope, ctx)
         {
             let this = this_bound_elsewhere(call, arg_idx, scope, ctx)
                 .and_then(|bound| bound.first()?.type_string.base_name().map(atom));
             add_body(&body, this);
+            if body.calls_objects && hops > 0 {
+                object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
+                    match crate::parser::unwrap_parens(arg_expr) {
+                        literal @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
+                            walk_closure_argument(
+                                literal,
+                                arg_idx,
+                                &selector,
+                                Some(call),
+                                scope,
+                                ctx,
+                            );
+                        }
+                        _ => with_closure_literal_at(offset, ctx, |literal| {
+                            walk_closure_literal(literal, scope, ctx, None, ClosureRun::Later);
+                        }),
+                    }
+                }));
+            }
         }
     }
+    static_writes::add_callee_static_writes(backend, &object_callees_of_closures, hops, &mut out);
     out
 }
 
+/// The methods a closure calls on objects other than `$this`, with `walk`
+/// walking the closure in the context it is given.
+fn closure_object_callees(
+    ctx: &ForwardWalkCtx<'_>,
+    walk: impl FnOnce(&ForwardWalkCtx<'_>),
+) -> Vec<StaticCallee> {
+    let flow = WalkFlow::collecting_object_calls();
+    {
+        // A transient read: the statement walk records the closure's own
+        // snapshots.
+        let _suspend = suspend_snapshot_recording();
+        walk(&ForwardWalkCtx {
+            flow: &flow,
+            cursor_offset: u32::MAX,
+            ..ctx.fresh()
+        });
+    }
+    flow.into_object_calls()
+}
+
+/// Hand `read` the closure literal `callee` is, or the one at `offset` that
+/// the variable it is holds.
+fn with_closure_literal(
+    callee: &Expression<'_>,
+    offset: u32,
+    ctx: &ForwardWalkCtx<'_>,
+    read: impl FnOnce(&Expression<'_>),
+) {
+    match callee {
+        Expression::Closure(_) | Expression::ArrowFunction(_) => read(callee),
+        _ => with_closure_literal_at(offset, ctx, read),
+    }
+}
+
 /// What running the closure `expr` is, or the variable `expr` holds, does
-/// to static properties.
+/// to static properties, and where the closure literal starts.
 fn closure_statics<'s>(
     expr: &Expression<'_>,
     scope: &'s ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) -> Option<Cow<'s, BodyStatics>> {
+) -> Option<(Cow<'s, BodyStatics>, u32)> {
     match expr {
         Expression::Variable(Variable::Direct(dv)) => scope
             .closure_statics(bytes_to_str(dv.name))
-            .map(Cow::Borrowed),
-        _ => closure_literal_statics(expr, ctx).map(Cow::Owned),
+            .map(|(statics, offset)| (Cow::Borrowed(statics), offset)),
+        _ => closure_literal_statics(expr, ctx)
+            .map(|statics| (Cow::Owned(statics), expr.span().start.offset)),
     }
 }
 
@@ -365,16 +474,12 @@ fn static_callees(
             let ClassLikeMemberSelector::Identifier(ident) = method else {
                 return Vec::new();
             };
-            let Some(key) = condition_facts::expr_to_subject_key(object) else {
-                return Vec::new();
-            };
-            subject_class_names(&key, scope, ctx)
+            if !is_this(object) {
+                return object_callees(expr, scope, ctx);
+            }
+            subject_class_names("$this", scope, ctx)
                 .iter()
-                .map(|class| StaticCallee::Method {
-                    static_class: atom(class),
-                    class: atom(class),
-                    name: atom(bytes_to_str(ident.value)),
-                })
+                .map(|class| StaticCallee::method_on(atom(class), bytes_to_str(ident.value)))
                 .collect()
         }
         Expression::Call(Call::StaticMethod(sc)) => match &sc.method {
@@ -398,6 +503,72 @@ fn static_callees(
         }
         _ => Vec::new(),
     }
+}
+
+/// The methods `expr` runs when it is a method call on an object other than
+/// `$this`, one for each class the object may be.
+fn object_callees(
+    expr: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<StaticCallee> {
+    let Expression::Call(
+        Call::Method(MethodCall { object, method, .. })
+        | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }),
+    ) = expr
+    else {
+        return Vec::new();
+    };
+    let ClassLikeMemberSelector::Identifier(ident) = method else {
+        return Vec::new();
+    };
+    if is_this(object) {
+        return Vec::new();
+    }
+    let mut callees = Vec::new();
+    let mut add = |class: Atom| {
+        let callee = StaticCallee::method_on(class, bytes_to_str(ident.value));
+        if !callees.contains(&callee) {
+            callees.push(callee);
+        }
+    };
+    let object = crate::parser::unwrap_parens(object);
+    let chain_start = object.span().start.offset;
+    let mut chains = ctx.flow.chain_receivers.borrow_mut();
+    let previous = chains.remove(&chain_start);
+    drop(chains);
+    let is_link = matches!(
+        object,
+        Expression::Call(Call::Method(_) | Call::NullSafeMethod(_))
+    );
+    let types = resolve_rhs_with_types(
+        object,
+        scope,
+        ctx,
+        // What a chain starting here left before is of no use to its first
+        // link, which a loop may reach with another receiver.
+        previous.as_ref().filter(|_| is_link),
+    );
+    if is_link {
+        let mut receiver = ExprTypes::default();
+        receiver.insert(object, types.clone());
+        ctx.flow
+            .chain_receivers
+            .borrow_mut()
+            .insert(chain_start, receiver);
+    }
+    for rt in types {
+        match &rt.class_info {
+            Some(class) => add(class.fqn()),
+            None => rt
+                .type_string
+                .union_members()
+                .iter()
+                .filter_map(|member| member.base_name())
+                .for_each(|name| add(atom(name))),
+        }
+    }
+    callees
 }
 
 /// The class, as written, and the name, without the `$`, of the static
@@ -1427,6 +1598,7 @@ pub(crate) fn closure_literal_effects<'b>(
     Some(ClosureEffects {
         captures,
         statics: closure_literal_statics(expr, ctx).unwrap_or_default(),
+        offset: crate::parser::unwrap_parens(expr).span().start.offset,
     })
 }
 

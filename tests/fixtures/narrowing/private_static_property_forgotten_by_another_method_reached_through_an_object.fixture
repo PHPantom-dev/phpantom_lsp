@@ -1,0 +1,37 @@
+// test: a private static property is forgotten when an object reaches another method that writes it, and kept when none does
+// feature: hover
+// expect_hover: $forgotten => ?string
+// expect_hover: $unwritten => 'kept'
+---
+<?php
+
+class Registry
+{
+    private static ?string $shared = null;
+    private static ?string $kept = null;
+
+    public function __construct(private ?Registry $next = null)
+    {
+    }
+
+    public function fill(): void
+    {
+        self::$shared = 'shared';
+    }
+
+    public function fillNext(): void
+    {
+        $this->next?->fill();
+    }
+
+    public function read(Registry $registry): void
+    {
+        self::$shared = null;
+        self::$kept = 'kept';
+        $registry->fillNext();
+        $forgotten = self::$shared;
+        echo $forgotten;
+        $unwritten = self::$kept;
+        echo $un<>written;
+    }
+}
