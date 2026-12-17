@@ -36,7 +36,10 @@ impl PhpType {
                 match non_null.len() {
                     0 => None,
                     1 => Some(non_null[0].clone()),
-                    _ => Some(PhpType::union(non_null.into_iter().cloned().collect())),
+                    _ => Some(
+                        PhpType::union(non_null.into_iter().cloned().collect())
+                            .with_benevolence_of(self),
+                    ),
                 }
             }
             // Not a union or nullable — no null to strip.

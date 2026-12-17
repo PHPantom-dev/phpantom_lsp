@@ -331,7 +331,7 @@ fn refine_subject(
         mark_exhausted(var_name, scope);
     } else {
         scope.set(var_name, narrowed);
-        write_offset_key_into_shapes(var_name, scope);
+        write_offset_into_enclosing_shapes(var_name, scope, ctx);
     }
 }
 

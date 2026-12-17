@@ -32,7 +32,7 @@ pub(super) fn apply_assigned_source_narrowing(
             continue;
         }
         scope.set(&source, narrowed);
-        write_offset_key_into_shapes(&source, scope);
+        write_offset_into_enclosing_shapes(&source, scope, ctx);
     }
 }
 

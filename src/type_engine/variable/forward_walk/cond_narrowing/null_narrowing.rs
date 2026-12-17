@@ -517,14 +517,11 @@ fn record_one_of_unset(
 /// the element was narrowed to. A property holding the array is brought
 /// into the scope first, so the proof has an entry to land on.
 fn strip_falsy_from_subject(var_name: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
-    let element = split_array_access_key(var_name);
-    if let Some((base, key)) = element {
+    if let Some((base, key)) = split_array_access_key(var_name) {
         seed_synthetic_key_if_needed(base, scope, ctx);
         strip_null_from_array_shape_key(base, key, scope);
     }
     seed_synthetic_key_if_needed(var_name, scope, ctx);
     strip_falsy_from_scope(var_name, scope);
-    if element.is_some() {
-        write_offset_key_into_shapes(var_name, scope);
-    }
+    write_offset_into_enclosing_shapes(var_name, scope, ctx);
 }

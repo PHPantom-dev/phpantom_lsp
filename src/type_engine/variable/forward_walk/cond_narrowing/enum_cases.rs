@@ -289,7 +289,7 @@ pub(crate) fn narrow_to_enum_cases(
         });
     if admits {
         scope.set(var_name, cases);
-        write_offset_key_into_shapes(var_name, scope);
+        write_offset_into_enclosing_shapes(var_name, scope, ctx);
     }
 }
 
@@ -365,7 +365,7 @@ pub(crate) fn subtract_enum_cases(
         mark_exhausted(var_name, scope);
     } else {
         scope.set(var_name, types);
-        write_offset_key_into_shapes(var_name, scope);
+        write_offset_into_enclosing_shapes(var_name, scope, ctx);
     }
 }
 

@@ -385,7 +385,7 @@ pub(crate) fn strip_loosely_null_from_subject(
 ) {
     seed_synthetic_key_if_needed(var_name, scope, ctx);
     strip_loosely_null_from_scope(var_name, scope);
-    write_offset_key_into_shapes(var_name, scope);
+    write_offset_into_enclosing_shapes(var_name, scope, ctx);
 }
 
 fn narrow_to_falsy_part_in_scope(
@@ -574,6 +574,7 @@ pub(crate) fn strip_null_from_subject(
         }
     }
     mark_accessed_array_non_empty(var_name, scope, ctx);
+    write_offset_into_enclosing_shapes(var_name, scope, ctx);
 }
 
 /// Mark every array an offset read `var_name` (`$a[$k]`, `$a[$i][$j]`) goes
@@ -594,6 +595,7 @@ fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState, ctx: &F
         current = level;
     }
     // An offset of `null` reads `null`, so the root is not `null` either.
+    seed_synthetic_key_if_needed(root, scope, ctx);
     strip_null_from_scope(root, scope);
     mark_array_non_empty(root, scope);
     for level in levels.into_iter().rev() {
@@ -642,7 +644,8 @@ fn mark_array_non_empty(base: &str, scope: &mut ScopeState) {
                         }
                     })
                     .collect(),
-            );
+            )
+            .with_benevolence_of(&rt.type_string);
             rt
         })
         .collect();
@@ -770,7 +773,7 @@ pub(crate) fn strip_null_from_shape_key(
                 .filter(|m| keep_all || can_hold_key(m))
                 .map(|m| strip_null_from_shape_key(m, key))
                 .collect();
-            PhpType::union(new_members)
+            PhpType::union(new_members).with_benevolence_of(ty)
         }
         other => other.clone().into(),
     }

@@ -286,7 +286,7 @@ pub(super) fn apply_identity_comparand_narrowing<'b>(
             mark_exhausted(&key, scope);
         } else {
             scope.set(&key, kept);
-            write_offset_key_into_shapes(&key, scope);
+            write_offset_into_enclosing_shapes(&key, scope, ctx);
         }
     }
 }
@@ -316,7 +316,7 @@ fn narrow_to_identical_comparand(
         });
         if admits {
             scope.set(key, vec![ResolvedType::from_type_string(literal)]);
-            write_offset_key_into_shapes(key, scope);
+            write_offset_into_enclosing_shapes(key, scope, ctx);
         }
         return;
     }
@@ -355,7 +355,7 @@ fn narrow_to_identical_comparand(
             ctx,
             scope_resolver,
         );
-        write_offset_key_into_shapes(key, scope);
+        write_offset_into_enclosing_shapes(key, scope, ctx);
         return;
     }
     // A class among other alternatives would be met with the subject's
@@ -372,7 +372,7 @@ fn narrow_to_identical_comparand(
     narrow_to_assertion(key, &mut narrowed, &comparand, false, ctx, scope_resolver);
     if !narrowed.is_empty() && resolved_types_differ(&narrowed, &types) {
         scope.set(key, narrowed);
-        write_offset_key_into_shapes(key, scope);
+        write_offset_into_enclosing_shapes(key, scope, ctx);
     }
 }
 

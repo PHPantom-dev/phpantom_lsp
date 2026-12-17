@@ -247,10 +247,10 @@ pub(super) fn apply_literal_identity_narrowing(
         // exist) admits every value, so the identity alone decides it.
         if types.is_empty() {
             scope.set(&var_name, vec![ResolvedType::from_type_string(literal)]);
-            write_offset_key_into_shapes(&var_name, scope);
+            write_offset_into_enclosing_shapes(&var_name, scope, ctx);
         } else if types.iter().any(|rt| admits(&rt.type_string)) {
             narrow_to_in_scope(&var_name, scope, literal.clone(), admits);
-            write_offset_key_into_shapes(&var_name, scope);
+            write_offset_into_enclosing_shapes(&var_name, scope, ctx);
         } else if types
             .iter()
             .all(|rt| cannot_be_identical_to(&rt.type_string, &literal))
@@ -276,7 +276,7 @@ pub(super) fn apply_literal_identity_narrowing(
         mark_exhausted(&var_name, scope);
     } else {
         scope.set(&var_name, kept);
-        write_offset_key_into_shapes(&var_name, scope);
+        write_offset_into_enclosing_shapes(&var_name, scope, ctx);
     }
 }
 
@@ -683,7 +683,7 @@ fn apply_computed_order_narrowing(
     if scope.get(&var_name).is_empty() {
         return;
     }
-    retain_literals_in_scope(&var_name, scope, &keep, Some(admitted));
+    retain_literals_in_scope(&var_name, scope, &keep, Some(admitted), ctx);
 }
 
 pub(super) fn apply_literal_order_narrowing(
@@ -755,7 +755,7 @@ pub(super) fn apply_literal_order_narrowing(
         _ => None,
     };
     seed_synthetic_key_if_needed(&var_name, scope, ctx);
-    retain_literals_in_scope(&var_name, scope, &keep, admitted);
+    retain_literals_in_scope(&var_name, scope, &keep, admitted, ctx);
 }
 
 /// Exhaust a subject ordered against a value at an end of PHP's ordering
@@ -859,6 +859,7 @@ fn retain_literals_in_scope(
     scope: &mut ScopeState,
     keep: &impl Fn(&LiteralValue) -> bool,
     ints: Option<IntInterval>,
+    ctx: &ForwardWalkCtx<'_>,
 ) {
     let types = scope.get(var_name);
     let mut changed = false;
@@ -884,7 +885,7 @@ fn retain_literals_in_scope(
         mark_exhausted(var_name, scope);
     } else {
         scope.set(var_name, narrowed);
-        write_offset_key_into_shapes(var_name, scope);
+        write_offset_into_enclosing_shapes(var_name, scope, ctx);
     }
 }
 

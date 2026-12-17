@@ -91,24 +91,7 @@ shapes for the example. The union arises from a nested
 
 ## Narrowing
 
-### B1145. A check on a key of a nested array does not reach the outer shape
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @param array{a: array{b?: string}} $data */
-function f(array $data): void {
-    if (isset($data['a']['b'])) {
-        $data;   // `array{a: array{b?: string}}`, should be `array{a: array{b: string}}`
-    }
-}
-```
-
-`$data['a']['b']` itself is narrowed, but the array it is read from is not.
-The same goes for `!empty()`, a failed `empty()`, a plain truthy test and
-`is_string()`. `write_offset_into_enclosing_shapes` in
-`forward_walk/cond_narrowing/assertions.rs` carries such a proof outward
-and serves assertions and `array_key_exists()` already.
+No outstanding items.
 
 ### B1151. A checked element of `A[]|B[]` in a loop makes the array `never`
 
@@ -260,30 +243,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1147. A call through a property or an array element does not check its arguments
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @var \Closure(string): string */
-private \Closure $format;
-
-/** @param list<\Closure(string): string> $all */
-public function run(array $all): void
-{
-    ($this->format)(1);              // nothing, should expect string
-    $all[0](1);                      // nothing, should expect string
-    $all[0]();                       // nothing, should expect 1 argument
-    $format = $this->format;
-    $format(1);                      // reported
-}
-```
-
-The same closure called through a variable is checked, for both argument
-types and argument count. The return type of the direct call is already
-known, so only the callee lookup behind the argument checks is missing
-these two shapes. See `src/type_engine/call_resolution/callable_target.rs`
-and `src/symbol_map/extraction/subject_text.rs`.
-
-The php-typing-conformance test `callables_array_element_signature` is
-partly enforced because of this.
+No outstanding items.

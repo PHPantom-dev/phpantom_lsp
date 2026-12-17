@@ -885,6 +885,7 @@ fn convert_callable(
                         None => PhpType::mixed(),
                     };
                     CallableParam {
+                        name: p.variable.as_ref().map(|v| atom(bytes_to_str(v.value))),
                         type_hint,
                         optional: p.is_optional(),
                         variadic: p.is_variadic(),

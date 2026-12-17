@@ -87,7 +87,8 @@ impl Backend {
         {
             let params = params
                 .into_iter()
-                .map(|(_, hint)| crate::php_type::CallableParam {
+                .map(|(name, hint)| crate::php_type::CallableParam {
+                    name: Some(crate::atom::atom(&name)),
                     type_hint: hint
                         .map(|h| ctx.written_names().resolve_hint(&h))
                         .unwrap_or_else(PhpType::mixed),

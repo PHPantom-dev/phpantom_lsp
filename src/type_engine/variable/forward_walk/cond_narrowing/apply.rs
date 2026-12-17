@@ -257,7 +257,7 @@ fn narrow_leaf_truthy_members_read<'b>(
     apply_preg_match_narrowing(condition, scope, ctx, true);
 
     // A proof about `$x['k']` is a proof about the entry `$x` holds there.
-    write_offset_narrowing_into_shapes(condition, scope);
+    write_offset_narrowing_into_shapes(condition, scope, ctx);
 
     // An impure call's result is not a fact past the evaluation that
     // produced it.
@@ -714,7 +714,7 @@ fn narrow_leaf_falsey_members_read<'b>(
     // outcome of the one the condition tests for.
     apply_preg_match_narrowing(condition, scope, ctx, false);
 
-    write_offset_narrowing_into_shapes(condition, scope);
+    write_offset_narrowing_into_shapes(condition, scope, ctx);
 
     super::super::receiver_mutation::forget_impure_call_results(condition, scope, ctx);
 

@@ -909,46 +909,43 @@ impl Backend {
             // placeholders leave open.  Any other variable is invoked as the
             // value it holds: a typed closure, or an object's `__invoke()`.
             SubjectExpr::Variable(var_name) if !visited_vars.iter().any(|v| v == var_name) => {
-                let Some(assigned) =
-                    Self::extract_callable_target_from_variable(var_name, content, cursor_offset)
-                else {
-                    return Self::resolve_invoked_value_callable(
-                        effective,
-                        &rctx,
-                        effective_args_text,
-                    )
-                    .map(|mut target| {
-                        evaluate_constant_operands_in_target(&mut target, &rctx);
-                        target
-                    });
-                };
-                let wrapped_args = assigned.bound.as_deref().map(|bound| {
-                    crate::call_args::bind_partial_text_arguments(
-                        bound,
-                        effective_args_text.unwrap_or(""),
-                    )
-                });
-                visited_vars.push(var_name.clone());
-                let resolved = self.resolve_callable_target_inner(
-                    &assigned.target,
-                    content,
-                    cursor_offset,
-                    file_ctx,
-                    wrapped_args.as_deref().or(call_args_text),
-                    visited_vars,
-                );
-                visited_vars.pop();
-                match (resolved, assigned.bound.as_deref()) {
-                    (Some(mut target), Some(bound)) => {
-                        target.parameters =
-                            crate::call_args::partial_application_params(&target.parameters, bound)
-                                .into();
-                        target.overloads.clear();
-                        target.global_function = None;
-                        target.binds_named_args = false;
-                        Some(target)
+                match Self::extract_callable_target_from_variable(var_name, content, cursor_offset)
+                {
+                    None => {
+                        Self::resolve_invoked_value_callable(effective, &rctx, effective_args_text)
                     }
-                    (resolved, _) => resolved,
+                    Some(assigned) => {
+                        let wrapped_args = assigned.bound.as_deref().map(|bound| {
+                            crate::call_args::bind_partial_text_arguments(
+                                bound,
+                                effective_args_text.unwrap_or(""),
+                            )
+                        });
+                        visited_vars.push(var_name.clone());
+                        let resolved = self.resolve_callable_target_inner(
+                            &assigned.target,
+                            content,
+                            cursor_offset,
+                            file_ctx,
+                            wrapped_args.as_deref().or(call_args_text),
+                            visited_vars,
+                        );
+                        visited_vars.pop();
+                        match (resolved, assigned.bound.as_deref()) {
+                            (Some(mut target), Some(bound)) => {
+                                target.parameters = crate::call_args::partial_application_params(
+                                    &target.parameters,
+                                    bound,
+                                )
+                                .into();
+                                target.overloads.clear();
+                                target.global_function = None;
+                                target.binds_named_args = false;
+                                Some(target)
+                            }
+                            (resolved, _) => resolved,
+                        }
+                    }
                 }
             }
 
@@ -964,6 +961,13 @@ impl Backend {
                     effective_args_text,
                     &rctx,
                 ))
+            }
+
+            // ── Value invoked by the inner call: `($this->make)(…)(…)` ──
+            SubjectExpr::PropertyChain { .. } | SubjectExpr::StaticAccess { .. }
+                if args_text_from_parse.is_some() =>
+            {
+                Self::resolve_invoked_value_callable(effective, &rctx, effective_args_text)
             }
 
             // ── PropertyChain used as a callable target ──────────────
@@ -986,6 +990,11 @@ impl Backend {
             // as `StaticAccess` rather than `StaticMethodCall`.
             SubjectExpr::StaticAccess { class, member } => {
                 Self::resolve_static_method_callable(class, member, &rctx, effective_args_text)
+            }
+
+            // ── Array element used as a callable: `$handlers[0](…)` ──
+            SubjectExpr::ArrayAccess { .. } => {
+                Self::resolve_invoked_value_callable(effective, &rctx, effective_args_text)
             }
 
             // ── Anything else doesn't resolve to a callable ─────────
@@ -1015,25 +1024,21 @@ impl Backend {
         // use its parameter signature.  For bare `callable` without a
         // parameter spec, flag `accepts_any_args` so that argument-count
         // diagnostics are suppressed and inlay hints don't show the
-        // wrong parameter names.
-        if matches!(parsed.as_ref(), SubjectExpr::CallExpr { .. })
-            && let Some(ref target) = result
-            && let Some(ref return_type) = target.return_type
-        {
-            if let Some(invoked) = callable_type_as_target(return_type) {
-                return Some(invoked);
-            }
+        // wrong parameter names.  A return value that is not known to be
+        // callable has no target: the inner callee's parameters are never
+        // the ones the outer call fills.
+        if matches!(parsed.as_ref(), SubjectExpr::CallExpr { .. }) {
             // An object returned by the call (`app(Action::class)(…)`) is
             // invoked through its `__invoke()` method.
-            if let Some(invoked) = Self::resolve_instance_method_callable(
-                &parsed,
-                None,
-                "__invoke",
-                &rctx,
-                call_args_text,
-            ) {
-                return Some(invoked);
-            }
+            return callable_type_as_target(result?.return_type.as_ref()?).or_else(|| {
+                Self::resolve_instance_method_callable(
+                    &parsed,
+                    None,
+                    "__invoke",
+                    &rctx,
+                    call_args_text,
+                )
+            });
         }
 
         result
@@ -1329,7 +1334,7 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                 .iter()
                 .enumerate()
                 .map(|(i, p)| ParameterInfo {
-                    name: atom(&format!("$param{}", i + 1)),
+                    name: p.name.unwrap_or_else(|| atom(&format!("$param{}", i + 1))),
                     is_required: !p.optional && !p.variadic,
                     type_hint: Some(p.type_hint.clone()),
                     native_type_hint: None,
@@ -1347,6 +1352,9 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                 parameters: parameters.into(),
                 return_type: return_type.clone(),
                 accepts_any_args: false,
+                // A named argument binds only where the type names every
+                // parameter; otherwise the names above are made up.
+                binds_named_args: !params.is_empty() && params.iter().all(|p| p.name.is_some()),
                 ..Default::default()
             })
         }

@@ -1347,6 +1347,7 @@ fn declared_closure_params(
         .parameters
         .iter()
         .map(|param| CallableParam {
+            name: Some(atom(bytes_to_str(param.variable.name))),
             type_hint: closure_param_hint(param, ctx).unwrap_or_else(PhpType::mixed),
             optional: param.default_value.is_some(),
             variadic: param.ellipsis.is_some(),

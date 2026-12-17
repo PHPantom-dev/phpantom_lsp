@@ -1,0 +1,183 @@
+// test: a check on a key of a nested array narrows the shape of every array it was read through, in the branch it holds for only
+// feature: hover
+// expect_hover: $isset => array{a: array{b: string}}
+// expect_hover: $issetJoined => array{a: array{b?: string}}
+// expect_hover: $guarded => array{a: array{b: string}}
+// expect_hover: $notEmpty => array{a: array{b: non-falsy-string}}
+// expect_hover: $emptyElse => array{a: array{b: non-falsy-string}}
+// expect_hover: $truthy => array{a: array{b: non-falsy-string}}
+// expect_hover: $isString => array{a: array{b: string}}
+// expect_hover: $notString => array{a: array{b?: string|int}}
+// expect_hover: $notNull => array{a: array{b: string}}
+// expect_hover: $optionalOuter => array{a: array{b: string}}
+// expect_hover: $nullableOuter => array{a: array{b: string}}
+// expect_hover: $falsyOuter => array{a?: array{b?: string|int}|null}
+// expect_hover: $deep => array{a: array{b: array{c: int}}}
+// expect_hover: $nullableKept => ?array{b: string|int}
+// expect_hover: $genericKept => ?array<string, string|int>
+// expect_hover: $joinedTruthy => array{a: array{b?: string}}
+// expect_hover: $identical => array{a: array{b: 'x'}}
+// expect_hover: $loose => array{a: array{b: 'x'}}
+// expect_hover: $property => array{a: array{b: string}}
+---
+<?php
+
+class Page
+{
+    /** @var array{a: array{b?: string}} */
+    private array $data = ['a' => []];
+
+    /** @param array{a: array{b?: string}} $data */
+    public function isset(array $data): void
+    {
+        if (isset($data['a']['b'])) {
+            $isset = $data;
+            echo $isset;
+        }
+        $issetJoined = $data;
+        echo $issetJoined;
+        if (!isset($data['a']['b'])) {
+            return;
+        }
+        $guarded = $data;
+        echo $guarded;
+    }
+
+    /** @param array{a: array{b?: string}} $data */
+    public function notEmpty(array $data): void
+    {
+        if (!empty($data['a']['b'])) {
+            $notEmpty = $data;
+            echo $notEmpty;
+        }
+    }
+
+    /** @param array{a: array{b?: string}} $data */
+    public function emptyElse(array $data): void
+    {
+        if (empty($data['a']['b'])) {
+            echo 'none';
+        } else {
+            $emptyElse = $data;
+            echo $emptyElse;
+        }
+    }
+
+    /** @param array{a: array{b?: string}} $data */
+    public function truthy(array $data): void
+    {
+        if ($data['a']['b']) {
+            $truthy = $data;
+            echo $truthy;
+        }
+    }
+
+    /** @param array{a: array{b?: string|int}} $data */
+    public function typeCheck(array $data): void
+    {
+        if (is_string($data['a']['b'])) {
+            $isString = $data;
+            echo $isString;
+        } else {
+            $notString = $data;
+            echo $notString;
+        }
+    }
+
+    /** @param array{a: array{b: ?string}} $data */
+    public function notNull(array $data): void
+    {
+        if ($data['a']['b'] !== null) {
+            $notNull = $data;
+            echo $notNull;
+        }
+    }
+
+    /** @param array{a?: array{b?: string}} $data */
+    public function optionalOuter(array $data): void
+    {
+        if (isset($data['a']['b'])) {
+            $optionalOuter = $data;
+            echo $optionalOuter;
+        }
+    }
+
+    /** @param array{a: ?array{b: string}} $data */
+    public function nullableOuter(array $data): void
+    {
+        if (isset($data['a']['b'])) {
+            $nullableOuter = $data;
+            echo $nullableOuter;
+        }
+    }
+
+    /** @param array{a?: array{b?: string|int}|null} $data */
+    public function falsyOuter(array $data): void
+    {
+        if (is_string($data['a']['b'])) {
+            return;
+        }
+        $falsyOuter = $data;
+        echo $falsyOuter;
+    }
+
+    /** @param array{a: array{b?: array{c?: int}}} $data */
+    public function deep(array $data): void
+    {
+        if (isset($data['a']['b']['c'])) {
+            $deep = $data;
+            echo $deep;
+        }
+    }
+
+    /** @param ?array{b: string|int} $data */
+    public function nullableKept(?array $data): void
+    {
+        if (is_array($data['b'])) {
+            return;
+        }
+        $nullableKept = $data;
+        echo $nullableKept;
+    }
+
+    /** @param ?array<string, string|int> $data */
+    public function genericKept(?array $data): void
+    {
+        if (is_array($data['b'])) {
+            return;
+        }
+        $genericKept = $data;
+        echo $genericKept;
+    }
+
+    /** @param array{a: array{b?: string}} $data */
+    public function joinedTruthy(array $data): void
+    {
+        if (!empty($data['a']['b'])) {
+            echo 'some';
+        }
+        $joinedTruthy = $data;
+        echo $joinedTruthy;
+    }
+
+    /** @param array{a: array{b?: string}} $data */
+    public function identical(array $data): void
+    {
+        if ($data['a']['b'] === 'x') {
+            $identical = $data;
+            echo $identical;
+        }
+        if ($data['a']['b'] == 'x') {
+            $loose = $data;
+            echo $loose;
+        }
+    }
+
+    public function property(): void
+    {
+        if (isset($this->data['a']['b'])) {
+            $property = $this->data;
+            echo $prop<>erty;
+        }
+    }
+}

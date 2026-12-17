@@ -48,12 +48,14 @@ class Foo
 		assertType('array<mixed>', $result);
 		assert($result['totals']['file_errors'] === 3);
 		assertType("array<mixed>", $result);
-		assertType("mixed", $result['totals']);
+		// An offset of null reads null, so one that is an int was not read from null.
+		assertType("mixed~null", $result['totals']);
 		assertType('3', $result['totals']['file_errors']);
 		assertType('mixed', $result['totals']['errors']);
 		assert($result['totals']['errors'] === 0);
 		assertType("array<mixed>", $result);
-		assertType("mixed", $result['totals']);
+		// An offset of null reads null, so one that is an int was not read from null.
+		assertType("mixed~null", $result['totals']);
 		assertType('3', $result['totals']['file_errors']);
 		assertType('0', $result['totals']['errors']);
 	}

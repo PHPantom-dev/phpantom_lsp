@@ -1069,4 +1069,17 @@ and a class without a constructor dispatched with arguments.
 
 ## Test suites and benchmarks
 
-No outstanding items.
+### L96. Reconcile Laravel playground diagnostics
+
+**Impact: High · Complexity: Medium**
+
+`phpantom_lsp analyze --project-root examples/laravel --no-colour`
+reported ten diagnostics against the four expected in
+`docs/CONTRIBUTING.md`. Check each extra report. The misspelled
+`<flux:buton>` is deliberate. The two unresolved calls on `$this` in
+`routes/console.php` exercise the closure binding gap described in
+[L83](#l83-console-command-arguments-and-options-are-not-read-from-the-signature).
+
+Fix false positives at their source. Document the intentional diagnostics
+by location and code in the contributor guide and verify that the
+playground reports exactly those diagnostics.

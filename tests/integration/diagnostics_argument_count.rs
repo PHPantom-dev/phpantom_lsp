@@ -1066,6 +1066,44 @@ function test(): void {
         );
     }
 
+    /// A callable type that names its parameters binds named arguments to
+    /// those names, whether the callable is read from a property, an array
+    /// element or a variable.
+    #[test]
+    fn named_arguments_bind_to_callable_type_parameter_names() {
+        let php = r#"<?php
+final class Greeter
+{
+    /** @var \Closure(string $name, int $times=): string */
+    private \Closure $handler;
+
+    /**
+     * @param list<\Closure(string $name, int $times): string> $handlers
+     * @param callable(string $name, int $times): string $fn
+     */
+    public function run(array $handlers, callable $fn): void
+    {
+        $handlers[0](name: 'Alice', times: 2);
+        $handlers[0](times: 2, name: 'Alice');
+        ($this->handler)(name: 'Alice');
+        $fn(times: 2, name: 'Alice');
+        $handlers[0](times: 2);
+        ($this->handler)(times: 2);
+        $fn('Alice', times: 2);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 2, "got: {diags:?}");
+        assert!(
+            diags.iter().all(|d| {
+                let text = message_text(&d.message);
+                text.contains("Expected an argument for") && text.contains("$name")
+            }),
+            "got: {diags:?}",
+        );
+    }
+
     #[test]
     fn variable_call_target_not_shared_across_different_receiver_types() {
         // Two unrelated classes each expose a `parse` method with a
@@ -1202,6 +1240,69 @@ final class Highlighter
             message_text(&diags[0].message).contains("Expected 2 arguments")
                 && message_text(&diags[0].message).contains("got 1"),
             "A missing closure argument is still reported, got: {diags:?}",
+        );
+    }
+
+    #[test]
+    fn invoked_array_element_checks_argument_count() {
+        let php = r#"<?php
+final class Runner
+{
+    /** @var array<string, \Closure(string): string> */
+    private array $named = [];
+    /**
+     * @param list<\Closure(string): string> $all
+     * @param list<callable> $untyped
+     */
+    public function run(array $all, array $untyped): void
+    {
+        $all[0]();
+        $this->named['x']();
+        $all[0]('a');
+        $untyped[0]();
+        $untyped[0](1, 2, 3);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 2, "got: {diags:?}");
+        assert!(
+            diags
+                .iter()
+                .all(|d| message_text(&d.message).contains("Expected 1 argument, got 0")),
+            "got: {diags:?}",
+        );
+    }
+
+    /// `make('a')()` calls what `make()` returned, so the arguments are
+    /// checked against that value's signature when it has one, and never
+    /// against the parameters of `make()` itself.
+    #[test]
+    fn invoked_call_result_is_not_checked_against_the_inner_callee() {
+        let php = r#"<?php
+function make(string $name): mixed { return $name; }
+final class Runner
+{
+    /** @var \Closure(string): (\Closure(int, int): string) */
+    private \Closure $curried;
+    /**
+     * @param list<\Closure(string): mixed> $all
+     * @param \Closure(string): mixed $one
+     */
+    public function run(array $all, \Closure $one): void
+    {
+        make('a')();
+        $all[0]('a')();
+        $one('a')();
+        ($this->curried)('a')(1);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 1, "got: {diags:?}");
+        assert!(
+            message_text(&diags[0].message).contains("Expected 2 arguments, got 1"),
+            "got: {diags:?}",
         );
     }
 

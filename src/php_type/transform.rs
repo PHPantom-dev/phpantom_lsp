@@ -159,6 +159,7 @@ impl PhpType {
                     .params
                     .iter()
                     .map(|p| CallableParam {
+                        name: p.name,
                         type_hint: map(&p.type_hint),
                         optional: p.optional,
                         variadic: p.variadic,
@@ -407,6 +408,7 @@ impl PhpType {
                     .params
                     .iter()
                     .map(|p| CallableParam {
+                        name: p.name,
                         type_hint: p.type_hint.resolve_names(resolver),
                         optional: p.optional,
                         variadic: p.variadic,
@@ -529,6 +531,7 @@ impl PhpType {
                     .params
                     .iter()
                     .map(|p| CallableParam {
+                        name: p.name,
                         type_hint: p.type_hint.shorten_except(ambiguous),
                         optional: p.optional,
                         variadic: p.variadic,
