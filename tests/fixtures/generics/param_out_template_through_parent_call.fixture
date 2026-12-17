@@ -1,0 +1,17 @@
+// test: @param-out T through parent:: is what @extends binds
+// feature: hover
+// expect: $result = DateTime
+---
+<?php
+/** @template T */
+class Box {
+    /** @param-out T $out */
+    public function fill(mixed &$out): void {}
+}
+/** @extends Box<DateTime> */
+class DateBox extends Box {
+    public function read(): void {
+        parent::fill($result);
+        $<>result;
+    }
+}

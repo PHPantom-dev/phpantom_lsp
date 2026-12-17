@@ -1,0 +1,17 @@
+// test: a static factory binds its class template from a class-string
+// feature: hover
+// expect: $result = DateTime
+---
+<?php
+/** @template T of object */
+class Registry {
+    /**
+     * @param class-string<T> $class
+     * @return static
+     */
+    public static function of(string $class): static { return new static(); }
+    /** @return T */
+    public function get() { throw new Exception(); }
+}
+$result = Registry::of(DateTime::class)->get();
+$<>result;

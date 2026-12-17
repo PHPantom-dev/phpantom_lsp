@@ -1,0 +1,23 @@
+// test: foreach over a generic subclass takes the key its parent binds
+// feature: hover
+// expect: $key = int
+---
+<?php
+/**
+ * @template T
+ * @implements IteratorAggregate<int, T>
+ */
+class Coll implements IteratorAggregate {
+    public function getIterator(): Iterator { throw new Exception(); }
+}
+/**
+ * @template T
+ * @extends Coll<DateTime>
+ */
+class Named extends Coll {}
+/** @param Named<string> $named */
+function read(Named $named): void {
+    foreach ($named as $key => $value) {
+        $<>key;
+    }
+}

@@ -1011,11 +1011,6 @@ fn apply_post_merge_stages(
                 // the trailing template params here too.
                 let mut level_subs = build_substitution_map(&current, &parent, &active_subs);
 
-                // If no explicit @extends generics matched but there are
-                // active subs, carry them forward.
-                if level_subs.is_empty() && !active_subs.is_empty() {
-                    level_subs = active_subs.clone();
-                }
                 // A parent template the subclass leaves unbound (`extends
                 // \ArrayObject` with no `@extends`) falls back to its bound,
                 // as it does in the member merge, so the parent's

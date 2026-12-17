@@ -43,6 +43,27 @@ impl<'a> NameScope<'a> {
             skip_names,
         )
     }
+
+    /// A resolver for the names a native hint spells in this scope.
+    ///
+    /// PHP knows nothing of templates and type aliases, so a hint spelled
+    /// like one of `docblock_names` still names a class. A global class
+    /// keeps a leading `\` there, which is what tells it from the template
+    /// or alias once both are just a name in a type.
+    fn native_resolver<'s>(self, docblock_names: &'s [String]) -> impl Fn(&str) -> String + 's
+    where
+        'a: 's,
+    {
+        let resolve = self.type_resolver(&[]);
+        move |name: &str| {
+            let resolved = resolve(name);
+            if docblock_names.contains(&resolved) {
+                format!("\\{resolved}")
+            } else {
+                resolved
+            }
+        }
+    }
 }
 
 /// Qualify each of `types` against `resolver` in place, answering whether
@@ -153,7 +174,7 @@ pub(super) fn qualify_initializer(
 }
 
 /// Qualify the names a parameter's default and the classes its types
-/// spell.
+/// spell, those of a native hint with `native_resolver`.
 ///
 /// `qualify_native` says whether the native hint is qualified too: a
 /// method's is, while a function's is kept as written (see "Source Names
@@ -161,6 +182,7 @@ pub(super) fn qualify_initializer(
 fn qualify_param(
     param: &mut ParameterInfo,
     resolver: &dyn Fn(&str) -> String,
+    native_resolver: &dyn Fn(&str) -> String,
     scope: NameScope<'_>,
     qualify_native: bool,
 ) {
@@ -175,12 +197,18 @@ fn qualify_param(
     }) {
         param.default_value = Some(qualified);
     }
-    let native_was_effective = qualify_native && param.native_type_hint == param.type_hint;
-    qualify_in_place(&mut param.type_hint, resolver);
-    if native_was_effective {
-        param.native_type_hint = param.type_hint.clone();
-    } else if qualify_native {
-        qualify_in_place(&mut param.native_type_hint, resolver);
+    let native_is_effective = param.native_type_hint == param.type_hint;
+    if native_is_effective {
+        qualify_in_place(&mut param.type_hint, native_resolver);
+    } else {
+        qualify_in_place(&mut param.type_hint, resolver);
+    }
+    if qualify_native {
+        if native_is_effective {
+            param.native_type_hint = param.type_hint.clone();
+        } else {
+            qualify_in_place(&mut param.native_type_hint, native_resolver);
+        }
     }
     // `@param-closure-this` names a class the same way the rest of the
     // docblock does, so it is resolved against the declaring file's
@@ -240,6 +268,7 @@ impl Backend {
                 namespace: &func_ns,
             };
             let resolver = scope.type_resolver(&skip_names);
+            let native_resolver = scope.native_resolver(&skip_names);
             // The types the docblock settled with a class the native
             // hint does not name, for loading the function to check.
             let not_a_class = |name: &str| skip_names.iter().any(|t| t == name);
@@ -248,12 +277,12 @@ impl Backend {
             // Asked before qualifying, which sets every class name
             // apart from the hint as written.
             let return_from_docblock = func.return_type != func.native_return_type;
-            qualify_in_place(
-                func.return_type
-                    .iter_mut()
-                    .chain(&mut func.native_return_type),
-                &resolver,
-            );
+            if return_from_docblock {
+                qualify_in_place(&mut func.return_type, &resolver);
+            } else {
+                qualify_in_place(&mut func.return_type, &native_resolver);
+            }
+            qualify_in_place(&mut func.native_return_type, &native_resolver);
             if return_from_docblock
                 && let Some(settled) = &func.return_type
                 && docblock_narrowing::needs_class_hierarchy(
@@ -274,7 +303,7 @@ impl Backend {
             let func_name = func.name;
             for (position, param) in func.parameters.make_mut().iter_mut().enumerate() {
                 let from_docblock = param.type_hint != param.native_type_hint;
-                qualify_param(param, &resolver, scope, false);
+                qualify_param(param, &resolver, &native_resolver, scope, false);
                 // The native hint is kept as written.
                 if from_docblock
                     && let Some(settled) = &param.type_hint
@@ -282,7 +311,7 @@ impl Backend {
                         settled,
                         param.native_type_hint.as_ref(),
                         param.defaults_to_null(),
-                        &resolver,
+                        &native_resolver,
                         &not_a_class,
                     )
                 {
@@ -423,6 +452,7 @@ impl Backend {
                 .map(|a| a.to_string())
                 .collect();
             let resolver = scope.type_resolver(&skip_names);
+            let native_resolver = scope.native_resolver(&skip_names);
 
             // Also resolve class-like names inside type alias definitions
             // so that `@phpstan-type ActiveUser User` where `User` is
@@ -495,11 +525,12 @@ impl Backend {
                 class,
                 &skip_names,
                 &resolver,
+                &native_resolver,
                 parent_fqn.as_deref(),
                 &mut unverified,
             );
 
-            Self::qualify_constant_names(class, scope, &resolver);
+            Self::qualify_constant_names(class, scope, &resolver, &native_resolver);
 
             // Resolve type names inside `@property` / `@property-read` /
             // `@property-write` and `@method` tags.  Their type strings use
@@ -780,31 +811,37 @@ impl Backend {
         // `@return Collection<T>` are not namespace-resolved.
         let method_skip: Vec<String>;
         let owned_resolver;
-        let resolver: &dyn Fn(&str) -> String = if method.template_params().is_empty() {
-            class_resolver
+        let docblock_names: &[String];
+        let resolver: &dyn Fn(&str) -> String;
+        if method.template_params().is_empty() {
+            docblock_names = class_skip;
+            resolver = class_resolver;
         } else {
             method_skip = class_skip
                 .iter()
                 .cloned()
                 .chain(method.template_params().iter().map(|a| a.to_string()))
                 .collect();
+            docblock_names = &method_skip;
             owned_resolver = scope.type_resolver(&method_skip);
-            &owned_resolver
-        };
+            resolver = &owned_resolver;
+        }
+        let native_resolver = scope.native_resolver(docblock_names);
 
         // Asked before qualifying, which can tell a class name the
         // docblock wrote apart from the native hint's.
         let return_from_docblock = method.return_type != method.native_return_type;
-        qualify_in_place(&mut method.return_type, resolver);
         if return_from_docblock {
-            qualify_in_place(&mut method.native_return_type, resolver);
+            qualify_in_place(&mut method.return_type, resolver);
+            qualify_in_place(&mut method.native_return_type, &native_resolver);
         } else {
+            qualify_in_place(&mut method.return_type, &native_resolver);
             method.native_return_type = method.return_type.clone();
         }
         let (self_fqn, parent_fqn) = keyword_fqns;
         for param in method.parameters.make_mut() {
             crate::parser::qualify_param_default_keyword(param, self_fqn, parent_fqn);
-            qualify_param(param, resolver, scope, true);
+            qualify_param(param, resolver, &native_resolver, scope, true);
         }
         // An unqualified constant left in a default is the namespace's when
         // it declares one and the global one otherwise, which only an index
@@ -865,6 +902,7 @@ impl Backend {
         class: &mut ClassInfo,
         skip_names: &[String],
         resolver: &dyn Fn(&str) -> String,
+        native_resolver: &dyn Fn(&str) -> String,
         parent_fqn: Option<&str>,
         unverified: &mut Vec<UnverifiedDocType>,
     ) {
@@ -874,7 +912,11 @@ impl Backend {
                 continue;
             };
             let from_docblock = prop.native_type_hint.as_ref() != Some(hint);
-            let resolved = hint.resolve_names(resolver);
+            let resolved = if from_docblock {
+                hint.resolve_names(resolver)
+            } else {
+                hint.resolve_names(native_resolver)
+            };
             let native_parent_named = match (prop.native_type_hint.as_ref(), parent_fqn) {
                 (Some(native), Some(parent)) if from_docblock => {
                     Some(native.replace_bare_parent(&format!("\\{parent}")))
@@ -888,7 +930,7 @@ impl Backend {
                         .as_ref()
                         .or(prop.native_type_hint.as_ref()),
                     false,
-                    resolver,
+                    native_resolver,
                     &not_a_class,
                 )
             {
@@ -912,6 +954,7 @@ impl Backend {
         class: &mut ClassInfo,
         scope: NameScope<'_>,
         resolver: &dyn Fn(&str) -> String,
+        native_resolver: &dyn Fn(&str) -> String,
     ) {
         for i in 0..class.constants.len() {
             let qualified = class.constants[i].value.as_deref().and_then(|value| {
@@ -925,7 +968,7 @@ impl Backend {
             let typed = class.constants[i]
                 .type_hint
                 .as_ref()
-                .map(|hint| hint.resolve_names(resolver))
+                .map(|hint| hint.resolve_names(native_resolver))
                 .filter(|resolved| Some(resolved) != class.constants[i].type_hint.as_ref());
             let documented = class.constants[i]
                 .doc_type

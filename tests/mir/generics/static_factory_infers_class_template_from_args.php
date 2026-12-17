@@ -34,5 +34,5 @@ class Box {
 }
 
 $box = Box::make(42);
-assertType('Box<int>', $box); // SKIP A `static` return of a static factory does not carry the class template its arguments bind (PHPantom gives `Box`)
+assertType('Box<int>', $box);
 echo "ok";

@@ -24,5 +24,5 @@ class NodeB extends NodeA {}
 
 $n = new NodeB();
 $n->cloneInto($result);
-assertType('NodeB', $result); // SKIP A `@param-out` naming a template or `static` is not substituted (PHPantom gives `static`)
+assertType('NodeB', $result);
 $_ = $result;

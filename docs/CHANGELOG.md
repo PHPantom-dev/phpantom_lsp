@@ -367,6 +367,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Omitted arguments bind templates to their defaults.** Calling `@param T $test = 0` without the argument types `T` as `0`, the value PHP passes in its place.
 - **`(string)` on a generic object.** Casting an object whose `__toString()` returns a template type, such as `class-string<T>`, gives the type for that object's generic arguments.
 - **Writing under a template key keeps the template.** `$array[$key] = $value` with `$key` typed `TKey of array-key` builds an `array<TKey, …>` instead of `array<int|string, …>`.
+- **Templates that share a name are kept apart.** A subclass whose `@template T` is named like its parent's no longer takes over the parent's: a `foreach` over `Wrapper<string>` declared `@extends Box<int>` gives `int`. A native type hint naming a class that is spelled like a template is now that class.
+- **Static factories bind their class's templates.** `Box::make('x')`, with `@param T $value` naming the class's `@template T`, now returns a `Box<string>`, whether the method returns `static`, `static<T>` or `self<T>`.
+- **`@param-out` with templates and `static`.** A variable passed by reference now gets its type when the `@param-out` names a template of the function, method or class, or `static`.
 
 #### Closures and callables
 

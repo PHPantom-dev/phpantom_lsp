@@ -50,7 +50,7 @@ class Wrapper extends Box {
 /** @param Wrapper<string> $w */
 function collision(Wrapper $w): void {
     foreach ($w as $v) {
-        assertType('int', $v); // SKIP A template is confused with a parent's template or a class of the same name (PHPantom gives `string`)
+        assertType('int', $v);
         $_ = $v;
     }
 }

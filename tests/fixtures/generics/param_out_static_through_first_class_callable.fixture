@@ -1,0 +1,16 @@
+// test: @param-out static of a first-class callable is the receiver
+// feature: hover
+// expect: $result = Leaf
+---
+<?php
+class Node {
+    /** @param-out static $out */
+    public function copy(mixed &$out): void {}
+    /** @param-out self $out */
+    public function base(mixed &$out): void {}
+}
+class Leaf extends Node {}
+$leaf = new Leaf();
+$copy = $leaf->copy(...);
+$copy($result);
+$<>result;

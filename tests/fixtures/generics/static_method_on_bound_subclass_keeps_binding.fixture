@@ -1,0 +1,19 @@
+// test: a static factory of a subclass that binds the template keeps the binding
+// feature: hover
+// expect: $result = DateTime
+---
+<?php
+/** @template T */
+class Box {
+    /**
+     * @param T $value
+     * @return static
+     */
+    public static function make($value): static { return new static(); }
+    /** @return T */
+    public function get() { throw new Exception(); }
+}
+/** @extends Box<DateTime> */
+class DateBox extends Box {}
+$result = DateBox::make(new DateTime())->get();
+$<>result;

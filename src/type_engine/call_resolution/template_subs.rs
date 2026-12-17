@@ -78,10 +78,13 @@ impl Backend {
             }
         };
 
-        let method = match method {
-            Some(m) if !m.template_params().is_empty() => m,
-            _ => return HashMap::new(),
+        let Some(method) = method else {
+            return HashMap::new();
         };
+        let class_subs = static_call_class_subs(class_info, &method, arg_texts, walker_types, ctx);
+        if method.template_params().is_empty() {
+            return class_subs;
+        }
 
         if crate::stub_patches::mockery::is_mock_factory_method(
             class_info.fqn().as_str(),
@@ -125,8 +128,72 @@ impl Backend {
                 .and_then(|text| Backend::resolve_arg_text_to_type(text, ctx))
         });
 
+        subs.extend(class_subs);
         subs
     }
+}
+
+/// What the arguments of a call to the static `method` bind the templates
+/// of its class to.
+///
+/// A static call has no instance to say what the class's templates are, so
+/// `@param T $value` binds the class's `T` the way a constructor's does. A
+/// receiver that does say (`Box<int>`, `@extends Box<int>`) has put its
+/// arguments in the templates' place already, which leaves nothing here to
+/// bind. Neither does a template `method` declares again as its own.
+fn static_call_class_subs(
+    class: &ClassInfo,
+    method: &MethodInfo,
+    arg_texts: &[&str],
+    walker_types: Option<ArgWalkerTypes<'_>>,
+    ctx: &ResolutionCtx<'_>,
+) -> HashMap<String, PhpType> {
+    if !method.is_static || class.template_params.is_empty() || method.parameters.is_empty() {
+        return HashMap::new();
+    }
+    let templates: Vec<String> = class
+        .template_params
+        .iter()
+        .filter(|name| !method.template_params().contains(name))
+        .map(|name| name.to_string())
+        .collect();
+    let mut named = Vec::new();
+    for param in method.parameters.iter() {
+        if let Some(hint) = &param.type_hint {
+            crate::docblock::templates::collect_template_bindings(
+                hint,
+                &templates,
+                &param.name,
+                &mut named,
+            );
+        }
+    }
+    if named.is_empty() {
+        return HashMap::new();
+    }
+    let bindings: Vec<(Atom, Atom)> = named
+        .iter()
+        .map(|(template, param)| (crate::atom::atom(template), crate::atom::atom(param)))
+        .collect();
+    let class_fqn = class.fqn();
+    let callee = super::TemplateCallee {
+        template_bindings: &bindings,
+        template_param_bounds: &class.template_param_bounds,
+        self_class: Some(class_fqn.as_str()),
+        ..super::TemplateCallee::of_method(method)
+    };
+    let mut subs = super::bind_template_args(&callee, arg_texts, walker_types, ctx);
+    drop_bindings_outside_bounds(
+        &mut subs,
+        &class.template_params,
+        &class.template_param_bounds,
+        ctx,
+    );
+    for (name, ty) in &mut subs {
+        let bound = class.template_param_bounds.get(&crate::atom::atom(name));
+        *ty = generalize_object_template_arg(ty, bound);
+    }
+    subs
 }
 
 /// The class `self` names in `method`'s parameter hints, when one of the
@@ -250,7 +317,18 @@ pub(crate) fn build_call_template_subs(
         .unwrap_or_default();
 
     let mut template_subs = class_level_subs;
-    template_subs.extend(method_template_subs);
+    // What the receiver says about a class template stands over what a
+    // static method's arguments would bind it to.
+    let shadowed = |name: &str| {
+        owner
+            .get_method_ci(method_name)
+            .is_some_and(|m| m.template_params().iter().any(|t| t == name))
+    };
+    for (name, ty) in method_template_subs {
+        if !template_subs.contains_key(&name) || shadowed(&name) {
+            template_subs.insert(name, ty);
+        }
+    }
     template_subs.extend(if_this_is_subs);
     template_subs
 }

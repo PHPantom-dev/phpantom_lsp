@@ -339,7 +339,20 @@ fn static_call_on_class(
     let lsb_class =
         (called.is_none() && !caller.name.is_empty() && (forwards_lsb || !target_is_static))
             .then(|| caller.fqn());
-    let self_replace = |ty: &PhpType| match called {
+    // `static` is the class with the templates the call's arguments bound,
+    // as `new Box(42)` is a `Box<int>`.
+    let bound_called = (called.is_none()
+        && lsb_class.is_none()
+        && owner
+            .template_params
+            .iter()
+            .any(|name| template_subs.contains_key(name.as_str())))
+    .then(|| {
+        let mut values = template_subs.clone();
+        crate::inheritance::fill_template_bounds(owner, &mut values);
+        crate::inheritance::declared_self_type(owner, &values)
+    });
+    let self_replace = |ty: &PhpType| match called.or(bound_called.as_ref()) {
         Some(called) => ty.replace_self_exact(&owner_key, called),
         None => ty.replace_self_bound(&owner_key, lsb_class.as_deref()),
     };

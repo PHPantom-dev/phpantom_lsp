@@ -1097,7 +1097,12 @@ fn partial_application_params(
                 .and_then(|load| load(bytes_to_str(ident.value()), ident.span().start.offset))
                 .map(|func| {
                     let parameters = func.parameters.clone();
-                    with_out_types(parameters, OutParamCallee::Function(Box::new(func)), ctx)
+                    with_out_types(
+                        parameters,
+                        OutParamCallee::Function(Box::new(func)),
+                        None,
+                        ctx,
+                    )
                 }),
             _ => None,
         },
@@ -1130,7 +1135,21 @@ fn partial_application_params(
                         })
                         .flatten();
                     match owner {
-                        Some(callee) => with_out_types(target.parameters, callee, ctx),
+                        Some(callee) => {
+                            let called = match (sma.class, &callee) {
+                                (
+                                    Expression::Static(_)
+                                    | Expression::Self_(_)
+                                    | Expression::Parent(_),
+                                    _,
+                                ) => Some(PhpType::static_type(ctx.current_class.fqn())),
+                                (_, OutParamCallee::Method(owner, _)) => {
+                                    Some(PhpType::named(owner.fqn()))
+                                }
+                                (_, OutParamCallee::Function(_)) => None,
+                            };
+                            with_out_types(target.parameters, callee, called.as_ref(), ctx)
+                        }
                         None => target.parameters,
                     }
                 })
@@ -1163,9 +1182,12 @@ fn partial_application_params(
 ///
 /// An out type only a call's own arguments decide (one naming the callee's
 /// templates) becomes `mixed`, which leaves the argument as it was.
+/// `called` is the object or class the method is taken from, which is what
+/// `static` in an out type stands for.
 fn with_out_types(
     parameters: SharedVec<ParameterInfo>,
     callee: OutParamCallee,
+    called: Option<&PhpType>,
     ctx: &VarResolutionCtx<'_>,
 ) -> SharedVec<ParameterInfo> {
     if !parameters.iter().any(|param| param.is_reference) {
@@ -1187,7 +1209,12 @@ fn with_out_types(
                     if out.references_any_name(templates) {
                         PhpType::mixed()
                     } else {
-                        out
+                        match called {
+                            Some(called) if out.contains_self_ref() => {
+                                out.replace_self_fixed(called)
+                            }
+                            _ => out,
+                        }
                     }
                 });
             }
@@ -1230,7 +1257,13 @@ fn method_parameters(
         .as_ref()
         .and_then(|class| method_callee(class, name, ctx));
     Some(match callee {
-        Some(callee) => with_out_types(parameters, callee, ctx),
+        Some(callee) => {
+            let called = match rt.type_string.non_null_type() {
+                Some(ty) => ty,
+                None => rt.type_string.clone(),
+            };
+            with_out_types(parameters, callee, Some(&called), ctx)
+        }
         None => parameters,
     })
 }
@@ -1252,7 +1285,7 @@ fn named_callee_parameters(
         return None;
     }
     let callee = callees.pop()?;
-    Some(with_out_types(callee.parameters(), callee, ctx))
+    Some(with_out_types(callee.parameters(), callee, None, ctx))
 }
 
 /// The parameters calling an object of one of `types` takes through its

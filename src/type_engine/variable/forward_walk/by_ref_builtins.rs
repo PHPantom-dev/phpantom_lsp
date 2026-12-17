@@ -5,6 +5,8 @@
 //! through a variable variable (`$$name = …`) widens the locals it may
 //! replace the same way.
 
+use std::collections::HashMap;
+
 use mago_syntax::cst::argument::Argument;
 
 use crate::atom::{atom, bytes_to_str};
@@ -406,12 +408,17 @@ pub(super) fn seed_by_ref_parameters<'b>(
     // receives them, before it writes any of them.
     let pre_call = scope.snapshot_resolver();
 
-    // An out type written in the callee's own `@template` params
-    // (`usort`'s `array<TKey, TValue> &$array`) describes the caller's
-    // variable only once those params are bound, and this pass has no
-    // binding for them. Applied raw it would replace a precise argument
-    // type (`TargetClass<ContainerExtension>[]`) with an array of a name
-    // nothing can resolve, so the variable is left as it was instead.
+    // A parameter type written in the callee's own `@template` params
+    // (`usort`'s `array<TKey, TValue> &$array`) says what the argument has
+    // to be, and binding it would only read that argument's type back. The
+    // variable is left as it was instead. A `@param-out` is what the call
+    // writes, so that one is bound.
+    let out_bindings = parameters
+        .iter()
+        .filter(|param| param.is_reference)
+        .filter_map(|param| param.param_out_type.as_ref())
+        .any(|out| template_owner.out_type_needs_call(out))
+        .then(|| out_type_bindings(expr, call, scope, ctx));
     let callee_templates = template_owner.template_params();
     let callee_is_builtin = ctx
         .file
@@ -519,6 +526,12 @@ pub(super) fn seed_by_ref_parameters<'b>(
                     Some(&call_var_resolver),
                 )
             };
+            let out_hint = match &out_bindings {
+                Some((subs, called)) if param.param_out_type.is_some() => {
+                    template_owner.bind_out_type(&out_hint, subs, called.as_ref())
+                }
+                _ => out_hint,
+            };
             // Checked once the call has picked a branch, since the branch it
             // takes (`array` in `$x is array ? array : T`) may name none.
             if out_hint.references_any_name(callee_templates) {
@@ -615,6 +628,14 @@ pub(super) fn seed_by_ref_parameters<'b>(
                     .unwrap_or(effective_hint);
                 scope.set(&var_name, vec![ResolvedType::from_type_string(refined)]);
                 seeded = true;
+            } else if param.param_out_type.is_some() {
+                // `@param-out mixed`, or a template of the enclosing class:
+                // no class to look up, but still what the variable holds.
+                scope.set(
+                    &var_name,
+                    vec![ResolvedType::from_type_string(effective_hint)],
+                );
+                seeded = true;
             }
         }
         if !seeded && !already_in_scope && param.type_hint.is_none() {
@@ -638,6 +659,94 @@ pub(super) fn seed_by_ref_parameters<'b>(
     for (target, key) in &offsets {
         super::array_assignment::write_offset_back(target, key, scope, ctx);
     }
+}
+
+/// What `call`, made by `expr`, binds the templates a `@param-out` of its
+/// callee may name to, and the type its `static` stands for.
+fn out_type_bindings(
+    expr: &Expression<'_>,
+    call: &ByRefCall<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> (HashMap<String, PhpType>, Option<PhpType>) {
+    use crate::type_engine::variable::rhs_resolution::{
+        build_function_template_subs, walker_arg_types,
+    };
+
+    let scope_resolver = scope.snapshot_resolver();
+    let var_ctx =
+        ctx.var_ctx_for_with_scope("", ctx.cursor_offset, &scope_resolver, Some(scope.proofs()));
+    let rctx = var_ctx.as_resolution_ctx();
+    let arg_texts = crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast(
+        call.arguments,
+        ctx.file.content,
+    );
+    let walker_types = walker_arg_types(call.arguments, &var_ctx);
+    let (owner, method_name) = match &call.callee {
+        OutParamCallee::Function(function) => {
+            let subs =
+                build_function_template_subs(function, &arg_texts, Some(&walker_types), &rctx);
+            return (subs, None);
+        }
+        OutParamCallee::Method(owner, name) => (owner, name),
+    };
+
+    // `bound_by` carries the class's type arguments, `called` is what late
+    // static binding lands on. The two part where a call is forwarded:
+    // `parent::` reads the arguments `@extends` gives the parent.
+    let current = ctx.current_class;
+    let forwarded = || PhpType::static_type(current.fqn());
+    let of_owner = |object: &Expression<'_>| {
+        let types = resolve_rhs_with_scope(object, scope, ctx);
+        let found = types.iter().find(|rt| {
+            rt.class_info
+                .as_ref()
+                .is_some_and(|class| class.fqn() == owner.fqn())
+        })?;
+        let ty = &found.type_string;
+        Some(ty.non_null_type().unwrap_or_else(|| ty.clone()))
+    };
+    let on_object = |object: &Expression<'_>| match of_owner(object) {
+        Some(ty) if !ty.is_self_like() => (Some(ty.clone()), ty),
+        // `$this`, whose class is whichever one the call is made from.
+        Some(ty) => (Some(ty), forwarded()),
+        None => (None, PhpType::named(owner.fqn())),
+    };
+    let (bound_by, called) = match expr {
+        Expression::Call(Call::Method(call)) => on_object(call.object),
+        Expression::Call(Call::NullSafeMethod(call)) => on_object(call.object),
+        Expression::Call(Call::Function(call)) => on_object(call.function),
+        Expression::Call(Call::StaticMethod(call)) => match call.class {
+            Expression::Static(_) | Expression::Self_(_) => (None, forwarded()),
+            Expression::Parent(_) => (
+                crate::inheritance::extends_type_args(current, owner)
+                    .map(|args| PhpType::generic_atom(owner.fqn(), args)),
+                forwarded(),
+            ),
+            _ => (None, PhpType::named(owner.fqn())),
+        },
+        _ => (None, PhpType::named(owner.fqn())),
+    };
+
+    let arg_refs: Vec<&str> = arg_texts.iter().map(String::as_str).collect();
+    let mut subs = crate::type_engine::call_resolution::build_call_template_subs(
+        owner,
+        method_name,
+        &arg_refs,
+        bound_by.as_ref(),
+        Some(&walker_types),
+        &rctx,
+    );
+    // Inside the class its templates are the ones the instance at hand was
+    // created with. Anywhere else one nothing bound has no value to name.
+    if owner.fqn() == current.fqn() {
+        for (name, marker) in super::super::resolution::class_template_markers(owner) {
+            subs.entry(name).or_insert(marker);
+        }
+    } else {
+        crate::inheritance::fill_template_bounds(owner, &mut subs);
+    }
+    (subs, Some(called))
 }
 
 /// Drop what was remembered about the value `var_name` held before a call

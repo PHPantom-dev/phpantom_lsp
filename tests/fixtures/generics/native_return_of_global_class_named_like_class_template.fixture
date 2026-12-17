@@ -1,0 +1,14 @@
+// test: a native return type names a global class, not the template spelled the same
+// feature: hover
+// expect: $x = int
+---
+<?php
+class T { public int $x = 1; }
+/** @template T */
+class Box {
+    /** @param T $value */
+    public function __construct(private $value) {}
+    public function real(): T { return new T(); }
+}
+$x = (new Box('a'))->real()->x;
+$<>x;

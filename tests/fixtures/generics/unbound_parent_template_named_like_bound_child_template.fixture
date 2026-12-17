@@ -1,0 +1,15 @@
+// test: a parent extended without arguments does not take the child template of the same name
+// feature: hover
+// expect: $x = mixed
+---
+<?php
+/** @template T */
+class Base { /** @return T */ public function get() { throw new Exception(); } }
+/** @template T */
+class Middle extends Base {}
+/** @extends Middle<int> */
+class Leaf extends Middle {}
+function read(Leaf $leaf): void {
+    $x = $leaf->get();
+    $<>x;
+}

@@ -262,17 +262,20 @@ fn key_domain(ty: &PhpType) -> Option<PhpType> {
     }
 }
 
-/// The `(key, value)` a generic class type iterates as, read from the
-/// traversal binding the class declares for itself.
+/// The `(key, value)` a generic class type iterates as, read from what the
+/// class and its ancestors declare.
 ///
 /// A generic's own arguments follow the class's template list, not the
 /// `<TKey, TValue>` iteration convention: `SplObjectStorage<Order, int>`
 /// iterates as `Iterator<int, Order>`, while its `ArrayAccess` side is the
 /// one keyed by `Order`.  So when the class says how it traverses
-/// (`@implements Iterator<…>`, `IteratorAggregate<…>` or `Traversable<…>`),
-/// that binding answers with the generic's arguments substituted in, and
-/// only a class that says nothing leaves the positional reading to the
-/// caller.  A single-argument binding names the value alone.
+/// (`@implements Iterator<…>`, `IteratorAggregate<…>` or `Traversable<…>`,
+/// or the `@return` of its `current()` or `getIterator()`), that answers
+/// with the generic's arguments substituted in, and a class that inherits
+/// its traversal answers with its parent's, under the arguments its
+/// `@extends` gives that parent.  Only a class none of this says anything
+/// about leaves the positional reading to the caller.  A single-argument
+/// binding names the value alone.
 fn declared_traversal_of_generic(
     iter_type: &PhpType,
     class_loader: &ResolvedClassLoader<'_>,
@@ -291,27 +294,111 @@ fn declared_traversal_of_generic(
     if class.template_params.len() != generic.args.len() {
         return None;
     }
-    let (_, binding) = class
-        .implements_generics
-        .iter()
-        .chain(class.extends_generics.iter())
-        .find(|(bound, _)| {
-            matches!(
-                short_name(bound),
-                "Iterator" | "IteratorAggregate" | "Traversable"
-            )
-        })?;
     let subs: HashMap<String, PhpType> = class
         .template_params
         .iter()
         .map(|param| param.to_string())
         .zip(generic.args.iter().cloned())
         .collect();
-    match binding.as_slice() {
-        [value] => Some((None, value.substitute(&subs))),
-        [key, value, ..] => Some((Some(key.substitute(&subs)), value.substitute(&subs))),
-        [] => None,
+    declared_traversal_of_class(&class, &subs, iter_type, class_loader)
+}
+
+/// How an object of `iterated`, which is `class` or a subclass of it,
+/// iterates going by what `class` and its ancestors declare.  `subs` says
+/// what `class`'s own templates are bound to.
+fn declared_traversal_of_class(
+    class: &ClassInfo,
+    subs: &HashMap<String, PhpType>,
+    iterated: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<(Option<PhpType>, PhpType)> {
+    let mut level: Option<(Arc<ClassInfo>, HashMap<String, PhpType>)> = None;
+    for _ in 0..crate::types::MAX_INHERITANCE_DEPTH {
+        let (class, subs) = match &level {
+            Some((class, subs)) => (class.as_ref(), subs),
+            None => (class, subs),
+        };
+        if let Some(traversal) = own_traversal(class, subs, iterated, class_loader) {
+            return Some(traversal);
+        }
+        let parent_name = class.parent_class.as_ref()?;
+        let parent = crate::class_lookup::load_ancestor(&class.fqn(), parent_name, class_loader)?;
+        let mut parent_subs = crate::inheritance::build_substitution_map(class, &parent, subs);
+        // A generic parent extended without arguments iterates as whatever
+        // its templates are bounded by, which says nothing.
+        if parent_subs.is_empty() && !parent.template_params.is_empty() {
+            return None;
+        }
+        crate::inheritance::fill_template_bounds(&parent, &mut parent_subs);
+        level = Some((parent, parent_subs));
     }
+    None
+}
+
+/// [`declared_traversal_of_class`] for what `class` itself declares.
+fn own_traversal(
+    class: &ClassInfo,
+    subs: &HashMap<String, PhpType>,
+    iterated: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<(Option<PhpType>, PhpType)> {
+    let binding = class
+        .implements_generics
+        .iter()
+        .chain(class.extends_generics.iter())
+        .find(|(bound, _)| is_traversal_name(short_name(bound)));
+    if let Some((_, args)) = binding {
+        return match args.as_slice() {
+            [value] => Some((None, value.substitute(subs))),
+            [key, value, ..] => Some((Some(key.substitute(subs)), value.substitute(subs))),
+            [] => None,
+        };
+    }
+    // An interface that is itself a traversal (`SeekableIterator<int, T>`)
+    // hands its arguments on to the one it extends.
+    for (name, args) in &class.implements_generics {
+        let Some(iface) = class_loader(Fqn::new(name)) else {
+            continue;
+        };
+        if iface.template_params.is_empty() || !is_transitive_iterable(&iface, class_loader) {
+            continue;
+        }
+        let args: Vec<PhpType> = args.iter().map(|arg| arg.substitute(subs)).collect();
+        let traversal = PhpType::generic_atom(iface.fqn(), args);
+        if let Some(found) = declared_traversal_of_generic(&traversal, class_loader) {
+            return Some(found);
+        }
+    }
+    // A type that says nothing (a native `mixed`, left without a `@return`)
+    // leaves the answer to the ancestors.
+    let returned = |method: &str| {
+        let ty = class.get_method_ci(method)?.return_type.as_ref()?;
+        (!ty.is_mixed()).then(|| ty.substitute(subs).replace_self_with_type(iterated))
+    };
+    if let Some(value) = returned("current")
+        && class_directly_implements(class, class_loader, "Iterator")
+    {
+        // `key()` is `null` only past the end, which a loop never reaches.
+        let key = returned("key").map(|key| key.non_null_type().unwrap_or(key));
+        return Some((key, value));
+    }
+    let iterator = returned("getIterator")?;
+    if !class_directly_implements(class, class_loader, "IteratorAggregate") {
+        return None;
+    }
+    if let TypeKind::Generic(generic) = iterator.kind()
+        && is_traversal_name(short_name(&generic.name))
+    {
+        let args = generic.args.as_slice();
+        return Some((
+            iterable_key_arg(args).cloned(),
+            iterable_value_arg(args)?.clone(),
+        ));
+    }
+    // An aggregate that hands back itself says nothing.
+    (iterator != *iterated)
+        .then(|| declared_traversal_of_generic(&iterator, class_loader))
+        .flatten()
 }
 
 /// The value a generic class type iterates as, when the class declares

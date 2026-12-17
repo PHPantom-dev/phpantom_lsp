@@ -1,0 +1,15 @@
+// test: @param-out self is the class that declares the method
+// feature: hover
+// expect: $result = Node
+---
+<?php
+class Node {
+    /** @param-out static $out */
+    public function copy(mixed &$out): void {}
+    /** @param-out self $out */
+    public function base(mixed &$out): void {}
+}
+class Leaf extends Node {}
+$leaf = new Leaf();
+$leaf->base($result);
+$<>result;

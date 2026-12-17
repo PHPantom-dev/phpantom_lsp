@@ -24,5 +24,5 @@ class Factory {
 class SubFactory extends Factory {}
 
 SubFactory::make($result);
-assertType('SubFactory', $result); // SKIP A `@param-out` naming a template or `static` is not substituted (PHPantom gives `static`)
+assertType('SubFactory', $result);
 $_ = $result;

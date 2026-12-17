@@ -20,7 +20,7 @@
 //! for by the shared pipeline rather than by a second one written here.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mago_span::HasSpan;
@@ -31,7 +31,7 @@ use mago_syntax::cst::class_like::method::MethodBody;
 use mago_syntax::cst::statement::Statement;
 
 use crate::Backend;
-use crate::atom::{Atom, atom};
+use crate::atom::{Atom, AtomMap, atom};
 use crate::class_lookup::Fqn;
 use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind};
@@ -84,6 +84,41 @@ impl OutParamCallee {
                 Some(m) => m.template_params(),
                 None => &[],
             },
+        }
+    }
+
+    /// Whether `out`, a `@param-out` type, names something only the call
+    /// can say: a template of the callee or of its class, or `static`.
+    pub(crate) fn out_type_needs_call(&self, out: &PhpType) -> bool {
+        out.references_any_name(self.template_params())
+            || match self {
+                Self::Function(_) => false,
+                Self::Method(cls, _) => {
+                    out.contains_self_ref() || out.references_any_name(&cls.template_params)
+                }
+            }
+    }
+
+    /// `out`, what the callee leaves in a by-reference argument, with the
+    /// templates it names replaced by what `subs` binds them to and
+    /// `static` by `called`, the object or class the call is made on.
+    pub(crate) fn bind_out_type(
+        &self,
+        out: &PhpType,
+        subs: &HashMap<String, PhpType>,
+        called: Option<&PhpType>,
+    ) -> PhpType {
+        let none = AtomMap::default();
+        let bounds = match self {
+            Self::Function(fi) => &fi.template_param_bounds,
+            Self::Method(cls, name) => cls
+                .get_method_ci(name)
+                .map_or(&none, |m| m.template_param_bounds()),
+        };
+        let bound = super::substitute_call_return(out, subs, self.template_params(), bounds);
+        match called {
+            Some(called) if bound.contains_self_ref() => bound.replace_self_fixed(called),
+            _ => bound,
         }
     }
 

@@ -2068,6 +2068,12 @@ class MethodTemplateDemo
         Scaffolding\Factory::create(Scaffolding\Pen::class)->write();             // static @template
         Scaffolding\resolve(Scaffolding\Marker::class)->highlight();              // function @template
 
+        // A static factory binds the class's own @template from its arguments.
+        $box = Scaffolding\ScaffoldingStaticBox::of(new Scaffolding\Pen());
+        $box->get()->write();                             // ScaffoldingStaticBox<Pen>, so T is Pen
+        $box->copyTo($copied);
+        $copied->write();                                 // @param-out T → Pen
+
         // A static factory's method-level @template binds the element
         // type of the collection it returns, whether the result goes
         // through a variable or the call is chained straight through.

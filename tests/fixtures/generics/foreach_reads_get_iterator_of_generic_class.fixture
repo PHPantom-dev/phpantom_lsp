@@ -1,0 +1,16 @@
+// test: foreach over a generic aggregate follows what getIterator() returns
+// feature: hover
+// expect: $value = list<int>
+---
+<?php
+/** @template T */
+class Agg implements IteratorAggregate {
+    /** @return Iterator<string, list<T>> */
+    public function getIterator(): Iterator { throw new Exception(); }
+}
+/** @param Agg<int> $agg */
+function read(Agg $agg): void {
+    foreach ($agg as $value) {
+        $<>value;
+    }
+}

@@ -212,75 +212,7 @@ No outstanding items.
 
 ## Templates
 
-### B1119. A template is confused with a parent's template or a class of the same name
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @template T */
-class Box implements Iterator { /** @return T */ public function current(): mixed {} /* … */ }
-
-/**
- * @template T
- * @extends Box<int>
- */
-class Wrapper extends Box {}
-
-/** @param Wrapper<string> $w */
-function f(Wrapper $w): void {
-    foreach ($w as $v) { $v; }   // `string`, should be `int`
-}
-```
-
-`Box::current()`'s `T` is `Box`'s template, bound to `int` by the
-`@extends`; it is read as `Wrapper`'s `T`. Likewise a native return type
-naming a class `T` declared beside a class with a template `T`
-(`public function make(): T`) is substituted as the template. Templates
-need to be identified by their declaring class, not by name. Found by
-mir's `foreach_template_binding_collision_by_owner.phpt` and
-`known_limitation_native_return_type_collides_with_template_name.phpt`.
-
-### B1121. A `@param-out` naming a template or `static` is not substituted
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/**
- * @template T
- * @param T $in
- * @param-out T $out
- */
-function copy($in, mixed &$out): void {}
-
-copy(42, $result);
-$result;   // nothing, should be `int`
-```
-
-A `@param-out` type that names the function's or method's own template,
-the class template of the receiver or of a static factory, or `static`
-reaches the caller unsubstituted: the variable gets no type, or `static`.
-Found by six mir cases in `tests/mir/param_out/`.
-
-### B1134. A static method does not bind its class's templates from its arguments
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @template T */
-class Box {
-    /** @param T $v @return static<T> */
-    public static function make($v) { return new static(); }
-}
-
-Box::make('x');   // `Box<mixed>`, should be `Box<string>`
-```
-
-A class `@template` that a static method's parameters name is bound only
-from a receiver, which a static call does not have, so it stays unbound
-in the return type and in a `@psalm-self-out` type. PHPStan and Psalm
-infer it from the arguments, as for a method's own templates. Found by
-two mir cases in `tests/mir/self_out/` that reach a self-out through
-`static::`.
+No outstanding items.
 
 ## Framework names in strings
 

@@ -169,12 +169,17 @@ pub(crate) fn method_has_bare_self(method: &MethodInfo) -> bool {
         || method.parameters.iter().any(param_has_bare_self)
 }
 
-/// Whether a parameter's hint, or the `$this` it binds in a closure passed
-/// to it, names a bare `self`.
+/// Whether a parameter's hint, the type it leaves in a by-reference
+/// argument, or the `$this` it binds in a closure passed to it, names a
+/// bare `self`.
 fn param_has_bare_self(param: &crate::types::ParameterInfo) -> bool {
-    [&param.type_hint, &param.closure_this_type]
-        .into_iter()
-        .any(|ty| ty.as_ref().is_some_and(PhpType::contains_bare_self))
+    [
+        &param.type_hint,
+        &param.param_out_type,
+        &param.closure_this_type,
+    ]
+    .into_iter()
+    .any(|ty| ty.as_ref().is_some_and(PhpType::contains_bare_self))
 }
 
 /// Whether an inheritance merge would rewrite a relative class keyword in
@@ -322,6 +327,7 @@ pub(crate) fn replace_bare_self_in_method(method: &mut MethodInfo, self_type: &P
         for param in method.parameters.make_mut() {
             bind(&mut param.type_hint);
             bind(&mut param.native_type_hint);
+            bind(&mut param.param_out_type);
             bind(&mut param.closure_this_type);
         }
     }
@@ -496,9 +502,8 @@ pub(crate) fn build_substitution_map(
 ) -> HashMap<String, PhpType> {
     // Search `current.extends_generics` for an entry matching this parent.
     // Also check `implements_generics` for interface inheritance.  With
-    // no entry, carry forward any active substitutions — they may still
-    // apply if the parent's methods reference template params from a
-    // grandchild.
+    // no entry, nothing binds the parent's templates: `active_subs` belongs
+    // to `current`'s, which a parent's template of the same name is not.
     bind_template_args(
         parent,
         current
@@ -507,7 +512,7 @@ pub(crate) fn build_substitution_map(
             .chain(current.implements_generics.iter()),
         active_subs,
     )
-    .unwrap_or_else(|| active_subs.clone())
+    .unwrap_or_default()
 }
 
 /// Bind `parent`'s `@template` parameters to the type arguments of the

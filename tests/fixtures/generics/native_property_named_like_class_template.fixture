@@ -1,0 +1,15 @@
+// test: a native property type names a class, not the template spelled the same
+// feature: hover
+// expect: $x = int
+---
+<?php
+namespace App;
+class T { public int $x = 1; }
+/** @template T */
+class Box {
+    public T $real;
+    /** @param T $value */
+    public function __construct(private $value) {}
+}
+$x = (new Box('a'))->real->x;
+$<>x;

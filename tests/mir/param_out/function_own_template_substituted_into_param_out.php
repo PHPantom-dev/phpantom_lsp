@@ -22,5 +22,5 @@ function identity($in, mixed &$out): void {
 }
 
 identity(42, $result);
-assertType('int', $result); // SKIP A `@param-out` naming a template or `static` is not substituted (PHPantom gives nothing)
+assertType('42', $result); // mir says `int`, widening the literal.
 $_ = $result;

@@ -763,6 +763,39 @@ class ScaffoldingTypedBox
     }
 }
 
+// ScaffoldingStaticBox — used by MethodTemplateDemo
+/**
+ * @template T
+ */
+class ScaffoldingStaticBox
+{
+    /** @param T $value */
+    final public function __construct(private mixed $value)
+    {
+    }
+
+    /**
+     * @param T $value
+     * @return static
+     */
+    public static function of(mixed $value): static
+    {
+        return new static($value);
+    }
+
+    /** @return T */
+    public function get(): mixed
+    {
+        return $this->value;
+    }
+
+    /** @param-out T $target */
+    public function copyTo(mixed &$target): void
+    {
+        $target = $this->value;
+    }
+}
+
 class ScaffoldingCollectionForeach
 {
     public PenCollection $pens;

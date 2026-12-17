@@ -50,7 +50,7 @@ final class Box {
 
 $box = new Box(42);
 $real = $box->makeRealT();
-assertType('T', $real); // SKIP A template is confused with a parent's template or a class of the same name (PHPantom gives `int`; the expectation is the class `T`)
+assertType('T', $real); // mir gives `int`, a known limitation; a native hint always names the class `T`.
 $v = $real->x;
 //<^^^^^^^^^^^^^ MixedAssignment: Variable $v is assigned a mixed type
 //<^^^^^^^^^^^^^^ TypeCheckMismatch: Type of $real is expected to be T, got int

@@ -23,7 +23,7 @@ class Box {
 
     public function useReset(): void {
         static::reset("hello");
-        assertType('Box<string>', $this); // SKIP A static method does not bind its class's templates from its arguments (PHPantom gives `$this(Box<T>)&static(Box<T>)`)
+        assertType('$this(Box<T>)&static(Box<string>)', $this); // mir says `Box<string>`; `$this` is still the instance the method runs on, so its own type stays beside the new one.
         $_ = 1;
     }
 }

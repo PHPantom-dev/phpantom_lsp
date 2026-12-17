@@ -27,7 +27,7 @@ class Box {
 class SubBox extends Box {
     public function useReset(): void {
         static::reset("hello");
-        assertType('SubBox<string>', $this); // SKIP A static method does not bind its class's templates from its arguments (PHPantom gives `$this(SubBox)`)
+        assertType('$this(SubBox)', $this); // mir says `SubBox<string>`; `SubBox` declares no template, so it takes no arguments.
         $_ = 1;
     }
 }

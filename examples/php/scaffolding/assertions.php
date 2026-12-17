@@ -96,6 +96,11 @@ function runDemoAssertions(): void
     assert($genericDemo->boxedAlternatives(new Scaffolding\Box(new Scaffolding\Pen())) === 'pen', 'a Box<Pen> unwraps to a Pen');
     assert($genericDemo->boxedAlternatives(new Scaffolding\Box(new Scaffolding\Pencil())) === 'pencil', 'a Box<Pencil> retains the other generic alternative');
 
+    $staticBox = Scaffolding\ScaffoldingStaticBox::of(new Scaffolding\Pen());
+    assert($staticBox->get() instanceof Scaffolding\Pen, 'a static factory returns a box of what it was handed');
+    $staticBox->copyTo($copiedFromBox);
+    assert($copiedFromBox instanceof Scaffolding\Pen, 'copyTo() writes the boxed value to its by-reference argument');
+
     // ── Trait `return $this` fluent chain ───────────────────────────────
     $page = new Scaffolding\TestablePage();
     assert($page->assertSee('a') instanceof Scaffolding\TestablePage, 'trait return $this resolves to the using class');

@@ -25,5 +25,5 @@ class Box {
 
 $box = new Box(42);
 $box->fill($result);
-assertType('int', $result); // SKIP A `@param-out` naming a template or `static` is not substituted (PHPantom gives nothing)
+assertType('int', $result);
 $_ = $result;
