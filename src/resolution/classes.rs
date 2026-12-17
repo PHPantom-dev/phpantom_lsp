@@ -115,7 +115,7 @@ impl Backend {
     /// The class `ty` names as indexed, before
     /// [`find_or_load_class_typed`](Self::find_or_load_class_typed) links
     /// it and refines it.
-    pub(super) fn find_indexed_class(&self, ty: &PhpType) -> Option<Arc<ClassInfo>> {
+    pub(crate) fn find_indexed_class(&self, ty: &PhpType) -> Option<Arc<ClassInfo>> {
         // Report the lookup to whoever is recording what a resolution
         // depends on, before the memo below can answer it without touching
         // the class index.  A name that finds nothing is reported too: it

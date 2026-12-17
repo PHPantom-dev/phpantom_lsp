@@ -178,7 +178,7 @@ pub(crate) fn resolve_known_class_reference(
     expected_namespace: &str,
     candidates: &[&'static str],
     allow_root_alias: bool,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> Option<&'static str> {
     let is_root_qualified = reference.written.starts_with('\\');
     let class_name = reference.semantic.trim_start_matches('\\');
@@ -203,8 +203,7 @@ pub(crate) fn resolve_known_class_reference(
             .iter()
             .copied()
             .find(|candidate| class_name.eq_ignore_ascii_case(candidate))?;
-        return (!indexed_class_exists.is_some_and(|exists| exists(candidate)))
-            .then_some(candidate);
+        return (!alias_shadowed.is_some_and(|shadowed| shadowed(candidate))).then_some(candidate);
     }
 
     if !is_root_qualified {
@@ -263,14 +262,14 @@ pub(crate) fn resolve_known_class_reference(
         .iter()
         .copied()
         .find(|candidate| class_name.eq_ignore_ascii_case(candidate))?;
-    (!indexed_class_exists.is_some_and(|exists| exists(candidate))).then_some(candidate)
+    (!alias_shadowed.is_some_and(|shadowed| shadowed(candidate))).then_some(candidate)
 }
 
 pub(super) fn config_resource_static_trigger(
     content: &str,
     reference: ResolvedClassReference<'_>,
     method: &str,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> Option<crate::laravel::symbol_map::resources::ResourceTriggerMatch> {
     if !crate::laravel::symbol_map::resources::static_method_may_trigger(method) {
         return None;
@@ -282,7 +281,7 @@ pub(super) fn config_resource_static_trigger(
         "Illuminate\\Support\\Facades",
         crate::laravel::symbol_map::resources::RESOURCE_FACADES,
         true,
-        indexed_class_exists,
+        alias_shadowed,
     )?;
     crate::laravel::symbol_map::resources::static_method_trigger(facade, method)
 }
@@ -290,7 +289,7 @@ pub(super) fn config_resource_static_trigger(
 pub(super) fn config_resource_attribute_trigger(
     content: &str,
     reference: ResolvedClassReference<'_>,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> Option<crate::laravel::symbol_map::resources::ResourceTriggerMatch> {
     let attribute = resolve_known_class_reference(
         content,
@@ -298,7 +297,7 @@ pub(super) fn config_resource_attribute_trigger(
         "Illuminate\\Container\\Attributes",
         crate::laravel::symbol_map::resources::RESOURCE_ATTRIBUTES,
         false,
-        indexed_class_exists,
+        alias_shadowed,
     )?;
     crate::laravel::symbol_map::resources::attribute_trigger(attribute)
 }
@@ -307,7 +306,7 @@ fn is_laravel_facade_reference(
     content: &str,
     reference: ResolvedClassReference<'_>,
     facade: &'static str,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> bool {
     resolve_known_class_reference(
         content,
@@ -315,7 +314,7 @@ fn is_laravel_facade_reference(
         "Illuminate\\Support\\Facades",
         &[facade],
         true,
-        indexed_class_exists,
+        alias_shadowed,
     )
     .is_some()
 }
@@ -325,7 +324,7 @@ pub(in crate::laravel::completion) fn is_lang_string_receiver(
     content: &str,
     operator: &Operator,
     resolved_names: Option<&crate::names::OwnedResolvedNames>,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> bool {
     let before_colons = &content[..operator.code_before];
     // PHP accepts every non-ASCII byte in a name, including the first one.
@@ -342,7 +341,7 @@ pub(in crate::laravel::completion) fn is_lang_string_receiver(
     if !reference.semantic_is_authoritative && follows_member_access(content, before_class) {
         return false;
     }
-    is_laravel_facade_reference(content, reference, "Lang", indexed_class_exists)
+    is_laravel_facade_reference(content, reference, "Lang", alias_shadowed)
 }
 
 fn follows_member_access(content: &str, prefix: &str) -> bool {
@@ -456,7 +455,7 @@ pub(super) fn chain_starts_at_laravel_facade(
     chain_offset: usize,
     resolved_names: Option<&crate::names::OwnedResolvedNames>,
     facade: &'static str,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
 ) -> bool {
     let bytes = chain.as_bytes();
     let mut class_start = 0usize;
@@ -482,7 +481,7 @@ pub(super) fn chain_starts_at_laravel_facade(
 
     let written = &chain[class_start..class_end];
     let reference = semantic_class_reference(written, chain_offset + class_start, resolved_names);
-    is_laravel_facade_reference(content, reference, facade, indexed_class_exists)
+    is_laravel_facade_reference(content, reference, facade, alias_shadowed)
         && is_method_chain_suffix(&chain[colons + 2..])
 }
 
@@ -625,7 +624,7 @@ pub(super) fn detect_laravel_string_key_context_inner<'a>(
     code: &CodeContext<'a>,
     resolved_names: Option<&'a crate::names::OwnedResolvedNames>,
     indexed_function_exists: Option<&dyn Fn(&str) -> bool>,
-    indexed_class_exists: Option<&dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&dyn Fn(&str) -> bool>,
     receiver_is: &dyn Fn(&Operator, ReceiverClass) -> bool,
 ) -> Option<LaravelStringKeyContext<'a>> {
     let cursor_offset = position_to_offset(content, position) as usize;
@@ -660,14 +659,14 @@ pub(super) fn detect_laravel_string_key_context_inner<'a>(
         argument,
         resolved_names,
         indexed_function_exists,
-        indexed_class_exists,
+        alias_shadowed,
         receiver_is,
     };
     let before_name = before_paren[..name_start].trim_end();
     let key = if call.name.eq_ignore_ascii_case("string")
         && let Some(operator) = call.argument.operator
         && operator.is_static
-        && is_lang_string_receiver(content, operator, resolved_names, indexed_class_exists)
+        && is_lang_string_receiver(content, operator, resolved_names, alias_shadowed)
     {
         (call.argument.slot.is_first_or_named("key")
             && call.argument.shape == StringArgumentShape::Scalar)
@@ -720,7 +719,7 @@ struct StringCall<'a, 'f> {
     argument: StringArgumentContext<'a, 'f>,
     resolved_names: Option<&'a crate::names::OwnedResolvedNames>,
     indexed_function_exists: Option<&'f dyn Fn(&str) -> bool>,
-    indexed_class_exists: Option<&'f dyn Fn(&str) -> bool>,
+    alias_shadowed: Option<&'f dyn Fn(&str) -> bool>,
     /// Confirms the type of the receiver before this call's access operator.
     receiver_is: &'f dyn Fn(&Operator, ReceiverClass) -> bool,
 }
@@ -795,7 +794,7 @@ fn attribute_key<'a>(call: &StringCall<'a, '_>, attr_start: usize) -> Option<Str
             "Illuminate\\Routing\\Attributes\\Controllers",
             &["Middleware", "WithoutMiddleware"],
             false,
-            call.indexed_class_exists,
+            call.alias_shadowed,
         )
         .is_some()
     {
@@ -810,14 +809,14 @@ fn attribute_key<'a>(call: &StringCall<'a, '_>, attr_start: usize) -> Option<Str
         "Illuminate\\Container\\Attributes",
         &["Config"],
         false,
-        call.indexed_class_exists,
+        call.alias_shadowed,
     )
     .is_some()
     {
         slot.is_first_or_named("key")
             .then_some(StringKeyKind::Config)
     } else if let Some(trigger) =
-        config_resource_attribute_trigger(call.content, reference, call.indexed_class_exists)
+        config_resource_attribute_trigger(call.content, reference, call.alias_shadowed)
     {
         slot.is_first_or_named(trigger.argument)
             .then_some(StringKeyKind::ConfigResource(trigger.kind))
@@ -827,7 +826,7 @@ fn attribute_key<'a>(call: &StringCall<'a, '_>, attr_start: usize) -> Option<Str
         "Illuminate\\Foundation\\Http\\Attributes",
         &["RedirectToRoute"],
         false,
-        call.indexed_class_exists,
+        call.alias_shadowed,
     )
     .is_some()
     {
@@ -854,12 +853,9 @@ fn static_call_key<'a>(call: &StringCall<'a, '_>, before_colons: &'a str) -> Opt
     let reference = semantic_class_reference(written_class, cls_start, call.resolved_names);
     let slot = call.argument.slot;
 
-    if let Some(trigger) = config_resource_static_trigger(
-        call.content,
-        reference,
-        call.name,
-        call.indexed_class_exists,
-    ) {
+    if let Some(trigger) =
+        config_resource_static_trigger(call.content, reference, call.name, call.alias_shadowed)
+    {
         let shape_fits = match call.argument.shape {
             StringArgumentShape::Scalar => trigger.shape.accepts_scalar(),
             StringArgumentShape::ArrayValue => trigger.shape.accepts_array(),
@@ -872,7 +868,7 @@ fn static_call_key<'a>(call: &StringCall<'a, '_>, before_colons: &'a str) -> Opt
     if is_middleware_method(call.name)
         && slot.is_first_or_named("middleware")
         && call.argument.shape != StringArgumentShape::ArrayKey
-        && is_laravel_facade_reference(call.content, reference, "Route", call.indexed_class_exists)
+        && is_laravel_facade_reference(call.content, reference, "Route", call.alias_shadowed)
     {
         return middleware_key(call.literal);
     }
@@ -978,7 +974,7 @@ fn instantiation_key<'a>(call: &StringCall<'a, '_>) -> Option<StringKey<'a>> {
             "Illuminate\\Queue\\Middleware",
             &["RateLimited", "RateLimitedWithRedis"],
             false,
-            call.indexed_class_exists,
+            call.alias_shadowed,
         )
         .is_some()
     {
@@ -993,7 +989,7 @@ fn instantiation_key<'a>(call: &StringCall<'a, '_>) -> Option<StringKey<'a>> {
         "Illuminate\\Routing\\Controllers",
         &["Middleware"],
         false,
-        call.indexed_class_exists,
+        call.alias_shadowed,
     )?;
     middleware_key(call.literal)
 }
@@ -1066,7 +1062,7 @@ impl TextReceiver<'_, '_, '_> {
             start,
             self.call.resolved_names,
             facade,
-            self.call.indexed_class_exists,
+            self.call.alias_shadowed,
         )
     }
 }

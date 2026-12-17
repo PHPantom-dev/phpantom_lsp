@@ -282,7 +282,7 @@ impl Backend {
         file_ctx: &FileContext,
     ) -> Option<CompletionResponse> {
         let indexed_function_exists = |name: &str| self.has_indexed_function(name);
-        let indexed_class_exists = |name: &str| self.has_indexed_class(name);
+        let alias_shadowed = |name: &str| self.facade_alias_shadowed(name);
         let receiver_is = |operator: &crate::completion::source::code_context::Operator,
                            receiver| {
             crate::completion::source::string_call::extract_receiver_subject(content, operator)
@@ -299,7 +299,7 @@ impl Backend {
             code,
             file_ctx.resolved_names.as_deref(),
             Some(&indexed_function_exists),
-            Some(&indexed_class_exists),
+            Some(&alias_shadowed),
             &receiver_is,
         )
         .and_then(|ctx| self.laravel_string_key_response(content, position, ctx))

@@ -86,7 +86,7 @@ impl Backend {
                     content,
                     span.start,
                     state.resolved_names.as_deref(),
-                    || !self.has_indexed_class("Route"),
+                    || !self.facade_alias_shadowed("Route"),
                 );
             let (preferred, other) = if api {
                 ("routes/api.php", "routes/web.php")

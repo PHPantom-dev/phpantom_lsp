@@ -11,7 +11,6 @@ use mago_span::HasSpan;
 use tower_lsp_server::gen_lsp_types::Uri;
 
 use crate::Backend;
-use crate::class_lookup::{Fqn, is_subtype_of};
 use crate::laravel::virtual_members::provider_resources::{PathContext, resolve_path_arg};
 use crate::text_position::LineIndex;
 
@@ -53,9 +52,7 @@ pub(super) struct ScanPaths<'a> {
 
 /// Whether the project declares a global `Route` or `Auth` class of its own.
 ///
-/// Laravel's alias is only registered when nothing by that name exists, so
-/// such a class is what a bare `Route::` reaches.  One that extends the
-/// facade (laravel-ide-helper writes these) still forwards to the router.
+/// Answers [`Backend::facade_alias_shadowed`] once per walk.
 #[derive(Default)]
 pub(super) struct FacadeShadows {
     route: OnceCell<bool>,
@@ -69,26 +66,8 @@ impl FacadeShadows {
         } else {
             &self.route
         };
-        *cell.get_or_init(|| backend.is_some_and(|backend| shadows_facade(backend, facade)))
+        *cell.get_or_init(|| backend.is_some_and(|backend| backend.facade_alias_shadowed(facade)))
     }
-}
-
-fn shadows_facade(backend: &Backend, facade: &str) -> bool {
-    if !backend.has_indexed_class(facade) {
-        return false;
-    }
-    let Some(class) = backend.find_or_load_class(facade) else {
-        return false;
-    };
-    if !class.fqn().eq_ignore_ascii_case(facade) {
-        return false;
-    }
-    let loader = |name: Fqn<'_>| backend.find_or_load_class(&name);
-    !is_subtype_of(
-        &class,
-        &format!("Illuminate\\Support\\Facades\\{facade}"),
-        &loader,
-    )
 }
 
 impl<'a> ScanPaths<'a> {

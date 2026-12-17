@@ -89,8 +89,8 @@ fn discover(backend: &Backend) -> RateLimiterCatalog {
     let mut complete = true;
     let mut helpers = Vec::new();
     // Laravel's default `RateLimiter` root alias reaches the facade unless
-    // the project declares a global class of that name.
-    let global_alias = !backend.has_indexed_class("RateLimiter");
+    // a global class of the project's own takes the name over.
+    let global_alias = !backend.facade_alias_shadowed("RateLimiter");
     for fqn in backend.laravel_providers().fqns() {
         let Some(uri) = backend.resolve_class_uri(fqn) else {
             complete = false;

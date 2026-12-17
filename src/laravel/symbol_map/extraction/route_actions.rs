@@ -372,12 +372,12 @@ pub(crate) fn route_action_at(
     start: u32,
     names: Option<&OwnedResolvedNames>,
     route_file: bool,
-    indexed: impl Fn(&str) -> bool,
+    route_alias_shadowed: impl Fn() -> bool,
 ) -> Option<String> {
     crate::parser::with_parsed_program(content, "route_action_completion", |program, _| {
         let mut controller = None;
         visit_actions(program, content, names, route_file, |action| {
-            if action.start == start && (action.dependency.is_none() || !indexed("Route")) {
+            if action.start == start && (action.dependency.is_none() || !route_alias_shadowed()) {
                 controller = Some(action.controller);
             }
         });

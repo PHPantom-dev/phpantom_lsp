@@ -716,12 +716,31 @@ impl ReceiverFrameworks {
     }
 }
 
+/// The facades whose root alias gates a span, besides the config-backed ones
+/// in [`RESOURCE_FACADES`](crate::laravel::RESOURCE_FACADES).
+#[cfg(feature = "laravel")]
+const OTHER_ROOT_FACADES: &[&str] = &[
+    "App",
+    "Artisan",
+    "Config",
+    "Gate",
+    "Lang",
+    "RateLimiter",
+    "Response",
+    "Route",
+    "Schedule",
+    "URL",
+    "View",
+    "Vite",
+];
+
 /// A workspace symbol whose presence suppresses an otherwise-valid framework
 /// runtime fallback.
 ///
 /// PHP first looks for a namespace-local function before falling back to a
 /// global helper, and Laravel's root facade aliases only exist when no real
-/// global class has claimed the same name. These dependencies are stored on
+/// global class has claimed the same name (one extending the facade claims it
+/// without changing what it does). These dependencies are stored on
 /// the handful of ambiguous string spans so edits to another file can toggle
 /// the spans without reparsing either file or adding work to request paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -749,25 +768,18 @@ impl StringKeyDependency {
         if name.contains('\\') {
             return None;
         }
-        let is_alias = crate::laravel::RESOURCE_FACADES
+        Self::root_facade_names()
+            .find(|alias| name.eq_ignore_ascii_case(alias))
+            .map(|alias| Self::Class(crate::atom::atom(alias)))
+    }
+
+    /// Every name [`Self::root_facade`] accepts, spelled as Laravel does.
+    #[cfg(feature = "laravel")]
+    pub(crate) fn root_facade_names() -> impl Iterator<Item = &'static str> {
+        crate::laravel::RESOURCE_FACADES
             .iter()
-            .any(|alias| name.eq_ignore_ascii_case(alias))
-            || match name.len() {
-                3 => name.eq_ignore_ascii_case("App") || name.eq_ignore_ascii_case("URL"),
-                4 => {
-                    name.eq_ignore_ascii_case("Gate")
-                        || name.eq_ignore_ascii_case("Lang")
-                        || name.eq_ignore_ascii_case("View")
-                        || name.eq_ignore_ascii_case("Vite")
-                }
-                5 => name.eq_ignore_ascii_case("Route"),
-                6 => name.eq_ignore_ascii_case("Config"),
-                7 => name.eq_ignore_ascii_case("Artisan"),
-                8 => name.eq_ignore_ascii_case("Response") || name.eq_ignore_ascii_case("Schedule"),
-                11 => name.eq_ignore_ascii_case("RateLimiter"),
-                _ => false,
-            };
-        is_alias.then(|| Self::Class(crate::atom::ascii_lowercase_atom(name)))
+            .chain(OTHER_ROOT_FACADES)
+            .copied()
     }
 }
 

@@ -425,6 +425,59 @@ namespace {
     }
 }
 
+/// laravel-ide-helper declares each root alias as a subclass of its facade,
+/// which still forwards every static call to it.
+#[tokio::test]
+async fn a_global_class_extending_the_facade_keeps_its_string_keys() {
+    let source = "<?php\nCache::store('redis');\nCache::store('nope');\n";
+    for (parent, forwards) in [
+        (" extends \\Illuminate\\Support\\Facades\\Cache", true),
+        ("", false),
+    ] {
+        let aliases = format!("<?php\nclass Cache{parent} {{}}\n");
+        let composer = r#"{
+            "require": { "laravel/framework": "^12.0" },
+            "autoload": { "psr-4": { "App\\": "app/" }, "classmap": ["aliases.php"] }
+        }"#;
+        let files = workspace_files(source)
+            .into_iter()
+            .chain(std::iter::once(("aliases.php", aliases.as_str())))
+            .collect::<Vec<_>>();
+        let (backend, dir) = create_psr4_workspace(composer, &files);
+        backend.initialized(InitializedParams {}).await;
+        let alias_uri = Uri::from_file_path(dir.path().join("aliases.php")).unwrap();
+        open_php(&backend, &alias_uri, &aliases).await;
+        let uri = Uri::from_file_path(dir.path().join("app/NamedResourceConsumer.php")).unwrap();
+        open_php(&backend, &uri, source).await;
+
+        let position = position_after(source, "store('r");
+        let labels = completion_items(&backend, &uri, position)
+            .await
+            .into_iter()
+            .map(|item| item.label)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            labels.contains(&"redis".to_string()),
+            forwards,
+            "{labels:?}"
+        );
+
+        let definition =
+            goto_definition_at(&backend, &uri, position.line, position.character).await;
+        assert_eq!(definition.is_some(), forwards, "{definition:?}");
+
+        let mut diagnostics = Vec::new();
+        backend.collect_slow_diagnostics(uri.as_str(), source, &mut diagnostics);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .any(|d| format!("{:?}", d.message).contains("nope")),
+            forwards,
+            "{diagnostics:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_cross_file_namespaced_auth_helper_shadows_laravels_global_fallback() {
     let source = r#"<?php

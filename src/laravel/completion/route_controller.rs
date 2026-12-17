@@ -331,7 +331,7 @@ impl Backend {
                 start,
                 ctx.resolved_names.as_deref(),
                 uri.contains("/routes/"),
-                |name| self.has_indexed_class(name),
+                || self.facade_alias_shadowed("Route"),
             )?
         };
         let class_info = self.resolved_class_loader(ctx)(Fqn::new(&controller))?;

@@ -237,6 +237,44 @@ fn root_facade_candidates_follow_global_class_lifecycle() {
 
 #[cfg(feature = "laravel")]
 #[test]
+fn a_global_class_extending_the_facade_keeps_its_candidates_active() {
+    use crate::symbol_map::LaravelConfigResource::CacheStore;
+
+    let backend = Backend::new_test();
+    let consumer_uri = "file:///app/Consumer.php";
+    let class_uri = "file:///app/Cache.php";
+    let base_uri = "file:///app/BaseCache.php";
+    backend.update_ast(consumer_uri, "<?php\nCache::store('redis');\n");
+    let active = || has_config_resource_span(&backend, consumer_uri, "redis", CacheStore);
+    assert!(active());
+
+    backend.update_ast(
+        class_uri,
+        "<?php\nclass Cache extends \\Illuminate\\Support\\Facades\\Cache {}\n",
+    );
+    assert!(active());
+
+    // Another class of the facade's short name is not the facade.
+    backend.update_ast(class_uri, "<?php\nclass Cache extends \\Acme\\Cache {}\n");
+    assert!(!active());
+
+    // The facade is reached through a base class, whose own edits count.
+    backend.update_ast(
+        class_uri,
+        "<?php\nclass Cache extends \\App\\BaseCache {}\n",
+    );
+    assert!(!active());
+    backend.update_ast(
+        base_uri,
+        "<?php\nnamespace App;\nuse Illuminate\\Support\\Facades\\Cache;\nclass BaseCache extends Cache {}\n",
+    );
+    assert!(active());
+    backend.update_ast(base_uri, "<?php\nnamespace App;\nclass BaseCache {}\n");
+    assert!(!active());
+}
+
+#[cfg(feature = "laravel")]
+#[test]
 fn batch_publication_indexes_runtime_writes_without_opening_the_writer() {
     let backend = Backend::new_test();
     backend

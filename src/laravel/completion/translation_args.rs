@@ -24,7 +24,7 @@ fn translation_call(
     content: &str,
     paren: &OpenBracket,
     ctx: &FileContext,
-    indexed_class_exists: &dyn Fn(&str) -> bool,
+    alias_shadowed: &dyn Fn(&str) -> bool,
 ) -> Option<TranslationCall> {
     let (name, _) = split_trailing_ident(&content[..paren.code_before]);
     let facade = if let Some(operator) = paren.callee_operator {
@@ -36,7 +36,7 @@ fn translation_call(
                 content,
                 &operator,
                 ctx.resolved_names.as_deref(),
-                Some(indexed_class_exists),
+                Some(alias_shadowed),
             )
         } else {
             let receiver = trailing_class_name(&content[..operator.code_before]);
@@ -193,7 +193,9 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let (quote, quote_char) = code.open_string?;
         let paren = code.enclosing_paren()?;
-        let call = translation_call(content, paren, ctx, &|name| self.has_indexed_class(name))?;
+        let call = translation_call(content, paren, ctx, &|name| {
+            self.facade_alias_shadowed(name)
+        })?;
         let array = code.nested_pair(b'[', b'(').is_some();
         if array {
             if !matches!(code.last_code_byte(), Some(b'[' | b',')) {
