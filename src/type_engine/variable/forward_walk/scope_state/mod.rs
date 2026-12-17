@@ -25,6 +25,7 @@ pub(crate) use trie::AtomTrie;
 
 use crate::atom::{Atom, AtomMap, atom, existing_atom};
 use crate::php_type::PhpType;
+use crate::type_engine::call_resolution::static_writes::BodyStatics;
 use crate::types::ResolvedType;
 
 // ─── Core data structures ───────────────────────────────────────────────────
@@ -96,6 +97,15 @@ pub(crate) struct ClosureCaptureEffect {
     /// The subject is a property path the closure writes, rather than an
     /// object a call in it may change.
     pub written: bool,
+}
+
+/// What invoking a closure literal a variable holds does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ClosureEffects {
+    pub captures: Vec<ClosureCaptureEffect>,
+    /// The static properties its body writes and the calls it makes, which
+    /// are only followed once a call runs it while one is narrowed.
+    pub statics: BodyStatics,
 }
 
 /// A by-reference capturing closure literal a variable holds, so calling
@@ -350,7 +360,7 @@ pub(crate) struct ScopeState {
     /// Cleared whenever the variable is reassigned or removed (see
     /// [`Self::invalidate_proofs`]), the same as every other proof keyed on
     /// a variable's identity.
-    pub closure_captures: AtomTrie<Vec<ClosureCaptureEffect>>,
+    pub closure_captures: AtomTrie<ClosureEffects>,
 
     /// Variable name → the closure literal it was last assigned, for a
     /// closure that captures by reference, so calling the variable
@@ -446,7 +456,16 @@ impl ScopeState {
     pub fn closure_capture_effects(&self, var_name: &str) -> &[ClosureCaptureEffect] {
         existing_atom(var_name)
             .and_then(|key| self.closure_captures.get(&key))
-            .map_or(&[], |v| v.as_slice())
+            .map_or(&[], |v| v.captures.as_slice())
+    }
+
+    /// What the body of the closure literal `var_name` last held does to
+    /// static properties.
+    pub fn closure_statics(&self, var_name: &str) -> Option<&BodyStatics> {
+        existing_atom(var_name)
+            .and_then(|key| self.closure_captures.get(&key))
+            .map(|v| &v.statics)
+            .filter(|statics| !statics.is_empty())
     }
 
     /// Whether `var_name` holds the closure literal or arrow function it
@@ -457,14 +476,9 @@ impl ScopeState {
     }
 
     /// Record what invoking the closure literal just assigned to `var_name`
-    /// does to its captures.  An empty list is recorded too: it is what
-    /// tells a closure known to change nothing from one the walk has not
-    /// seen.
-    pub fn set_closure_capture_effects(
-        &mut self,
-        var_name: &str,
-        effects: Vec<ClosureCaptureEffect>,
-    ) {
+    /// does.  Empty effects are recorded too: they are what tells a
+    /// closure known to change nothing from one the walk has not seen.
+    pub fn set_closure_effects(&mut self, var_name: &str, effects: ClosureEffects) {
         self.closure_captures.insert(atom(var_name), effects);
     }
 

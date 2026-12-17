@@ -260,9 +260,6 @@ pub struct FunctionInfo {
     /// Whether the body calls `func_get_args()` (or a sibling), so the
     /// callable accepts arguments beyond its declared parameters.
     pub reads_func_args: bool,
-    /// The static properties the body writes, so a call to it forgets what
-    /// was narrowed about them (see [`crate::parser::StaticWrites`]).
-    pub static_writes: crate::parser::StaticWrites,
     /// Whether the function carries `#[\NoDiscard]`, so a call that throws
     /// its result away is reported.
     pub is_no_discard: bool,

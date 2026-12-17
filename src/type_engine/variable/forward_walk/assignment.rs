@@ -439,8 +439,8 @@ pub(crate) fn process_assignment_expr<'b>(
         // `call_user_func($cb)` can apply it without the closure's body in
         // view.  `invalidate_proofs` above already dropped whatever was
         // recorded for a closure `$cb` held before this assignment.
-        if let Some(effects) = closure_literal_capture_effects(assignment.rhs, scope, ctx) {
-            scope.set_closure_capture_effects(&lhs_name, effects);
+        if let Some(effects) = closure_literal_effects(assignment.rhs, scope, ctx) {
+            scope.set_closure_effects(&lhs_name, effects);
         }
         record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);
         link_assigned_object(&lhs_name, assignment.rhs, scope);

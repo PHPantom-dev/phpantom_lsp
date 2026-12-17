@@ -671,9 +671,10 @@ fn arithmetic_operator_text(operator: &BinaryOperator<'_>) -> Option<&'static st
 /// right (`$class::make(…)`).
 fn static_class_key(class: &Expression<'_>) -> Option<String> {
     match class {
-        Expression::Identifier(ident) => {
-            Some(crate::util::strip_fqn_prefix(bytes_to_str(ident.value())).to_string())
-        }
+        // A leading `\` stays: `\Store` and an unqualified `Store` are
+        // different classes inside a namespace, and whoever resolves the
+        // key has to see which one was written.
+        Expression::Identifier(ident) => Some(bytes_to_str(ident.value()).to_string()),
         Expression::Self_(_) => Some("self".to_string()),
         Expression::Static(_) => Some("static".to_string()),
         Expression::Parent(_) => Some("parent".to_string()),

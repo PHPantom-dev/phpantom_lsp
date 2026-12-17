@@ -57,34 +57,32 @@ No outstanding items.
 
 ## Narrowing
 
-### B1143. A static property written through a call to another class keeps its narrowing
+### B1143. A static property written by a call on another object keeps its narrowing
 
 **Impact: Low · Complexity: Medium**
 
 ```php
 class Store {
     public static ?string $value = null;
-    public static function clear(): void { self::$value = null; }
+    public function clear(): void { self::$value = null; }
 }
-class Box extends Store {
-    public static function reset(): void { parent::clear(); }
+class Box {
+    public function __construct(private Store $store) {}
+    public function reset(): void { $this->store->clear(); }
 }
 
 Store::$value = 'set';
-Box::reset();
+$box->reset();
 Store::$value;            // `'set'`, should be `?string`
 ```
 
-A call forgets the static properties its callee writes, directly or
-through the methods of the same class it calls on `self::`, `static::`
-or `$this`. A write made through an inherited or trait method, a method
-called on a class by name (its own included), a function, or a closure
-the callee is handed is not seen. Following those calls would need a
-per-callable summary of the calls it makes, resolved once its class is
-known, so the written set can be closed over the call graph with a
-visited set. Kept per method, that summary would cost memory on most
-methods for a rare case, so the calls within one class are closed while
-it is parsed and no call list is stored.
+A call forgets the static properties written by the bodies it runs,
+following the calls they make on `$this`, on a class by name and to
+functions (`type_engine/call_resolution/static_writes.rs`). Those bodies
+are read without typing anything in them, so a call on an object held in
+a property, a parameter or a local variable is not followed. The
+receiver's class would have to come from the forward walker, which makes
+reading a callee much more expensive.
 
 ### B1142. A failed `empty()` on a key does not make the key required
 

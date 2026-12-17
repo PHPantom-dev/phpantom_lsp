@@ -1,0 +1,145 @@
+// test: a call forgets the static properties written by the bodies its callee runs, wherever they are declared
+// feature: hover
+// expect_hover: $inherited => ?string
+// expect_hover: $fromTrait => ?string
+// expect_hover: $aliased => ?string
+// expect_hover: $named => ?string
+// expect_hover: $byFunction => ?string
+// expect_hover: $byConstructor => ?string
+// expect_hover: $byClosure => ?string
+// expect_hover: $byStoredClosure => ?string
+// expect_hover: $calledClosure => ?string
+// expect_hover: $viaClosure => ?string
+// expect_hover: $sameName => 'other'
+// expect_hover: $notRun => 'set'
+---
+<?php
+
+namespace App;
+
+class Store
+{
+    public static ?string $value = null;
+
+    public static function clear(): void
+    {
+        self::$value = null;
+    }
+}
+
+class Box extends Store
+{
+    public static function reset(): void
+    {
+        parent::clear();
+    }
+}
+
+trait Clears
+{
+    public function wipe(): void
+    {
+        $this->helper();
+    }
+
+    private function helper(): void
+    {
+        self::$value = null;
+    }
+}
+
+class Tool extends Store
+{
+    use Clears {
+        wipe as rinse;
+    }
+}
+
+class Outside
+{
+    public static ?string $value = null;
+
+    public function __construct()
+    {
+        clear_store();
+    }
+
+    public static function byName(): void
+    {
+        Store::clear();
+    }
+}
+
+function clear_store(): void
+{
+    Outside::byName();
+}
+
+function run(callable $callback): void
+{
+    $callback();
+}
+
+function test(Tool $tool): void
+{
+    Outside::$value = 'other';
+
+    Store::$value = 'set';
+    Box::reset();
+    $inherited = Store::$value;
+    echo $inherited;
+
+    Store::$value = 'set';
+    $tool->wipe();
+    $fromTrait = Store::$value;
+    echo $fromTrait;
+
+    Store::$value = 'set';
+    $tool->rinse();
+    $aliased = Box::$value;
+    echo $aliased;
+
+    Store::$value = 'set';
+    Outside::byName();
+    $named = Store::$value;
+    echo $named;
+
+    Store::$value = 'set';
+    clear_store();
+    $byFunction = Store::$value;
+    echo $byFunction;
+
+    Store::$value = 'set';
+    new Outside();
+    $byConstructor = Store::$value;
+    echo $byConstructor;
+
+    Store::$value = 'set';
+    run(function () { Store::$value = null; });
+    $byClosure = Store::$value;
+    echo $byClosure;
+
+    $clear = fn() => Box::reset();
+    Store::$value = 'set';
+    run($clear);
+    $byStoredClosure = Store::$value;
+    echo $byStoredClosure;
+
+    Store::$value = 'set';
+    $clear();
+    $calledClosure = Store::$value;
+    echo $calledClosure;
+
+    Store::$value = 'set';
+    (function () { clear_store(); })();
+    $viaClosure = Store::$value;
+    echo $viaClosure;
+
+    $sameName = Outside::$value;
+    echo $sameName;
+
+    Store::$value = 'set';
+    run(strlen(...));
+    $notRun = Store::$value;
+    echo $not<>Run;
+}

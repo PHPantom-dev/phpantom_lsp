@@ -3220,3 +3220,62 @@ fn nested_finally_blocks_after_early_returns_are_walked_a_bounded_number_of_time
     let messages = crate::common::with_parse_worker_stack(move || member_access_diagnostics(&php));
     assert!(messages.is_empty(), "got {messages:?}");
 }
+
+/// The bodies a call runs may be in other files, whose class names resolve
+/// against their own imports and namespace: only the `Store` the callee's
+/// file imports is written, not the caller's, nor a global one.
+#[test]
+fn a_call_forgets_the_static_property_the_callees_own_file_names() {
+    let store = |namespace: &str| {
+        format!(
+            "<?php\n{namespace}\nclass Store {{\n    public static ?string $value = null;\n    public static function clear(): void {{ self::$value = null; }}\n}}\n"
+        )
+    };
+    let (data_store, web_store, global_store) = (
+        store("namespace App\\Data;"),
+        store("namespace App\\Web;"),
+        store(""),
+    );
+    let cleaner = r#"<?php
+namespace App\Jobs;
+use App\Data\Store;
+class Cleaner {
+    public static function run(): void { self::sweep(); }
+    private static function sweep(): void { Store::clear(); }
+}
+"#;
+    let caller = r#"<?php
+namespace App\Web;
+use App\Jobs\Cleaner;
+function test(): void {
+    \App\Data\Store::$value = 'data';
+    Store::$value = 'web';
+    \Store::$value = 'global';
+    Cleaner::run();
+    $written = \App\Data\Store::$value;
+    $mine = Store::$value;
+    $global = \Store::$value;
+}
+"#;
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/", "": "lib/"}}}"#,
+        &[
+            ("src/Data/Store.php", &data_store),
+            ("src/Web/Store.php", &web_store),
+            ("lib/Store.php", &global_store),
+            ("src/Jobs/Cleaner.php", cleaner),
+            ("src/Web/caller.php", caller),
+        ],
+    );
+    let uri = crate::common::file_uri(&dir.path().join("src/Web/caller.php"));
+    crate::common::assert_assigned_types_on(
+        &backend,
+        &uri,
+        caller,
+        &[
+            ("$written", "?string"),
+            ("$mine", "'web'"),
+            ("$global", "'global'"),
+        ],
+    );
+}

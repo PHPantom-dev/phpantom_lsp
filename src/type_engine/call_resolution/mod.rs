@@ -65,6 +65,8 @@
 //! - [`out_param`]: what a callee leaves in a by-reference parameter,
 //!   read out of its body when the declaration is wider than what the
 //!   body assigns.
+//! - [`static_writes`]: which static properties a call writes, read out
+//!   of the bodies it runs.
 //! - [`reflection`]: typing a property read through the Reflection API,
 //!   whose result depends on the property name passed at the call site.
 //! - [`closure_invoke`]: what `->__invoke()` and `->call()` return on a
@@ -85,6 +87,7 @@ mod named_arguments;
 mod out_param;
 mod reflection;
 mod return_types;
+pub(crate) mod static_writes;
 mod target_cache;
 #[cfg(feature = "magento")]
 pub(crate) use return_types::first_literal_text_arg;

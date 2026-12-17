@@ -61,7 +61,7 @@ mod use_statements;
 
 pub(crate) use ast_helpers::*;
 pub(crate) use ast_update::TemplateLowering;
-pub(crate) use functions::{ANY_STATIC_PROPERTY, StaticWrites, scope_body_reads_func_args};
+pub(crate) use functions::scope_body_reads_func_args;
 pub(crate) use index_update::{AstIndexParseResult, AstIndexUpdate};
 pub(crate) use params::*;
 pub(crate) use parse_cache::*;

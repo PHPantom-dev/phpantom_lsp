@@ -3,19 +3,24 @@
 
 use super::*;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use mago_span::HasSpan;
 
-use crate::atom::{atom, bytes_to_str};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
+use crate::scope_collector::ScopeBody;
+use crate::type_engine::call_resolution::static_writes::{
+    self, BodyClasses, BodyStatics, StaticCallee, WrittenStatic,
+};
 use crate::type_engine::type_ops::condition_facts;
 
 use super::global_state::{
     self, GlobalWrites, forget_last_errors_after_call, remembers_a_last_error,
 };
-use super::scope_state::{ClosureCaptureEffect, MemberInvalidation};
+use super::scope_state::{ClosureCaptureEffect, ClosureEffects, MemberInvalidation};
 
 /// Drop what a state-changing call could have altered.
 ///
@@ -192,8 +197,8 @@ fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeStat
 ///
 /// A static property is no object's state, so no receiver or argument of
 /// the call stands for it.  A call declared impure may have written any of
-/// them; any other call writes the ones its callee's body assigns
-/// ([`crate::parser::StaticWrites`]), which is what keeps
+/// them; any other call writes the ones the bodies it runs assign
+/// ([`static_writes`]), which is what keeps
 /// `self::$instance = new self(); self::$instance->boot();` reading the
 /// instance just stored.  A path through one goes back to what its
 /// declaration promises, and a call read through one is forgotten, the
@@ -215,7 +220,7 @@ fn forget_static_properties_after_impure_call(
     let written = if call_is_impure(expr, scope, ctx) {
         None
     } else {
-        let written = callee_static_writes(expr, scope, ctx);
+        let written = call_static_writes(expr, scope, ctx);
         if written.is_empty() {
             return;
         }
@@ -223,9 +228,11 @@ fn forget_static_properties_after_impure_call(
     };
     let writes = |key: &str| match &written {
         None => true,
-        Some(names) => names.iter().any(|name| {
-            name.as_str() == crate::parser::ANY_STATIC_PROPERTY
-                || static_property_name(key).is_some_and(|prop| prop == name.as_str())
+        Some(written) => static_property_of_key(key).is_some_and(|(class, name)| {
+            let class = ctx.written_names().resolve_class(class);
+            written
+                .iter()
+                .any(|w| w.writes(&class, name, ctx.file.class_loader))
         }),
     };
     let keys: Vec<String> = scope
@@ -248,87 +255,160 @@ fn forget_static_properties_after_impure_call(
     }
 }
 
-/// The static properties the body of the callee of `expr` writes, by
-/// name, joined over every class the receiver may be.
-///
-/// A method's writes include those of the methods of its own class it
-/// calls, which the parser closes over; a static property written through
-/// any other call the callee makes is not seen.
-fn callee_static_writes(
+/// The static properties the call or instantiation `expr` may write: the
+/// ones the bodies of its callee, joined over every class the receiver may
+/// be, and of the closures it runs assign, themselves or through the calls
+/// they make.
+fn call_static_writes(
     expr: &Expression<'_>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) -> Vec<crate::atom::Atom> {
+) -> Vec<WrittenStatic> {
     let mut out = Vec::new();
-    let mut add_method = |cls: &crate::types::ClassInfo, method_name: &str| {
-        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-            cls,
-            ctx.file.class_loader,
-            ctx.resolved_class_cache,
-        );
-        if let Some(method) = merged.get_method_ci(method_name) {
-            out.extend_from_slice(method.static_writes());
+    let backend = ctx.file.backend;
+    static_writes::add_callee_static_writes(backend, &static_callees(expr, scope, ctx), &mut out);
+    let mut add_body = |body: &BodyStatics, this: Option<Atom>| {
+        let names = ctx.written_names();
+        let self_class = Some(atom(&names.resolve_class("self")));
+        let classes = BodyClasses {
+            self_class,
+            static_class: this.or(self_class),
+            parent: ctx.current_class.parent_class,
+        };
+        let resolved = body.resolve(classes, |name, offset| {
+            let info = ctx.loaders.function_loader?(name, offset)?;
+            Some(static_writes::function_fqn(&info))
+        });
+        static_writes::add_static_writes(backend, resolved, &mut out);
+    };
+    let Expression::Call(call) = expr else {
+        return out;
+    };
+    // `(function () { … })()` and `$cb()`.
+    if let Call::Function(fc) = call {
+        let callee = crate::parser::unwrap_parens(fc.function);
+        let callee = rebound_closure_literal(callee, ctx).map_or(callee, |(literal, _)| literal);
+        if let Some(body) = closure_statics(callee, scope, ctx) {
+            add_body(&body, None);
         }
+    }
+    let mut next_positional = 0usize;
+    for (arg_idx, arg) in call.get_argument_list().arguments.iter().enumerate() {
+        let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
+        if let Some(body) = closure_statics(arg_expr, scope, ctx)
+            && !body.is_empty()
+            && call_may_invoke_arg_before_returning(call, &selector, scope, ctx)
+        {
+            let this = this_bound_elsewhere(call, arg_idx, scope, ctx)
+                .and_then(|bound| bound.first()?.type_string.base_name().map(atom));
+            add_body(&body, this);
+        }
+    }
+    out
+}
+
+/// What running the closure `expr` is, or the variable `expr` holds, does
+/// to static properties.
+fn closure_statics<'s>(
+    expr: &Expression<'_>,
+    scope: &'s ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Cow<'s, BodyStatics>> {
+    match expr {
+        Expression::Variable(Variable::Direct(dv)) => scope
+            .closure_statics(bytes_to_str(dv.name))
+            .map(Cow::Borrowed),
+        _ => closure_literal_statics(expr, ctx).map(Cow::Owned),
+    }
+}
+
+/// [`closure_statics`] for a closure or arrow function written in place.
+fn closure_literal_statics(expr: &Expression<'_>, ctx: &ForwardWalkCtx<'_>) -> Option<BodyStatics> {
+    let body = match crate::parser::unwrap_parens(expr) {
+        Expression::Closure(closure) => ScopeBody::Statements(closure.body.statements.as_slice()),
+        Expression::ArrowFunction(arrow) => ScopeBody::Expression(arrow.expression),
+        _ => return None,
+    };
+    let names = ctx.written_names();
+    Some(BodyStatics::of(body, &|name, _| names.resolve_class(name)))
+}
+
+/// The functions and methods the call or instantiation `expr` runs.
+fn static_callees(
+    expr: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<StaticCallee> {
+    let on_class = |class: &Expression<'_>, name: &str| -> Vec<StaticCallee> {
+        let names = ctx.written_names();
+        let Some(found) = names.static_receiver_class_name(class) else {
+            return Vec::new();
+        };
+        let found = atom(&found);
+        // `parent::` and `self::` pass on what `static` is.
+        let static_class = match crate::parser::unwrap_parens(class) {
+            Expression::Parent(_) => atom(&names.resolve_class("self")),
+            _ => found,
+        };
+        vec![StaticCallee::Method {
+            static_class,
+            class: found,
+            name: atom(name),
+        }]
     };
     match expr {
-        Expression::Instantiation(inst) => {
-            if let Some(cls) = static_receiver_class(inst.class, ctx) {
-                add_method(&cls, "__construct");
-            }
-        }
+        Expression::Instantiation(inst) => on_class(inst.class, "__construct"),
         Expression::Call(
             Call::Method(MethodCall { object, method, .. })
             | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }),
         ) => {
             let ClassLikeMemberSelector::Identifier(ident) = method else {
-                return out;
+                return Vec::new();
             };
-            let class_names = match object {
-                Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
-                    subject_class_names("$this", scope, ctx)
-                }
-                _ => match condition_facts::expr_to_subject_key(object) {
-                    Some(key) => subject_class_names(&key, scope, ctx),
-                    None => return out,
-                },
+            let Some(key) = condition_facts::expr_to_subject_key(object) else {
+                return Vec::new();
             };
-            for name in &class_names {
-                if let Some(cls) = (ctx.file.class_loader)(Fqn::new(name)) {
-                    add_method(&cls, bytes_to_str(ident.value));
-                }
-            }
+            subject_class_names(&key, scope, ctx)
+                .iter()
+                .map(|class| StaticCallee::Method {
+                    static_class: atom(class),
+                    class: atom(class),
+                    name: atom(bytes_to_str(ident.value)),
+                })
+                .collect()
         }
-        Expression::Call(Call::StaticMethod(sc)) => {
-            let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
-                return out;
-            };
-            if let Some(cls) = static_receiver_class(sc.class, ctx) {
-                add_method(&cls, bytes_to_str(ident.value));
+        Expression::Call(Call::StaticMethod(sc)) => match &sc.method {
+            ClassLikeMemberSelector::Identifier(ident) => {
+                on_class(sc.class, bytes_to_str(ident.value))
             }
-        }
+            _ => Vec::new(),
+        },
         Expression::Call(Call::Function(fc)) => {
             let Expression::Identifier(ident) = fc.function else {
-                return out;
+                return Vec::new();
             };
-            if let Some(info) = ctx.loaders.function_loader.and_then(|loader| {
-                loader(bytes_to_str(ident.value()), fc.function.span().start.offset)
-            }) {
-                out.extend_from_slice(&info.static_writes);
-            }
+            ctx.loaders
+                .function_loader
+                .and_then(|loader| {
+                    loader(bytes_to_str(ident.value()), fc.function.span().start.offset)
+                })
+                .map(|info| StaticCallee::Function(static_writes::function_fqn(&info)))
+                .into_iter()
+                .collect()
         }
-        _ => {}
+        _ => Vec::new(),
     }
-    out
 }
 
-/// The name, without the `$`, of the static property a scope key reads
-/// through (`value` for `Box::$value['k']`).
-fn static_property_name(key: &str) -> Option<&str> {
-    let (_, rest) = key.split_once("::$")?;
+/// The class, as written, and the name, without the `$`, of the static
+/// property a scope key reads through (`Box` and `value` for
+/// `Box::$value['k']`).
+fn static_property_of_key(key: &str) -> Option<(&str, &str)> {
+    let (class, rest) = key.split_once("::$")?;
     let end = rest
         .find(|c: char| !(c.is_alphanumeric() || c == '_' || !c.is_ascii()))
         .unwrap_or(rest.len());
-    Some(&rest[..end])
+    Some((class, &rest[..end]))
 }
 
 /// Whether a scope key reads through a static property: `self::$x`,
@@ -1304,13 +1384,14 @@ fn this_bound_elsewhere(
 /// (`$cb = function () { $this->stop(); }; call_user_func($cb);`).  `None`
 /// when `expr` is neither.
 ///
-/// Only what it does to the objects it captures is recorded, not what it
-/// does to state no variable holds (the stat cache, the last error).
-pub(crate) fn closure_literal_capture_effects<'b>(
+/// What it does to the objects it captures and to static properties is
+/// recorded, not what it does to other state no variable holds (the stat
+/// cache, the last error).
+pub(crate) fn closure_literal_effects<'b>(
     expr: &'b Expression<'b>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) -> Option<Vec<ClosureCaptureEffect>> {
+) -> Option<ClosureEffects> {
     let mut invalidations = Invalidations::default();
     match crate::parser::unwrap_parens(expr) {
         Expression::Closure(closure) => {
@@ -1331,7 +1412,7 @@ pub(crate) fn closure_literal_capture_effects<'b>(
             method: None,
             written: true,
         });
-    let effects = invalidations
+    let captures = invalidations
         .objects
         .iter()
         .map(|inv| ClosureCaptureEffect {
@@ -1343,7 +1424,10 @@ pub(crate) fn closure_literal_capture_effects<'b>(
         })
         .chain(written)
         .collect();
-    Some(effects)
+    Some(ClosureEffects {
+        captures,
+        statics: closure_literal_statics(expr, ctx).unwrap_or_default(),
+    })
 }
 
 fn collect_call_invalidations_in_stmts<'b>(
@@ -1513,7 +1597,7 @@ fn push_argument_invalidations(
 }
 
 /// Apply what invoking the closure literal `var_name` was last assigned
-/// was proven to do, recorded by [`closure_literal_capture_effects`] at
+/// was proven to do, recorded by [`closure_literal_effects`] at
 /// the assignment that put it there.  A no-op when the variable never held
 /// a closure literal, or the closure it held had nothing worth recording.
 ///
