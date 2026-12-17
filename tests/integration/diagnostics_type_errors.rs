@@ -5160,6 +5160,34 @@ final class Formatter
     assert!(!has_type_error(&diags), "{diags:#?}");
 }
 
+/// A named argument to a callable whose type names its parameters is
+/// checked against the parameter it names, not the one in its position.
+#[test]
+fn named_argument_to_callable_type_checks_the_named_parameter() {
+    let php = r#"<?php
+declare(strict_types=1);
+final class Greeter
+{
+    /** @var \Closure(string $name, int $times): string */
+    private \Closure $handler;
+
+    /** @param list<\Closure(string $name, int $times): string> $handlers */
+    public function run(array $handlers): void
+    {
+        $handlers[0](times: TIMES, name: NAME);
+        ($this->handler)(times: TIMES, name: NAME);
+    }
+}
+"#;
+    let ok = php.replace("TIMES", "2").replace("NAME", "'Alice'");
+    let diags = collect(&ok);
+    assert!(diags.is_empty(), "{diags:#?}");
+
+    let wrong = php.replace("TIMES", "'two'").replace("NAME", "'Alice'");
+    let diags = collect(&wrong);
+    assert_eq!(type_error_count(&diags), 2, "{diags:#?}");
+}
+
 // ─── Type guard narrowing ──────────────────────────────────────────────
 
 #[test]

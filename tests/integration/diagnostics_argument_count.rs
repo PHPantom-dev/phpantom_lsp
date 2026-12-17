@@ -1066,6 +1066,44 @@ function test(): void {
         );
     }
 
+    /// A callable type that names its parameters binds named arguments to
+    /// those names, whether the callable is read from a property, an array
+    /// element or a variable.
+    #[test]
+    fn named_arguments_bind_to_callable_type_parameter_names() {
+        let php = r#"<?php
+final class Greeter
+{
+    /** @var \Closure(string $name, int $times=): string */
+    private \Closure $handler;
+
+    /**
+     * @param list<\Closure(string $name, int $times): string> $handlers
+     * @param callable(string $name, int $times): string $fn
+     */
+    public function run(array $handlers, callable $fn): void
+    {
+        $handlers[0](name: 'Alice', times: 2);
+        $handlers[0](times: 2, name: 'Alice');
+        ($this->handler)(name: 'Alice');
+        $fn(times: 2, name: 'Alice');
+        $handlers[0](times: 2);
+        ($this->handler)(times: 2);
+        $fn('Alice', times: 2);
+    }
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 2, "got: {diags:?}");
+        assert!(
+            diags.iter().all(|d| {
+                let text = message_text(&d.message);
+                text.contains("Expected an argument for") && text.contains("$name")
+            }),
+            "got: {diags:?}",
+        );
+    }
+
     #[test]
     fn variable_call_target_not_shared_across_different_receiver_types() {
         // Two unrelated classes each expose a `parse` method with a

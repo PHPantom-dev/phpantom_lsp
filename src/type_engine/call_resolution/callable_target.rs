@@ -1334,7 +1334,7 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                 .iter()
                 .enumerate()
                 .map(|(i, p)| ParameterInfo {
-                    name: atom(&format!("$param{}", i + 1)),
+                    name: p.name.unwrap_or_else(|| atom(&format!("$param{}", i + 1))),
                     is_required: !p.optional && !p.variadic,
                     type_hint: Some(p.type_hint.clone()),
                     native_type_hint: None,
@@ -1352,6 +1352,9 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                 parameters: parameters.into(),
                 return_type: return_type.clone(),
                 accepts_any_args: false,
+                // A named argument binds only where the type names every
+                // parameter; otherwise the names above are made up.
+                binds_named_args: !params.is_empty() && params.iter().all(|p| p.name.is_some()),
                 ..Default::default()
             })
         }

@@ -33,6 +33,7 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
+| L96   | [Reconcile Laravel playground diagnostics](todo/laravel.md#l96-reconcile-laravel-playground-diagnostics)                                                       | High        | Medium      |
 | D19   | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
 | T103  | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium      | Medium      |
 | T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |

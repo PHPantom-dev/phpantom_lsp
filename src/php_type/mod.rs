@@ -881,8 +881,15 @@ pub(crate) struct ShapeParts<'a> {
 }
 
 /// A single parameter in a callable type specification.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+///
+/// Two parameters that differ only in [`name`](Self::name) are equal: the
+/// name decides how a named argument binds, not which values the callable
+/// accepts, so `Closure(string $a)` and `Closure(string)` are one type.
+#[derive(Debug, Clone)]
 pub struct CallableParam {
+    /// The parameter's name with its `$`, where the signature spells one
+    /// (`Closure(string $name)`), so a named argument can bind to it.
+    pub name: Option<Atom>,
     /// The type of this parameter.
     pub type_hint: PhpType,
     /// Whether the parameter is optional (has `=`).
@@ -896,6 +903,28 @@ pub struct CallableParam {
     /// known to wrap a function or method that says so. Not part of the
     /// signature as it is spelled.
     pub out_type: Option<PhpType>,
+}
+
+impl PartialEq for CallableParam {
+    fn eq(&self, other: &Self) -> bool {
+        self.type_hint == other.type_hint
+            && self.optional == other.optional
+            && self.variadic == other.variadic
+            && self.by_ref == other.by_ref
+            && self.out_type == other.out_type
+    }
+}
+
+impl Eq for CallableParam {}
+
+impl std::hash::Hash for CallableParam {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.type_hint.hash(state);
+        self.optional.hash(state);
+        self.variadic.hash(state);
+        self.by_ref.hash(state);
+        self.out_type.hash(state);
+    }
 }
 
 #[cfg(test)]

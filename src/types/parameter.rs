@@ -115,6 +115,7 @@ pub enum CallableInvocation {
 impl From<&ParameterInfo> for crate::php_type::CallableParam {
     fn from(param: &ParameterInfo) -> Self {
         Self {
+            name: Some(param.name),
             type_hint: param.type_hint.clone().unwrap_or_else(PhpType::mixed),
             optional: !param.is_required && !param.is_variadic,
             variadic: param.is_variadic,
