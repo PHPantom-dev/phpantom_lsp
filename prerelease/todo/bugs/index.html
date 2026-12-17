@@ -1039,23 +1039,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Laravel">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1135. A global class extending a facade turns off the facade's string keys
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1774,23 +1757,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Laravel">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1135. A global class extending a facade turns off the facade's string keys
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2017,23 +1983,7 @@ key PHP stores; a <code>bool</code> key gives <code>0|1</code>. Found by mir's
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
-<h3 id="b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys">B1135. A global class extending a facade turns off the facade's string keys<a class="headerlink" href="#b1135-a-global-class-extending-a-facade-turns-off-the-facades-string-keys" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// _ide_helper.php, or any file that declares the global alias itself</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">class Cache extends \Illuminate\Support\Facades\Cache {}</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">// elsewhere</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">Cache::store('redis'); // no completion, go-to-definition or diagnostic</span>
-</code></pre></div>
-<p>A bare <code>Cache::</code>, <code>Route::</code>, <code>Config::</code> (every name
-<code>StringKeyDependency::root_facade</code> lists) keeps its string-key span
-dormant while any global class of that name is indexed
-(<code>string_key_dependency_exists</code> in <code>src/laravel/publish_candidates.rs</code>
-only asks whether the class exists). A global class that extends the
-facade still forwards every static call to it, so the span should stay
-active. Route discovery already makes this distinction
-(<code>FacadeShadows</code> in <code>laravel/virtual_members/route_names/traversal.rs</code>);
-the dormant-span check should ask the same question.</p>
+<p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
