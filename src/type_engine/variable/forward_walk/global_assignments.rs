@@ -2,7 +2,7 @@
 //! written: its top level, which is global scope, and the functions and
 //! methods that import the global with `global $x;`.
 //!
-//! Feeds [`Backend::load_global_assigned_type`], which joins the readings
+//! Feeds [`Backend::load_assigned_global`], which joins the readings
 //! of every file the discovery scan found assigning the global.
 
 use std::path::Path;
@@ -13,6 +13,7 @@ use mago_syntax::walker::Walker;
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::resolution::FileLoaders;
+use crate::symbol_index::GlobalWriteScope;
 use crate::types::ResolvedType;
 
 use super::*;
@@ -29,7 +30,12 @@ pub(crate) struct AssignedTypes {
 /// The types the file at `path` assigns the global `name` (with its `$`),
 /// read just after each assignment of its top level and of each function
 /// or method that imports it.
-pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) -> AssignedTypes {
+pub(crate) fn assigned_global_types(
+    backend: &Backend,
+    path: &Path,
+    name: &str,
+    scope: GlobalWriteScope,
+) -> AssignedTypes {
     let uri = crate::util::path_to_uri(path);
     let Some(content) = backend.get_file_content_arc(&uri) else {
         return AssignedTypes::default();
@@ -50,7 +56,7 @@ pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) 
     crate::parser::with_parsed_program(&content, "global_assignments", |program, content| {
         let mut sites = Sites::default();
         for statement in program.statements.iter() {
-            Finder { name }.walk_statement(statement, &mut sites);
+            Finder { name, scope }.walk_statement(statement, &mut sites);
         }
         // Each read sits on the assignment's variable, where the walk has
         // run the assignment.
@@ -153,6 +159,7 @@ impl<'a> Sites<'a> {
 /// Finds where a file writes the global `name`.
 struct Finder<'n> {
     name: &'n str,
+    scope: GlobalWriteScope,
 }
 
 impl<'ast, 'arena: 'ast> Walker<'ast, 'arena, Sites<'ast>> for Finder<'_> {
@@ -231,7 +238,8 @@ impl<'ast, 'arena: 'ast> Walker<'ast, 'arena, Sites<'ast>> for Finder<'_> {
         let at = direct.span.start.offset;
         match sites.frames.last_mut() {
             Some(frame) => frame.assignments.push(at),
-            None => sites.top_level.push(at),
+            None if self.scope == GlobalWriteScope::All => sites.top_level.push(at),
+            None => {}
         }
     }
 }

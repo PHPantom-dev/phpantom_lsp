@@ -12,7 +12,7 @@ use mago_syntax::cst::Statement;
 use crate::Backend;
 use crate::names::qualify_written_type_names;
 use crate::php_type::PhpType;
-use crate::symbol_index::AssignedGlobal;
+use crate::symbol_index::{AssignedGlobal, GlobalWriteScope};
 use crate::text_scan::NamespaceDecls;
 use crate::types::ResolvedType;
 
@@ -64,8 +64,10 @@ impl Backend {
     /// not code that ran before this one, unless this one includes it,
     /// which the walk follows on its own.
     fn load_top_level_global_type(&self, name: &str) -> Option<PhpType> {
-        self.load_global_tag_type(name)
-            .or_else(|| self.load_assigned_global(name).in_functions)
+        self.load_global_tag_type(name).or_else(|| {
+            self.global_assignments(name, GlobalWriteScope::Functions)
+                .in_functions
+        })
     }
 
     /// What the global variable `name` (with its `$`) is assigned where
@@ -76,7 +78,14 @@ impl Backend {
     /// Only a global some `global` statement imports is looked up, so a
     /// project's ordinary top-level variables are not.
     pub(crate) fn load_assigned_global(&self, name: &str) -> AssignedGlobal {
-        if let Some(found) = self.cached_assigned_global(name) {
+        self.global_assignments(name, GlobalWriteScope::All)
+    }
+
+    fn global_assignments(&self, name: &str, scope: GlobalWriteScope) -> AssignedGlobal {
+        if READING.with(|reading| reading.borrow().iter().any(|current| current == name)) {
+            return AssignedGlobal::default();
+        }
+        if let Some(found) = self.cached_assigned_global(name, scope) {
             return found;
         }
         // The first lookups of a pass come from every worker at once.  One
@@ -84,51 +93,49 @@ impl Backend {
         // reader itself comes back here for the globals the code it walks
         // imports, so the lock is re-entrant.
         let _load = self.symbols.global_assigned_load.lock();
-        if let Some(found) = self.cached_assigned_global(name) {
+        if let Some(found) = self.cached_assigned_global(name, scope) {
             return found;
         }
-        let (paths, generation) = {
-            let globals = self.symbols.global_tags.read();
-            let Some(paths) = globals.writers(name) else {
-                return AssignedGlobal::default();
-            };
-            let paths: Vec<PathBuf> = paths.iter().cloned().collect();
-            (paths, globals.generation())
-        };
         if let Some(read) = READ.with(|read| {
             read.borrow()
                 .iter()
-                .find(|(read_name, _)| read_name == name)
+                .rev()
+                .find(|(read_name, result)| read_name == name && result.covers(scope))
                 .map(|(_, assigned)| assigned.clone())
         }) {
             return read;
         }
-        // A global whose assignment reads it back adds nothing on
-        // re-entry: its own assignments are what is being read.
-        let entered = READING.with(|reading| {
+        let outermost = READING.with(|reading| {
             let mut reading = reading.borrow_mut();
-            if reading.iter().any(|reading_name| reading_name == name) {
-                return None;
-            }
             reading.push(name.to_owned());
-            Some(reading.len() == 1)
+            reading.len() == 1
         });
-        let Some(outermost) = entered else {
-            return AssignedGlobal::default();
-        };
         let _reading = Reading;
 
+        let (paths, generation) = {
+            let globals = self.symbols.global_tags.read();
+            let mut paths = Vec::new();
+            globals.for_each_writer(name, scope, |path| paths.push(path.clone()));
+            (paths, globals.generation())
+        };
         let mut top_level = Vec::new();
         let mut in_functions = Vec::new();
         for path in &paths {
-            let found =
-                crate::type_engine::variable::forward_walk::assigned_global_types(self, path, name);
+            let found = crate::type_engine::variable::forward_walk::assigned_global_types(
+                self, path, name, scope,
+            );
             top_level.extend(found.top_level);
             in_functions.extend(found.in_functions);
         }
         let assigned = AssignedGlobal {
-            in_functions: joined(in_functions.clone()),
-            everywhere: joined([top_level, in_functions].concat()),
+            scope,
+            everywhere: if scope == GlobalWriteScope::All {
+                top_level.extend_from_slice(&in_functions);
+                joined(top_level)
+            } else {
+                None
+            },
+            in_functions: joined(in_functions),
         };
 
         if outermost {
@@ -147,17 +154,26 @@ impl Backend {
     /// What an earlier lookup found the global `name` assigned, or nothing
     /// for a global no `global` statement imports or no file assigns;
     /// `None` when it has to be read.
-    fn cached_assigned_global(&self, name: &str) -> Option<AssignedGlobal> {
+    fn cached_assigned_global(
+        &self,
+        name: &str,
+        scope: GlobalWriteScope,
+    ) -> Option<AssignedGlobal> {
         let globals = self.symbols.global_tags.read();
-        let Some(paths) = globals.writers(name) else {
+        if globals.writers(name).is_none() {
             return Some(AssignedGlobal::default());
-        };
+        }
         // Diagnostics that use the type depend on every file it came from,
         // whether it is read now or was read before.
-        for path in paths {
-            crate::type_engine::body_reads::record(&crate::util::path_to_uri(path), 0);
+        if crate::type_engine::body_reads::is_recording() {
+            globals.for_each_writer(name, scope, |path| {
+                crate::type_engine::body_reads::record(&crate::util::path_to_uri(path), 0);
+            });
         }
-        globals.cached_assigned_type(name).cloned()
+        globals
+            .cached_assigned_type(name)
+            .filter(|found| found.covers(scope))
+            .cloned()
     }
 
     /// The type the `@global` tags the discovery scans found give the
@@ -347,4 +363,124 @@ fn has_use_statement(content: &str) -> bool {
             .strip_prefix("use")
             .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_whitespace()))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_fixtures::write_file;
+    use crate::type_engine::body_reads::record_body_reads;
+
+    #[test]
+    fn top_level_inference_skips_unrelated_script_assignments() {
+        let dir = tempfile::tempdir().unwrap();
+        let boot = dir.path().join("boot.php");
+        let script = dir.path().join("script.php");
+        write_file(
+            &boot,
+            "<?php function boot() { global $value; $value = new Seed(); }",
+        );
+        write_file(&script, "<?php $value = new LocalValue();");
+        let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+        backend
+            .symbols
+            .rescan_global_tags(&[boot.clone(), script.clone()]);
+        for _ in 0..2 {
+            let reads = record_body_reads();
+            let ty = backend.load_top_level_global_type("$value").unwrap();
+            assert_eq!(ty.to_string(), "Seed");
+            let dependencies = reads.files_other_than("");
+            assert!(dependencies.contains(&crate::util::path_to_uri(&boot)));
+            assert!(!dependencies.contains(&crate::util::path_to_uri(&script)));
+        }
+        let ty = backend.load_global_type("$value").unwrap().to_string();
+        assert!(ty.contains("LocalValue") && ty.contains("Seed"), "{ty}");
+    }
+
+    #[test]
+    fn a_mixed_file_keeps_both_scopes_distinct_in_either_lookup_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("both.php");
+        write_file(
+            &file,
+            "<?php $db = new ScriptDb(); function boot() { global $db; $db = new AppDb(); }",
+        );
+        for first in [GlobalWriteScope::All, GlobalWriteScope::Functions] {
+            let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+            backend
+                .symbols
+                .rescan_global_tags(std::slice::from_ref(&file));
+            backend.global_assignments("$db", first);
+            assert_eq!(
+                backend
+                    .load_top_level_global_type("$db")
+                    .unwrap()
+                    .to_string(),
+                "AppDb"
+            );
+            let ty = backend.load_global_type("$db").unwrap().to_string();
+            assert!(ty.contains("ScriptDb") && ty.contains("AppDb"), "{ty}");
+        }
+    }
+
+    #[test]
+    fn rescanning_a_writer_invalidates_both_the_type_and_its_absence() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("boot.php");
+        let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+        for (body, expected) in [
+            ("", None),
+            ("$db = new FirstDb();", Some("FirstDb")),
+            ("$db = new SecondDb();", Some("SecondDb")),
+            ("", None),
+        ] {
+            write_file(
+                &file,
+                &format!("<?php $db = new LocalDb(); function boot() {{ global $db; {body} }}"),
+            );
+            backend
+                .symbols
+                .rescan_global_tags(std::slice::from_ref(&file));
+            let ty = backend
+                .load_top_level_global_type("$db")
+                .map(|ty| ty.to_string());
+            assert_eq!(ty.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn concurrent_reads_share_the_index_without_sharing_partial_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let boot = dir.path().join("boot.php");
+        let script = dir.path().join("setup.php");
+        write_file(
+            &boot,
+            "<?php function boot() { global $db; $db = new FromBoot(); }",
+        );
+        write_file(&script, "<?php $db = new FromSetup();");
+        let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+        backend.symbols.rescan_global_tags(&[boot, script]);
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|threads| {
+            for i in 0..4 {
+                let backend = &backend;
+                let start = &start;
+                threads.spawn(move || {
+                    start.wait();
+                    if i % 2 == 0 {
+                        assert_eq!(
+                            backend
+                                .load_top_level_global_type("$db")
+                                .unwrap()
+                                .to_string(),
+                            "FromBoot"
+                        );
+                    } else {
+                        let ty = backend.load_global_type("$db").unwrap().to_string();
+                        assert!(ty.contains("FromBoot") && ty.contains("FromSetup"), "{ty}");
+                    }
+                });
+            }
+        });
+    }
 }

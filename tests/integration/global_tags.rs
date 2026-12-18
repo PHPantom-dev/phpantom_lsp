@@ -398,6 +398,41 @@ async fn a_top_level_read_takes_what_functions_assign_the_global() {
     assert!(!helper.contains("Helper"), "{helper}");
 }
 
+#[tokio::test]
+async fn an_explicit_include_overrides_the_initial_type_without_hiding_other_global_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        (
+            "classes.php",
+            "<?php class BootDb {} class IncludedDb {} class OtherDb {}",
+        ),
+        (
+            "boot.php",
+            "<?php function boot() { global $db; $db = new BootDb(); }",
+        ),
+        ("init.php", "<?php $db = new IncludedDb();"),
+        ("other.php", "<?php $db = new OtherDb();"),
+    ];
+    let main = r#"<?php
+$initial = $db;
+require __DIR__ . '/init.php';
+$included = $db;
+function useDatabase() {
+    global $db;
+    $db;
+}
+"#;
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let initial = hover_on(&backend, &uri, main, "$initial =").await;
+    assert!(initial.contains("$initial = BootDb\n"), "{initial}");
+    let included = hover_on(&backend, &uri, main, "$included =").await;
+    assert!(included.contains("$included = IncludedDb\n"), "{included}");
+    let imported = hover_on(&backend, &uri, main, "    $db;").await;
+    for expected in ["BootDb", "IncludedDb", "OtherDb"] {
+        assert!(imported.contains(expected), "{imported}");
+    }
+}
+
 /// A function that imports a global another file's top level assigns
 /// reads that assignment, since the function may run after it.
 #[tokio::test]

@@ -24,6 +24,10 @@ thread_local! {
     static READS: RefCell<Option<HashSet<(String, u32)>>> = const { RefCell::new(None) };
 }
 
+pub(crate) fn is_recording() -> bool {
+    READS.with(|cell| cell.try_borrow().is_ok_and(|reads| reads.is_some()))
+}
+
 /// Note that inference read the body of the function or method whose name
 /// token starts at `name_offset` in `uri`, if this thread is recording.
 pub(crate) fn record(uri: &str, name_offset: u32) {
