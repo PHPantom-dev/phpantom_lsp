@@ -740,6 +740,32 @@ $closure->useClosure(function (string $s) {
     assert!(text.contains("'a'"), "$test should be 'a': {text}");
 }
 
+/// A closure inside an `array( … )` literal is entered the same as one
+/// inside `[ … ]`, so its parameters keep their declared types.
+#[test]
+fn hover_closure_parameter_inside_legacy_array_literal() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Note { public function kind(): string { return ''; } }
+class Service {
+    /** @param Note[] $notes */
+    public function run(array $notes): void {
+        $short = [ array_map( fn( Note $a ) => $a->kind(), $notes ) ];
+        $long = array( array_map( fn( Note $b ) => $b->kind(), $notes ) );
+        $keyed = array( 'k' => function ( Note $c ) { return $c->kind(); } );
+    }
+}
+"#;
+
+    for (line, col, name) in [(5, 48, "$a"), (6, 52, "$b"), (7, 62, "$c")] {
+        let hover = hover_at(&backend, uri, content, line, col)
+            .unwrap_or_else(|| panic!("expected hover on {name}"));
+        let text = hover_text(&hover);
+        assert!(text.contains("Note"), "{name} should be Note: {text}");
+    }
+}
+
 /// A readonly property holds what the constructor assigned it in every
 /// other method, when that is narrower than the declared type.  An
 /// assignment the constructor only makes on one path, or a property that

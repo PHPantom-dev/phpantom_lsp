@@ -1116,8 +1116,9 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 }
                 _ => {}
             },
-            Expression::Array(arr) => {
-                for elem in arr.elements.iter() {
+            Expression::Array(Array { elements, .. })
+            | Expression::LegacyArray(LegacyArray { elements, .. }) => {
+                for elem in elements.iter() {
                     let elem_expr = match elem {
                         ArrayElement::KeyValue(kv) => kv.value,
                         ArrayElement::Value(val) => val.value,

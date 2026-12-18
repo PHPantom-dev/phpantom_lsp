@@ -24,6 +24,16 @@ impl Backend {
     /// same pass: they live in exactly these files, and reading each one twice
     /// to build two indexes would double the scan for no gain.
     pub(crate) fn build_laravel_macro_index(&self, providers: &super::LaravelProviders) {
+        // Inferring a macro's return type walks its closure with the target
+        // class as `$this`, which resolves that class and everything it
+        // reaches. Without an active cache each of those resolutions builds
+        // its own throwaway one, so a project with many mixin macros on
+        // Eloquent's `Relation` re-merged the whole Builder chain for every
+        // closure. One cache for the whole build shares that work. It is not
+        // the backend's cache because the classes the macros attach to still
+        // carry the previous index's macros until the new one is published.
+        let build_cache = crate::virtual_members::new_resolved_class_cache();
+        let _cache_guard = crate::virtual_members::with_active_resolved_class_cache(&build_cache);
         let php_version = Some(*self.workspace.php_version.lock());
 
         let mut index = crate::laravel::virtual_members::LaravelMacroIndex::default();

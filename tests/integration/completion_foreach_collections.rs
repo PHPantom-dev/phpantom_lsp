@@ -847,6 +847,39 @@ async fn test_foreach_inline_var_retypes_mixed_param() {
     );
 }
 
+// ─── `@var` in its own PHP block above a template's foreach ─────────────────
+
+/// A template writes the `@var` for a loop variable in a PHP block of its
+/// own on the line above `<?php foreach (…): ?>`.  The closing and opening
+/// tags between them leave the docblock directly above the loop.
+#[tokio::test]
+async fn test_foreach_var_in_its_own_php_block_above_the_loop() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///foreach_var_own_block.phtml").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Product {\n",
+        "    public function getProductUrl(): string {}\n",
+        "}\n",
+        "/** @var iterable $items */\n",
+        "?>\n",
+        "<ul>\n",
+        "    <?php /** @var $item \\Product */ ?>\n",
+        "    <?php foreach ($items as $item): ?>\n",
+        "        <li><?= $item-> ?></li>\n",
+        "    <?php endforeach; ?>\n",
+        "</ul>\n",
+    );
+
+    let items = complete_at(&backend, &uri, text, 9, 23).await;
+    let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+    assert!(
+        labels.iter().any(|l| l.starts_with("getProductUrl")),
+        "Should include 'getProductUrl' from the @var above the loop. Got: {:?}",
+        labels
+    );
+}
+
 // ─── Inline `@var` seeds the base variable of a method-chain iterable ───────
 
 /// When the foreach iterable is a method chain (`$users->active()`) and the

@@ -40,7 +40,7 @@ fn for_each_comment_above<'c>(
         let above = comments.partition_point(|c| c.end as usize <= covered_from);
         for comment in comments[..above].iter().rev() {
             let gap = bytes.get(comment.end as usize..covered_from).unwrap_or(&[]);
-            if !gap.iter().all(u8::is_ascii_whitespace) {
+            if !is_blank_gap(gap) {
                 return;
             }
             let Some(text) = content.get(comment.start as usize..comment.end as usize) else {
@@ -79,6 +79,48 @@ fn var_tag_text(kind: CommentKind, text: &str) -> Option<Cow<'_, str>> {
     (kind == CommentKind::Doc).then_some(Cow::Borrowed(text))
 }
 
+/// Whether the text between a comment and the code below it leaves the
+/// comment directly above that code: whitespace, and the `?>` and `<?php`
+/// tags a template closes and reopens PHP with, as in
+/// `<?php /** @var $item Item */ ?>` written on the line above
+/// `<?php foreach ($items as $item): ?>`.  Text between the tags is output,
+/// not code, so it does not end the stack either when it is only
+/// whitespace.
+fn is_blank_gap(gap: &[u8]) -> bool {
+    let mut rest = gap;
+    loop {
+        rest = rest.trim_ascii_start();
+        if rest.is_empty() {
+            return true;
+        }
+        if let Some(after) = rest.strip_prefix(b"?>") {
+            rest = after;
+        } else if rest.len() >= 5 && rest[..5].eq_ignore_ascii_case(b"<?php") {
+            rest = &rest[5..];
+        } else {
+            return false;
+        }
+    }
+}
+
+/// `text` without the whitespace and PHP tags it ends with (see
+/// [`is_blank_gap`]).
+fn trim_end_blank(text: &str) -> &str {
+    let mut text = text.trim_end();
+    loop {
+        if let Some(before) = text.strip_suffix("?>") {
+            text = before.trim_end();
+        } else if text.len() >= 5
+            && text.is_char_boundary(text.len() - 5)
+            && text[text.len() - 5..].eq_ignore_ascii_case("<?php")
+        {
+            text = text[..text.len() - 5].trim_end();
+        } else {
+            return text;
+        }
+    }
+}
+
 /// Whether the text before `offset` can end with a comment, judged from
 /// the text alone so that the many statements with none above them skip
 /// the comment lookup.
@@ -86,7 +128,7 @@ fn may_end_with_comment(content: &str, offset: usize) -> bool {
     let Some(before) = content.get(..offset) else {
         return false;
     };
-    let before = before.trim_end();
+    let before = trim_end_blank(before);
     if before.ends_with("*/") {
         return true;
     }
