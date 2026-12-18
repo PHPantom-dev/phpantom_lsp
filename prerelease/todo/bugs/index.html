@@ -1145,23 +1145,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1156-a-traits-property-tag-wins-over-another-traits-real-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1156. A trait's <code>@property</code> tag wins over another trait's real property
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1920,23 +1903,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1156-a-traits-property-tag-wins-over-another-traits-real-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1156. A trait's <code>@property</code> tag wins over another trait's real property
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2142,25 +2108,7 @@ because it does not check a <code>TKey|null</code> parameter strictly.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1156-a-traits-property-tag-wins-over-another-traits-real-property">B1156. A trait's <code>@property</code> tag wins over another trait's real property<a class="headerlink" href="#b1156-a-traits-property-tag-wins-over-another-traits-real-property" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/** @property ContainerInterface $container */</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">trait ControllerTrait {}</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">trait ContainerAwareTrait { protected ?ContainerInterface $container = null; }</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">class ResourceController { use ControllerTrait; use ContainerAwareTrait; }</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">class PromotionCouponController extends ResourceController {</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">    public function f(): void { $this-&gt;container-&gt;get('x'); }   // opens ControllerTrait</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">}</span>
-</code></pre></div>
-<p>Go to definition on <code>$this-&gt;container</code> opens <code>ControllerTrait</code>'s
-<code>@property</code> tag instead of <code>ContainerAwareTrait</code>'s declaration. The real
-property is what PHP reads. Seen in Sylius (<code>sylius/resource-bundle</code>'s
-<code>ResourceController</code>, from <code>PromotionCouponController</code> in
-<code>sylius/sylius</code>). The reduced version above resolves correctly, so the
-trigger is something more in Sylius: the two <code>ContainerInterface</code> types
-differ (PSR's in the tag, Symfony's in the property), and the classes sit in
-different packages.</p>
+<p>No outstanding items.</p>
 
 
 
