@@ -426,6 +426,79 @@ function f(array $in): void {
     );
 }
 
+#[test]
+fn instanceof_on_an_entry_drops_the_shapes_whose_entry_is_a_scalar() {
+    let php = r#"<?php
+class Foo {}
+/** @param array{0: string}|array{0: Foo} $items */
+function f(array $items): void {
+    if ($items[0] instanceof Foo) {
+        $items; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "array{0: Foo}");
+}
+
+#[test]
+fn a_scalar_check_on_an_entry_drops_the_shapes_whose_entry_is_an_object() {
+    let php = r#"<?php
+class Foo {}
+/** @param array{0: string}|array{0: Foo} $items */
+function f(array $items): void {
+    if (is_string($items[0])) {
+        $items; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "array{0: string}");
+}
+
+#[test]
+fn instanceof_on_an_entry_keeps_the_shapes_whose_entry_is_an_interface() {
+    let php = r#"<?php
+class Foo {}
+interface Bar {}
+/** @param array{0: string}|array{0: Bar} $items */
+function f(array $items): void {
+    if ($items[0] instanceof Foo) {
+        $items; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "array{0: Bar&Foo}");
+}
+
+#[test]
+fn instanceof_on_a_variable_entry_drops_the_shapes_with_no_object_entry() {
+    let php = r#"<?php
+class Foo {}
+/** @param array{name: string}|array{item: Foo} $items */
+function f(array $items, string $k): void {
+    if ($items[$k] instanceof Foo) {
+        $items; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "array{item: Foo}");
+}
+
+#[test]
+fn a_null_check_on_an_entry_keeps_the_shapes_whose_entry_is_optional() {
+    let php = r#"<?php
+/** @param array{kind: 'a', v?: string}|array{kind: 'b', v: int}|array{kind: 'c', v: null} $items */
+function f(array $items): void {
+    if ($items['v'] === null) {
+        $items; // here
+    }
+}
+"#;
+    assert_eq!(
+        type_at_marker(php),
+        "array{kind: 'a', v?: string}|array{kind: 'c', v: null}"
+    );
+}
+
 // ─── is_callable() ──────────────────────────────────────────────────────────
 
 #[test]

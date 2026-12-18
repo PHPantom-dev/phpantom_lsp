@@ -581,18 +581,22 @@ fn write_offset_key_into_shapes(key: &str, scope: &mut ScopeState) {
     let Some((base, segment)) = condition_facts::split_trailing_bracket(key) else {
         return;
     };
-    let Some(literal) = segment
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-    else {
-        return;
-    };
     let types = scope.get(key);
     if types.is_empty() || !scope.contains(base) {
         return;
     }
     let narrowed = ResolvedType::types_joined(types);
-    discard_shapes_excluding(base, literal, &narrowed, scope);
+    let Some(literal) = segment
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    else {
+        // An offset named by an expression (`$x[$i]`) is one of the
+        // entries, so only a shape none of whose entries can hold the
+        // value is ruled out, and no single entry can be rewritten.
+        discard_shapes_excluding(base, None, &narrowed, scope);
+        return;
+    };
+    discard_shapes_excluding(base, Some(literal), &narrowed, scope);
 
     let is_refinement = |entry: &ShapeEntry| {
         entry.value_type != narrowed && narrowed.is_subtype_of(&entry.value_type)
@@ -623,28 +627,46 @@ fn write_offset_key_into_shapes(key: &str, scope: &mut ScopeState) {
 }
 
 /// Drop the shapes in `base_var`'s union whose entry under `key` cannot
-/// hold any value of `narrowed`.
+/// hold any value of `narrowed`. With no `key` (an offset named by an
+/// expression), a shape is dropped only when no entry it may hold can.
 ///
-/// Only scalars are decided, on both sides: values of different scalar
-/// kinds never meet, and whether a literal fits a scalar type is exact,
-/// while two class or template types can share values neither names (and
-/// two string refinements can overlap without either containing the
-/// other).  A proof every member contradicts leaves the union alone, since
-/// the branch that sees it cannot run.
-fn discard_shapes_excluding(base_var: &str, key: &str, narrowed: &PhpType, scope: &mut ScopeState) {
+/// Only scalars and objects are decided, on both sides: values of different
+/// scalar kinds never meet, no object is a scalar, and whether a literal
+/// fits a scalar type is exact, while two class or template types can share
+/// values neither names (and two string refinements can overlap without
+/// either containing the other).  A proof every member contradicts leaves
+/// the union alone, since the branch that sees it cannot run.
+fn discard_shapes_excluding(
+    base_var: &str,
+    key: Option<&str>,
+    narrowed: &PhpType,
+    scope: &mut ScopeState,
+) {
     let proved: Vec<&PhpType> = narrowed.union_members();
-    if !proved.iter().all(|m| ScalarKind::of(m).is_some()) {
+    if !proved.iter().all(|m| ValueKind::of(m).is_some()) {
         return;
     }
-    let excludes = |shape: &PhpType| {
-        let Some(entry) = shape_entry_at(shape, key) else {
-            return false;
-        };
-        let held = entry.value_type.union_members();
-        held.iter().all(|m| ScalarKind::of(m).is_some())
+    // Reading a key the array lacks gives `null`.
+    let proves_null = proved.iter().any(|p| p.is_null());
+    let excludes_value = |held: &PhpType| {
+        let held = held.union_members();
+        held.iter().all(|m| ValueKind::of(m).is_some())
             && proved
                 .iter()
-                .all(|p| held.iter().all(|h| scalars_are_disjoint(p, h)))
+                .all(|p| held.iter().all(|h| values_are_disjoint(p, h)))
+    };
+    let excludes = |shape: &PhpType| match key {
+        Some(key) => shape_entry_at(shape, key).is_some_and(|entry| {
+            !(entry.optional && proves_null) && excludes_value(&entry.value_type)
+        }),
+        None => {
+            let Some(parts) = shape.shape_parts() else {
+                return false;
+            };
+            !proves_null
+                && parts.tail.is_none_or(|(_, value)| excludes_value(value))
+                && parts.entries.iter().all(|e| excludes_value(&e.value_type))
+        }
     };
 
     let types = scope.get(base_var);
@@ -680,46 +702,61 @@ fn discard_shapes_excluding(base_var: &str, key: &str, narrowed: &PhpType, scope
     }
 }
 
-/// The kind of scalar a type's values all are, when they are all one.
+/// The kind of value a type's values all are, when they are all one.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ScalarKind {
+enum ValueKind {
     Int,
     Float,
     String,
     Bool,
     Null,
+    Object,
 }
 
-impl ScalarKind {
-    /// `None` for anything but a plain keyword, a literal or an integer
-    /// range: a `class-string<Foo>` is a string, but whether a literal
-    /// names that class is not something comparing the two can tell.
-    fn of(ty: &PhpType) -> Option<ScalarKind> {
+impl ValueKind {
+    /// `None` for anything but a plain keyword, a literal, an integer
+    /// range or an object type: a `class-string<Foo>` is a string, but
+    /// whether a literal names that class is not something comparing the
+    /// two can tell.
+    fn of(ty: &PhpType) -> Option<ValueKind> {
+        if let TypeKind::Intersection(members) = ty.kind() {
+            return members
+                .iter()
+                .any(|m| ValueKind::of(m) == Some(ValueKind::Object))
+                .then_some(ValueKind::Object);
+        }
+        if !matches!(ty.kind(), TypeKind::Nullable(_)) && ty.is_object_like() {
+            return Some(ValueKind::Object);
+        }
         if !matches!(
             ty.kind(),
             TypeKind::Named(_) | TypeKind::Literal(_) | TypeKind::IntRange(..)
         ) {
             None
         } else if ty.is_null() {
-            Some(ScalarKind::Null)
+            Some(ValueKind::Null)
         } else if ty.is_bool() || ty.is_true() || ty.is_false() {
-            Some(ScalarKind::Bool)
+            Some(ValueKind::Bool)
         } else if ty.is_int_subtype() {
-            Some(ScalarKind::Int)
+            Some(ValueKind::Int)
         } else if ty.is_float_subtype() {
-            Some(ScalarKind::Float)
+            Some(ValueKind::Float)
         } else if ty.is_string_subtype() {
-            Some(ScalarKind::String)
+            Some(ValueKind::String)
         } else {
             None
         }
     }
 }
 
-/// Whether two scalar types share no value.
-fn scalars_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
-    if ScalarKind::of(a) != ScalarKind::of(b) {
+/// Whether two types [`ValueKind`] classifies share no value.
+fn values_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
+    let kind = ValueKind::of(a);
+    if kind != ValueKind::of(b) {
         return true;
+    }
+    if kind == Some(ValueKind::Object) {
+        return false;
     }
     let exact =
         |t: &PhpType| t.as_literal().is_some() || t.is_true() || t.is_false() || t.is_null();

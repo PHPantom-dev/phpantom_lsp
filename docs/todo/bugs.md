@@ -80,23 +80,6 @@ through an assigned variable shows the size of it: 634 assertions in 169
 files of the ported suites come out differently, which is why the
 assertion runner still assigns to a variable.
 
-### B1159. `instanceof` on an entry keeps the shapes whose entry cannot be an object
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param array{0: string}|array{0: Foo} $items */
-function f(array $items): void {
-    if ($items[0] instanceof Foo) {
-        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`
-    }
-}
-```
-
-The shapes of a union are only told apart when the check and the entry
-are both scalars, so a class check never drops a shape whose entry is a
-string. A variable key (`$items[$i]`) does not reach the shapes at all.
-
 ## Array types
 
 No outstanding items.
