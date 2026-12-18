@@ -1738,17 +1738,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t107-built-in-results-that-can-change-between-calls-are-remembered" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T107. Built-in results that can change between calls are remembered
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2652,17 +2641,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T106. Writes PHPantom does not see leave a narrowed value in place
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#t107-built-in-results-that-can-change-between-calls-are-remembered" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T107. Built-in results that can change between calls are remembered
       </span>
     </span>
   </a>
@@ -4305,33 +4283,11 @@ rather than loose, and diagnostics built on it can be false positives. The cases
 (<code>type_reconciliation_conditional.php</code>, <code>reference_constraint.php</code>,
 <code>array_assignment.php</code>, <code>array_access.php</code>).</p>
 <hr />
-<h2 id="t107-built-in-results-that-can-change-between-calls-are-remembered">T107. Built-in results that can change between calls are remembered<a class="headerlink" href="#t107-built-in-results-that-can-change-between-calls-are-remembered" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="x">if (file_get_contents($path) === 'data') {</span>
-<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="x">    file_get_contents($path);   // 'data', should be string|false</span>
-<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="x">}</span>
-<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="x">if (ob_get_level() === 2) {</span>
-<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="x">    ob_get_clean();</span>
-<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a><span class="x">    ob_get_level();             // 2, should be 1</span>
-<a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a><span class="x">}</span>
-</code></pre></div>
-<p>A call compared in a condition is remembered for the next identical
-call, which is only right when nothing can change its result in
-between. <code>file_get_contents()</code>, <code>fopen()</code>, <code>shell_exec()</code>, <code>realpath()</code>,
-<code>IntlCalendar::getNow()</code> and a function marked <code>@phpstan-impure</code> read
-state outside the program, and <code>file_put_contents()</code>, <code>header()</code> and
-<code>ob_get_clean()</code> change the state another built-in reports, so the
-remembered result should be forgotten or updated. The SKIPs are in
-<code>tests/phpstan_nsrt/</code> (<code>filesystem-functions.php</code>,
-<code>side-effects-builtin-areas.php</code>, <code>side-effects-remembered-results.php</code>,
-<code>impure-call-asserts-not-remembered.php</code>, <code>side-effects-headers-php8.php</code>,
-<code>output-buffering.php</code>, <code>bug-13416.php</code>).</p>
-<hr />
 <h2 id="t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it">T108. A loop or jump leaves a variable narrower than what reaches the code after it<a class="headerlink" href="#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="x">$a = $b = $c = $d = $e = 'x';</span>
-<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="x">while ($n-- &gt; 0) { $e = $d; $d = $c; $c = $b; $b = $a; $a = 'y'; }</span>
-<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="x">$e;   // 'x', should be 'x'|'y'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="x">$a = $b = $c = $d = $e = 'x';</span>
+<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="x">while ($n-- &gt; 0) { $e = $d; $d = $c; $c = $b; $b = $a; $a = 'y'; }</span>
+<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="x">$e;   // 'x', should be 'x'|'y'</span>
 </code></pre></div>
 <p>Values that need several iterations to propagate, or that leave a loop by
 an unusual route, are missing after it:</p>
@@ -4351,11 +4307,11 @@ an unusual route, are missing after it:</p>
 <hr />
 <h2 id="t109-a-narrowing-removes-a-type-the-value-can-still-have">T109. A narrowing removes a type the value can still have<a class="headerlink" href="#t109-a-narrowing-removes-a-type-the-value-can-still-have" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a><span class="x">class A {}   // not final</span>
-<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a><span class="x">/** @var A|stdClass $x */</span>
-<a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a><span class="x">if ($x::class === A::class) {} else {</span>
-<a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a><span class="x">    $x;   // stdClass, should be A|stdClass (a subclass of A gets here)</span>
-<a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="x">class A {}   // not final</span>
+<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="x">/** @var A|stdClass $x */</span>
+<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="x">if ($x::class === A::class) {} else {</span>
+<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="x">    $x;   // stdClass, should be A|stdClass (a subclass of A gets here)</span>
+<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>Each of these narrows to something the value is not, or to <code>never</code>
 where code still runs:</p>
@@ -4387,11 +4343,11 @@ where code still runs:</p>
 <hr />
 <h2 id="t110-conditional-return-types-take-the-wrong-branch">T110. Conditional return types take the wrong branch<a class="headerlink" href="#t110-conditional-return-types-take-the-wrong-branch" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="x">/** @template T @param T $val @return ($val is array ? T : null) */</span>
-<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a><span class="x">function validateArray(mixed $val): ?array {}</span>
-<a id="__codelineno-48-3" name="__codelineno-48-3" href="#__codelineno-48-3"></a>
-<a id="__codelineno-48-4" name="__codelineno-48-4" href="#__codelineno-48-4"></a><span class="x">/** @var array{a: int}|string $as */</span>
-<a id="__codelineno-48-5" name="__codelineno-48-5" href="#__codelineno-48-5"></a><span class="x">validateArray($as);   // array{a: int}|string|null, should be array{a: int}|null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a><span class="x">/** @template T @param T $val @return ($val is array ? T : null) */</span>
+<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a><span class="x">function validateArray(mixed $val): ?array {}</span>
+<a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a>
+<a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a><span class="x">/** @var array{a: int}|string $as */</span>
+<a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a><span class="x">validateArray($as);   // array{a: int}|string|null, should be array{a: int}|null</span>
 </code></pre></div>
 <ul>
 <li>The branch a condition picks keeps the template unnarrowed, so the
@@ -4419,10 +4375,10 @@ where code still runs:</p>
 <hr />
 <h2 id="t111-inherited-and-merged-docblocks-give-the-wrong-type">T111. Inherited and merged docblocks give the wrong type<a class="headerlink" href="#t111-inherited-and-merged-docblocks-give-the-wrong-type" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="x">/** @extends Base&lt;self&gt; */ class Child extends Base {}</span>
-<a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a><span class="x">final class GrandChild extends Child {}</span>
-<a id="__codelineno-49-3" name="__codelineno-49-3" href="#__codelineno-49-3"></a>
-<a id="__codelineno-49-4" name="__codelineno-49-4" href="#__codelineno-49-4"></a><span class="x">(new GrandChild())-&gt;get();   // GrandChild, should be Child</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="x">/** @extends Base&lt;self&gt; */ class Child extends Base {}</span>
+<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a><span class="x">final class GrandChild extends Child {}</span>
+<a id="__codelineno-48-3" name="__codelineno-48-3" href="#__codelineno-48-3"></a>
+<a id="__codelineno-48-4" name="__codelineno-48-4" href="#__codelineno-48-4"></a><span class="x">(new GrandChild())-&gt;get();   // GrandChild, should be Child</span>
 </code></pre></div>
 <ul>
 <li><code>self</code> in an <code>@extends</code> or <code>@implements</code> argument becomes the class
@@ -4449,11 +4405,11 @@ where code still runs:</p>
 <hr />
 <h2 id="t112-a-templates-name-leaks-into-a-result">T112. A template's name leaks into a result<a class="headerlink" href="#t112-a-templates-name-leaks-into-a-result" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="x">/** @template R @param Closure&lt;T&gt;(T): R $cb @return R */</span>
-<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a><span class="x">function m(Closure $cb) {}</span>
-<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>
-<a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a><span class="x">/** @var Closure&lt;U&gt;(U): list&lt;U&gt; $own */</span>
-<a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a><span class="x">m($own);   // list&lt;U&gt;, should be mixed</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="x">/** @template R @param Closure&lt;T&gt;(T): R $cb @return R */</span>
+<a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a><span class="x">function m(Closure $cb) {}</span>
+<a id="__codelineno-49-3" name="__codelineno-49-3" href="#__codelineno-49-3"></a>
+<a id="__codelineno-49-4" name="__codelineno-49-4" href="#__codelineno-49-4"></a><span class="x">/** @var Closure&lt;U&gt;(U): list&lt;U&gt; $own */</span>
+<a id="__codelineno-49-5" name="__codelineno-49-5" href="#__codelineno-49-5"></a><span class="x">m($own);   // list&lt;U&gt;, should be mixed</span>
 </code></pre></div>
 <p>A template that nothing binds should resolve to its bound (or <code>mixed</code>)
 before it reaches the caller, but several paths hand its name on:</p>
@@ -4477,9 +4433,9 @@ before it reaches the caller, but several paths hand its name on:</p>
 <hr />
 <h2 id="t113-built-ins-and-operators-are-typed-narrower-than-what-php-returns">T113. Built-ins and operators are typed narrower than what PHP returns<a class="headerlink" href="#t113-built-ins-and-operators-are-typed-narrower-than-what-php-returns" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="x">`ls`;                       // string, should be string|false|null</span>
-<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="x">$s ** 0;                    // 1, should be 1|1.0</span>
-<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="x">2 ** 62 + 2 ** 62 - 1;      // int, should be float (it overflows)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="x">`ls`;                       // string, should be string|false|null</span>
+<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a><span class="x">$s ** 0;                    // 1, should be 1|1.0</span>
+<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a><span class="x">2 ** 62 + 2 ** 62 - 1;      // int, should be float (it overflows)</span>
 </code></pre></div>
 <ul>
 <li>A backtick command is typed <code>string</code>.</li>
@@ -4508,16 +4464,16 @@ before it reaches the caller, but several paths hand its name on:</p>
 <hr />
 <h2 id="t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys">T114. Joining two branches merges shapes with different keys into one with optional keys<a class="headerlink" href="#t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="x">$x = ['ab'];</span>
-<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a><span class="x">if (rand(0, 1)) { $x[] = 'xy'; }</span>
-<a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a><span class="x">if (count($x) &gt; 1) {</span>
-<a id="__codelineno-52-4" name="__codelineno-52-4" href="#__codelineno-52-4"></a><span class="x">    $x;   // list{0: 'ab', 1?: 'xy'}, should be array{'ab', 'xy'}</span>
-<a id="__codelineno-52-5" name="__codelineno-52-5" href="#__codelineno-52-5"></a><span class="x">}</span>
-<a id="__codelineno-52-6" name="__codelineno-52-6" href="#__codelineno-52-6"></a>
-<a id="__codelineno-52-7" name="__codelineno-52-7" href="#__codelineno-52-7"></a><span class="x">foreach ($rows as $k =&gt; $row) {</span>
-<a id="__codelineno-52-8" name="__codelineno-52-8" href="#__codelineno-52-8"></a><span class="x">    $a[$k]['foo'][] = $row;</span>
-<a id="__codelineno-52-9" name="__codelineno-52-9" href="#__codelineno-52-9"></a><span class="x">    $a[$k]['bar'][] = $row;   // every key optional, should keep which go together</span>
-<a id="__codelineno-52-10" name="__codelineno-52-10" href="#__codelineno-52-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="x">$x = ['ab'];</span>
+<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="x">if (rand(0, 1)) { $x[] = 'xy'; }</span>
+<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="x">if (count($x) &gt; 1) {</span>
+<a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a><span class="x">    $x;   // list{0: 'ab', 1?: 'xy'}, should be array{'ab', 'xy'}</span>
+<a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a><span class="x">}</span>
+<a id="__codelineno-51-6" name="__codelineno-51-6" href="#__codelineno-51-6"></a>
+<a id="__codelineno-51-7" name="__codelineno-51-7" href="#__codelineno-51-7"></a><span class="x">foreach ($rows as $k =&gt; $row) {</span>
+<a id="__codelineno-51-8" name="__codelineno-51-8" href="#__codelineno-51-8"></a><span class="x">    $a[$k]['foo'][] = $row;</span>
+<a id="__codelineno-51-9" name="__codelineno-51-9" href="#__codelineno-51-9"></a><span class="x">    $a[$k]['bar'][] = $row;   // every key optional, should keep which go together</span>
+<a id="__codelineno-51-10" name="__codelineno-51-10" href="#__codelineno-51-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>Where the two sides of a join hold shapes with different keys, the
 result is one shape whose differing keys are optional, so which keys go
@@ -4532,9 +4488,9 @@ joins it measures slower.</p>
 <hr />
 <h2 id="t115-array-functions-lose-a-literal-arrays-keys-and-shape">T115. Array functions lose a literal array's keys and shape<a class="headerlink" href="#t115-array-functions-lose-a-literal-arrays-keys-and-shape" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a><span class="x">$i = [1, 2, 3];</span>
-<a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a><span class="x">array_diff($i, []);   // array&lt;int&lt;0, max&gt;, 1|2|3&gt;, should be array&lt;0|1|2, 1|2|3&gt;</span>
-<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a><span class="x">key(['abc', 123]);    // int, should be 0|1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="x">$i = [1, 2, 3];</span>
+<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a><span class="x">array_diff($i, []);   // array&lt;int&lt;0, max&gt;, 1|2|3&gt;, should be array&lt;0|1|2, 1|2|3&gt;</span>
+<a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a><span class="x">key(['abc', 123]);    // int, should be 0|1</span>
 </code></pre></div>
 <ul>
 <li><code>array_diff()</code>, <code>array_unique()</code>, <code>array_filter()</code> and <code>key()</code> widen a
@@ -4568,11 +4524,11 @@ joins it measures slower.</p>
 <hr />
 <h2 id="t116-array-writes-spreads-and-operators-lose-a-shapes-keys">T116. Array writes, spreads and operators lose a shape's keys<a class="headerlink" href="#t116-array-writes-spreads-and-operators-lose-a-shapes-keys" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="x">/** @var list&lt;int&gt;|null $a */</span>
-<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a><span class="x">$a[0] = 5;   // non-empty-array&lt;int, int&gt;, should be list{5, ...&lt;int&gt;}</span>
-<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>
-<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a><span class="x">/** @var array{page?: int, search?: string} $q */</span>
-<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a><span class="x">$copy = [...$q];   // array&lt;string, int|string&gt;, should be array{page?: int, search?: string}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a><span class="x">/** @var list&lt;int&gt;|null $a */</span>
+<a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a><span class="x">$a[0] = 5;   // non-empty-array&lt;int, int&gt;, should be list{5, ...&lt;int&gt;}</span>
+<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>
+<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a><span class="x">/** @var array{page?: int, search?: string} $q */</span>
+<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a><span class="x">$copy = [...$q];   // array&lt;string, int|string&gt;, should be array{page?: int, search?: string}</span>
 </code></pre></div>
 <ul>
 <li>Writing index 0 into a list loses the list, and a nested write at a
@@ -4612,11 +4568,11 @@ joins it measures slower.</p>
 <hr />
 <h2 id="t117-unsealed-array-shapes-are-only-partly-modelled">T117. Unsealed array shapes are only partly modelled<a class="headerlink" href="#t117-unsealed-array-shapes-are-only-partly-modelled" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="x">/** @param array{a: int, ...&lt;'b'|'c', string&gt;} $b */</span>
-<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a><span class="x">$b;   // kept as written, should be array{a: int, b?: string, c?: string}</span>
-<a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a>
-<a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a><span class="x">$a = [1, 2, 3];</span>
-<a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a><span class="x">$a[$i] = 4;   // non-empty-array&lt;int, 1|2|3|4&gt;, should be array{0: 1|4, 1: 2|4, 2: 3|4, ...&lt;int, 4&gt;}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="x">/** @param array{a: int, ...&lt;'b'|'c', string&gt;} $b */</span>
+<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a><span class="x">$b;   // kept as written, should be array{a: int, b?: string, c?: string}</span>
+<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>
+<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a><span class="x">$a = [1, 2, 3];</span>
+<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a><span class="x">$a[$i] = 4;   // non-empty-array&lt;int, 1|2|3|4&gt;, should be array{0: 1|4, 1: 2|4, 2: 3|4, ...&lt;int, 4&gt;}</span>
 </code></pre></div>
 <p><code>array{…, ...&lt;K, V&gt;}</code> is parsed and printed, but little else knows it:
 extras over a finite key set should become optional keys and an invalid
@@ -4637,11 +4593,11 @@ rather than <code>array&lt;K, V&gt;</code>. <code>array&lt;'foo', string&gt;</co
 <hr />
 <h2 id="t118-literal-values-the-evaluator-does-not-fold">T118. Literal values the evaluator does not fold<a class="headerlink" href="#t118-literal-values-the-evaluator-does-not-fold" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a><span class="x">strlen(INF);           // int, should be 3</span>
-<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a><span class="x">7.0 % 4;               // int, should be 3</span>
-<a id="__codelineno-56-3" name="__codelineno-56-3" href="#__codelineno-56-3"></a><span class="x">/** @param 1|2|3 $c */</span>
-<a id="__codelineno-56-4" name="__codelineno-56-4" href="#__codelineno-56-4"></a><span class="x">$c % 3;                // int, should be 0|1|2</span>
-<a id="__codelineno-56-5" name="__codelineno-56-5" href="#__codelineno-56-5"></a><span class="x">sprintf('%d-%d', $u, 1);   // string, should be the literals for each $u</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="x">strlen(INF);           // int, should be 3</span>
+<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a><span class="x">7.0 % 4;               // int, should be 3</span>
+<a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a><span class="x">/** @param 1|2|3 $c */</span>
+<a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a><span class="x">$c % 3;                // int, should be 0|1|2</span>
+<a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a><span class="x">sprintf('%d-%d', $u, 1);   // string, should be the literals for each $u</span>
 </code></pre></div>
 <ul>
 <li><code>INF</code>, <code>NAN</code> and <code>PHP_INT_MIN</code> converted to strings, <code>0.0</code> told apart
@@ -4667,8 +4623,8 @@ rather than <code>array&lt;K, V&gt;</code>. <code>array&lt;'foo', string&gt;</co
 <hr />
 <h2 id="t119-built-ins-declare-looser-return-types-than-phps">T119. Built-ins declare looser return types than PHP's<a class="headerlink" href="#t119-built-ins-declare-looser-return-types-than-phps" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a><span class="x">session_status();   // int, should be 0|1|2</span>
-<a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a><span class="x">filesize($f);       // int|false, should be int&lt;0, max&gt;|false</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a><span class="x">session_status();   // int, should be 0|1|2</span>
+<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a><span class="x">filesize($f);       // int|false, should be int&lt;0, max&gt;|false</span>
 </code></pre></div>
 <p>The stubs' return types are looser than what the functions can return:
 <code>session_status()</code> (<code>0|1|2</code>), <code>json_last_error()</code> (its constants),
@@ -4688,9 +4644,9 @@ reflection's template as Psalm's stub does. Stub patches in
 <hr />
 <h2 id="t120-a-check-inside-a-larger-expression-does-not-narrow">T120. A check inside a larger expression does not narrow<a class="headerlink" href="#t120-a-check-inside-a-larger-expression-does-not-narrow" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="x">if ($r = $min !== null) { $min; }    // ?int, should be int</span>
-<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a><span class="x">if ($x ?? false) {} else { $x; }      // not narrowed</span>
-<a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a><span class="x">if ((bool) strlen($s)) {} else { $s; } // string, should be ''</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a><span class="x">if ($r = $min !== null) { $min; }    // ?int, should be int</span>
+<a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a><span class="x">if ($x ?? false) {} else { $x; }      // not narrowed</span>
+<a id="__codelineno-57-3" name="__codelineno-57-3" href="#__codelineno-57-3"></a><span class="x">if ((bool) strlen($s)) {} else { $s; } // string, should be ''</span>
 </code></pre></div>
 <p>The same check narrows on its own but not where it sits:</p>
 <ul>
@@ -4724,10 +4680,10 @@ and Pun's <code>coverage/max/remembered-function-calls.php</code>.</p>
 <hr />
 <h2 id="t121-comparisons-and-type-checks-that-do-not-narrow">T121. Comparisons and type checks that do not narrow<a class="headerlink" href="#t121-comparisons-and-type-checks-that-do-not-narrow" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a><span class="x">if (!strlen($s)) { $s; }                        // string, should be ''</span>
-<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a><span class="x">if (get_debug_type($m) === 'int') { $m; }       // mixed, should be int</span>
-<a id="__codelineno-59-3" name="__codelineno-59-3" href="#__codelineno-59-3"></a><span class="x">match ($type) { 'org' =&gt; 1, 'prof', 'mp' =&gt; 2 };</span>
-<a id="__codelineno-59-4" name="__codelineno-59-4" href="#__codelineno-59-4"></a><span class="x">$type;                                           // string, should be 'mp'|'org'|'prof'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="x">if (!strlen($s)) { $s; }                        // string, should be ''</span>
+<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a><span class="x">if (get_debug_type($m) === 'int') { $m; }       // mixed, should be int</span>
+<a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a><span class="x">match ($type) { 'org' =&gt; 1, 'prof', 'mp' =&gt; 2 };</span>
+<a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a><span class="x">$type;                                           // string, should be 'mp'|'org'|'prof'</span>
 </code></pre></div>
 <ul>
 <li>A falsy <code>strlen()</code> or <code>mb_strlen()</code>, including <code>== false</code>.</li>
@@ -4775,11 +4731,11 @@ and Pun's <code>coverage/max/remembered-function-calls.php</code>.</p>
 <hr />
 <h2 id="t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part">T122. <code>isset()</code>, <code>array_key_exists()</code> and <code>in_array()</code> narrow arrays only in part<a class="headerlink" href="#t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a><span class="x">/** @param array{b?: ?string} $a */</span>
-<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a><span class="x">if (!isset($a['b'])) { $a; }   // array{b?: ?string}, should be array{b?: null}</span>
-<a id="__codelineno-60-3" name="__codelineno-60-3" href="#__codelineno-60-3"></a>
-<a id="__codelineno-60-4" name="__codelineno-60-4" href="#__codelineno-60-4"></a><span class="x">/** @param list{0?: string, 1?: string, 2?: string} $c */</span>
-<a id="__codelineno-60-5" name="__codelineno-60-5" href="#__codelineno-60-5"></a><span class="x">if (isset($c[2])) { $c; }      // should be list{string, string, string}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a><span class="x">/** @param array{b?: ?string} $a */</span>
+<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a><span class="x">if (!isset($a['b'])) { $a; }   // array{b?: ?string}, should be array{b?: null}</span>
+<a id="__codelineno-59-3" name="__codelineno-59-3" href="#__codelineno-59-3"></a>
+<a id="__codelineno-59-4" name="__codelineno-59-4" href="#__codelineno-59-4"></a><span class="x">/** @param list{0?: string, 1?: string, 2?: string} $c */</span>
+<a id="__codelineno-59-5" name="__codelineno-59-5" href="#__codelineno-59-5"></a><span class="x">if (isset($c[2])) { $c; }      // should be list{string, string, string}</span>
 </code></pre></div>
 <ul>
 <li><code>!isset($a['k'])</code> does not narrow the entry to <code>null</code>, nor rule out an
@@ -4804,12 +4760,12 @@ and Pun's <code>coverage/max/remembered-function-calls.php</code>.</p>
 <hr />
 <h2 id="t123-a-guard-over-two-variables-is-not-remembered">T123. A guard over two variables is not remembered<a class="headerlink" href="#t123-a-guard-over-two-variables-is-not-remembered" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="x">if ($nullable === null &amp;&amp; $this === self::ALLOW_ONLY_INT) {</span>
-<a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="x">    throw new LogicException();</span>
-<a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a><span class="x">}</span>
-<a id="__codelineno-61-4" name="__codelineno-61-4" href="#__codelineno-61-4"></a><span class="x">match ($this) {</span>
-<a id="__codelineno-61-5" name="__codelineno-61-5" href="#__codelineno-61-5"></a><span class="x">    self::ALLOW_ONLY_INT =&gt; $nullable,   // ?int, should be int</span>
-<a id="__codelineno-61-6" name="__codelineno-61-6" href="#__codelineno-61-6"></a><span class="x">};</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a><span class="x">if ($nullable === null &amp;&amp; $this === self::ALLOW_ONLY_INT) {</span>
+<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a><span class="x">    throw new LogicException();</span>
+<a id="__codelineno-60-3" name="__codelineno-60-3" href="#__codelineno-60-3"></a><span class="x">}</span>
+<a id="__codelineno-60-4" name="__codelineno-60-4" href="#__codelineno-60-4"></a><span class="x">match ($this) {</span>
+<a id="__codelineno-60-5" name="__codelineno-60-5" href="#__codelineno-60-5"></a><span class="x">    self::ALLOW_ONLY_INT =&gt; $nullable,   // ?int, should be int</span>
+<a id="__codelineno-60-6" name="__codelineno-60-6" href="#__codelineno-60-6"></a><span class="x">};</span>
 </code></pre></div>
 <p>A condition that ties two variables together narrows each one only
 while both are known at once. After it, narrowing one does not narrow
@@ -4832,15 +4788,15 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <hr />
 <h2 id="t124-templates-are-bound-from-callables-only-in-part">T124. Templates are bound from callables only in part<a class="headerlink" href="#t124-templates-are-bound-from-callables-only-in-part" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a><span class="x">/** @template T @param T $a @return T */</span>
-<a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a><span class="x">function identity($a) {}</span>
-<a id="__codelineno-62-3" name="__codelineno-62-3" href="#__codelineno-62-3"></a>
-<a id="__codelineno-62-4" name="__codelineno-62-4" href="#__codelineno-62-4"></a><span class="x">$g = identity(...);</span>
-<a id="__codelineno-62-5" name="__codelineno-62-5" href="#__codelineno-62-5"></a><span class="x">$g(1);   // mixed, should be 1</span>
-<a id="__codelineno-62-6" name="__codelineno-62-6" href="#__codelineno-62-6"></a>
-<a id="__codelineno-62-7" name="__codelineno-62-7" href="#__codelineno-62-7"></a><span class="x">/** @template R @param callable(): R $c @return R */</span>
-<a id="__codelineno-62-8" name="__codelineno-62-8" href="#__codelineno-62-8"></a><span class="x">function call(callable $c) {}</span>
-<a id="__codelineno-62-9" name="__codelineno-62-9" href="#__codelineno-62-9"></a><span class="x">call(fn (): string =&gt; 'x');   // string, should be 'x'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="x">/** @template T @param T $a @return T */</span>
+<a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="x">function identity($a) {}</span>
+<a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a>
+<a id="__codelineno-61-4" name="__codelineno-61-4" href="#__codelineno-61-4"></a><span class="x">$g = identity(...);</span>
+<a id="__codelineno-61-5" name="__codelineno-61-5" href="#__codelineno-61-5"></a><span class="x">$g(1);   // mixed, should be 1</span>
+<a id="__codelineno-61-6" name="__codelineno-61-6" href="#__codelineno-61-6"></a>
+<a id="__codelineno-61-7" name="__codelineno-61-7" href="#__codelineno-61-7"></a><span class="x">/** @template R @param callable(): R $c @return R */</span>
+<a id="__codelineno-61-8" name="__codelineno-61-8" href="#__codelineno-61-8"></a><span class="x">function call(callable $c) {}</span>
+<a id="__codelineno-61-9" name="__codelineno-61-9" href="#__codelineno-61-9"></a><span class="x">call(fn (): string =&gt; 'x');   // string, should be 'x'</span>
 </code></pre></div>
 <ul>
 <li>A first-class callable of a generic function or method is not itself
@@ -4871,14 +4827,14 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <hr />
 <h2 id="t125-template-arguments-are-bound-loosely-or-lost">T125. Template arguments are bound loosely or lost<a class="headerlink" href="#t125-template-arguments-are-bound-loosely-or-lost" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="x">/** @template T of int|null @param T $a */</span>
-<a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a><span class="x">function f($a) {</span>
-<a id="__codelineno-63-3" name="__codelineno-63-3" href="#__codelineno-63-3"></a><span class="x">    if (is_int($a)) { $a; }   // int, should be T of int</span>
-<a id="__codelineno-63-4" name="__codelineno-63-4" href="#__codelineno-63-4"></a><span class="x">}</span>
-<a id="__codelineno-63-5" name="__codelineno-63-5" href="#__codelineno-63-5"></a>
-<a id="__codelineno-63-6" name="__codelineno-63-6" href="#__codelineno-63-6"></a><span class="x">/** @template T of object @param T $t @return T */</span>
-<a id="__codelineno-63-7" name="__codelineno-63-7" href="#__codelineno-63-7"></a><span class="x">function doFoo(object $t = new stdClass()) {}</span>
-<a id="__codelineno-63-8" name="__codelineno-63-8" href="#__codelineno-63-8"></a><span class="x">doFoo();   // object, should be stdClass</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a><span class="x">/** @template T of int|null @param T $a */</span>
+<a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a><span class="x">function f($a) {</span>
+<a id="__codelineno-62-3" name="__codelineno-62-3" href="#__codelineno-62-3"></a><span class="x">    if (is_int($a)) { $a; }   // int, should be T of int</span>
+<a id="__codelineno-62-4" name="__codelineno-62-4" href="#__codelineno-62-4"></a><span class="x">}</span>
+<a id="__codelineno-62-5" name="__codelineno-62-5" href="#__codelineno-62-5"></a>
+<a id="__codelineno-62-6" name="__codelineno-62-6" href="#__codelineno-62-6"></a><span class="x">/** @template T of object @param T $t @return T */</span>
+<a id="__codelineno-62-7" name="__codelineno-62-7" href="#__codelineno-62-7"></a><span class="x">function doFoo(object $t = new stdClass()) {}</span>
+<a id="__codelineno-62-8" name="__codelineno-62-8" href="#__codelineno-62-8"></a><span class="x">doFoo();   // object, should be stdClass</span>
 </code></pre></div>
 <ul>
 <li>Narrowing a template-typed value (<code>is_int()</code>, a comparison, <code>abs()</code>,
@@ -4916,8 +4872,8 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <hr />
 <h2 id="t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker">T126. <code>static</code>, <code>$this</code> and <code>@phpstan-self-out</code> lose their type arguments or their marker<a class="headerlink" href="#t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a><span class="x">/** @var static */ private $next;   // drops the receiver's type arguments</span>
-<a id="__codelineno-64-2" name="__codelineno-64-2" href="#__codelineno-64-2"></a><span class="x">clone(new static, []);              // Foo, should be static(Foo)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="x">/** @var static */ private $next;   // drops the receiver's type arguments</span>
+<a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a><span class="x">clone(new static, []);              // Foo, should be static(Foo)</span>
 </code></pre></div>
 <ul>
 <li>Methods called after <code>@phpstan-self-out static&lt;T&amp;U&gt;</code> still return
@@ -4943,10 +4899,10 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <hr />
 <h2 id="t127-docblock-types-and-tags-that-are-not-read">T127. Docblock types and tags that are not read<a class="headerlink" href="#t127-docblock-types-and-tags-that-are-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a><span class="x">/** @return NoReturn */ function f1() {}</span>
-<a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a><span class="x">f1();   // NoReturn, should be never</span>
-<a id="__codelineno-65-3" name="__codelineno-65-3" href="#__codelineno-65-3"></a>
-<a id="__codelineno-65-4" name="__codelineno-65-4" href="#__codelineno-65-4"></a><span class="x">/** @var value-of&lt;StringEnum::*&gt; $s */   // left unresolved, should be 'bar'|'foo'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a><span class="x">/** @return NoReturn */ function f1() {}</span>
+<a id="__codelineno-64-2" name="__codelineno-64-2" href="#__codelineno-64-2"></a><span class="x">f1();   // NoReturn, should be never</span>
+<a id="__codelineno-64-3" name="__codelineno-64-3" href="#__codelineno-64-3"></a>
+<a id="__codelineno-64-4" name="__codelineno-64-4" href="#__codelineno-64-4"></a><span class="x">/** @var value-of&lt;StringEnum::*&gt; $s */   // left unresolved, should be 'bar'|'foo'</span>
 </code></pre></div>
 <ul>
 <li><code>@return NoReturn</code> (any case) as <code>never</code> when no class has the name.</li>
@@ -4977,8 +4933,8 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <hr />
 <h2 id="t128-unions-are-not-simplified">T128. Unions are not simplified<a class="headerlink" href="#t128-unions-are-not-simplified" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a><span class="x">/** @var array&lt;int&gt;|array&lt;int|string&gt; $a */   // should be array&lt;int|string&gt;</span>
-<a id="__codelineno-66-2" name="__codelineno-66-2" href="#__codelineno-66-2"></a><span class="x">same($dog, $animal);                          // Dog|Animal, should be Animal</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a><span class="x">/** @var array&lt;int&gt;|array&lt;int|string&gt; $a */   // should be array&lt;int|string&gt;</span>
+<a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a><span class="x">same($dog, $animal);                          // Dog|Animal, should be Animal</span>
 </code></pre></div>
 <p>A union keeps a member another already covers: a narrower generic array
 beside a wider one, <code>never</code>, a class beside an interface it implements
@@ -4994,8 +4950,8 @@ spelling out the falsy values. The SKIPs are in <code>tests/phpstan_nsrt/</code>
 <hr />
 <h2 id="t129-closures-first-class-callables-and-partial-application-lose-their-signature">T129. Closures, first-class callables and partial application lose their signature<a class="headerlink" href="#t129-closures-first-class-callables-and-partial-application-lose-their-signature" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a><span class="x">Closure::fromCallable([$plain, 'to']);   // Closure(): string, should be Closure(int): string</span>
-<a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a><span class="x">sum(1, 2, 3.5, ...);                     // Closure(), should be Closure(float...)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a><span class="x">Closure::fromCallable([$plain, 'to']);   // Closure(): string, should be Closure(int): string</span>
+<a id="__codelineno-66-2" name="__codelineno-66-2" href="#__codelineno-66-2"></a><span class="x">sum(1, 2, 3.5, ...);                     // Closure(), should be Closure(float...)</span>
 </code></pre></div>
 <ul>
 <li><code>Closure::fromCallable([$obj, 'm'])</code> drops the method's parameters.</li>
@@ -5020,9 +4976,9 @@ and <code>tests/phpstan_nsrt/</code> (<code>bug-15285.php</code>, <code>iterator
 <hr />
 <h2 id="t130-facts-phpantom-forgets-though-nothing-can-have-changed-them">T130. Facts PHPantom forgets though nothing can have changed them<a class="headerlink" href="#t130-facts-phpantom-forgets-though-nothing-can-have-changed-them" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a><span class="x">if ($foo-&gt;bar === null) return;</span>
-<a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a><span class="x">var_dump($foo);</span>
-<a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a><span class="x">$foo-&gt;bar;   // ?int, should be int</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a><span class="x">if ($foo-&gt;bar === null) return;</span>
+<a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a><span class="x">var_dump($foo);</span>
+<a id="__codelineno-67-3" name="__codelineno-67-3" href="#__codelineno-67-3"></a><span class="x">$foo-&gt;bar;   // ?int, should be int</span>
 </code></pre></div>
 <ul>
 <li>Passing an object to a built-in that only reads it (<code>var_dump()</code>), or
@@ -5045,17 +5001,17 @@ Pun's <code>remembered-static-calls/calls.php</code>.</p>
 <hr />
 <h2 id="t131-psalm-external-mutation-free-is-not-read">T131. <code>@psalm-external-mutation-free</code> is not read<a class="headerlink" href="#t131-psalm-external-mutation-free-is-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a><span class="x">class Service {</span>
-<a id="__codelineno-69-2" name="__codelineno-69-2" href="#__codelineno-69-2"></a><span class="x">    /** @psalm-external-mutation-free */</span>
-<a id="__codelineno-69-3" name="__codelineno-69-3" href="#__codelineno-69-3"></a><span class="x">    public function save(Logger $logger): void {}</span>
-<a id="__codelineno-69-4" name="__codelineno-69-4" href="#__codelineno-69-4"></a><span class="x">}</span>
-<a id="__codelineno-69-5" name="__codelineno-69-5" href="#__codelineno-69-5"></a>
-<a id="__codelineno-69-6" name="__codelineno-69-6" href="#__codelineno-69-6"></a><span class="x">function f(Service $s, Logger $logger): void</span>
-<a id="__codelineno-69-7" name="__codelineno-69-7" href="#__codelineno-69-7"></a><span class="x">{</span>
-<a id="__codelineno-69-8" name="__codelineno-69-8" href="#__codelineno-69-8"></a><span class="x">    $logger-&gt;tag = 'set';</span>
-<a id="__codelineno-69-9" name="__codelineno-69-9" href="#__codelineno-69-9"></a><span class="x">    $s-&gt;save($logger);</span>
-<a id="__codelineno-69-10" name="__codelineno-69-10" href="#__codelineno-69-10"></a><span class="x">    $logger-&gt;tag;   // ?string, should be 'set'</span>
-<a id="__codelineno-69-11" name="__codelineno-69-11" href="#__codelineno-69-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a><span class="x">class Service {</span>
+<a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a><span class="x">    /** @psalm-external-mutation-free */</span>
+<a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a><span class="x">    public function save(Logger $logger): void {}</span>
+<a id="__codelineno-68-4" name="__codelineno-68-4" href="#__codelineno-68-4"></a><span class="x">}</span>
+<a id="__codelineno-68-5" name="__codelineno-68-5" href="#__codelineno-68-5"></a>
+<a id="__codelineno-68-6" name="__codelineno-68-6" href="#__codelineno-68-6"></a><span class="x">function f(Service $s, Logger $logger): void</span>
+<a id="__codelineno-68-7" name="__codelineno-68-7" href="#__codelineno-68-7"></a><span class="x">{</span>
+<a id="__codelineno-68-8" name="__codelineno-68-8" href="#__codelineno-68-8"></a><span class="x">    $logger-&gt;tag = 'set';</span>
+<a id="__codelineno-68-9" name="__codelineno-68-9" href="#__codelineno-68-9"></a><span class="x">    $s-&gt;save($logger);</span>
+<a id="__codelineno-68-10" name="__codelineno-68-10" href="#__codelineno-68-10"></a><span class="x">    $logger-&gt;tag;   // ?string, should be 'set'</span>
+<a id="__codelineno-68-11" name="__codelineno-68-11" href="#__codelineno-68-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>A method that returns nothing is read as changing the objects it is
 handed (<code>CallEffect::Changes</code> in
