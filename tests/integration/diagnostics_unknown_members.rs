@@ -19151,3 +19151,46 @@ function run(int $i): void
     let diags = unknown_member_diagnostics(&backend, "file:///test.php", php);
     assert!(diags.is_empty(), "{diags:#?}");
 }
+
+/// A variable holding `from()` or `tryFrom()` of a known backing value is
+/// the matching case of the enum, with the enum's members.
+#[test]
+fn enum_from_known_value_held_by_variable_has_members() {
+    let backend = create_test_backend_with_full_stubs();
+    {
+        let mut cfg = backend.config();
+        cfg.diagnostics.unresolved_member_access = Some(true);
+        backend.set_config(cfg);
+    }
+    let uri = "file:///test.php";
+    let text = r#"<?php
+enum Suit: string {
+    case Hearts = 'h';
+    case Spades = 's';
+    public function label(): string { return $this->name; }
+}
+enum Rank: int {
+    case Ace = 1;
+    case King = 13;
+    public function points(): int { return $this->value; }
+}
+/** @param 'h'|'s' $either */
+function f(string $either): void {
+    $a = Suit::from('h');
+    $a->label();
+    $b = Suit::from($either);
+    $b->label();
+    $c = Suit::tryFrom('s');
+    $c->label();
+    $d = Rank::from(13);
+    $d->points();
+}
+"#;
+    backend.update_ast(uri, text);
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(uri, text, &mut diags);
+    assert!(
+        diags.is_empty(),
+        "from()/tryFrom() of a known value should keep the enum's members, got: {diags:?}",
+    );
+}

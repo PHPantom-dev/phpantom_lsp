@@ -261,7 +261,12 @@ fn static_call_on_class(
             );
         }
         if let Some(case) = enum_from_type(owner, method_name, argument_list, ctx) {
-            return vec![ResolvedType::from_type_string(case)];
+            return crate::type_engine::type_ops::resolution::resolved_types_for_hint(
+                case,
+                "",
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            );
         }
         if let Some(result) = super::key_path_calls::try_resolve_array_helper_type(
             &owner.fqn(),

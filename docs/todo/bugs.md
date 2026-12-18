@@ -126,31 +126,7 @@ array is said to be non-empty although the loop may not have run.
 
 ## Enums
 
-### B1148. A variable holding `from()` of a known value has no members
-
-**Impact: High · Complexity: Low**
-
-```php
-enum Suit: string {
-    case Hearts = 'h';
-    case Spades = 's';
-    public function label(): string { return $this->name; }
-}
-function f(Card $card, string $raw): void {
-    $a = Suit::from('h');
-    $a->label();                       // type of $a could not be resolved
-    $b = Suit::from($card->suit->value);
-    $b->label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`
-    Suit::from('h')->label();          // works
-    $c = Suit::from($raw);
-    $c->label();                       // works, `$c` is `Suit`
-}
-```
-
-The case types themselves are right (an argument check prints them), and a
-variable narrowed to a case by `===` has its members, so the types
-`from()` and `tryFrom()` return are not backed by the enum's class the way
-the narrowed ones are. Integer-backed enums are affected too.
+No outstanding items.
 
 ## Laravel
 
