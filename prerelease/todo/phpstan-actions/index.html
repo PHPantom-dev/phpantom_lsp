@@ -1230,17 +1230,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#h19-propertyunused-methodunused-remove-unused-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        H19. <code>property.unused</code> / <code>method.unused</code> — Remove unused member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#h23-instanceofalwaystrue-remove-redundant-instanceof-check" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1673,17 +1662,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#h19-propertyunused-methodunused-remove-unused-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        H19. <code>property.unused</code> / <code>method.unused</code> — Remove unused member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#h23-instanceofalwaystrue-remove-redundant-instanceof-check" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1922,14 +1900,6 @@ a <code>TODO</code> comment — configurable later.</p>
 <p><strong>Stale detection:</strong> difficult without re-parsing the match. Skip for now.</p>
 <hr />
 <h2 id="tier-3-removals">Tier 3 — Removals<a class="headerlink" href="#tier-3-removals" title="Permanent link">&para;</a></h2>
-<h3 id="h19-propertyunused-methodunused-remove-unused-member">H19. <code>property.unused</code> / <code>method.unused</code> — Remove unused member<a class="headerlink" href="#h19-propertyunused-methodunused-remove-unused-member" title="Permanent link">&para;</a></h3>
-<p><strong>Identifiers:</strong> <code>property.unused</code>, <code>method.unused</code>, <code>classConstant.unused</code></p>
-<p>Remove the whole declaration, including its docblock and attributes.
-Also expose it through <code>phpantom_lsp fix --with-phpstan</code> as the
-<code>phpstan.property.unused</code> / <code>phpstan.method.unused</code> rules (see the
-PHPStan integration notes in <a href="../fix-cli/#phpstan-integration">fix-cli.md</a>).</p>
-<p><strong>Stale detection:</strong> the class no longer declares the member.</p>
-<hr />
 <h3 id="h23-instanceofalwaystrue-remove-redundant-instanceof-check">H23. <code>instanceof.alwaysTrue</code> — Remove redundant <code>instanceof</code> check<a class="headerlink" href="#h23-instanceofalwaystrue-remove-redundant-instanceof-check" title="Permanent link">&para;</a></h3>
 <p><strong>Identifier:</strong> <code>instanceof.alwaysTrue</code></p>
 <p>Drop the check: replace the <code>instanceof</code> expression with <code>true</code> when

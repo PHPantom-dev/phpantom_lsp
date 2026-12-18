@@ -1011,6 +1011,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#phpstanpropertyunused-phpstanmethodunused-phpstanclassconstantunused-remove-unused-members" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>phpstan.property.unused</code>, <code>phpstan.method.unused</code>, <code>phpstan.classConstant.unused</code> — Remove unused members
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1544,6 +1555,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#phpstanpropertyunused-phpstanmethodunused-phpstanclassconstantunused-remove-unused-members" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>phpstan.property.unused</code>, <code>phpstan.method.unused</code>, <code>phpstan.classConstant.unused</code> — Remove unused members
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1715,6 +1737,11 @@ so an import a rewritten call leaves unused goes in the same run.</p>
 <p>Removes a type PHPStan reports a function never returns from its native
 return type and its <code>@return</code> tag, through the same edit the "Remove
 unused return type" quickfix makes.</p>
+<h3 id="phpstanpropertyunused-phpstanmethodunused-phpstanclassconstantunused-remove-unused-members"><code>phpstan.property.unused</code>, <code>phpstan.method.unused</code>, <code>phpstan.classConstant.unused</code> — Remove unused members<a class="headerlink" href="#phpstanpropertyunused-phpstanmethodunused-phpstanclassconstantunused-remove-unused-members" title="Permanent link">&para;</a></h3>
+<p>Removes a private member PHPStan reports unused, docblock and attributes
+included, through the same edit the "Remove unused member" quickfix
+makes. A property a constructor promotes is left alone. These run after
+the other PHPStan rules, since removing a member moves the lines below it.</p>
 <hr />
 <h2 id="planned-native-rules">Planned Native Rules<a class="headerlink" href="#planned-native-rules" title="Permanent link">&para;</a></h2>
 <p>These rules use PHPantom's own diagnostics and do not require external

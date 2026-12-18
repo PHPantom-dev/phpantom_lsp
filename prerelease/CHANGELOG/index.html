@@ -7424,7 +7424,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <h4 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h4>
 <ul>
-<li><strong><code>fix</code> can apply PHPStan's findings.</strong> <code>phpantom_lsp fix --with-phpstan</code> runs PHPStan once and fixes what it reports. The first rule, <code>phpstan.return.unusedType</code>, removes a type a function never returns from its return type and its <code>@return</code> tag.</li>
+<li><strong><code>fix</code> can apply PHPStan's findings.</strong> <code>phpantom_lsp fix --with-phpstan</code> runs PHPStan once and fixes what it reports. Its rules remove a type a function never returns from its return type and its <code>@return</code> tag (<code>phpstan.return.unusedType</code>), and remove the private properties, methods and constants PHPStan reports unused (<code>phpstan.property.unused</code>, <code>phpstan.method.unused</code>, <code>phpstan.classConstant.unused</code>).</li>
 <li><strong>See what every reference resolves to.</strong> <code>phpantom_lsp analyze --resolutions</code> lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.</li>
 </ul>
 <h4 id="editing-and-navigation">Editing and navigation<a class="headerlink" href="#editing-and-navigation" title="Permanent link">&para;</a></h4>
@@ -7436,6 +7436,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Array keys complete on any expression.</strong> The keys of an array shape are now offered when indexing a call, a property or another array element directly, such as <code>getConfig()['</code> or <code>$this-&gt;options['</code>, not only on a variable. Reported by @ging-dev.</li>
 <li><strong>Copy Reference.</strong> The <code>phpantom.symbolReference</code> command, given a document URI and a cursor position, returns the fully qualified reference of the symbol there the way PhpStorm's Copy Reference writes it, such as <code>\App\User::save()</code> or <code>\App\User::$name</code>. On a usage it names the declaration the usage resolves to, so <code>$admin-&gt;save()</code> gives the class that declares <code>save()</code>. In VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.</li>
 <li><strong>Moving a file moves its class.</strong> Renaming or moving a PHP file in the editor's file tree updates the class it declares to the namespace and name its new path gives it, and every reference to it. Renaming or moving a directory does the same for its namespace. This needs an editor that sends file renames to the language server, such as VS Code.</li>
+<li><strong>Remove members PHPStan reports unused.</strong> A private property, method or constant PHPStan reports as unused can be removed with a quick fix, docblock and attributes included.</li>
 </ul>
 <h4 id="type-inference">Type inference<a class="headerlink" href="#type-inference" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8156,6 +8157,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h4 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong>Removing the first member of a class leaves no blank line behind.</strong> Removing an unused member that opens the class body also removes the blank line that separated it from the next member.</li>
 <li><strong>The inline <code>@var</code> suggestion for a closure keeps its signature.</strong> Above <code>$fn = fn (): int =&gt; 1;</code> the suggested <code>@var</code> is the closure's own type instead of <code>callable(): mixed</code>.</li>
 <li><strong>The inline <code>@var</code> suggestion for a value containing <code>;</code>.</strong> Above an assignment of a closure with a body, or of a string such as <code>'a;b'</code>, the suggested <code>@var</code> is the value's type instead of the placeholder <code>Type</code> or a wrong guess.</li>
 <li><strong>Generated methods return the class the parent declares.</strong> Implement methods and override completion wrote a return type that names a class through the parent file's import or namespace, such as <code>find(): Item</code>, as the same short name, which named a different class in the new file. It is now written so it names the parent's class.</li>
