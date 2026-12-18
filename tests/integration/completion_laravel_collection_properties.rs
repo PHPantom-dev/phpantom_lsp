@@ -214,9 +214,9 @@ $callback = $users->keyBy(fn (User $user): int => $user->id);
 $other = (new \App\Collection())->keyBy('email');
 "#,
         &[
-            ("$keyed", "Users"),
+            ("$keyed", "Users<string, User>"),
             ("$plucked", "Collection<int, string>"),
-            ("$groups", "Users"),
+            ("$groups", "Users<int, Users>"),
             ("$callback", "Users"),
             ("$other", "int"),
         ],
@@ -330,14 +330,20 @@ $proxy = $users->groupBy->id;
 }
 
 #[test]
-fn custom_collections_without_templates_group_as_themselves() {
+fn custom_collections_without_templates_group_as_themselves_with_their_new_keys() {
     assert_projection(
         "\\App\\Users",
         r#"
 $groups = $users->keyBy('email')->groupBy('id', true);
 $nested = $users->keyBy('email')->groupBy(['active', 'email'], true);
 "#,
-        &[("$groups", "Users"), ("$nested", "Collection<int, Users>")],
+        &[
+            ("$groups", "Users<int, Users<string, User>>"),
+            (
+                "$nested",
+                "Collection<int, Users<string, Users<string, User>>>",
+            ),
+        ],
     );
 }
 

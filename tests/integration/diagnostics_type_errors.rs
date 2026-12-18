@@ -11107,12 +11107,15 @@ fn a_static_factory_binds_its_template_through_a_variable() {
 
 /// A collection subclass that fixes its key/value templates purely
 /// through `@extends` (no `@template` of its own, `ItemCollection` from
-/// `REKEYING_COLLECTION`) takes no type arguments, so `keyBy()`'s
-/// `static<…>` return is the subclass under its own binding, as PHPStan
-/// has it: `get()` is checked against the `int` key `@extends` fixes.
+/// `REKEYING_COLLECTION`) is still the subclass after `keyBy()`, but keyed
+/// by what the callback returns: `get()` is checked against the new key,
+/// not the `int` that `@extends` fixes.
 #[test]
-fn keyby_on_an_extends_fixed_subclass_keeps_its_own_binding() {
-    for callback in ["fn (Item $i): string => $i->slug", "'slug'"] {
+fn keyby_on_an_extends_fixed_subclass_rekeys_its_binding() {
+    for (callback, key) in [
+        ("fn (Item $i): string => $i->slug", "string"),
+        ("'slug'", "array-key"),
+    ] {
         for chained in [false, true] {
             let call = if chained {
                 format!("$c->keyBy({callback})->get([1]);")
@@ -11127,11 +11130,41 @@ fn keyby_on_an_extends_fixed_subclass_keeps_its_own_binding() {
                 "{callback}, chained={chained}, got {messages:?}"
             );
             assert!(
-                messages[0].contains("expects int|null"),
+                messages[0].contains(&format!("expects {key}|null")),
                 "{callback}, chained={chained}: {messages:?}"
             );
         }
     }
+}
+
+/// The subclass stays itself after re-keying, and the receiver it was
+/// re-keyed from keeps its own binding.
+#[test]
+fn keyby_on_an_extends_fixed_subclass_keeps_the_subclass() {
+    let php = format!(
+        "{REKEYING_COLLECTION}\n$c = new ItemCollection();\n$keyed = $c->keyBy(fn (Item $i): string => $i->slug);\n$keyed->missing();\n$keyed->get([1]);\n$c->get([1]);\n"
+    );
+    let mismatches = messages_with_code(&collect(&php), "type_mismatch_argument");
+    assert_eq!(mismatches.len(), 2, "got {mismatches:?}");
+    assert!(
+        mismatches[0].contains("expects string|null"),
+        "{mismatches:?}"
+    );
+    assert!(mismatches[1].contains("expects int|null"), "{mismatches:?}");
+    let unknown = messages_with_code(
+        &collect_diagnostics_with(
+            &create_test_backend(),
+            &php,
+            Backend::collect_unknown_member_diagnostics,
+        ),
+        "unknown_member",
+    );
+    assert!(
+        unknown
+            .iter()
+            .any(|m| m.contains("missing") && m.contains("ItemCollection")),
+        "got {unknown:?}"
+    );
 }
 
 // ─── mapWithKeys() binds the callback's array key/value, not its whole return type ───

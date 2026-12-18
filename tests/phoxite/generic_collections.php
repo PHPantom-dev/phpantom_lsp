@@ -194,9 +194,10 @@ function f1(BookCollection $b) {
     assertType('array<int, Lib\\Book>', $b->all());
     assertType('Lib\\Book', $b[0]);
     // `static<TKey, TMapValue>` on a subclass that declares no templates of
-    // its own. At runtime it is the subclass (`new static`), as PHPStan has
-    // it; Phoxite answers with the declaring class.
-    assertType('Lib\\BookCollection', $b->map(fn (Book $x): int => $x->pages));
+    // its own. At runtime it is the subclass (`new static`), holding what the
+    // callback returns in place of its `@extends` binding; PHPStan drops the
+    // arguments and Phoxite answers with the declaring class.
+    assertType('Lib\\BookCollection<int, int>', $b->map(fn (Book $x): int => $x->pages));
     assertType('Lib\\BookCollection', $b->map(fn ($x) => $x));
     foreach ($b as $k => $v) { assertType('Lib\\Book', $v); assertType('int', $k); }
     foreach ($b->chunk(2) as $c) { assertType('Lib\\BookCollection', $c); }

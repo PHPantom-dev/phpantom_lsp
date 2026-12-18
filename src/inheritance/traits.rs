@@ -25,7 +25,7 @@ use super::generics::{
     method_has_late_bound_generic, method_references_params, property_references_params,
     rebase_late_bound_returns, replace_bare_self_in_method,
 };
-use super::{MergeDedup, TraitContext, enrich_method_arc_from_ancestor};
+use super::{MergeDedup, TraitContext, enrich_method_arc_from_ancestor, late_bound_rebind};
 
 /// Merge all traits used by a class into its method/property/constant lists.
 ///
@@ -189,17 +189,32 @@ pub(crate) fn merge_traits_into(
         // A `static<…>` a trait method returns is written for the trait's
         // templates and names the class using the trait, so it is
         // re-based onto that class's templates as an inherited one is.
-        let rebase_key = std::cell::OnceCell::new();
+        let rebase = std::cell::OnceCell::new();
+        let rebase = |using: &ClassInfo| {
+            rebase.get_or_init(|| {
+                let rebind = late_bound_rebind(using, &trait_info, class_loader);
+                let key = late_bound_rebase_key(using, rebind.as_ref());
+                (rebind, key)
+            })
+        };
         let method_fingerprint = |method: &MethodInfo, using: &ClassInfo| {
             if method_has_late_bound_generic(method) {
-                fp_sub.with_context(rebase_key.get_or_init(|| late_bound_rebase_key(using)))
+                fp_sub.with_context(&rebase(using).1)
             } else {
                 fp_sub
             }
         };
         let substitute = |method: &mut MethodInfo, using: &ClassInfo| {
             apply_substitution_to_method(method, &trait_subs);
-            rebase_late_bound_returns(method, &trait_info.template_params, &trait_subs, using);
+            if method_has_late_bound_generic(method) {
+                rebase_late_bound_returns(
+                    method,
+                    &trait_info.template_params,
+                    rebase(using).0.as_ref(),
+                    &trait_subs,
+                    using,
+                );
+            }
         };
 
         // Merge trait methods — skip if already present.

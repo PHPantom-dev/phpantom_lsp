@@ -214,25 +214,24 @@ No outstanding items.
 
 ## Templates
 
-### B1154. `static<K, V>` on a subclass without templates keeps the parent's key type
+### B1156. `static<K, V>` far above a subclass's binding keeps the old types
 
-**Impact: Medium-High · Complexity: Medium-High**
+**Impact: Low-Medium · Complexity: Medium**
 
 ```php
 /** @extends Collection<int, Price> */
 final class PriceCollection extends Collection {}
-
-$byMarket = $prices->keyBy(fn (Price $price): string => $price->market);
-$byMarket->get('dk');   // Argument 1 ($key) expects int|null, got 'dk'
 ```
 
-`keyBy()` returns `static<TNewKey, TValue>`. `PriceCollection` declares no
-templates, so the result stays a plain `PriceCollection` and its inherited
-members read `TKey` as the `int` of its `@extends`. The object really is a
-`PriceCollection` keyed by strings, so the class must be kept while the
-members it inherits use the `static<…>` arguments. `groupBy()` has the same
-problem. PHPStan types the result the same way and stays silent only
-because it does not check a `TKey|null` parameter strictly.
+A subclass that declares no templates takes the arguments of a `static<…>`
+return in place of its `@extends` binding when the method comes from the
+class it binds, or from a class, interface or trait that one names in its
+own `@extends`, `@implements` or `@use`. A method declared further up,
+such as on an interface the bound class only reaches through another
+interface, still gives the subclass under its old binding. So does a
+subclass that names no binding at all (`class UserBuilder extends
+Builder {}`). Following the template mapping through the whole chain would
+cover both.
 
 ## Framework names in strings
 

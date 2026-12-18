@@ -644,6 +644,20 @@ pub(super) fn resolve_owner_method_call(
         }
     });
 
+    // A `static<…>` re-based onto a subclass without templates names it with
+    // its `@extends` binding replaced, which the call may decide is the
+    // binding it already has.
+    let rebound = method_ref.is_some_and(crate::inheritance::method_has_late_bound_generic);
+    let unrebound = |ty: PhpType| {
+        if rebound {
+            crate::inheritance::without_restated_bindings(&ty, ctx.file.class_loader)
+        } else {
+            ty
+        }
+    };
+    let native_ret_type_string = native_ret_type_string.map(unrebound);
+    let conditional_ret = conditional_ret.map(unrebound);
+
     // When the conditional resolved to a definite, informative type, it
     // wins — resolve the result classes from it directly.
     if let Some(cond_ty) = conditional_ret {
