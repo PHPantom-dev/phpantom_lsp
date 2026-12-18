@@ -217,3 +217,108 @@ async fn a_dormant_test_module_still_declares_its_entity_types() {
             .is_empty()
     );
 }
+
+fn sleeping_workspace(root: &Path) -> Backend {
+    let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
+    backend.set_config(toml::from_str("[indexing]\nsleep-workspace-files = true\n").unwrap());
+    backend
+}
+
+#[test]
+fn only_closed_project_files_sleep_and_a_lookup_wakes_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    let backend = sleeping_workspace(&root);
+    let paths = [
+        "project/Cold.php",
+        "project/Open.php",
+        "project-copy/Other.php",
+    ];
+    let batch: Vec<_> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, file)| {
+            let path = dir.path().join(file);
+            write_file(&path, &format!("<?php class OnDisk{i} {{}}"));
+            (crate::util::path_to_uri(&path), path)
+        })
+        .collect();
+    let closed = &batch[0].0;
+    let open = &batch[1].0;
+    let unsaved = "<?php class InMemory {}";
+    backend
+        .open_files
+        .write()
+        .insert(open.clone(), std::sync::Arc::new(unsaved.to_string()));
+    backend.update_ast(open, unsaved);
+    backend.parse_paths_parallel_with_progress(&batch, None);
+    assert!(backend.dormant_files.read().contains(closed));
+    assert!(backend.symbol_map_for(closed).is_none());
+    assert!(
+        backend
+            .symbol_map_for(open)
+            .unwrap()
+            .matches_source(unsaved)
+    );
+    assert!(!backend.dormant_files.read().contains(open));
+    assert!(backend.symbol_map_for(&batch[2].0).is_some());
+    backend.wake_dormant_files([closed.as_str()]);
+    assert!(backend.symbol_map_for(closed).is_some());
+    assert!(!backend.dormant_files.read().contains(closed));
+}
+
+#[test]
+fn analysis_without_a_reference_index_keeps_workspace_maps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut backend = sleeping_workspace(dir.path());
+    backend.state_mut().skip_reference_index = true;
+    let path = dir.path().join("Example.php");
+    write_file(&path, "<?php class Example {}");
+    let uri = crate::util::path_to_uri(&path);
+    backend.parse_paths_parallel_with_progress(&[(uri.clone(), path)], None);
+    assert!(backend.symbol_map_for(&uri).is_some());
+    assert!(!backend.dormant_files.read().contains(&uri));
+}
+
+#[cfg(feature = "laravel")]
+#[test]
+fn an_index_refresh_keeps_the_callers_of_an_already_open_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = sleeping_workspace(dir.path());
+    let view = "resources/views/shop.blade.php";
+    let template = "{{ $item->name }}";
+    write_file(&dir.path().join(view), template);
+    let target = uri(dir.path(), view);
+    backend
+        .open_files
+        .write()
+        .insert(target.clone(), std::sync::Arc::new(template.to_string()));
+    backend.update_ast(&target, template);
+    let cases = [
+        (
+            "app/Controller.php",
+            "<?php view('shop', ['item' => new Item()]);",
+        ),
+        ("app/Item.php", "<?php class Item { public string $name; }"),
+        ("resources/views/footer.blade.php", "<footer>Text</footer>"),
+    ];
+    let batch: Vec<_> = cases
+        .iter()
+        .map(|(name, source)| {
+            let path = dir.path().join(name);
+            write_file(&path, source);
+            (crate::util::path_to_uri(&path), path)
+        })
+        .collect();
+    backend.parse_paths_parallel_with_progress(&batch, None);
+    assert!(backend.dormant_files.read().contains(&batch[1].0));
+    assert!(backend.symbol_map_for(&batch[0].0).is_some());
+    assert!(backend.symbol_map_for(&batch[2].0).is_some());
+    backend.refresh_blade_injected_vars();
+    assert!(
+        backend
+            .blade_virtual_php(&target)
+            .unwrap()
+            .contains("Item $item")
+    );
+}

@@ -191,6 +191,12 @@ use tower_lsp_server::gen_lsp_types::{
 
 use crate::Backend;
 
+impl crate::symbol_map::SymbolMap {
+    pub(crate) fn renders_named_view(&self) -> bool {
+        false
+    }
+}
+
 impl Backend {
     pub(crate) fn is_blade_file(&self, _uri: &str) -> bool {
         false

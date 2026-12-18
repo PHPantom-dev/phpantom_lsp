@@ -157,6 +157,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and memory
 
+- **Lower memory use for large workspaces.** Set `sleep-workspace-files = true` under `[indexing]` to release parse data for closed files. A search may need to read them again. Contributed by @whallysson
 - **Diagnostics appear sooner.** A file's diagnostics show as soon as it is opened, and after an edit they arrive 250 ms after the last keystroke instead of 500 ms.
 - **Faster startup.** Finding a project's files and reading its configuration files and templates now use every CPU core, which most helps large Drupal and Laravel projects.
 - **Faster workspace indexing.** Indexing a project's files keeps every CPU core busy instead of waiting on each batch to be recorded, which shortens startup most on projects with installed packages in the workspace, such as Drupal core. A large Drupal site indexes about 40% faster.

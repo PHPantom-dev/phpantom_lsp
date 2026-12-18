@@ -1,5 +1,4 @@
-//! Files of an installed package that the workspace index reads and lets
-//! go of again.
+//! Parse data the workspace index can release while retaining declarations and reference candidates.
 //!
 //! A package Composer installed outside the vendor directory (Drupal core
 //! and contributed extensions under the web root, say) is project code to
@@ -14,45 +13,60 @@
 use crate::Backend;
 
 impl Backend {
-    /// Whether `uri` lies in a package Composer installed outside every
-    /// vendor directory.
-    pub(crate) fn is_installed_package_file(&self, uri: &str) -> bool {
-        self.workspace
-            .installed_package_uri_prefixes
-            .lock()
-            .iter()
-            .any(|prefix| uri.starts_with(prefix.as_str()))
+    pub(super) fn dormancy_candidates(&self) -> impl Fn(&str) -> bool + '_ {
+        let installed = self.workspace.installed_package_uri_prefixes.lock().clone();
+        let enabled = !self.skip_reference_index
+            && self.workspace.config.lock().indexing.sleep_workspace_files;
+        let project = if enabled {
+            self.workspace.workspace_root.read().as_deref().map(|root| {
+                (
+                    crate::util::dir_uri_prefix(root),
+                    self.workspace.vendor_uri_prefixes.lock().clone(),
+                )
+            })
+        } else {
+            None
+        };
+        move |uri| {
+            installed.iter().any(|prefix| uri.starts_with(prefix))
+                || project.as_ref().is_some_and(|(root, vendors)| {
+                    uri.starts_with(root)
+                        && !self.is_library_uri_under(uri, vendors)
+                        && !self.is_external_stub_uri(uri)
+                        && !self.is_php_template(uri)
+                })
+        }
     }
 
-    /// Drop what the index keeps resident for each of `uris` that may go
-    /// without it: a file of an installed package that is not open and
-    /// declares nothing a framework index reads its symbol map for.
-    ///
-    /// Its declarations stay in the class, function, and constant indexes,
-    /// and its entries in the reference index, so lookups and searches
-    /// still find it.  The eager pass leaves its classes unresolved until
-    /// something asks for them (see `eager_populate_resolved_classes`).
+    /// Recheck eligibility after publication or a document close. A buffer
+    /// opened in the meantime takes precedence over the on-disk parse.
     pub(crate) fn put_to_sleep<'a>(&self, uris: impl IntoIterator<Item = &'a str>) {
-        let sleepers: Vec<&str> = uris
-            .into_iter()
-            .filter(|uri| {
-                self.is_installed_package_file(uri)
-                    && !self.open_files.read().contains_key(*uri)
-                    && !self.is_declaring_uri(uri)
-                    && !self.holds_wordpress_hooks(uri)
-            })
-            .collect();
-        if sleepers.is_empty() {
+        let eligible = self.dormancy_candidates();
+        let candidates: Vec<_> = uris.into_iter().filter(|uri| eligible(uri)).collect();
+        if candidates.is_empty() {
             return;
         }
-        {
-            let mut files = self.files.write();
-            for uri in &sleepers {
-                files.remove(*uri);
+        let open = self.open_files.read();
+        let mut files = self.files.write();
+        let mut dormant = self.dormant_files.write();
+        for uri in candidates {
+            if open.contains_key(uri)
+                || self.is_declaring_uri(uri)
+                || self.holds_wordpress_hooks(uri)
+                || files.get(uri).is_some_and(|state| {
+                    state.template.is_some()
+                        || state
+                            .symbol_map
+                            .as_ref()
+                            .is_some_and(|map| map.renders_named_view())
+                })
+            {
+                continue;
+            }
+            if let Some((uri, _)) = files.remove_entry(uri) {
+                dormant.insert(uri);
             }
         }
-        let mut dormant = self.dormant_files.write();
-        dormant.extend(sleepers.into_iter().map(str::to_string));
     }
 
     /// Parse each dormant file of `uris` again, so that it has a symbol

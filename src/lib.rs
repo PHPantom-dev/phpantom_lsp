@@ -557,9 +557,8 @@ pub struct BackendState {
     /// `find_implementors`).  Populated in `update_ast_inner` and
     /// `parse_and_cache_content_versioned`.
     pub(crate) parsed_uris: Arc<RwLock<HashSet<String>>>,
-    /// Files of an installed package (see
-    /// [`WorkspaceEnv::installed_package_uri_prefixes`](crate::workspace_env::WorkspaceEnv))
-    /// the workspace index has read and let go of again.
+    /// Files of installed packages and eligible project files whose
+    /// parse data the workspace index has released.
     ///
     /// A Drupal site holds all of core and its tests outside `vendor/`, and
     /// keeping every one of those files' symbol maps resident cost the
