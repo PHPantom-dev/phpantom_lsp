@@ -1,0 +1,20 @@
+// test: a `@use` docblock on an anonymous class substitutes the trait's template
+// feature: completion
+// expect: baz()
+---
+<?php
+
+/** @template T */
+trait HasItem {
+    /** @return T */
+    public function item() {}
+}
+
+class Baz {
+    public function baz(): void {}
+}
+
+$foo = new /** @use HasItem<Baz> */ readonly class {
+    use HasItem;
+};
+$foo->item()-><>

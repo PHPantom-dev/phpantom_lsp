@@ -1,0 +1,24 @@
+// test: an `@implements` docblock between `new` and `class` substitutes the interface's template
+// feature: hover
+// expect: ClassNode
+// expect_absent: $node = Node
+---
+<?php
+namespace App\Rules;
+
+use App\Ast\Node;
+use App\Ast\ClassNode;
+
+/** @template T of Node */
+interface Rule {
+    /** @param T $node */
+    public function process(Node $node): void;
+}
+
+function rule(): Rule {
+    return new /** @implements Rule<ClassNode> */ class implements Rule {
+        public function process(Node $node): void {
+            $<>node;
+        }
+    };
+}

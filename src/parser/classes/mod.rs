@@ -19,6 +19,8 @@ mod members;
 mod methods;
 mod properties;
 
+pub(super) use class_likes::extract_anonymous_class;
+
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 

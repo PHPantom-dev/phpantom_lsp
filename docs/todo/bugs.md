@@ -213,22 +213,6 @@ members it inherits use the `static<…>` arguments. `groupBy()` has the same
 problem. PHPStan types the result the same way and stays silent only
 because it does not check a `TKey|null` parameter strictly.
 
-### B1155. `@implements` on an anonymous class is not read
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @template T of Node */
-interface Rule { /** @param T $node */ public function process(Node $node): void; }
-
-return new /** @implements Rule<ClassNode> */ class implements Rule {
-    public function process(Node $node): void { $node; }   // `Node`, should be `ClassNode`
-};
-```
-
-The docblock between `new` and `class` is where PHPStan reads it from.
-`@extends` and `@use` there need the same.
-
 ## Framework names in strings
 
 No outstanding items.

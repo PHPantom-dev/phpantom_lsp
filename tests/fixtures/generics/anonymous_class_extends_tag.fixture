@@ -1,0 +1,21 @@
+// test: an `@extends` docblock before an anonymous class's attributes substitutes the parent's template
+// feature: completion
+// expect: baz()
+---
+<?php
+
+/** @template T */
+abstract class Bar {
+    /** @return T */
+    public function bar() {}
+}
+
+class Baz {
+    public function baz(): void {}
+}
+
+$foo = new /** @extends Bar<Baz> */ #[\AllowDynamicProperties] class extends Bar {
+    public function run(): void {
+        $this->bar()-><>
+    }
+};

@@ -1,0 +1,23 @@
+// test: a docblock before `new` is not read as the anonymous class's own
+// feature: completion
+// expect_absent: baz()
+---
+<?php
+
+/** @template T */
+abstract class Bar {
+    /** @return T */
+    public function bar() {}
+}
+
+class Baz {
+    public function baz(): void {}
+}
+
+function make() {
+    return /** @extends Bar<Baz> */ new class extends Bar {
+        public function run(): void {
+            $this->bar()-><>
+        }
+    };
+}

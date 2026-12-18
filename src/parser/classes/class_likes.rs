@@ -283,6 +283,105 @@ pub(super) fn extract_class<'a>(
     }
 }
 
+/// The [`ClassInfo`] of an anonymous class (`new class { … }`).
+///
+/// Its docblock sits between `new` and `class` (before any attributes
+/// or modifiers), which is where PHPStan reads it from too.
+/// The class is named `__anonymous@<offset>` so that `$this` inside its
+/// body can be found by offset.
+pub(in crate::parser) fn extract_anonymous_class<'a>(
+    anon: &AnonymousClass<'a>,
+    doc_ctx: Option<&DocblockCtx<'a>>,
+) -> ClassInfo {
+    let parent_class = anon
+        .extends
+        .as_ref()
+        .and_then(|ext| ext.types.first().map(|ident| atom_bytes(ident.value())));
+
+    let mut interfaces: Vec<Atom> = anon
+        .implements
+        .as_ref()
+        .map(|imp| {
+            imp.types
+                .iter()
+                .map(|ident| atom_bytes(ident.value()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let doc_anchor = anon
+        .attribute_lists
+        .first()
+        .map(HasSpan::span)
+        .or_else(|| anon.modifiers.first().map(HasSpan::span))
+        .unwrap_or(anon.class.span);
+    let doc_info = extract_class_docblock(&doc_anchor, doc_ctx);
+
+    let ExtractedMembers {
+        methods,
+        properties,
+        constants,
+        used_traits,
+        trait_precedences,
+        trait_aliases,
+        inline_use_generics,
+    } = Backend::extract_class_like_members(
+        anon.members.iter(),
+        doc_ctx,
+        &doc_info.template_params,
+        &doc_info.template_param_bounds,
+    );
+    add_implicit_stringable(&mut interfaces, &methods);
+
+    let mut use_generics = doc_info.use_generics;
+    use_generics.extend(inline_use_generics);
+
+    let start_offset = anon.left_brace.start.offset;
+    let depr = merge_deprecation_info(doc_info.deprecation_message, &anon.attribute_lists, doc_ctx);
+    ClassInfo {
+        kind: ClassLikeKind::Class,
+        name: atom(&format!("{ANONYMOUS_CLASS_PREFIX}{start_offset}")),
+        methods: crate::types::into_arcs(methods).into(),
+        properties: crate::types::into_arcs(properties).into(),
+        constants: crate::types::into_arcs(constants).into(),
+        start_offset,
+        end_offset: anon.right_brace.end.offset,
+        // An anonymous class has no name to jump to, so no keyword
+        // offset: 0 means "not available".
+        keyword_offset: 0,
+        decl_start_offset: start_offset,
+        parent_class,
+        interfaces,
+        used_traits,
+        mixins: doc_info.mixins,
+        mixin_generics: doc_info.mixin_generics,
+        is_final_by_doc: doc_info.is_final,
+        is_readonly: anon.modifiers.contains_readonly(),
+        allows_dynamic_properties: crate::parser::has_allow_dynamic_properties_attribute(
+            &anon.attribute_lists,
+            doc_ctx,
+        ),
+        deprecation_message: depr.message,
+        deprecated_replacement: depr.replacement,
+        links: doc_info.links,
+        see_refs: doc_info.see_refs,
+        template_params: doc_info.template_params,
+        template_param_bounds: doc_info.template_param_bounds,
+        template_param_defaults: doc_info.template_param_defaults,
+        covariant_template_mask: doc_info.covariant_template_mask,
+        extends_generics: doc_info.extends_generics,
+        implements_generics: doc_info.implements_generics,
+        use_generics,
+        type_aliases: doc_info.type_aliases,
+        trait_precedences,
+        trait_aliases,
+        class_docblock: doc_info.raw_docblock,
+        class_docblock_start: doc_info.docblock_start,
+        doc_members: doc_info.doc_members,
+        ..Default::default()
+    }
+}
+
 /// The [`ClassInfo`] of an `interface` declaration.
 pub(super) fn extract_interface<'a>(
     iface: &'a Interface<'a>,
