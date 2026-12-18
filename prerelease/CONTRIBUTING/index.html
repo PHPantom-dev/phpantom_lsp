@@ -1757,6 +1757,7 @@ fork and Dependabot PRs use the summaries.</p>
 <li>Keep the details a user acts on: config keys, CLI flags, and a short code example when it makes the change concrete. One headline number is enough for a performance entry.</li>
 <li>If a section groups its entries under <code>####</code> headings (Laravel, Blade templates, Type inference, Diagnostics, Performance and memory, and so on), put your entry under the matching one. Related fixes can share one entry.</li>
 <li>End with <code>Contributed by @username</code> if you are not the maintainer. Don't reference the issue a change fixes.</li>
+<li>When the change fixes or implements a GitHub issue opened by someone other than the maintainer, also end with <code>Reported by @username</code>, after any <code>Contributed by</code>. Skip it when the reporter and the contributor are the same person.</li>
 </ul>
 <p>Example:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">-</span><span class="w"> </span><span class="gs">**`analyze` takes more than one path.**</span> <span class="sb">`phpantom_lsp analyze app/ lib/Helper.php tests/`</span> checks everything named, so a pre-commit hook or CI step can pass only the changed files.
