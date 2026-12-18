@@ -572,6 +572,20 @@ pub(crate) fn process_foreach<'b>(
     // the pre-loop scope, which reads a key only the body holds afresh.
     let mut carried: Vec<(&str, Vec<ResolvedType>)> = Vec::new();
     let exit_frame = ExitFrameGuard::push(ctx.flow);
+    if let (Some((array, key_var)), Some(value_var)) = (
+        own_key_write_target.as_ref(),
+        binding.value_var_name.as_ref(),
+    ) {
+        set_visited_entry(
+            ctx.flow,
+            VisitedEntry {
+                element: format!("{array}[{key_var}]"),
+                array: array.clone(),
+                key_var: key_var.clone(),
+                value_var: value_var.clone(),
+            },
+        );
+    }
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
@@ -876,6 +890,16 @@ fn with_element_type(array: &PhpType, element: &PhpType) -> Option<PhpType> {
         .map(|member| {
             if member.as_unsealed_shape().is_some() {
                 return None;
+            }
+            // An array that says nothing about its entries holds `element`
+            // in each, under the keys it had.
+            if let TypeKind::Named(name) = member.kind()
+                && matches!(
+                    name.as_str(),
+                    "array" | "non-empty-array" | "list" | "non-empty-list"
+                )
+            {
+                return Some(PhpType::generic_atom(*name, vec![element.clone()]));
             }
             let TypeKind::Generic(generic) = member.kind() else {
                 return None;

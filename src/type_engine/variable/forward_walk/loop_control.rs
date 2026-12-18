@@ -14,6 +14,32 @@ pub(crate) struct ExitEdges {
     /// the end of the loop body, which is what the back edge and the
     /// exit condition both see.
     pub continues: Vec<ScopeState>,
+    /// The entry a keyed `foreach` over an array's own keys is visiting;
+    /// see [`set_visited_entry`].
+    visited_entry: Option<VisitedEntry>,
+}
+
+/// The entry a keyed `foreach` visits on each pass: the array, the key
+/// variable, and the value variable it binds to what is there.
+pub(crate) struct VisitedEntry {
+    pub array: String,
+    pub key_var: String,
+    pub value_var: String,
+    /// `array[key_var]`, the synthetic key of the entry.
+    pub element: String,
+}
+
+/// Tell the innermost frame which entry its loop is visiting.
+///
+/// A `continue` that left the entry as the loop found it has nothing
+/// recorded under the entry's key, so the join at the end of the body
+/// would forget what every other path wrote there. The value variable
+/// still stands for the entry on such a path, narrowed by what the body
+/// proved about it, so the edge takes its type for the entry.
+pub(crate) fn set_visited_entry(flow: &WalkFlow, entry: VisitedEntry) {
+    if let Some(frame) = flow.exit_edges.borrow_mut().last_mut() {
+        frame.visited_entry = Some(entry);
+    }
 }
 
 /// An open exit-edge frame for a loop or `switch` whose body is being
@@ -149,9 +175,21 @@ pub(crate) fn record_exit_edge(
     let frame = &mut frames[index];
     if is_break {
         frame.breaks.push(scope.clone());
-    } else {
-        frame.continues.push(scope.clone());
+        return;
     }
+    let mut state = scope.clone();
+    if let Some(entry) = &frame.visited_entry
+        && !state.contains(&entry.element)
+        && state.is_existing_key(&entry.array, &entry.key_var)
+        && state.holds_same_keys(&entry.value_var, &entry.element)
+    {
+        let value = state.get(&entry.value_var);
+        if !value.is_empty() {
+            let value = value.to_vec();
+            state.set(&entry.element, value);
+        }
+    }
+    frame.continues.push(state);
 }
 
 /// The integer level of a `break`/`continue`, when it is written as a

@@ -1,0 +1,19 @@
+// test: a `continue` after the value variable was reassigned leaves the skipped entries as they were
+// feature: hover
+// expect: $items = list<string|Foo>
+---
+<?php
+
+class Foo {}
+
+/** @param list<string|Foo> $items */
+function f(array $items): void {
+    foreach ($items as $i => $item) {
+        if (!is_string($item)) {
+            $item = 1;
+            continue;
+        }
+        $items[$i] = new Foo();
+    }
+    $<>items;
+}

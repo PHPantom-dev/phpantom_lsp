@@ -1,0 +1,12 @@
+// test: a loop that rewrites every entry of an array with no element type gives it the written type
+// feature: hover
+// expect: $untyped = array<Foo>
+---
+<?php
+
+class Foo {}
+
+function f(array $untyped): void {
+    foreach ($untyped as $i => $item) { $untyped[$i] = new Foo(); }
+    $<>untyped;
+}

@@ -48,6 +48,17 @@ impl ScopeState {
         })
     }
 
+    /// Whether `a` and `b` are known to hold the same keys, as the value
+    /// variable a keyed `foreach` binds and the entry it was read from do
+    /// until either is written.
+    pub fn holds_same_keys(&self, a: &str, b: &str) -> bool {
+        self.key_facts.as_ref().is_some_and(|facts| {
+            facts.key_set_aliases.iter().any(|(x, y)| {
+                (x.as_str() == a && y.as_str() == b) || (x.as_str() == b && y.as_str() == a)
+            })
+        })
+    }
+
     /// Record that a `foreach` over `subject` just bound `key_var` to one of
     /// its keys, and `value_var` (when there is one) to the entry there.
     ///

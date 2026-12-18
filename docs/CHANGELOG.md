@@ -426,6 +426,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Arrays
 
+- **A loop that replaces every entry it does not skip.** After `foreach ($items as $i => $item) { if (!is_string($item)) { continue; } $items[$i] = new Foo(); }` over a `list<string|Foo>`, `$items` is `list<Foo>`, since the entries the loop skips are already `Foo`. A loop that replaces every entry of a plain `array` now gives it the type written, such as `array<Foo>`.
 - **A union of array shapes keeps which values go together.** `array{Foo, true}|array{Foo|null, false}` is no longer read as `array{Foo|null, bool}`, so after `[$foo, $ok] = $r`, checking `$ok` narrows `$foo` to `Foo`. The same holds for the shapes a closure returns when they bind a template, and each `return` of such a closure now keeps what the checks before it proved.
 - **Spreading an array whose size varies.** With `$l` either `[1, 2]` or `[1, 2, 3]`, `[...$l, $x]` is now `list{0: 1, 1: 2, 2: int, 3?: int}` rather than a list of all the values, and a spread of a shape with an optional entry keeps the shape the same way.
 - **A write through a key whose value is unknown reaches the entries it may name.** After `$a['x'] = 1; $a[$key] = 'c';` with a string `$key`, `$a['x']` is `1|'c'`, and the other way round a write to `$a['x']` changes what `$a[$key]` reads. A key that cannot name the entry, such as an integer or a `numeric-string` against `'x'`, leaves it alone.

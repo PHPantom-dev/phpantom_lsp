@@ -1,0 +1,16 @@
+// test: a loop that rewrites every entry it does not skip with `continue` keeps what the skipped entries were narrowed to
+// feature: hover
+// expect: $items = list<Foo>
+---
+<?php
+
+class Foo {}
+
+/** @param list<string|Foo> $items */
+function f(array $items): void {
+    foreach ($items as $i => $item) {
+        if (!is_string($item)) { continue; }
+        $items[$i] = new Foo();
+    }
+    $<>items;
+}

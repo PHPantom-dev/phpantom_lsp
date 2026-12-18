@@ -99,30 +99,7 @@ string. A variable key (`$items[$i]`) does not reach the shapes at all.
 
 ## Array types
 
-### B1153. A loop that replaces every element keeps the old element type after a `continue`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param list<string|Foo> $items */
-function f(array $items, array $untyped): void {
-    foreach ($items as $i => $item) {
-        if (!is_string($item)) { continue; }
-        $items[$i] = new Foo();
-    }
-    $items;     // `list<string|Foo>`, should be `list<Foo>`
-
-    foreach ($untyped as $i => $item) { $untyped[$i] = new Foo(); }
-    $untyped;   // `non-empty-array`, should be `array<Foo>`
-}
-```
-
-A loop that writes `$items[$i]` unconditionally already gives the new
-element type. At a `continue`, the element at the loop's own key is what
-the value variable was narrowed to there (`Foo`), so the result is the
-union of the element type over every path that ends an iteration. For an
-array without a declared element type the written type is lost, and the
-array is said to be non-empty although the loop may not have run.
+No outstanding items.
 
 ## Enums
 
