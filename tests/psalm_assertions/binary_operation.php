@@ -410,7 +410,7 @@ namespace PsalmTest_binary_operation_41 {
     $c = 0 ** -INF;
     echo $a, $b, $c;
 
-    assertType('float', $a); // SKIP: PHPantom gives `int|float`
+    assertType('float', $a);
     assertType('float', $b);
     assertType('float', $c);
 }
@@ -637,7 +637,8 @@ namespace PsalmTest_binary_operation_52 {
 
     // Psalm says `int`. PHPantom is more precise: it keeps the literal.
     assertType('9223372036854775807', $a);
-    assertType('float', $b); // SKIP: PHPantom gives `int`
+    // Psalm says `float`. PHPantom is more precise: it keeps the literal.
+    assertType('9.223372036854776e18', $b);
 }
 
 // Test: IntOverflowPowSub

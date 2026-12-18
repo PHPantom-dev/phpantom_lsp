@@ -103,7 +103,7 @@ function sealedArrayFlip(array $sealed, array $unsealed): void
 function intStringArrayFlip(array $constantIntStrings, array $numericStrings, array $sealedIntStrings): void
 {
 	assertType('array{1: 0, 2: 1}', array_flip(['1', '2']));
-	assertType('array<1|2, int<0, max>>', array_flip($constantIntStrings)); // SKIP: PHPantom gives `array<'1'|'2', int<0, max>>`
-	assertType('array<int|numeric-string, int<0, max>>', array_flip($numericStrings)); // SKIP: PHPantom gives `array<numeric-string, int<0, max>>`
+	assertType('array<1|2, int<0, max>>', array_flip($constantIntStrings));
+	assertType('array<int|numeric-string, int<0, max>>', array_flip($numericStrings));
 	assertType('array{1: 0, 2: 1}', array_flip($sealedIntStrings));
 }

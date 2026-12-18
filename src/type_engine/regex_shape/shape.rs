@@ -441,7 +441,7 @@ impl Analysis {
                 .find(|(o, _)| *o == g)
                 .map_or_else(|| self.groups[g].value.clone(), |(_, t)| t.clone());
             let value = if matches_all {
-                match_all_group_value(base, flags, optional, is_trailing)
+                match_all_group_value(base, flags, optional, is_trailing, is_last)
             } else {
                 let base = if !is_last && !unmatched_as_null && optional {
                     or_unmatched(base)
@@ -483,18 +483,23 @@ impl Analysis {
             );
         }
         if !self.marks.is_empty() {
-            let marks = self
-                .marks
-                .iter()
-                .map(PhpType::literal_string_value)
-                .collect();
-            set_entry(
-                &mut entries,
-                "MARK".to_string(),
-                PhpType::union(marks),
-                true,
-                false,
+            let marks = PhpType::union(
+                self.marks
+                    .iter()
+                    .map(PhpType::literal_string_value)
+                    .collect(),
             );
+            // In pattern order `MARK` holds the mark of each match that set
+            // one, keyed by the match's index.
+            let marks = if matches_all && !set_order {
+                PhpType::generic(
+                    "non-empty-array",
+                    vec![PhpType::int_range("0", "max"), marks],
+                )
+            } else {
+                marks
+            };
+            set_entry(&mut entries, "MARK".to_string(), marks, true, false);
         }
         entries
     }
@@ -755,10 +760,20 @@ fn subject_value_type(subject: &PhpType, flags: i64, matches_all: bool) -> PhpTy
 }
 
 /// One `preg_match_all` group entry.
-fn match_all_group_value(base: PhpType, flags: i64, optional: bool, is_trailing: bool) -> PhpType {
+///
+/// In set order a match leaves out the unmatched groups at its end, but an
+/// unmatched group before one that matched is still there, as `''`. Only
+/// the last group is never there unmatched.
+fn match_all_group_value(
+    base: PhpType,
+    flags: i64,
+    optional: bool,
+    is_trailing: bool,
+    is_last: bool,
+) -> PhpType {
     let unmatched_as_null = flags & PREG_UNMATCHED_AS_NULL != 0;
     let set_order = flags & PREG_SET_ORDER != 0;
-    let mut value = if !unmatched_as_null && optional && (!set_order || !is_trailing) {
+    let mut value = if !unmatched_as_null && optional && (!set_order || !is_last) {
         with_flags(or_unmatched(base), flags)
     } else if !is_trailing && unmatched_as_null && !optional && flags & PREG_OFFSET_CAPTURE == 0 {
         base

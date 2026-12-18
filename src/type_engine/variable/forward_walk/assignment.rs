@@ -272,6 +272,9 @@ pub(crate) fn process_assignment_expr<'b>(
         // `$ok = ($x = $map[$key])->truthy();`.  A right-hand side that
         // *is* an assignment is left to the chain handling below, which
         // knows shapes (destructuring, indexed writes) this does not.
+        // The keys of an element written run before the value does:
+        // `$a[$i++] = $i` stores `1` under `0`.
+        let key_types = process_write_keys(assignment.lhs, scope, ctx);
         let mut expr_types = if matches!(
             crate::parser::unwrap_parens(assignment.rhs),
             Expression::Assignment(_)
@@ -280,6 +283,7 @@ pub(crate) fn process_assignment_expr<'b>(
         } else {
             process_expr(assignment.rhs, scope, ctx)
         };
+        expr_types.extend(key_types);
 
         if let Some(name) = variable_variable_write_target(assignment.lhs) {
             if matches!(
@@ -295,8 +299,7 @@ pub(crate) fn process_assignment_expr<'b>(
         if !assignment.operator.is_assign() {
             // Compound assignment: $x op= expr.
             // The type depends on the operator.
-            process_compound_assignment(assignment, scope, ctx);
-            walk_array_write_keys(assignment.lhs, scope, ctx);
+            process_compound_assignment(assignment, scope, ctx, Some(&expr_types));
             return;
         }
 
@@ -331,14 +334,12 @@ pub(crate) fn process_assignment_expr<'b>(
         // Array key assignment: `$var['key'] = expr;`
         if let Expression::ArrayAccess(array_access) = assignment.lhs {
             process_array_key_assignment(array_access, assignment, scope, ctx, Some(&expr_types));
-            walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 
         // Array push: `$var[] = expr;` and `$var['a'][$i][] = expr;`
         if let Expression::ArrayAppend(array_append) = assignment.lhs {
             process_array_append(array_append, assignment, scope, ctx, Some(&expr_types));
-            walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 
@@ -696,7 +697,7 @@ fn process_reference_assignment<'b>(
             if condition_facts::is_member_path_key(&base) {
                 return false;
             }
-            let keys = super::array_assignment::array_write_keys(&chain, &[], scope, ctx);
+            let keys = super::array_assignment::array_write_keys(&chain, &[], scope, ctx, None);
             let mut element = resolve_rhs_with_scope(target, scope, ctx);
             // Taking a reference to a missing element creates it, holding
             // `null`.  Only a literal key says which entry that is; a
@@ -712,6 +713,7 @@ fn process_reference_assignment<'b>(
                     element.clone(),
                     scope,
                     ctx,
+                    None,
                 );
             }
             // `$node = &$node['children'][$k]` walks a reference down into
@@ -1183,6 +1185,7 @@ pub(crate) fn process_compound_assignment<'b>(
     assignment: &'b Assignment<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    expr_types: Option<&ExprTypes>,
 ) {
     use mago_syntax::cst::assignment::AssignmentOperator;
 
@@ -1195,10 +1198,16 @@ pub(crate) fn process_compound_assignment<'b>(
             if matches!(assignment.operator, AssignmentOperator::Coalesce(_)) =>
         {
             let combined = coalesce_assign_value(
-                resolve_rhs_with_scope(assignment.lhs, scope, ctx),
-                resolve_rhs_with_scope(assignment.rhs, scope, ctx),
+                resolve_rhs_with_types(assignment.lhs, scope, ctx, expr_types),
+                resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types),
             );
-            super::array_assignment::process_array_key_write(array_access, combined, scope, ctx);
+            super::array_assignment::process_array_key_write(
+                array_access,
+                combined,
+                scope,
+                ctx,
+                expr_types,
+            );
             return;
         }
         // `$this->regexp ??= $this->generate();` leaves the property
@@ -1223,10 +1232,10 @@ pub(crate) fn process_compound_assignment<'b>(
         ) => {
             if let Some(result_type) = compound_assignment_result(
                 &assignment.operator,
-                || resolve_rhs_with_scope(assignment.lhs, scope, ctx),
-                || resolve_rhs_with_scope(assignment.rhs, scope, ctx),
+                || resolve_rhs_with_types(assignment.lhs, scope, ctx, expr_types),
+                || resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types),
             ) {
-                write_back_element_or_member(assignment.lhs, result_type, scope, ctx);
+                write_back_element_or_member(assignment.lhs, result_type, scope, ctx, expr_types);
             }
             return;
         }
@@ -1343,12 +1352,16 @@ pub(crate) fn compound_target_after_write<'b>(
 /// (`$this->p`, `self::$p`) that `lhs` names, the write-back an increment
 /// or an arithmetic compound assignment performs on it.
 ///
+/// `key_types` holds the values of an element's keys evaluated before the
+/// write (see [`process_write_keys`]).
+///
 /// Returns `false` when `lhs` is neither, leaving it to the caller.
 pub(crate) fn write_back_element_or_member<'b>(
     lhs: &'b Expression<'b>,
     value: PhpType,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
 ) -> bool {
     match lhs {
         Expression::ArrayAccess(array_access) => {
@@ -1357,6 +1370,7 @@ pub(crate) fn write_back_element_or_member<'b>(
                 vec![ResolvedType::from_type_string(value)],
                 scope,
                 ctx,
+                key_types,
             );
             true
         }

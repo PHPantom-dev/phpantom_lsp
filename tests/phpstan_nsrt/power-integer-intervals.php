@@ -16,7 +16,7 @@ use function PHPStan\Testing\assertType;
 function doFoo(int $int, float $float, $zeroToTen, $zeroToThree, $minusFiveToFive, $minusThreeToMinusTwo, $negative, $fromIntMin, string $numericString): void
 {
 	// null and false are 0 as a base: 0 ** 0 is 1, 0 ** 1 is 0
-	assertType('0|1', null ** $zeroToTen); // PHPStan says `int<0, 1>`; the same type spelled differently
+	assertType('int<0, 1>', null ** $zeroToTen);
 	assertType('int<0, 1>', false ** $zeroToTen);
 	assertType('int<0, 1>', 0 ** $zeroToTen);
 	assertType('int<0, 10000000000>', $zeroToTen ** $zeroToTen);

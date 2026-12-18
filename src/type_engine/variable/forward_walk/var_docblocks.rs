@@ -350,7 +350,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
                 }
 
                 apply_preceding_var_docblocks(further, scope, ctx);
-                process_array_key_write(array_access, resolved, scope, ctx);
+                process_array_key_write(array_access, resolved, scope, ctx, None);
                 return VarOverrideResult::NoVar;
             }
         } else if let Expression::Variable(Variable::Direct(dv)) = expr {

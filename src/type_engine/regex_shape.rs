@@ -27,7 +27,7 @@ use mago_syntax::cst::{
 };
 
 use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
-use crate::php_type::{PhpType, ShapeEntry};
+use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 
 mod parse;
 mod shape;
@@ -436,6 +436,41 @@ pub(crate) fn any_flags_matches_type() -> PhpType {
 /// type describes already.
 pub(crate) fn no_match_type(matches_all: bool) -> Option<PhpType> {
     (!matches_all).then(|| PhpType::array_shape(Vec::new()))
+}
+
+/// What `$matches` holds once `preg_match_all` found at least one match:
+/// the list of matches (set order), or each group's list of results
+/// (pattern order), has an entry. `preg_match`'s result is left as it is.
+pub(crate) fn with_a_match(matched: PhpType, matches_all: bool) -> PhpType {
+    if !matches_all {
+        return matched;
+    }
+    let member_with_a_match = |member: &PhpType| match member.kind() {
+        TypeKind::ArrayShape(entries, _) => PhpType::array_shape_ordered(
+            entries
+                .iter()
+                .map(|entry| ShapeEntry {
+                    value_type: entry.value_type.non_empty_array_form(),
+                    ..entry.clone()
+                })
+                .collect(),
+            member.key_order(),
+        ),
+        TypeKind::Generic(generic) if generic.name == "array" && generic.args.len() == 2 => {
+            PhpType::generic_array(
+                generic.args[0].clone(),
+                generic.args[1].non_empty_array_form(),
+            )
+        }
+        _ => member.non_empty_array_form(),
+    };
+    PhpType::union(
+        matched
+            .union_members()
+            .into_iter()
+            .map(member_with_a_match)
+            .collect(),
+    )
 }
 
 /// What `$matches` holds after a call whose outcome is not known: either what

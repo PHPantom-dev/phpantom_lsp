@@ -947,11 +947,11 @@ function test(bool $flag, ?int $nullable_key, string $broad_string_key) {
         resolve_literal_test_var(content, "$cast_map"),
         "array{1: 'x'}"
     );
-    // An int-typed step expression keeps its own key domain rather than
-    // falling back to `array-key`.
+    // A step expression writes under the key it yields: `++$line` from `0`
+    // is `1`.
     assert_eq!(
         resolve_literal_test_var(content, "$pre_increment_map"),
-        "non-empty-array<int, 'x'>"
+        "array{1: 'x'}"
     );
     assert_eq!(
         resolve_literal_test_var(content, "$post_increment_map"),

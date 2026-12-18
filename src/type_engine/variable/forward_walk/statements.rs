@@ -386,10 +386,10 @@ pub(crate) fn process_expression_statement<'b>(
                 }
             }
             None => {
-                process_discarded_expr(value, scope, ctx);
                 if let Expression::Assignment(assignment) = expr {
-                    walk_array_write_keys(assignment.lhs, scope, ctx);
+                    process_write_keys(assignment.lhs, scope, ctx);
                 }
+                process_discarded_expr(value, scope, ctx);
             }
         }
     }

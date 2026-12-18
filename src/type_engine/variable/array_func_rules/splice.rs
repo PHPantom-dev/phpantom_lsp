@@ -121,7 +121,10 @@ fn splice_shape(
     };
 
     let mut results: Vec<PhpType> = Vec::new();
-    for replacement in replacement.union_members() {
+    // Which replacement alternative each result came from, so each one's
+    // shapes fold on their own and keep its values together.
+    let mut sources: Vec<usize> = Vec::new();
+    for (source, replacement) in replacement.union_members().into_iter().enumerate() {
         let inserted = inserted_entries(replacement)?;
         let mut spliced: Vec<Spliced> = Vec::new();
         let mut has_inserted = false;
@@ -178,6 +181,7 @@ fn splice_shape(
                 for shape in shapes {
                     if !results.contains(&shape) {
                         results.push(shape);
+                        sources.push(source);
                     }
                 }
             }
@@ -185,6 +189,7 @@ fn splice_shape(
                 let result = generic_spliced_array(&spliced, replacement);
                 if !results.contains(&result) {
                     results.push(result);
+                    sources.push(source);
                 }
             }
         }
@@ -225,9 +230,24 @@ fn splice_shape(
             array
         });
     }
-    // The shapes each replacement and each set of its optional entries
-    // leaves fold into as few as describe them, as PHPStan joins them.
-    Some(PhpType::fold_key_subset_shapes(results))
+    // The shapes each set of a replacement's optional entries leaves fold
+    // into as few as describe them, as PHPStan joins them.
+    let mut folded: Vec<PhpType> = Vec::new();
+    let mut groups: Vec<(usize, Vec<PhpType>)> = Vec::new();
+    for (result, source) in results.into_iter().zip(sources) {
+        match groups.iter_mut().find(|(seen, _)| *seen == source) {
+            Some((_, group)) => group.push(result),
+            None => groups.push((source, vec![result])),
+        }
+    }
+    for (_, group) in groups {
+        for member in PhpType::fold_key_subset_shapes(group).union_members() {
+            if !folded.contains(member) {
+                folded.push(member.clone());
+            }
+        }
+    }
+    Some(PhpType::union(folded))
 }
 
 /// What one alternative of a replacement puts into the array.

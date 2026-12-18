@@ -456,7 +456,7 @@ namespace PsalmTest_template_function_template_17 {
     $a = my_array_pop($b);
 
     assertType('mixed', $a);
-    assertType('array<array-key, mixed>', $b); // SKIP: PHPantom gives `mixed`
+    assertType('array<array-key, mixed>', $b);
 }
 
 // Test: genericArrayPop
@@ -477,7 +477,8 @@ namespace PsalmTest_template_function_template_18 {
 
     // Psalm says `int|null`. PHPantom is more precise: it keeps the literal.
     assertType('5|6|null', $a);
-    assertType('array<string, int>', $b); // SKIP: PHPantom gives `array{a: 5, c: 6}`
+    // Psalm says `array<string, int>`. PHPantom is more precise: it keeps the literals.
+    assertType("array<'a'|'c', 5|6>", $b);
 }
 
 // Test: templatedInterfaceMethodInheritReturnType

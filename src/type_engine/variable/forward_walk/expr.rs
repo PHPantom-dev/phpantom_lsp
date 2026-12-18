@@ -68,6 +68,11 @@ impl ExprTypes {
         self.insert_spanned((span.start.offset, span.end.offset), types);
     }
 
+    /// Add every type `other` recorded.
+    pub(crate) fn extend(&mut self, other: ExprTypes) {
+        self.0.extend(other.0);
+    }
+
     /// [`Self::insert`] for a node whose span the caller already knows.
     fn insert_spanned(&mut self, (start, end): (u32, u32), types: Vec<ResolvedType>) {
         if types.is_empty() {
@@ -101,6 +106,46 @@ pub(crate) fn process_expr<'b>(
     let mut walk = ExprWalk::default();
     walk.expr(expr, scope, ctx);
     walk.types
+}
+
+/// Evaluate the keys of the array write `target` (`$a[$i++][f()] = …`),
+/// which PHP does before the value written: each key in turn, leftmost
+/// first, so a key reads what the keys before it wrote. A key that is a
+/// plain variable is read only when the write lands, after the value, so
+/// it is left for the write to resolve then.
+///
+/// Returns the keys' values as they were where each ran, for the write to
+/// resolve them with.
+pub(crate) fn process_write_keys<'b>(
+    target: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> ExprTypes {
+    let mut walk = ExprWalk::default();
+    walk.write_keys(target, scope, ctx);
+    walk.types
+}
+
+/// The keys of the array write `target` that run before the value it
+/// writes, leftmost first: every key that is neither a literal nor a plain
+/// variable. Empty when `target` is not an array element.
+fn evaluated_write_keys<'b>(target: &'b Expression<'b>) -> Vec<&'b Expression<'b>> {
+    let mut keys: Vec<&'b Expression<'b>> = Vec::new();
+    let mut current = match target {
+        Expression::ArrayAppend(append) => append.array,
+        _ => target,
+    };
+    while let Expression::ArrayAccess(access) = current {
+        if !matches!(
+            access.index,
+            Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
+        ) {
+            keys.push(access.index);
+        }
+        current = access.array;
+    }
+    keys.reverse();
+    keys
 }
 
 /// [`process_expr`] for an expression statement, which throws the value of
@@ -386,6 +431,23 @@ impl<'b> ExprWalk<'b> {
         wrote || exits
     }
 
+    /// [`process_write_keys`] within this walk: the keys of `target` are
+    /// evaluated, and what ran before them typed against the scope it
+    /// read, before anything the walk evaluates next can write.
+    fn write_keys(
+        &mut self,
+        target: &'b Expression<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        let mut result = ExprResult::default();
+        for key in evaluated_write_keys(target) {
+            result = result.or(self.expr(key, scope, ctx));
+        }
+        self.flush(scope, ctx);
+        result
+    }
+
     /// Record the value an assignment yields, and the write it makes.
     #[inline(never)]
     fn assignment(
@@ -395,8 +457,10 @@ impl<'b> ExprWalk<'b> {
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
-        // The assigned value runs first, and can itself assign:
-        // `if ($a = $b = expr())`, `if ($a = ($b = f())->m())`.
+        // The keys of an element written run first, then the assigned
+        // value, which can itself assign: `if ($a = $b = expr())`,
+        // `if ($a = ($b = f())->m())`.
+        self.write_keys(assignment.lhs, scope, ctx);
         self.expr(assignment.rhs, scope, ctx);
         if let Some(name) = variable_variable_write_target(assignment.lhs) {
             self.write(expr, scope, ctx);
@@ -430,12 +494,10 @@ impl<'b> ExprWalk<'b> {
                         ctx,
                         Some(&self.types),
                     );
-                    walk_array_write_keys(assignment.lhs, scope, ctx);
                 }
                 Expression::ArrayAppend(array_append) => {
                     self.write(expr, scope, ctx);
                     process_array_append(array_append, assignment, scope, ctx, Some(&self.types));
-                    walk_array_write_keys(assignment.lhs, scope, ctx);
                 }
                 Expression::Access(
                     Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
@@ -453,8 +515,7 @@ impl<'b> ExprWalk<'b> {
             // for the `$x ??= …` idiom is the `null` the fallback exists
             // to replace.
             self.write(expr, scope, ctx);
-            process_compound_assignment(assignment, scope, ctx);
-            walk_array_write_keys(assignment.lhs, scope, ctx);
+            process_compound_assignment(assignment, scope, ctx, Some(&self.types));
             // An arithmetic or `.=` target already holds the result, and
             // re-applying the operator to it would count the write twice.
             if let Some(value) = compound_target_after_write(assignment, scope, ctx) {
@@ -510,7 +571,13 @@ impl<'b> ExprWalk<'b> {
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
-        let operand_result = self.expr(operand, scope, ctx);
+        // An element's keys run first; the element itself is read where
+        // the step lands, through the plain-variable keys as they are then.
+        let operand_result = if matches!(operand, Expression::ArrayAccess(_)) {
+            self.write_keys(operand, scope, ctx)
+        } else {
+            self.expr(operand, scope, ctx)
+        };
         let Expression::Variable(Variable::Direct(dv)) = operand else {
             return self
                 .step_element_or_member(expr, operand, step, prefix, scope, ctx)
@@ -563,7 +630,7 @@ impl<'b> ExprWalk<'b> {
         ) {
             return None;
         }
-        let old = resolve_rhs_with_scope(operand, scope, ctx);
+        let old = resolve_rhs_with_types(operand, scope, ctx, Some(&self.types));
         if old.is_empty() {
             return None;
         }
@@ -574,7 +641,7 @@ impl<'b> ExprWalk<'b> {
         } else {
             old
         };
-        write_back_element_or_member(operand, stepped, scope, ctx);
+        write_back_element_or_member(operand, stepped, scope, ctx, Some(&self.types));
         self.types.insert(expr, value);
         record_scope_snapshot(expr.span().end.offset, scope);
         Some(ExprResult { wrote: true })

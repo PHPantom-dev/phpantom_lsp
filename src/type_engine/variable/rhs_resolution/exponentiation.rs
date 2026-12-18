@@ -2,9 +2,9 @@
 //!
 //! Each pair of alternatives of the base and the exponent is raised on its
 //! own, the way PHPStan's `ExponentiateHelper` does: an exponent that is
-//! loosely `0` makes the result `1`, a loose `1` leaves a numeric base as it
-//! was, a `null` base is `0` or `1`, and integer ranges raise to the range
-//! of every power they can make.
+//! loosely `0` makes the result `1` (or `1.0` for a base that may be a
+//! float), a loose `1` leaves a numeric base as it was, a `null` base is
+//! `0`, and integer ranges raise to the range of every power they can make.
 
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::type_ops::int_interval::IntInterval;
@@ -112,12 +112,6 @@ enum Raised {
 /// `base ** exponent` for one alternative of each, or `None` when the pair
 /// gives no more than `int|float`.
 fn raise(base: &PhpType, exponent: &PhpType) -> Option<Raised> {
-    if base.is_null() {
-        return Some(Raised::Other(PhpType::union(vec![
-            PhpType::literal_int("0"),
-            PhpType::literal_int("1"),
-        ])));
-    }
     let base_number = Scalar::from_type(base).and_then(|s| s.to_number());
     let exponent_number = Scalar::from_type(exponent).and_then(|s| s.to_number());
     if let (Some(base), Some(exponent)) = (&base_number, &exponent_number) {
@@ -126,10 +120,15 @@ fn raise(base: &PhpType, exponent: &PhpType) -> Option<Raised> {
     let float_base = base.is_float_subtype();
     match exponent_number {
         Some(Scalar::Int(0)) => {
+            let one = PhpType::literal_int("1");
+            let one_float = PhpType::literal_float("1.0");
             return Some(Raised::Other(if float_base {
-                PhpType::literal_float("1.0")
+                one_float
+            } else if base.is_int_subtype() || base.is_named("bool") {
+                one
             } else {
-                PhpType::literal_int("1")
+                // A string may hold a float (`'1.5' ** 0` is `1.0`).
+                PhpType::union(vec![one, one_float])
             }));
         }
         Some(Scalar::Int(1)) if float_base || base.is_int_subtype() => {

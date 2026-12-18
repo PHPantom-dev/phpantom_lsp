@@ -1343,7 +1343,7 @@ namespace PsalmTest_array_assignment_89 {
     $b[$j][$j++] = 42;
 
     assertType('array{0: array{0: 42}}', $a);
-    assertType('array{1: array{0: 42}}', $b); // SKIP: PHPantom gives `array{array{42}}`
+    assertType('array{1: array{0: 42}}', $b);
 }
 
 // Test: callInTheKeyOfAnIncrementedArrayItemIsEvaluatedOnce
@@ -1353,7 +1353,7 @@ namespace PsalmTest_array_assignment_90 {
     $a[array_shift($q)]++;
 
     assertType('list{1, 2}', $q);
-    assertType('list{2, 2, 3}', $a); // SKIP: PHPantom gives `array{1, 2|3|4, 3}`
+    assertType('list{2, 2, 3}', $a);
 }
 
 // Test: keysOfAnIncrementedArrayItemAreEvaluatedInOrder
@@ -1363,7 +1363,7 @@ namespace PsalmTest_array_assignment_91 {
     $a[$i++][$i++][$i]++;
 
     assertType('2', $i);
-    assertType('list{list{list{1, 2, 3}, list{4, 5, 7}}, list{list{7, 8, 9}, list{10, 11, 12}}}', $a); // SKIP: PHPantom gives `array{array{array{1, 2, 3}, array{4, 5, 6}}, array{array{7, 8, 9}, array{10, 11, 12}}, array{2: array{2: 4|7|10|13}}}`
+    assertType('list{list{list{1, 2, 3}, list{4, 5, 7}}, list{list{7, 8, 9}, list{10, 11, 12}}}', $a);
 }
 
 // Test: offsetAssignedToAPossiblyUndefinedShapeMakesItsOtherOffsetsOptional

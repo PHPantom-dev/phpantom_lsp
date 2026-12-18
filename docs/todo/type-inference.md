@@ -1786,42 +1786,6 @@ The SKIPs are in `tests/psalm_assertions/` (`template_callable_template.php`,
 
 ---
 
-## T113. Built-ins and operators are typed narrower than what PHP returns
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-`ls`;                       // string, should be string|false|null
-$s ** 0;                    // 1, should be 1|1.0
-2 ** 62 + 2 ** 62 - 1;      // int, should be float (it overflows)
-```
-
-- A backtick command is typed `string`.
-- `null ** $int` and `$string ** 0` leave out the float result, and an
-  integer sum that overflows stays `int`.
-- `settype()` on an array element does not change the element, and
-  `settype($o, 'object')` on an object gives `stdClass`.
-- `array_flip()` of numeric-string values keeps them as string keys,
-  where PHP casts them to `int`.
-- `array_splice()` with a replacement shape that has optional keys puts
-  values at the wrong positions.
-- `preg_match_all()` with `PREG_SET_ORDER` drops an unmatched group that
-  comes before a matched one, and types `MARK` as a scalar.
-- Destructuring an `ArrayAccess` object drops the `null` its offset type
-  allows.
-- A by-reference argument with no `@param-out` keeps its old type after
-  the call, where it should take the parameter's type.
-- Side effects in the keys of an array write (`$a[array_shift($q)]++`,
-  `$a[$i++][$i++]`) are not evaluated once and in PHP's order.
-
-The SKIPs are in `tests/phpstan_nsrt/` (`varying-expressions-not-remembered.php`,
-`pow.php`, `set-type-type-specifying.php`, `array-flip.php`,
-`array_splice.php`, `preg_match_all_shapes.php`) and
-`tests/psalm_assertions/` (`binary_operation.php`, `loop_foreach.php`,
-`template_function_template.php`, `array_assignment.php`).
-
----
-
 ## T114. Joining two branches merges shapes with different keys into one with optional keys
 
 **Impact: Medium · Complexity: Medium-High**

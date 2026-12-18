@@ -22,7 +22,7 @@ class HelloWorld
 			return;
 		}
 
-		assertType("array{0: list<non-falsy-string>, test: list<''|'test'|'foo'>, 1: list<''|'test'>, 2: list<''|'foo'>}", $matches); // PHPantom: `(?J)` is read, close to the shape the comment below hopes for
+		assertType("array{0: non-empty-list<non-falsy-string>, test: non-empty-list<''|'test'|'foo'>, 1: non-empty-list<''|'test'>, 2: non-empty-list<''|'foo'>}", $matches); // PHPantom: `(?J)` is read, close to the shape the comment below hopes for, and a match leaves no list empty
 		// could be assertType("array{0: list<string>, test: list<'foo'|'test'>, 1: list<'test'|''>, 2: list<''|'foo'>}", $matches);
 
 		if (!preg_match($regex, $options[$key], $matches)) {

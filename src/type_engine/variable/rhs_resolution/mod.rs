@@ -590,9 +590,15 @@ fn resolve_rhs_expression_inner<'b>(
         Expression::Binary(binary) if combines_operand_types(&binary.operator) => {
             resolve_operand_chain(binary, ctx)
         }
+        // ── Command substitution: `` `ls` `` is `shell_exec('ls')` ────
+        Expression::CompositeString(mago_syntax::cst::string::CompositeString::ShellExecute(_)) => {
+            vec![ResolvedType::from_type_string(PhpType::union(vec![
+                PhpType::string(),
+                PhpType::false_(),
+                PhpType::null(),
+            ]))]
+        }
         // ── Interpolated strings: `"$a-$b"`, heredocs ───────────────
-        // Command substitution (backticks) is not a plain string and is
-        // left unresolved.
         Expression::CompositeString(string)
             if !matches!(
                 string,

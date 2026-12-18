@@ -157,7 +157,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
             _ => continue,
         };
 
-        let elem_type = destructured_element_type(rhs_type, shape_key.as_deref());
+        let elem_type = destructured_value_type(rhs_type, shape_key.as_deref(), ctx);
 
         match (value_expr, elem_type) {
             (Expression::Variable(Variable::Direct(dv)), Some(vt)) => {
@@ -332,6 +332,35 @@ fn classes_apart(a: &PhpType, b: &PhpType, loader: &ResolvedClassLoader<'_>) -> 
         && !is_subclass_of(b, a, loader)
 }
 
+/// [`destructured_element_type`], reading an object the way `$obj[$key]`
+/// does: destructuring an `ArrayAccess` object calls its `offsetGet()`.
+fn destructured_value_type(
+    rhs_type: &PhpType,
+    key: Option<&str>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<PhpType> {
+    match rhs_type.kind() {
+        TypeKind::Nullable(inner) => destructured_value_type(inner, key, ctx).map(PhpType::or_null),
+        TypeKind::Union(members) if members.iter().any(PhpType::is_object_like) => {
+            let mut flat: Vec<PhpType> = Vec::new();
+            for member in members.iter() {
+                let element = destructured_value_type(member, key, ctx)?;
+                flat.extend(element.union_members().into_iter().cloned());
+            }
+            Some(PhpType::union(flat))
+        }
+        _ if rhs_type.is_object_like() => {
+            crate::type_engine::variable::rhs_resolution::offset_read_type(
+                rhs_type,
+                key,
+                &ctx.as_resolution_ctx(),
+            )
+            .or_else(|| destructured_element_type(rhs_type, key))
+        }
+        _ => destructured_element_type(rhs_type, key),
+    }
+}
+
 /// The type the element under `key` of a destructured `rhs_type` holds.
 ///
 /// A union is one of its members at runtime, so each target holds what it
@@ -376,51 +405,34 @@ pub(crate) fn process_array_key_assignment<'b>(
     expr_types: Option<&ExprTypes>,
 ) {
     let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-    process_array_key_write(array_access, rhs_types, scope, ctx);
+    process_array_key_write(array_access, rhs_types, scope, ctx, expr_types);
 }
 
 /// Store `value_types` at the element `$var['key']…` names, the write both a
 /// plain `=` and a compound assignment (`+=`, `.=`, …) perform.
+///
+/// `key_types` holds the values of keys evaluated before the write (see
+/// [`process_write_keys`]), which their expressions no longer give once
+/// they have run (`$a[$i++]`).
 pub(crate) fn process_array_key_write<'b>(
     array_access: &'b ArrayAccess<'b>,
     value_types: Vec<ResolvedType>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
 ) {
     if let Some((base_name, key_chain)) =
         super::super::array_shape_writes::extract_nested_array_access_chain(array_access)
     {
-        apply_array_write(&base_name, &key_chain, false, value_types, scope, ctx);
-    }
-}
-
-/// Run what the keys of the array write `target` do besides naming an
-/// element: `$arr[$i++] = …` steps `$i`, `$arr[$k = f()] = …` assigns `$k`.
-///
-/// Called once the write has landed, as the write reads each key for the
-/// element it names first.  Keys are walked in the order PHP evaluates
-/// them, leftmost first.
-pub(crate) fn walk_array_write_keys<'b>(
-    target: &'b Expression<'b>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
-    let mut keys: Vec<&'b Expression<'b>> = Vec::new();
-    let mut current = match target {
-        Expression::ArrayAppend(append) => append.array,
-        _ => target,
-    };
-    while let Expression::ArrayAccess(access) = current {
-        if !matches!(
-            access.index,
-            Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
-        ) {
-            keys.push(access.index);
-        }
-        current = access.array;
-    }
-    for key in keys.into_iter().rev() {
-        process_expr(key, scope, ctx);
+        apply_array_write(
+            &base_name,
+            &key_chain,
+            false,
+            value_types,
+            scope,
+            ctx,
+            key_types,
+        );
     }
 }
 
@@ -436,12 +448,12 @@ pub(crate) fn process_array_append<'b>(
         Expression::Variable(Variable::Direct(dv)) => {
             let base_name = bytes_to_str(dv.name).to_string();
             let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-            apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
+            apply_array_write(&base_name, &[], true, rhs_types, scope, ctx, None);
         }
         target @ Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
             if let Some(base_name) = condition_facts::expr_to_subject_key(target) {
                 let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-                apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
+                apply_array_write(&base_name, &[], true, rhs_types, scope, ctx, None);
             }
         }
         // `$var['a'][$i][] = …` — the append lands on the innermost level
@@ -451,7 +463,9 @@ pub(crate) fn process_array_append<'b>(
                 super::super::array_shape_writes::extract_nested_array_access_chain(inner)
             {
                 let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-                apply_array_write(&base_name, &key_chain, true, rhs_types, scope, ctx);
+                apply_array_write(
+                    &base_name, &key_chain, true, rhs_types, scope, ctx, expr_types,
+                );
             }
         }
         _ => {}
@@ -528,7 +542,7 @@ pub(super) fn write_offset_back(
     };
     let types = scope.get(key).to_vec();
     if !types.is_empty() {
-        process_array_key_write(access, types, scope, ctx);
+        process_array_key_write(access, types, scope, ctx, None);
     }
 }
 
@@ -1092,6 +1106,7 @@ fn apply_array_write<'b>(
     rhs_types: Vec<ResolvedType>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
 ) {
     // A keyed write with no inferable value records `mixed` so the key
     // itself still shows up in the shape. An append's value is settled once
@@ -1153,7 +1168,7 @@ fn apply_array_write<'b>(
     let subjects: Vec<Option<String>> = (0..=key_chain.len())
         .map(|depth| array_write_synthetic_key(base_name, &key_chain[..depth]))
         .collect();
-    let mut write_keys = array_write_keys(key_chain, &subjects, scope, ctx);
+    let mut write_keys = array_write_keys(key_chain, &subjects, scope, ctx, key_types);
     if append && rhs_types.is_empty() {
         let Some(value) =
             super::super::array_shape_writes::untyped_append_value(&base_type, &write_keys)
@@ -1294,6 +1309,7 @@ pub(crate) fn array_write_keys(
     subjects: &[Option<String>],
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
 ) -> Vec<super::super::array_shape_writes::ArrayWriteKey> {
     key_chain
         .iter()
@@ -1302,7 +1318,7 @@ pub(crate) fn array_write_keys(
             match super::super::array_shape_writes::extract_array_key_for_shape(idx) {
                 Some(key) => super::super::array_shape_writes::ArrayWriteKey::Shape(key),
                 None => {
-                    let index_types = resolve_rhs_with_scope(idx, scope, ctx);
+                    let index_types = resolve_rhs_with_types(idx, scope, ctx, key_types);
                     let key_type =
                         super::super::array_shape_writes::infer_array_key_type(idx, &index_types);
                     let literal_slot =

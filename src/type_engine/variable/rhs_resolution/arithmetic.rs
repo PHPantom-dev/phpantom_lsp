@@ -1042,31 +1042,41 @@ fn single_literal_number(types: &[ResolvedType]) -> Option<LiteralNumber> {
 }
 
 /// The literal PHP value `lhs op rhs` folds to, or `None` when there is no
-/// single value to fold to (division by zero) or the value would silently
-/// widen further than a `checked_*` operation can vouch for (`int` overflow
-/// into `float`). Either case leaves the operation to the classification
-/// [`infer_arithmetic_result_type`] falls back to, which already answers
-/// those cases with a plain `int`/`float` rather than a wrong literal.
+/// single value to fold to (division by zero), which leaves the operation
+/// to the classification [`infer_arithmetic_result_type`] falls back to.
+/// An integer result that overflows is the float PHP computes instead
+/// (`PHP_INT_MAX + 1`).
 fn fold_literal_arithmetic(
     op_kind: ArithmeticOpKind,
     lhs: LiteralNumber,
     rhs: LiteralNumber,
 ) -> Option<PhpType> {
     use LiteralNumber::Int;
+    // An infinite result is still a float (`0 ** -1` is `INF`).
+    let float = |value: f64| Some(literal_float(value).unwrap_or_else(PhpType::float));
     match (op_kind, lhs, rhs) {
-        (ArithmeticOpKind::Addition, Int(a), Int(b)) => a.checked_add(b).map(literal_int),
-        (ArithmeticOpKind::Addition, _, _) => literal_float(lhs.as_f64() + rhs.as_f64()),
-        (ArithmeticOpKind::Subtraction, Int(a), Int(b)) => a.checked_sub(b).map(literal_int),
-        (ArithmeticOpKind::Subtraction, _, _) => literal_float(lhs.as_f64() - rhs.as_f64()),
-        (ArithmeticOpKind::Multiplication, Int(a), Int(b)) => a.checked_mul(b).map(literal_int),
-        (ArithmeticOpKind::Multiplication, _, _) => literal_float(lhs.as_f64() * rhs.as_f64()),
+        (ArithmeticOpKind::Addition, Int(a), Int(b)) => a
+            .checked_add(b)
+            .map(literal_int)
+            .or_else(|| float(a as f64 + b as f64)),
+        (ArithmeticOpKind::Addition, _, _) => float(lhs.as_f64() + rhs.as_f64()),
+        (ArithmeticOpKind::Subtraction, Int(a), Int(b)) => a
+            .checked_sub(b)
+            .map(literal_int)
+            .or_else(|| float(a as f64 - b as f64)),
+        (ArithmeticOpKind::Subtraction, _, _) => float(lhs.as_f64() - rhs.as_f64()),
+        (ArithmeticOpKind::Multiplication, Int(a), Int(b)) => a
+            .checked_mul(b)
+            .map(literal_int)
+            .or_else(|| float(a as f64 * b as f64)),
+        (ArithmeticOpKind::Multiplication, _, _) => float(lhs.as_f64() * rhs.as_f64()),
         (ArithmeticOpKind::Division, Int(a), Int(b)) => {
             if b == 0 {
                 return None;
             }
             match (a.checked_div(b), a.checked_rem(b)) {
                 (Some(quotient), Some(0)) => Some(literal_int(quotient)),
-                _ => literal_float(a as f64 / b as f64),
+                _ => float(a as f64 / b as f64),
             }
         }
         (ArithmeticOpKind::Division, _, _) => {
@@ -1074,14 +1084,16 @@ fn fold_literal_arithmetic(
             if divisor == 0.0 {
                 return None;
             }
-            literal_float(lhs.as_f64() / divisor)
+            float(lhs.as_f64() / divisor)
         }
-        (ArithmeticOpKind::Exponentiation, Int(a), Int(b)) if b >= 0 => {
-            let exponent = u32::try_from(b).ok()?;
-            let result = (a as i128).checked_pow(exponent)?;
-            i64::try_from(result).ok().map(literal_int)
+        (ArithmeticOpKind::Exponentiation, Int(a), Int(b))
+            if let Ok(exponent) = u32::try_from(b)
+                && let Some(result) = (a as i128).checked_pow(exponent)
+                && let Ok(result) = i64::try_from(result) =>
+        {
+            Some(literal_int(result))
         }
-        (ArithmeticOpKind::Exponentiation, _, _) => literal_float(lhs.as_f64().powf(rhs.as_f64())),
+        (ArithmeticOpKind::Exponentiation, _, _) => float(lhs.as_f64().powf(rhs.as_f64())),
     }
 }
 

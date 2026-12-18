@@ -165,7 +165,8 @@ function constantArrays(array $arr, array $arr2): void
 	/** @var array{x: 'x', y?: 'y', 3: 66}|array{z: 'z', 5?: 77, 4: int} $arr2 */
 	$arr;
 	$extract = array_splice($arr, 0, 1, $arr2);
-	assertType('array{0: \'z\'|int, 1: \'z\'|int, 2: \'baz\'|\'z\'|int, b: \'bar\', 3?: \'baz\'}|array{0: 66|\'x\'|\'y\', 1: 66|\'x\'|\'y\', 2: 66|\'baz\'|\'x\'|\'y\', b: \'bar\', 3?: \'baz\'}', $arr); // SKIP: PHPantom gives `array{0: 'x'|'z', 1: 'y'|int, 2: int|'baz', b: 'bar', 3?: 'baz'}`
+	// PHPStan says `array{0: 'z'|int, 1: 'z'|int, 2: 'baz'|'z'|int, b: 'bar', 3?: 'baz'}|array{0: 66|'x'|'y', 1: 66|'x'|'y', 2: 66|'baz'|'x'|'y', b: 'bar', 3?: 'baz'}`. PHPantom is more precise: each value is only at the positions it can reach.
+	assertType('array{0: \'x\', 1: \'y\'|66, 2: 66|\'baz\', b: \'bar\', 3?: \'baz\'}|array{0: \'z\', 1: int, 2: int|\'baz\', b: \'bar\', 3?: \'baz\'}', $arr);
 	assertType('array{\'foo\'}', $extract);
 
 	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];

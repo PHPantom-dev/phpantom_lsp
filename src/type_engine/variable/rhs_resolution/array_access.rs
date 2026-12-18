@@ -220,20 +220,28 @@ fn has_shape_member(ty: &PhpType) -> bool {
 /// addresses that one shape entry rather than any of them. So does
 /// `$data[Foo::class]` or `$data[Foo::KEY]`. One that may hold any of a
 /// few literals (`'a'|'b'`, an enum's `->name`) reads one of their entries.
+/// So does a key whose value the walk recorded where it ran (`$i++` or
+/// `array_shift($q)` in `$a[…]++`).
 fn literal_variable_index(
     index: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<Vec<ArrayBracketSegment>> {
-    if !matches!(
-        index,
-        Expression::Variable(Variable::Direct(_))
-            | Expression::Access(
-                Access::ClassConstant(_) | Access::Property(_) | Access::NullSafeProperty(_)
-            )
-    ) {
+    let recorded = ctx.recorded_expr_type(index);
+    if recorded.is_none()
+        && !matches!(
+            index,
+            Expression::Variable(Variable::Direct(_))
+                | Expression::Access(
+                    Access::ClassConstant(_) | Access::Property(_) | Access::NullSafeProperty(_)
+                )
+        )
+    {
         return None;
     }
-    let resolved = resolve_rhs_expression(index, ctx);
+    let resolved = match recorded {
+        Some(recorded) => recorded.to_vec(),
+        None => resolve_rhs_expression(index, ctx),
+    };
     let [only] = resolved.as_slice() else {
         return None;
     };

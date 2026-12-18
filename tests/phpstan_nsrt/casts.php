@@ -43,7 +43,8 @@ class Foo extends Bar
 		assertType('float', $castedFloat);
 		assertType('string', $castedString);
 		assertType('array', $castedArray);
-		assertType('stdClass', $castedObject);
+		// PHPStan says `stdClass`, but a value of unknown type may be an object of any class, which the cast leaves as it is.
+		assertType('object', $castedObject);
 
 		$intFromStr = (int) $str;
 		$floatFromStr = (float) $str;

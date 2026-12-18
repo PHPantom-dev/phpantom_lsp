@@ -2097,7 +2097,7 @@ pub(super) fn normalize_array_key_type(ty: &PhpType) -> Option<PhpType> {
 
 /// [`normalize_array_key_type`], keeping an integer or string literal as
 /// the literal key it names.
-pub(super) fn normalize_array_key_type_keeping_literals(ty: &PhpType) -> Option<PhpType> {
+pub(crate) fn normalize_array_key_type_keeping_literals(ty: &PhpType) -> Option<PhpType> {
     normalize_key_type(ty, true)
 }
 
@@ -2214,6 +2214,13 @@ fn normalize_key_type(ty: &PhpType, keep_literals: bool) -> Option<PhpType> {
             // integer, so PHP stores it as the string it is and the refined
             // type is already a valid key.
             _ if is_non_numeric_string_domain(ty) => {
+                push_unique(normalized, ty.clone());
+                true
+            }
+            // A decimal-integer string is stored as the integer it spells,
+            // any other numeric string as itself.
+            _ if ty.is_named_ci("numeric-string") || ty.is_named_ci("non-empty-numeric-string") => {
+                push_unique(normalized, PhpType::int());
                 push_unique(normalized, ty.clone());
                 true
             }

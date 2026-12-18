@@ -572,32 +572,68 @@ fn push_unique_type(types: &mut Vec<PhpType>, member: PhpType) {
     }
 }
 
-/// The object shape `(object) $expr` produces from the operand's type
-/// (`None` when the operand did not resolve): an array shape casts
-/// key-for-key, keeping its values as they are, a scalar becomes
-/// `object{scalar: T}`, and anything else falls back to `stdClass`. A cast
-/// always produces a `stdClass` instance, so a shape result keeps
-/// `stdClass`'s class identity via an intersection.
+/// The type `(object) $expr` produces from the operand's type (`None`
+/// when the operand did not resolve). An object is left as it is, an array
+/// shape casts key-for-key, keeping its values as they are, a scalar
+/// becomes `object{scalar: T}`, and anything else that is not an object
+/// becomes `stdClass`. A cast always produces a `stdClass` instance from a
+/// non-object, so a shape result keeps `stdClass`'s class identity via an
+/// intersection. An operand that may be anything may also be an object of
+/// any class, so the result is `object`.
 pub(crate) fn object_cast_type(operand: Option<PhpType>) -> PhpType {
-    let inner = operand.map(|ty| ty.widen_scalar_literals());
+    let Some(operand) = operand.filter(|ty| !ty.is_mixed()) else {
+        return PhpType::object();
+    };
+    let mut objects: Vec<PhpType> = Vec::new();
+    let mut others: Vec<PhpType> = Vec::new();
+    for member in operand.union_members() {
+        let (member, nullable) = match member.kind() {
+            TypeKind::Nullable(inner) => (inner, true),
+            _ => (member, false),
+        };
+        if nullable {
+            others.push(PhpType::null());
+        }
+        if member.is_object_like()
+            || member
+                .intersection_members()
+                .iter()
+                .any(|part| part.is_object_like())
+        {
+            objects.push(member.clone());
+        } else {
+            others.push(member.clone());
+        }
+    }
+    if objects.is_empty() {
+        return non_object_cast_type(operand);
+    }
+    if !others.is_empty() {
+        objects.push(non_object_cast_type(PhpType::union(others)));
+    }
+    PhpType::union(objects)
+}
+
+/// [`object_cast_type`] for an operand none of whose alternatives is an
+/// object.
+fn non_object_cast_type(operand: PhpType) -> PhpType {
+    let inner = operand.widen_scalar_literals();
     let std_class = || PhpType::named(atom("stdClass"));
-    match inner.as_ref().map(PhpType::kind) {
+    match inner.kind() {
         // `(object) []` is a `stdClass` with no properties; an `object{}`
         // shape would say the same thing in a spelling nothing else uses.
-        Some(TypeKind::ArrayShape(entries, _)) if entries.is_empty() => std_class(),
-        Some(TypeKind::ArrayShape(entries, _)) => {
+        TypeKind::ArrayShape(entries, _) if entries.is_empty() => std_class(),
+        TypeKind::ArrayShape(entries, _) => {
             PhpType::intersection(vec![PhpType::object_shape(entries.to_vec()), std_class()])
         }
-        Some(_) if inner.as_ref().is_some_and(is_object_cast_scalar_type) => {
-            PhpType::intersection(vec![
-                PhpType::object_shape(vec![ShapeEntry {
-                    key: Some("scalar".to_string()),
-                    value_type: inner.as_ref().unwrap().clone(),
-                    optional: false,
-                }]),
-                std_class(),
-            ])
-        }
+        _ if is_object_cast_scalar_type(&inner) => PhpType::intersection(vec![
+            PhpType::object_shape(vec![ShapeEntry {
+                key: Some("scalar".to_string()),
+                value_type: inner.clone(),
+                optional: false,
+            }]),
+            std_class(),
+        ]),
         _ => std_class(),
     }
 }

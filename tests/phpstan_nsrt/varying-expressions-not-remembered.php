@@ -30,10 +30,10 @@ function yields(\Generator $inner, array $arr): \Generator
 function shellExec(): void
 {
 	if (`ls` === 'a') {
-		assertType('string|false|null', `ls`); // SKIP: PHPantom gives `string`
+		assertType('string|false|null', `ls`);
 	}
 	if (`ls`) {
-		assertType('string|false|null', `ls`); // SKIP: PHPantom gives `string`
+		assertType('string|false|null', `ls`);
 	}
 	if ('a' . `ls` === 'ab') {
 		assertType('non-falsy-string', 'a' . `ls`);

@@ -408,22 +408,25 @@ pub(super) fn seed_by_ref_parameters<'b>(
     // receives them, before it writes any of them.
     let pre_call = scope.snapshot_resolver();
 
-    // A parameter type written in the callee's own `@template` params
-    // (`usort`'s `array<TKey, TValue> &$array`) says what the argument has
-    // to be, and binding it would only read that argument's type back. The
-    // variable is left as it was instead. A `@param-out` is what the call
-    // writes, so that one is bound.
-    let out_bindings = parameters
-        .iter()
-        .filter(|param| param.is_reference)
-        .filter_map(|param| param.param_out_type.as_ref())
-        .any(|out| template_owner.out_type_needs_call(out))
-        .then(|| out_type_bindings(expr, call, scope, ctx));
     let callee_templates = template_owner.template_params();
     let callee_is_builtin = ctx
         .file
         .backend
         .is_none_or(|backend| template_owner.is_builtin(backend));
+    // A `@param-out` is what the call writes, and so is a user callee's
+    // parameter type, with its `@template` params bound at the call. A
+    // built-in's plain hint written in its own templates (`usort`'s
+    // `array<TKey, TValue> &$array`) only says what the argument has to be,
+    // and binding it would read that argument's type back looser than it
+    // was, so the variable is left as it was instead.
+    let binds_out_type =
+        |param: &crate::types::ParameterInfo| param.param_out_type.is_some() || !callee_is_builtin;
+    let out_bindings = parameters
+        .iter()
+        .filter(|param| param.is_reference && binds_out_type(param))
+        .filter_map(crate::types::ParameterInfo::out_type)
+        .any(|out| template_owner.out_type_needs_call(&out))
+        .then(|| out_type_bindings(expr, call, scope, ctx));
 
     // The variables the callee could write, whose remembered facts describe
     // the values it was handed, and how much of them a write can change.
@@ -527,7 +530,7 @@ pub(super) fn seed_by_ref_parameters<'b>(
                 )
             };
             let out_hint = match &out_bindings {
-                Some((subs, called)) if param.param_out_type.is_some() => {
+                Some((subs, called)) if binds_out_type(param) => {
                     template_owner.bind_out_type(&out_hint, subs, called.as_ref())
                 }
                 _ => out_hint,
@@ -859,7 +862,8 @@ pub(super) fn seed_http_response_header<'b>(
 /// not one literal may be any of the names `settype()` accepts, and the
 /// variable holds one of their conversions.
 ///
-/// `false` when `expr` is not a `settype()` call on a plain variable.
+/// `false` when `expr` is not a `settype()` call on a variable, an array
+/// element or a property.
 pub(super) fn apply_settype<'b>(
     expr: &'b Expression<'b>,
     scope: &mut ScopeState,
@@ -884,10 +888,15 @@ pub(super) fn apply_settype<'b>(
     else {
         return false;
     };
-    let Expression::Variable(Variable::Direct(dv)) = var_arg.value else {
-        return false;
+    let target = crate::parser::unwrap_parens(var_arg.value);
+    let var_name = match target {
+        Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name)),
+        Expression::ArrayAccess(_)
+        | Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+        ) => None,
+        _ => return false,
     };
-    let var_name = bytes_to_str(dv.name);
     let type_name = super::assignment::resolve_rhs_with_scope(type_arg.value, scope, ctx);
     let type_name = (!type_name.is_empty()).then(|| ResolvedType::types_joined(&type_name));
     let kinds: Vec<CastKind> = type_name
@@ -899,7 +908,10 @@ pub(super) fn apply_settype<'b>(
                 .collect::<Option<Vec<_>>>()
         })
         .unwrap_or_else(|| CastKind::ALL.to_vec());
-    let current = scope.get(var_name).to_vec();
+    let current = match var_name {
+        Some(name) => scope.get(name).to_vec(),
+        None => super::assignment::resolve_rhs_with_scope(target, scope, ctx),
+    };
     let mut results: Vec<PhpType> = Vec::new();
     for kind in kinds {
         let ty = cast_result_type(
@@ -912,10 +924,13 @@ pub(super) fn apply_settype<'b>(
             results.push(ty);
         }
     }
-    scope.set(
-        var_name,
-        vec![ResolvedType::from_type_string(PhpType::union(results))],
-    );
+    let converted = PhpType::union(results);
+    let Some(var_name) = var_name else {
+        return super::assignment::write_back_element_or_member(
+            target, converted, scope, ctx, None,
+        );
+    };
+    scope.set(var_name, vec![ResolvedType::from_type_string(converted)]);
     forget_overwritten_variable(var_name, ArrayRewrite::Replaced, scope);
     true
 }

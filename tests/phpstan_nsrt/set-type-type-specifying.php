@@ -147,7 +147,7 @@ function doObject(string $s, int $i, float $f, array $a, object $o)
 	assertType('stdClass', $a);
 
 	settype($o, 'object');
-	assertType('object', $o); // SKIP: PHPantom gives `stdClass`
+	assertType('object', $o);
 }
 
 function doNull(string $s, int $i, float $f, array $a, object $o)
@@ -678,33 +678,34 @@ function setTypeSpecifying($value, string $castTo): void
 
 	// Mixed to non-constant.
 	settype($value, $castTo);
-	assertType("array|bool|float|int|object|string|null", $value); // SKIP: PHPantom gives `string|int|float|bool|array|stdClass|null`
+	assertType("array|bool|float|int|object|string|null", $value);
 }
 
 function doArrayOffset(): void
 {
 	$a = ['x' => 0];
 	settype($a['x'], 'string');
-	assertType("array{x: '0'}", $a); // SKIP: PHPantom gives `array{x: 0}`
-	assertType("'0'", $a['x']); // SKIP: PHPantom gives `0`
+	assertType("array{x: '0'}", $a);
+	assertType("'0'", $a['x']);
 
 	$b = ['1', '2'];
 	settype($b[0], 'integer');
-	assertType("array{1, '2'}", $b); // SKIP: PHPantom gives `array{'1', '2'}`
+	assertType("array{1, '2'}", $b);
 
 	$c = [['x' => 0]];
 	settype($c[0]['x'], 'bool');
-	assertType('array{array{x: false}}', $c); // SKIP: PHPantom gives `array{array{x: 0}}`
+	assertType('array{array{x: false}}', $c);
 
 	$d = ['x' => 'foo'];
 	settype($d['x'], 'array');
-	assertType("array{x: array{'foo'}}", $d); // SKIP: PHPantom gives `array{x: 'foo'}`
+	assertType("array{x: array{'foo'}}", $d);
 
 	$e = ['x' => 1];
 	settype($e['x'], 'object');
-	assertType('array{x: stdClass}', $e); // SKIP: PHPantom gives `array{x: 1}`
+	// PHPantom keeps what the cast reads from a scalar or array, where PHPStan says `stdClass`.
+	assertType('array{x: object{scalar: int}&stdClass}', $e);
 
 	$f = ['x' => 'foo'];
 	settype($f['x'], 'null');
-	assertType('array{x: null}', $f); // SKIP: PHPantom gives `array{x: 'foo'}`
+	assertType('array{x: null}', $f);
 }

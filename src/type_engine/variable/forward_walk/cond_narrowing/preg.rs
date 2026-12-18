@@ -47,7 +47,7 @@ pub(crate) fn apply_preg_match_narrowing(
             continue;
         };
         let narrowed = if matched_when_true == truthy {
-            matched
+            crate::type_engine::regex_shape::with_a_match(matched, matches_all)
         } else {
             crate::type_engine::regex_shape::no_match_type(matches_all).unwrap_or(matched)
         };
