@@ -26,5 +26,7 @@ class TestCollection extends Collection
 function test(TestCollection $collection): void
 {
     assertType('mixed', $collection->random());
-    assertType('Bug1565\TestCollection', $collection->map(fn ($val) => 'string'));
+    // A subclass without templates keeps the arguments `static<…>` gives it
+    // in place of the unbound ones it stands in for; Larastan drops them.
+    assertType('Bug1565\TestCollection<(int|string), string>', $collection->map(fn ($val) => 'string'));
 }

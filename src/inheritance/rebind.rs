@@ -13,7 +13,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::ClassInfo;
 
-use super::generics::bind_template_args;
+use super::generics::{bind_template_args, fill_template_bounds};
 use super::resolve_class_with_inheritance;
 
 /// Whether `class` declares no `@template` of its own but still takes
@@ -78,43 +78,57 @@ fn rebindable_parent(
             })
         }
         [] => {
-            let mut intermediates: Vec<Atom> = Vec::new();
-            let mut ancestor = atom(class.parent_class.as_deref()?);
-            loop {
-                let parent = class_loader(Fqn::new(&ancestor))?;
-                if parent.template_params.len() == new_arg_count {
-                    return Some(RebindTarget {
-                        ancestor,
-                        intermediates,
-                    });
-                }
-                if !parent.template_params.is_empty() || !parent.extends_generics.is_empty() {
-                    return None;
-                }
-                // A parent chain that loops back on itself is not valid PHP,
-                // but an editor sees it while it is being written.
-                if intermediates.contains(&ancestor) {
-                    return None;
-                }
-                intermediates.push(ancestor);
-                ancestor = atom(parent.parent_class.as_deref()?);
-            }
+            let (parent, ancestor, intermediates) = unbound_generic_ancestor(class, class_loader)?;
+            (parent.template_params.len() == new_arg_count).then_some(RebindTarget {
+                ancestor,
+                intermediates,
+            })
         }
         _ => None,
     }
 }
 
+/// The nearest generic ancestor of a class that binds none through
+/// `@extends`, reached through ancestors that declare neither templates nor
+/// a binding of their own, with its name and the classes between, nearest
+/// first.
+fn unbound_generic_ancestor(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<(Arc<ClassInfo>, Atom, Vec<Atom>)> {
+    let mut intermediates: Vec<Atom> = Vec::new();
+    let mut ancestor = atom(class.parent_class.as_deref()?);
+    loop {
+        let parent = class_loader(Fqn::new(&ancestor))?;
+        if !parent.template_params.is_empty() {
+            return Some((parent, ancestor, intermediates));
+        }
+        if !parent.extends_generics.is_empty() {
+            return None;
+        }
+        // A parent chain that loops back on itself is not valid PHP,
+        // but an editor sees it while it is being written.
+        if intermediates.contains(&ancestor) {
+            return None;
+        }
+        intermediates.push(ancestor);
+        ancestor = atom(parent.parent_class.as_deref()?);
+    }
+}
+
 /// How a late-bound `static<…>` that a class `declaring` writes for its own
 /// template parameters names a subclass that declares no templates but
-/// binds an ancestor through its one `@extends`.
+/// stands in for a generic ancestor, through its one `@extends` binding or
+/// by extending it with none (`class UserBuilder extends Builder {}`).
 ///
 /// `final class PriceCollection extends Collection` with `@extends
 /// Collection<int, Price>` is typed by that binding, yet `keyBy()`'s
 /// `static<TNewKey, TValue>` is a `PriceCollection` keyed by `TNewKey`.
 /// The arguments are re-expressed as arguments for the bound ancestor,
 /// which [`rebind_extends_only_generics`] then puts in place of the
-/// binding.  `declaring` is the ancestor itself, or a class, interface or
-/// trait it hands its own templates to (`@implements Enumerable<TKey,
+/// binding.  `declaring` is the ancestor itself, or any class, interface or
+/// trait the ancestor hands its templates on to through a chain of
+/// `@extends`, `@implements` and `@use` (`@implements Enumerable<TKey,
 /// TValue>`).
 pub(crate) struct LateBoundRebind {
     /// The arguments the binding gives the ancestor, in its template order.
@@ -158,23 +172,33 @@ impl LateBoundRebind {
     }
 }
 
-/// The ancestor a class that declares no templates binds through its one
-/// `@extends`, and the arguments it gives it, in the ancestor's template
-/// order with a short list filled in.
-fn extends_binding(
+/// The generic ancestor a class that declares no templates stands in for,
+/// and the arguments it gives it, in the ancestor's template order: those of
+/// its one `@extends` binding with a short list filled in, or with no
+/// binding, what each template reads as unbound.
+fn stand_in_binding(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<(Arc<ClassInfo>, Vec<PhpType>)> {
     if !class.template_params.is_empty() {
         return None;
     }
-    let [(ancestor_name, _)] = class.extends_generics.as_slice() else {
-        return None;
+    let (ancestor, bound) = match class.extends_generics.as_slice() {
+        [(ancestor_name, _)] => {
+            let ancestor = class_loader(Fqn::new(
+                ancestor_name.strip_prefix('\\').unwrap_or(ancestor_name),
+            ))?;
+            let bound = bind_template_args(&ancestor, &class.extends_generics, &HashMap::new())?;
+            (ancestor, bound)
+        }
+        [] => {
+            let (ancestor, _, _) = unbound_generic_ancestor(class, class_loader)?;
+            let mut bound = HashMap::new();
+            fill_template_bounds(&ancestor, &mut bound);
+            (ancestor, bound)
+        }
+        _ => return None,
     };
-    let ancestor = class_loader(Fqn::new(
-        ancestor_name.strip_prefix('\\').unwrap_or(ancestor_name),
-    ))?;
-    let bound = bind_template_args(&ancestor, &class.extends_generics, &HashMap::new())?;
     let binding = ancestor
         .template_params
         .iter()
@@ -184,8 +208,8 @@ fn extends_binding(
 }
 
 /// `ty` with each `Foo<…>` that gives a class declaring no templates the
-/// very arguments its `@extends` binding does written as plain `Foo`, which
-/// is the same class.  A rebound `static<…>` meets its subclass's binding
+/// very arguments it already stands in for its ancestor with written as
+/// plain `Foo`, which is the same class.  A rebound `static<…>` meets its subclass's binding
 /// again once a call decides what its arguments are.
 pub(crate) fn without_restated_bindings(
     ty: &PhpType,
@@ -193,7 +217,7 @@ pub(crate) fn without_restated_bindings(
 ) -> PhpType {
     let restated = |name: &str, args: &[PhpType]| {
         class_loader(Fqn::new(name.strip_prefix('\\').unwrap_or(name)))
-            .and_then(|class| extends_binding(&class, class_loader))
+            .and_then(|class| stand_in_binding(&class, class_loader))
             .is_some_and(|(_, binding)| binding == args)
     };
     match ty.raw_kind() {
@@ -216,8 +240,8 @@ pub(crate) fn without_restated_bindings(
 
 /// The [`LateBoundRebind`] for a `static<…>` that `declaring` writes, as
 /// `child` inherits it, or `None` when `child` declares templates of its
-/// own, does not bind exactly one ancestor through `@extends`, or the
-/// ancestor hands `declaring` none of its templates.
+/// own, stands in for no generic ancestor, or the ancestor hands `declaring`
+/// none of its templates.
 pub(crate) fn late_bound_rebind(
     child: &ClassInfo,
     declaring: &ClassInfo,
@@ -226,38 +250,77 @@ pub(crate) fn late_bound_rebind(
     if declaring.template_params.is_empty() {
         return None;
     }
-    let (ancestor, binding) = extends_binding(child, class_loader)?;
-
-    let declaring_fqn = declaring.fqn();
-    let positions: Vec<Option<usize>> = if ancestor.fqn().eq_ignore_ascii_case(&declaring_fqn) {
-        (0..ancestor.template_params.len()).map(Some).collect()
-    } else {
-        let (_, args) = ancestor
-            .extends_generics
-            .iter()
-            .chain(&ancestor.implements_generics)
-            .chain(&ancestor.use_generics)
-            .find(|(name, _)| {
-                name.strip_prefix('\\')
-                    .unwrap_or(name)
-                    .eq_ignore_ascii_case(&declaring_fqn)
-            })?;
-        // A short argument list binds the trailing templates.
-        let offset = declaring.template_params.len().checked_sub(args.len())?;
-        (0..declaring.template_params.len())
-            .map(|i| {
-                let arg = args.get(i.checked_sub(offset)?)?;
-                ancestor
-                    .template_params
-                    .iter()
-                    .position(|param| arg.is_named(param))
-            })
-            .collect()
-    };
+    let (ancestor, binding) = stand_in_binding(child, class_loader)?;
+    let positions = handed_on_templates(ancestor, declaring, class_loader)?;
     positions
         .iter()
         .any(Option::is_some)
         .then_some(LateBoundRebind { binding, positions })
+}
+
+/// For each of `declaring`'s templates, the template of `ancestor` it is
+/// handed, following `@extends`, `@implements` and `@use` from `ancestor`
+/// up to `declaring` and composing each step's arguments, or `None` when no
+/// such chain hands `declaring` any of them.
+fn handed_on_templates(
+    ancestor: Arc<ClassInfo>,
+    declaring: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Vec<Option<usize>>> {
+    let declaring_fqn = declaring.fqn();
+    if ancestor.fqn().eq_ignore_ascii_case(&declaring_fqn) {
+        return Some((0..ancestor.template_params.len()).map(Some).collect());
+    }
+    let mut visited: Vec<String> = vec![ancestor.fqn().to_ascii_lowercase()];
+    let identity = (0..ancestor.template_params.len()).map(Some).collect();
+    let mut pending: Vec<(Arc<ClassInfo>, Vec<Option<usize>>)> = vec![(ancestor, identity)];
+    while let Some((node, node_positions)) = pending.pop() {
+        for (name, args) in node
+            .extends_generics
+            .iter()
+            .chain(&node.implements_generics)
+            .chain(&node.use_generics)
+        {
+            let name = name.strip_prefix('\\').unwrap_or(name);
+            let is_declaring = name.eq_ignore_ascii_case(&declaring_fqn);
+            let lowered = name.to_ascii_lowercase();
+            if !is_declaring && visited.contains(&lowered) {
+                continue;
+            }
+            let loaded = if is_declaring {
+                None
+            } else {
+                visited.push(lowered);
+                let Some(found) = class_loader(Fqn::new(name)) else {
+                    continue;
+                };
+                Some(found)
+            };
+            let target = loaded.as_deref().unwrap_or(declaring);
+            // A short argument list binds the trailing templates.
+            let Some(offset) = target.template_params.len().checked_sub(args.len()) else {
+                continue;
+            };
+            let positions: Vec<Option<usize>> = (0..target.template_params.len())
+                .map(|i| {
+                    let arg = args.get(i.checked_sub(offset)?)?;
+                    let at = node
+                        .template_params
+                        .iter()
+                        .position(|param| arg.is_named(param))?;
+                    node_positions.get(at).copied().flatten()
+                })
+                .collect();
+            if !positions.iter().any(Option::is_some) {
+                continue;
+            }
+            match loaded {
+                None => return Some(positions),
+                Some(loaded) => pending.push((loaded, positions)),
+            }
+        }
+    }
+    None
 }
 
 /// Re-derive `class` with its `@extends` generic binding replaced by

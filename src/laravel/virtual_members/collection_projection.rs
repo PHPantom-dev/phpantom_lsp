@@ -57,11 +57,12 @@ pub(crate) fn collection_property_return(
 ) -> Option<PhpType> {
     let projected = project_properties(owner, receiver, projection, args, ctx)?;
     // A subclass that declares no templates takes its arguments in place of
-    // the ones its `@extends` binding gives, and is typed by that binding
-    // when it has none to replace.
+    // the ones it stands in for its ancestor with (its `@extends` binding,
+    // or the unbound templates), and is typed by those when it has none to
+    // replace.
     Some(if !owner.template_params.is_empty() {
         projected
-    } else if let [_] = owner.extends_generics.as_slice() {
+    } else if owner.extends_generics.len() <= 1 {
         crate::inheritance::without_restated_bindings(&projected, ctx.file.class_loader)
     } else {
         without_type_args(&projected, owner.fqn())

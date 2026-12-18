@@ -162,24 +162,7 @@ No outstanding items.
 
 ## Templates
 
-### B1156. `static<K, V>` far above a subclass's binding keeps the old types
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @extends Collection<int, Price> */
-final class PriceCollection extends Collection {}
-```
-
-A subclass that declares no templates takes the arguments of a `static<…>`
-return in place of its `@extends` binding when the method comes from the
-class it binds, or from a class, interface or trait that one names in its
-own `@extends`, `@implements` or `@use`. A method declared further up,
-such as on an interface the bound class only reaches through another
-interface, still gives the subclass under its old binding. So does a
-subclass that names no binding at all (`class UserBuilder extends
-Builder {}`). Following the template mapping through the whole chain would
-cover both.
+No outstanding items.
 
 ## Framework names in strings
 

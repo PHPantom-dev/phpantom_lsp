@@ -487,6 +487,127 @@ function run(Apples $apples, Models $models): void {
     );
 }
 
+/// A `static<…>` declared several steps above the class a subclass binds,
+/// on a grandparent, on an interface reached through another, or on a
+/// trait a parent uses, still names the subclass with its arguments in
+/// place of the binding.
+#[test]
+fn hover_generic_static_return_far_above_the_binding_rebases_subclasses() {
+    let content = r#"<?php
+class Apple {}
+/**
+ * @template K
+ * @template V
+ */
+interface Root {
+    /** @return static<int, K> */
+    public function rootKeys();
+}
+/**
+ * @template IK
+ * @template IV
+ * @extends Root<IK, IV>
+ */
+interface Listing extends Root {}
+/**
+ * @template TK
+ * @template TV
+ */
+trait Keying {
+    /** @return static<int, TK> */
+    public function traitKeys() { return $this; }
+}
+/**
+ * @template GK
+ * @template GV
+ */
+class Base {
+    /** @use Keying<GK, GV> */
+    use Keying;
+    /** @var GV */
+    public $item;
+    /** @return static<int, GK> */
+    public function baseKeys() { return $this; }
+}
+/**
+ * @template MK
+ * @template MV
+ * @extends Base<MK, MV>
+ */
+abstract class Middle extends Base {}
+/**
+ * @template TKey
+ * @template TValue
+ * @extends Middle<TKey, TValue>
+ * @implements Listing<TKey, TValue>
+ */
+abstract class Coll extends Middle implements Listing {}
+/** @extends Coll<string, Apple> */
+abstract class Apples extends Coll {}
+
+function run(Apples $apples): void {
+    $kept = $apples->item;
+    $base = $apples->baseKeys()->item;
+    $root = $apples->rootKeys()->item;
+    $trait = $apples->traitKeys()->item;
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$kept", "Apple"),
+            ("$base", "string"),
+            ("$root", "string"),
+            ("$trait", "string"),
+        ],
+    );
+}
+
+/// A subclass that names no binding stands in for its generic ancestor with
+/// the templates unbound, and a `static<…>` return names it with its
+/// arguments in their place.
+#[test]
+fn hover_generic_static_return_rebases_a_subclass_without_a_binding() {
+    let content = r#"<?php
+/**
+ * @template TKey of array-key
+ * @template TValue of object
+ */
+class Coll {
+    /** @var TValue */
+    public $item;
+    /** @return static<TKey, TValue> */
+    public function filter() {}
+    /** @return static<int, TKey> */
+    public function keys() {}
+}
+class Things extends Coll {}
+class MoreThings extends Things {}
+
+function run(Things $things, MoreThings $more): void {
+    $kept = $things->filter();
+    $item = $things->filter()->item;
+    $key = $things->keys()->item;
+    $moreKey = $more->keys()->item;
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$kept", "Things"),
+            ("$item", "object"),
+            ("$key", "array-key"),
+            ("$moreKey", "array-key"),
+        ],
+    );
+}
+
 /// The parent written with the same arguments a subclass's `@extends`
 /// binds keeps `static<…>`'s arguments, and the subclass still drops them
 /// when the parent's copy of the method was built first.
