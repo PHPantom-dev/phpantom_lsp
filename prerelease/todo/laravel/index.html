@@ -3436,6 +3436,13 @@ directories deep is not read</code>.</p>
 <li>Eloquent getters are typed as the framework's plain arrays
   (<code>getCasts()</code>, <code>getAppends()</code>, …), where the model's declarations give
   their keys.</li>
+<li>The pivot accessor template in a <code>BelongsToMany</code> result's object shape
+  (<code>Role&amp;object{pivot: Pivot}</code>) is not substituted, so <code>find()</code>,
+  <code>findOrFail()</code> and <code>paginate()</code> on the relation lose their type.</li>
+<li>A static call on a <code>class-string&lt;TModel&gt;</code> variable, or on a <code>TModel</code>
+  object, is not resolved (<code>$modelClass::findOrFail(1)</code>,
+  <code>$modelClass::where(…)-&gt;first()</code>). T86 is the call that resolves but to
+  the bound.</li>
 </ul>
 <h4 id="l88-collection-types">L88. Collection types<a class="headerlink" href="#l88-collection-types" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>

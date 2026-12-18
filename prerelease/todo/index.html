@@ -1375,6 +1375,54 @@ contributor even though it's short.</p>
 <td>Medium</td>
 </tr>
 <tr>
+<td>T107</td>
+<td><a href="../todo/type-inference/#t107-built-in-results-that-can-change-between-calls-are-remembered">Built-in results that can change between calls are remembered</a></td>
+<td>Low-Medium</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T113</td>
+<td><a href="../todo/type-inference/#t113-built-ins-and-operators-are-typed-narrower-than-what-php-returns">Built-ins and operators are typed narrower than what PHP returns</a></td>
+<td>Low-Medium</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T109</td>
+<td><a href="../todo/type-inference/#t109-a-narrowing-removes-a-type-the-value-can-still-have">A narrowing removes a type the value can still have</a></td>
+<td>Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T111</td>
+<td><a href="../todo/type-inference/#t111-inherited-and-merged-docblocks-give-the-wrong-type">Inherited and merged docblocks give the wrong type</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T106</td>
+<td><a href="../todo/type-inference/#t106-writes-phpantom-does-not-see-leave-a-narrowed-value-in-place">Writes PHPantom does not see leave a narrowed value in place</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T110</td>
+<td><a href="../todo/type-inference/#t110-conditional-return-types-take-the-wrong-branch">Conditional return types take the wrong branch</a></td>
+<td>Low-Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T112</td>
+<td><a href="../todo/type-inference/#t112-a-templates-name-leaks-into-a-result">A template's name leaks into a result</a></td>
+<td>Low-Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T108</td>
+<td><a href="../todo/type-inference/#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it">A loop or jump leaves a variable narrower than what reaches the code after it</a></td>
+<td>Medium</td>
+<td>Medium-High</td>
+</tr>
+<tr>
 <td></td>
 <td><strong>Release 1.2.0</strong></td>
 <td></td>
@@ -1482,6 +1530,108 @@ contributor even though it's short.</p>
 <td><a href="../todo/diagnostics/#d59-a-var-property-type-that-differs-from-the-parents-is-not-reported">A <code>@var</code> property type that differs from the parent's is not reported</a></td>
 <td>Low</td>
 <td>Low-Medium</td>
+</tr>
+<tr>
+<td>T119</td>
+<td><a href="../todo/type-inference/#t119-built-ins-declare-looser-return-types-than-phps">Built-ins declare looser return types than PHP's</a></td>
+<td>Low-Medium</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T118</td>
+<td><a href="../todo/type-inference/#t118-literal-values-the-evaluator-does-not-fold">Literal values the evaluator does not fold</a></td>
+<td>Low</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T127</td>
+<td><a href="../todo/type-inference/#t127-docblock-types-and-tags-that-are-not-read">Docblock types and tags that are not read</a></td>
+<td>Low</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T128</td>
+<td><a href="../todo/type-inference/#t128-unions-are-not-simplified">Unions are not simplified</a></td>
+<td>Low</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T130</td>
+<td><a href="../todo/type-inference/#t130-facts-phpantom-forgets-though-nothing-can-have-changed-them">Facts PHPantom forgets though nothing can have changed them</a></td>
+<td>Low</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>T115</td>
+<td><a href="../todo/type-inference/#t115-array-functions-lose-a-literal-arrays-keys-and-shape">Array functions lose a literal array's keys and shape</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T116</td>
+<td><a href="../todo/type-inference/#t116-array-writes-spreads-and-operators-lose-a-shapes-keys">Array writes, spreads and operators lose a shape's keys</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T122</td>
+<td><a href="../todo/type-inference/#t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part"><code>isset()</code>, <code>array_key_exists()</code> and <code>in_array()</code> narrow arrays only in part</a></td>
+<td>Low-Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T126</td>
+<td><a href="../todo/type-inference/#t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker"><code>static</code>, <code>$this</code> and <code>@phpstan-self-out</code> lose their type arguments or their marker</a></td>
+<td>Low</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T129</td>
+<td><a href="../todo/type-inference/#t129-closures-first-class-callables-and-partial-application-lose-their-signature">Closures, first-class callables and partial application lose their signature</a></td>
+<td>Low</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>T120</td>
+<td><a href="../todo/type-inference/#t120-a-check-inside-a-larger-expression-does-not-narrow">A check inside a larger expression does not narrow</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T121</td>
+<td><a href="../todo/type-inference/#t121-comparisons-and-type-checks-that-do-not-narrow">Comparisons and type checks that do not narrow</a></td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T124</td>
+<td><a href="../todo/type-inference/#t124-templates-are-bound-from-callables-only-in-part">Templates are bound from callables only in part</a></td>
+<td>Low-Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T125</td>
+<td><a href="../todo/type-inference/#t125-template-arguments-are-bound-loosely-or-lost">Template arguments are bound loosely or lost</a></td>
+<td>Low-Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T117</td>
+<td><a href="../todo/type-inference/#t117-unsealed-array-shapes-are-only-partly-modelled">Unsealed array shapes are only partly modelled</a></td>
+<td>Low</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>T114</td>
+<td><a href="../todo/type-inference/#t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys">Joining two branches merges shapes with different keys into one with optional keys</a></td>
+<td>Medium</td>
+<td>Medium-High</td>
+</tr>
+<tr>
+<td>T123</td>
+<td><a href="../todo/type-inference/#t123-a-guard-over-two-variables-is-not-remembered">A guard over two variables is not remembered</a></td>
+<td>Low-Medium</td>
+<td>Medium-High</td>
 </tr>
 </tbody>
 </table>
@@ -2762,8 +2912,8 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 <td>Medium</td>
 </tr>
 <tr>
-<td>T106</td>
-<td><a href="../todo/type-inference/#t106-psalm-external-mutation-free-is-not-read"><code>@psalm-external-mutation-free</code> is not read</a></td>
+<td>T131</td>
+<td><a href="../todo/type-inference/#t131-psalm-external-mutation-free-is-not-read"><code>@psalm-external-mutation-free</code> is not read</a></td>
 <td>Low</td>
 <td>Low-Medium</td>
 </tr>
