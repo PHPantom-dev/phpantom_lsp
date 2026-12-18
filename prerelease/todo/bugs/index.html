@@ -983,23 +983,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1160-an-alias-in-a-class-templates-bound-does-not-reach-a-member-call" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1160. An alias in a class template's bound does not reach a member call
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1640,23 +1623,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1160-an-alias-in-a-class-templates-bound-does-not-reach-a-member-call" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1160. An alias in a class template's bound does not reach a member call
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1779,31 +1745,7 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b1160-an-alias-in-a-class-templates-bound-does-not-reach-a-member-call">B1160. An alias in a class template's bound does not reach a member call<a class="headerlink" href="#b1160-an-alias-in-a-class-templates-bound-does-not-reach-a-member-call" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">class Bar { /** @return T */ public function get() {} }</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">/**</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x"> * @template U of BarInt</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x"> * @phpstan-type BarInt Bar&lt;int&gt;</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x"> */</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">class Holder</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">{</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">    /** @param U $u */</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">    public function doFoo($u): void</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">    {</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="x">        $u;          // `U of Bar&lt;int&gt;`, right</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="x">        $u-&gt;get();   // no type, should be `int`</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="x">    }</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="x">}</span>
-</code></pre></div>
-<p>With the bound written out (<code>@template U of Bar&lt;int&gt;</code>) the call is typed,
-and an alias in a method's <code>@template</code> bound works too, so only the class
-docblock's bound is read somewhere the alias is not expanded. A generic
-alias (<code>@template U of BarOf&lt;T&gt;</code>) fails the same way. The ported PHPStan
-fixture <code>tests/phpstan_nsrt/generic-type-aliases.php</code> marks it with this
-entry's title.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
