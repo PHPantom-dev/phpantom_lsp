@@ -15,6 +15,16 @@ use std::sync::atomic::Ordering;
 
 use crate::Backend;
 
+/// How many workers walk the workspace when the index is already
+/// finished.
+///
+/// Every request that needs a complete index repeats that walk to catch
+/// a file created without a watcher notification.  One worker per core
+/// made each of those requests spend several times the CPU of two for
+/// about the same wait, because the workers contend on opening the same
+/// directories.
+pub(crate) const REFRESH_WALK_THREADS: usize = 2;
+
 impl Backend {
     /// Eagerly full-parse the given autoload helper files in parallel.
     ///
@@ -238,13 +248,18 @@ impl Backend {
         // template when the walk finds nothing new. Captured before the
         // pass publishes `workspace_indexed`, which it does either way.
         let already_indexed = self.workspace_index.indexed.load(Ordering::Acquire);
+        let walk_threads = if already_indexed {
+            REFRESH_WALK_THREADS
+        } else {
+            crate::parallel::available_cores()
+        };
         self.report_workspace_index_progress(progress, 1, "Preparing workspace index");
         let workspace_root = self.workspace.workspace_root.read().clone();
         let WorkspaceIndexWork {
             phase1_uris,
             phase2_work,
             resource_work,
-        } = self.discover_workspace_index_work(workspace_root.as_deref(), progress);
+        } = self.discover_workspace_index_work(workspace_root.as_deref(), progress, walk_threads);
 
         // Each file is weighed once, here, and the parse below reuses it.
         let phase1_uris: Vec<(String, u64)> = with_weights(phase1_uris, |uri| {
@@ -401,6 +416,7 @@ impl Backend {
         &self,
         workspace_root: Option<&Path>,
         progress: Option<&(dyn Fn(u32, String) + Sync)>,
+        walk_threads: usize,
     ) -> WorkspaceIndexWork {
         // A dormant file has been indexed too; it only let go of its parse.
         let existing_uris: HashSet<String> = self
@@ -459,6 +475,7 @@ impl Backend {
                     &vendor_dir_paths,
                     &filters,
                     Some(self.followed_links()),
+                    walk_threads,
                 );
             // `[indexing] include` names files the walk above skips. A
             // file declaring only functions (a Castor task file, say) is

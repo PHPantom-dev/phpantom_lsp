@@ -175,6 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster links in files with many includes.** An autoload file with thousands of `require` lines no longer makes its document links, or go-to-definition on one of its paths, take hundreds of milliseconds.
 - **Large renames stay responsive.** An edit that changes hundreds of places in a large open file at once, such as a rename or a multi-cursor edit, is taken in a millisecond or two instead of holding up other requests for up to a second.
 - **Laravel projects with many macros are ready sooner.** In a project whose packages add many macros to Eloquent's relations, such as `kirschbaum-development/eloquent-power-joins`, the views, components, config keys and routes that installed packages register became available long after startup, since working out those macros' return types took most of it. That step is now about 17 times faster.
+- **Find References and rename spend less CPU in large workspaces.** Once the index is finished, each request rechecks the workspace for new files on two workers instead of every core. The request waits about as long and uses less than half the CPU. Contributed by @whallysson
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed
