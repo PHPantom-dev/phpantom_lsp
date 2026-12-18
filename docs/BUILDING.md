@@ -142,17 +142,11 @@ first. Each
 
 All seventeen must pass with zero warnings and zero failures, and the
 Symfony and Yii `analyze` runs must report `[OK] No errors`. The Laravel
-`analyze` run is the exception: `app/Demo.php` carries four
-deliberate mistakes, each demonstrating a diagnostic.
-`Artisan::call('does:not-exist')`
-demonstrates `invalid_laravel_command`,
-`->withoutMiddleware('bakery.closed')` demonstrates
-`invalid_laravel_middleware`, and one `view('welcome', …)`
-call both leaves out a variable the template declares and passes a
-misspelled key, demonstrating `missing_blade_variable` and
-`unused_blade_variable`. So it must report exactly
-`[ERROR] Found 4 errors`, on those three lines. Any other count, or an
-error on a different line, is a regression.
+`analyze` run is the exception: the playground carries eight
+deliberate mistakes, each demonstrating a diagnostic, so it must report
+exactly `[ERROR] Found 8 errors` on the sites the table in
+[CONTRIBUTING.md](CONTRIBUTING.md#before-submitting-a-pr) lists. Any other count, or an
+error anywhere else, is a regression.
 
 ### Manual LSP Testing
 

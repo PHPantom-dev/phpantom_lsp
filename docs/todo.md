@@ -33,7 +33,6 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| L96   | [Reconcile Laravel playground diagnostics](todo/laravel.md#l96-reconcile-laravel-playground-diagnostics)                                                       | High        | Medium      |
 | T103  | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium      | Medium      |
 | T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |
 | D53   | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint)      | Low         | Low         |

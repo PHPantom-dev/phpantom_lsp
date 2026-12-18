@@ -11,6 +11,6 @@ function test(): void
 {
     Artisan::command('inspire', function () {
         assertVariableCertainty(TrinaryLogic::createYes(), $this);
-        assertType('Illuminate\Foundation\Console\ClosureCommand', $this); // SKIP: console arguments and options are not read from the command signature
+        assertType('Illuminate\Foundation\Console\ClosureCommand', $this);
     })->describe('Foo Bar');
 }

@@ -150,6 +150,60 @@ class Cache {}
 }
 
 #[test]
+fn an_override_method_corrects_a_method_tag() {
+    let real = parse(
+        r#"<?php
+namespace Facades;
+/**
+ * @method static \Vendor\Command command(string $signature, \Closure $callback)
+ */
+class Artisan {}
+"#,
+    );
+    let over = parse(
+        r#"<?php
+namespace Facades;
+class Artisan {
+    /** @param-closure-this \Vendor\ClosureCommand $callback */
+    public static function command($signature, $callback) {}
+}
+"#,
+    );
+
+    let merged = overlay_class(&real, &over, false);
+
+    // It stays a tag, not a method the real class declares.
+    assert!(merged.methods.is_empty());
+    let command = &merged.doc_methods()[0];
+    let callback = &command.parameters[1];
+    assert_eq!(
+        callback
+            .closure_this_type
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Vendor\\ClosureCommand")
+    );
+    // The tag's own types stay where the override says nothing.
+    assert_eq!(
+        callback
+            .type_hint
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Closure")
+    );
+    assert_eq!(
+        command
+            .return_type
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Vendor\\Command")
+    );
+}
+
+#[test]
 fn bundled_overrides_parse() {
     let backend = Backend::new_test();
     let overrides = backend.bundled_overrides();

@@ -600,6 +600,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **`$this` in a closure command.** Inside the closure passed to `Artisan::command()`, `$this` is the command it runs as, so `$this->info()` and `$this->option()` complete and are no longer reported as calls on an unknown type.
 - **Eloquent primary keys declared with `#[Table]`.** On a model with `#[Table(key: 'uuid', keyType: 'string')]`, PHPantom now types `$model->uuid` as `string` and offers `whereUuid()` in completion. A `$primaryKey`, `$keyType` or `getKeyName()` that a model gets from a trait is honoured too. Contributed by @lleviathe.
 - **Higher-order collection proxies keep the collection's key.** With collection stubs that declare the proxy as `HigherOrderCollectionProxy<'each', TValue, static>`, as Larastan's do, `$users->each->delete()` is `Collection<int, User>` instead of taking the method name as its key. A custom collection keeps its own type arguments, and a relation method mapped through `$users->map->posts()` names the model, not the proxy.
 - **Relation properties keep their key type.** `$user->posts` is `Collection<int, Post>`, and a model's custom collection gets the arguments it declares, as the relation's `get()` returns them.

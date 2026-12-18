@@ -887,8 +887,7 @@ $this->option('queue');     // string|null already; option('help') should be boo
 `argument($name)` and `option($name)` are typed from the signature; the
 argument-less forms, which return every argument or option, and the
 options Artisan gives every command (`help`, `verbose`, …) are not.
-`$this` in an `Artisan::command()` closure is also not typed as the
-`ClosureCommand` it runs as. Marked `// SKIP: console arguments and options
+Marked `// SKIP: console arguments and options
 are not read from the command signature`.
 
 #### L84. Guards and the authenticated user are not read from `config/auth.php`
@@ -1069,17 +1068,4 @@ and a class without a constructor dispatched with arguments.
 
 ## Test suites and benchmarks
 
-### L96. Reconcile Laravel playground diagnostics
-
-**Impact: High · Complexity: Medium**
-
-`phpantom_lsp analyze --project-root examples/laravel --no-colour`
-reported ten diagnostics against the four expected in
-`docs/CONTRIBUTING.md`. Check each extra report. The misspelled
-`<flux:buton>` is deliberate. The two unresolved calls on `$this` in
-`routes/console.php` exercise the closure binding gap described in
-[L83](#l83-console-command-arguments-and-options-are-not-read-from-the-signature).
-
-Fix false positives at their source. Document the intentional diagnostics
-by location and code in the contributor guide and verify that the
-playground reports exactly those diagnostics.
+No outstanding items.

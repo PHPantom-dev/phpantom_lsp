@@ -32,7 +32,8 @@ use parking_lot::Mutex;
 use crate::Backend;
 use crate::atom::{Atom, AtomMap};
 use crate::types::{
-    ClassInfo, ConstantInfo, DocProperty, MethodExtras, MethodInfo, ParameterInfo, PropertyInfo,
+    ClassInfo, ConstantInfo, DocProperty, DocblockMembers, MethodExtras, MethodInfo, ParameterInfo,
+    PropertyInfo,
 };
 
 include!(concat!(env!("OUT_DIR"), "/override_stubs_generated.rs"));
@@ -117,24 +118,33 @@ impl Backend {
 /// `base` with what `over` declares laid over it.
 ///
 /// A member both declare takes `over`'s types and keeps `base`'s
-/// signature (see [`overlay_method`]).  A member only `over` declares is
-/// added when `add_missing` is set.  The class keeps `base`'s identity,
+/// signature (see [`overlay_method`]), a method of `over` also correcting
+/// a `@method` tag of `base`.  A member only `over` declares is added when
+/// `add_missing` is set.  The class keeps `base`'s identity,
 /// position and hierarchy, gaining the templates and generic arguments
 /// `over` declares.
 pub(crate) fn overlay_class(base: &ClassInfo, over: &ClassInfo, add_missing: bool) -> ClassInfo {
     let mut merged = base.clone();
     let mut overlaid: Vec<Atom> = Vec::new();
+    // A method the real class only declares with a `@method` tag, such as
+    // a facade's, is corrected by an override's method of the same name:
+    // a tag cannot carry parameter tags like `@param-closure-this`.
+    let mut doc: Option<DocblockMembers> = None;
+    let base_doc = || base.doc_members.as_deref().cloned().unwrap_or_default();
 
     if !over.methods.is_empty() {
         let methods = merged.methods.make_mut();
         for method in over.methods.iter() {
-            match methods
-                .iter()
-                .position(|m| m.name.eq_ignore_ascii_case(&method.name))
-            {
-                Some(i) => methods[i] = Arc::new(overlay_method(&methods[i], method)),
-                None if add_missing => methods.push(Arc::new(unplaced_method(method))),
-                None => continue,
+            let is_named = |m: &Arc<MethodInfo>| m.name.eq_ignore_ascii_case(&method.name);
+            if let Some(i) = methods.iter().position(is_named) {
+                methods[i] = Arc::new(overlay_method(&methods[i], method));
+            } else if let Some(i) = base.doc_methods().iter().position(is_named) {
+                let doc = doc.get_or_insert_with(base_doc);
+                doc.methods[i] = Arc::new(overlay_method(&doc.methods[i], method));
+            } else if add_missing {
+                methods.push(Arc::new(unplaced_method(method)));
+            } else {
+                continue;
             }
             overlaid.push(method.name);
         }
@@ -171,7 +181,7 @@ pub(crate) fn overlay_class(base: &ClassInfo, over: &ClassInfo, add_missing: boo
     }
 
     if let Some(over_doc) = over.doc_members.as_deref() {
-        let mut doc = base.doc_members.as_deref().cloned().unwrap_or_default();
+        let doc = doc.get_or_insert_with(base_doc);
         for method in &over_doc.methods {
             match doc
                 .methods
@@ -192,9 +202,11 @@ pub(crate) fn overlay_class(base: &ClassInfo, over: &ClassInfo, add_missing: boo
             }
             overlaid.push(property.name);
         }
-        if !doc.methods.is_empty() || !doc.properties.is_empty() {
-            merged.doc_members = Some(Arc::new(doc));
-        }
+    }
+    if let Some(doc) = doc
+        && (!doc.methods.is_empty() || !doc.properties.is_empty())
+    {
+        merged.doc_members = Some(Arc::new(doc));
     }
 
     // A docblock type waiting on the class loader belongs to the
