@@ -7888,6 +7888,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Reading an offset of a <code>non-empty-array</code> is <code>mixed</code>.</strong> It used to have no type at all, so a check on the offset narrowed nothing.</li>
 <li><strong><code>unset()</code> of an integer key.</strong> <code>unset($a[1])</code> removes that entry from an array shape, so <code>[1, 2, 3]</code> becomes <code>array{0: 1, 2: 3}</code>, and a list loses its list promise.</li>
 <li><strong><code>count()</code> of a fixed-size array.</strong> <code>count()</code> and <code>sizeof()</code> of an array shape give its size, or the range its optional entries allow, also with a <code>COUNT_NORMAL</code> or <code>COUNT_RECURSIVE</code> mode when no entry can hold an array.</li>
+<li><strong><code>array_flip()</code> of an array shape keeps each key with its value.</strong> Flipping <code>array{X: 'x', Y: 'y'}</code> gives <code>array{x: 'X', y: 'Y'}</code>, and a union of shapes flips each of them, so the result still fits an <code>array&lt;string, string&gt;</code> parameter.</li>
 </ul>
 <h4 id="built-in-functions-and-constants">Built-in functions and constants<a class="headerlink" href="#built-in-functions-and-constants" title="Permanent link">&para;</a></h4>
 <ul>
@@ -7946,6 +7947,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong><code>base64_decode()</code> returns <code>false</code> only in strict mode.</strong> Without <code>$strict</code> it is typed <code>string</code>.</li>
 <li><strong><code>pathinfo()</code> may leave out <code>dirname</code>.</strong> The empty path has no directory part, so the array's <code>dirname</code> key is optional.</li>
 <li><strong><code>count_chars()</code> takes its return type from the mode.</strong> <code>count_chars($s, 3)</code> and mode 4 are a <code>string</code>, and the other modes, including the default, are <code>array&lt;int, int&gt;</code>.</li>
+<li><strong><code>get_declared_classes()</code> lists class names.</strong> It and <code>get_declared_interfaces()</code> and <code>get_declared_traits()</code> give lists of class, interface and trait names, so passing one to <code>new ReflectionClass()</code> is no longer reported.</li>
+<li><strong><code>Redis::pipeline()</code> and <code>multi()</code> never return <code>true</code>.</strong> They return the client or <code>false</code>, so checking the result for <code>false</code> leaves a <code>Redis</code>.</li>
 </ul>
 <h4 id="phpdoc-and-attributes">PHPDoc and attributes<a class="headerlink" href="#phpdoc-and-attributes" title="Permanent link">&para;</a></h4>
 <ul>

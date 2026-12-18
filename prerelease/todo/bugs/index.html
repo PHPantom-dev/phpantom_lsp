@@ -917,34 +917,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Standard-library return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1149-get_declared_classes-and-redispipeline-are-typed-too-loosely" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1149. <code>get_declared_classes()</code> and <code>Redis::pipeline()</code> are typed too loosely
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1150-array_flip-of-a-union-of-shapes-loses-its-string-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1150. <code>array_flip()</code> of a union of shapes loses its string keys
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1664,34 +1636,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Standard-library return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1149-get_declared_classes-and-redispipeline-are-typed-too-loosely" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1149. <code>get_declared_classes()</code> and <code>Redis::pipeline()</code> are typed too loosely
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1150-array_flip-of-a-union-of-shapes-loses-its-string-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1150. <code>array_flip()</code> of a union of shapes loses its string keys
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1947,40 +1891,15 @@ Once a release includes it, bump the mago pins and drop the SKIP on the
 ported Psalm fixture <code>tests/psalm_assertions/callable.php</code>, which marks it
 with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1149-get_declared_classes-and-redispipeline-are-typed-too-loosely">B1149. <code>get_declared_classes()</code> and <code>Redis::pipeline()</code> are typed too loosely<a class="headerlink" href="#b1149-get_declared_classes-and-redispipeline-are-typed-too-loosely" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">foreach (get_declared_classes() as $class) {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    new ReflectionClass($class);       // expects class-string, got string</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">}</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">if (!$pipeline = $redis-&gt;pipeline()) { throw new Exception(); }</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$callback($pipeline);                  // `true|Redis`, should be `Redis`</span>
-</code></pre></div>
-<p><code>get_declared_classes()</code>, <code>get_declared_interfaces()</code> and
-<code>get_declared_traits()</code> return <code>list&lt;class-string&gt;</code>. phpredis returns the
-object itself or <code>false</code> from <code>pipeline()</code>, never <code>true</code>; the stub's
-<code>bool|Redis</code> says otherwise (PHPStan makes that union benevolent).
-Correct them in <code>src/stub_patches/</code> and upstream in phpstorm-stubs.</p>
-<h3 id="b1150-array_flip-of-a-union-of-shapes-loses-its-string-keys">B1150. <code>array_flip()</code> of a union of shapes loses its string keys<a class="headerlink" href="#b1150-array_flip-of-a-union-of-shapes-loses-its-string-keys" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param array{X: 'x', Y: 'y'}|array{Z: 'z'} $aliases */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(array $aliases): void {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    array_flip($aliases);   // array&lt;int|string, string&gt;, should be keyed by 'x'|'y'|'z'</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>One shape gives <code>array&lt;'x'|'y', 'X'|'Y'&gt;</code>, which keeps the keys but not
-the pairing: PHPStan gives <code>array{x: 'X', y: 'Y'}</code>, and a union of two such
-shapes for the example. The union arises from a nested
-<code>foreach</code> over a constant, so the flipped array no longer fits an
-<code>array&lt;string, string&gt;</code> parameter.</p>
+<p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it">B1155. An expression read in place misses what the walk knows about it<a class="headerlink" href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">function f(string $path): void {</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    if (is_readable($path)) {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">        is_readable($path);   // in place: `bool`; assigned to a variable: `true`</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    }</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(string $path): void {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    if (is_readable($path)) {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        is_readable($path);   // in place: `bool`; assigned to a variable: `true`</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    }</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>Backend::expression_type_at</code> resolves the expression with the generic
 resolver, reading each variable in it at its own position, while an
@@ -1994,12 +1913,12 @@ files of the ported suites come out differently, which is why the
 assertion runner still assigns to a variable.</p>
 <h3 id="b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object">B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object<a class="headerlink" href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param array{0: string}|array{0: Foo} $items */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f(array $items): void {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if ($items[0] instanceof Foo) {</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    }</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param array{0: string}|array{0: Foo} $items */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(array $items): void {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if ($items[0] instanceof Foo) {</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    }</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>The shapes of a union are only told apart when the check and the entry
 are both scalars, so a class check never drops a shape whose entry is a
@@ -2007,17 +1926,17 @@ string. A variable key (<code>$items[$i]</code>) does not reach the shapes at al
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue">B1153. A loop that replaces every element keeps the old element type after a <code>continue</code><a class="headerlink" href="#b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @param list&lt;string|Foo&gt; $items */</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">function f(array $items, array $untyped): void {</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    foreach ($items as $i =&gt; $item) {</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">        if (!is_string($item)) { continue; }</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">        $items[$i] = new Foo();</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">    }</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">    $items;     // `list&lt;string|Foo&gt;`, should be `list&lt;Foo&gt;`</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">    foreach ($untyped as $i =&gt; $item) { $untyped[$i] = new Foo(); }</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">    $untyped;   // `non-empty-array`, should be `array&lt;Foo&gt;`</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param list&lt;string|Foo&gt; $items */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $items, array $untyped): void {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    foreach ($items as $i =&gt; $item) {</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        if (!is_string($item)) { continue; }</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">        $items[$i] = new Foo();</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    }</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">    $items;     // `list&lt;string|Foo&gt;`, should be `list&lt;Foo&gt;`</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    foreach ($untyped as $i =&gt; $item) { $untyped[$i] = new Foo(); }</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">    $untyped;   // `non-empty-array`, should be `array&lt;Foo&gt;`</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>A loop that writes <code>$items[$i]</code> unconditionally already gives the new
 element type. At a <code>continue</code>, the element at the loop's own key is what
@@ -2028,20 +1947,20 @@ array is said to be non-empty although the loop may not have run.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <h3 id="b1148-a-variable-holding-from-of-a-known-value-has-no-members">B1148. A variable holding <code>from()</code> of a known value has no members<a class="headerlink" href="#b1148-a-variable-holding-from-of-a-known-value-has-no-members" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">enum Suit: string {</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    case Hearts = 'h';</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    case Spades = 's';</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">    public function label(): string { return $this-&gt;name; }</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">}</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">function f(Card $card, string $raw): void {</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">    $a = Suit::from('h');</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x">    $a-&gt;label();                       // type of $a could not be resolved</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">    $b = Suit::from($card-&gt;suit-&gt;value);</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x">    $b-&gt;label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x">    Suit::from('h')-&gt;label();          // works</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x">    $c = Suit::from($raw);</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="x">    $c-&gt;label();                       // works, `$c` is `Suit`</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">enum Suit: string {</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    case Hearts = 'h';</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    case Spades = 's';</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    public function label(): string { return $this-&gt;name; }</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">function f(Card $card, string $raw): void {</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">    $a = Suit::from('h');</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">    $a-&gt;label();                       // type of $a could not be resolved</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">    $b = Suit::from($card-&gt;suit-&gt;value);</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">    $b-&gt;label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">    Suit::from('h')-&gt;label();          // works</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">    $c = Suit::from($raw);</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="x">    $c-&gt;label();                       // works, `$c` is `Suit`</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="x">}</span>
 </code></pre></div>
 <p>The case types themselves are right (an argument check prints them), and a
 variable narrowed to a case by <code>===</code> has its members, so the types
@@ -2054,8 +1973,8 @@ the narrowed ones are. Integer-backed enums are affected too.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types">B1156. <code>static&lt;K, V&gt;</code> far above a subclass's binding keeps the old types<a class="headerlink" href="#b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @extends Collection&lt;int, Price&gt; */</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">final class PriceCollection extends Collection {}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @extends Collection&lt;int, Price&gt; */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">final class PriceCollection extends Collection {}</span>
 </code></pre></div>
 <p>A subclass that declares no templates takes the arguments of a <code>static&lt;…&gt;</code>
 return in place of its <code>@extends</code> binding when the method comes from the
