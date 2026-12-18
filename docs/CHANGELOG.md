@@ -701,6 +701,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Completion, hover, and editor features
 
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
+- **Go to definition prefers a real property over a `@property` tag.** When one trait of a class declares a property and another documents it with a `@property` or `@method` tag, go to definition now opens the declaration, which is what PHP uses, rather than the tag.
 - **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out.
 - **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.
 - **Files with old Mac line endings.** In a file whose lines end with a bare carriage return, diagnostics, edits, highlights and other positions now land on the right line instead of all piling up on the first.

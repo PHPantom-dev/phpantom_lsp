@@ -248,26 +248,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1156. A trait's `@property` tag wins over another trait's real property
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @property ContainerInterface $container */
-trait ControllerTrait {}
-trait ContainerAwareTrait { protected ?ContainerInterface $container = null; }
-
-class ResourceController { use ControllerTrait; use ContainerAwareTrait; }
-class PromotionCouponController extends ResourceController {
-    public function f(): void { $this->container->get('x'); }   // opens ControllerTrait
-}
-```
-
-Go to definition on `$this->container` opens `ControllerTrait`'s
-`@property` tag instead of `ContainerAwareTrait`'s declaration. The real
-property is what PHP reads. Seen in Sylius (`sylius/resource-bundle`'s
-`ResourceController`, from `PromotionCouponController` in
-`sylius/sylius`). The reduced version above resolves correctly, so the
-trigger is something more in Sylius: the two `ContainerInterface` types
-differ (PSR's in the tag, Symfony's in the property), and the classes sit in
-different packages.
+No outstanding items.

@@ -63,6 +63,24 @@ impl Backend {
         class_loader: &ResolvedClassLoader<'_>,
         with_constants: bool,
     ) -> Option<(ClassInfo, String)> {
+        // A real declaration anywhere in the hierarchy is what PHP reads or
+        // calls; a `@property` / `@method` tag only describes what `__get`
+        // or `__call` supplies when there is none.  So the tags are
+        // searched only once no class, trait or parent declares the member.
+        let declares_real = |candidate: &ClassInfo| {
+            candidate
+                .get_method(member_name)
+                .is_some_and(|m| !m.is_virtual)
+                || candidate
+                    .properties
+                    .iter()
+                    .any(|p| !p.is_virtual && p.name == member_name)
+                || (with_constants
+                    && candidate
+                        .constants
+                        .iter()
+                        .any(|c| !c.is_virtual && c.name == member_name))
+        };
         let declares = |candidate: &ClassInfo| {
             if with_constants {
                 return Self::classify_member(candidate, member_name, MemberAccessHint::Unknown)
@@ -76,15 +94,16 @@ impl Backend {
                 || candidate.properties.iter().any(|p| p.name == member_name)
         };
 
-        if declares(class) {
-            let fqn = class.fqn().to_string();
-            return Some((class.clone(), fqn));
-        }
-
-        if let Some((name, declaring)) =
-            find_implementing_ancestor(class, class_loader, member_name, &declares)
-        {
-            return Some((Arc::unwrap_or_clone(declaring), name.to_string()));
+        for declares in [&declares_real as &dyn Fn(&ClassInfo) -> bool, &declares] {
+            if declares(class) {
+                let fqn = class.fqn().to_string();
+                return Some((class.clone(), fqn));
+            }
+            if let Some((name, declaring)) =
+                find_implementing_ancestor(class, class_loader, member_name, declares)
+            {
+                return Some((Arc::unwrap_or_clone(declaring), name.to_string()));
+            }
         }
 
         if let Some(found) =

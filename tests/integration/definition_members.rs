@@ -5026,3 +5026,38 @@ async fn test_goto_definition_insteadof_keeps_abstract_trait_method() {
         1
     );
 }
+
+/// A real property one trait declares is what PHP reads, so it wins over a
+/// `@property` tag another trait of the same class carries, whichever trait
+/// comes first.
+#[tokio::test]
+async fn real_trait_property_wins_over_another_traits_property_tag() {
+    use crate::common::{definition_locations, position_of, workspace_uri};
+    let tagged = "<?php namespace Res;\nuse Psr\\Container\\ContainerInterface;\n/** @property ContainerInterface $container */\ntrait ControllerTrait {}\n";
+    let aware = "<?php namespace Sym;\nuse Sym\\ContainerInterface;\ntrait ContainerAwareTrait {\n    /** @var ContainerInterface|null */\n    protected $container;\n}\n";
+    let psr = "<?php namespace Psr\\Container; interface ContainerInterface { public function get(string $id); }\n";
+    let sym = "<?php namespace Sym; interface ContainerInterface extends \\Psr\\Container\\ContainerInterface {}\n";
+    let resource = "<?php namespace Res;\nuse Sym\\ContainerAwareTrait;\nclass ResourceController {\n    use ControllerTrait;\n    use ContainerAwareTrait;\n}\n";
+    let (backend, _dir) = create_psr4_workspace(
+        r#"{"autoload":{"psr-4":{"Res\\":"res/","Sym\\":"sym/","Psr\\Container\\":"psr/","App\\":"app/"}}}"#,
+        &[
+            ("res/ControllerTrait.php", tagged),
+            ("res/ResourceController.php", resource),
+            ("sym/ContainerAwareTrait.php", aware),
+            ("sym/ContainerInterface.php", sym),
+            ("psr/ContainerInterface.php", psr),
+        ],
+    );
+    let uri = workspace_uri(&backend, "app/PromotionCouponController.php");
+    let source = "<?php namespace App;\nuse Res\\ResourceController;\nclass PromotionCouponController extends ResourceController {\n    public function f(): void { $this->container->get('x'); }\n}\n";
+    open_php(&backend, &uri, source).await;
+    let at = position_of(source, "container->get");
+    let locations =
+        definition_locations(goto_definition_at(&backend, &uri, at.line, at.character).await);
+    assert_eq!(locations.len(), 1, "{locations:?}");
+    assert_eq!(
+        locations[0].uri,
+        workspace_uri(&backend, "sym/ContainerAwareTrait.php")
+    );
+    assert_eq!(locations[0].range.start, position_of(aware, "container;"));
+}
