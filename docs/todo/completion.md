@@ -267,3 +267,24 @@ cases are skipped in `tests/psalm_assertions/function_call.php`,
 `date-format.php`, `pg-result-status.php`, `bug-15347.php`,
 `array-shape-key-order.php` and `rand-swapped-arguments.php`, and in Pun's `coverage/date-format-array-fill/types.php`.
 
+
+---
+
+## C15. Functions the file already calls rank first
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+// templates/order/order-details.php calls wc_get_template() three times
+wc_get_|
+```
+
+WooCommerce declares 162 `wc_get_*` functions. Completion keeps the first
+100 matches by sort text and marks the list incomplete
+(`MAX_FUNCTION_COMPLETIONS` in `src/completion/context/function_completion.rs`),
+and every match sorts in the same tier, so the cut is alphabetical:
+`wc_get_template`, which the file calls three times, is not offered until
+another letter is typed. Rank the functions the current file already calls
+above the rest of their tier, the way a name used nearby is the likeliest
+next one, before the list is cut. Tusk PHP's WooCommerce benchmark has a
+case on it (`completion.global-function-prefix`).

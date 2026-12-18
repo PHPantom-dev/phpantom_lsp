@@ -188,9 +188,26 @@ impl Backend {
                     .any(|dir| dir.join("artisan").is_file()),
         );
 
-        self.set_is_doctrine(tool_packages().any(composer::is_doctrine_project));
-        self.set_is_symfony(tool_packages().any(composer::is_symfony_project));
-        self.set_is_twig(tool_packages().any(composer::is_twig_project));
+        let mut is_doctrine = tool_packages().any(composer::is_doctrine_project);
+        let mut is_symfony = tool_packages().any(composer::is_symfony_project);
+        let mut is_twig = tool_packages().any(composer::is_twig_project);
+        // A distribution the project requires can bring the framework in
+        // for it, which only the installed packages show.
+        if !(is_doctrine && is_symfony && is_twig) {
+            for (dir, package) in std::iter::once((root, composer_json.as_ref())).chain(
+                subprojects
+                    .iter()
+                    .map(|(sub_root, package)| (sub_root.as_path(), package.as_ref())),
+            ) {
+                let installed = composer::InstalledFrameworks::read(dir, package);
+                is_doctrine |= installed.doctrine;
+                is_symfony |= installed.symfony;
+                is_twig |= installed.twig;
+            }
+        }
+        self.set_is_doctrine(is_doctrine);
+        self.set_is_symfony(is_symfony);
+        self.set_is_twig(is_twig);
         self.set_is_yii(tool_packages().any(composer::is_yii_project));
         self.set_is_tempest(tool_packages().any(composer::is_tempest_project));
         self.set_is_tempest_database(tool_packages().any(composer::is_tempest_database_project));
@@ -671,6 +688,14 @@ impl Backend {
                     any_yii |= composer::is_yii_project(tool_pkg);
                     any_tempest |= composer::is_tempest_project(tool_pkg);
                     any_tempest_database |= composer::is_tempest_database_project(tool_pkg);
+                }
+                // A distribution the subproject requires can bring the
+                // framework in for it, which only its installed packages show.
+                if !(any_doctrine && any_symfony && any_twig) {
+                    let installed = composer::InstalledFrameworks::read(sub_root, Some(pkg));
+                    any_doctrine |= installed.doctrine;
+                    any_symfony |= installed.symfony;
+                    any_twig |= installed.twig;
                 }
                 for major in std::iter::once(sub_root.as_path())
                     .chain(bin_namespaces.iter().map(|ns| ns.root.as_path()))

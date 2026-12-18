@@ -78,6 +78,44 @@ pub(crate) fn read_installed_packages(
     })
 }
 
+/// The names of the packages in `<workspace_root>/<vendor_dir>/composer/installed.json`.
+///
+/// Reads only the names, so the rest of each entry (autoload maps,
+/// descriptions, …) is skipped rather than built into a JSON tree.
+/// Returns `None` when the file is missing, unreadable or unparseable.
+pub(crate) fn read_installed_package_names(
+    workspace_root: &Path,
+    vendor_dir: &str,
+) -> Option<Vec<String>> {
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        name: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Composer2 {
+        packages: Vec<Entry>,
+    }
+
+    let path = workspace_root
+        .join(vendor_dir)
+        .join("composer")
+        .join("installed.json");
+    let content = super::read_composer_file(&path)?;
+    // Composer 1 writes a top-level array, Composer 2 an object.
+    let entries = if content.trim_start().starts_with('[') {
+        serde_json::from_str::<Vec<Entry>>(&content)
+    } else {
+        serde_json::from_str::<Composer2>(&content).map(|root| root.packages)
+    };
+    match entries {
+        Ok(entries) => Some(entries.into_iter().map(|entry| entry.name).collect()),
+        Err(e) => {
+            tracing::warn!("Failed to parse Composer's installed.json: {e}");
+            None
+        }
+    }
+}
+
 /// Extract PSR-4 mappings from path-repository packages in `installed.json`.
 ///
 /// Path-repository packages (Composer `"type": "path"` repositories) are

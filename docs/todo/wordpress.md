@@ -187,13 +187,8 @@ literal name no file matches. The `$args` array passed to
 `get_template_part()` arrives in the part as `$args`, the same shape of
 problem as Blade and Twig template variables.
 
-WooCommerce goes further: `wc_get_template()` and
-`wc_get_template_html()` `extract()` their array, so each key becomes a
-variable of the template (`templates/emails/customer-completed-order.php`
-gets its `$order` that way). Type each one as the union of what the callers
-pass, with a docblock or assignment in the template winning. Tusk PHP
-does this in `internal/framework/wordpress/templates.go` (f5f91f5), and
-its WooCommerce benchmark has three cases on it.
+WooCommerce's own template loader, which hands the template its
+variables, is WP18.
 
 **Where to look:** Laravel's view names (`src/virtual_members/laravel/view_names.rs`)
 and the Twig template-name support.
@@ -337,3 +332,57 @@ ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
 String callbacks (`add_action('init', 'my_boot')`,
 `'permission_callback' => 'my_boot'`) are F88. Found by Phoxite's
 `navigate/tests/wordpress.rs`.
+
+---
+
+## WP17. Constants defined through a wrapper method
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+private function define( $name, $value ) {
+    if ( ! defined( $name ) ) {
+        define( $name, $value );
+    }
+}
+
+$this->define( 'WC_ABSPATH', dirname( WC_PLUGIN_FILE ) . '/' );
+
+include_once WC_ABSPATH . 'includes/class-wc-autoloader.php';   // WC_ABSPATH: unknown
+```
+
+WooCommerce defines most of its constants (`WC_ABSPATH`, `WC_VERSION`,
+`WC_ROUNDING_PRECISION`, …) through a private `define()` method that passes
+its parameters straight to PHP's `define()`, and plugins copy the pattern.
+The constant index reads only literal `define('NAME', …)` calls
+(`src/classmap_scanner/lexer.rs` and `src/parser/functions.rs`), so these constants have no definition,
+hover or completion. Recognise a function or method whose body passes its
+own parameters to `define()`, and index the calls to it with a literal
+name as declarations, landing on the call. Tusk PHP's WooCommerce
+benchmark has a case on it (`def.define-wrapper-constant`).
+
+---
+
+## WP18. WooCommerce template variables from the calls that render them
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+wc_get_template( 'emails/customer-completed-order.php', array( 'order' => $order, /* … */ ) );
+
+// templates/emails/customer-completed-order.php
+$order->get_billing_first_name();   // $order: untyped
+```
+
+`wc_get_template()` and `wc_get_template_html()` `extract()` their array
+into the template, so each key becomes one of its variables. Index the
+calls by the template they name (a literal path), and type each variable
+as the union of what the callers pass, with a docblock or assignment in
+the template winning. WooCommerce's templates are what themes override,
+so the variables are what a theme developer reads most. Tusk PHP does
+this in `internal/framework/wordpress/templates.go` (f5f91f5, tests in
+`templates_test.go`), and its WooCommerce benchmark has three cases on it
+(definition, hover and completion of a template variable).
+
+**Where to look:** WP6 for the template paths, and the Blade and Twig
+template variables for the union over callers.

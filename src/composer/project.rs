@@ -277,6 +277,50 @@ pub(crate) fn is_twig_project(package: &ComposerPackage) -> bool {
             })
 }
 
+/// The frameworks a project's installed packages make it a project of, for a
+/// project whose own `composer.json` requires a distribution (Sylius, say)
+/// that brings the framework in for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InstalledFrameworks {
+    pub(crate) symfony: bool,
+    pub(crate) twig: bool,
+    pub(crate) doctrine: bool,
+}
+
+impl InstalledFrameworks {
+    /// Classify from the names of the installed packages.
+    ///
+    /// Only the packages an application of the framework installs count,
+    /// not every package the framework is made of: Drupal installs
+    /// `symfony/dependency-injection` without being a Symfony application,
+    /// and Laravel installs a dozen Symfony components.
+    pub(crate) fn from_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut frameworks = Self::default();
+        for name in names {
+            let is = |package: &str| name.eq_ignore_ascii_case(package);
+            if is("symfony/framework-bundle") {
+                frameworks.symfony = true;
+                frameworks.twig = true;
+            } else if is("twig/twig") {
+                frameworks.twig = true;
+            } else if is("doctrine/orm") || is("doctrine/mongodb-odm") {
+                frameworks.doctrine = true;
+            }
+        }
+        frameworks
+    }
+
+    /// Read the installed packages of the Composer project at `root`, whose
+    /// `composer.json` is `package`.  Nothing is installed when Composer has
+    /// not run there.
+    pub(crate) fn read(root: &Path, package: Option<&ComposerPackage>) -> Self {
+        let vendor_dir = package.map_or_else(|| "vendor".to_string(), super::get_vendor_dir);
+        super::read_installed_package_names(root, &vendor_dir)
+            .map(|names| Self::from_names(names.iter().map(String::as_str)))
+            .unwrap_or_default()
+    }
+}
+
 /// The packages that make a project a Yii application: the view layer
 /// itself and the renderer an application's actions use, under its current
 /// and its former name, the router, the translator, the package that
@@ -625,6 +669,58 @@ mod tests {
         assert!(!is_twig_project(&pkg(
             r#"{"require": {"laravel/framework": "^11.0", "symfony/console": "^7.0"}}"#
         )));
+    }
+
+    // ── InstalledFrameworks ─────────────────────────────────────────
+
+    #[test]
+    fn reads_the_installed_frameworks_in_either_installed_json_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = dir.path().join("vendor/composer/installed.json");
+        crate::test_fixtures::write_file(
+            &installed,
+            r#"[{"name": "sylius/sylius"}, {"name": "Doctrine/ORM"}]"#,
+        );
+        assert_eq!(
+            InstalledFrameworks::read(dir.path(), None),
+            InstalledFrameworks {
+                doctrine: true,
+                ..Default::default()
+            }
+        );
+
+        crate::test_fixtures::write_file(
+            &installed,
+            r#"{"packages": [{"name": "symfony/framework-bundle", "extra": {"a": [1]}}]}"#,
+        );
+        assert_eq!(
+            InstalledFrameworks::read(dir.path(), None),
+            InstalledFrameworks {
+                symfony: true,
+                twig: true,
+                doctrine: false,
+            }
+        );
+
+        let custom = pkg(r#"{"config": {"vendor-dir": "lib"}}"#);
+        assert_eq!(
+            InstalledFrameworks::read(dir.path(), Some(&custom)),
+            InstalledFrameworks::default()
+        );
+    }
+
+    #[test]
+    fn framework_components_alone_are_no_installed_framework() {
+        assert_eq!(
+            InstalledFrameworks::from_names([
+                "symfony/dependency-injection",
+                "symfony/http-kernel",
+                "doctrine/dbal",
+                "doctrine/persistence",
+                "drupal/core",
+            ]),
+            InstalledFrameworks::default()
+        );
     }
 
     // ── is_yii_project ──────────────────────────────────────────────

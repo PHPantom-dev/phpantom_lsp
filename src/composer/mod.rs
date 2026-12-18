@@ -48,14 +48,15 @@ pub use installed::extract_path_repo_psr4_mappings;
 pub(crate) use installed::parse_installed_packages;
 pub(crate) use installed::{
     InstalledPackages, PackageLinks, installed_package_roots, linked_package_roots, package_links,
-    packages_reaching, path_repo_psr4_mappings, read_installed_packages, stub_package_roots,
+    packages_reaching, path_repo_psr4_mappings, read_installed_package_names,
+    read_installed_packages, stub_package_roots,
 };
 pub(crate) use project::{
-    AppFramework, detect_drupal_web_root, drupal_web_root_on_disk, explicit_dependency_names,
-    has_dependency, has_laravel_aware_phpstan, has_require_dev, has_runtime_permission_package,
-    is_application_project, is_doctrine_project, is_laravel_application, is_laravel_project,
-    is_symfony_project, is_tempest_database_project, is_tempest_project, is_twig_project,
-    is_yii_project, locked_phpunit_major,
+    AppFramework, InstalledFrameworks, detect_drupal_web_root, drupal_web_root_on_disk,
+    explicit_dependency_names, has_dependency, has_laravel_aware_phpstan, has_require_dev,
+    has_runtime_permission_package, is_application_project, is_doctrine_project,
+    is_laravel_application, is_laravel_project, is_symfony_project, is_tempest_database_project,
+    is_tempest_project, is_twig_project, is_yii_project, locked_phpunit_major,
 };
 pub use project::{detect_php_version, detect_php_version_from_package};
 pub use psr4::{

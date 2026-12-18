@@ -697,6 +697,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Symfony service fetched by its class is typed.** `$container->get(Mailer::class)` is a `Mailer`, as `$container->get('App\Mailer')` already was.
 - **A Twig `for` variable ends with its loop.** The loop's variable is no longer offered, or shown on hover as set by the loop, in its `{% else %}` branch or after `{% endfor %}`, and a template included after the loop no longer receives it.
 - **Symfony, Yii and Tempest applications in a monorepo subdirectory.** When the workspace opens at a monorepo's top with the application in a folder such as `backend/`, its templates, bundle resources, aliases, params, migrations, view paths and discovery are read from that folder rather than the workspace root, as Laravel applications already were.
+- **Symfony, Twig and Doctrine through a distribution.** A project that requires a distribution such as Sylius, which installs Symfony, Twig and Doctrine for it, now gets their support, as one that requires them directly does.
 
 #### Completion, hover, and editor features
 

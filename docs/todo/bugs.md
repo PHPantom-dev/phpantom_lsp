@@ -240,7 +240,27 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1158. A function declared in two files resolves to whichever was loaded first
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+// vendor/symfony/contracts/Deprecation/function.php, in Composer's autoload files
+function trigger_deprecation(string $package, string $version, string $message, mixed ...$args): void {}
+
+// vendor/rector/rector/vendor/scoper-autoload.php, loaded by nothing the app runs
+if (!function_exists('trigger_deprecation')) { function trigger_deprecation() { /* … */ } }
+```
+
+In a Sylius project, go-to-definition on `trigger_deprecation()` opens
+Rector's shim when it is the first request to need the function, and
+Symfony's declaration when an earlier request happened to load Symfony's
+file. PHP always calls Symfony's: Composer loads it at bootstrap, and the
+shim only applies when nothing declared the function. Prefer a declaration
+in Composer's autoload files over one that is not, and an unguarded one
+over one inside `if (!function_exists(…))`, whatever the order the files
+were read in. Found with Tusk PHP's benchmark (`def.vendor-function`),
+which passes only because of the cases that run before it.
 
 ## Code actions
 

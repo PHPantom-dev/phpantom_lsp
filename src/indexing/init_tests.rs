@@ -884,3 +884,82 @@ async fn a_nested_yii_application_keeps_its_aliases() {
         "the aliases of the nested application must be read"
     );
 }
+
+/// A project whose `composer.json` requires only `required`, with
+/// `installed` written to its `installed.json` in Composer 2's format.
+fn write_distribution_project(dir: &Path, required: &str, installed: &[&str]) {
+    write_file(
+        &dir.join("composer.json"),
+        &format!(r#"{{ "require": {{ "{required}": "*" }} }}"#),
+    );
+    let packages = installed
+        .iter()
+        .map(|name| format!(r#"{{ "name": "{name}", "version": "1.0.0" }}"#))
+        .collect::<Vec<_>>()
+        .join(", ");
+    write_file(
+        &dir.join("vendor/composer/installed.json"),
+        &format!(r#"{{ "packages": [{packages}], "dev": true }}"#),
+    );
+}
+
+#[tokio::test]
+#[cfg(feature = "symfony")]
+async fn a_framework_installed_through_a_distribution_is_detected() {
+    let dir = tempfile::tempdir().unwrap();
+    write_distribution_project(
+        dir.path(),
+        "sylius/sylius",
+        &[
+            "sylius/sylius",
+            "symfony/framework-bundle",
+            "doctrine/orm",
+            "twig/twig",
+        ],
+    );
+
+    let backend = index_root_project(dir.path()).await;
+
+    assert!(backend.is_symfony_project());
+    assert!(backend.is_twig_project());
+    assert!(backend.is_doctrine_project());
+}
+
+#[tokio::test]
+#[cfg(feature = "symfony")]
+async fn an_installed_framework_component_is_no_framework_application() {
+    let dir = tempfile::tempdir().unwrap();
+    write_distribution_project(
+        dir.path(),
+        "acme/cms",
+        &[
+            "acme/cms",
+            "symfony/dependency-injection",
+            "symfony/console",
+            "doctrine/dbal",
+        ],
+    );
+
+    let backend = index_root_project(dir.path()).await;
+
+    assert!(!backend.is_symfony_project());
+    assert!(!backend.is_twig_project());
+    assert!(!backend.is_doctrine_project());
+}
+
+#[tokio::test]
+#[cfg(feature = "symfony")]
+async fn a_monorepo_subproject_installing_a_framework_classifies_the_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    write_distribution_project(
+        &dir.path().join("shop"),
+        "sylius/sylius",
+        &["sylius/sylius", "symfony/framework-bundle"],
+    );
+
+    let backend = index_workspace(dir.path()).await;
+
+    assert!(backend.is_symfony_project());
+    assert!(backend.is_twig_project());
+    assert!(!backend.is_doctrine_project());
+}

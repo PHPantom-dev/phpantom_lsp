@@ -1721,3 +1721,71 @@ the way go-to-implementation already does for a target in a package
 files are not kept parsed, so the candidates have to be filtered first:
 Tusk PHP reads each vendor file's words into a small filter and parses
 only the files that contain the name.
+
+A class only `di.xml` wires, such as a Magento plugin, is referenced
+from the module's `etc/di.xml` in `vendor/` too, so the package's XML
+has to be searched along with its PHP (Tusk PHP's `refs.plugin-di-xml`).
+
+---
+
+## F100. Translation keys from a bundle's catalogues
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$translator->trans('sylius.installer.settings.timezone_help');
+// vendor/sylius/sylius/src/Sylius/Bundle/CoreBundle/Resources/translations/messages.en.yml
+```
+
+Keys complete, navigate and hover only from catalogues in the workspace's
+own files (`catalogue_spans` in `src/symfony/translations.rs`). For
+installed packages `shipped_domains` records which domains they ship, so
+that their keys are not reported as unknown, but the keys themselves are
+not read, so a bundle's messages have no completion or go-to-definition.
+
+Read the catalogues of installed bundles (`Resources/translations/` and
+`translations/` beside the bundle class) once after indexing, with the
+project's own entry winning over a bundle's. Sylius alone installs 2,614
+catalogue files; Tusk PHP keeps only one locale (English when present) of
+a domain shipped in many, which takes Sylius to 82 files (6727dda,
+`internal/framework/symfony/bundle_catalog_test.go`).
+
+---
+
+## F101. A bundle's own Twig templates under its namespace
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+return $this->render('@SyliusAdmin/dashboard/index.html.twig');
+// vendor/sylius/sylius/src/Sylius/Bundle/AdminBundle/templates/dashboard/index.html.twig
+```
+
+`@Name/…` names resolve only through the app's `templates/bundles/NameBundle/`
+overrides (`TwigRoots::template_names` in `src/twig/roots.rs`). A bundle's
+own templates (`templates/` beside the bundle's class, or the older
+`Resources/views/`) are not a root, so a name naming one has no
+go-to-definition or completion. Register each installed bundle's template
+directory as a root under its namespace (the bundle class name without
+`Bundle`), behind the app's override.
+
+---
+
+## F102. Sylius resource services
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$promotion = $this->container->get('sylius.repository.promotion')->find($id);   // Promotion
+```
+
+Sylius' ResourceBundle registers `sylius.repository.<name>`, `.factory`,
+`.manager` and `.controller` for each resource at compile time, from the
+`sylius_resource` configuration of the app and of the enabled bundles, so
+no service file declares them. Read the resources (the bundles'
+`DependencyInjection/Configuration.php` defaults, their
+`Resources/config` YAML, and the app's `config/packages`) and register
+the ids, the repository and factory carrying the model as a type
+argument so `find()` and `createNew()` are typed. Tusk PHP does this in
+`internal/framework/symfony/sylius_resources.go` (86be0eb). Sylius only,
+but its whole controller layer goes through these ids.

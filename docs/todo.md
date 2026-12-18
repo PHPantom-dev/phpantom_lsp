@@ -44,6 +44,17 @@ contributor even though it's short.
 | T110 | [Conditional return types take the wrong branch](todo/type-inference.md#t110-conditional-return-types-take-the-wrong-branch) | Low-Medium | Medium |
 | T112 | [A template's name leaks into a result](todo/type-inference.md#t112-a-templates-name-leaks-into-a-result) | Low-Medium | Medium |
 | T108 | [A loop or jump leaves a variable narrower than what reaches the code after it](todo/type-inference.md#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it) | Medium | Medium-High |
+| C15 | [Functions the file already calls rank first](todo/completion.md#c15-functions-the-file-already-calls-rank-first) | Low-Medium | Low |
+| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
+| F101 | [A bundle's own Twig templates under its namespace](todo/lsp-features.md#f101-a-bundles-own-twig-templates-under-its-namespace) | Medium | Low-Medium |
+| B1158 | [A function declared in two files resolves to whichever was loaded first](todo/bugs.md#b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first) | Low-Medium | Low-Medium |
+| F99 | [Find References on a declaration in `vendor/` finds nothing](todo/lsp-features.md#f99-find-references-on-a-declaration-in-vendor-finds-nothing) | Medium | Medium |
+| F100 | [Translation keys from a bundle's catalogues](todo/lsp-features.md#f100-translation-keys-from-a-bundles-catalogues) | Medium | Medium |
+| WP18 | [WooCommerce template variables from the calls that render them](todo/wordpress.md#wp18-woocommerce-template-variables-from-the-calls-that-render-them) | Medium | Medium |
+| BL33 | [A Filament page's `$view` property does not make it the view's backing class](todo/blade.md#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class) | Medium | Medium |
+| F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
+| WP17 | [Constants defined through a wrapper method](todo/wordpress.md#wp17-constants-defined-through-a-wrapper-method) | Low-Medium | Medium |
+| F102 | [Sylius resource services](todo/lsp-features.md#f102-sylius-resource-services) | Low-Medium | Medium |
 |       | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -209,7 +220,6 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
@@ -241,7 +251,7 @@ ships, remove every row that names it.
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
-| L91 | [Validation rules declared outside `rules()` and `validate()`](todo/laravel.md#l91-validation-rules-declared-outside-rules-and-validate) | Medium | Low-Medium |
+| L96 | [Validation rules declared outside `rules()` and `validate()`](todo/laravel.md#l96-validation-rules-declared-outside-rules-and-validate) | Medium | Low-Medium |
 | L92 | [A cast that only casts writes changes the type reads get](todo/laravel.md#l92-a-cast-that-only-casts-writes-changes-the-type-reads-get) | Low-Medium | Low |
 | BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
@@ -279,7 +289,6 @@ ships, remove every row that names it.
 | L88 | [Collection types](todo/laravel.md#l88-collection-types) | Medium | Medium |
 | L89 | [Relation names the relation check misses](todo/laravel.md#l89-relation-names-the-relation-check-misses) | Low-Medium | Low-Medium |
 | L90 | [`dispatch()` arguments are not checked against the job's or event's constructor](todo/laravel.md#l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor) | Medium | Low-Medium |
-| BL33 | [A Filament page's `$view` property does not make it the view's backing class](todo/blade.md#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class) | Medium | Medium |
 | L94 | [Module directories are not read for config, providers and Livewire namespaces](todo/laravel.md#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces) | Low-Medium | Medium |
 | L95 | [String action forms the route index does not yet read](todo/laravel.md#l95-string-action-forms-the-route-index-does-not-yet-read) | Low | Low-Medium |
 | BL34 | [`wire:show`, `wire:text`, `wire:target`, dotted `wire:model` paths and functional Volt state are not read](todo/blade.md#bl34-wireshow-wiretext-wiretarget-dotted-wiremodel-paths-and-functional-volt-state-are-not-read) | Low-Medium | Medium |
@@ -415,8 +424,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | C3  | Go-to-definition for array shape keys via bracket access                                                                                                                    | Low-Medium  | Medium      |
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
-| F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
-| F99 | [Find References on a declaration in `vendor/` finds nothing](todo/lsp-features.md#f99-find-references-on-a-declaration-in-vendor-finds-nothing) | Medium | Medium |
 | F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
 | S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing) | Low         | Medium      |

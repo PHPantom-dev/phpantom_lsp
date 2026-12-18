@@ -767,7 +767,7 @@ Found by Phoxite's `validation_tests.rs` and `auth_tests.rs`.
 
 ---
 
-#### L91. Validation rules declared outside `rules()` and `validate()`
+#### L96. Validation rules declared outside `rules()` and `validate()`
 
 **Impact: Medium · Complexity: Low-Medium**
 
