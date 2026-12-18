@@ -928,23 +928,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1155. An expression read in place misses what the walk knows about it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1585,23 +1568,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1155. An expression read in place misses what the walk knows about it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1769,24 +1735,7 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it">B1155. An expression read in place misses what the walk knows about it<a class="headerlink" href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(string $path): void {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    if (is_readable($path)) {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        is_readable($path);   // in place: `bool`; assigned to a variable: `true`</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    }</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>Backend::expression_type_at</code> resolves the expression with the generic
-resolver, reading each variable in it at its own position, while an
-assignment resolves its right-hand side inside the walk, against the
-scope the walk reached. So what the walk records about an expression
-rather than a variable (a call a condition proved, here) is missing in
-place. A <code>void</code> call also reads as <code>void</code> in place and as <code>null</code> once
-assigned. Reading every <code>assertType()</code> expression in place instead of
-through an assigned variable shows the size of it: 634 assertions in 169
-files of the ported suites come out differently, which is why the
-assertion runner still assigns to a variable.</p>
+<p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
