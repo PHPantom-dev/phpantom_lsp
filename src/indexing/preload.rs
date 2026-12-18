@@ -352,8 +352,13 @@ impl Backend {
             // inference to see. Running it anyway re-types every template,
             // which is most of what a rename used to wait on after the
             // index had already finished.
-            let discovered_new_files =
-                !phase1_uris.is_empty() || !phase2_work.is_empty() || !resource_work.is_empty();
+            let discovered_new_files = !resource_work.is_empty()
+                || self.indexed_any(
+                    phase1_uris
+                        .iter()
+                        .map(|(uri, _)| uri)
+                        .chain(phase2_work.iter().map(|((uri, _), _)| uri)),
+                );
             if !already_indexed || discovered_new_files {
                 self.refresh_blade_injected_vars();
                 self.refresh_tempest_inference();
@@ -366,6 +371,24 @@ impl Backend {
         self.report_workspace_index_progress(progress, 100, "Workspace index ready");
         *self.workspace_index.status.lock() = None;
         tracing::info!("ensure_workspace_indexed: total time {:?}", start.elapsed());
+    }
+
+    /// Whether the pass that just ran left any of `uris` indexed.
+    ///
+    /// The class index can name a file that is gone from disk, as a
+    /// Composer classmap does after a class is deleted and until it is
+    /// dumped again.  Every refresh queues that file once more, and
+    /// counting the attempt as a discovery re-typed every Blade template
+    /// on every request.
+    pub(super) fn indexed_any<'a>(&self, uris: impl IntoIterator<Item = &'a String>) -> bool {
+        let files = self.files.read();
+        let dormant = self.dormant_files.read();
+        uris.into_iter().any(|uri| {
+            dormant.contains(uri)
+                || files
+                    .get(uri)
+                    .is_some_and(|state| state.symbol_map.is_some())
+        })
     }
 
     /// Find the files the workspace index has yet to parse: the user files
