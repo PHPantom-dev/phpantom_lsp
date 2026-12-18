@@ -49,6 +49,9 @@
 //!   `@return` tag with `<mixed>` (e.g. `@return array<mixed>`).
 //! - **Remove unreachable statement** — when PHPStan reports
 //!   `deadCode.unreachable`, offer to delete the dead statement.
+//! - **Remove unused member** — when PHPStan reports `property.unused`,
+//!   `method.unused` or `classConstant.unused`, offer to delete the
+//!   member's declaration.
 //! - **PHPStan ignore** — when the cursor is on a line with a PHPStan
 //!   error, offer to add `@phpstan-ignore <identifier>`.  When PHPStan
 //!   reports an unnecessary ignore, offer to remove it.
@@ -66,6 +69,7 @@ pub(crate) mod remove_assert;
 pub(crate) mod remove_override;
 mod remove_throws;
 pub(crate) mod remove_unreachable;
+pub(crate) mod remove_unused_member;
 pub(crate) mod remove_unused_return_type;
 
 use tower_lsp_server::gen_lsp_types::*;
@@ -207,6 +211,9 @@ impl Backend {
 
         // ── Remove unreachable statement ────────────────────────────
         self.collect_remove_unreachable_actions(uri, content, params, out);
+
+        // ── Remove unused private member ────────────────────────────
+        self.collect_remove_unused_member_phpstan_actions(uri, content, params, out);
     }
 
     /// Expand `action.diagnostics` with sibling `missingType.checkedException`

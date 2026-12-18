@@ -142,6 +142,20 @@ pub(crate) fn is_stale_phpstan_diagnostic(diag: &Diagnostic, content: &str) -> b
         );
     }
 
+    // ── property.unused / method.unused / classConstant.unused ──────
+    // The member may be removed by hand, or by the quick fix.
+    if crate::code_actions::phpstan::remove_unused_member::UNUSED_MEMBER_IDENTIFIERS
+        .iter()
+        .any(|(id, _)| *id == identifier)
+    {
+        return crate::code_actions::phpstan::remove_unused_member::is_remove_unused_member_stale(
+            content,
+            diag.range.start.line as usize,
+            identifier,
+            crate::util::message_text(&diag.message),
+        );
+    }
+
     // ── missingType.iterableValue — @return with generic type added ─
     if identifier == "missingType.iterableValue" {
         return crate::code_actions::phpstan::add_iterable_type::is_add_iterable_type_stale(

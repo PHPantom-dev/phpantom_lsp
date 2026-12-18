@@ -26,6 +26,13 @@ Removes a type PHPStan reports a function never returns from its native
 return type and its `@return` tag, through the same edit the "Remove
 unused return type" quickfix makes.
 
+### `phpstan.property.unused`, `phpstan.method.unused`, `phpstan.classConstant.unused` — Remove unused members
+
+Removes a private member PHPStan reports unused, docblock and attributes
+included, through the same edit the "Remove unused member" quickfix
+makes. A property a constructor promotes is left alone. These run after
+the other PHPStan rules, since removing a member moves the lines below it.
+
 ---
 
 ## Planned Native Rules

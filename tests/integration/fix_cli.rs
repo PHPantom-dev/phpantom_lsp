@@ -1123,6 +1123,104 @@ class Shop
     assert!(!args.contains("src"), "got: {args}");
 }
 
+/// `--with-phpstan` removes the members PHPStan reports unused, together
+/// with a return type fix on a line below one of them.
+#[cfg(unix)]
+#[tokio::test]
+async fn with_phpstan_removes_unused_members() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("composer.json"),
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("phpstan.neon"), "").unwrap();
+    std::fs::write(
+        root.join("src/Shop.php"),
+        r#"<?php
+
+namespace App;
+
+class Shop
+{
+    private const LEGACY = 'x';
+
+    /** @var int */
+    private $count, $total;
+
+    /**
+     * Old helper.
+     */
+    private function old(): void
+    {
+    }
+
+    public function name(): string|null
+    {
+        return 'shop';
+    }
+}
+"#,
+    )
+    .unwrap();
+    let phpstan = root.join("fake-phpstan");
+    std::fs::write(
+        &phpstan,
+        r#"#!/bin/sh
+cat <<'JSON'
+{"totals": {"errors": 0, "file_errors": 5}, "files": {"src/Shop.php": {"errors": 5, "messages": [
+  {"message": "Constant App\\Shop::LEGACY is unused.", "line": 7, "ignorable": true, "identifier": "classConstant.unused", "tip": "See: https://phpstan.org/developing-extensions/always-used-class-constants"},
+  {"message": "Property App\\Shop::$count is unused.", "line": 10, "ignorable": true, "identifier": "property.unused", "tip": "See: https://phpstan.org/developing-extensions/always-read-written-properties"},
+  {"message": "Property App\\Shop::$total is unused.", "line": 10, "ignorable": true, "identifier": "property.unused", "tip": "See: https://phpstan.org/developing-extensions/always-read-written-properties"},
+  {"message": "Method App\\Shop::old() is unused.", "line": 15, "ignorable": true, "identifier": "method.unused"},
+  {"message": "Method App\\Shop::name() never returns null so it can be removed from the return type.", "line": 19, "ignorable": true, "identifier": "return.unusedType"}
+]}}, "errors": []}
+JSON
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&phpstan, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        root.join(".phpantom.toml"),
+        format!("[phpstan]\ncommand = {:?}\n", phpstan.to_str().unwrap()),
+    )
+    .unwrap();
+
+    let code = phpantom_lsp::fix::run(phpantom_lsp::fix::FixOptions {
+        workspace_root: root.to_path_buf(),
+        path_filter: None,
+        rules: Vec::new(),
+        dry_run: false,
+        use_colour: false,
+        with_phpstan: true,
+        output_format: phpantom_lsp::analyse::OutputFormat::Json,
+        global_config: None,
+    })
+    .await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(root.join("src/Shop.php")).unwrap(),
+        r#"<?php
+
+namespace App;
+
+class Shop
+{
+    public function name(): string
+    {
+        return 'shop';
+    }
+}
+"#
+    );
+}
+
 /// A PHPStan rule is refused without `--with-phpstan`, and an unknown one
 /// is refused with it.
 #[tokio::test]

@@ -119,8 +119,15 @@ const NATIVE_RULES: &[&str] = &[
 /// followed by the PHPStan error identifier they fix.
 ///
 /// They run before the native rules, on the text PHPStan analysed, since
-/// the lines its diagnostics name are lines of that text.
-const PHPSTAN_RULES: &[&str] = &["phpstan.return.unusedType"];
+/// the lines its diagnostics name are lines of that text.  The rules that
+/// remove an unused member move the lines below it, so they run last, in
+/// one pass (see [`fix_phpstan_rules`]).
+const PHPSTAN_RULES: &[&str] = &[
+    "phpstan.return.unusedType",
+    "phpstan.property.unused",
+    "phpstan.method.unused",
+    "phpstan.classConstant.unused",
+];
 
 /// Check whether a rule identifier refers to a PHPStan-based fixer.
 fn is_phpstan_rule(rule: &str) -> bool {
@@ -223,32 +230,61 @@ fn collect_phpstan_diagnostics(
         .collect())
 }
 
-/// Apply the PHPStan rule `rule` to a file, given what PHPStan reported
+/// Apply the PHPStan rules `rules` to a file, given what PHPStan reported
 /// on it.
-fn fix_phpstan_rule(
-    rule: &str,
+///
+/// Every rule reads the lines PHPStan reported, so only the last edit may
+/// move lines: the rules that leave every line where it is run first, and
+/// then the unused-member removals together, bottom to top.
+fn fix_phpstan_rules(
+    rules: &[&str],
     content: &str,
     diagnostics: &[Diagnostic],
 ) -> (String, Vec<AppliedFix>) {
-    match rule {
-        "phpstan.return.unusedType" => {
-            let (new_content, removed) =
-                crate::code_actions::phpstan::remove_unused_return_type::fix_unused_return_types(
-                    content,
-                    diagnostics,
-                );
-            let fixes = removed
-                .into_iter()
-                .map(|(line, unused_type)| AppliedFix {
-                    rule: rule.to_string(),
-                    line: line + 1,
-                    description: format!("Removed '{unused_type}' from return type"),
-                })
-                .collect();
-            (new_content, fixes)
-        }
-        _ => (content.to_string(), Vec::new()),
+    let mut current = content.to_string();
+    let mut fixes: Vec<AppliedFix> = Vec::new();
+    if rules.contains(&"phpstan.return.unusedType") {
+        let (new_content, removed) =
+            crate::code_actions::phpstan::remove_unused_return_type::fix_unused_return_types(
+                &current,
+                diagnostics,
+            );
+        current = new_content;
+        fixes.extend(removed.into_iter().map(|(line, unused_type)| AppliedFix {
+            rule: "phpstan.return.unusedType".to_string(),
+            line: line + 1,
+            description: format!("Removed '{unused_type}' from return type"),
+        }));
     }
+
+    let member_identifiers: Vec<&str> = rules
+        .iter()
+        .filter_map(|rule| rule.strip_prefix("phpstan."))
+        .filter(|identifier| {
+            crate::code_actions::phpstan::remove_unused_member::UNUSED_MEMBER_IDENTIFIERS
+                .iter()
+                .any(|(id, _)| id == identifier)
+        })
+        .collect();
+    if !member_identifiers.is_empty() {
+        let (new_content, removed) =
+            crate::code_actions::phpstan::remove_unused_member::fix_unused_members(
+                &current,
+                diagnostics,
+                &member_identifiers,
+            );
+        current = new_content;
+        fixes.extend(
+            removed
+                .into_iter()
+                .map(|(line, identifier, message)| AppliedFix {
+                    rule: format!("phpstan.{identifier}"),
+                    line: line + 1,
+                    description: message.to_string(),
+                }),
+        );
+    }
+    (current, fixes)
 }
 
 /// Apply unused-import fixes to a single file, which `backend` has
@@ -551,11 +587,10 @@ pub async fn run(options: FixOptions) -> i32 {
                     .get(&dunce::canonicalize(&files[i]).unwrap_or_else(|_| files[i].clone()))
             };
             if let Some(reported) = reported {
-                for rule in &phpstan_rules {
-                    let (new_content, fixes) = fix_phpstan_rule(rule, &current_content, reported);
-                    current_content = new_content;
-                    all_fixes.extend(fixes);
-                }
+                let (new_content, fixes) =
+                    fix_phpstan_rules(&phpstan_rules, &current_content, reported);
+                current_content = new_content;
+                all_fixes.extend(fixes);
             }
 
             let mut parsed = current_content == *content;

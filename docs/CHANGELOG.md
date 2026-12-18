@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Command line
 
-- **`fix` can apply PHPStan's findings.** `phpantom_lsp fix --with-phpstan` runs PHPStan once and fixes what it reports. The first rule, `phpstan.return.unusedType`, removes a type a function never returns from its return type and its `@return` tag.
+- **`fix` can apply PHPStan's findings.** `phpantom_lsp fix --with-phpstan` runs PHPStan once and fixes what it reports. Its rules remove a type a function never returns from its return type and its `@return` tag (`phpstan.return.unusedType`), and remove the private properties, methods and constants PHPStan reports unused (`phpstan.property.unused`, `phpstan.method.unused`, `phpstan.classConstant.unused`).
 - **See what every reference resolves to.** `phpantom_lsp analyze --resolutions` lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.
 
 #### Editing and navigation
@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Array keys complete on any expression.** The keys of an array shape are now offered when indexing a call, a property or another array element directly, such as `getConfig()['` or `$this->options['`, not only on a variable. Reported by @ging-dev.
 - **Copy Reference.** The `phpantom.symbolReference` command, given a document URI and a cursor position, returns the fully qualified reference of the symbol there the way PhpStorm's Copy Reference writes it, such as `\App\User::save()` or `\App\User::$name`. On a usage it names the declaration the usage resolves to, so `$admin->save()` gives the class that declares `save()`. In VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
 - **Moving a file moves its class.** Renaming or moving a PHP file in the editor's file tree updates the class it declares to the namespace and name its new path gives it, and every reference to it. Renaming or moving a directory does the same for its namespace. This needs an editor that sends file renames to the language server, such as VS Code.
+- **Remove members PHPStan reports unused.** A private property, method or constant PHPStan reports as unused can be removed with a quick fix, docblock and attributes included.
 
 #### Type inference
 
@@ -745,6 +746,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Code actions
 
+- **Removing the first member of a class leaves no blank line behind.** Removing an unused member that opens the class body also removes the blank line that separated it from the next member.
 - **The inline `@var` suggestion for a closure keeps its signature.** Above `$fn = fn (): int => 1;` the suggested `@var` is the closure's own type instead of `callable(): mixed`.
 - **The inline `@var` suggestion for a value containing `;`.** Above an assignment of a closure with a body, or of a string such as `'a;b'`, the suggested `@var` is the value's type instead of the placeholder `Type` or a wrong guess.
 - **Generated methods return the class the parent declares.** Implement methods and override completion wrote a return type that names a class through the parent file's import or namespace, such as `find(): Item`, as the same short name, which named a different class in the new file. It is now written so it names the parent's class.

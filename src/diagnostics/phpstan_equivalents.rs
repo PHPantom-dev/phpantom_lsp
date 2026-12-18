@@ -313,17 +313,9 @@ pub(crate) fn drop_phpstan_duplicates(diagnostics: &mut Vec<Diagnostic>) {
         let Some(identifier) = string_code(phpstan) else {
             continue;
         };
-        let line = phpstan.range.start.line;
-        let duplicate = diagnostics.iter().position(|native| {
-            super::return_expression_line(native).unwrap_or(native.range.start.line) == line
-                && is_native(native)
-                && string_code(native).is_some_and(|code| {
-                    entry(code).is_some_and(|(_, ids, same)| {
-                        ids.contains(&identifier)
-                            && same_finding(*same, message_text(native), message_text(phpstan))
-                    })
-                })
-        });
+        let duplicate = diagnostics
+            .iter()
+            .position(|native| repeats(phpstan, identifier, native));
         if let Some(ni) = duplicate {
             drop[pi] = true;
             if severity_rank(phpstan.severity) < severity_rank(diagnostics[ni].severity)
@@ -348,6 +340,30 @@ pub(crate) fn drop_phpstan_duplicates(diagnostics: &mut Vec<Diagnostic>) {
     if promoted {
         super::suppression::order_for_display(diagnostics);
     }
+}
+
+/// Whether the PHPStan diagnostic `phpstan` repeats a native diagnostic
+/// among `natives`, the way [`drop_phpstan_duplicates`] judges it.
+pub(crate) fn repeats_native(phpstan: &Diagnostic, natives: &[Diagnostic]) -> bool {
+    string_code(phpstan).is_some_and(|identifier| {
+        natives
+            .iter()
+            .any(|native| repeats(phpstan, identifier, native))
+    })
+}
+
+/// Whether `native` reports on PHPStan's line what `phpstan`, whose
+/// identifier is `identifier`, reports.
+fn repeats(phpstan: &Diagnostic, identifier: &str, native: &Diagnostic) -> bool {
+    super::return_expression_line(native).unwrap_or(native.range.start.line)
+        == phpstan.range.start.line
+        && is_native(native)
+        && string_code(native).is_some_and(|code| {
+            entry(code).is_some_and(|(_, ids, same)| {
+                ids.contains(&identifier)
+                    && same_finding(*same, message_text(native), message_text(phpstan))
+            })
+        })
 }
 
 fn same_finding(same: SameFinding, native: &str, phpstan: &str) -> bool {

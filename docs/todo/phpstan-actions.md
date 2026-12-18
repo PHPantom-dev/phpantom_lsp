@@ -117,19 +117,6 @@ a `TODO` comment — configurable later.
 
 ## Tier 3 — Removals
 
-### H19. `property.unused` / `method.unused` — Remove unused member
-
-**Identifiers:** `property.unused`, `method.unused`, `classConstant.unused`
-
-Remove the whole declaration, including its docblock and attributes.
-Also expose it through `phpantom_lsp fix --with-phpstan` as the
-`phpstan.property.unused` / `phpstan.method.unused` rules (see the
-PHPStan integration notes in [fix-cli.md](fix-cli.md#phpstan-integration)).
-
-**Stale detection:** the class no longer declares the member.
-
----
-
 ### H23. `instanceof.alwaysTrue` — Remove redundant `instanceof` check
 
 **Identifier:** `instanceof.alwaysTrue`

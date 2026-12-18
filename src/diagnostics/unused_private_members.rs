@@ -576,9 +576,9 @@ fn property_name(variable: &[u8]) -> String {
 }
 
 /// The range that removes `start..end` with the lines it alone occupies,
-/// and a blank line above it when one would otherwise be left doubled or
-/// hanging before the closing brace.
-fn line_removal(content: &str, start: u32, end: u32) -> (u32, u32) {
+/// and a blank line beside it when one would otherwise be left doubled,
+/// hanging before the closing brace, or leading the body.
+pub(crate) fn line_removal(content: &str, start: u32, end: u32) -> (u32, u32) {
     let bytes = content.as_bytes();
     let (mut from, mut to) = (start as usize, (end as usize).min(bytes.len()));
 
@@ -606,12 +606,17 @@ fn line_removal(content: &str, start: u32, end: u32) -> (u32, u32) {
     let above_start = content[..above_end.saturating_sub(1)]
         .rfind('\n')
         .map_or(0, |i| i + 1);
-    let above_is_blank = above_end > 0 && content[above_start..above_end].trim().is_empty();
+    let above = &content[above_start..above_end];
+    let above_is_blank = above_end > 0 && above.trim().is_empty();
     let below = &content[to..];
     let next_line = &below[..below.find('\n').map_or(below.len(), |i| i + 1)];
-    let below_closes = next_line.trim().is_empty() || next_line.trim_start().starts_with('}');
+    let below_is_blank = next_line.trim().is_empty() && !next_line.is_empty();
+    let below_closes = below_is_blank || next_line.trim_start().starts_with('}');
     if above_is_blank && below_closes && above_start < above_end {
         from = above_start;
+    } else if below_is_blank && above.trim_end().ends_with('{') {
+        // The first member of the body: the blank line after it goes too.
+        to += next_line.len();
     }
     (from as u32, to as u32)
 }
@@ -619,7 +624,7 @@ fn line_removal(content: &str, start: u32, end: u32) -> (u32, u32) {
 /// The range that removes the item at `index` of a declaration listing
 /// `items`: the whole declaration when it is the only one, else the item
 /// and the comma that separates it from a neighbour.
-fn item_removal(
+pub(crate) fn item_removal(
     content: &str,
     whole: (u32, u32),
     items: &[(u32, u32)],
@@ -1329,6 +1334,18 @@ mod tests {
     #[test]
     fn line_removal_takes_the_whole_line() {
         let content = "class A {\n    private $a;\n    private $b;\n}\n";
+        let start = content.find("private $a").unwrap() as u32;
+        let end = start + "private $a;".len() as u32;
+        let (from, to) = line_removal(content, start, end);
+        assert_eq!(
+            format!("{}{}", &content[..from as usize], &content[to as usize..]),
+            "class A {\n    private $b;\n}\n"
+        );
+    }
+
+    #[test]
+    fn line_removal_drops_a_blank_line_left_after_the_opening_brace() {
+        let content = "class A {\n    private $a;\n\n    private $b;\n}\n";
         let start = content.find("private $a").unwrap() as u32;
         let end = start + "private $a;".len() as u32;
         let (from, to) = line_removal(content, start, end);

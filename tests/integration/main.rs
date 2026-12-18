@@ -87,6 +87,7 @@ mod code_action_remove_parameter;
 mod code_action_remove_unreachable;
 mod code_action_remove_unused_import;
 mod code_action_remove_unused_member;
+mod code_action_remove_unused_member_phpstan;
 mod code_action_remove_unused_return_type;
 mod code_action_replace_fqcn;
 mod code_action_simplify_null;

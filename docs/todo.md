@@ -392,7 +392,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                   | Impact     | Complexity  |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ----------- |
-| H19 | `property.unused` / `method.unused` — remove unused member                                                                                             | Low        | Low         |
 | H23 | `instanceof.alwaysTrue` — remove redundant instanceof check                                                                                            | Low        | Low         |
 | H24 | `catch.neverThrown` — remove unnecessary catch clause                                                                                                  | Low        | Low         |
 | D5  | [External tool diagnostic suppression actions](todo/diagnostics.md#d5-external-tool-diagnostic-suppression-actions)                                    | Low        | Low         |

@@ -330,9 +330,12 @@ it, including the `[phpstan]` settings in `.phpantom.toml`. The PHPStan
 rules run before the native ones, so an import a removed type leaves
 unused is removed in the same run.
 
-| Rule                        | Description                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `phpstan.return.unusedType` | Remove a type a function never returns from its return type and its `@return` tag |
+| Rule                           | Description                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| `phpstan.return.unusedType`    | Remove a type a function never returns from its return type and its `@return` tag |
+| `phpstan.property.unused`      | Remove a private property nothing uses, with its docblock and attributes            |
+| `phpstan.method.unused`        | Remove a private method nothing calls, with its docblock and attributes             |
+| `phpstan.classConstant.unused` | Remove a private constant nothing reads, with its docblock and attributes           |
 
 ### Example output
 

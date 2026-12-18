@@ -542,6 +542,9 @@ impl Backend {
             "phpstan.addIterableType" => self.resolve_add_iterable_type(data, content),
             // ── Remove unreachable statement ────────────────────────
             "phpstan.removeUnreachable" => self.resolve_remove_unreachable(data, content),
+            "phpstan.removeUnusedMember" => {
+                self.resolve_remove_unused_member_phpstan(data, content)
+            }
             // ── Change visibility (parent-aware) ────────────────────
             "refactor.changeVisibility" => self.resolve_change_visibility(data, content),
             "refactor.removeParameter" => self.resolve_remove_parameter(data),
