@@ -1000,6 +1000,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#phpstanreturnunusedtype-remove-unused-type-from-return-union" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>phpstan.return.unusedType</code> — Remove unused type from return union
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1052,23 +1063,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Planned PHPStan Rules">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fx3-phpstanreturnunusedtype-remove-unused-type-from-return-union" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        FX3. <code>phpstan.return.unusedType</code> — Remove unused type from return union
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1539,6 +1533,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#phpstanreturnunusedtype-remove-unused-type-from-return-union" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>phpstan.return.unusedType</code> — Remove unused type from return union
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1591,23 +1596,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Planned PHPStan Rules">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fx3-phpstanreturnunusedtype-remove-unused-type-from-return-union" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        FX3. <code>phpstan.return.unusedType</code> — Remove unused type from return union
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1723,6 +1711,10 @@ keep formatting clean.</p>
 the same expansion as the "Replace with" quickfix
 (<code>src/code_actions/replace_deprecated.rs</code>). Runs before <code>unused_import</code>
 so an import a rewritten call leaves unused goes in the same run.</p>
+<h3 id="phpstanreturnunusedtype-remove-unused-type-from-return-union"><code>phpstan.return.unusedType</code> — Remove unused type from return union<a class="headerlink" href="#phpstanreturnunusedtype-remove-unused-type-from-return-union" title="Permanent link">&para;</a></h3>
+<p>Removes a type PHPStan reports a function never returns from its native
+return type and its <code>@return</code> tag, through the same edit the "Remove
+unused return type" quickfix makes.</p>
 <hr />
 <h2 id="planned-native-rules">Planned Native Rules<a class="headerlink" href="#planned-native-rules" title="Permanent link">&para;</a></h2>
 <p>These rules use PHPantom's own diagnostics and do not require external
@@ -1764,17 +1756,7 @@ them by hand file by file.</p>
 <h2 id="planned-phpstan-rules">Planned PHPStan Rules<a class="headerlink" href="#planned-phpstan-rules" title="Permanent link">&para;</a></h2>
 <p>These rules require running PHPStan first to collect diagnostics.
 They are gated behind <code>--with-phpstan</code>.</p>
-<h3 id="fx3-phpstanreturnunusedtype-remove-unused-type-from-return-union">FX3. <code>phpstan.return.unusedType</code> — Remove unused type from return union<a class="headerlink" href="#fx3-phpstanreturnunusedtype-remove-unused-type-from-return-union" title="Permanent link">&para;</a></h3>
-<p><strong>Backlog ID:</strong> H10</p>
-<p>The underlying logic already ships as the "Remove unused return type"
-LSP quickfix (<code>src/code_actions/phpstan/remove_unused_return_type.rs</code>,
-matching PHPStan identifier <code>return.unusedType</code>): it parses the unused
-type from PHPStan's message, finds the return type (native or
-<code>@return</code>), removes the unused member from the union or intersection,
-and simplifies a resulting single-member union. What remains for this
-rule is exclusively CLI wiring: invoking the quickfix's resolve
-function headlessly from <code>fix.rs</code> against diagnostics collected via
-<code>--with-phpstan</code>.</p>
+<p>No outstanding items.</p>
 <hr />
 <h2 id="infrastructure">Infrastructure<a class="headerlink" href="#infrastructure" title="Permanent link">&para;</a></h2>
 <h3 id="rule-selection">Rule selection<a class="headerlink" href="#rule-selection" title="Permanent link">&para;</a></h3>
@@ -1787,31 +1769,13 @@ function headlessly from <code>fix.rs</code> against diagnostics collected via
 explicit opt-in because PHPStan adds significant runtime (it must
 analyze the entire project first).</p>
 <h3 id="phpstan-integration">PHPStan integration<a class="headerlink" href="#phpstan-integration" title="Permanent link">&para;</a></h3>
-<p>The CLI already accepts <code>--with-phpstan</code> (<code>src/main.rs</code>, <code>src/fix.rs</code>),
-but today it only relaxes rule validation; no PHPStan process is ever
-run from <code>fix.rs</code>. The batch-invocation and JSON-parsing pieces this
-needs already exist elsewhere and just need to be called from the fix
-pipeline:</p>
-<ol>
-<li>Run PHPStan on all target files (or the entire project if no path
-   filter is given) in a single batch invocation. <code>run_phpstan_workspace</code>
-   in <code>src/phpstan.rs</code> already does this (used today by the LSP's
-   workspace-wide external-tool diagnostic proxy).</li>
-<li>Parse the JSON output to collect diagnostics per file.
-   <code>run_phpstan_workspace</code> already returns a <code>HashMap&lt;PathBuf,
-   Vec&lt;Diagnostic&gt;&gt;</code> with each <code>Diagnostic.code</code> set to the PHPStan
-   identifier (e.g. <code>return.unusedType</code>).</li>
-<li>Match diagnostics to registered PHPStan rules by prefixing the
-   diagnostic code with <code>phpstan.</code> and comparing to the requested
-   rule strings.</li>
-<li>For each matched diagnostic, invoke the corresponding code action's
-   resolve function headlessly and apply the resulting edit. This part
-   is unwritten: the existing PHPStan quickfixes
-   (<code>src/code_actions/phpstan/</code>) are wired for the LSP code-action
-   protocol, not for headless batch invocation from <code>fix.rs</code>.</li>
-</ol>
-<p>To maximize efficiency, PHPStan runs once for all files rather than
-per-file.</p>
+<p>With <code>--with-phpstan</code>, <code>fix.rs</code> runs PHPStan once before fixing, through
+<code>run_phpstan_workspace</code> in <code>src/phpstan.rs</code> (on the path filter when one
+is given, else on the paths the project's PHPStan config sets), and hands
+each file's diagnostics to the PHPStan rules in <code>PHPSTAN_RULES</code>. A rule
+is the headless counterpart of a quickfix in <code>src/code_actions/phpstan/</code>
+and shares its edit-building code. PHPStan rules run before the native
+ones, because the lines PHPStan reports are lines of the text it read.</p>
 <h3 id="dry-run-mode">Dry-run mode<a class="headerlink" href="#dry-run-mode" title="Permanent link">&para;</a></h3>
 <p><code>--dry-run</code> reports what would change without writing files. Exit code
 <code>2</code> indicates fixable issues were found. This is useful for CI

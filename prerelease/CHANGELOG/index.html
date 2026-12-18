@@ -7424,6 +7424,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <h4 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong><code>fix</code> can apply PHPStan's findings.</strong> <code>phpantom_lsp fix --with-phpstan</code> runs PHPStan once and fixes what it reports. The first rule, <code>phpstan.return.unusedType</code>, removes a type a function never returns from its return type and its <code>@return</code> tag.</li>
 <li><strong>See what every reference resolves to.</strong> <code>phpantom_lsp analyze --resolutions</code> lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.</li>
 </ul>
 <h4 id="editing-and-navigation">Editing and navigation<a class="headerlink" href="#editing-and-navigation" title="Permanent link">&para;</a></h4>
