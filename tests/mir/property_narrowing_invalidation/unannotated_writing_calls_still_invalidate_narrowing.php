@@ -47,7 +47,7 @@ class Session {
     public function viaIncrement(string $u): void {
         $this->user = $u;
         $this->bump();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 

@@ -28,9 +28,9 @@ final class Dumper {
         $this->reference = '';
         $this->depth = 0;
         $this->writeNode();
-        assertType("''", $this->reference); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`; mir says `string`)
+        assertType('string', $this->reference);
         $ref = $this->reference;
-        assertType('0', $this->depth); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?int`)
+        assertType('0', $this->depth);
         $this->reference = null;
         return $ref;
     }
@@ -39,7 +39,7 @@ final class Dumper {
         $this->depth = 1;
         $this->name = 'x';
         $this->reset();
-        assertType('"x"', $this->name); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('"x"', $this->name);
         return $this->depth;
     }
 

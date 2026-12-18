@@ -33,7 +33,6 @@ contributor even though it's short.
 | #     | Item                                                                                                                                                            | Impact      | Complexity  |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |       | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| T103  | [A call to a method that writes other properties drops every narrowed property](todo/type-inference.md#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property) | Medium      | Medium      |
 | T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |
 | D53   | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint)      | Low         | Low         |
 | T97   | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook)                                                            | Low         | Medium      |
@@ -314,6 +313,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T101 | [A function whose body is a single type check does not narrow its argument](todo/type-inference.md#t101-a-function-whose-body-is-a-single-type-check-does-not-narrow-its-argument) | Low-Medium | Medium |
 | T104 | [A check on a property or array element does not prove its container exists](todo/type-inference.md#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists) | Medium | Medium |
 | T105 | [Class-name checks narrow only some subjects and spellings](todo/type-inference.md#t105-class-name-checks-narrow-only-some-subjects-and-spellings) | Low-Medium | Medium |
+| T106 | [`@psalm-external-mutation-free` is not read](todo/type-inference.md#t106-psalm-external-mutation-free-is-not-read) | Low | Low-Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | T91 | [A closure held in a variable and bound later does not get that `$this`](todo/type-inference.md#t91-a-closure-held-in-a-variable-and-bound-later-does-not-get-that-this) | Medium | Medium-High |
 | T96 | [`class-string-map` and templates declared by array keys](todo/type-inference.md#t96-class-string-map-and-templates-declared-by-array-keys) | Low-Medium | Medium-High |

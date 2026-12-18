@@ -12,7 +12,7 @@
 
 use crate::atom::{Atom, atom};
 
-use super::ScopeState;
+use super::{KeptMembers, ScopeState};
 
 /// Two keys holding the same object, at least on some path.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,15 +142,14 @@ impl ScopeState {
 
     /// Drop the links to a property path read through `subject`, for a call
     /// that may have replaced the properties of the object `subject` holds.
-    /// The paths in `kept` are ones the call is known to leave alone.
-    pub(crate) fn unlink_object_aliases_through(&mut self, subject: &str, kept: &[String]) {
+    /// The paths `kept` keeps are ones the call is known to leave alone.
+    pub(crate) fn unlink_object_aliases_through(&mut self, subject: &str, kept: &KeptMembers) {
         use crate::type_engine::type_ops::condition_facts::key_reads_variable;
         let Some(links) = self.object_aliases.as_mut() else {
             return;
         };
-        let stale = |side: &Atom| {
-            key_reads_variable(side, subject) && !kept.iter().any(|k| k.as_str() == side.as_str())
-        };
+        let stale =
+            |side: &Atom| key_reads_variable(side, subject) && !kept.keeps(subject, side.as_str());
         links
             .0
             .retain(|link| !stale(&link.left) && !stale(&link.right));

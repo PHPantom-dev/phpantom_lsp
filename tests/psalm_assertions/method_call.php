@@ -732,7 +732,7 @@ namespace PsalmTest_method_call_27 {
         if (is_string($x->p)) {
             $x->reset();
             $a = $x->p;
-            assertType('int|string', $a);
+            assertType('string', $a); // Psalm says `int|string`. PHPantom is more precise: a string `$p` makes `$x` an `A`, whose `reset()` leaves `$p` alone.
         }
     }
 
@@ -740,7 +740,7 @@ namespace PsalmTest_method_call_27 {
         if (is_string($x->p)) {
             $x->reset();
             $b = $x->p;
-            assertType('int|string', $b);
+            assertType('string', $b); // Psalm says `int|string`. PHPantom is more precise: a string `$p` makes `$x` an `A`, whose `reset()` leaves `$p` alone.
         }
     }
 

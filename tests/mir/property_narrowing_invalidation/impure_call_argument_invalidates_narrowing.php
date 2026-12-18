@@ -53,7 +53,7 @@ function methodArgInvalidates(Service $s, Logger $logger): void {
 function externalMutationFreeMethodArgPreserves(Service $s, Logger $logger): void {
     $logger->tag = 'set';
     $s->saveSafe($logger);
-    assertType("'set'", $logger->tag); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`; mir says `string`)
+    assertType("'set'", $logger->tag); // SKIP T106: `@psalm-external-mutation-free` is not read (PHPantom gives `?string`; mir says `string`)
     $_ = 1;
 }
 

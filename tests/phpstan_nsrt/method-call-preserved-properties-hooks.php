@@ -23,7 +23,7 @@ final class Hooked
 	{
 		$this->foo = true;
 		$this->doNothing();
-		assertType('bool', $this->foo);
+		assertType('true', $this->foo); // PHPStan says `bool`; nothing is written, so no hook runs
 	}
 
 	private function doNothing(): void

@@ -1,0 +1,55 @@
+// test: a call drops what its body writes, reaches through a property, or cannot be read for
+// feature: hover
+// A property only read keeps its own value, but what is read through it
+// goes: the object it holds may have been changed.  A property the body
+// may append to holds a string on top of what it held.  An abstract method
+// may do anything.
+// expect_hover: $childName => $childName = ?string
+// expect_hover: $childNow => $childNow = Child
+// expect_hover: $titleKept => $titleKept = string
+// expect_hover: $appended => $appended = string|null
+// expect_hover: $afterAbstract => $afterAbstract = ?string
+---
+<?php
+
+class Child {
+    public ?string $name = null;
+
+    public function rename(): void {
+        $this->name = null;
+    }
+}
+
+abstract class Holder {
+    private ?string $title = null;
+    private ?Child $child = null;
+
+    abstract protected function refresh(): void;
+
+    private function touchChild(): void {
+        $this->child?->rename();
+    }
+
+    private function appendMaybe(bool $b): void {
+        if ($b) {
+            $this->title .= 'x';
+        }
+    }
+
+    public function run(string $t, Child $c): void {
+        $this->title = $t;
+        $this->child = $c;
+        $this->child->name = 'n';
+        $this->touchChild();
+        $childName = $this->child->name;
+        $childNow = $this->child;
+        $titleKept = $this->title;
+        $this->title = null;
+        $this->appendMaybe(true);
+        $appended = $this->title;
+        $this->title = $t;
+        $this->refresh();
+        $afterAbstract = $this->title;
+        echo $after<>Abstract;
+    }
+}

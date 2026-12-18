@@ -350,14 +350,14 @@ final class ChildClass extends ParentClass
 		$this->foo = true;
 		$this->bar = true;
 		$this->callX();
-		assertType('bool', $this->foo);
+		assertType('true', $this->foo); // PHPStan says `bool`, not reading inherited code; the final class's `x()` writes only `$bar`
 		assertType('bool', $this->bar);
 
 		$this->foo = true;
 		$this->bar = true;
 		parent::x();
-		assertType('bool', $this->foo);
-		assertType('bool', $this->bar);
+		assertType('true', $this->foo); // PHPStan says `bool`; `parent::x()` only echoes
+		assertType('true', $this->bar); // PHPStan says `bool`; `parent::x()` only echoes
 	}
 
 	public function x(): void
@@ -379,7 +379,7 @@ class StaticCalls extends ParentClass
 		$this->foo = true;
 		$this->baz = true;
 		self::writeBaz();
-		assertType('bool', $this->foo);
+		assertType('true', $this->foo); // PHPStan says `bool`; `self::writeBaz()` writes only `$baz`
 
 		$this->foo = true;
 		$this->baz = true;
@@ -536,9 +536,9 @@ final class FinalProtected
 		$this->public = 1;
 		$this->promoted = 1;
 		$this->log();
-		assertType('1', $this->protected); // SKIP: PHPantom gives `int`
+		assertType('1', $this->protected);
 		assertType('int', $this->public);
-		assertType('1', $this->promoted); // SKIP: PHPantom gives `int`
+		assertType('1', $this->promoted);
 	}
 
 	private function log(): void
@@ -594,7 +594,7 @@ final class FinalProtectedChild extends ProtectedParent
 		$this->childOnly = 1;
 		$this->log();
 		assertType('int', $this->declaredByParent);
-		assertType('1', $this->childOnly); // SKIP: PHPantom gives `int`
+		assertType('1', $this->childOnly);
 	}
 
 	private function log(): void
@@ -640,10 +640,10 @@ final class UsesAnalysedTrait
 		$this->resetOrder();
 		assertType('null', $this->order); // SKIP: PHPantom gives `?stdClass`
 		assertType('null', $this->traitProperty); // SKIP: PHPantom gives `?stdClass`
-		assertType('1', $this->count); // SKIP: PHPantom gives `int`
+		assertType('1', $this->count);
 		$this->log();
 		assertType('null', $this->order); // SKIP: PHPantom gives `?stdClass`
-		assertType('1', $this->count); // SKIP: PHPantom gives `int`
+		assertType('1', $this->count);
 	}
 
 }
@@ -666,7 +666,7 @@ final class UsesAdaptedTrait
 		$this->count = 1;
 		$this->resetOrder();
 		assertType('stdClass|null', $this->order);
-		assertType('int', $this->count);
+		assertType('1', $this->count); // PHPStan says `int`, not reading a trait used with adaptations; `resetOrder()` leaves `$count` alone
 	}
 
 }
@@ -693,7 +693,7 @@ final class UsesMagicTrait
 	{
 		$this->count = 1;
 		$this->log();
-		assertType('int', $this->count);
+		assertType('1', $this->count); // PHPStan says `int`; only code outside the class runs, which cannot write a private property
 	}
 
 	private function log(): void
@@ -724,7 +724,7 @@ function receiver(Receiver $r): void
 	$r->foo = true;
 	$r->bar = true;
 	$r->writeBar();
-	assertType('bool', $r->foo);
+	assertType('true', $r->foo); // PHPStan says `bool`, not following other receivers; the final class's `writeBar()` writes only `$bar`
 	assertType('bool', $r->bar);
 }
 
@@ -740,8 +740,8 @@ final class Deeper
 			return;
 		}
 		$this->doNothing();
-		assertType(Receiver::class, $this->receiver); // SKIP: PHPantom gives `?Receiver`
-		assertType('bool', $this->receiver->foo);
+		assertType(Receiver::class, $this->receiver);
+		assertType('true', $this->receiver->foo); // PHPStan says `bool`; `doNothing()` only echoes
 	}
 
 	private function doNothing(): void
@@ -826,7 +826,7 @@ final class MagicSet
 	{
 		$this->foo = true;
 		$this->writeUndeclared();
-		assertType('bool', $this->foo);
+		assertType('true', $this->foo); // PHPStan says `bool`; nothing is written, so `__set()` does not run
 	}
 
 	private function writeUndeclared(): void
@@ -1106,7 +1106,7 @@ final class FunctionArguments
 		$this->counted = [2];
 		$this->sorted = [2];
 		$this->callFunctions();
-		assertType('array{2}', $this->counted); // SKIP: PHPantom gives `list<int>`
+		assertType('array{2}', $this->counted);
 		assertType('list<int>', $this->sorted);
 	}
 

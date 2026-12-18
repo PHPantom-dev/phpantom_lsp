@@ -1601,38 +1601,6 @@ reference checkers rather than a gap against them.
 
 ---
 
-## T103. A call to a method that writes other properties drops every narrowed property
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-private ?string $reference = null;
-private ?int $depth = null;
-
-public function dump(): string
-{
-    $this->reference = '';
-    $this->depth = 0;
-    $this->writeNode();   // writes only `$this->name`
-    $this->reference;     // ?string, should be ''
-}
-```
-
-A call that returns nothing on `$this` is a `CallEffect::Changes`
-(`src/type_engine/variable/forward_walk/receiver_mutation.rs`), so every
-narrowed property of `$this` goes back to its declared type, whatever the
-callee writes. mir (`crates/mir-analyzer/src/call/method.rs` around line
-1808, `flow_state.rs` `invalidate_written_props`) records at scan time
-which `$this` properties each method writes, following the methods it
-calls, and invalidates only those: one only appended to with `.=` widens
-to its base type, one assigned otherwise falls back to its declared type,
-and the rest keep their narrowing. A body it cannot summarise (a dynamic
-call, `$this` handed to another object, a variable property name) drops
-everything, as we do now. The SKIPs in
-`tests/mir/property_narrowing_invalidation/` are this item.
-
----
-
 ## T104. A check on a property or array element does not prove its container exists
 
 **Impact: Medium · Complexity: Medium**
@@ -1694,3 +1662,33 @@ but several spellings and subjects of the same check do not:
 
 The SKIPs in `tests/mir/type_check_mismatch/` naming this item are the
 cases.
+
+---
+
+## T106. `@psalm-external-mutation-free` is not read
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class Service {
+    /** @psalm-external-mutation-free */
+    public function save(Logger $logger): void {}
+}
+
+function f(Service $s, Logger $logger): void
+{
+    $logger->tag = 'set';
+    $s->save($logger);
+    $logger->tag;   // ?string, should be 'set'
+}
+```
+
+A method that returns nothing is read as changing the objects it is
+handed (`CallEffect::Changes` in
+`src/type_engine/variable/forward_walk/receiver_mutation.rs`), so what was
+narrowed on an argument goes after the call.
+`@psalm-external-mutation-free` and `@psalm-mutation-free` promise the
+method writes nothing outside its own object (the second not even that),
+which Psalm and mir read to keep the argument's narrowing. The SKIP in
+`tests/mir/property_narrowing_invalidation/impure_call_argument_invalidates_narrowing.php`
+naming this item is the case.

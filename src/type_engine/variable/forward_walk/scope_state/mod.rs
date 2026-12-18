@@ -13,7 +13,7 @@ mod tests;
 mod trie;
 
 pub(crate) use class_unions::*;
-pub(crate) use invalidation::{ArrayRewrite, MemberInvalidation};
+pub(crate) use invalidation::{ArrayRewrite, KeptMembers, MemberInvalidation};
 pub(crate) use keys::KeyFacts;
 pub(crate) use locals::Locals;
 pub(crate) use merge::{resolved_types_differ, same_types};

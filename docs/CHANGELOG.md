@@ -241,6 +241,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **A method call keeps what it cannot change.** After `$this->reset()`, a property neither `reset()` nor the methods it calls on `$this` write keeps the type a check or an assignment gave it, where every narrowed property went back to its declared type. One it only appends to with `.=` becomes a string, and what a subclass's override or code outside the class could write is still forgotten.
 - **Code after a loop that never ends is dimmed.** A `while (true)` or `for (;;)` with no `break` out of it, a `break 2` that skips the rest of the outer loop, and a `try` or `switch` that leaves on every path now grey out the code after them.
 - **A strict `in_array()` or `instanceof` keeps what the value already was.** Where `in_array($stream, $writers, true)` holds for a `Readable&Seekable` stream and a list of `Writable`s, the stream is now `Readable&Seekable&Writable` rather than just `Writable`, and the same goes for `$stream instanceof Writable`. A `Readable` found in a list of `Readable&Writable`s is now both.
 - **A default assigned with `||` or `&&` is no longer nullable.** After `$name !== null || ($name = '')` or `$name === null and $name = 'default'`, `$name` is a `string`: where the assignment was skipped, the check before it had already ruled `null` out.

@@ -4,6 +4,7 @@
 use super::*;
 
 use std::borrow::Cow;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_span::HasSpan;
@@ -13,14 +14,15 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::call_resolution::static_writes::{
-    self, BodyClasses, BodyStatics, FollowObjects, StaticCallee, WrittenStatic, is_this,
+    self, BodyClasses, BodyStatics, Dispatch, FollowObjects, StaticCallee, ThisWrites,
+    WrittenStatic, is_this,
 };
 use crate::type_engine::type_ops::condition_facts;
 
 use super::global_state::{
     self, GlobalWrites, forget_last_errors_after_call, remembers_a_last_error,
 };
-use super::scope_state::{ClosureCaptureEffect, ClosureEffects, MemberInvalidation};
+use super::scope_state::{ClosureCaptureEffect, ClosureEffects, KeptMembers, MemberInvalidation};
 
 /// Drop what a state-changing call could have altered.
 ///
@@ -54,6 +56,7 @@ pub(crate) fn process_receiver_mutation<'b>(
                     made: None,
                     members: false,
                     method: None,
+                    writes: None,
                 }],
                 ..Invalidations::default()
             },
@@ -116,7 +119,7 @@ fn apply_invalidations(
         scope.invalidate_receiver_state(
             key,
             None,
-            &MemberInvalidation::Members { kept: Vec::new() },
+            &MemberInvalidation::Members { kept: KeptMembers::default() },
         );
         scope.invalidate_proofs(key);
         let declared = super::cond_narrowing::declared_key_type(key, scope, ctx);
@@ -135,44 +138,87 @@ fn apply_invalidations(
             );
             continue;
         }
-        let kept = untouched_property_keys(
-            &invalidation.subject,
-            invalidation.method.as_deref(),
-            scope,
-            ctx,
-        );
+        let kept = KeptMembers {
+            keys: untouched_property_keys(
+                &invalidation.subject,
+                invalidation.method.as_deref(),
+                scope,
+                ctx,
+            ),
+            writes: invalidation.writes,
+        };
         // A property the call may have replaced no longer holds the object
         // a name copied out of it does.
         scope.unlink_object_aliases_through(&invalidation.subject, &kept);
         // A property path goes back to what its declaration promises
         // rather than out of the scope: with no entry at all, a read of
         // `$this->prop` would find the assignment the call may have
-        // overwritten by scanning back through the method.
-        let reset: Vec<String> = scope
+        // overwritten by scanning back through the method.  One the call
+        // only appends to holds a string on top of what it held.
+        let reset: Vec<(String, Vec<ResolvedType>)> = scope
             .locals
             .compound_keys()
             .filter(|key| {
                 let key: &str = key;
                 key != invalidation.subject
-                    && !kept.iter().any(|k| k == key)
+                    && !kept.keeps(&invalidation.subject, key)
                     && !condition_facts::is_call_key(key)
                     && key.ends_with(|c: char| c.is_alphanumeric() || c == '_')
                     && condition_facts::key_reads_variable(key, &invalidation.subject)
             })
-            .map(|key| key.to_string())
+            .map(|key| {
+                let appended = appended_value(&invalidation.subject, key, &kept, scope);
+                (key.to_string(), appended)
+            })
             .collect();
         scope.invalidate_receiver_state(
             &invalidation.subject,
             invalidation.made.as_deref(),
             &MemberInvalidation::Members { kept },
         );
-        for key in reset {
-            let declared = super::cond_narrowing::declared_key_type(&key, scope, ctx);
-            if !declared.is_empty() {
-                scope.set(&key, declared);
+        for (key, appended) in reset {
+            let value = if appended.is_empty() {
+                super::cond_narrowing::declared_key_type(&key, scope, ctx)
+            } else {
+                appended
+            };
+            if !value.is_empty() {
+                scope.set(&key, value);
             }
         }
     }
+}
+
+/// What the property path `key` holds after a call that only appends to the
+/// property with `.=`: a string, beside whatever was not one.  Empty for
+/// any other path.
+fn appended_value(
+    subject: &str,
+    key: &str,
+    kept: &KeptMembers,
+    scope: &ScopeState,
+) -> Vec<ResolvedType> {
+    let Some(writes) = kept.writes.as_deref() else {
+        return Vec::new();
+    };
+    let Some(prop) = key
+        .strip_prefix(subject)
+        .and_then(|rest| rest.strip_prefix("->"))
+    else {
+        return Vec::new();
+    };
+    let write = writes.get(prop);
+    if !write.appended || write.assigned {
+        return Vec::new();
+    }
+    let string = PhpType::string();
+    let mut value = vec![ResolvedType::from_type_string(string.clone())];
+    for rt in scope.get(key) {
+        if !rt.type_string.is_subtype_of(&string) {
+            ResolvedType::push_unique(&mut value, rt.clone());
+        }
+    }
+    value
 }
 
 /// Make what a call changes on an object reach every other name that may
@@ -191,6 +237,7 @@ fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeStat
     for i in 0..invalidations.objects.len() {
         let invalidation = &invalidations.objects[i];
         let (members, method) = (invalidation.members, invalidation.method.clone());
+        let writes = invalidation.writes.clone();
         for (alias, _) in scope.object_aliases_of(&invalidation.subject) {
             push_unique(
                 invalidations,
@@ -199,6 +246,7 @@ fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeStat
                     made: None,
                     members,
                     method: method.clone(),
+                    writes: writes.clone(),
                 },
             );
         }
@@ -713,6 +761,9 @@ struct Invalidation {
     /// method its class inherits cannot write the class's private
     /// properties.
     method: Option<String>,
+    /// The properties of the subject the call may change, when the bodies
+    /// it runs say which.
+    writes: Option<ThisWrites>,
 }
 
 /// What a call does to the objects it touches.
@@ -780,6 +831,13 @@ impl CallEffect {
     /// Whether the call's own result is not worth remembering.
     fn forgets_own_result(self) -> bool {
         matches!(self, CallEffect::Changes { impure: true, .. })
+    }
+
+    /// Whether the call may change the receiver's properties without
+    /// being declared to change anything, so that the bodies it runs say
+    /// which.
+    fn changes_members(self) -> bool {
+        matches!(self, CallEffect::Changes { impure: false, .. })
     }
 
     /// Whether the objects passed to the call may have changed.
@@ -951,6 +1009,7 @@ fn call_node_invalidations<'b>(
                                     made: None,
                                     members: true,
                                     method: None,
+                                    writes: None,
                                 },
                             );
                         }
@@ -1057,7 +1116,23 @@ fn call_node_invalidations<'b>(
                         },
                     };
                     if let Some(receiver) = receiver.filter(|_| receiver_has_state) {
-                        push_receiver_invalidation(receiver, method_name, expr, effect, out);
+                        let writes = method_name
+                            .filter(|_| effect.changes_members())
+                            .and_then(|name| {
+                                let callees = subject_class_names(&receiver, scope, ctx)
+                                    .iter()
+                                    .map(|class| StaticCallee::method_on(atom(class), name))
+                                    .collect::<Vec<_>>();
+                                callees_this_writes(&callees, Dispatch::Dynamic, ctx)
+                            });
+                        push_receiver_invalidation(
+                            receiver,
+                            method_name,
+                            expr,
+                            effect,
+                            writes,
+                            out,
+                        );
                     }
                     if effect.changes_arguments() {
                         push_argument_invalidations(args, scope, out);
@@ -1097,11 +1172,24 @@ fn call_node_invalidations<'b>(
                         } else {
                             effect
                         };
+                        // `static::` picks the method by the object's class,
+                        // `self::` and `parent::` name it.
+                        let dispatch = match sc.class {
+                            Expression::Static(_) => Dispatch::Dynamic,
+                            _ => Dispatch::Exact,
+                        };
+                        let writes = effect
+                            .changes_members()
+                            .then(|| {
+                                callees_this_writes(&static_callees(expr, scope, ctx), dispatch, ctx)
+                            })
+                            .flatten();
                         push_receiver_invalidation(
                             "$this".to_string(),
                             Some(method_name),
                             expr,
                             effect,
+                            writes,
                             out,
                         );
                     }
@@ -1695,11 +1783,15 @@ fn collect_call_invalidations_in_stmt<'b>(
 }
 
 /// Record what `effect` invalidates on the receiver of the call `call`.
+///
+/// `writes` are the properties of the receiver the call may change, when
+/// the bodies it runs say which.
 fn push_receiver_invalidation(
     receiver: String,
     method: Option<&str>,
     call: &Expression<'_>,
     effect: CallEffect,
+    writes: Option<ThisWrites>,
     out: &mut Invalidations,
 ) {
     let members = match effect {
@@ -1719,8 +1811,27 @@ fn push_receiver_invalidation(
             made,
             members,
             method: method.map(str::to_string),
+            writes,
         },
     );
+}
+
+/// The properties of `$this` that calling any of `callees` on it may
+/// change, `None` when it may change any (see
+/// [`static_writes::this_writes`]).
+fn callees_this_writes(
+    callees: &[StaticCallee],
+    dispatch: Dispatch,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ThisWrites> {
+    let backend = ctx.file.backend?;
+    let (first, rest) = callees.split_first()?;
+    let mut writes = static_writes::this_writes(backend, *first, dispatch)?;
+    for callee in rest {
+        let more = static_writes::this_writes(backend, *callee, dispatch)?;
+        writes = Rc::new(writes.join(&more));
+    }
+    Some(writes)
 }
 
 /// Record that every argument with something recorded through it may have
@@ -1746,6 +1857,7 @@ fn push_argument_invalidations(
                 made: None,
                 members: true,
                 method: None,
+                writes: None,
             },
         );
     }
@@ -1784,6 +1896,7 @@ fn apply_stored_closure_effects(
                 made: effect.made.as_ref().map(|m| m.to_string()),
                 members: effect.members,
                 method: effect.method.as_ref().map(|m| m.to_string()),
+                writes: None,
             },
         );
     }
@@ -1795,6 +1908,16 @@ fn push_unique(out: &mut Invalidations, invalidation: Invalidation) {
         .iter_mut()
         .find(|i| i.subject == invalidation.subject && i.made == invalidation.made)
     {
+        // Only the call results go for an invalidation that leaves the
+        // members, as for a call that writes none of them.
+        let writes_of = |i: &Invalidation| match i.members {
+            true => i.writes.clone(),
+            false => Some(ThisWrites::default()),
+        };
+        existing.writes = match (writes_of(existing), writes_of(&invalidation)) {
+            (Some(a), Some(b)) => Some(Rc::new(a.join(&b))),
+            _ => None,
+        };
         existing.members |= invalidation.members;
         // Passed as an argument as well as called on: the callee it was
         // passed to may write anything.

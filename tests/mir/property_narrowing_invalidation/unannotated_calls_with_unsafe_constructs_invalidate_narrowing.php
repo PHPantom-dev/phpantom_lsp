@@ -24,7 +24,7 @@ class Session {
     public function unsetsPropertyCaller(string $u): void {
         $this->user = $u;
         $this->unsetsProperty();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
@@ -66,42 +66,42 @@ class Session {
     public function preIncrementsPropertyCaller(string $u): void {
         $this->user = $u;
         $this->preIncrementsProperty();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
     public function postIncrementsPropertyCaller(string $u): void {
         $this->user = $u;
         $this->postIncrementsProperty();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
     public function passesPropertyToBuiltinCaller(string $u): void {
         $this->user = $u;
         $this->passesPropertyToBuiltin();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
     public function callsImpureBuiltinCaller(string $u): void {
         $this->user = $u;
         $this->callsImpureBuiltin();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
     public function callsOtherReceiverCaller(string $u): void {
         $this->user = $u;
         $this->callsOtherReceiver();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
     public function callsNullsafeCaller(string $u): void {
         $this->user = $u;
         $this->callsNullsafe();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
@@ -115,7 +115,7 @@ class Session {
     public function createsObjectCaller(string $u): void {
         $this->user = $u;
         $this->createsObject();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 
@@ -185,7 +185,7 @@ class Session {
     public function callsStaticOnOtherCaller(string $u): void {
         $this->user = $u;
         $this->callsStaticOnOther();
-        assertType('string', $this->user); // SKIP T103: A call to a method that writes other properties drops every narrowed property (PHPantom gives `?string`)
+        assertType('string', $this->user);
         $_ = 1;
     }
 

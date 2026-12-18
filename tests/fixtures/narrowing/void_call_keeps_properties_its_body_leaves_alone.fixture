@@ -1,0 +1,60 @@
+// test: a call keeps the narrowing of every property the bodies it runs leave alone
+// feature: hover
+// A method that returns nothing, or returns `$this`, changes only the
+// properties its body and the methods it calls on `$this` write, whoever
+// the receiver is.
+// expect_hover: $afterFluent => $afterFluent = string
+// expect_hover: $afterParent => $afterParent = string
+// expect_hover: $countNow => $countNow = ?int
+// expect_hover: $kept => $kept = string
+// expect_hover: $hitsNow => $hitsNow = int
+---
+<?php
+
+class Base {
+    protected ?int $count = null;
+
+    public function resetCount(): void {
+        $this->count = null;
+    }
+}
+
+final class Builder extends Base {
+    private ?string $name = null;
+
+    /** @return $this */
+    public function withCount(int $c): static {
+        $this->count = $c;
+        return $this;
+    }
+
+    public function resetCount(): void {}
+
+    public function run(string $n): void {
+        $this->name = $n;
+        $this->count = 1;
+        $this->withCount(2);
+        $afterFluent = $this->name;
+        parent::resetCount();
+        $afterParent = $this->name;
+        $countNow = $this->count;
+    }
+}
+
+final class Counter {
+    public ?string $user = null;
+    public int $hits = 0;
+
+    public function bump(): void {
+        $this->hits++;
+    }
+}
+
+function outside(Counter $c, string $u): void {
+    $c->user = $u;
+    $c->hits = 5;
+    $c->bump();
+    $kept = $c->user;
+    $hitsNow = $c->hits;
+    echo $ke<>pt;
+}

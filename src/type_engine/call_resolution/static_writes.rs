@@ -81,6 +81,158 @@ pub(crate) struct BodyStatics {
     /// Whether it calls a method on an object other than `$this`, whose
     /// class only a walk of the body knows.
     pub(crate) calls_objects: bool,
+    /// What it does to the properties of `$this`, `None` when it may do
+    /// anything to them.
+    this: Option<ThisBody>,
+    /// Whether it hands `$this` to code that may run later, or keep it: a
+    /// closure using it, a callable to one of its methods, `$this` passed
+    /// along or stored.
+    hands_out_this: bool,
+}
+
+/// How a body may change one property of `$this`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PropertyWrite {
+    /// Assigned, unset, incremented, written into, or handed to a call
+    /// that may take it by reference.
+    pub(crate) assigned: bool,
+    /// Appended to with `.=`, which leaves a string.
+    pub(crate) appended: bool,
+    /// Read, so the object it holds may have been changed through it.
+    pub(crate) reached: bool,
+}
+
+impl PropertyWrite {
+    const ASSIGNED: Self = Self {
+        assigned: true,
+        appended: false,
+        reached: false,
+    };
+    const APPENDED: Self = Self {
+        assigned: false,
+        appended: true,
+        reached: false,
+    };
+    const REACHED: Self = Self {
+        assigned: false,
+        appended: false,
+        reached: true,
+    };
+
+    fn join(self, other: Self) -> Self {
+        Self {
+            assigned: self.assigned || other.assigned,
+            appended: self.appended || other.appended,
+            reached: self.reached || other.reached,
+        }
+    }
+}
+
+/// The properties of `$this` that a call may change.
+#[derive(Debug, Default)]
+pub(crate) struct WrittenProperties {
+    /// Each property the call may change, and how.  One listed with no
+    /// change is one the call leaves alone.
+    props: Vec<(Atom, PropertyWrite)>,
+    /// Whether a property not listed may have been assigned.
+    unlisted: bool,
+}
+
+impl WrittenProperties {
+    /// How the call may change the property `prop`.
+    pub(crate) fn get(&self, prop: &str) -> PropertyWrite {
+        match self.props.iter().find(|(p, _)| p.as_str() == prop) {
+            Some((_, write)) => *write,
+            None if self.unlisted => PropertyWrite::ASSIGNED,
+            None => PropertyWrite::default(),
+        }
+    }
+
+    /// Whether the call may change some property other than `prop`.
+    pub(crate) fn changes_other_than(&self, prop: &str) -> bool {
+        self.unlisted
+            || self
+                .props
+                .iter()
+                .any(|(p, w)| p.as_str() != prop && *w != PropertyWrite::default())
+    }
+
+    /// Whether a property not listed may have been assigned.
+    pub(crate) fn unlisted(&self) -> bool {
+        self.unlisted
+    }
+
+    /// The listed properties the call may change.
+    pub(crate) fn changed(&self) -> impl Iterator<Item = &str> {
+        self.props
+            .iter()
+            .filter(|(_, w)| *w != PropertyWrite::default())
+            .map(|(p, _)| p.as_str())
+    }
+
+    /// What either of two calls may change.
+    pub(crate) fn join(&self, other: &Self) -> Self {
+        let mut props: Vec<(Atom, PropertyWrite)> = Vec::new();
+        for (prop, _) in self.props.iter().chain(other.props.iter()) {
+            if !props.iter().any(|(p, _)| p == prop) {
+                props.push((*prop, self.get(prop).join(other.get(prop))));
+            }
+        }
+        Self {
+            props,
+            unlisted: self.unlisted || other.unlisted,
+        }
+    }
+}
+
+/// The properties of `$this` that a call may change.
+pub(crate) type ThisWrites = Rc<WrittenProperties>;
+
+/// Add `write` of `prop` to `writes`.
+fn add_property_write(
+    writes: &mut Vec<(Atom, PropertyWrite)>,
+    prop: Atom,
+    write: PropertyWrite,
+) {
+    match writes.iter_mut().find(|(p, _)| *p == prop) {
+        Some((_, existing)) => *existing = existing.join(write),
+        None => writes.push((prop, write)),
+    }
+}
+
+/// What a body does to `$this`, when nothing in it lets `$this` reach code
+/// it does not show.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ThisBody {
+    writes: Vec<(Atom, PropertyWrite)>,
+    /// The methods it calls that may run on `$this`: through `$this->`, and
+    /// through a class name, `self::`, `static::` or `parent::`.
+    calls: Vec<(ClassRef, Atom)>,
+    /// Whether it runs code outside the class: a function, a method of
+    /// another object, a constructor.  Code that holds the object may
+    /// write what is visible to it.
+    outside: bool,
+}
+
+/// What [`Collector`] gathers about `$this` while it reads a body.
+#[derive(Default)]
+struct ThisScan {
+    body: ThisBody,
+    /// Something in the body may hand `$this` or one of its properties to
+    /// code the scan cannot see.
+    escapes: bool,
+    /// How often `$this` is written, and how often in a place that does
+    /// not let it escape (`$this->prop`, `$this->method()`, `return
+    /// $this`).
+    seen: u32,
+    contained: u32,
+    /// How often it is cloned, which copies it without handing it out.
+    cloned: u32,
+    /// How many closures bound to `$this` the walk is inside.
+    closures: u32,
+    /// Something in the body hands `$this` to code that may run later: a
+    /// closure using it, a callable to one of its methods.
+    hands_out: bool,
 }
 
 impl BodyStatics {
@@ -93,8 +245,13 @@ impl BodyStatics {
         let mut collector = Collector {
             found: BodyStatics::default(),
             resolve_class,
+            this: ThisScan::default(),
         };
         body.walk_with(&BodyWalker, &mut collector);
+        let this = collector.this;
+        collector.found.hands_out_this =
+            this.hands_out || this.seen > this.contained + this.cloned;
+        collector.found.this = (!this.escapes && this.seen <= this.contained).then_some(this.body);
         collector.found
     }
 
@@ -106,6 +263,177 @@ impl BodyStatics {
 struct Collector<'r> {
     found: BodyStatics,
     resolve_class: &'r dyn Fn(&str, u32) -> String,
+    this: ThisScan,
+}
+
+/// What writing to an expression reaches.
+#[derive(Clone, Copy, PartialEq)]
+enum Target {
+    /// A local variable, or an element of one.
+    Local,
+    /// A static property, or an element of one.
+    Static,
+    /// The property of `$this` with this name.
+    Property(Atom),
+    /// An element of that property.
+    Element(Atom),
+    /// The property of an object held in that property.
+    Through(Atom),
+    /// Anything else.
+    Other,
+}
+
+impl Target {
+    fn of(expr: &Expression<'_>) -> Target {
+        match expr {
+            Expression::Parenthesized(inner) => Target::of(inner.expression),
+            Expression::Variable(Variable::Direct(dv)) if dv.name != b"$this" => Target::Local,
+            Expression::ArrayAccess(access) => Target::of(access.array).element(),
+            Expression::ArrayAppend(append) => Target::of(append.array).element(),
+            Expression::Access(Access::Property(pa)) => Target::property(pa.object, &pa.property),
+            Expression::Access(Access::NullSafeProperty(pa)) => {
+                Target::property(pa.object, &pa.property)
+            }
+            Expression::Access(Access::StaticProperty(sp))
+                if matches!(sp.property, Variable::Direct(_)) =>
+            {
+                Target::Static
+            }
+            _ => Target::Other,
+        }
+    }
+
+    fn element(self) -> Target {
+        match self {
+            Target::Property(prop) => Target::Element(prop),
+            other => other,
+        }
+    }
+
+    fn property(object: &Expression<'_>, selector: &ClassLikeMemberSelector<'_>) -> Target {
+        if is_this(crate::parser::unwrap_parens(object)) {
+            return match selector {
+                ClassLikeMemberSelector::Identifier(ident) => Target::Property(atom_bytes(ident.value)),
+                _ => Target::Other,
+            };
+        }
+        match Target::of(object) {
+            Target::Property(prop) | Target::Element(prop) | Target::Through(prop) => {
+                Target::Through(prop)
+            }
+            _ => Target::Other,
+        }
+    }
+}
+
+/// Builtins that change nothing they are handed.
+const PURE_BUILTINS: &[&str] = &[
+    "abs",
+    "array_key_exists",
+    "array_keys",
+    "array_merge",
+    "array_values",
+    "count",
+    "get_class",
+    "implode",
+    "in_array",
+    "intdiv",
+    "is_array",
+    "is_bool",
+    "is_int",
+    "is_null",
+    "is_numeric",
+    "is_object",
+    "is_string",
+    "max",
+    "min",
+    "sizeof",
+    "sprintf",
+    "str_contains",
+    "str_ends_with",
+    "str_starts_with",
+    "strlen",
+    "strtolower",
+    "strtoupper",
+    "substr",
+    "trim",
+];
+
+impl Collector<'_> {
+    fn this_write(&mut self, prop: Atom, write: PropertyWrite) {
+        add_property_write(&mut self.this.body.writes, prop, write);
+    }
+
+    /// Record what writing `target` does to `$this`: `.=` when `appends`.
+    fn write_this(&mut self, target: &Expression<'_>, appends: bool) {
+        match crate::parser::unwrap_parens(target) {
+            Expression::Array(array) => return self.write_this_elements(array.elements.iter()),
+            Expression::List(list) => return self.write_this_elements(list.elements.iter()),
+            _ => {}
+        }
+        match Target::of(target) {
+            Target::Local | Target::Static => {}
+            Target::Property(prop) if appends => self.this_write(prop, PropertyWrite::APPENDED),
+            Target::Property(prop) | Target::Element(prop) => {
+                self.this_write(prop, PropertyWrite::ASSIGNED)
+            }
+            Target::Through(prop) => self.this_write(prop, PropertyWrite::REACHED),
+            Target::Other => self.this.escapes = true,
+        }
+    }
+
+    fn write_this_elements<'e, 'a: 'e>(
+        &mut self,
+        elements: impl Iterator<Item = &'e ArrayElement<'a>>,
+    ) {
+        for element in elements {
+            match element {
+                ArrayElement::KeyValue(kv) => self.write_this(kv.value, false),
+                ArrayElement::Value(v) => self.write_this(v.value, false),
+                ArrayElement::Missing(_) => {}
+                _ => self.this.escapes = true,
+            }
+        }
+    }
+
+    /// A call whose callee the scan does not follow may take a property it
+    /// is handed by reference.
+    fn pass_this_properties(&mut self, args: &ArgumentList<'_>) {
+        for arg in args.arguments.iter() {
+            if let Target::Property(prop) | Target::Element(prop) = Target::of(arg.value()) {
+                self.this_write(prop, PropertyWrite::ASSIGNED);
+            }
+        }
+    }
+
+    /// `$this->prop`, read or written: what the property holds may be
+    /// changed through it.
+    fn this_property_read(
+        &mut self,
+        object: &Expression<'_>,
+        selector: &ClassLikeMemberSelector<'_>,
+    ) {
+        if is_this(object)
+            && let ClassLikeMemberSelector::Identifier(ident) = selector
+        {
+            self.this.contained += 1;
+            self.this_write(atom_bytes(ident.value), PropertyWrite::REACHED);
+        }
+    }
+
+    /// A call to a method that may run on `$this`.
+    fn this_call(&mut self, class: ClassRef, method: &ClassLikeMemberSelector<'_>) {
+        match (class, method) {
+            (ClassRef::Unknown, _) => self.this.escapes = true,
+            (_, ClassLikeMemberSelector::Identifier(ident)) => {
+                let call = (class, atom_bytes(ident.value));
+                if !self.this.body.calls.contains(&call) {
+                    self.this.body.calls.push(call);
+                }
+            }
+            _ => self.this.escapes = true,
+        }
+    }
 }
 
 impl Collector<'_> {
@@ -199,13 +527,27 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
                 name: atom_bytes(ident.value()),
                 offset: ident.span().start.offset,
             });
+            out.this.body.outside = true;
+            let name = bytes_to_str(ident.value());
+            let name = name.rsplit('\\').next().unwrap_or(name);
+            if !PURE_BUILTINS.iter().any(|f| f.eq_ignore_ascii_case(name)) {
+                out.pass_this_properties(&call.argument_list);
+            }
+        } else {
+            // A closure or a callable held in a variable may be bound to
+            // `$this`.
+            out.this.escapes = true;
         }
     }
     fn walk_in_method_call(&self, call: &'ast MethodCall<'arena>, out: &mut Collector<'r>) {
         if is_this(call.object) {
             out.method_call(call.object, &call.method);
+            out.this.contained += 1;
+            out.this_call(ClassRef::Static, &call.method);
         } else {
             out.found.calls_objects = true;
+            out.this.body.outside = true;
+            out.pass_this_properties(&call.argument_list);
         }
     }
     fn walk_in_null_safe_method_call(
@@ -215,8 +557,12 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
     ) {
         if is_this(call.object) {
             out.method_call(call.object, &call.method);
+            out.this.contained += 1;
+            out.this_call(ClassRef::Static, &call.method);
         } else {
             out.found.calls_objects = true;
+            out.this.body.outside = true;
+            out.pass_this_properties(&call.argument_list);
         }
     }
     fn walk_in_static_method_call(
@@ -225,32 +571,221 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
         out: &mut Collector<'r>,
     ) {
         out.method_call(call.class, &call.method);
+        // `Parent::reset()` runs on `$this` as `parent::reset()` does, and
+        // a static method has no `$this` to change; which of the two a
+        // name is, is for whoever follows the call to find out.
+        let class = out.class_ref(call.class);
+        if is_this(call.class) {
+            out.this.contained += 1;
+        }
+        out.this_call(class, &call.method);
+        out.pass_this_properties(&call.argument_list);
     }
     fn walk_in_instantiation(&self, new: &'ast Instantiation<'arena>, out: &mut Collector<'r>) {
         out.call_on(new.class, atom("__construct"));
+        out.this.body.outside = true;
+        if let Some(args) = new.argument_list.as_ref() {
+            out.pass_this_properties(args);
+        }
     }
     fn walk_in_assignment(&self, assignment: &'ast Assignment<'arena>, out: &mut Collector<'r>) {
         out.write(assignment.lhs);
+        if matches!(
+            assignment.rhs,
+            Expression::UnaryPrefix(UnaryPrefix {
+                operator: UnaryPrefixOperator::Reference(_),
+                ..
+            })
+        ) {
+            out.this.escapes = true;
+        }
+        out.write_this(
+            assignment.lhs,
+            matches!(assignment.operator, AssignmentOperator::Concat(_)),
+        );
     }
     fn walk_in_unary_prefix(&self, unary: &'ast UnaryPrefix<'arena>, out: &mut Collector<'r>) {
         if unary.operator.is_increment_or_decrement() {
             out.write(unary.operand);
+            out.write_this(unary.operand, false);
+        } else if matches!(unary.operator, UnaryPrefixOperator::Reference(_)) {
+            // A reference to a property writes it through whatever holds
+            // the reference.
+            match Target::of(unary.operand) {
+                Target::Property(prop) | Target::Element(prop) => {
+                    out.this_write(prop, PropertyWrite::ASSIGNED);
+                }
+                Target::Local | Target::Static | Target::Through(_) => {}
+                Target::Other => out.this.escapes = true,
+            }
         }
     }
     fn walk_in_unary_postfix(&self, unary: &'ast UnaryPostfix<'arena>, out: &mut Collector<'r>) {
         out.write(unary.operand);
+        out.write_this(unary.operand, false);
     }
     fn walk_in_unset(&self, unset: &'ast Unset<'arena>, out: &mut Collector<'r>) {
         for value in unset.values.iter() {
             out.write(value);
+            out.write_this(value, false);
         }
     }
-    fn walk_anonymous_class(&self, _: &'ast AnonymousClass<'arena>, _: &mut Collector<'r>) {}
-    fn walk_function(&self, _: &'ast Function<'arena>, _: &mut Collector<'r>) {}
-    fn walk_class(&self, _: &'ast Class<'arena>, _: &mut Collector<'r>) {}
-    fn walk_interface(&self, _: &'ast Interface<'arena>, _: &mut Collector<'r>) {}
-    fn walk_trait(&self, _: &'ast Trait<'arena>, _: &mut Collector<'r>) {}
-    fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut Collector<'r>) {}
+    fn walk_in_foreach(&self, foreach: &'ast Foreach<'arena>, out: &mut Collector<'r>) {
+        let targets: &[&Expression<'_>] = match &foreach.target {
+            ForeachTarget::Value(target) => &[target.value],
+            ForeachTarget::KeyValue(target) => &[target.key, target.value],
+        };
+        if !targets.iter().all(|target| is_local_target(target)) {
+            out.this.escapes = true;
+        }
+    }
+    fn walk_in_direct_variable(&self, variable: &'ast DirectVariable<'arena>, out: &mut Collector<'r>) {
+        if variable.name == b"$this" {
+            out.this.seen += 1;
+            out.this.hands_out |= out.this.closures > 0;
+        }
+    }
+    fn walk_in_property_access(
+        &self,
+        access: &'ast PropertyAccess<'arena>,
+        out: &mut Collector<'r>,
+    ) {
+        out.this_property_read(access.object, &access.property);
+    }
+    fn walk_in_null_safe_property_access(
+        &self,
+        access: &'ast NullSafePropertyAccess<'arena>,
+        out: &mut Collector<'r>,
+    ) {
+        out.this_property_read(access.object, &access.property);
+    }
+    fn walk_in_return(&self, r#return: &'ast Return<'arena>, out: &mut Collector<'r>) {
+        // A fluent setter hands back the object it was called on.
+        if r#return.value.is_some_and(is_this) {
+            out.this.contained += 1;
+        }
+    }
+    fn walk_in_closure(&self, closure: &'ast Closure<'arena>, out: &mut Collector<'r>) {
+        // Bound to `$this`, and may run anywhere.
+        if closure.r#static.is_none() {
+            out.this.escapes = true;
+            out.this.closures += 1;
+        }
+    }
+    fn walk_out_closure(&self, closure: &'ast Closure<'arena>, out: &mut Collector<'r>) {
+        if closure.r#static.is_none() {
+            out.this.closures -= 1;
+        }
+    }
+    fn walk_in_arrow_function(&self, arrow: &'ast ArrowFunction<'arena>, out: &mut Collector<'r>) {
+        if arrow.r#static.is_none() {
+            out.this.escapes = true;
+            out.this.closures += 1;
+        }
+    }
+    fn walk_out_arrow_function(&self, arrow: &'ast ArrowFunction<'arena>, out: &mut Collector<'r>) {
+        if arrow.r#static.is_none() {
+            out.this.closures -= 1;
+        }
+    }
+    fn walk_in_partial_application(
+        &self,
+        application: &'ast PartialApplication<'arena>,
+        out: &mut Collector<'r>,
+    ) {
+        out.this.escapes = true;
+        // `$this->reset(...)`, `self::reset(...)`: a callable that runs on
+        // `$this`.
+        let on_this = match application {
+            PartialApplication::Method(m) => is_this(m.object),
+            PartialApplication::StaticMethod(m) => matches!(
+                m.class,
+                Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
+            ),
+            _ => false,
+        };
+        out.this.hands_out |= on_this;
+    }
+    fn walk_in_clone(&self, clone: &'ast Clone<'arena>, out: &mut Collector<'r>) {
+        if is_this(clone.object) {
+            out.this.cloned += 1;
+        }
+    }
+    fn walk_in_construct(&self, construct: &'ast Construct<'arena>, out: &mut Collector<'r>) {
+        if matches!(
+            construct,
+            Construct::Eval(_)
+                | Construct::Include(_)
+                | Construct::IncludeOnce(_)
+                | Construct::Require(_)
+                | Construct::RequireOnce(_)
+        ) {
+            out.this.escapes = true;
+        }
+    }
+    fn walk_in_shell_execute_string(
+        &self,
+        _: &'ast ShellExecuteString<'arena>,
+        out: &mut Collector<'r>,
+    ) {
+        out.this.escapes = true;
+    }
+    fn walk_in_indirect_variable(
+        &self,
+        _: &'ast IndirectVariable<'arena>,
+        out: &mut Collector<'r>,
+    ) {
+        out.this.escapes = true;
+    }
+    fn walk_in_nested_variable(&self, _: &'ast NestedVariable<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_in_global(&self, _: &'ast Global<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_in_static(&self, _: &'ast Static<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    // A declaration nested in the body does not run when the body does,
+    // but what it does is not read either.
+    fn walk_anonymous_class(&self, _: &'ast AnonymousClass<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_function(&self, _: &'ast Function<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_class(&self, _: &'ast Class<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_interface(&self, _: &'ast Interface<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_trait(&self, _: &'ast Trait<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+    fn walk_enum(&self, _: &'ast Enum<'arena>, out: &mut Collector<'r>) {
+        out.this.escapes = true;
+    }
+}
+
+/// A target that writes only local variables: one, an element of one, or a
+/// destructuring of those.
+fn is_local_target(target: &Expression<'_>) -> bool {
+    let elements_local = |element: &ArrayElement<'_>| match element {
+        ArrayElement::KeyValue(kv) => is_local_target(kv.value),
+        ArrayElement::Value(v) => is_local_target(v.value),
+        ArrayElement::Missing(_) => true,
+        _ => false,
+    };
+    match crate::parser::unwrap_parens(target) {
+        Expression::Array(array) => array.elements.iter().all(elements_local),
+        Expression::List(list) => list.elements.iter().all(elements_local),
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Reference(_),
+            operand,
+        }) => is_local_target(operand),
+        target => Target::of(target) == Target::Local,
+    }
 }
 
 pub(crate) fn is_this(expr: &Expression<'_>) -> bool {
@@ -464,6 +999,59 @@ impl BodyStatics {
                 .collect(),
         }
     }
+
+    /// What the body does to `$this`, with the methods it may run on it
+    /// resolved; `None` when it may do anything, or names a class that
+    /// cannot be resolved.
+    fn resolve_this(&self, classes: BodyClasses) -> Option<ResolvedThis> {
+        let this = self.this.as_ref()?;
+        let callees = this
+            .calls
+            .iter()
+            .map(|&(class, name)| {
+                let target = classes.resolve(class)?;
+                // A call through a name or a keyword passes on what
+                // `static` is.
+                let static_class = classes.static_class.unwrap_or(target);
+                let dispatch = match class {
+                    ClassRef::Static => Dispatch::Dynamic,
+                    ClassRef::SelfClass | ClassRef::Parent => Dispatch::Exact,
+                    ClassRef::Named(_) | ClassRef::Unknown => Dispatch::Named,
+                };
+                let callee = StaticCallee::Method {
+                    static_class,
+                    class: target,
+                    name,
+                };
+                Some((callee, dispatch))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(ResolvedThis {
+            writes: this.writes.clone(),
+            callees,
+            outside: this.outside,
+        })
+    }
+}
+
+/// How a call picks the method it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Dispatch {
+    /// `$this->m()`, `static::m()`: the object's class picks, and a
+    /// subclass may override it.
+    Dynamic,
+    /// `self::m()`, `parent::m()`: exactly the method named.
+    Exact,
+    /// `Foo::m()`: exactly the method named, which runs on `$this` when
+    /// `Foo` is the object's class or one of its ancestors.
+    Named,
+}
+
+/// [`ThisBody`] with its classes resolved.
+pub(super) struct ResolvedThis {
+    writes: Vec<(Atom, PropertyWrite)>,
+    callees: Vec<(StaticCallee, Dispatch)>,
+    outside: bool,
 }
 
 // ─── Request-scoped memo ────────────────────────────────────────────────────
@@ -475,6 +1063,13 @@ pub(crate) struct StaticWriteMemo {
     /// Everything a callee writes, through the calls it makes included,
     /// with and without the ones on objects.
     totals: HashMap<(StaticCallee, FollowObjects), Rc<[WrittenStatic]>>,
+    /// What each callee does to `$this`, through the methods it calls on it.
+    this_totals: HashMap<(StaticCallee, Dispatch), Option<ThisWrites>>,
+    /// The private properties of a class that code outside the class can
+    /// have written, by calling its methods.
+    exposed: HashMap<Atom, Option<Rc<[(Atom, PropertyWrite)]>>>,
+    /// Whether a method of a class hands `$this` out.
+    hands_out: HashMap<Atom, Option<bool>>,
     /// The packages whose code can reach a package, by its name.
     packages: HashMap<Atom, Rc<HashSet<Atom>>>,
 }
@@ -486,6 +1081,8 @@ pub(super) struct ReadBody {
     /// than `$this`.
     objects_at: Option<DeclarationSite>,
     origin: CodeOrigin,
+    this: Option<ResolvedThis>,
+    hands_out_this: bool,
 }
 
 /// Whose code a file is.
@@ -570,6 +1167,323 @@ pub(crate) fn add_callee_static_writes(
     for callee in callees {
         out.extend_from_slice(&total(backend, *callee, objects));
     }
+}
+
+/// The properties of `$this` that calling `root` on it may change, through
+/// the methods it calls on `$this` too, with `dispatch` saying how the call
+/// picks the method.  `None` when it may change any of them: a body lets
+/// `$this` reach code it does not show (hands it to a call, binds a closure
+/// to it, writes a property by a computed name), or one of the methods
+/// cannot be read (abstract, magic, built in, declared impure, or taking a
+/// parameter by reference).
+///
+/// A method a subclass may override can be replaced by one that writes any
+/// property the subclass sees, and calls any method of the class.  Code
+/// outside the class the bodies run (a function, another object's method)
+/// may hold the object, and write what is visible to it.
+pub(crate) fn this_writes(
+    backend: &Backend,
+    root: StaticCallee,
+    dispatch: Dispatch,
+) -> Option<ThisWrites> {
+    let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
+    if let Some(Some(total)) = memo(|memo| memo.this_totals.get(&(root, dispatch)).cloned()) {
+        return total;
+    }
+    let total = read_this_writes(backend, root, dispatch).map(Rc::new);
+    memo(|memo| memo.this_totals.insert((root, dispatch), total.clone()));
+    total
+}
+
+/// What the bodies reached from some roots do to `$this`.
+#[derive(Default)]
+struct ThisReach {
+    writes: Vec<(Atom, PropertyWrite)>,
+    /// A method reached may be overridden.
+    overridable: bool,
+    /// Code outside the class is run.
+    outside: bool,
+}
+
+/// Follow `roots` through the methods they call on `$this`, an object of
+/// the class `object`.  `None` when a body or a method cannot be read.
+fn reach_this(
+    backend: &Backend,
+    object: &ClassInfo,
+    roots: Vec<(StaticCallee, Dispatch)>,
+) -> Option<ThisReach> {
+    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let mut reach = ThisReach::default();
+    let mut visited: HashSet<StaticCallee> = roots.iter().map(|(c, _)| *c).collect();
+    let mut pending = roots;
+    while let Some((callee, dispatch)) = pending.pop() {
+        let StaticCallee::Method { class, name, .. } = callee else {
+            return None;
+        };
+        if dispatch == Dispatch::Named && !is_ancestor_or_self(&class, object, &loader) {
+            // Another class's static method: code outside this one.
+            reach.outside = true;
+            continue;
+        }
+        let method = declared_method(loader(Fqn::new(&class))?, &name, &loader)?.method;
+        if dispatch == Dispatch::Dynamic
+            && !is_final_class(object)
+            && !method.is_final
+            && method.visibility != Visibility::Private
+        {
+            reach.overridable = true;
+        }
+        if method.is_pure {
+            continue;
+        }
+        if method.is_impure
+            || method.self_out().is_some()
+            || method.parameters.iter().any(|p| p.is_reference)
+        {
+            return None;
+        }
+        let body = body(backend, callee)?;
+        let this = body.this.as_ref()?;
+        for &(prop, write) in &this.writes {
+            add_property_write(&mut reach.writes, prop, write);
+        }
+        reach.outside |= this.outside;
+        pending.extend(
+            this.callees
+                .iter()
+                .copied()
+                .filter(|(c, _)| visited.insert(*c)),
+        );
+    }
+    Some(reach)
+}
+
+fn read_this_writes(
+    backend: &Backend,
+    root: StaticCallee,
+    dispatch: Dispatch,
+) -> Option<WrittenProperties> {
+    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let StaticCallee::Method { static_class, .. } = root else {
+        return None;
+    };
+    let object = loader(Fqn::new(&static_class))?;
+    let reach = reach_this(backend, &object, vec![(root, dispatch)])?;
+    let mut written = WrittenProperties {
+        props: reach.writes,
+        unlisted: false,
+    };
+    if reach.overridable || reach.outside {
+        // What code outside the class can do to the object: write the
+        // properties it sees, and run what the class handed it.  An
+        // override can also call any method of the class.
+        if class_hands_out_this(backend, &object)? {
+            return None;
+        }
+        let exposed = if reach.overridable {
+            exposed_private_writes(backend, &object)?
+        } else {
+            Rc::from([])
+        };
+        written.unlisted = true;
+        for (name, visibility, own) in class_properties(&object, &loader) {
+            let write = match visibility {
+                Visibility::Public => PropertyWrite::ASSIGNED,
+                // Only the code of a subclass, or of an ancestor declaring
+                // it too, can write a protected property.
+                Visibility::Protected
+                    if reach.overridable || !own || !is_final_class(&object) =>
+                {
+                    PropertyWrite::ASSIGNED
+                }
+                Visibility::Protected => PropertyWrite::default(),
+                Visibility::Private if !own => PropertyWrite::ASSIGNED,
+                Visibility::Private => exposed
+                    .iter()
+                    .find(|(p, _)| *p == name)
+                    .map_or_else(PropertyWrite::default, |(_, w)| *w),
+            };
+            add_property_write(&mut written.props, name, write);
+        }
+    }
+    let changes = written.unlisted || !written.props.is_empty();
+    // A write the object intercepts runs code the bodies do not show: a
+    // magic method, or a property's `set` hook.
+    if changes
+        && (declared_method(Arc::clone(&object), "__set", &loader).is_some()
+            || declared_method(Arc::clone(&object), "__unset", &loader).is_some())
+    {
+        return None;
+    }
+    let hooked = written.props.iter().any(|(prop, write)| {
+        (write.assigned || write.appended)
+            && property_has_hooks(&object, prop, &loader, &mut HashSet::new())
+    });
+    if hooked {
+        return None;
+    }
+    Some(written)
+}
+
+/// The private properties of `class` that its methods other code can call
+/// write, through the methods they call on `$this`.  `None` when a method
+/// of the class lets `$this` reach code it does not show (a closure it
+/// hands out may write anything), or a method cannot be read.
+fn exposed_private_writes(
+    backend: &Backend,
+    class: &Arc<ClassInfo>,
+) -> Option<Rc<[(Atom, PropertyWrite)]>> {
+    let fqn = class.fqn();
+    if let Some(Some(found)) = memo(|memo| memo.exposed.get(&fqn).cloned()) {
+        return found;
+    }
+    let found = read_exposed_private_writes(backend, class).map(Rc::from);
+    memo(|memo| memo.exposed.insert(fqn, found.clone()));
+    found
+}
+
+fn read_exposed_private_writes(
+    backend: &Backend,
+    class: &Arc<ClassInfo>,
+) -> Option<Vec<(Atom, PropertyWrite)>> {
+    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let mut methods: Vec<Arc<MethodInfo>> = Vec::new();
+    own_and_trait_methods(class, &loader, &mut HashSet::new(), &mut methods);
+    let roots = methods
+        .iter()
+        .filter(|m| {
+            !m.is_abstract
+                && !m.is_virtual
+                && m.visibility != Visibility::Private
+                && !m.name.eq_ignore_ascii_case("__construct")
+        })
+        .map(|m| (StaticCallee::method_on(class.fqn(), &m.name), Dispatch::Exact))
+        .collect();
+    Some(reach_this(backend, class, roots)?.writes)
+}
+
+/// Whether a method of `class` hands `$this` to code that may run later
+/// (see [`BodyStatics::hands_out_this`]), which may then write any of its
+/// properties.  `None` when a body cannot be read.
+fn class_hands_out_this(backend: &Backend, class: &Arc<ClassInfo>) -> Option<bool> {
+    let fqn = class.fqn();
+    if let Some(Some(found)) = memo(|memo| memo.hands_out.get(&fqn).copied()) {
+        return found;
+    }
+    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let mut methods: Vec<Arc<MethodInfo>> = Vec::new();
+    own_and_trait_methods(class, &loader, &mut HashSet::new(), &mut methods);
+    let found = methods
+        .iter()
+        .filter(|m| !m.is_abstract && !m.is_virtual && !m.is_pure && m.name_offset != 0)
+        .map(|m| {
+            body(backend, StaticCallee::method_on(fqn, &m.name)).map(|body| body.hands_out_this)
+        })
+        .try_fold(false, |any, one| Some(any || one?));
+    memo(|memo| memo.hands_out.insert(fqn, found));
+    found
+}
+
+/// The methods `class` declares, and the ones the traits it uses do.
+fn own_and_trait_methods(
+    class: &ClassInfo,
+    loader: &ResolvedClassLoader<'_>,
+    visited: &mut HashSet<Atom>,
+    out: &mut Vec<Arc<MethodInfo>>,
+) {
+    if !visited.insert(class.fqn()) {
+        return;
+    }
+    out.extend(class.methods.iter().cloned());
+    for name in &class.used_traits {
+        if let Some(t) = loader(Fqn::new(name)) {
+            own_and_trait_methods(&t, loader, visited, out);
+        }
+    }
+}
+
+/// Every property `class` has, with its visibility and whether the class
+/// or a trait it uses declares it (rather than only an ancestor).
+fn class_properties(
+    class: &ClassInfo,
+    loader: &ResolvedClassLoader<'_>,
+) -> Vec<(Atom, Visibility, bool)> {
+    fn collect(
+        class: &ClassInfo,
+        own: bool,
+        loader: &ResolvedClassLoader<'_>,
+        visited: &mut HashSet<Atom>,
+        out: &mut Vec<(Atom, Visibility, bool)>,
+    ) {
+        if !visited.insert(class.fqn()) {
+            return;
+        }
+        for p in class.properties.iter().filter(|p| !p.is_static) {
+            match out.iter_mut().find(|(name, _, _)| *name == p.name) {
+                // An ancestor declaring the property too can write it.
+                Some(found) => found.2 &= own,
+                None => out.push((p.name, p.visibility, own)),
+            }
+        }
+        for name in &class.used_traits {
+            if let Some(t) = loader(Fqn::new(name)) {
+                collect(&t, own, loader, visited, out);
+            }
+        }
+        if let Some(parent) = class.parent_class.and_then(|p| loader(Fqn::new(&p))) {
+            collect(&parent, false, loader, visited, out);
+        }
+    }
+    let mut out = Vec::new();
+    collect(class, true, loader, &mut HashSet::new(), &mut out);
+    out
+}
+
+/// Whether no class can extend `class`.
+fn is_final_class(class: &ClassInfo) -> bool {
+    class.is_final || class.kind == ClassLikeKind::Enum
+}
+
+/// Whether `class` is `object`'s class, one of its ancestors, or a trait
+/// one of them uses.
+fn is_ancestor_or_self(class: &str, object: &ClassInfo, loader: &ResolvedClassLoader<'_>) -> bool {
+    let mut visited = HashSet::new();
+    let mut pending: Vec<Atom> = vec![object.fqn()];
+    while let Some(current) = pending.pop() {
+        if current.eq_ignore_ascii_case(class) {
+            return true;
+        }
+        if !visited.insert(current) {
+            continue;
+        }
+        if let Some(info) = loader(Fqn::new(&current)) {
+            pending.extend(info.parent_class);
+            pending.extend(info.used_traits.iter().copied());
+        }
+    }
+    false
+}
+
+/// Whether the property `name` that `class` has, from its own declaration,
+/// a trait's, or an ancestor's, has hooks.
+fn property_has_hooks(
+    class: &ClassInfo,
+    name: &str,
+    loader: &ResolvedClassLoader<'_>,
+    visited: &mut HashSet<Atom>,
+) -> bool {
+    if !visited.insert(class.fqn()) {
+        return false;
+    }
+    if let Some(property) = class.properties.iter().find(|p| p.name.as_str() == name) {
+        return property.has_hooks;
+    }
+    class
+        .used_traits
+        .iter()
+        .chain(class.parent_class.iter())
+        .filter_map(|n| loader(Fqn::new(n)))
+        .any(|c| property_has_hooks(&c, name, loader, visited))
 }
 
 /// The calls on objects to follow for a write to the static property `name`
@@ -795,6 +1709,8 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
         }),
         objects_at: body.calls_objects.then_some(site),
         origin,
+        this: body.resolve_this(classes),
+        hands_out_this: body.hands_out_this,
     })
 }
 

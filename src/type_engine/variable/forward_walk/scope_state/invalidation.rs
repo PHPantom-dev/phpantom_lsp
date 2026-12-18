@@ -2,6 +2,7 @@
 //! through the changed value, and the proofs recorded about it.
 
 use crate::atom::{Atom, atom};
+use crate::type_engine::call_resolution::static_writes::ThisWrites;
 use crate::type_engine::type_ops::condition_facts::{
     is_call_key, key_reads_variable, sole_call_argument,
 };
@@ -61,8 +62,63 @@ impl ArrayRewrite {
 pub(crate) enum MemberInvalidation {
     /// Only the recorded results of calls on it.
     Calls,
-    /// Every key read through it, except the ones listed.
-    Members { kept: Vec<String> },
+    /// Every key read through it, except the ones [`KeptMembers`] keeps.
+    Members { kept: KeptMembers },
+}
+
+/// The keys read through an object that a call known to change it leaves
+/// standing.
+#[derive(Default)]
+pub(crate) struct KeptMembers {
+    /// Keys the call cannot have changed (a readonly property).
+    pub(crate) keys: Vec<String>,
+    /// The properties the call may change, when the bodies it runs say
+    /// which.  A property not among them keeps what was proved about it
+    /// and about everything read through it.  One only read keeps its own
+    /// value, but what is read through it goes: the object it holds may
+    /// have been changed.
+    pub(crate) writes: Option<ThisWrites>,
+}
+
+impl KeptMembers {
+    /// Whether `key`, which reads `receiver`, survives the call.
+    pub(crate) fn keeps(&self, receiver: &str, key: &str) -> bool {
+        if self.keys.iter().any(|k| k == key) {
+            return true;
+        }
+        let Some(writes) = self.writes.as_deref() else {
+            return false;
+        };
+        let Some(rest) = key
+            .strip_prefix(receiver)
+            .and_then(|rest| rest.strip_prefix("->"))
+        else {
+            return false;
+        };
+        let end = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_' || !c.is_ascii()))
+            .unwrap_or(rest.len());
+        let (prop, tail) = rest.split_at(end);
+        // What a method returns may read any property.
+        if prop.is_empty() || tail.starts_with('(') {
+            return false;
+        }
+        let write = writes.get(prop);
+        if write.assigned || write.appended {
+            return false;
+        }
+        if write.reached {
+            return tail.is_empty();
+        }
+        // An index or an argument may read a property the call changed
+        // (`$this->items[$this->pos]`).
+        !tail.contains(receiver)
+            || !writes.changes_other_than(prop)
+            || (!writes.unlisted()
+                && !writes
+                    .changed()
+                    .any(|written| key_reads_variable(key, &format!("{receiver}->{written}"))))
+    }
 }
 
 impl ScopeState {
@@ -110,8 +166,8 @@ impl ScopeState {
     ///   through it stays: this is what a call we cannot classify, or a
     ///   write to one of the object's properties, costs.
     /// - [`MemberInvalidation::Members`] also drops the property paths and
-    ///   elements, except the ones listed as kept (a readonly property
-    ///   cannot have been written).  This is for a call known to change
+    ///   elements, except the ones [`KeptMembers`] keeps (a readonly
+    ///   property cannot have been written).  This is for a call known to change
     ///   state: one that returns nothing, returns `$this`, or is declared
     ///   impure.  A call that computes a value keeps them all, which is
     ///   what keeps guard, call, use (`if (!$p->id) { throw; } $o =
@@ -141,7 +197,7 @@ impl ScopeState {
                 && key_reads_variable(key, receiver)
                 && match members {
                     MemberInvalidation::Calls => is_call_key(key),
-                    MemberInvalidation::Members { kept } => !kept.iter().any(|k| k == key),
+                    MemberInvalidation::Members { kept } => !kept.keeps(receiver, key),
                 }
         };
         self.locals.retain_compound(|key| !reads_receiver(key));
