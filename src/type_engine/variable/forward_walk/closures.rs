@@ -908,7 +908,7 @@ fn enter_arrow_function_body<'b>(
     run: ClosureRun,
 ) {
     enter_arrow_function_scope(arrow, scope, ctx, inferred_params, run);
-    let at_cursor = CursorScope::default();
+    let at_cursor = CursorScope::for_walk(ctx);
     let mut walked = scope.clone();
     process_assignment_expr(
         arrow.expression,
@@ -1029,10 +1029,16 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 {
                     return false;
                 }
-                process_assignment_expr(expr, scope, ctx);
-                expr = assignment.rhs;
-                inferred_params = None;
-                continue;
+                // The same goes for a right-hand side the cursor sits in
+                // that holds no closure: its writes (`[$j => $j++]`) must
+                // land once, when `process_statement` walks it.
+                let mut entered = scope.clone();
+                process_assignment_expr(expr, &mut entered, ctx);
+                if try_enter_closure_expr(assignment.rhs, &mut entered, ctx, None) {
+                    *scope = entered;
+                    return true;
+                }
+                return false;
             }
             Expression::Call(call) => {
                 if let Call::Method(mc) = call

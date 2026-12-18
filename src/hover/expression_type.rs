@@ -7,7 +7,8 @@ use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::parser::with_parsed_program;
 use crate::type_engine::variable::iterable_elements::resolve_expression_type;
-use crate::type_engine::variable::resolution::resolve_variable_php_type;
+use crate::type_engine::variable::resolution::{resolve_value_at, resolve_variable_php_type};
+use crate::types::ResolvedType;
 
 use super::formatting::shorten_php_type;
 
@@ -17,8 +18,9 @@ impl Backend {
     ///
     /// The expression is read in place rather than through a variable
     /// assigned from it, so a `void` call stays `void` and no variable is
-    /// added to the scope.  The `assertType()` fixture runner reads its
-    /// assertions through this.
+    /// added to the scope, but against the scope the walk reached it with,
+    /// as an assignment reads its right-hand side.  The `assertType()`
+    /// fixture runner reads its assertions through this.
     pub fn expression_type_at(&self, uri: &str, content: &str, offset: u32) -> Option<String> {
         let _scope = self.enter_request_scope_borrowed(uri, content);
         let file_ctx = self.file_context(uri);
@@ -41,7 +43,17 @@ impl Backend {
                 Expression::Variable(Variable::Direct(var)) => {
                     resolve_variable_php_type(ctx.var_query(bytes_to_str(var.name), offset))
                 }
-                expr => resolve_expression_type(expr, &ctx),
+                // Code no walk reaches (a constant's initializer, a
+                // parameter default) reads each variable at its own
+                // position instead.
+                expr => {
+                    let walked = resolve_value_at(program, ctx.var_query("", offset), expr);
+                    if walked.is_empty() {
+                        resolve_expression_type(expr, &ctx)
+                    } else {
+                        Some(ResolvedType::types_joined(&walked))
+                    }
+                }
             }?;
             Some(shorten_php_type(&ty))
         })

@@ -313,6 +313,35 @@ pub(crate) fn resolve_variable_php_type(query: VarQuery<'_>) -> Option<PhpType> 
     })
 }
 
+/// The value of `expr`, which starts at `query.cursor_offset`, read where
+/// it is written, from the program the caller parsed it from.
+///
+/// The walk to the cursor resolves it against the scope it reached there,
+/// as an assignment resolves its right-hand side, so what the walk knows
+/// about the expression itself (a call a condition proved) applies.  A
+/// `void` call stays `void`.  Empty when no walk reaches the expression.
+pub(crate) fn resolve_value_at(
+    program: &Program<'_>,
+    query: VarQuery<'_>,
+    expr: &Expression<'_>,
+) -> Vec<ResolvedType> {
+    let mut placeholder = None;
+    let current_class = query_class(&query, &mut placeholder);
+    let ctx = VarResolutionCtx {
+        value_at_cursor: Some(expr),
+        ..query.var_ctx(current_class)
+    };
+    resolve_variable_in_statements(program.statements.iter(), &ctx)
+}
+
+/// What a walk for `ctx` reads at the cursor.
+fn cursor_read<'c>(ctx: &'c VarResolutionCtx<'_>) -> super::forward_walk::CursorRead<'c> {
+    match ctx.value_at_cursor {
+        Some(expr) => super::forward_walk::CursorRead::Value(expr),
+        None => super::forward_walk::CursorRead::Variable(ctx.var_name),
+    }
+}
+
 /// Walk a sequence of top-level statements to find the class or
 /// function body that contains the cursor, then resolve the target
 /// variable's type within that scope.
@@ -405,7 +434,7 @@ pub(in crate::type_engine) fn resolve_variable_in_statements<'b>(
     let flow = super::forward_walk::WalkFlow::default();
     let fw_ctx = super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow);
     if let Some(fw_results) =
-        super::forward_walk::resolve_in_top_level(ctx.var_name, stmts.iter().copied(), &fw_ctx)
+        super::forward_walk::resolve_in_top_level(cursor_read(ctx), stmts.iter().copied(), &fw_ctx)
     {
         return fw_results;
     }
@@ -548,7 +577,7 @@ fn try_resolve_in_function(
         ..super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow)
     };
     Some(
-        super::forward_walk::resolve_in_function_body(ctx.var_name, func, &fw_ctx)
+        super::forward_walk::resolve_in_function_body(cursor_read(ctx), func, &fw_ctx)
             .unwrap_or_default(),
     )
 }
@@ -642,7 +671,7 @@ fn resolve_variable_in_members<'b>(
                         ..super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow)
                     };
                     return super::forward_walk::resolve_in_method_body(
-                        ctx.var_name,
+                        cursor_read(ctx),
                         method.parameter_list.parameters.iter(),
                         block.statements.iter(),
                         method.span().start.offset,
@@ -721,7 +750,7 @@ fn resolve_variable_in_property_hooks(
             // can (`set => $this->x = $value`), and can hold a closure the
             // cursor is in.  Walked the way an arrow function's body is.
             PropertyHookConcreteBody::Expression(expr_body) => {
-                let at_cursor = super::forward_walk::CursorScope::default();
+                let at_cursor = super::forward_walk::CursorScope::for_walk(&fw_ctx);
                 let mut walked = scope.clone();
                 super::forward_walk::process_assignment_expr(
                     expr_body.expression,
@@ -741,7 +770,7 @@ fn resolve_variable_in_property_hooks(
             }
         }
 
-        return scope.get(ctx.var_name).to_vec();
+        return cursor_read(ctx).read(&scope, &fw_ctx).unwrap_or_default();
     }
 
     vec![]

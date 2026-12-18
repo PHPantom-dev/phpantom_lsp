@@ -57,28 +57,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1155. An expression read in place misses what the walk knows about it
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function f(string $path): void {
-    if (is_readable($path)) {
-        is_readable($path);   // in place: `bool`; assigned to a variable: `true`
-    }
-}
-```
-
-`Backend::expression_type_at` resolves the expression with the generic
-resolver, reading each variable in it at its own position, while an
-assignment resolves its right-hand side inside the walk, against the
-scope the walk reached. So what the walk records about an expression
-rather than a variable (a call a condition proved, here) is missing in
-place. A `void` call also reads as `void` in place and as `null` once
-assigned. Reading every `assertType()` expression in place instead of
-through an assigned variable shows the size of it: 634 assertions in 169
-files of the ported suites come out differently, which is why the
-assertion runner still assigns to a variable.
+No outstanding items.
 
 ## Array types
 

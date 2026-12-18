@@ -203,7 +203,7 @@ pub(crate) fn walk_body_forward<'b>(
             // right operand of `&&`, in a ternary arm, after a write the
             // expression made earlier.  The expression walk records the
             // scope it reached the cursor with, and that is the answer.
-            let at_cursor = CursorScope::default();
+            let at_cursor = CursorScope::for_walk(ctx);
             process_statement(stmt, scope, &ctx.with_cursor_scope(Some(&at_cursor)));
             if let Some(at_cursor) = at_cursor.take() {
                 *scope = at_cursor;
@@ -320,7 +320,7 @@ fn statements_end(statements: &[&Statement<'_>]) -> u32 {
 /// It seeds the scope with parameter types and walks the method body
 /// forward to the cursor.
 pub(crate) fn resolve_in_method_body<'b>(
-    var_name: &str,
+    read: CursorRead<'_>,
     parameters: impl Iterator<Item = &'b FunctionLikeParameter<'b>>,
     body_statements: impl Iterator<Item = &'b Statement<'b>>,
     method_span_start: u32,
@@ -342,14 +342,11 @@ pub(crate) fn resolve_in_method_body<'b>(
         scope
     });
 
-    // `Some(types)` when the variable exists in scope (an empty list means
-    // "unknown/narrowed-away"), `None` when the walk never saw it.  Either
-    // way, a variable the enclosing generator yields takes the yielded
-    // type when the walk gave it none.
-    let types = scope
-        .contains(var_name)
-        .then(|| scope.get(var_name).to_vec());
-    if types.as_ref().is_none_or(Vec::is_empty)
+    // A variable the enclosing generator yields takes the yielded type
+    // when the walk gave it none.
+    let types = read.read(&scope, ctx);
+    if let CursorRead::Variable(var_name) = read
+        && types.as_ref().is_none_or(Vec::is_empty)
         && let Some(inferred) = try_generator_yield_inference(var_name, &body, ctx)
     {
         return Some(inferred);
@@ -360,18 +357,44 @@ pub(crate) fn resolve_in_method_body<'b>(
 /// Resolve the target variable from a standalone function body using
 /// the forward walker.
 pub(crate) fn resolve_in_function_body<'b>(
-    var_name: &str,
+    read: CursorRead<'_>,
     func: &'b Function<'b>,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     resolve_in_method_body(
-        var_name,
+        read,
         func.parameter_list.parameters.iter(),
         func.body.statements.iter(),
         func.span().start.offset,
         BodyOwner::function(func),
         ctx,
     )
+}
+
+/// What a walk to the cursor reads off the scope it reached.
+#[derive(Clone, Copy)]
+pub(crate) enum CursorRead<'e> {
+    /// The types of the variable with this (`$`-prefixed) name.
+    Variable(&'e str),
+    /// The value of the expression that starts at the cursor, where it is
+    /// written (see [`resolve_value_in_place`]).
+    Value(&'e Expression<'e>),
+}
+
+impl CursorRead<'_> {
+    /// What this reads off `scope`, the one the walk reached the cursor
+    /// with: `None` for a variable the walk never saw.  An empty list is a
+    /// variable whose type is unknown or narrowed away.
+    pub(crate) fn read(
+        self,
+        scope: &ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> Option<Vec<ResolvedType>> {
+        match self {
+            CursorRead::Variable(name) => scope.contains(name).then(|| scope.get(name).to_vec()),
+            CursorRead::Value(expr) => Some(resolve_value_in_place(expr, scope, ctx)),
+        }
+    }
 }
 
 /// A function or method body, with what seeding its scope needs.
@@ -449,14 +472,11 @@ pub(crate) fn walk_whole_body(body: FunctionLikeBody<'_>, ctx: &ForwardWalkCtx<'
 /// (which have their own isolated scopes).  `None` when the walk never
 /// saw the variable.
 pub(crate) fn resolve_in_top_level<'b>(
-    var_name: &str,
+    read: CursorRead<'_>,
     statements: impl Iterator<Item = &'b Statement<'b>>,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    let scope = top_level_scope_for_globals(statements, ctx);
-    scope
-        .contains(var_name)
-        .then(|| scope.get(var_name).to_vec())
+    read.read(&top_level_scope_for_globals(statements, ctx), ctx)
 }
 
 /// Walk top-level statements to build a scope of variable types for

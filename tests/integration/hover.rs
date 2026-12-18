@@ -20345,3 +20345,70 @@ function f(array $arr): void {
         Some("string")
     );
 }
+
+/// An expression read where it is written sees what the walk knows about
+/// it there: a call the enclosing condition proved, and a `void` call
+/// stays `void` rather than the `null` a variable assigned from it holds.
+/// The writes it makes itself are counted once.
+#[test]
+fn an_expression_read_in_place_sees_what_the_walk_proved_about_it() {
+    let backend = create_test_backend();
+    let uri = "file:///value_in_place.php";
+    let content = r#"<?php
+function nothing(): void {}
+function readable(string $path): bool { return true; }
+function f(string $path): void {
+    if (readable($path)) {
+        readable($path);
+        nothing();
+    }
+    $i = 4;
+    $j = 0;
+    $a = $i += 1;
+    $b = [$j => $j++];
+}
+"#;
+    backend.update_ast(uri, content);
+    let call = content.rfind("readable($path);").unwrap() as u32;
+    assert_eq!(
+        backend.expression_type_at(uri, content, call).as_deref(),
+        Some("true")
+    );
+    let void_call = content.find("nothing();").unwrap() as u32;
+    assert_eq!(
+        backend
+            .expression_type_at(uri, content, void_call)
+            .as_deref(),
+        Some("void")
+    );
+    // A value that writes counts its writes once.
+    let compound = content.find("$i += 1").unwrap() as u32;
+    assert_eq!(
+        backend
+            .expression_type_at(uri, content, compound)
+            .as_deref(),
+        Some("5")
+    );
+    let array = content.find("[$j =>").unwrap() as u32;
+    assert_eq!(
+        backend.expression_type_at(uri, content, array).as_deref(),
+        Some("array{1: 0}")
+    );
+}
+
+/// A cursor on the right-hand side of an assignment sees the writes made
+/// before it there once: the second `$j` reads `1`, not `2`.
+#[test]
+fn hover_inside_an_assignment_value_counts_its_writes_once() {
+    let content = r#"<?php
+function f(): void {
+    $j = 0;
+    $a = [$j++, $j];
+}
+"#;
+    let backend = create_test_backend();
+    let hover =
+        hover_at(&backend, "file:///rhs_writes.php", content, 3, 17).expect("hover on `$j`");
+    let text = hover_text(&hover);
+    assert!(text.contains("$j = 1"), "{text}");
+}

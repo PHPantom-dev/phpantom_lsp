@@ -742,6 +742,10 @@ pub(crate) struct VarResolutionCtx<'a> {
     /// a scope holding no `$this` would otherwise leave it to the
     /// enclosing class.
     pub without_this: bool,
+    /// The expression starting at the cursor whose value a walk to the
+    /// cursor reads, in place of [`Self::var_name`].  See
+    /// [`resolve_value_at`](crate::type_engine::variable::resolution::resolve_value_at).
+    pub value_at_cursor: Option<&'a mago_syntax::cst::Expression<'a>>,
 }
 
 impl<'a> VarResolutionCtx<'a> {
@@ -781,6 +785,7 @@ impl<'a> VarResolutionCtx<'a> {
             expr_types: None,
             nullsafe_receivers_set: false,
             without_this: false,
+            value_at_cursor: None,
         }
     }
 

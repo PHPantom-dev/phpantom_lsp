@@ -59,7 +59,7 @@ pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) 
             let flow = WalkFlow::default();
             types.top_level.extend(
                 resolve_in_top_level(
-                    name,
+                    CursorRead::Variable(name),
                     program.statements.iter(),
                     &read_ctx(backend, &loaders, content, at, &flow),
                 )
@@ -71,7 +71,7 @@ pub(crate) fn assigned_global_types(backend: &Backend, path: &Path, name: &str) 
                 let flow = WalkFlow::default();
                 types.in_functions.extend(
                     resolve_in_method_body(
-                        name,
+                        CursorRead::Variable(name),
                         body.parameters.parameters.iter(),
                         body.block.statements.iter(),
                         body.span_start,

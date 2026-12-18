@@ -261,6 +261,9 @@ pub(crate) fn process_assignment_expr<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    if let Some(cursor_scope) = ctx.cursor_scope {
+        cursor_scope.entered(expr, scope);
+    }
     // `($a = expr);` is a parenthesized assignment statement — written by
     // hand, or produced by the Blade preprocessor for `@php($a = expr)`.
     if let Expression::Assignment(assignment) = crate::parser::unwrap_parens(expr) {
@@ -1456,12 +1459,41 @@ pub(crate) fn resolve_rhs_with_receivers_set<'b>(
     resolve_rhs_in_scope(rhs, scope, ctx, None, true)
 }
 
+/// The value `expr`, starting where the walk reached with `scope`, has
+/// where it is written: walked the way an assignment walks its right-hand
+/// side, and resolved against what that walk leaves, but a `void` call
+/// stays `void` rather than becoming the `null` a variable holds.
+pub(crate) fn resolve_value_in_place<'b>(
+    expr: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ResolvedType> {
+    let _suspend = suspend_snapshot_recording();
+    let ctx = ctx.with_cursor_scope(None);
+    let mut after = scope.clone();
+    let expr_types = process_expr(expr, &mut after, &ctx);
+    resolve_value_in_scope(expr, &after, &ctx, Some(&expr_types), false, false)
+}
+
 fn resolve_rhs_in_scope<'b>(
     rhs: &'b Expression<'b>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     expr_types: Option<&ExprTypes>,
     nullsafe_receivers_set: bool,
+) -> Vec<ResolvedType> {
+    resolve_value_in_scope(rhs, scope, ctx, expr_types, nullsafe_receivers_set, true)
+}
+
+/// [`resolve_rhs_in_scope`], reading a `void` call as the `null` a
+/// variable assigned from it holds only when `void_as_null` is set.
+fn resolve_value_in_scope<'b>(
+    rhs: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    expr_types: Option<&ExprTypes>,
+    nullsafe_receivers_set: bool,
+    void_as_null: bool,
 ) -> Vec<ResolvedType> {
     // `(expr)` has the type of `expr`.  Unwrap first so the shapes matched
     // below, and the types `process_expr` recorded for the inner node (a
@@ -1576,7 +1608,11 @@ fn resolve_rhs_in_scope<'b>(
 
     let result = super::super::rhs_resolution::resolve_rhs_expression(rhs, &var_ctx);
     if !result.is_empty() {
-        return normalize_void_assignment(result);
+        return if void_as_null {
+            normalize_void_assignment(result)
+        } else {
+            result
+        };
     }
 
     // ── Structural fallbacks ────────────────────────────────────

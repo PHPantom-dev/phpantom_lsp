@@ -183,6 +183,10 @@ pub(crate) struct ForwardWalkCtx<'a> {
     /// with, while it walks the statement that holds the cursor; see
     /// [`CursorScope`].
     pub cursor_scope: Option<&'a CursorScope>,
+    /// The span of the expression at the cursor whose value the walk is
+    /// for, when it is for one rather than a variable; see
+    /// [`CursorScope::for_walk`].
+    pub value_span: Option<(u32, u32)>,
     /// The walk's control-flow state; see [`WalkFlow`].
     pub flow: &'a WalkFlow,
 }
@@ -197,10 +201,28 @@ pub(crate) struct ForwardWalkCtx<'a> {
 /// holding the cursor on, so what is left once the statement is walked is
 /// the scope of the innermost one, and the statement walk answers from
 /// that rather than from the scope around the statement.
+///
+/// A walk for the value of the expression at the cursor wants the scope
+/// that expression starts on instead: what its own writes and the nodes
+/// inside it see comes from walking it again from there.  Once the walk
+/// enters the node with [`ForwardWalkCtx::value_span`], that scope is
+/// kept.
 #[derive(Default)]
-pub(crate) struct CursorScope(std::cell::RefCell<Option<ScopeState>>);
+pub(crate) struct CursorScope {
+    scope: std::cell::RefCell<Option<ScopeState>>,
+    value_span: Option<(u32, u32)>,
+    value_reached: Cell<bool>,
+}
 
 impl CursorScope {
+    /// The cursor scope for a walk with `ctx`.
+    pub(crate) fn for_walk(ctx: &ForwardWalkCtx<'_>) -> Self {
+        Self {
+            value_span: ctx.value_span,
+            ..Self::default()
+        }
+    }
+
     /// Record `scope` as the one at the cursor, when `expr` holds it.
     pub(crate) fn reached(&self, expr: &Expression<'_>, scope: &ScopeState, cursor: u32) {
         let span = expr.span();
@@ -211,6 +233,20 @@ impl CursorScope {
     pub(crate) fn reached_span(&self, start: u32, end: u32, scope: &ScopeState, cursor: u32) {
         if start <= cursor && cursor <= end {
             self.record(scope);
+            if self.value_span == Some((start, end)) {
+                self.value_reached.set(true);
+            }
+        }
+    }
+
+    /// Record `scope`, the one `expr` starts on, when `expr` is the
+    /// expression whose value the walk is for.  For the paths that apply
+    /// an expression without entering it through the expression walk.
+    pub(crate) fn entered(&self, expr: &Expression<'_>, scope: &ScopeState) {
+        let span = expr.span();
+        if self.value_span == Some((span.start.offset, span.end.offset)) {
+            self.record(scope);
+            self.value_reached.set(true);
         }
     }
 
@@ -221,12 +257,14 @@ impl CursorScope {
     /// grow every one of those frames.
     #[inline(never)]
     pub(crate) fn record(&self, scope: &ScopeState) {
-        *self.0.borrow_mut() = Some(scope.clone());
+        if !self.value_reached.get() {
+            *self.scope.borrow_mut() = Some(scope.clone());
+        }
     }
 
     /// The scope recorded last, if the walk reached the cursor.
     pub(crate) fn take(&self) -> Option<ScopeState> {
-        self.0.borrow_mut().take()
+        self.scope.borrow_mut().take()
     }
 }
 
@@ -253,6 +291,7 @@ impl<'a> ForwardWalkCtx<'a> {
             settling: false,
             template_markers: None,
             cursor_scope: None,
+            value_span: None,
             flow,
         }
     }
@@ -302,13 +341,17 @@ impl<'a> ForwardWalkCtx<'a> {
         ForwardWalkCtx {
             loaders: ctx.loaders,
             resolved_class_cache: ctx.resolved_class_cache,
+            value_span: ctx.value_at_cursor.map(|expr| {
+                let span = expr.span();
+                (span.start.offset, span.end.offset)
+            }),
             ..Self::new(ctx.file, ctx.current_class, ctx.cursor_offset, flow)
         }
     }
 
     /// Return a copy of this context for walking a body of its own: no
     /// enclosing return type, top-level scope, declaration, template
-    /// markers or cursor scope, and not inside a loop.
+    /// markers, cursor scope or value span, and not inside a loop.
     pub(crate) fn fresh(&self) -> ForwardWalkCtx<'a> {
         ForwardWalkCtx {
             enclosing_return_type: None,
@@ -318,6 +361,7 @@ impl<'a> ForwardWalkCtx<'a> {
             settling: false,
             template_markers: None,
             cursor_scope: None,
+            value_span: None,
             ..*self
         }
     }
