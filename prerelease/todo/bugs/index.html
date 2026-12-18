@@ -1123,23 +1123,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1158. A function declared in two files resolves to whichever was loaded first
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1898,23 +1881,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1158. A function declared in two files resolves to whichever was loaded first
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2137,23 +2103,7 @@ cover both.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first">B1158. A function declared in two files resolves to whichever was loaded first<a class="headerlink" href="#b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">// vendor/symfony/contracts/Deprecation/function.php, in Composer's autoload files</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">function trigger_deprecation(string $package, string $version, string $message, mixed ...$args): void {}</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">// vendor/rector/rector/vendor/scoper-autoload.php, loaded by nothing the app runs</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">if (!function_exists('trigger_deprecation')) { function trigger_deprecation() { /* … */ } }</span>
-</code></pre></div>
-<p>In a Sylius project, go-to-definition on <code>trigger_deprecation()</code> opens
-Rector's shim when it is the first request to need the function, and
-Symfony's declaration when an earlier request happened to load Symfony's
-file. PHP always calls Symfony's: Composer loads it at bootstrap, and the
-shim only applies when nothing declared the function. Prefer a declaration
-in Composer's autoload files over one that is not, and an unguarded one
-over one inside <code>if (!function_exists(…))</code>, whatever the order the files
-were read in. Found with Tusk PHP's benchmark (<code>def.vendor-function</code>),
-which passes only because of the cases that run before it.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
