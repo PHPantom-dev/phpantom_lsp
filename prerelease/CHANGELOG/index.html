@@ -8108,6 +8108,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>A Symfony service fetched by its class is typed.</strong> <code>$container-&gt;get(Mailer::class)</code> is a <code>Mailer</code>, as <code>$container-&gt;get('App\Mailer')</code> already was.</li>
 <li><strong>A Twig <code>for</code> variable ends with its loop.</strong> The loop's variable is no longer offered, or shown on hover as set by the loop, in its <code>{% else %}</code> branch or after <code>{% endfor %}</code>, and a template included after the loop no longer receives it.</li>
 <li><strong>Symfony, Yii and Tempest applications in a monorepo subdirectory.</strong> When the workspace opens at a monorepo's top with the application in a folder such as <code>backend/</code>, its templates, bundle resources, aliases, params, migrations, view paths and discovery are read from that folder rather than the workspace root, as Laravel applications already were.</li>
+<li><strong>Symfony, Twig and Doctrine through a distribution.</strong> A project that requires a distribution such as Sylius, which installs Symfony, Twig and Doctrine for it, now gets their support, as one that requires them directly does.</li>
 </ul>
 <h4 id="completion-hover-and-editor-features">Completion, hover, and editor features<a class="headerlink" href="#completion-hover-and-editor-features" title="Permanent link">&para;</a></h4>
 <ul>

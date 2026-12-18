@@ -1382,6 +1382,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#wp17-constants-defined-through-a-wrapper-method" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        WP17. Constants defined through a wrapper method
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wp18-woocommerce-template-variables-from-the-calls-that-render-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        WP18. WooCommerce template variables from the calls that render them
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1572,13 +1594,8 @@ string to the file, complete it from the theme's PHP files, and report a
 literal name no file matches. The <code>$args</code> array passed to
 <code>get_template_part()</code> arrives in the part as <code>$args</code>, the same shape of
 problem as Blade and Twig template variables.</p>
-<p>WooCommerce goes further: <code>wc_get_template()</code> and
-<code>wc_get_template_html()</code> <code>extract()</code> their array, so each key becomes a
-variable of the template (<code>templates/emails/customer-completed-order.php</code>
-gets its <code>$order</code> that way). Type each one as the union of what the callers
-pass, with a docblock or assignment in the template winning. Tusk PHP
-does this in <code>internal/framework/wordpress/templates.go</code> (f5f91f5), and
-its WooCommerce benchmark has three cases on it.</p>
+<p>WooCommerce's own template loader, which hands the template its
+variables, is WP18.</p>
 <p><strong>Where to look:</strong> Laravel's view names (<code>src/virtual_members/laravel/view_names.rs</code>)
 and the Twig template-name support.</p>
 <hr />
@@ -1688,6 +1705,47 @@ ported in <code>tests/wordpress_stubs/data/phpstan-wordpress/</code>, marked
 <p>String callbacks (<code>add_action('init', 'my_boot')</code>,
 <code>'permission_callback' =&gt; 'my_boot'</code>) are F88. Found by Phoxite's
 <code>navigate/tests/wordpress.rs</code>.</p>
+<hr />
+<h2 id="wp17-constants-defined-through-a-wrapper-method">WP17. Constants defined through a wrapper method<a class="headerlink" href="#wp17-constants-defined-through-a-wrapper-method" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">private function define( $name, $value ) {</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    if ( ! defined( $name ) ) {</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">        define( $name, $value );</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    }</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">}</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">$this-&gt;define( 'WC_ABSPATH', dirname( WC_PLUGIN_FILE ) . '/' );</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">include_once WC_ABSPATH . 'includes/class-wc-autoloader.php';   // WC_ABSPATH: unknown</span>
+</code></pre></div>
+<p>WooCommerce defines most of its constants (<code>WC_ABSPATH</code>, <code>WC_VERSION</code>,
+<code>WC_ROUNDING_PRECISION</code>, …) through a private <code>define()</code> method that passes
+its parameters straight to PHP's <code>define()</code>, and plugins copy the pattern.
+The constant index reads only literal <code>define('NAME', …)</code> calls
+(<code>src/classmap_scanner/lexer.rs</code> and <code>src/parser/functions.rs</code>), so these constants have no definition,
+hover or completion. Recognise a function or method whose body passes its
+own parameters to <code>define()</code>, and index the calls to it with a literal
+name as declarations, landing on the call. Tusk PHP's WooCommerce
+benchmark has a case on it (<code>def.define-wrapper-constant</code>).</p>
+<hr />
+<h2 id="wp18-woocommerce-template-variables-from-the-calls-that-render-them">WP18. WooCommerce template variables from the calls that render them<a class="headerlink" href="#wp18-woocommerce-template-variables-from-the-calls-that-render-them" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">wc_get_template( 'emails/customer-completed-order.php', array( 'order' =&gt; $order, /* … */ ) );</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">// templates/emails/customer-completed-order.php</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">$order-&gt;get_billing_first_name();   // $order: untyped</span>
+</code></pre></div>
+<p><code>wc_get_template()</code> and <code>wc_get_template_html()</code> <code>extract()</code> their array
+into the template, so each key becomes one of its variables. Index the
+calls by the template they name (a literal path), and type each variable
+as the union of what the callers pass, with a docblock or assignment in
+the template winning. WooCommerce's templates are what themes override,
+so the variables are what a theme developer reads most. Tusk PHP does
+this in <code>internal/framework/wordpress/templates.go</code> (f5f91f5, tests in
+<code>templates_test.go</code>), and its WooCommerce benchmark has three cases on it
+(definition, hover and completion of a template variable).</p>
+<p><strong>Where to look:</strong> WP6 for the template paths, and the Blade and Twig
+template variables for the union over callers.</p>
 
 
 

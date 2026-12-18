@@ -973,6 +973,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c15-functions-the-file-already-calls-rank-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C15. Functions the file already calls rank first
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1503,6 +1514,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c15-functions-the-file-already-calls-rank-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C15. Functions the file already calls rank first
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1895,6 +1917,21 @@ cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
 <code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code>,
 <code>date-format.php</code>, <code>pg-result-status.php</code>, <code>bug-15347.php</code>,
 <code>array-shape-key-order.php</code> and <code>rand-swapped-arguments.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
+<hr />
+<h2 id="c15-functions-the-file-already-calls-rank-first">C15. Functions the file already calls rank first<a class="headerlink" href="#c15-functions-the-file-already-calls-rank-first" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">// templates/order/order-details.php calls wc_get_template() three times</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">wc_get_|</span>
+</code></pre></div>
+<p>WooCommerce declares 162 <code>wc_get_*</code> functions. Completion keeps the first
+100 matches by sort text and marks the list incomplete
+(<code>MAX_FUNCTION_COMPLETIONS</code> in <code>src/completion/context/function_completion.rs</code>),
+and every match sorts in the same tier, so the cut is alphabetical:
+<code>wc_get_template</code>, which the file calls three times, is not offered until
+another letter is typed. Rank the functions the current file already calls
+above the rest of their tier, the way a name used nearby is the likeliest
+next one, before the list is cut. Tusk PHP's WooCommerce benchmark has a
+case on it (<code>completion.global-function-prefix</code>).</p>
 
 
 
