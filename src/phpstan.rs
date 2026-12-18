@@ -270,17 +270,18 @@ pub(crate) fn has_project_config(workspace_root: &Path) -> bool {
         .any(|name| workspace_root.join(name).is_file())
 }
 
-/// Run PHPStan once over the whole project and return diagnostics
-/// grouped by file path.
+/// Run PHPStan once over the whole project, or over `paths` when any are
+/// given, and return diagnostics grouped by file path.
 ///
-/// No path argument is passed, so PHPStan analyses the `paths`
-/// configured in its own configuration file (the caller checks
-/// [`has_project_config`] first).  Runs with an extended timeout
+/// With no `paths`, PHPStan analyses the `paths` configured in its own
+/// configuration file (the caller checks [`has_project_config`] first).
+/// Runs with an extended timeout
 /// ([`crate::process::WORKSPACE_TIMEOUT_FACTOR`] × the per-file timeout).
 pub(crate) fn run_phpstan_workspace(
     resolved: &ResolvedPhpStan,
     workspace_root: &Path,
     config: &PhpStanConfig,
+    paths: &[PathBuf],
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<std::collections::HashMap<PathBuf, Vec<Diagnostic>>, String> {
     let timeout_ms = config
@@ -297,6 +298,9 @@ pub(crate) fn run_phpstan_workspace(
         .arg("--no-ansi")
         .arg(format!("--memory-limit={}", memory_limit))
         .current_dir(workspace_root);
+    if !paths.is_empty() {
+        cmd.arg("--").args(paths);
+    }
 
     let output = crate::process::run_command_with_timeout(
         &mut cmd,

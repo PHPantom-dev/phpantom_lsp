@@ -20,6 +20,12 @@ the same expansion as the "Replace with" quickfix
 (`src/code_actions/replace_deprecated.rs`). Runs before `unused_import`
 so an import a rewritten call leaves unused goes in the same run.
 
+### `phpstan.return.unusedType` — Remove unused type from return union
+
+Removes a type PHPStan reports a function never returns from its native
+return type and its `@return` tag, through the same edit the "Remove
+unused return type" quickfix makes.
+
 ---
 
 ## Planned Native Rules
@@ -73,19 +79,7 @@ them by hand file by file.
 These rules require running PHPStan first to collect diagnostics.
 They are gated behind `--with-phpstan`.
 
-### FX3. `phpstan.return.unusedType` — Remove unused type from return union
-
-**Backlog ID:** H10
-
-The underlying logic already ships as the "Remove unused return type"
-LSP quickfix (`src/code_actions/phpstan/remove_unused_return_type.rs`,
-matching PHPStan identifier `return.unusedType`): it parses the unused
-type from PHPStan's message, finds the return type (native or
-`@return`), removes the unused member from the union or intersection,
-and simplifies a resulting single-member union. What remains for this
-rule is exclusively CLI wiring: invoking the quickfix's resolve
-function headlessly from `fix.rs` against diagnostics collected via
-`--with-phpstan`.
+No outstanding items.
 
 ---
 
@@ -106,31 +100,13 @@ analyze the entire project first).
 
 ### PHPStan integration
 
-The CLI already accepts `--with-phpstan` (`src/main.rs`, `src/fix.rs`),
-but today it only relaxes rule validation; no PHPStan process is ever
-run from `fix.rs`. The batch-invocation and JSON-parsing pieces this
-needs already exist elsewhere and just need to be called from the fix
-pipeline:
-
-1. Run PHPStan on all target files (or the entire project if no path
-   filter is given) in a single batch invocation. `run_phpstan_workspace`
-   in `src/phpstan.rs` already does this (used today by the LSP's
-   workspace-wide external-tool diagnostic proxy).
-2. Parse the JSON output to collect diagnostics per file.
-   `run_phpstan_workspace` already returns a `HashMap<PathBuf,
-   Vec<Diagnostic>>` with each `Diagnostic.code` set to the PHPStan
-   identifier (e.g. `return.unusedType`).
-3. Match diagnostics to registered PHPStan rules by prefixing the
-   diagnostic code with `phpstan.` and comparing to the requested
-   rule strings.
-4. For each matched diagnostic, invoke the corresponding code action's
-   resolve function headlessly and apply the resulting edit. This part
-   is unwritten: the existing PHPStan quickfixes
-   (`src/code_actions/phpstan/`) are wired for the LSP code-action
-   protocol, not for headless batch invocation from `fix.rs`.
-
-To maximize efficiency, PHPStan runs once for all files rather than
-per-file.
+With `--with-phpstan`, `fix.rs` runs PHPStan once before fixing, through
+`run_phpstan_workspace` in `src/phpstan.rs` (on the path filter when one
+is given, else on the paths the project's PHPStan config sets), and hands
+each file's diagnostics to the PHPStan rules in `PHPSTAN_RULES`. A rule
+is the headless counterpart of a quickfix in `src/code_actions/phpstan/`
+and shares its edit-building code. PHPStan rules run before the native
+ones, because the lines PHPStan reports are lines of the text it read.
 
 ### Dry-run mode
 

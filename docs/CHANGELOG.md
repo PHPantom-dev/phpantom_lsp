@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Command line
 
+- **`fix` can apply PHPStan's findings.** `phpantom_lsp fix --with-phpstan` runs PHPStan once and fixes what it reports. The first rule, `phpstan.return.unusedType`, removes a type a function never returns from its return type and its `@return` tag.
 - **See what every reference resolves to.** `phpantom_lsp analyze --resolutions` lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.
 
 #### Editing and navigation

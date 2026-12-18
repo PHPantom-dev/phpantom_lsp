@@ -594,6 +594,7 @@ impl Backend {
                     &resolved,
                     &root_clone,
                     &phpstan_config,
+                    &[],
                     &shutdown,
                 )
             })

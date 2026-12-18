@@ -280,6 +280,7 @@ phpantom_lsp fix --rule unused_import             # only remove unused imports
 phpantom_lsp fix --rule unused_import --rule deprecated_usage  # multiple rules
 phpantom_lsp fix --rule incompatible_method_tag   # remove @method tags that widen an inherited method
 phpantom_lsp fix --dry-run                        # preview without writing
+phpantom_lsp fix --with-phpstan                   # also fix what PHPStan reports
 phpantom_lsp fix src/                             # restrict to a subdirectory
 phpantom_lsp fix src/Foo.php                      # fix a single file
 phpantom_lsp fix --project-root /path/to/app      # explicit project root
@@ -297,7 +298,7 @@ name it as the `PATH`. `format` follows the same rule.
 | `[PATH]`                   | File or directory to fix. Defaults to the entire project.            |
 | `--rule <RULE>`            | Rule to apply (repeatable). Omit to run all preferred native rules.  |
 | `--dry-run`                | Report what would change without writing files.                      |
-| `--with-phpstan`           | Enable PHPStan-based fixers (future feature).                        |
+| `--with-phpstan`           | Run PHPStan and enable the PHPStan rules (all of them when `--rule` is omitted). |
 | `--project-root <DIR>`     | Project root directory. Defaults to the current working directory.    |
 | `--no-colour`              | Disable ANSI colour output.                                         |
 
@@ -319,6 +320,19 @@ name it as the `PATH`. `format` follows the same rule.
 
 Rules run in that order, so an import that a rewritten call or a removed
 tag leaves unused is removed in the same run.
+
+### PHPStan rules
+
+These fix what PHPStan reports, so they need `--with-phpstan`. PHPStan
+runs once, before any rule, on the `PATH` given or else on the paths the
+project's `phpstan.neon` sets. It is found the same way the editor finds
+it, including the `[phpstan]` settings in `.phpantom.toml`. The PHPStan
+rules run before the native ones, so an import a removed type leaves
+unused is removed in the same run.
+
+| Rule                        | Description                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| `phpstan.return.unusedType` | Remove a type a function never returns from its return type and its `@return` tag |
 
 ### Example output
 

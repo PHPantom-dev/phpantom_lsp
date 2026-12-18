@@ -106,7 +106,8 @@ enum Command {
     /// specified, all preferred native fixers run.
     ///
     /// PHPStan-based rules (prefixed with "phpstan.") require the
-    /// --with-phpstan flag.
+    /// --with-phpstan flag, which also runs them all when no rules are
+    /// specified.
     Fix {
         /// Path to fix (file or directory). Defaults to the entire project.
         #[arg(value_name = "PATH")]

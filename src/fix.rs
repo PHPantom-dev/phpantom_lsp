@@ -11,6 +11,7 @@
 //! phpantom_lsp fix --rule unused_import          # only remove unused imports
 //! phpantom_lsp fix --rule unused_import --rule deprecated_usage  # multiple rules
 //! phpantom_lsp fix --dry-run                     # show what would change without writing
+//! phpantom_lsp fix --with-phpstan                # also fix what PHPStan reports
 //! phpantom_lsp fix src/                          # restrict to a subdirectory
 //! phpantom_lsp fix src/Foo.php                   # fix a single file
 //! ```
@@ -29,10 +30,12 @@
 //! Rules are identified by their diagnostic code string. Native rules
 //! use bare identifiers (`unused_import`, `deprecated_usage`). PHPStan-based
 //! rules use a `phpstan.` prefix (`phpstan.return.unusedType`). PHPStan
-//! rules are only available when `--with-phpstan` is passed.
+//! rules are only available when `--with-phpstan` is passed, which runs
+//! PHPStan once over the files being fixed before step 3 and fixes what
+//! it reports.
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tower_lsp_server::gen_lsp_types::*;
@@ -112,6 +115,13 @@ const NATIVE_RULES: &[&str] = &[
     "unused_import",
 ];
 
+/// All PHPStan rule identifiers that have automated fixers: `phpstan.`
+/// followed by the PHPStan error identifier they fix.
+///
+/// They run before the native rules, on the text PHPStan analysed, since
+/// the lines its diagnostics name are lines of that text.
+const PHPSTAN_RULES: &[&str] = &["phpstan.return.unusedType"];
+
 /// Check whether a rule identifier refers to a PHPStan-based fixer.
 fn is_phpstan_rule(rule: &str) -> bool {
     rule.starts_with("phpstan.")
@@ -123,13 +133,13 @@ fn validate_rules(rules: &[String], with_phpstan: bool) -> Vec<String> {
     let mut errors = Vec::new();
     for rule in rules {
         if is_phpstan_rule(rule) {
-            if !with_phpstan {
+            if !PHPSTAN_RULES.contains(&rule.as_str()) {
+                errors.push(format!("Unknown rule: '{rule}'"));
+            } else if !with_phpstan {
                 errors.push(format!(
                     "Rule '{rule}' requires --with-phpstan to be enabled"
                 ));
             }
-            // PHPStan rules are validated at runtime against actual
-            // diagnostic codes; we don't maintain a static list here.
         } else if !NATIVE_RULES.contains(&rule.as_str()) {
             errors.push(format!("Unknown rule: '{rule}'"));
         }
@@ -149,6 +159,95 @@ fn effective_native_rules(rules: &[String]) -> Vec<&'static str> {
             .filter(|r| rules.iter().any(|req| req == **r))
             .copied()
             .collect()
+    }
+}
+
+/// Determine which PHPStan rules to run based on options.
+///
+/// None without `--with-phpstan`; with it, the requested ones, or all of
+/// them when no rule was requested.
+fn effective_phpstan_rules(rules: &[String], with_phpstan: bool) -> Vec<&'static str> {
+    if !with_phpstan {
+        return Vec::new();
+    }
+    PHPSTAN_RULES
+        .iter()
+        .filter(|r| rules.is_empty() || rules.iter().any(|req| req == **r))
+        .copied()
+        .collect()
+}
+
+/// Run PHPStan once over the files being fixed and return what it
+/// reports, keyed by the canonical path of each file.
+///
+/// With a path filter PHPStan analyses just those paths; without one it
+/// analyses the `paths` the project's own PHPStan config sets, so a
+/// project without a config is refused rather than guessed at.
+fn collect_phpstan_diagnostics(
+    backend: &Backend,
+    root: &Path,
+    path_filter: &[PathBuf],
+) -> Result<HashMap<PathBuf, Vec<Diagnostic>>, String> {
+    let config = backend.config();
+    if config.phpstan.is_disabled() {
+        return Err("PHPStan is disabled in .phpantom.toml".to_string());
+    }
+    if path_filter.is_empty() && !crate::phpstan::has_project_config(root) {
+        return Err(
+            "PHPStan has no config file (phpstan.neon) to say which paths to analyse; \
+             add one or pass the path to fix"
+                .to_string(),
+        );
+    }
+    let composer_pkg = crate::composer::read_composer_package(root);
+    let bin_dir = composer_pkg.as_ref().map(crate::composer::get_bin_dir);
+    let resolved = crate::phpstan::resolve_phpstan(
+        Some(root),
+        &config.phpstan,
+        bin_dir.as_deref(),
+        composer_pkg.as_ref(),
+    )
+    .ok_or_else(|| "PHPStan was not found".to_string())?;
+
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    let by_file = crate::phpstan::run_phpstan_workspace(
+        &resolved,
+        root,
+        &config.phpstan,
+        path_filter,
+        &cancelled,
+    )?;
+    Ok(by_file
+        .into_iter()
+        .map(|(path, diags)| (dunce::canonicalize(&path).unwrap_or(path), diags))
+        .collect())
+}
+
+/// Apply the PHPStan rule `rule` to a file, given what PHPStan reported
+/// on it.
+fn fix_phpstan_rule(
+    rule: &str,
+    content: &str,
+    diagnostics: &[Diagnostic],
+) -> (String, Vec<AppliedFix>) {
+    match rule {
+        "phpstan.return.unusedType" => {
+            let (new_content, removed) =
+                crate::code_actions::phpstan::remove_unused_return_type::fix_unused_return_types(
+                    content,
+                    diagnostics,
+                );
+            let fixes = removed
+                .into_iter()
+                .map(|(line, unused_type)| AppliedFix {
+                    rule: rule.to_string(),
+                    line: line + 1,
+                    description: format!("Removed '{unused_type}' from return type"),
+                })
+                .collect();
+            (new_content, fixes)
+        }
+        _ => (content.to_string(), Vec::new()),
     }
 }
 
@@ -368,7 +467,8 @@ pub async fn run(options: FixOptions) -> i32 {
     }
 
     let native_rules = effective_native_rules(&options.rules);
-    if native_rules.is_empty() && !options.with_phpstan {
+    let phpstan_rules = effective_phpstan_rules(&options.rules, options.with_phpstan);
+    if native_rules.is_empty() && phpstan_rules.is_empty() {
         eprintln!("No applicable rules to run.");
         return 0;
     }
@@ -405,6 +505,21 @@ pub async fn run(options: FixOptions) -> i32 {
     // driven by false-positive diagnostics.
     crate::laravel::discover_laravel_resources(&backend);
 
+    let phpstan_diagnostics = if phpstan_rules.is_empty() {
+        HashMap::new()
+    } else {
+        if use_colour && output_format == OutputFormat::Table {
+            eprintln!(" Running PHPStan...");
+        }
+        match collect_phpstan_diagnostics(&backend, root, options.path_filter.as_slice()) {
+            Ok(diagnostics) => diagnostics,
+            Err(e) => {
+                eprintln!("Error: {e}");
+                return 1;
+            }
+        }
+    };
+
     // ── 3. Fix files (parallel) ─────────────────────────────────────
     if use_colour && output_format == OutputFormat::Table {
         eprint!("\r\x1b[2K {}", progress_bar(0, file_count, "Fixing"));
@@ -429,7 +544,21 @@ pub async fn run(options: FixOptions) -> i32 {
             let mut current_content = content.clone();
             let mut all_fixes: Vec<AppliedFix> = Vec::new();
 
-            let mut parsed = true;
+            let reported = if phpstan_diagnostics.is_empty() {
+                None
+            } else {
+                phpstan_diagnostics
+                    .get(&dunce::canonicalize(&files[i]).unwrap_or_else(|_| files[i].clone()))
+            };
+            if let Some(reported) = reported {
+                for rule in &phpstan_rules {
+                    let (new_content, fixes) = fix_phpstan_rule(rule, &current_content, reported);
+                    current_content = new_content;
+                    all_fixes.extend(fixes);
+                }
+            }
+
+            let mut parsed = current_content == *content;
             for rule in native_rules.iter() {
                 // A rule reads the file through its parse, which has to be
                 // of the text the rule before it left.
@@ -752,6 +881,20 @@ mod tests {
     fn validate_rules_accepts_phpstan_with_flag() {
         let errors = validate_rules(&["phpstan.return.unusedType".to_string()], true);
         assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn validate_rules_rejects_unknown_phpstan_rules() {
+        let errors = validate_rules(&["phpstan.nonexistent".to_string()], true);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("Unknown rule"));
+    }
+
+    #[test]
+    fn effective_phpstan_rules_need_the_flag() {
+        assert!(effective_phpstan_rules(&[], false).is_empty());
+        assert_eq!(effective_phpstan_rules(&[], true), PHPSTAN_RULES);
+        assert!(effective_phpstan_rules(&["unused_import".to_string()], true).is_empty());
     }
 
     #[test]

@@ -1022,3 +1022,127 @@ async fn fix_leaves_files_behind_a_symlink_out_of_the_project_alone() {
         with_unused_import
     );
 }
+
+// ── PHPStan rules ───────────────────────────────────────────────────────────
+
+/// `--with-phpstan` runs PHPStan once, removes each type it reports a
+/// function never returns, and lets the native rules clean up after it:
+/// the import only the removed type used goes in the same run.
+#[cfg(unix)]
+#[tokio::test]
+async fn with_phpstan_removes_unused_return_types() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("composer.json"),
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("phpstan.neon"), "").unwrap();
+    std::fs::write(
+        root.join("src/Shop.php"),
+        r#"<?php
+
+namespace App;
+
+use Lib\Missing;
+
+class Shop
+{
+    /**
+     * @return Missing|string|null
+     */
+    public function name(): Missing|string|null
+    {
+        return 'shop';
+    }
+}
+"#,
+    )
+    .unwrap();
+    // Stands in for PHPStan: records its arguments and reports the two
+    // types `name()` never returns, the way PHPStan's JSON format does.
+    let phpstan = root.join("fake-phpstan");
+    std::fs::write(
+        &phpstan,
+        r#"#!/bin/sh
+echo "$@" > args.txt
+cat <<'JSON'
+{"totals": {"errors": 0, "file_errors": 2}, "files": {"src/Shop.php": {"errors": 2, "messages": [
+  {"message": "Method App\\Shop::name() never returns Lib\\Missing so it can be removed from the return type.", "line": 12, "ignorable": true, "identifier": "return.unusedType"},
+  {"message": "Method App\\Shop::name() never returns null so it can be removed from the return type.", "line": 12, "ignorable": true, "identifier": "return.unusedType"}
+]}}, "errors": []}
+JSON
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&phpstan, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        root.join(".phpantom.toml"),
+        format!("[phpstan]\ncommand = {:?}\n", phpstan.to_str().unwrap()),
+    )
+    .unwrap();
+
+    let code = phpantom_lsp::fix::run(phpantom_lsp::fix::FixOptions {
+        workspace_root: root.to_path_buf(),
+        path_filter: None,
+        rules: Vec::new(),
+        dry_run: false,
+        use_colour: false,
+        with_phpstan: true,
+        output_format: phpantom_lsp::analyse::OutputFormat::Json,
+        global_config: None,
+    })
+    .await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(root.join("src/Shop.php")).unwrap(),
+        r#"<?php
+
+namespace App;
+
+class Shop
+{
+    /**
+     * @return string
+     */
+    public function name(): string
+    {
+        return 'shop';
+    }
+}
+"#
+    );
+    // Without a path to fix, PHPStan analyses the paths its config sets.
+    let args = std::fs::read_to_string(root.join("args.txt")).unwrap();
+    assert!(!args.contains("src"), "got: {args}");
+}
+
+/// A PHPStan rule is refused without `--with-phpstan`, and an unknown one
+/// is refused with it.
+#[tokio::test]
+async fn phpstan_rules_are_validated() {
+    let dir = tempfile::tempdir().unwrap();
+    for (rule, with_phpstan) in [
+        ("phpstan.return.unusedType", false),
+        ("phpstan.nonexistent", true),
+    ] {
+        let code = phpantom_lsp::fix::run(phpantom_lsp::fix::FixOptions {
+            workspace_root: dir.path().to_path_buf(),
+            path_filter: None,
+            rules: vec![rule.to_string()],
+            dry_run: true,
+            use_colour: false,
+            with_phpstan,
+            output_format: phpantom_lsp::analyse::OutputFormat::Json,
+            global_config: None,
+        })
+        .await;
+        assert_eq!(code, 1, "{rule}");
+    }
+}

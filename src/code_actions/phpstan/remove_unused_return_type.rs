@@ -222,38 +222,95 @@ impl Backend {
         let message = extra.get("message")?.as_str()?;
 
         let doc_uri: Uri = data.uri.parse().ok()?;
-        let target = target_function(content, diag_line, Anchor::Declaration, message)?;
-
-        let mut edits = Vec::new();
-
-        // ── Update native return type ───────────────────────────────
-        if let Some(native_type) = target.native_return_type(content)
-            && let Some(new_type) = remove_type_from_union(&native_type, unused_type)
-        {
-            // Convert the new type to a valid native hint.
-            let native_hint = new_type
-                .to_native_hint()
-                .unwrap_or_else(|| new_type.to_string());
-
-            edits.extend(target.replace_return_type_edit(content, &native_hint));
-        }
-
-        // ── Update @return docblock tag ─────────────────────────────
-        if let Some(doc_type) = target.docblock.return_type()
-            && let Some(new_type) = remove_type_from_union(&doc_type, unused_type)
-            && let Some(edit) = target
-                .docblock
-                .replace_return_type_edit(content, &new_type.to_string())
-        {
-            edits.push(edit);
-        }
-
+        let edits = unused_return_type_edits(content, diag_line, unused_type, message);
         if edits.is_empty() {
             return None;
         }
 
         Some(crate::code_actions::single_file_edit(doc_uri, edits))
     }
+}
+
+/// The edits that remove `unused_type` from the native return type and
+/// the `@return` tag of the function PHPStan reported on `diag_line`.
+fn unused_return_type_edits(
+    content: &str,
+    diag_line: usize,
+    unused_type: &str,
+    message: &str,
+) -> Vec<TextEdit> {
+    let Some(target) = target_function(content, diag_line, Anchor::Declaration, message) else {
+        return Vec::new();
+    };
+
+    let mut edits = Vec::new();
+
+    // ── Update native return type ───────────────────────────────
+    if let Some(native_type) = target.native_return_type(content)
+        && let Some(new_type) = remove_type_from_union(&native_type, unused_type)
+    {
+        // Convert the new type to a valid native hint.
+        let native_hint = new_type
+            .to_native_hint()
+            .unwrap_or_else(|| new_type.to_string());
+
+        edits.extend(target.replace_return_type_edit(content, &native_hint));
+    }
+
+    // ── Update @return docblock tag ─────────────────────────────
+    if let Some(doc_type) = target.docblock.return_type()
+        && let Some(new_type) = remove_type_from_union(&doc_type, unused_type)
+        && let Some(edit) = target
+            .docblock
+            .replace_return_type_edit(content, &new_type.to_string())
+    {
+        edits.push(edit);
+    }
+
+    edits
+}
+
+/// Apply every PHPStan `return.unusedType` diagnostic in `diagnostics` to
+/// `content`, for the `fix` command.
+///
+/// Returns the new text and, for each diagnostic that changed it, its
+/// 0-based line and the type it removed.  The diagnostics are applied
+/// bottom to top, each against the text the ones below it left, so an
+/// edit never moves a line a later one reads.  A second diagnostic on the
+/// same function (one per unused type) sees the first one's result, and a
+/// repeated one (PHPStan reports a trait's method once per class using it)
+/// finds its type already gone and changes nothing.
+pub(crate) fn fix_unused_return_types<'a>(
+    content: &str,
+    diagnostics: &'a [Diagnostic],
+) -> (String, Vec<(u32, &'a str)>) {
+    let mut found: Vec<(u32, &str, &str)> = diagnostics
+        .iter()
+        .filter(|diag| phpstan_identifier(diag) == Some(UNUSED_RETURN_TYPE_ID))
+        .filter_map(|diag| {
+            let message = crate::util::message_text(&diag.message);
+            Some((
+                diag.range.start.line,
+                extract_unused_type(message)?,
+                message,
+            ))
+        })
+        .collect();
+    found.sort_by_key(|(line, _, _)| std::cmp::Reverse(*line));
+
+    let mut current = content.to_string();
+    let mut applied = Vec::new();
+    for (line, unused_type, message) in found {
+        let mut edits = unused_return_type_edits(&current, line as usize, unused_type, message);
+        if edits.is_empty() {
+            continue;
+        }
+        edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
+        current = crate::text_position::apply_text_edits(&current, &edits);
+        applied.push((line, unused_type));
+    }
+    applied.reverse();
+    (current, applied)
 }
 
 // ── Stale detection ─────────────────────────────────────────────────────────
@@ -429,6 +486,54 @@ mod tests {
         let msg =
             "Anonymous function never returns null so it can be removed from the return type.";
         assert!(!is_remove_unused_return_type_stale(content, 2, msg));
+    }
+
+    // ── Headless fix ───────────────────────────────────────────────
+
+    fn unused_type_diag(line: u32, message: &str) -> Diagnostic {
+        Diagnostic {
+            range: crate::process::full_line_range(line),
+            code: Some(Code::String(UNUSED_RETURN_TYPE_ID.to_string())),
+            source: Some("phpstan".to_string()),
+            message: message.to_string().into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn fixes_native_type_and_return_tag() {
+        let content = "<?php\n/**\n * @return string|null The value\n */\nfunction foo(): ?string {\n    return 'a';\n}\n";
+        let diags = [unused_type_diag(4, MESSAGE)];
+        let (result, applied) = fix_unused_return_types(content, &diags);
+        assert_eq!(
+            result,
+            "<?php\n/**\n * @return string The value\n */\nfunction foo(): string {\n    return 'a';\n}\n"
+        );
+        assert_eq!(applied, vec![(4, "null")]);
+    }
+
+    #[test]
+    fn fixes_two_unused_types_on_one_function_and_skips_a_repeat() {
+        let content = "<?php\nfunction foo(): string|int|null {\n    return 'a';\n}\nfunction bar(): int|false {\n    return 1;\n}\n";
+        let int = "Function foo() never returns int so it can be removed from the return type.";
+        let false_ =
+            "Function bar() never returns false so it can be removed from the return type.";
+        let diags = [
+            unused_type_diag(1, MESSAGE),
+            unused_type_diag(1, int),
+            unused_type_diag(1, MESSAGE),
+            unused_type_diag(4, false_),
+            Diagnostic {
+                code: Some(Code::String("return.type".to_string())),
+                ..unused_type_diag(4, false_)
+            },
+        ];
+        let (result, applied) = fix_unused_return_types(content, &diags);
+        assert_eq!(
+            result,
+            "<?php\nfunction foo(): string {\n    return 'a';\n}\nfunction bar(): int {\n    return 1;\n}\n"
+        );
+        assert_eq!(applied, vec![(1, "int"), (1, "null"), (4, "false")]);
     }
 
     // ── Reading and editing the return types ───────────────────────

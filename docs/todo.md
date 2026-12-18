@@ -392,7 +392,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                   | Impact     | Complexity  |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ----------- |
-| FX3 | [`phpstan.return.unusedType` — remove unused type from return union](todo/fix-cli.md#fx3-phpstanreturnunusedtype-remove-unused-type-from-return-union) | Medium     | Low         |
 | H19 | `property.unused` / `method.unused` — remove unused member                                                                                             | Low        | Low         |
 | H23 | `instanceof.alwaysTrue` — remove redundant instanceof check                                                                                            | Low        | Low         |
 | H24 | `catch.neverThrown` — remove unnecessary catch clause                                                                                                  | Low        | Low         |
