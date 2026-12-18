@@ -1045,23 +1045,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1156. <code>static&lt;K, V&gt;</code> far above a subclass's binding keeps the old types
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1764,23 +1747,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1156. <code>static&lt;K, V&gt;</code> far above a subclass's binding keeps the old types
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1971,20 +1937,7 @@ the narrowed ones are. Integer-backed enums are affected too.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types">B1156. <code>static&lt;K, V&gt;</code> far above a subclass's binding keeps the old types<a class="headerlink" href="#b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @extends Collection&lt;int, Price&gt; */</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">final class PriceCollection extends Collection {}</span>
-</code></pre></div>
-<p>A subclass that declares no templates takes the arguments of a <code>static&lt;…&gt;</code>
-return in place of its <code>@extends</code> binding when the method comes from the
-class it binds, or from a class, interface or trait that one names in its
-own <code>@extends</code>, <code>@implements</code> or <code>@use</code>. A method declared further up,
-such as on an interface the bound class only reaches through another
-interface, still gives the subclass under its old binding. So does a
-subclass that names no binding at all (<code>class UserBuilder extends
-Builder {}</code>). Following the template mapping through the whole chain would
-cover both.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
