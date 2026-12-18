@@ -480,7 +480,12 @@ impl SymbolIndex {
             let mut origins = self.autoload_function_origin_index.write();
             index.retain(|_, path| !in_tree(path));
             let mut function_index = function_index;
-            settle_outranked_functions(&mut index, &mut *origins, &mut function_index);
+            settle_outranked_functions(
+                &mut index,
+                &mut *origins,
+                &mut function_index,
+                &self.autoload_file_paths.read(),
+            );
             merge_into(
                 &mut *index,
                 &mut *origins,
@@ -591,7 +596,12 @@ impl SymbolIndex {
             let mut index = self.autoload_function_index.write();
             let mut origins = self.autoload_function_origin_index.write();
             let mut function_index = function_index;
-            settle_outranked_functions(&mut index, &mut *origins, &mut function_index);
+            settle_outranked_functions(
+                &mut index,
+                &mut *origins,
+                &mut function_index,
+                &self.autoload_file_paths.read(),
+            );
             merge_into(
                 &mut *index,
                 &mut *origins,
@@ -811,20 +821,33 @@ impl GlobalTags {
 }
 
 /// Settle, before a scan's `entries` merge into the function `index`, the
-/// names where one file [outranks](crate::wordpress::function_file_outranks)
-/// the other whichever came first: an outranked entry of the scan is
-/// dropped, and an outranked one already indexed makes way for the scan's.
+/// names where one file outranks the other whichever came first: an
+/// outranked entry of the scan is dropped, and an outranked one already
+/// indexed makes way for the scan's.
+///
+/// One of Composer's `autoload_files` outranks a file that is not, since
+/// Composer declares its functions at bootstrap, and otherwise
+/// [`crate::wordpress::function_file_outranks`] decides.
 fn settle_outranked_functions(
     index: &mut CiMap<PathBuf>,
     origins: &mut impl NameMap<ClassCompletionOrigin>,
     entries: &mut HashMap<String, PathBuf>,
+    autoload_files: &[PathBuf],
 ) {
     if index.is_empty() {
         return;
     }
+    let outranks = |new: &Path, existing: &Path| {
+        let autoloaded = |path: &Path| autoload_files.iter().any(|file| file == path);
+        match (autoloaded(new), autoloaded(existing)) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => crate::wordpress::function_file_outranks(new, existing),
+        }
+    };
     entries.retain(|name, path| match index.get(name) {
-        Some(existing) if crate::wordpress::function_file_outranks(existing, path) => false,
-        Some(existing) if crate::wordpress::function_file_outranks(path, existing) => {
+        Some(existing) if outranks(existing, path) => false,
+        Some(existing) if outranks(path, existing) => {
             index.remove(name);
             origins.remove(name);
             true

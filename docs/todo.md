@@ -47,7 +47,6 @@ contributor even though it's short.
 | C15 | [Functions the file already calls rank first](todo/completion.md#c15-functions-the-file-already-calls-rank-first) | Low-Medium | Low |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
 | F101 | [A bundle's own Twig templates under its namespace](todo/lsp-features.md#f101-a-bundles-own-twig-templates-under-its-namespace) | Medium | Low-Medium |
-| B1158 | [A function declared in two files resolves to whichever was loaded first](todo/bugs.md#b1158-a-function-declared-in-two-files-resolves-to-whichever-was-loaded-first) | Low-Medium | Low-Medium |
 | F99 | [Find References on a declaration in `vendor/` finds nothing](todo/lsp-features.md#f99-find-references-on-a-declaration-in-vendor-finds-nothing) | Medium | Medium |
 | F100 | [Translation keys from a bundle's catalogues](todo/lsp-features.md#f100-translation-keys-from-a-bundles-catalogues) | Medium | Medium |
 | WP18 | [WooCommerce template variables from the calls that render them](todo/wordpress.md#wp18-woocommerce-template-variables-from-the-calls-that-render-them) | Medium | Medium |

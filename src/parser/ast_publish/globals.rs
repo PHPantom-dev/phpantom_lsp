@@ -1,6 +1,7 @@
 //! Publishing standalone functions and `define()` constants.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
 
 use crate::Backend;
 use crate::atom::Atom;
@@ -26,21 +27,37 @@ fn declared_function<'a>(
         .map(|(_, info)| info)
 }
 
-/// Mirror the lowest-sorting declaration of `fqn` into the lookup map,
-/// dropping the name entirely once nothing declares it.
+/// Whether `uri` is one of Composer's autoload files.
+fn is_autoload_file_uri(uri: &str, autoload_files: &[PathBuf]) -> bool {
+    !autoload_files.is_empty()
+        && crate::util::uri_to_path(uri).is_some_and(|path| autoload_files.contains(&path))
+}
+
+/// Mirror the declaration of `fqn` that PHP would call into the lookup
+/// map, dropping the name entirely once nothing declares it.
 ///
-/// WordPress's script-loader no-ops only win a name nothing else declares
-/// (see [`crate::wordpress::function_file_outranks`]).
+/// Composer loads its autoload files at bootstrap, so a declaration in one
+/// of them is the one that runs, and a declaration inside
+/// `if (! function_exists(…))` only applies when nothing else declared the
+/// name.  Among equals the lowest-sorting URI wins, so the answer does not
+/// depend on the order the files were read in.  WordPress's script-loader
+/// no-ops only win a name nothing else declares (see
+/// [`crate::wordpress::function_file_outranks`]).
 fn publish_winning_function(
     fmap: &mut CiMap<(String, FunctionInfo)>,
     dupes: &mut CiMap<BTreeMap<String, FunctionInfo>>,
     fqn: &str,
+    autoload_files: &[PathBuf],
 ) {
     let Some(decls) = dupes.get(fqn) else { return };
-    let winner = decls
-        .iter()
-        .find(|(uri, _)| !crate::wordpress::is_script_loader_noops_uri(uri))
-        .or_else(|| decls.iter().next());
+    // `min_by_key` keeps the first of equal keys: the lowest-sorting URI.
+    let winner = decls.iter().min_by_key(|(uri, info)| {
+        (
+            crate::wordpress::is_script_loader_noops_uri(uri),
+            !is_autoload_file_uri(uri, autoload_files),
+            info.is_polyfill,
+        )
+    });
     match winner {
         Some((uri, info)) => {
             let winner = (uri.clone(), info.clone());
@@ -59,18 +76,20 @@ fn publish_winning_function(
 
 /// Record that `uri` declares `fqn`.
 ///
-/// The lowest-sorting URI wins, so a name two files declare resolves to
-/// the same one of them however the indexing workers were scheduled.
+/// [`publish_winning_function`] picks among the files that declare it, so
+/// a name two files declare resolves to the same one of them however the
+/// indexing workers were scheduled.
 fn declare_function(
     fmap: &mut CiMap<(String, FunctionInfo)>,
     dupes: &mut CiMap<BTreeMap<String, FunctionInfo>>,
     fqn: String,
     uri: &str,
     info: FunctionInfo,
+    autoload_files: &[PathBuf],
 ) {
     if let Some(decls) = dupes.get_mut(&fqn) {
         decls.insert(uri.to_string(), info);
-        publish_winning_function(fmap, dupes, &fqn);
+        publish_winning_function(fmap, dupes, &fqn, autoload_files);
         return;
     }
     match fmap.get(fqn.as_str()) {
@@ -82,7 +101,7 @@ fn declare_function(
             decls.insert(existing_uri.clone(), existing_info.clone());
             decls.insert(uri.to_string(), info);
             dupes.insert(fqn.clone(), decls);
-            publish_winning_function(fmap, dupes, &fqn);
+            publish_winning_function(fmap, dupes, &fqn, autoload_files);
         }
         _ => {
             fmap.insert(fqn, (uri.to_string(), info));
@@ -90,17 +109,18 @@ fn declare_function(
     }
 }
 
-/// Drop `uri`'s declaration of `fqn`, handing the name to the next-lowest
-/// file that still declares it.
+/// Drop `uri`'s declaration of `fqn`, handing the name to the next file
+/// that still declares it.
 fn withdraw_function(
     fmap: &mut CiMap<(String, FunctionInfo)>,
     dupes: &mut CiMap<BTreeMap<String, FunctionInfo>>,
     fqn: &str,
     uri: &str,
+    autoload_files: &[PathBuf],
 ) {
     if let Some(decls) = dupes.get_mut(fqn) {
         decls.remove(uri);
-        publish_winning_function(fmap, dupes, fqn);
+        publish_winning_function(fmap, dupes, fqn, autoload_files);
         return;
     }
     if fmap.get(fqn).is_some_and(|(owner, _)| owner == uri) {
@@ -119,11 +139,12 @@ impl Backend {
     }
 
     /// Drop every function declaration contributed by `uris`, handing each
-    /// name to the next-lowest file that still declares it.
+    /// name to the next file that still declares it.
     ///
     /// Used by the file-watcher purge, where a deleted file must not take a
     /// name another file also declares down with it.
     pub(crate) fn withdraw_functions_for_uris(&self, uris: &HashSet<String>) {
+        let autoload_files = self.symbols.autoload_file_paths.read();
         let mut fmap = self.symbols.global_functions.write();
         let mut dupes = self.symbols.duplicate_functions.write();
 
@@ -136,7 +157,7 @@ impl Backend {
             if let Some(decls) = dupes.get_mut(&fqn) {
                 decls.retain(|u, _| !uris.contains(u));
             }
-            publish_winning_function(&mut fmap, &mut dupes, &fqn);
+            publish_winning_function(&mut fmap, &mut dupes, &fqn, &autoload_files);
         }
 
         // Whatever the promotions above did not re-point still belongs to a
@@ -164,6 +185,7 @@ impl Backend {
         let mut any_function_changed = false;
         let stubs = self.external_stubs();
         {
+            let autoload_files = self.symbols.autoload_file_paths.read();
             let mut fmap = self.symbols.global_functions.write();
             let mut dupes = self.symbols.duplicate_functions.write();
             for update in prepared.iter_mut() {
@@ -189,7 +211,7 @@ impl Backend {
                 // renamed/deleted functions don't linger.  A name another
                 // file also declares survives on that file's declaration.
                 for (old_fqn, _) in &old_functions {
-                    withdraw_function(&mut fmap, &mut dupes, old_fqn, &update.uri);
+                    withdraw_function(&mut fmap, &mut dupes, old_fqn, &update.uri, &autoload_files);
                 }
 
                 for func_info in std::mem::take(&mut update.functions) {
@@ -269,7 +291,14 @@ impl Backend {
                     // fallback entry is unnecessary and would cause collisions
                     // when two namespaces define the same short name.
                     update.new_function_fqns.push(fqn.clone());
-                    declare_function(&mut fmap, &mut dupes, fqn, &update.uri, func_info);
+                    declare_function(
+                        &mut fmap,
+                        &mut dupes,
+                        fqn,
+                        &update.uri,
+                        func_info,
+                        &autoload_files,
+                    );
                 }
 
                 // A function was removed from this file — callers may

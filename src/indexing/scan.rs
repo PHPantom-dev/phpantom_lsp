@@ -475,6 +475,19 @@ impl Backend {
                 continue;
             }
 
+            // Recorded before its scan merges, so that a function it
+            // declares outranks another file's declaration of the name in
+            // `autoload_function_index` whichever was found first.  A
+            // rediscovery pass walks the same autoload chain again, so
+            // record only what is new; the fallback lookups that read this
+            // list would otherwise re-check the same file per pass.
+            {
+                let mut paths = self.symbols.autoload_file_paths.write();
+                if !paths.contains(&canonical) {
+                    paths.push(canonical.clone());
+                }
+            }
+
             if let Ok(content) = crate::util::read_file(&canonical) {
                 // Lightweight byte-level scan: extract symbol names
                 // without building a full AST.  The classes go into
@@ -510,7 +523,7 @@ impl Backend {
             }
         }
 
-        // Record the visited autoload file paths and eagerly parse them.
+        // Eagerly parse the visited autoload files.
         //
         // The byte-level scan above only discovers symbols at brace
         // depth 0.  Functions guarded by `if (! function_exists(...))`
@@ -525,19 +538,6 @@ impl Backend {
         // skips already-parsed files) remains correct for anything that
         // slips through.
         let visited: Vec<PathBuf> = visited.into_iter().collect();
-        {
-            let mut paths = self.symbols.autoload_file_paths.write();
-            // A rediscovery pass walks the same autoload chain again, so
-            // record only what is new; the fallback lookups that read
-            // this list would otherwise re-check the same file per pass.
-            let known: HashSet<&PathBuf> = paths.iter().collect();
-            let mut fresh: Vec<PathBuf> = visited
-                .iter()
-                .filter(|path| !known.contains(path))
-                .cloned()
-                .collect();
-            paths.append(&mut fresh);
-        }
         if let Some(p) = progress {
             p.begin_phase(0.4, 1.0, "Parsing autoload helpers");
         }

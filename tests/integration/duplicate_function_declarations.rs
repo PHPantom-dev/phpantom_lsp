@@ -5,8 +5,9 @@
 //! polyfill with a different (looser) signature, and the analyzer parses
 //! files in parallel, so "whichever parse finished last" made the
 //! signature such a name resolved to differ from run to run. The
-//! lowest-sorting URI wins instead, mirroring the class tie-break in
-//! `duplicate_class_declarations.rs`.
+//! declaration PHP would call wins instead (one in Composer's autoload
+//! files, then an unguarded one), and among equals the lowest-sorting URI,
+//! mirroring the class tie-break in `duplicate_class_declarations.rs`.
 
 use crate::common::create_test_backend;
 
@@ -131,6 +132,110 @@ async fn reparsing_losing_file_does_not_steal_ownership() {
         info.return_type.is_some(),
         "a_typed.php should still win even though b_untyped.php was reparsed"
     );
+}
+
+const GUARDED: &str =
+    "<?php\nif (!function_exists('foo')) {\n    function foo($i) { return $i; }\n}\n";
+
+/// A declaration inside `if (! function_exists(…))` only applies when
+/// nothing else declared the name, so an unguarded one wins although the
+/// guarded file sorts first, whichever is parsed first.
+#[tokio::test]
+async fn unguarded_declaration_wins_over_a_guarded_one() {
+    for guarded_first in [true, false] {
+        let backend = create_test_backend();
+        if guarded_first {
+            backend.update_ast("file:///a_guarded.php", GUARDED);
+            backend.update_ast("file:///b_typed.php", TYPED);
+        } else {
+            backend.update_ast("file:///b_typed.php", TYPED);
+            backend.update_ast("file:///a_guarded.php", GUARDED);
+        }
+
+        let fmap = backend.global_functions().read();
+        let (uri, _) = fmap.get("foo").expect("foo should be indexed");
+        assert_eq!(uri, "file:///b_typed.php", "guarded first: {guarded_first}");
+    }
+}
+
+/// Composer declares the functions of its autoload files at bootstrap, so
+/// one of those wins over a shim another package ships, here both guarded
+/// and the shim's path sorting first: whether a request parsed the shim
+/// before or after the autoload file, and when a cold lookup picks the file
+/// to parse.
+#[tokio::test]
+async fn composer_autoload_file_wins_over_a_shim_elsewhere() {
+    use std::fs;
+    use tower_lsp_server::LanguageServer;
+    use tower_lsp_server::gen_lsp_types::InitializedParams;
+
+    const SYMFONY: &str = "<?php\nif (!function_exists('trigger_deprecation')) {\n    function trigger_deprecation(string $package, string $version, string $message, mixed ...$args): void {}\n}\n";
+    const SHIM: &str = "<?php\nif (!function_exists('trigger_deprecation')) { function trigger_deprecation() { return \\RectorPrefix\\trigger_deprecation(...func_get_args()); } }\n";
+
+    for shim_parsed_first in [true, false] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        let write = |relative: &str, content: &str| {
+            let path = root.join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        };
+        write(
+            "composer.json",
+            r#"{ "autoload": { "psr-4": { "App\\": "src/" } } }"#,
+        );
+        write("vendor/symfony/deprecation-contracts/function.php", SYMFONY);
+        write("vendor/rector/rector/vendor/scoper-autoload.php", SHIM);
+        write(
+            "vendor/composer/installed.json",
+            r#"{ "packages": [ {
+                "name": "rector/rector",
+                "install-path": "../rector/rector",
+                "autoload": { "classmap": ["vendor/"] }
+            } ] }"#,
+        );
+        write(
+            "vendor/composer/autoload_files.php",
+            "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array(\n    'abc' => $vendorDir . '/symfony/deprecation-contracts/function.php',\n);\n",
+        );
+        let symfony =
+            dunce::canonicalize(root.join("vendor/symfony/deprecation-contracts/function.php"))
+                .unwrap();
+        let shim =
+            dunce::canonicalize(root.join("vendor/rector/rector/vendor/scoper-autoload.php"))
+                .unwrap();
+        let shim_uri = crate::common::file_uri(&shim);
+
+        let backend = create_test_backend();
+        if shim_parsed_first {
+            backend.update_ast(&shim_uri, SHIM);
+        }
+        *backend.workspace_root().write() = Some(root.to_path_buf());
+        backend.initialized(InitializedParams {}).await;
+
+        assert_eq!(
+            backend
+                .autoload_function_index()
+                .read()
+                .get("trigger_deprecation")
+                .cloned(),
+            Some(symfony.clone()),
+            "a cold lookup should parse the autoload file"
+        );
+
+        backend.update_ast(&shim_uri, SHIM);
+        let function = backend
+            .find_or_load_function(&["trigger_deprecation"])
+            .expect("trigger_deprecation should resolve");
+        assert_eq!(
+            function.parameters.len(),
+            4,
+            "shim parsed first: {shim_parsed_first}"
+        );
+        let fmap = backend.global_functions().read();
+        let (uri, _) = fmap.get("trigger_deprecation").unwrap();
+        assert_eq!(*uri, crate::common::file_uri(&symfony));
+    }
 }
 
 #[cfg(feature = "wordpress")]
