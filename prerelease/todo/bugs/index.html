@@ -995,23 +995,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Enums">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1148-a-variable-holding-from-of-a-known-value-has-no-members" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1148. A variable holding <code>from()</code> of a known value has no members
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1697,23 +1680,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Enums">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1148-a-variable-holding-from-of-a-known-value-has-no-members" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1148. A variable holding <code>from()</code> of a known value has no members
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1911,27 +1877,7 @@ union of the element type over every path that ends an iteration. For an
 array without a declared element type the written type is lost, and the
 array is said to be non-empty although the loop may not have run.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
-<h3 id="b1148-a-variable-holding-from-of-a-known-value-has-no-members">B1148. A variable holding <code>from()</code> of a known value has no members<a class="headerlink" href="#b1148-a-variable-holding-from-of-a-known-value-has-no-members" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">enum Suit: string {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    case Hearts = 'h';</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    case Spades = 's';</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    public function label(): string { return $this-&gt;name; }</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">function f(Card $card, string $raw): void {</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">    $a = Suit::from('h');</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">    $a-&gt;label();                       // type of $a could not be resolved</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">    $b = Suit::from($card-&gt;suit-&gt;value);</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">    $b-&gt;label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">    Suit::from('h')-&gt;label();          // works</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">    $c = Suit::from($raw);</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="x">    $c-&gt;label();                       // works, `$c` is `Suit`</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="x">}</span>
-</code></pre></div>
-<p>The case types themselves are right (an argument check prints them), and a
-variable narrowed to a case by <code>===</code> has its members, so the types
-<code>from()</code> and <code>tryFrom()</code> return are not backed by the enum's class the way
-the narrowed ones are. Integer-backed enums are affected too.</p>
+<p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
