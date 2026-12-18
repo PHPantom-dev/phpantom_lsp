@@ -119,7 +119,9 @@ fn apply_invalidations(
         scope.invalidate_receiver_state(
             key,
             None,
-            &MemberInvalidation::Members { kept: KeptMembers::default() },
+            &MemberInvalidation::Members {
+                kept: KeptMembers::default(),
+            },
         );
         scope.invalidate_proofs(key);
         let declared = super::cond_narrowing::declared_key_type(key, scope, ctx);
@@ -138,6 +140,15 @@ fn apply_invalidations(
             );
             continue;
         }
+        let writes = invalidation.writes.and_then(|writes| {
+            let backend = ctx.file.backend?;
+            let prefix = format!("{}->", invalidation.subject);
+            let narrowed = scope
+                .locals
+                .compound_keys()
+                .filter_map(|key| key.strip_prefix(prefix.as_str()));
+            static_writes::settle_this_writes(backend, writes, narrowed)
+        });
         let kept = KeptMembers {
             keys: untouched_property_keys(
                 &invalidation.subject,
@@ -145,7 +156,7 @@ fn apply_invalidations(
                 scope,
                 ctx,
             ),
-            writes: invalidation.writes,
+            writes,
         };
         // A property the call may have replaced no longer holds the object
         // a name copied out of it does.
@@ -1117,7 +1128,10 @@ fn call_node_invalidations<'b>(
                     };
                     if let Some(receiver) = receiver.filter(|_| receiver_has_state) {
                         let writes = method_name
-                            .filter(|_| effect.changes_members())
+                            .filter(|_| {
+                                effect.changes_members()
+                                    && scope_holds_property_of(scope, &receiver)
+                            })
                             .and_then(|name| {
                                 let callees = subject_class_names(&receiver, scope, ctx)
                                     .iter()
@@ -1178,12 +1192,12 @@ fn call_node_invalidations<'b>(
                             Expression::Static(_) => Dispatch::Dynamic,
                             _ => Dispatch::Exact,
                         };
-                        let writes = effect
-                            .changes_members()
-                            .then(|| {
-                                callees_this_writes(&static_callees(expr, scope, ctx), dispatch, ctx)
-                            })
-                            .flatten();
+                        let writes = (effect.changes_members()
+                            && scope_holds_property_of(scope, "$this"))
+                        .then(|| {
+                            callees_this_writes(&static_callees(expr, scope, ctx), dispatch, ctx)
+                        })
+                        .flatten();
                         push_receiver_invalidation(
                             "$this".to_string(),
                             Some(method_name),
@@ -1963,6 +1977,35 @@ fn scope_reads_through(scope: &ScopeState, subject: &str) -> bool {
                 .object_aliases_of(subject)
                 .iter()
                 .any(|(alias, _)| reads_through(scope, alias)))
+}
+
+/// Whether the scope holds something about a property of `subject` (or of
+/// an alias of it), which is all a summary of what a call writes can keep:
+/// what is held about a call's result is forgotten anyway.
+fn scope_holds_property_of(scope: &ScopeState, subject: &str) -> bool {
+    let holds = |subject: &str| {
+        let property_of = |key: &str| {
+            key.strip_prefix(subject)
+                .and_then(|rest| rest.strip_prefix("->"))
+                .is_some_and(|rest| {
+                    let name = rest
+                        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                        .map_or(rest, |end| &rest[..end]);
+                    !name.is_empty() && !rest[name.len()..].starts_with('(')
+                })
+        };
+        scope.locals.compound_keys().any(|k| property_of(k))
+            || scope
+                .assertions
+                .values()
+                .any(|checks| checks.iter().any(|c| property_of(&c.subject)))
+    };
+    holds(subject)
+        || (scope.object_aliases.is_some()
+            && scope
+                .object_aliases_of(subject)
+                .iter()
+                .any(|(alias, _)| holds(alias)))
 }
 
 /// [`scope_reads_through`] for `subject` alone.

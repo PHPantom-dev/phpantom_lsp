@@ -136,21 +136,46 @@ pub(crate) struct WrittenProperties {
     props: Vec<(Atom, PropertyWrite)>,
     /// Whether a property not listed may have been assigned.
     unlisted: bool,
+    /// What code outside the class can do to the properties only the
+    /// class's own code writes, when that has not been worked out: it takes
+    /// reading every method of the class, which only a scope holding one of
+    /// those properties needs.  Until then they read as assigned.
+    pending: Option<Pending>,
+}
+
+/// See [`WrittenProperties::pending`].
+#[derive(Debug, PartialEq)]
+struct Pending {
+    /// The object's class.
+    class: Atom,
+    /// The private properties, and the protected ones of a final class
+    /// that it declares itself.
+    props: Vec<Atom>,
+    /// Whether an override may run, which can call any method of the class
+    /// rather than only what it handed out.
+    overridable: bool,
 }
 
 impl WrittenProperties {
     /// How the call may change the property `prop`.
     pub(crate) fn get(&self, prop: &str) -> PropertyWrite {
-        match self.props.iter().find(|(p, _)| p.as_str() == prop) {
+        let listed = match self.props.iter().find(|(p, _)| p.as_str() == prop) {
             Some((_, write)) => *write,
             None if self.unlisted => PropertyWrite::ASSIGNED,
             None => PropertyWrite::default(),
+        };
+        match &self.pending {
+            Some(pending) if pending.props.iter().any(|p| p.as_str() == prop) => {
+                listed.join(PropertyWrite::ASSIGNED)
+            }
+            _ => listed,
         }
     }
 
     /// Whether the call may change some property other than `prop`.
     pub(crate) fn changes_other_than(&self, prop: &str) -> bool {
         self.unlisted
+            || self.pending.is_some()
             || self
                 .props
                 .iter()
@@ -164,36 +189,85 @@ impl WrittenProperties {
 
     /// The listed properties the call may change.
     pub(crate) fn changed(&self) -> impl Iterator<Item = &str> {
+        let pending = self.pending.iter().flat_map(|p| p.props.iter());
         self.props
             .iter()
             .filter(|(_, w)| *w != PropertyWrite::default())
-            .map(|(p, _)| p.as_str())
+            .map(|(p, _)| p)
+            .chain(pending)
+            .map(|p| p.as_str())
     }
 
     /// What either of two calls may change.
     pub(crate) fn join(&self, other: &Self) -> Self {
         let mut props: Vec<(Atom, PropertyWrite)> = Vec::new();
-        for (prop, _) in self.props.iter().chain(other.props.iter()) {
-            if !props.iter().any(|(p, _)| p == prop) {
-                props.push((*prop, self.get(prop).join(other.get(prop))));
+        let names = self
+            .props
+            .iter()
+            .chain(other.props.iter())
+            .map(|(p, _)| *p)
+            .chain(self.pending.iter().flat_map(|p| p.props.iter().copied()))
+            .chain(other.pending.iter().flat_map(|p| p.props.iter().copied()));
+        for prop in names {
+            if !props.iter().any(|(p, _)| *p == prop) {
+                props.push((prop, self.get(&prop).join(other.get(&prop))));
             }
         }
+        // Pending properties read as assigned in the join: settling two
+        // classes' at once is not worth it.
         Self {
             props,
             unlisted: self.unlisted || other.unlisted,
+            pending: None,
         }
     }
+}
+
+/// `writes` with what code outside the class can do to the properties only
+/// the class's own code writes worked out, when `narrowed` names one of
+/// them.  `None` when the class hands `$this` out, so that such code may
+/// write any of them, or a method cannot be read.
+pub(crate) fn settle_this_writes<'a>(
+    backend: &Backend,
+    writes: ThisWrites,
+    mut narrowed: impl Iterator<Item = &'a str>,
+) -> Option<ThisWrites> {
+    let Some(pending) = &writes.pending else {
+        return Some(writes);
+    };
+    if !narrowed.any(|prop| pending.props.iter().any(|p| p.as_str() == prop)) {
+        return Some(writes);
+    }
+    let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
+    let class = backend.find_or_load_class(&Fqn::new(&pending.class))?;
+    if class_hands_out_this(backend, &class)? {
+        return None;
+    }
+    let exposed = if pending.overridable {
+        exposed_private_writes(backend, &class)?
+    } else {
+        Rc::from([])
+    };
+    let mut props = writes.props.clone();
+    for &name in &pending.props {
+        let write = exposed
+            .iter()
+            .find(|(p, _)| *p == name)
+            .map_or_else(PropertyWrite::default, |(_, w)| *w);
+        add_property_write(&mut props, name, write);
+    }
+    Some(Rc::new(WrittenProperties {
+        props,
+        unlisted: writes.unlisted,
+        pending: None,
+    }))
 }
 
 /// The properties of `$this` that a call may change.
 pub(crate) type ThisWrites = Rc<WrittenProperties>;
 
 /// Add `write` of `prop` to `writes`.
-fn add_property_write(
-    writes: &mut Vec<(Atom, PropertyWrite)>,
-    prop: Atom,
-    write: PropertyWrite,
-) {
+fn add_property_write(writes: &mut Vec<(Atom, PropertyWrite)>, prop: Atom, write: PropertyWrite) {
     match writes.iter_mut().find(|(p, _)| *p == prop) {
         Some((_, existing)) => *existing = existing.join(write),
         None => writes.push((prop, write)),
@@ -249,8 +323,7 @@ impl BodyStatics {
         };
         body.walk_with(&BodyWalker, &mut collector);
         let this = collector.this;
-        collector.found.hands_out_this =
-            this.hands_out || this.seen > this.contained + this.cloned;
+        collector.found.hands_out_this = this.hands_out || this.seen > this.contained + this.cloned;
         collector.found.this = (!this.escapes && this.seen <= this.contained).then_some(this.body);
         collector.found
     }
@@ -313,7 +386,9 @@ impl Target {
     fn property(object: &Expression<'_>, selector: &ClassLikeMemberSelector<'_>) -> Target {
         if is_this(crate::parser::unwrap_parens(object)) {
             return match selector {
-                ClassLikeMemberSelector::Identifier(ident) => Target::Property(atom_bytes(ident.value)),
+                ClassLikeMemberSelector::Identifier(ident) => {
+                    Target::Property(atom_bytes(ident.value))
+                }
                 _ => Target::Other,
             };
         }
@@ -639,7 +714,11 @@ impl<'ast, 'arena, 'r> Walker<'ast, 'arena, Collector<'r>> for BodyWalker {
             out.this.escapes = true;
         }
     }
-    fn walk_in_direct_variable(&self, variable: &'ast DirectVariable<'arena>, out: &mut Collector<'r>) {
+    fn walk_in_direct_variable(
+        &self,
+        variable: &'ast DirectVariable<'arena>,
+        out: &mut Collector<'r>,
+    ) {
         if variable.name == b"$this" {
             out.this.seen += 1;
             out.this.hands_out |= out.this.closures > 0;
@@ -1067,7 +1146,7 @@ pub(crate) struct StaticWriteMemo {
     this_totals: HashMap<(StaticCallee, Dispatch), Option<ThisWrites>>,
     /// The private properties of a class that code outside the class can
     /// have written, by calling its methods.
-    exposed: HashMap<Atom, Option<Rc<[(Atom, PropertyWrite)]>>>,
+    exposed: HashMap<Atom, Option<PrivateWrites>>,
     /// Whether a method of a class hands `$this` out.
     hands_out: HashMap<Atom, Option<bool>>,
     /// The packages whose code can reach a package, by its name.
@@ -1195,6 +1274,9 @@ pub(crate) fn this_writes(
     total
 }
 
+/// What a class's methods can do to the properties it declares private.
+type PrivateWrites = Rc<[(Atom, PropertyWrite)]>;
+
 /// What the bodies reached from some roots do to `$this`.
 #[derive(Default)]
 struct ThisReach {
@@ -1272,41 +1354,45 @@ fn read_this_writes(
     let mut written = WrittenProperties {
         props: reach.writes,
         unlisted: false,
+        pending: None,
     };
     if reach.overridable || reach.outside {
         // What code outside the class can do to the object: write the
         // properties it sees, and run what the class handed it.  An
-        // override can also call any method of the class.
-        if class_hands_out_this(backend, &object)? {
-            return None;
-        }
-        let exposed = if reach.overridable {
-            exposed_private_writes(backend, &object)?
-        } else {
-            Rc::from([])
-        };
+        // override can also call any method of the class.  What that
+        // does to the properties only the class's own code writes is
+        // [`settle_this_writes`]' business.
         written.unlisted = true;
+        let mut pending = Vec::new();
         for (name, visibility, own) in class_properties(&object, &loader) {
             let write = match visibility {
                 Visibility::Public => PropertyWrite::ASSIGNED,
                 // Only the code of a subclass, or of an ancestor declaring
                 // it too, can write a protected property.
-                Visibility::Protected
-                    if reach.overridable || !own || !is_final_class(&object) =>
-                {
+                Visibility::Protected if reach.overridable || !own || !is_final_class(&object) => {
                     PropertyWrite::ASSIGNED
                 }
-                Visibility::Protected => PropertyWrite::default(),
                 Visibility::Private if !own => PropertyWrite::ASSIGNED,
-                Visibility::Private => exposed
-                    .iter()
-                    .find(|(p, _)| *p == name)
-                    .map_or_else(PropertyWrite::default, |(_, w)| *w),
+                Visibility::Protected | Visibility::Private => {
+                    pending.push(name);
+                    PropertyWrite::default()
+                }
             };
             add_property_write(&mut written.props, name, write);
         }
+        if !pending.is_empty() {
+            written.pending = Some(Pending {
+                class: object.fqn(),
+                props: pending,
+                overridable: reach.overridable,
+            });
+        }
     }
-    let changes = written.unlisted || !written.props.is_empty();
+    let changes = written.unlisted
+        || written
+            .props
+            .iter()
+            .any(|(_, w)| *w != PropertyWrite::default());
     // A write the object intercepts runs code the bodies do not show: a
     // magic method, or a property's `set` hook.
     if changes
@@ -1329,10 +1415,7 @@ fn read_this_writes(
 /// write, through the methods they call on `$this`.  `None` when a method
 /// of the class lets `$this` reach code it does not show (a closure it
 /// hands out may write anything), or a method cannot be read.
-fn exposed_private_writes(
-    backend: &Backend,
-    class: &Arc<ClassInfo>,
-) -> Option<Rc<[(Atom, PropertyWrite)]>> {
+fn exposed_private_writes(backend: &Backend, class: &Arc<ClassInfo>) -> Option<PrivateWrites> {
     let fqn = class.fqn();
     if let Some(Some(found)) = memo(|memo| memo.exposed.get(&fqn).cloned()) {
         return found;
@@ -1357,7 +1440,12 @@ fn read_exposed_private_writes(
                 && m.visibility != Visibility::Private
                 && !m.name.eq_ignore_ascii_case("__construct")
         })
-        .map(|m| (StaticCallee::method_on(class.fqn(), &m.name), Dispatch::Exact))
+        .map(|m| {
+            (
+                StaticCallee::method_on(class.fqn(), &m.name),
+                Dispatch::Exact,
+            )
+        })
         .collect();
     Some(reach_this(backend, class, roots)?.writes)
 }
