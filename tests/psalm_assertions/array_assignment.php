@@ -1708,7 +1708,9 @@ namespace PsalmTest_array_assignment_102 {
     $h = $g[$k]["other"];
     assertType('5', $h);
     $i = $g[$k]["lit"];
-    assertType('int|string', $i); // SKIP: PHPantom gives `6`
+    // Psalm says `int|string`. PHPantom is more precise: `$k` is either
+    // `'x'`, whose element was just overwritten, or another key.
+    assertType("'s'|6", $i);
 
     /** @var array<int, array<string, int|string>> $j */
     $j = [];

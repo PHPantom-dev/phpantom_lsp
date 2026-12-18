@@ -866,7 +866,7 @@ namespace PsalmTest_type_reconciliation_conditional_40 {
             assertType('string', $t);
             echo $t;
 
-            assertType('int|null', $this->foo); // SKIP: PHPantom gives `int`
+            assertType('int|null', $this->foo);
         }
     }
 

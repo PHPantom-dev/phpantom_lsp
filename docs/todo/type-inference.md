@@ -1623,23 +1623,18 @@ cases.
 **Impact: Medium · Complexity: Medium**
 
 ```php
-private int $foo = 0;
-
-public function run(): void
-{
-    $this->foo = 1;
-    $this->maybeWrite();   // returns int, sometimes sets $this->foo = 2
-    $this->foo;            // 1, should be int
-}
+$this->foo = new Foo();
+$self = $this;
+$reset = static function () use (&$self): void {
+    $self->foo = null;
+};
+$reset();
+$this->foo;   // Foo, should be ?Foo
 ```
 
 A write happens and the narrowing survives it, so the type is wrong
 rather than loose, and diagnostics built on it can be false positives. The cases the ported suites found:
 
-- a `$this` method call that returns a value is read as computing it
-  only (`CallEffect::None` in
-  `src/type_engine/variable/forward_walk/receiver_mutation.rs`), and so
-  is one in an `if` condition (`if (!$this->load()) return;`);
 - a closure that writes a property of an object it is passed or
   captures by reference, called later (`$c($this)`), and a closure body
   that keeps the narrowing of a captured object's property, or of
@@ -1647,16 +1642,13 @@ rather than loose, and diagnostics built on it can be false positives. The cases
 - a by-reference closure called after its variable was rebound with
   `=&`, a by-reference `foreach` or `[&$x]`, after it escaped, or inside
   a `try` whose `catch` then sees only its last write;
-- a variable bound by reference to a static property, when a call writes
-  the property;
-- a narrowed `$a[$k]` after a write or `unset()` through another key
-  that may be the same one (`$g[$k]['lit'] = 6; $g['x']['lit'] = 's';`).
+- a narrowed `$a[$k]` after a write through another key that may be the
+  same one (`$a["foo"] = null;` leaves `$a[$k]` non-null when `$k` is
+  `"foo"`).
 
-The SKIPs are in `tests/phpstan_nsrt/` (`method-call-preserved-properties.php`,
-`bug-13735b.php`, `bug-13563.php`, `specified-types-closure-use.php`,
-`closure-byref-uses-at-invocation.php`) and `tests/psalm_assertions/`
-(`type_reconciliation_conditional.php`, `reference_constraint.php`,
-`array_assignment.php`, `array_access.php`).
+The SKIPs are in `tests/phpstan_nsrt/` (`bug-13735b.php`, `bug-13563.php`,
+`specified-types-closure-use.php`, `closure-byref-uses-at-invocation.php`)
+and `tests/psalm_assertions/array_access.php`.
 
 ---
 
@@ -2494,3 +2486,28 @@ method writes nothing outside its own object (the second not even that),
 which Psalm and mir read to keep the argument's narrowing. The SKIP in
 `tests/mir/property_narrowing_invalidation/impure_call_argument_invalidates_narrowing.php`
 naming this item is the case.
+
+---
+
+## T132. A property a called method assigns goes back to its declared type
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+private ?\stdClass $client = null;
+
+public function run(): void
+{
+    $this->connect();   // `$this->client ??= new \stdClass();`
+    $this->client;      // ?stdClass, should be stdClass
+}
+```
+
+A call on `$this` forgets what the scope knew about each property its
+body assigns, and the property reads as its declared type from then on.
+What the body leaves in it is usually narrower: a `??=` leaves the
+assigned class, an `init()` assigning `1` leaves `1`. PHPStan walks the
+called method and keeps the type its walk ends with for a property only
+the class's own code writes.
+
+The SKIPs are in `tests/phpstan_nsrt/method-call-preserved-properties.php`.

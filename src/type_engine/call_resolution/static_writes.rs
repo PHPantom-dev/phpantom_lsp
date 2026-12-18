@@ -100,6 +100,9 @@ pub(crate) struct PropertyWrite {
     pub(crate) appended: bool,
     /// Read, so the object it holds may have been changed through it.
     pub(crate) reached: bool,
+    /// Written by the body itself, rather than only handed to a call that
+    /// may take it by reference.
+    written: bool,
 }
 
 impl PropertyWrite {
@@ -107,16 +110,27 @@ impl PropertyWrite {
         assigned: true,
         appended: false,
         reached: false,
+        written: true,
     };
     const APPENDED: Self = Self {
         assigned: false,
         appended: true,
         reached: false,
+        written: true,
     };
     const REACHED: Self = Self {
         assigned: false,
         appended: false,
         reached: true,
+        written: false,
+    };
+    /// Handed to a call the scan does not follow, which may take it by
+    /// reference.
+    const PASSED: Self = Self {
+        assigned: true,
+        appended: false,
+        reached: false,
+        written: false,
     };
 
     fn join(self, other: Self) -> Self {
@@ -124,6 +138,7 @@ impl PropertyWrite {
             assigned: self.assigned || other.assigned,
             appended: self.appended || other.appended,
             reached: self.reached || other.reached,
+            written: self.written || other.written,
         }
     }
 }
@@ -141,6 +156,9 @@ pub(crate) struct WrittenProperties {
     /// reading every method of the class, which only a scope holding one of
     /// those properties needs.  Until then they read as assigned.
     pending: Option<Pending>,
+    /// Whether a body the call runs writes a property of `$this` itself,
+    /// rather than only reading one or handing it to code that may.
+    bodies_write: bool,
 }
 
 /// See [`WrittenProperties::pending`].
@@ -182,6 +200,11 @@ impl WrittenProperties {
                 .any(|(p, w)| p.as_str() != prop && *w != PropertyWrite::default())
     }
 
+    /// Whether a body the call runs writes a property of `$this` itself.
+    pub(crate) fn bodies_write(&self) -> bool {
+        self.bodies_write
+    }
+
     /// Whether a property not listed may have been assigned.
     pub(crate) fn unlisted(&self) -> bool {
         self.unlisted
@@ -219,6 +242,7 @@ impl WrittenProperties {
             props,
             unlisted: self.unlisted || other.unlisted,
             pending: None,
+            bodies_write: self.bodies_write || other.bodies_write,
         }
     }
 }
@@ -260,6 +284,7 @@ pub(crate) fn settle_this_writes<'a>(
         props,
         unlisted: writes.unlisted,
         pending: None,
+        bodies_write: writes.bodies_write,
     }))
 }
 
@@ -476,7 +501,7 @@ impl Collector<'_> {
     fn pass_this_properties(&mut self, args: &ArgumentList<'_>) {
         for arg in args.arguments.iter() {
             if let Target::Property(prop) | Target::Element(prop) = Target::of(arg.value()) {
-                self.this_write(prop, PropertyWrite::ASSIGNED);
+                self.this_write(prop, PropertyWrite::PASSED);
             }
         }
     }
@@ -1351,10 +1376,12 @@ fn read_this_writes(
     };
     let object = loader(Fqn::new(&static_class))?;
     let reach = reach_this(backend, &object, vec![(root, dispatch)])?;
+    let bodies_write = reach.writes.iter().any(|(_, w)| w.written);
     let mut written = WrittenProperties {
         props: reach.writes,
         unlisted: false,
         pending: None,
+        bodies_write,
     };
     if reach.overridable || reach.outside {
         // What code outside the class can do to the object: write the

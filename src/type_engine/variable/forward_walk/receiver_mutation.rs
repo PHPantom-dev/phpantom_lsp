@@ -781,9 +781,13 @@ struct Invalidation {
 /// What a call does to the objects it touches.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CallEffect {
-    /// Pure, or a call that computes a value and is read as doing only
-    /// that.
+    /// Pure, or a call that is read as changing nothing.
     None,
+    /// Computes a value without being declared pure: it changes what the
+    /// bodies it runs write themselves, and nothing when they write
+    /// nothing, which is what keeps guard-then-read on two getters of the
+    /// same object working.
+    Maybe,
     /// The callee could not be found.  What it recorded about the
     /// receiver's calls goes, since keeping a stale check costs
     /// correctness, but nothing else is assumed.
@@ -836,6 +840,7 @@ impl CallEffect {
                 CallEffect::WritesArguments
             }
             (CallEffect::Unknown, _) | (_, CallEffect::Unknown) => CallEffect::Unknown,
+            (CallEffect::Maybe, _) | (_, CallEffect::Maybe) => CallEffect::Maybe,
             _ => CallEffect::None,
         }
     }
@@ -850,6 +855,27 @@ impl CallEffect {
     /// which.
     fn changes_members(self) -> bool {
         matches!(self, CallEffect::Changes { impure: false, .. })
+    }
+
+    /// Whether the bodies the call runs are asked what it changes: they
+    /// say which properties of a call that changes members, and whether a
+    /// call that computes a value changes any.
+    fn asks_bodies(self) -> bool {
+        self.changes_members() || self == CallEffect::Maybe
+    }
+
+    /// The effect on the receiver, once the bodies have said what they
+    /// write: a call that computes a value changes the receiver only when
+    /// they write some property of it.
+    fn on_receiver(self, writes: Option<&ThisWrites>) -> CallEffect {
+        match self {
+            CallEffect::Maybe if writes.is_some_and(|w| w.bodies_write()) => CallEffect::Changes {
+                impure: false,
+                fluent: false,
+            },
+            CallEffect::Maybe => CallEffect::None,
+            effect => effect,
+        }
     }
 
     /// Whether the objects passed to the call may have changed.
@@ -1130,8 +1156,7 @@ fn call_node_invalidations<'b>(
                     if let Some(receiver) = receiver.filter(|_| receiver_has_state) {
                         let writes = method_name
                             .filter(|_| {
-                                effect.changes_members()
-                                    && scope_holds_property_of(scope, &receiver)
+                                effect.asks_bodies() && scope_holds_property_of(scope, &receiver)
                             })
                             .and_then(|name| {
                                 let callees = subject_class_names(&receiver, scope, ctx)
@@ -1144,7 +1169,7 @@ fn call_node_invalidations<'b>(
                             receiver,
                             method_name,
                             expr,
-                            effect,
+                            effect.on_receiver(writes.as_ref()),
                             writes,
                             out,
                         );
@@ -1193,7 +1218,7 @@ fn call_node_invalidations<'b>(
                             Expression::Static(_) => Dispatch::Dynamic,
                             _ => Dispatch::Exact,
                         };
-                        let writes = (effect.changes_members()
+                        let writes = (effect.asks_bodies()
                             && scope_holds_property_of(scope, "$this"))
                         .then(|| {
                             callees_this_writes(&static_callees(expr, scope, ctx), dispatch, ctx)
@@ -1203,7 +1228,7 @@ fn call_node_invalidations<'b>(
                             "$this".to_string(),
                             Some(method_name),
                             expr,
-                            effect,
+                            effect.on_receiver(writes.as_ref()),
                             writes,
                             out,
                         );
@@ -1810,7 +1835,7 @@ fn push_receiver_invalidation(
     out: &mut Invalidations,
 ) {
     let members = match effect {
-        CallEffect::None | CallEffect::WritesArguments => return,
+        CallEffect::None | CallEffect::Maybe | CallEffect::WritesArguments => return,
         CallEffect::Unknown => false,
         CallEffect::Changes { .. } => true,
     };
@@ -2189,8 +2214,8 @@ fn subject_class_names(subject: &str, scope: &ScopeState, ctx: &ForwardWalkCtx<'
 /// was called for its effect; `@pure` / `@impure` (and their `phpstan-` and
 /// `psalm-` spellings, on the method or the one it overrides) say outright;
 /// and a method that returns `$this` is a fluent setter.  Anything else
-/// computes a value and is read as computing it, which is what keeps
-/// guard-then-read on two getters of the same object working.
+/// computes a value, and changes only what its body is seen to write
+/// ([`CallEffect::Maybe`]).
 fn method_call_effect(
     object: &Expression<'_>,
     method_name: &str,
@@ -2276,7 +2301,7 @@ fn class_method_effect(
                 impure: false,
                 fluent: true,
             },
-            None => CallEffect::None,
+            None => CallEffect::Maybe,
         }
     };
     (effect, method.is_static)

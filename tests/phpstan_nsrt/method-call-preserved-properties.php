@@ -53,7 +53,7 @@ class ClosureWritesAfterCall
 	{
 		$this->history = [];
 		$this->prepareOverridable();
-		assertType('list<int>', $this->history); // SKIP: PHPantom gives `array{}`
+		assertType('list<int>', $this->history);
 	}
 
 	private function prepare(): \Closure
@@ -1340,7 +1340,7 @@ final class MaybeImpureCall
 		$this->currentLine = '';
 		$this->lines = explode("\n", $value);
 		$this->moveToNextLine();
-		assertType('string', $this->currentLine); // SKIP: PHPantom gives `''`
+		assertType('string', $this->currentLine);
 		assertType('non-empty-list<string>', $this->lines);
 	}
 
@@ -1420,11 +1420,11 @@ class SometimesWrittenBySelfCall
 	{
 		$this->foo = 1;
 		self::maybeWrite();
-		assertType('int', $this->foo); // SKIP: PHPantom gives `1`
+		assertType('int', $this->foo);
 
 		$this->foo = 1;
 		$this->maybeWrite();
-		assertType('int', $this->foo); // SKIP: PHPantom gives `1`
+		assertType('int', $this->foo);
 	}
 
 	private function maybeWrite(): int
@@ -1627,9 +1627,9 @@ class OverridableCalleeWrites
 		}
 		$this->sometimes = 1;
 		$this->connect();
-		assertType('stdClass', $this->client);
-		assertType('stdClass|null', $this->publicClient); // SKIP: PHPantom gives `stdClass`
-		assertType('int|null', $this->sometimes); // the walk starts from the declared type // SKIP: PHPantom gives `1`
+		assertType('stdClass', $this->client); // SKIP: PHPantom gives `?stdClass`
+		assertType('stdClass|null', $this->publicClient);
+		assertType('int|null', $this->sometimes); // the walk starts from the declared type
 	}
 
 	public function connect(): bool

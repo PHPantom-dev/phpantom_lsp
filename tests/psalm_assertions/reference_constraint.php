@@ -192,5 +192,5 @@ namespace PsalmTest_reference_constraint_9 {
     A::resetS();
 
     assertType('int|null', $n);
-    assertType('int|null', $s); // SKIP: PHPantom gives `5`
+    assertType('int|null', $s);
 }

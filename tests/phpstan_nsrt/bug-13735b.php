@@ -88,7 +88,7 @@ class HelloWorld extends ParentClass
 			$other->foo = null;
 		};
 		$staticClosure($this);
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	public function doStaticArrowFunctionGettingThisAsArgument(): void
@@ -97,7 +97,7 @@ class HelloWorld extends ParentClass
 		assertType('Bug13735b\Foo', $this->foo);
 		$staticArrowFunction = static fn (HelloWorld $other): ?Foo => $other->foo = null;
 		$staticArrowFunction($this);
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	public function doStaticClosureGettingPropertyAsArgument(): void
@@ -111,7 +111,7 @@ class HelloWorld extends ParentClass
 		// a closure that writes anywhere gives the carve-out up entirely - PHPStan cannot
 		// tell a write through a parameter from one through a capture that aliases $this
 		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
-		assertType('Bug13735b\Bar|null', $this->foo->bar); // SKIP: PHPantom gives `Bar`
+		assertType('Bug13735b\Bar|null', $this->foo->bar);
 	}
 
 	public function doStaticClosureGettingResourceAsArgument(): void
@@ -196,7 +196,7 @@ class HelloWorld extends ParentClass
 		$self = $this;
 		$staticArrowFunction = static fn (): ?Foo => $self->foo = null;
 		$staticArrowFunction();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	/** A capture is enough to give the carve-out up, even one that is only read. */
