@@ -1727,17 +1727,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T103. A call to a method that writes other properties drops every narrowed property
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1753,6 +1742,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T105. Class-name checks narrow only some subjects and spellings
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t106-psalm-external-mutation-free-is-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T106. <code>@psalm-external-mutation-free</code> is not read
       </span>
     </span>
   </a>
@@ -2395,17 +2395,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T103. A call to a method that writes other properties drops every narrowed property
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2421,6 +2410,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T105. Class-name checks narrow only some subjects and spellings
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t106-psalm-external-mutation-free-is-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T106. <code>@psalm-external-mutation-free</code> is not read
       </span>
     </span>
   </a>
@@ -3746,43 +3746,17 @@ gives nothing; the SKIPs in <code>tests/mago/array_filter_predicates.php</code> 
 this item. PHPStan does not do this, so it is a convenience beyond the
 reference checkers rather than a gap against them.</p>
 <hr />
-<h2 id="t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property">T103. A call to a method that writes other properties drops every narrowed property<a class="headerlink" href="#t103-a-call-to-a-method-that-writes-other-properties-drops-every-narrowed-property" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="x">private ?string $reference = null;</span>
-<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="x">private ?int $depth = null;</span>
-<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a>
-<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="x">public function dump(): string</span>
-<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="x">{</span>
-<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="x">    $this-&gt;reference = '';</span>
-<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a><span class="x">    $this-&gt;depth = 0;</span>
-<a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a><span class="x">    $this-&gt;writeNode();   // writes only `$this-&gt;name`</span>
-<a id="__codelineno-44-9" name="__codelineno-44-9" href="#__codelineno-44-9"></a><span class="x">    $this-&gt;reference;     // ?string, should be ''</span>
-<a id="__codelineno-44-10" name="__codelineno-44-10" href="#__codelineno-44-10"></a><span class="x">}</span>
-</code></pre></div>
-<p>A call that returns nothing on <code>$this</code> is a <code>CallEffect::Changes</code>
-(<code>src/type_engine/variable/forward_walk/receiver_mutation.rs</code>), so every
-narrowed property of <code>$this</code> goes back to its declared type, whatever the
-callee writes. mir (<code>crates/mir-analyzer/src/call/method.rs</code> around line
-1808, <code>flow_state.rs</code> <code>invalidate_written_props</code>) records at scan time
-which <code>$this</code> properties each method writes, following the methods it
-calls, and invalidates only those: one only appended to with <code>.=</code> widens
-to its base type, one assigned otherwise falls back to its declared type,
-and the rest keep their narrowing. A body it cannot summarise (a dynamic
-call, <code>$this</code> handed to another object, a variable property name) drops
-everything, as we do now. The SKIPs in
-<code>tests/mir/property_narrowing_invalidation/</code> are this item.</p>
-<hr />
 <h2 id="t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists">T104. A check on a property or array element does not prove its container exists<a class="headerlink" href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="x">function f(?Bag $x, ?array $a): void</span>
-<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="x">{</span>
-<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="x">    if (count($x-&gt;items) &gt; 0) {</span>
-<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="x">        $x;   // ?Bag, should be Bag</span>
-<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="x">    }</span>
-<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a><span class="x">    if (in_array('k', $a, true)) {</span>
-<a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a><span class="x">        $a;   // ?array, should be array</span>
-<a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a><span class="x">    }</span>
-<a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="x">function f(?Bag $x, ?array $a): void</span>
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="x">{</span>
+<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="x">    if (count($x-&gt;items) &gt; 0) {</span>
+<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="x">        $x;   // ?Bag, should be Bag</span>
+<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="x">    }</span>
+<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="x">    if (in_array('k', $a, true)) {</span>
+<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a><span class="x">        $a;   // ?array, should be array</span>
+<a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a><span class="x">    }</span>
+<a id="__codelineno-44-9" name="__codelineno-44-9" href="#__codelineno-44-9"></a><span class="x">}</span>
 </code></pre></div>
 <p>Reading a property of <code>null</code> gives <code>null</code> with a warning, so a check that
 can only pass on a real value proves the object was there: a comparison
@@ -3799,11 +3773,11 @@ cases.</p>
 <hr />
 <h2 id="t105-class-name-checks-narrow-only-some-subjects-and-spellings">T105. Class-name checks narrow only some subjects and spellings<a class="headerlink" href="#t105-class-name-checks-narrow-only-some-subjects-and-spellings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="x">function f(Foo|Bar $x): void</span>
-<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="x">{</span>
-<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="x">    if (get_class($x) == 'Foo') { $x; }   // Foo|Bar, should be Foo</span>
-<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="x">    if ($x::class === 'Foo') { $x; }      // Foo|Bar, should be Foo</span>
-<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="x">function f(Foo|Bar $x): void</span>
+<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="x">{</span>
+<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="x">    if (get_class($x) == 'Foo') { $x; }   // Foo|Bar, should be Foo</span>
+<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="x">    if ($x::class === 'Foo') { $x; }      // Foo|Bar, should be Foo</span>
+<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>get_class($x) === Foo::class</code> and <code>$x::class === Foo::class</code> narrow a
 local variable (<code>src/type_engine/type_ops/condition_facts/class_checks.rs</code>),
@@ -3823,6 +3797,30 @@ but several spellings and subjects of the same check do not:</p>
 </ul>
 <p>The SKIPs in <code>tests/mir/type_check_mismatch/</code> naming this item are the
 cases.</p>
+<hr />
+<h2 id="t106-psalm-external-mutation-free-is-not-read">T106. <code>@psalm-external-mutation-free</code> is not read<a class="headerlink" href="#t106-psalm-external-mutation-free-is-not-read" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="x">class Service {</span>
+<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="x">    /** @psalm-external-mutation-free */</span>
+<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="x">    public function save(Logger $logger): void {}</span>
+<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="x">}</span>
+<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a>
+<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="x">function f(Service $s, Logger $logger): void</span>
+<a id="__codelineno-46-7" name="__codelineno-46-7" href="#__codelineno-46-7"></a><span class="x">{</span>
+<a id="__codelineno-46-8" name="__codelineno-46-8" href="#__codelineno-46-8"></a><span class="x">    $logger-&gt;tag = 'set';</span>
+<a id="__codelineno-46-9" name="__codelineno-46-9" href="#__codelineno-46-9"></a><span class="x">    $s-&gt;save($logger);</span>
+<a id="__codelineno-46-10" name="__codelineno-46-10" href="#__codelineno-46-10"></a><span class="x">    $logger-&gt;tag;   // ?string, should be 'set'</span>
+<a id="__codelineno-46-11" name="__codelineno-46-11" href="#__codelineno-46-11"></a><span class="x">}</span>
+</code></pre></div>
+<p>A method that returns nothing is read as changing the objects it is
+handed (<code>CallEffect::Changes</code> in
+<code>src/type_engine/variable/forward_walk/receiver_mutation.rs</code>), so what was
+narrowed on an argument goes after the call.
+<code>@psalm-external-mutation-free</code> and <code>@psalm-mutation-free</code> promise the
+method writes nothing outside its own object (the second not even that),
+which Psalm and mir read to keep the argument's narrowing. The SKIP in
+<code>tests/mir/property_narrowing_invalidation/impure_call_argument_invalidates_narrowing.php</code>
+naming this item is the case.</p>
 
 
 
