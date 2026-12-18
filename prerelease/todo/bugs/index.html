@@ -967,23 +967,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1153. A loop that replaces every element keeps the old element type after a <code>continue</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1652,23 +1635,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1153. A loop that replaces every element keeps the old element type after a <code>continue</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1856,26 +1822,7 @@ assertion runner still assigns to a variable.</p>
 are both scalars, so a class check never drops a shape whose entry is a
 string. A variable key (<code>$items[$i]</code>) does not reach the shapes at all.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue">B1153. A loop that replaces every element keeps the old element type after a <code>continue</code><a class="headerlink" href="#b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param list&lt;string|Foo&gt; $items */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $items, array $untyped): void {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    foreach ($items as $i =&gt; $item) {</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        if (!is_string($item)) { continue; }</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">        $items[$i] = new Foo();</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    }</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">    $items;     // `list&lt;string|Foo&gt;`, should be `list&lt;Foo&gt;`</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    foreach ($untyped as $i =&gt; $item) { $untyped[$i] = new Foo(); }</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">    $untyped;   // `non-empty-array`, should be `array&lt;Foo&gt;`</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x">}</span>
-</code></pre></div>
-<p>A loop that writes <code>$items[$i]</code> unconditionally already gives the new
-element type. At a <code>continue</code>, the element at the loop's own key is what
-the value variable was narrowed to there (<code>Foo</code>), so the result is the
-union of the element type over every path that ends an iteration. For an
-array without a declared element type the written type is lost, and the
-array is said to be non-empty although the loop may not have run.</p>
+<p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
