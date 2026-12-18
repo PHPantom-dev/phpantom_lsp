@@ -19,8 +19,8 @@ class ServiceWithSleep
 
 	public function doFoo(): void
 	{
-		assertType('string', $this->readonlyString); // SKIP: a readonly property's constructor value is remembered in a class with `__sleep()`
-		assertType('string|null', $this->readonlyString ?? null); // SKIP: a readonly property's constructor value is remembered in a class with `__sleep()`
+		assertType('string', $this->readonlyString);
+		assertType('string|null', $this->readonlyString ?? null);
 		assertType('string|null', $this->string ?? null);
 	}
 

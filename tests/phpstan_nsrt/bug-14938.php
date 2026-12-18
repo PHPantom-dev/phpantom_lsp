@@ -44,10 +44,10 @@ class Foo
 	public function narrowing(array $optStr): void
 	{
 		if (array_is_list($optStr)) {
-			assertType('array{}', $optStr); // SKIP: PHPantom gives `never`
+			assertType('array{}', $optStr);
 		} else {
 			// an array that is not a list is not empty, so `a` is there
-			assertType('array{a: string}', $optStr); // SKIP: PHPantom gives `array{a?: string}`
+			assertType('array{a: string}', $optStr);
 		}
 	}
 

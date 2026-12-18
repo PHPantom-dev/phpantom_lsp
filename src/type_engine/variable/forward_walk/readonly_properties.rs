@@ -10,7 +10,7 @@ use mago_syntax::cst::class_like::method::{Method, MethodBody};
 use super::*;
 use crate::atom::bytes_to_str;
 use crate::php_type::PhpType;
-use crate::types::PropertyInfo;
+use crate::types::{ClassInfo, PropertyInfo};
 
 thread_local! {
     /// Classes whose constructor is being walked, as `(source address,
@@ -74,7 +74,7 @@ pub(crate) fn seed_constructor_readonly_properties(
         .filter(|p| !p.is_static && (p.is_readonly || class.is_readonly) && p.type_hint.is_some())
         .map(|p| &**p)
         .collect();
-    if readonly.is_empty() {
+    if readonly.is_empty() || has_custom_serialization(class, ctx) {
         return;
     }
     let Some(_guard) =
@@ -96,6 +96,28 @@ pub(crate) fn seed_constructor_readonly_properties(
     for (key, types) in narrowed {
         scope.seed(&key, types);
     }
+}
+
+/// Whether `class` decides itself what survives a `serialize()` and
+/// `unserialize()` round trip.  Such an object can come back from
+/// `unserialize()` without its constructor having run, holding whatever
+/// the serialized data put in its readonly properties.
+fn has_custom_serialization(class: &ClassInfo, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
+        class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let declares = |name: &str| resolved.get_method(name).is_some_and(|m| !m.is_virtual);
+    ["__sleep", "__serialize", "__unserialize"]
+        .into_iter()
+        .any(declares)
+        || (declares("unserialize")
+            && crate::class_lookup::is_subtype_of_names(
+                &class.fqn(),
+                "Serializable",
+                ctx.file.class_loader,
+            ))
 }
 
 /// The `$this->prop` keys the constructor leaves narrower than their

@@ -104,6 +104,25 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     ctx: &ForwardWalkCtx<'_>,
     conjoined: &[String],
 ) -> Vec<String> {
+    let overwritten = overwritten_subjects(condition, scope, ctx);
+    if overwritten.is_empty() {
+        return narrow_leaf_truthy_read(condition, scope, ctx, conjoined);
+    }
+    let entry = scope.clone();
+    let mut pinned = narrow_leaf_truthy_read(condition, scope, ctx, conjoined);
+    restore_overwritten(&overwritten, &entry, scope);
+    pinned.retain(|key| !overwritten.contains(key));
+    pinned
+}
+
+/// [`narrow_leaf_truthy`] for a condition that leaves every subject it read
+/// holding the value it read.
+fn narrow_leaf_truthy_read<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    conjoined: &[String],
+) -> Vec<String> {
     if let Some(pinned) = narrow_coalesced_comparison(condition, scope, ctx, true, conjoined) {
         return pinned;
     }
@@ -309,7 +328,7 @@ fn apply_condition_narrowing_inverse_single<'b>(
             .find(|a| a.subject == *var_name && !a.alternatives.is_empty());
         if let Some(alias) = alias_or.filter(|a| !a.extraction.negated) {
             let var_ctx = build_var_ctx(var_name, ctx, &scope_resolver);
-            exclude_classes_in_scope(var_name, &alias_classes(alias), &var_ctx, scope);
+            exclude_classes_in_scope(var_name, &alias_classes(alias), false, &var_ctx, scope);
             continue;
         }
         // The inverse of `!$isNode`: the chain did hold, so the subject
@@ -336,7 +355,7 @@ fn apply_condition_narrowing_inverse_single<'b>(
             && !classes.is_empty()
         {
             let var_ctx = build_var_ctx(var_name, ctx, &scope_resolver);
-            exclude_classes_in_scope(var_name, &classes, &var_ctx, scope);
+            exclude_classes_in_scope(var_name, &classes, false, &var_ctx, scope);
             continue;
         }
 
@@ -431,6 +450,7 @@ fn apply_condition_narrowing_inverse_single<'b>(
                 exclude_classes_in_scope(
                     var_name,
                     std::slice::from_ref(&extraction.class_type),
+                    extraction.exact,
                     &var_ctx,
                     scope,
                 );
@@ -645,6 +665,23 @@ pub(crate) fn condition_arm_narrowing<'b>(
 ///
 /// A `?->` chain is handled as in [`narrow_leaf_truthy`].
 pub(crate) fn narrow_leaf_falsey<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let overwritten = overwritten_subjects(condition, scope, ctx);
+    if overwritten.is_empty() {
+        narrow_leaf_falsey_read(condition, scope, ctx);
+        return;
+    }
+    let entry = scope.clone();
+    narrow_leaf_falsey_read(condition, scope, ctx);
+    restore_overwritten(&overwritten, &entry, scope);
+}
+
+/// [`narrow_leaf_falsey`] for a condition that leaves every subject it read
+/// holding the value it read.
+fn narrow_leaf_falsey_read<'b>(
     condition: &'b Expression<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,

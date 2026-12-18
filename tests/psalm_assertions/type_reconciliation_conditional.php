@@ -1366,7 +1366,7 @@ namespace PsalmTest_type_reconciliation_conditional_59 {
 
     function checkOpenWithMissing(KnownOpen $o): void {
         if (is_a($o, MissingFrankenHub::class)) {
-            assertType('KnownOpen&MissingFrankenHub', $o); // SKIP: PHPantom gives `MissingFrankenHub`
+            assertType('KnownOpen&MissingFrankenHub', $o);
             echo "a";
         }
     }
@@ -1426,7 +1426,7 @@ namespace PsalmTest_type_reconciliation_conditional_60 {
     assertType('RuntimeException|null', $narrowed2);
     assertType('MissingA|null', $narrowed3);
     assertType('MissingA|null', $narrowed4);
-    assertType('KnownOpen&MissingThing|null', $narrowed5); // SKIP: PHPantom gives `MissingThing|null`
+    assertType('KnownOpen&MissingThing|null', $narrowed5);
 }
 
 // Test: equalityAssertionOfANegatedCallHoldsWhereTheNegationIsFalse
@@ -2530,7 +2530,7 @@ namespace PsalmTest_type_reconciliation_conditional_110 {
 
     assertType('stdClass', $final_else);
     assertType('stdClass', $get_class_if);
-    assertType('B|stdClass', $not_final_else); // SKIP: PHPantom gives `stdClass`
+    assertType('B|stdClass', $not_final_else);
 }
 
 // Test: classEqualToTheClassOfAnotherClassStillNarrows
@@ -2879,7 +2879,7 @@ namespace PsalmTest_type_reconciliation_conditional_129 {
 
         }
         if ($y < ($y = 10)) {
-            assertType('10', $y); // SKIP: PHPantom gives `never`
+            assertType('10', $y);
         }
         if (($y = 3) <= $y) {
             assertType('3', $y);

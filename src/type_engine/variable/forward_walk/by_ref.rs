@@ -841,7 +841,7 @@ fn apply_by_ref_parameter_types<'b>(
 /// The call `expr` makes, for the by-reference passes: a function, or a
 /// method or constructor on whichever class the receiver names first that
 /// declares it.
-fn by_ref_call<'b>(
+pub(super) fn by_ref_call<'b>(
     expr: &'b Expression<'b>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,

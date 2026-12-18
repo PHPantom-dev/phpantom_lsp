@@ -28,8 +28,8 @@ class Foo
 		// The trailing keys can never appear in a list (4 sits past the gap at
 		// 3; foo is not an integer), so they are dropped, leaving the valid
 		// list projection rather than an empty *NEVER*.
-		assertType('list{0: string, 1: int, 2?: string}', $invalid1); // SKIP: PHPantom gives `never`
-		assertType('list{0: string, 1: int, 2?: string}', $invalid2); // SKIP: PHPantom gives `never`
+		assertType('list{0: string, 1: int, 2?: string}', $invalid1);
+		assertType('list{0: string, 1: int, 2?: string}', $invalid2);
 	}
 
 }

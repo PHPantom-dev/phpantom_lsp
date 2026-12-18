@@ -162,14 +162,21 @@ pub(in crate::type_engine) fn apply_instanceof_exclusion(
 ) -> bool {
     exclude_resolved_classes(
         super::resolve::resolve_narrowing_target(ty, ctx),
+        false,
         ctx,
         results,
     )
 }
 
 /// [`apply_instanceof_exclusion`] over classes already resolved.
+///
+/// A failed exact identity check (`$x::class !== Foo::class`) proves only
+/// that the value is not a `Foo` itself.  A subclass of `Foo` still gets
+/// past it, so an alternative naming `Foo` goes only when `Foo` cannot be
+/// extended, and its subclasses stay.
 fn exclude_resolved_classes(
     resolved: Vec<Arc<ClassInfo>>,
+    exact: bool,
     ctx: &VarResolutionCtx<'_>,
     results: &mut Vec<Arc<ClassInfo>>,
 ) -> bool {
@@ -177,6 +184,9 @@ fn exclude_resolved_classes(
     if !excluded.is_empty() {
         results.retain(|r| {
             !excluded.iter().any(|e| {
+                if exact {
+                    return e.fqn() == r.fqn() && exact_check_names_every_instance(e);
+                }
                 e.name == r.name
                     || crate::class_lookup::is_subtype_of_names(
                         &r.fqn(),
@@ -187,6 +197,16 @@ fn exclude_resolved_classes(
         });
     }
     false
+}
+
+/// Whether every instance of `cls` has `cls` as its runtime class, so an
+/// exact identity check against it answers for the whole type.
+pub(in crate::type_engine) fn exact_check_names_every_instance(cls: &ClassInfo) -> bool {
+    match cls.kind {
+        crate::types::ClassLikeKind::Enum => true,
+        crate::types::ClassLikeKind::Class => cls.is_final_for_types(),
+        crate::types::ClassLikeKind::Interface | crate::types::ClassLikeKind::Trait => false,
+    }
 }
 
 /// Narrow `results` to what passes `instanceof ty`, the type-string
@@ -227,6 +247,15 @@ pub(in crate::type_engine) fn include_instance_of(
                 );
             }
         }
+        if kept.is_empty() && !exact {
+            for rt in results.iter() {
+                for member in rt.type_string.union_members() {
+                    if let Some(narrowed) = intersect_with_unloadable(member, ty, ctx) {
+                        ResolvedType::push_unique(&mut kept, narrowed);
+                    }
+                }
+            }
+        }
         if kept.is_empty() {
             kept.push(ResolvedType::from_type_string(ty.clone()));
         }
@@ -239,17 +268,24 @@ pub(in crate::type_engine) fn include_instance_of(
 }
 
 /// Remove what fails `instanceof ty` from `results`, the type-string
-/// counterpart of [`apply_instanceof_exclusion`].
+/// counterpart of [`apply_instanceof_exclusion`].  With `exact` the check
+/// was an identity comparison (`$x::class !== Foo::class`), which rules
+/// out less: see [`exclude_resolved_classes`].
 ///
 /// A class that cannot be loaded is ruled out by name, along with every
-/// loaded class that names it as an ancestor.
+/// loaded class that names it as an ancestor, unless the check was exact:
+/// nothing says such a class is final.
 pub(in crate::type_engine) fn exclude_instance_of(
     ty: &PhpType,
+    exact: bool,
     ctx: &VarResolutionCtx<'_>,
     results: &mut Vec<ResolvedType>,
 ) {
     let resolved = super::resolve::resolve_narrowing_target(ty, ctx);
     if let Some(name) = unloadable_check_target(ty, &resolved) {
+        if exact {
+            return;
+        }
         results.retain_mut(|rt| {
             if rt.class_info.as_ref().is_some_and(|c| {
                 crate::class_lookup::is_subtype_of_names(&c.fqn(), name, ctx.file.class_loader)
@@ -274,8 +310,58 @@ pub(in crate::type_engine) fn exclude_instance_of(
         return;
     }
     ResolvedType::apply_narrowing(results, |classes| {
-        exclude_resolved_classes(resolved, ctx, classes)
+        exclude_resolved_classes(resolved, exact, ctx, classes)
     });
+}
+
+/// What a value of type `member` is once it passed `instanceof ty`, for a
+/// class `ty` that cannot be loaded, or `None` when it cannot pass.
+///
+/// Nothing is known about the missing class, so it may be an interface,
+/// and any loaded object type that is not final can implement it: the
+/// value is both.  A final class or an enum lists every ancestor it has,
+/// and the caller has already kept those that name the class, so one that
+/// gets here fails.  A member that names no class (`object`, `mixed`), or
+/// one whose class cannot be loaded either, is whatever the check proves.
+fn intersect_with_unloadable(
+    member: &PhpType,
+    ty: &PhpType,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<ResolvedType> {
+    let member = member.non_null_type().unwrap_or_else(|| member.clone());
+    match member.kind() {
+        TypeKind::Intersection(parts) => {
+            let mut parts = parts.to_vec();
+            parts.push(ty.clone());
+            return Some(ResolvedType::from_type_string(PhpType::intersection(parts)));
+        }
+        TypeKind::Named(name) if name.eq_ignore_ascii_case("mixed") => {
+            return Some(ResolvedType::from_type_string(ty.clone()));
+        }
+        _ => {}
+    }
+    if !member.is_object_like() {
+        return None;
+    }
+    let Some(name) = member_class_name(&member) else {
+        return Some(ResolvedType::from_type_string(ty.clone()));
+    };
+    match (ctx.file.class_loader)(Fqn::new(name)) {
+        Some(cls) => {
+            let intersection = PhpType::intersection(vec![member.clone(), ty.clone()]);
+            use crate::types::ClassLikeKind;
+            let open = match cls.kind {
+                ClassLikeKind::Interface => true,
+                ClassLikeKind::Class => !cls.is_final_for_types(),
+                ClassLikeKind::Trait | ClassLikeKind::Enum => false,
+            };
+            open.then(|| ResolvedType::from_both_arc(intersection, cls))
+        }
+        // Nothing is known of either class, and a check against a class
+        // the value's type does not already name is most often against a
+        // subclass of it.
+        None => Some(ResolvedType::from_type_string(ty.clone())),
+    }
 }
 
 /// The class `ty` names when it resolved to no class, or `None` when it
@@ -901,12 +987,15 @@ fn instanceof_rules_out(
         return false;
     };
     // The two names may be spelled differently (short vs qualified), so
-    // compare what they resolve to rather than how they were written.
+    // compare what they resolve to rather than how they were written.  A
+    // subclass of the member's class passes the comparison too, so the
+    // member goes only when it has none.
     match loader(Fqn::new(member_name)) {
-        Some(cls) => loader(Fqn::new(class_name)).is_some_and(|checked| cls.fqn() == checked.fqn()),
-        None => {
-            member_name.eq_ignore_ascii_case(class_name.strip_prefix('\\').unwrap_or(class_name))
+        Some(cls) => {
+            exact_check_names_every_instance(&cls)
+                && loader(Fqn::new(class_name)).is_some_and(|checked| cls.fqn() == checked.fqn())
         }
+        None => false,
     }
 }
 

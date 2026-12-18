@@ -34,8 +34,8 @@ namespace PsalmTest_intersection_type_1 {
     $generic = in_array($gi, $listGi, true) ? $gi : null;
 
     assertType('A&B|null', $sameMain);
-    assertType('C&A&B|null', $other); // SKIP: PHPantom gives `C|null`
-    assertType('A&C&B|null', $sameMainWithAnother); // SKIP: PHPantom gives `(A&B)|null`
+    assertType('C&A&B|null', $other);
+    assertType('A&C&B|null', $sameMainWithAnother);
     assertType('array<array-key, A&B>|null', $shape);
     assertType('G<int>&B|null', $generic);
 }

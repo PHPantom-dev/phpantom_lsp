@@ -164,12 +164,22 @@ fn to_list(ty: &PhpType) -> Option<PhpType> {
         return Some(ty.clone());
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries, _) => {
-            // A key that is not an integer cannot be in a list.
+        TypeKind::ArrayShape(entries, order) => {
+            // A key that is not an integer cannot be in a list: a list
+            // leaves an optional one out, and has no room for a required one.
             let keys = crate::php_type::runtime_shape_keys(entries)?;
-            keys.iter()
-                .all(|key| key.parse::<i64>().is_ok())
-                .then(|| ty.clone())
+            if keys.iter().all(|key| key.parse::<i64>().is_ok()) {
+                return Some(ty.clone());
+            }
+            let mut kept = Vec::with_capacity(entries.len());
+            for (entry, key) in entries.iter().zip(&keys) {
+                if key.parse::<i64>().is_ok() {
+                    kept.push(entry.clone());
+                } else if !entry.optional {
+                    return None;
+                }
+            }
+            Some(PhpType::array_shape_ordered(kept, *order))
         }
         TypeKind::Array(value) => Some(PhpType::list(value.clone())),
         TypeKind::Named(name) => Some(match name.to_ascii_lowercase().as_str() {
@@ -213,14 +223,48 @@ fn to_non_list(ty: &PhpType) -> Option<PhpType> {
         }
         TypeKind::ArrayShape(entries, _) if entries.is_empty() => None,
         // A shape whose keys are required and run `0, 1, 2, …` is a list.
-        TypeKind::ArrayShape(entries, _) => {
+        TypeKind::ArrayShape(entries, order) => {
+            let keys = crate::php_type::runtime_shape_keys(entries);
             let is_list = entries.iter().all(|entry| !entry.optional)
-                && crate::php_type::runtime_shape_keys(entries).is_some_and(|keys| {
+                && keys.as_ref().is_some_and(|keys| {
                     keys.iter()
                         .enumerate()
                         .all(|(i, key)| *key == i.to_string())
                 });
-            (!is_list).then(|| ty.clone())
+            if is_list {
+                return None;
+            }
+            // Only a key no list can have makes it not one.  When a single
+            // optional entry has such a key and the others are required and
+            // run `0, 1, 2, …` without it, that entry is the one making it
+            // not a list, so it is there.  (An optional integer entry could
+            // break the run too: `array{1: int}` is no list.)
+            if let Some(keys) = keys {
+                let breaking: Vec<usize> = keys
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, key)| key.parse::<i64>().is_err())
+                    .map(|(i, _)| i)
+                    .collect();
+                if let [only] = breaking[..]
+                    && entries[only].optional
+                    && entries
+                        .iter()
+                        .enumerate()
+                        .all(|(i, entry)| i == only || !entry.optional)
+                    && keys
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != only)
+                        .enumerate()
+                        .all(|(position, (_, key))| *key == position.to_string())
+                {
+                    let mut entries = entries.to_vec();
+                    entries[only].optional = false;
+                    return Some(PhpType::array_shape_ordered(entries, *order));
+                }
+            }
+            Some(ty.clone())
         }
         _ => Some(ty.non_empty_array_form()),
     }

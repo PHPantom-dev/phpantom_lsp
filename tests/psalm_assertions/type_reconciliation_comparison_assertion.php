@@ -57,7 +57,7 @@ namespace PsalmTest_type_reconciliation_comparison_assertion_2 {
         $b = $writers;
     }
 
-    assertType('array<array-key, Reader&Writer>', $a); // SKIP: PHPantom gives `array<Writer>`
+    assertType('array<array-key, Reader&Writer>', $a);
     assertType('array<array-key, Reader&Writer>', $b);
 }
 
@@ -76,7 +76,7 @@ namespace PsalmTest_type_reconciliation_comparison_assertion_3 {
         $b = $writers;
     }
 
-    assertType('list<Reader&Writer>', $a); // SKIP: PHPantom gives `list<Writer>`
+    assertType('list<Reader&Writer>', $a);
     assertType('list<Reader&Writer>', $b);
 }
 
@@ -362,7 +362,9 @@ namespace PsalmTest_type_reconciliation_comparison_assertion_17 {
 
     function j(?Item $item): void {
         if ($item?->drop($item) === 1) {
-            assertType('Item|null', $item); // SKIP: PHPantom gives `never`
+            // Psalm says `Item|null`. PHPantom is more precise: `drop()`
+            // always leaves its by-reference argument `null`.
+            assertType('null', $item);
         }
     }
 
@@ -508,13 +510,13 @@ namespace PsalmTest_type_reconciliation_comparison_assertion_25 {
         if (get_debug_type($x) === A::class) {
             assertType('A', $x);
         } else {
-            assertType('A', $x); // SKIP: PHPantom gives `never`
+            assertType('A', $x);
         }
     }
 
     function g(A|int $x): void {
         if (get_debug_type($x) !== A::class) {
-            assertType('A|int', $x); // SKIP: PHPantom gives `int`
+            assertType('A|int', $x);
         }
     }
 

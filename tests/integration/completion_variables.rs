@@ -4585,7 +4585,7 @@ async fn test_completion_get_class_not_identical_excludes() {
     let uri = Uri::parse("file:///get_class_neg.php").unwrap();
     let text = concat!(
         "<?php\n",                                               // 0
-        "class User {\n",                                        // 1
+        "final class User {\n",                                  // 1
         "    public function getName(): string {}\n",            // 2
         "}\n",                                                   // 3
         "class AdminUser {\n",                                   // 4
@@ -4636,7 +4636,7 @@ async fn test_completion_get_class_else_branch_excludes() {
     let uri = Uri::parse("file:///get_class_else.php").unwrap();
     let text = concat!(
         "<?php\n",                                               // 0
-        "class User {\n",                                        // 1
+        "final class User {\n",                                  // 1
         "    public function getName(): string {}\n",            // 2
         "}\n",                                                   // 3
         "class AdminUser {\n",                                   // 4
@@ -4949,7 +4949,7 @@ async fn test_completion_var_class_constant_else_branch_excludes() {
     let uri = Uri::parse("file:///var_class_else.php").unwrap();
     let text = concat!(
         "<?php\n",                                               // 0
-        "class User {\n",                                        // 1
+        "final class User {\n",                                  // 1
         "    public function getName(): string {}\n",            // 2
         "}\n",                                                   // 3
         "class AdminUser {\n",                                   // 4

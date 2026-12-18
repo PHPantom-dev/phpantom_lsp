@@ -1688,48 +1688,6 @@ The SKIPs are in `tests/phpstan_nsrt/` (`loop-widening-fixpoint.php`,
 
 ---
 
-## T109. A narrowing removes a type the value can still have
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-class A {}   // not final
-/** @var A|stdClass $x */
-if ($x::class === A::class) {} else {
-    $x;   // stdClass, should be A|stdClass (a subclass of A gets here)
-}
-```
-
-Each of these narrows to something the value is not, or to `never`
-where code still runs:
-
-- the false branch of an exact class check (`$x::class ===`,
-  `get_debug_type($x) !==`) removes a class that is not final;
-- `is_a()` or `instanceof` of a class PHPantom cannot load replaces the
-  type instead of intersecting it, and so do `===` and a strict
-  `in_array()` against a value of another type (`A&B` becomes `C`, not
-  `A&B&C`);
-- an assignment on the right of a comparison is applied to its left
-  operand (`$y < ($y = 10)`);
-- a nullsafe call that writes its receiver by reference narrows it to
-  `never`;
-- a `list{…}` shape with a key a list cannot have, and the true branch
-  of `array_is_list()` on a shape with optional string keys, become
-  `never` instead of dropping the impossible keys;
-- merging two large unions of shapes makes a key required that one
-  side lacks.
-- a readonly property keeps the value its constructor assigned in a
-  class with `__sleep()`, whose objects can come back from
-  `unserialize()` without the constructor running.
-
-The SKIPs are in `tests/psalm_assertions/` (`type_reconciliation_conditional.php`,
-`type_reconciliation_comparison_assertion.php`, `intersection_type.php`,
-`type_reconciliation_value.php`, `type_reconciliation_type.php`) and
-`tests/phpstan_nsrt/` (`array-shape-list-optional.php`, `bug-14938.php`,
-`preserve-large-constant-array.php`, `bug-15056.php`).
-
----
-
 ## T110. Conditional return types take the wrong branch
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -1896,7 +1854,9 @@ shapes apart up to a size limit. The same happens to the entries of an
 array written under a key that is not a literal. Most of the
 `tests/phpstan_nsrt/preg_match_shapes.php` SKIPs are this, with
 `bug11480.php`, `bug-10025.php`, `bug-10640.php`, `bug-12078.php`,
-`bug-6173.php`, `bug-15906.php`, `bug-13786.php` and `bug-15854.php`.
+`bug-6173.php`, `bug-15906.php`, `bug-13786.php`, `bug-15854.php` and
+`preserve-large-constant-array.php` (where a union this large is the
+other way round: PHPStan merges it and PHPantom keeps the shapes apart).
 Mind P87 in `performance.md`: keeping shapes apart must not make the
 joins it measures slower.
 
@@ -2158,6 +2118,12 @@ $type;                                           // string, should be 'mp'|'org'
   covers.
 - `instanceof $this`, `$x->{$name} instanceof Foo`, and `===` between
   two template-typed values.
+- `===` between two arrays whose entries can never be equal
+  (`list<list<int>>` and `list<list<string>>` share only lists of `[]`),
+  and between an `array-key` and a `callable` (a `callable-string`).
+- An assertion naming a class and an object shape on a value that
+  already carries another shape (`Card&object{last4: string}` asserted
+  `Card&object{brand: string}`) loses the asserted shape.
 - `@phpstan-assert-if-true` naming one member of a union of shapes in
   its true branch.
 - A `foreach` that exits on some entries does not narrow the array
@@ -2174,7 +2140,8 @@ The SKIPs are in `tests/phpstan_nsrt/` (`bug-13688.php`, `loose-equality-narrowi
 `bug-5755.php`, `bug-13959.php`, `dead-catch.php`, `ctype-digit.php`,
 `bug-14705.php`), `tests/psalm_assertions/` (`type_reconciliation_conditional.php`,
 `type_reconciliation_comparison_assertion.php`, `type_reconciliation_type_algebra.php`,
-`type_reconciliation_value.php`, `switch_type.php`, `match.php`),
+`type_reconciliation_value.php`, `type_reconciliation_type.php`,
+`intersection_type.php`, `switch_type.php`, `match.php`),
 `tests/mir/` (`type_check_mismatch/iterator_count_narrowing.php`,
 `type_check_mismatch/is_countable_and_iterable_false_branch_class_hierarchy_exclusion.php`,
 `type_check_mismatch/self_static_parent_atom_false_branch_exclusion.php`,

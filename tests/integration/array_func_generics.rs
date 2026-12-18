@@ -568,20 +568,24 @@ fn array_filter_keeps_subclasses_past_a_negated_exact_class_check() {
 class Animal {}
 class Dog extends Animal {}
 class Puppy extends Dog {}
-class Cat extends Animal {}
+final class Cat extends Animal {}
 /**
  * @param list<Dog|Puppy|Cat> $pets
  */
 function probe(array $pets): void {
     $not_exactly_a_dog = array_filter($pets, fn ($v) => get_class($v) !== Dog::class);
+    $not_exactly_a_cat = array_filter($pets, fn ($v) => get_class($v) !== Cat::class);
     $not_a_dog_at_all = array_filter($pets, fn ($v) => !($v instanceof Dog));
     $exactly_a_dog = array_filter($pets, fn ($v) => get_class($v) === Dog::class);
 }
 "#;
+    // A `Dog` that is not exactly a `Dog` is one of its subclasses, which
+    // can be one the list does not name; only a final class is ruled out.
     assert_assigned_types(
         content,
         &[
-            ("$not_exactly_a_dog", "array<int<0, max>, Puppy|Cat>"),
+            ("$not_exactly_a_dog", "array<int<0, max>, Dog|Puppy|Cat>"),
+            ("$not_exactly_a_cat", "array<int<0, max>, Dog|Puppy>"),
             ("$not_a_dog_at_all", "array<int<0, max>, Cat>"),
             ("$exactly_a_dog", "array<int<0, max>, Dog>"),
         ],

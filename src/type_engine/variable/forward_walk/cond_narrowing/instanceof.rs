@@ -11,9 +11,14 @@ use crate::class_lookup::Fqn;
 /// alternative it could hold was ruled out, as in the else of
 /// `if ($v instanceof AbstractNode)` on a `$v` that was already an
 /// `AbstractNode`, so the path cannot run.
+///
+/// With `exact` the check that failed was an identity comparison
+/// (`$x::class === Foo::class`), which a subclass of `Foo` fails too, so
+/// only a `Foo` that cannot be extended is ruled out.
 pub(super) fn exclude_classes_in_scope(
     var_name: &str,
     classes: &[PhpType],
+    exact: bool,
     var_ctx: &VarResolutionCtx<'_>,
     scope: &mut ScopeState,
 ) {
@@ -32,12 +37,14 @@ pub(super) fn exclude_classes_in_scope(
         results = named;
     }
     for cls in classes {
-        condition_facts::exclude_instance_of(cls, var_ctx, &mut results);
-        scope.record_exclusion(var_name, cls);
+        condition_facts::exclude_instance_of(cls, exact, var_ctx, &mut results);
+        if !exact {
+            scope.record_exclusion(var_name, cls);
+        }
     }
     if !results.is_empty() {
         scope.set(var_name, results);
-    } else if had_types && !native_survives_exclusion(var_name, classes, var_ctx, scope) {
+    } else if had_types && !native_survives_exclusion(var_name, classes, exact, var_ctx, scope) {
         mark_exhausted(var_name, scope);
     }
 }
@@ -52,6 +59,7 @@ pub(super) fn exclude_classes_in_scope(
 fn native_survives_exclusion(
     var_name: &str,
     classes: &[PhpType],
+    exact: bool,
     var_ctx: &VarResolutionCtx<'_>,
     scope: &ScopeState,
 ) -> bool {
@@ -68,7 +76,7 @@ fn native_survives_exclusion(
         return true;
     }
     for cls in classes {
-        condition_facts::exclude_instance_of(cls, var_ctx, &mut native);
+        condition_facts::exclude_instance_of(cls, exact, var_ctx, &mut native);
     }
     !native.is_empty()
 }
@@ -259,7 +267,7 @@ pub(super) fn commit_chain_instanceof<'b>(
                 if alias.extraction.negated {
                     // `!$isNode` — no leg of the chain held, so every one
                     // of them is excluded.
-                    exclude_classes_in_scope(var_name, &classes, &var_ctx, scope);
+                    exclude_classes_in_scope(var_name, &classes, false, &var_ctx, scope);
                 } else {
                     let union = condition_facts::resolve_class_names_to_union(&classes, &var_ctx);
                     if !union.is_empty() {
@@ -349,6 +357,7 @@ pub(super) fn commit_chain_instanceof<'b>(
                     exclude_classes_in_scope(
                         var_name,
                         std::slice::from_ref(&extraction.class_type),
+                        extraction.exact,
                         &var_ctx,
                         scope,
                     );

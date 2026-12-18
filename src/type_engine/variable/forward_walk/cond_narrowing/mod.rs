@@ -31,6 +31,7 @@ mod loose_equality;
 mod member_exists;
 mod null_identity;
 mod null_narrowing;
+mod overwritten;
 mod phpstan_assert;
 mod predicates;
 mod preg;
@@ -57,6 +58,7 @@ pub(crate) use key_types::declared_key_type;
 use key_types::*;
 pub(crate) use logical_chains::*;
 use null_identity::*;
+use overwritten::*;
 use property_checks::*;
 pub(crate) use scope_edits::truthy_part_of_ranges;
 

@@ -5,7 +5,7 @@
 ---
 <?php
 
-class Alpha {}
+final class Alpha {}
 class Beta {}
 
 function check(Alpha|Beta $x): void

@@ -551,8 +551,9 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
                 s.kind,
                 cst::ShapeTypeKind::List | cst::ShapeTypeKind::NonEmptyList
             );
-            // A list's keys run `0, 1, 2, …` without a gap, so one that names
-            // any other key describes no value.
+            // A list's keys run `0, 1, 2, …` without a gap, so an entry
+            // naming any other key can never be there: an optional one is
+            // dropped, and a required one leaves no value the type describes.
             if is_list
                 && entries.iter().enumerate().any(|(i, entry)| {
                     entry
@@ -561,7 +562,19 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
                         .is_some_and(|key| canonical_int_key(key) != Some(i as i64))
                 })
             {
-                return PhpType::never();
+                let mut kept = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let fits = entry
+                        .key
+                        .as_deref()
+                        .is_none_or(|key| canonical_int_key(key) == i64::try_from(kept.len()).ok());
+                    if fits {
+                        kept.push(entry);
+                    } else if !entry.optional {
+                        return PhpType::never();
+                    }
+                }
+                entries = kept;
             }
             // A shape names its keys, not the order they come in. Entries
             // written without a key are numbered by their position, and a

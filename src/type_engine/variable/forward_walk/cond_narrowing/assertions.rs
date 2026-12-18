@@ -1286,8 +1286,25 @@ fn refine_array_members(
                     });
                 }
                 if inside {
-                    Some(member.clone())
-                } else if member.is_mixed() || asserted.is_subtype_of(member) {
+                    return Some(member.clone());
+                }
+                // An `iterable` meets an array through its array half,
+                // entry by entry: `iterable<Reader>` that is an
+                // `array<Writer>` holds `Reader&Writer`, not just `Writer`.
+                if is_array(asserted)
+                    && let Some(split) = member.split_iterable()
+                    && let Some(met) = split.union_members().into_iter().find_map(|half| {
+                        crate::type_engine::type_ops::conditional::meet_arrays(
+                            half,
+                            asserted,
+                            ctx.file.class_loader,
+                        )
+                        .flatten()
+                    })
+                {
+                    return Some(met);
+                }
+                if member.is_mixed() || asserted.is_subtype_of(member) {
                     Some(asserted.clone())
                 } else if is_array(member) {
                     // Two arrays that overlap without either containing the
