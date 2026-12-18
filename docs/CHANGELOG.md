@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Inline a call.** A call of a function or method can be replaced with its body, the arguments taking the parameters' places and `$this` becoming the receiver. On the declaration, or a call, every call can be inlined at once and the declaration removed. It is not offered where the result would behave differently, such as for a method a subclass overrides or a recursive one.
 - **Pull a method up.** A method can be moved to its parent class, docblock and attributes included, with the imports it needs added there. A sibling class with an identical copy of the method loses its copy. It is not offered when the method needs other members of its class moved along with it.
 - **Completion offers the values the expected type allows.** An argument typed with an enum lists the enum's cases first, importing the enum when the file needs it, and a literal union lists its values. A new `match` arm offers the cases or values no arm covers yet, and `Book::$` offers only static properties.
-- **Array keys complete on any expression.** The keys of an array shape are now offered when indexing a call, a property or another array element directly, such as `getConfig()['` or `$this->options['`, not only on a variable.
+- **Array keys complete on any expression.** The keys of an array shape are now offered when indexing a call, a property or another array element directly, such as `getConfig()['` or `$this->options['`, not only on a variable. Reported by @ging-dev.
 - **Copy Reference.** The `phpantom.symbolReference` command, given a document URI and a cursor position, returns the fully qualified reference of the symbol there the way PhpStorm's Copy Reference writes it, such as `\App\User::save()` or `\App\User::$name`. On a usage it names the declaration the usage resolves to, so `$admin->save()` gives the class that declares `save()`. In VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
 - **Moving a file moves its class.** Renaming or moving a PHP file in the editor's file tree updates the class it declares to the namespace and name its new path gives it, and every reference to it. Renaming or moving a directory does the same for its namespace. This needs an editor that sends file renames to the language server, such as VS Code.
 
@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Testing
 
-- **Codeception test metadata is navigable.** Ctrl+Click the method named in a Cest's `#[Before]`, `#[After]`, `#[Prepare]`, `#[DataProvider]` or `#[Depends]`, or in the `@before`, `@after` and `@prepare` annotations, to jump to it, including a provider or test of another class written `'Fixtures::rows'` or `SignupCest::class . ':signUp'`. Renaming the method updates these references, and a name that matches no method is reported.
+- **Codeception test metadata is navigable.** Ctrl+Click the method named in a Cest's `#[Before]`, `#[After]`, `#[Prepare]`, `#[DataProvider]` or `#[Depends]`, or in the `@before`, `@after` and `@prepare` annotations, to jump to it, including a provider or test of another class written `'Fixtures::rows'` or `SignupCest::class . ':signUp'`. Renaming the method updates these references, and a name that matches no method is reported. Reported by @Hamid-Alizadeh.
 
 #### Blade templates
 
@@ -58,12 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Symfony
 
-- **Environment variables.** The variable a `%env(…)%` placeholder or `#[Autowire(env: …)]` reads completes, jumps to the line of the dotenv file that declares it, shows its value on hover, and lists its uses across YAML, XML and PHP configuration. Contributed by @shuvroroy.
-- **Service arguments, bindings, listener methods and factories navigate.** In Symfony service configuration, go to definition on a named argument or a `_defaults` binding opens the constructor or factory parameter it fills, and on a listener tag's `method` or a factory's method opens that method. Find references on the PHP side lists them. Contributed by @shuvroroy.
+- **Environment variables.** The variable a `%env(…)%` placeholder or `#[Autowire(env: …)]` reads completes, jumps to the line of the dotenv file that declares it, shows its value on hover, and lists its uses across YAML, XML and PHP configuration. Contributed by @shuvroroy. Reported by @emilmolner.
+- **Service arguments, bindings, listener methods and factories navigate.** In Symfony service configuration, go to definition on a named argument or a `_defaults` binding opens the constructor or factory parameter it fills, and on a listener tag's `method` or a factory's method opens that method. Find references on the PHP side lists them. Contributed by @shuvroroy. Reported by @emilmolner.
 
 #### Doctrine
 
-- **Navigate Doctrine XML fields.** A field or association name in an XML mapping goes to the property it maps and shows its hover, and find references and rename on the property include the mapping. Contributed by @shuvroroy.
+- **Navigate Doctrine XML fields.** A field or association name in an XML mapping goes to the property it maps and shows its hover, and find references and rename on the property include the mapping. Contributed by @shuvroroy. Reported by @emilmolner.
 
 #### Magento
 
@@ -124,14 +124,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Behaviour
 
 - **Return type errors can point to a single array entry.** When PHPantom can identify the first key or value of the wrong type in a returned array literal, the editor highlights it and names the key in the message. Contributed by @lleviathe.
-- **`@phpstan-ignore` silences PHPantom's matching diagnostics.** A line whose `@phpstan-ignore` comment lists an identifier, such as `argument.type`, no longer shows the PHPantom diagnostic that reports the same problem. `@phpstan-ignore-line` and `@phpstan-ignore-next-line` cover every PHPantom diagnostic PHPStan reports too. Requested by @Grldk.
-- **A problem PHPStan and PHPantom both find is shown once.** With PHPStan on, its report of a missing method, an argument of the wrong type and the like is dropped when PHPantom reports the same thing on that line, and PHPantom's diagnostic takes PHPStan's severity. A different problem PHPStan finds on the same line is still shown.
+- **`@phpstan-ignore` silences PHPantom's matching diagnostics.** A line whose `@phpstan-ignore` comment lists an identifier, such as `argument.type`, no longer shows the PHPantom diagnostic that reports the same problem. `@phpstan-ignore-line` and `@phpstan-ignore-next-line` cover every PHPantom diagnostic PHPStan reports too. Reported by @Grldk.
+- **A problem PHPStan and PHPantom both find is shown once.** With PHPStan on, its report of a missing method, an argument of the wrong type and the like is dropped when PHPantom reports the same thing on that line, and PHPantom's diagnostic takes PHPStan's severity. A different problem PHPStan finds on the same line is still shown. Reported by @Grldk.
 - **Project tools only run in a trusted workspace.** PHPStan, PHP_CodeSniffer, PHPMD, Mago and external formatters execute the project's code, so the language server now runs them only once the workspace is trusted. VS Code and Zed answer from their own workspace trust, other editors ask once per project, and `phpantom_lsp trust` covers editors that cannot show the question. See [Project tools and workspace trust](configuration.md#project-tools-and-workspace-trust). Reported by @bhavyamalhotra2210.
 - **Building from source needs Rust 1.100.** The updated Mago crates require it.
 - **`decimal-int-string` is checked as a numeric string.** A parameter typed `decimal-int-string` now rejects an `int` or a non-numeric string, and `non-decimal-int-string` reads as `string`.
 - **php-cs-fixer is found from its config file.** A project with a `.php-cs-fixer.php` or `.php-cs-fixer.dist.php` at its root formats with php-cs-fixer even when it is not in `require-dev`, using a copy on `PATH` when Composer's bin-dir has none. When a project's formatter is not installed anywhere, PHPantom leaves the file alone instead of formatting it in a different style.
-- **Docblock members in the outline.** Properties and methods a class declares with `@property` and `@method` tags are listed under the class in the outline and in Go to Symbol in Editor. Requested by @nguyentranchung.
-- **Fuzzy workspace symbol search.** Go to Symbol in Workspace finds a symbol from an abbreviation such as `AcmeBlogSett` for `Acme\Blog\Schema\Setting`, ranking matches on word starts above scattered ones. A query such as `Setting::label` searches the members of the classes matching the part before `::`. Requested by @cappuc.
+- **Docblock members in the outline.** Properties and methods a class declares with `@property` and `@method` tags are listed under the class in the outline and in Go to Symbol in Editor. Reported by @nguyentranchung.
+- **Fuzzy workspace symbol search.** Go to Symbol in Workspace finds a symbol from an abbreviation such as `AcmeBlogSett` for `Acme\Blog\Schema\Setting`, ranking matches on word starts above scattered ones. A query such as `Setting::label` searches the members of the classes matching the part before `::`. Reported by @cappuc.
 - **A member only a subclass declares is no longer reported as unknown.** An object typed as an interface or a base class is often one of its implementations, and code calls what that implementation adds, such as `getCustomerId()` on Magento's `CartInterface`. Such a call is now left alone, as PhpStorm does, and the new `subtype-members` setting shows it as a hint that names the subclass. A member that no subclass declares is still reported.
 - **A subclass that declares no templates stays itself after a `static<…>` return.** On `/** @extends Collection<int, Book> */ class BookCollection extends Collection {}`, a call such as `$books->map(…)` or `$books->keyBy(…)` returns a plain `BookCollection` with the types its `@extends` binds, as PHPStan has it, instead of a `BookCollection<…>` carrying arguments the class does not take.
 - **A stub class corrects the class it overrides instead of replacing it.** A class in a `[stubs]` path now only needs to declare the members it changes: each takes the stub's types while keeping the real declaration's parameters and location, and every member the stub leaves out stays as the real class declares it. See [`[stubs]`](configuration.md#stubs).
@@ -599,7 +599,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Each magic property method answers only for what it handles.** A `private` or `protected` property read from outside is now reported on a class that declares `__set()` but not `__get()`, and likewise for writes and `unset()`.
 - **Changing an object held in a `readonly` array is reported.** `$order->lines[0]->quantity = 2`, and a `foreach` over the property by reference, fail at runtime when `$lines` is a `readonly` array, as any other write to it does.
 - **A class can reach the protected members its subclasses add.** PHP allows `$child->helper()` inside the parent class when `helper()` is a protected method the child declares. Such an access is no longer reported as inaccessible, and completion offers those members.
-- **Unknown attribute classes are reported.** An attribute whose class does not exist, such as one missing its `use` import or with a misspelled name, now gets an unknown-class warning and the import quick fix, so it is not silently ignored at runtime. PhpStorm's `JetBrains\PhpStorm` attributes are recognised without installing their package.
+- **Unknown attribute classes are reported.** An attribute whose class does not exist, such as one missing its `use` import or with a misspelled name, now gets an unknown-class warning and the import quick fix, so it is not silently ignored at runtime. PhpStorm's `JetBrains\PhpStorm` attributes are recognised without installing their package. Reported by @IchHabRecht.
 - **A check that contradicts a docblock type no longer reports its branch as `never`.** PHP does not enforce `@param`, `@var` or a documented element type, so `if ($id instanceof Expr)` on a `@param string $id` now types `$id` as `Expr` inside the branch, and `if (!$item instanceof Block) { throw … }` leaves `$item` as declared. A branch that a native type rules out is still `never`.
 - **Guarded reads inside closures are not undefined variables.** A read inside a closure or arrow function guarded by `isset()`, `empty()` or `@`, or after an `extract()` or named by a `compact()` in that closure, is no longer reported as undefined. An `extract()` in a function no longer hides a typo in a closure written inside it, which has its own variables.
 - **A class may implement a global interface of its own short name.** `class Iterator implements \Iterator` in a namespace is no longer reported as implementing a class.
@@ -644,7 +644,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A `decimal` cast is a numeric string.** A model attribute cast to `decimal` or `decimal:2` is now typed `numeric-string`, which is what Eloquent returns, rather than `float`.
 - **`#[Table]` and `#[Connection]` with a named argument.** A model declared with `#[Table(name: 'event_records')]` or `#[Connection(name: 'analytics')]` now uses that table or connection instead of the default.
 - **More migration column helpers.** `rememberToken()` adds a nullable `remember_token` column, and `numericMorphs()`, `ulidMorphs()` and their nullable forms add the `_type` and `_id` columns.
-- **An `@method` tag that widens `query()` keeps the model on the builder.** A model docblock such as `@method static Builder<static>|User query()`, which IDE helpers write, no longer replaces the builder `User::query()` returns, so `User::query()->get()` is a `Collection<int, User>` and `User::query()->each(fn (User $user) => …)` is not reported. A custom builder set with `protected static string $builder` is now recognised as well. Contributed by @Dio77799.
+- **An `@method` tag that widens `query()` keeps the model on the builder.** A model docblock such as `@method static Builder<static>|User query()`, which IDE helpers write, no longer replaces the builder `User::query()` returns, so `User::query()->get()` is a `Collection<int, User>` and `User::query()->each(fn (User $user) => …)` is not reported. A custom builder set with `protected static string $builder` is now recognised as well. Contributed by @Dio77799. Reported by @Grldk.
 - **A model subclass builds with its own factory.** `Dog::factory()` on a model that inherits `HasFactory` from `Animal` is now `DogFactory` when it exists, instead of the factory `Animal`'s `@use HasFactory<AnimalFactory>` names, so `DogFactory`'s methods resolve.
 - **Model attributes from migrations, casts and accessors are not renamed from a read.** Renaming `$post->published` changed that one read and left the column, the `$casts` key and the other reads behind. Rename is no longer offered there. An accessor still renames from its method, and a relationship from either side.
 - **Go to definition on a model method call goes to the method.** When a model's `$casts`, `$fillable` or `casts()` lists an attribute with the same name as a method or scope, `Flight::active()` and `$flight->archived()` now jump to `scopeActive()` and `archived()` instead of the array entry. Reported by @carlos-andres.
@@ -658,7 +658,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Find references on a config key includes Blade templates.** Reads such as `{{ config('app.name') }}` are listed alongside the PHP ones.
 - **Migrations that change tables in raw SQL or in a loop.** A table altered through `DB::statement()` or changed inside a loop, a `try` block or a callback no longer reports its added columns as unknown attributes. When a migration changes a table whose name PHPantom cannot work out, the check stays silent for every model.
 - **Livewire 4's view locations are view roots.** Templates in the directories Livewire 4's `component_locations` and `component_namespaces` settings name (by default `resources/views/livewire` and `pages::`) are views by those names, so `view()` and `@include` calls naming them are no longer reported as unknown. A `<livewire:…>` tag is checked against the components in every location the config names.
-- **A Laravel application in a subdirectory of the workspace is read from its own directory.** When the workspace is a monorepo opened at its top, with the application in a folder such as `backend/`, its views, config, routes, translations, `.env`, assets and auth model are found there, so `view()` names and `Auth::user()` resolve instead of being reported.
+- **A Laravel application in a subdirectory of the workspace is read from its own directory.** When the workspace is a monorepo opened at its top, with the application in a folder such as `backend/`, its views, config, routes, translations, `.env`, assets and auth model are found there, so `view()` names and `Auth::user()` resolve instead of being reported. Reported by @hertz1.
 - **Creating a missing Inertia page stays inside the page directory.** A page name with `..` segments, such as `Inertia::render('../../x')`, is reported as unknown but no longer offers to create a file outside the project. Reported by @bhavyamalhotra2210.
 - **String keys with a declared facade alias.** A project that declares a global class extending a facade, such as `class Cache extends \Illuminate\Support\Facades\Cache {}`, keeps completion, go-to-definition and diagnostics for the names passed to it, as in `Cache::store('redis')`.
 - **Service providers changed outside the editor.** Macros, gates, event listeners, middleware, the morph map and other registrations a provider adds now update when the provider changes on disk, after a `git pull` for example, instead of only after a restart. Reported by @niksteklo34.
@@ -691,16 +691,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mockery mocks keep the mocked class on every Mockery version.** `Mockery::mock()`, `spy()`, `namedMock()` and the `mock()` helpers now give the classes their arguments name, also on Mockery 1.6.13 and later, so the mock is accepted where the class is expected and its methods are checked. A string naming several classes, an `alias:` or `overload:` mock and a partial mock's `[method]` list are read too.
 - **A `setUp()` that always ends the test no longer needs the parent's.** A hook whose every path skips, fails or throws, through `markTestSkipped()`, `markTestIncomplete()`, `fail()` or a `throw`, is no longer told to call `parent::setUp()`.
 - **`@covers` and `@see` can name a namespaced function.** `@covers \App\formatPrice` now navigates to the function and is no longer reported as an unknown class.
-- **Codeception's generated actor actions.** The actions `codecept build` writes for a suite's actor, such as `$I->amOnPage()`, now complete and navigate when `composer.json` leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild.
-- **Data providers of Codeception unit tests.** A `Codeception\Test\Unit` test's data provider that is protected or not static is no longer reported, since Codeception calls it itself.
-- **A private method a test annotation names is used.** A private data provider or Cest hook named only in a docblock, such as `@dataProvider rows` or `@before login`, is no longer reported as unused.
+- **Codeception's generated actor actions.** The actions `codecept build` writes for a suite's actor, such as `$I->amOnPage()`, now complete and navigate when `composer.json` leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild. Reported by @Hamid-Alizadeh.
+- **Data providers of Codeception unit tests.** A `Codeception\Test\Unit` test's data provider that is protected or not static is no longer reported, since Codeception calls it itself. Reported by @Hamid-Alizadeh.
+- **A private method a test annotation names is used.** A private data provider or Cest hook named only in a docblock, such as `@dataProvider rows` or `@before login`, is no longer reported as unused. Reported by @Hamid-Alizadeh.
 - **A missing coverage target is reported as a method.** `@covers \App\Calculator::add` naming a method that does not exist was reported as a missing constant.
 - **A parent hook called only from a closure is not called.** A `setUp()` or `tearDown()` whose only `parent::setUp()` sits in a closure or arrow function is now reported as skipping the parent's, since the closure may never run.
 
 #### Other frameworks
 
 - **Variables in TwigStan's type assertions.** A variable read in `{% assert_type %}`, `{% print_assert_type %}` or `{% dump_type %}` now hovers with its type, navigates, and counts as a read of the variable, as it does anywhere else in the template.
-- **DBAL query builder strings are not treated as entity classes or fields.** With Doctrine ORM installed, the table and column names written in DBAL's query builder calls are no longer flagged by `unknown_class`, coloured as classes or fields, completed as entity fields, or reached by hover, go-to-definition, find references and rename of a class or property with the same name.
+- **DBAL query builder strings are not treated as entity classes or fields.** With Doctrine ORM installed, the table and column names written in DBAL's query builder calls are no longer flagged by `unknown_class`, coloured as classes or fields, completed as entity fields, or reached by hover, go-to-definition, find references and rename of a class or property with the same name. Reported by @devnix.
 - **A Doctrine repository whose template is not the entity.** `getRepository()` binds the entity to a custom repository's template only when that template is the entity type it passes to `EntityRepository<T>`. A repository with an unrelated template, or with two, is returned as its plain class.
 - **No PHP class names in YAML and XML where no class is taken.** Completion in a configuration file, such as on a Magento `system.xml` section's `id`, no longer lists PHP class names matching the typed word. These files complete only where they name something.
 - **Drupal hooks navigate right after startup.** A hook implementation opened while the project was still being indexed could go to its own function instead of the hook's documentation and the core call that fires it, until a file documenting hooks changed.
@@ -715,7 +715,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Hover on a by-reference argument shows the value passed in.** Hovering `$arr` in `array_pop($arr)` now shows the array before the call, not after it, so the call's own type is right too. A variable the call creates, such as `$matches` in `preg_match()`, still shows what the call leaves in it.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
 - **Go to definition prefers a real property over a `@property` tag.** When one trait of a class declares a property and another documents it with a `@property` or `@method` tag, go to definition now opens the declaration, which is what PHP uses, rather than the tag.
-- **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out.
+- **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out. Reported by @gjm.
 - **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.
 - **Files with old Mac line endings.** In a file whose lines end with a bare carriage return, diagnostics, edits, highlights and other positions now land on the right line instead of all piling up on the first.
 - **Go to definition, rename and hover right after typing answer for the new text.** A request sent before PHPantom had caught up with the last edit could jump a line off, rename nothing, or describe the code as it was before the edit. Completion also sees the edit it was triggered by.
@@ -774,9 +774,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Indexing and configuration
 
 - **A stub class also holds in the file that declares the class it corrects.** A call made in that file, through a parameter or `$this`, now returns the type the stub gives the method instead of a mix of the stub's and the file's own.
-- **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart.
+- **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart. Reported by @emilmolner.
 - **Composer's classmap with a class name in another encoding.** With `strategy = "composer"` or `"none"`, a classmap listing a name that is not UTF-8, such as the one `symfony/cache` declares, was ignored as a whole. Only that one entry is skipped now.
-- **Functions a package's autoload file loads with `require` or `include`.** A vendor package whose `autoload.files` entry pulls in the file that declares its functions (as react/async 3.x does) no longer reports those functions as unknown. Before, only `require_once` was followed.
+- **Functions a package's autoload file loads with `require` or `include`.** A vendor package whose `autoload.files` entry pulls in the file that declares its functions (as react/async 3.x does) no longer reports those functions as unknown. Before, only `require_once` was followed. Reported by @devnix.
 - **Open files update when files change on disk.** A class created, changed or deleted outside the editor, by a code generator or a branch switch for example, is reflected in the diagnostics of the open files that use it right away, instead of after they are next edited or saved. The same goes for edits to `.phpantom.toml` and for adding or removing a workspace folder.
 - **Another workspace folder no longer shadows your installed packages.** When a checkout of a package your project requires is open in the same window, classes resolve to the version in `vendor/` instead of the checkout. The other folder still supplies what neither the project nor its dependencies declare.
 - **Files added while the server runs rank by where they live.** A class, function or constant in a file created after startup, such as one added under `vendor/` or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.
@@ -796,8 +796,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and stability
 
-- **Many conditional changes to a Doctrine query builder no longer stall analysis.** A builder changed in a long run of `if` blocks, such as fifteen optional `addSelect()` calls, could take over a minute to analyse, even from another file. It is now quick, and the builder is still typed as the builder, though its results are no longer typed by the DQL once the branches build too many different queries. Contributed by @Beehtrix.
-- **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second.
+- **Many conditional changes to a Doctrine query builder no longer stall analysis.** A builder changed in a long run of `if` blocks, such as fifteen optional `addSelect()` calls, could take over a minute to analyse, even from another file. It is now quick, and the builder is still typed as the builder, though its results are no longer typed by the DQL once the branches build too many different queries. Contributed by @Beehtrix. Reported by @francma.
+- **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second. Reported by @itsmewes and @fapdash.
 - **Very long expressions no longer crash the server.** A generated file holding an expression of tens of thousands of `.`, `+`, `&&` or `||` operators, or a fluent chain of thousands of calls, is indexed and analysed instead of overflowing the stack, in the editor and in `analyze`. A chain of 4,000 calls is checked in under a second instead of 49.
 - **Closures nested in generic call arguments no longer slow analysis down sharply.** A file that passes closures to a templated function, each inside the body of the one before, is analysed in a fraction of the time it used to take as the nesting deepens.
 - **A corrupt `.phar` no longer crashes the server.** An archive whose header claims more files than it holds is skipped during indexing instead of aborting the process. Reported by @bhavyamalhotra2210.
@@ -815,7 +815,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Editing and navigation
 
 - **Named arguments follow the parameter they name.** A label such as `name:` in `new SelectField(name: 'x')` or `$field->render(name: 'x')` jumps to the parameter it fills, hovers as it, highlights with it, shows up in its references, and renames with it. When that parameter promotes a property, the label moves with the property as well. Contributed by @AbyssWaIker.
-- **Signature help for invokable objects.** Calling an object, as in `$action('x')`, `app(TestAction::class)('x')` or `(new TestAction())('x')`, shows the parameters of its `__invoke()` method, and the arguments are checked against them.
+- **Signature help for invokable objects.** Calling an object, as in `$action('x')`, `app(TestAction::class)('x')` or `(new TestAction())('x')`, shows the parameters of its `__invoke()` method, and the arguments are checked against them. Reported by @beholdr.
 - **`use` imports fold.** A file's block of `use` statements folds as one region, the same way a method body does. It is reported as an imports region, so `"editor.foldingImportsByDefault": true` in VS Code opens files with it already folded. Contributed by @tim-bezhashvyly.
 
 #### Diagnostics
@@ -834,8 +834,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Go to a global class's member from a file with a same-named class.** `\Tag::make()` written in a file that declares `App\Tag` now jumps to the global `Tag`, not the class in the current file.
-- **Linux binary crashing on older x86_64 CPUs.** The 1.0.0 Linux x86_64 binary stopped at startup with "Illegal instruction" on processors without AVX2. Release binaries for x86_64 run on any 64-bit x86 CPU again.
-- **Completion after a heredoc or nowdoc closed mid-line.** A heredoc or nowdoc whose closing label is followed by more code on the same line, as in `User::raw(<<<'SQL' … SQL);`, no longer stops completion for the rest of the file.
+- **Linux binary crashing on older x86_64 CPUs.** The 1.0.0 Linux x86_64 binary stopped at startup with "Illegal instruction" on processors without AVX2. Release binaries for x86_64 run on any 64-bit x86 CPU again. Reported by @zobo.
+- **Completion after a heredoc or nowdoc closed mid-line.** A heredoc or nowdoc whose closing label is followed by more code on the same line, as in `User::raw(<<<'SQL' … SQL);`, no longer stops completion for the rest of the file. Reported by @zweimach.
 - **Trailing comments no longer fold the code beside them.** Comments at the end of consecutive lines of code, as in `$a = 1; // first`, used to fold as a comment block that hid the code on the following lines.
 - **Framework names passed to a nullable or union receiver.** A template, service, route or other name passed to a call on a `?Factory` or `Factory|Mailer` receiver now navigates, completes and is checked the same as one on a plain `Factory`.
 
@@ -849,7 +849,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Command line
 
-- **Filter `analyze` by diagnostic code.** `--code unused_import` reports only that code and `--exclude-code unused_import` leaves it out. Both are repeatable and work with `--severity` and every output format. Contributed by @stubbedev.
+- **Filter `analyze` by diagnostic code.** `--code unused_import` reports only that code and `--exclude-code unused_import` leaves it out. Both are repeatable and work with `--severity` and every output format. Contributed by @stubbedev. Reported by @nguyentranchung.
 - **`fix` replaces deprecated calls.** The new `deprecated_usage` rule rewrites every call to a function or method whose `#[Deprecated(replacement: "...")]` names a replacement, across the whole project. An import the rewrite leaves unused is removed in the same run.
 
 #### Editing and navigation
@@ -859,7 +859,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Go to declaration.** On a method call or a method's own declaration, go-to-declaration jumps to the interface or abstract method it implements. Where there is none, it lands where go-to-definition does.
 - **Go to an included file.** Go-to-definition on the path of a `require` or `include`, such as `require __DIR__ . '/db.php'`, opens the file, as do the other paths that are document links, for editors that do not follow document links. Paths required inside an array or a call's arguments are links too.
 - **Format selection.** Formatting a selection reformats only the lines it covers, with whichever formatter the project uses, in PHP files and Blade templates alike.
-- **Alias an import, or remove its alias.** On a `use` statement, a code action imports the class under an alias, such as `use Illuminate\Database\Eloquent\Collection as EloquentCollection;`, and switches every name in the file that reaches it through the import. On an aliased import, another removes the alias and switches them back. Renaming an alias, in the `use` statement or anywhere the file writes it, renames it in that file only and leaves the class alone. None of these go ahead when the new name would clash with one the file already uses.
+- **Alias an import, or remove its alias.** On a `use` statement, a code action imports the class under an alias, such as `use Illuminate\Database\Eloquent\Collection as EloquentCollection;`, and switches every name in the file that reaches it through the import. On an aliased import, another removes the alias and switches them back. Renaming an alias, in the `use` statement or anywhere the file writes it, renames it in that file only and leaves the class alone. None of these go ahead when the new name would clash with one the file already uses. Reported by @DarkGhostHunter.
 
 #### Diagnostics
 
@@ -874,8 +874,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unknown named arguments.** A named argument no parameter of the function, method or constructor takes, as in `$mailer->send(subjct: 'Hi')`, `new Length(mni: 3)` or an attribute such as `#[Assert\Length(mni: 3)]`, is reported, the same error PHP throws. A call that reaches `__call` or `__callStatic`, which accepts any name, is left alone.
 - **Docblock tags that drop a nullable hint's `null`.** A `@param string $name` on a `?string $name` parameter, or a `@return string` on a `?string` return type, gets a hint, and the "Update docblock" action adds the `|null`. A tag that refines the type, such as `@param non-empty-string`, is left alone.
 - **Switch diagnostics off.** `enabled = false` under `[diagnostics]` turns off every diagnostic in the editor, external tools included, for projects where you only want completion and navigation. `analyze` still reports everything. `phpantom_lsp init` asks about it first, along with every other diagnostic setting.
-- **Leave out mismatches some members of a union fit.** With `partial-union-mismatches = false` under `[diagnostics]`, an argument, return value or property assignment such as an `array|string` passed to a `string` parameter is no longer reported. Only a value no member of which fits is. On by default.
-- **Check type mismatches against native types only.** With `docblock-type-mismatches = false` under `[diagnostics]`, an argument, return value or property assignment is only reported when it breaks the native type and would throw a `TypeError`. Mismatches against outdated docblocks in legacy code no longer bury the real errors. On by default.
+- **Leave out mismatches some members of a union fit.** With `partial-union-mismatches = false` under `[diagnostics]`, an argument, return value or property assignment such as an `array|string` passed to a `string` parameter is no longer reported. Only a value no member of which fits is. On by default. Reported by @kereszturi-kevin.
+- **Check type mismatches against native types only.** With `docblock-type-mismatches = false` under `[diagnostics]`, an argument, return value or property assignment is only reported when it breaks the native type and would throw a `TypeError`. Mismatches against outdated docblocks in legacy code no longer bury the real errors. On by default. Reported by @kereszturi-kevin.
 - **Members only some classes of a union declare.** With `partial-union-members = true` under `[diagnostics]`, a method or property that some classes of a union declare and others do not is reported, the way PHPStan reports it at level 7. Off by default.
 - **`#[\Override]` with nothing to override.** A method or property marked `#[\Override]` that no parent class or interface declares is reported, the same fatal error PHP raises when it loads the class.
 - **Conflicting trait properties.** A class that gets the same property from two traits, or from a trait and its own body, with a different type, visibility, modifier or default is reported, the same fatal error PHP raises when it loads the class.
@@ -938,11 +938,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Symfony constraint options in validation mappings.** The options a YAML or XML validation mapping gives a constraint, such as `min` in `- Length: { min: 2 }` or an XML `<option name="min">`, complete from the options the constraint takes. An option it does not take, such as `mni`, is reported.
 - **Symfony serializer groups.** A group named in the `groups` of a serialization context, from `serialize()`, `normalize()`, and a controller's `json()` to `#[Context]` and `#[MapRequestPayload]`, completes, jumps to every `#[Groups]` and serializer mapping that puts a member in it, and lists its references.
 - **Rename reaches YAML and XML configuration.** Renaming a class, a controller action, or a namespace rewrites its occurrences in Symfony and Doctrine configuration in the spelling each file uses, escaped backslashes included, and the rename can be started from the configuration file itself. When a namespace's directory moves with it, the `resource:` and `exclude:` paths that point into it follow. Contributed by @sidux.
-- **Symfony service IDs and container parameters.** In a Symfony project, a service ID or parameter declared in YAML, XML, or a PHP configurator completes, jumps to its declaration, and lists its references wherever configuration or code names it, from `@app.mailer` and `%app.sender%` to `$container->get()` and `#[Autowire]`. An application's own `app.` name that nothing declares is reported. Contributed by @sidux.
+- **Symfony service IDs and container parameters.** In a Symfony project, a service ID or parameter declared in YAML, XML, or a PHP configurator completes, jumps to its declaration, and lists its references wherever configuration or code names it, from `@app.mailer` and `%app.sender%` to `$container->get()` and `#[Autowire]`. An application's own `app.` name that nothing declares is reported. Contributed by @sidux. Reported by @Bleksak.
 - **Symfony services that bundles and the container builder declare.** The service IDs and parameters an installed bundle declares in its own configuration complete, jump to their declaration, and type `$container->get()`, and so do the ones a kernel, an extension, or a compiler pass declares with `register()`, `setAlias()`, `setDefinition()`, `setParameter()`, or `getKernelParameters()`. A parameter set under a name built at runtime, like `'app.' . $key`, leaves the names it can produce unreported. A configurator's `parent()` and the `%name%` placeholders in its arguments are read as the service and parameter they name.
-- **Symfony route names.** In a Symfony project, a route name declared by a `#[Route]` attribute, the routing YAML or XML, or a PHP routing configurator completes, jumps to its declaration, and lists its references wherever a controller or a Twig template builds a URL to it, from `generateUrl()` and `redirectToRoute()` to `path()` and `url()`. Names are followed through the imports that load them, bundles' own routing files included, along with the ones Symfony derives from a route, such as `contact.en` for a localized one. A route name nothing declares is reported, unless the router is configured to load its routes some other way. Contributed by @sidux.
-- **Symfony translations.** In a Symfony project, a translation key declared in a YAML or XLIFF catalogue completes, jumps to its entry in every locale, and lists its references wherever PHP or a Twig template translates it, from `trans()`, `TranslatableMessage`, and `t()` to the `trans` filter. A key is looked up in the domain the call names, and a domain jumps to its catalogues. A key spelled like one (`demo.title`) that nothing declares is reported, in a domain the project's own catalogues hold and no installed bundle ships. Contributed by @sidux.
-- **Symfony Twig templates.** In a Symfony project, a template name completes, jumps to its file, and lists its references wherever a controller, an email, or another template names it, from `render()` and `#[Template]` to `extends` and `include`. A template the application's `templates/` directory does not hold is reported, with a quick fix that creates it, unless the project has a Twig loader of its own that could serve it. Contributed by @sidux.
+- **Symfony route names.** In a Symfony project, a route name declared by a `#[Route]` attribute, the routing YAML or XML, or a PHP routing configurator completes, jumps to its declaration, and lists its references wherever a controller or a Twig template builds a URL to it, from `generateUrl()` and `redirectToRoute()` to `path()` and `url()`. Names are followed through the imports that load them, bundles' own routing files included, along with the ones Symfony derives from a route, such as `contact.en` for a localized one. A route name nothing declares is reported, unless the router is configured to load its routes some other way. Contributed by @sidux. Reported by @Bleksak.
+- **Symfony translations.** In a Symfony project, a translation key declared in a YAML or XLIFF catalogue completes, jumps to its entry in every locale, and lists its references wherever PHP or a Twig template translates it, from `trans()`, `TranslatableMessage`, and `t()` to the `trans` filter. A key is looked up in the domain the call names, and a domain jumps to its catalogues. A key spelled like one (`demo.title`) that nothing declares is reported, in a domain the project's own catalogues hold and no installed bundle ships. Contributed by @sidux. Reported by @Bleksak.
+- **Symfony Twig templates.** In a Symfony project, a template name completes, jumps to its file, and lists its references wherever a controller, an email, or another template names it, from `render()` and `#[Template]` to `extends` and `include`. A template the application's `templates/` directory does not hold is reported, with a quick fix that creates it, unless the project has a Twig loader of its own that could serve it. Contributed by @sidux. Reported by @Bleksak.
 - **Names a lookup is written to miss.** A route, template, or container parameter looked up inside a `try` that catches the exception a missing name throws, or on a router or Twig environment the file builds itself as tests do, is not reported as unknown.
 - **Symfony forms, validation, and bundle configuration.** In a Symfony project, a form field and a property in a YAML or XML validation mapping jump to the data-class property they name and show up in its references and renames, and a form field completes from that class. A validation constraint jumps to its class. A bundle configuration key in `config/packages/` completes, jumps to the key the bundle's own configuration schema declares, and lists its references. Contributed by @sidux.
 - **Symfony events and Messenger.** In a Symfony project, an event name dispatched by `dispatch()` completes, jumps to every listener that subscribes to it, whether through `#[AsEventListener]`, `getSubscribedEvents()`, or a `kernel.event_listener` tag, and lists its references. The method a subscription names jumps to the method, and one that does not exist is reported. A Messenger bus name jumps to its declaration in the Messenger configuration and completes, and one the configuration does not declare is reported. A CodeLens on a message class opens the handlers that receive it, and one on a handler opens its message. Contributed by @sidux.
@@ -961,13 +961,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Doctrine entities and repositories link to each other.** In a Doctrine project, a CodeLens on an entity opens its repository, and one on a repository opens its entity, found through the YAML or XML mapping or the usual naming convention. Contributed by @sidux.
 - **Doctrine `getRepository()` returns the entity's own repository.** `$entityManager->getRepository(User::class)` is typed as the repository the entity's `#[ORM\Entity(repositoryClass: ...)]` attribute or its YAML or XML mapping names, so the repository's own methods complete, navigate, and are checked.
 - **Doctrine entity fields in repository calls.** A repository answers `findBy<Field>()`, `findOneBy<Field>()`, and `countBy<Field>()` for each field its entity maps with attributes or an XML or YAML mapping, typed by the entity. The keys of `findBy()`, `findOneBy()`, and `count()` complete the mapped fields, jump to their properties, and show up in find references, and a field or finder the entity does not map is reported.
-- **Doctrine DQL.** Entity classes and fields in a `createQuery()` string or a query builder's `from()`, `join()`, `where()` and the rest complete, jump to their classes and properties, and show up in find references and renames. An entity class that does not exist, or a field its entity does not map, is reported.
+- **Doctrine DQL.** Entity classes and fields in a `createQuery()` string or a query builder's `from()`, `join()`, `where()` and the rest complete, jump to their classes and properties, and show up in find references and renames. An entity class that does not exist, or a field its entity does not map, is reported. Reported by @Bleksak.
 - **Doctrine query results typed by their DQL.** A query from `createQuery()` or a query builder is typed by what its DQL selects, so `getResult()` and the other result methods return the selected entities or a shape of the selected fields, keyed by the `INDEX BY` field when there is one. An `UPDATE` or `DELETE` returns the number of rows it affects. A query builder keeps its DQL when it is held in a variable, changed in a branch, or returned by a method that sets it up.
 - **DQL aggregates, functions, and `NEW` typed.** A `COUNT()` in a query's `SELECT` is an `int<0, max>`, a string function or a `CASE` of strings is a `string`, and a `NEW Dto(...)` row is a `Dto`. An expression whose value depends on the database driver, like `SUM()`, is typed for the driver the project connects with, and stays `mixed` when that is not known. When a query aggregates without a `GROUP BY`, its other columns may be `null`.
 
 #### Twig templates
 
-- **Twig templates outside Symfony.** In any project that uses Twig, from Drupal and Craft to an application that builds its own `Twig\Environment`, a template name completes, jumps to its file, and lists its references wherever PHP renders it or another template extends or includes it, and a name no template holds is reported. The template directories are found from the names the templates reference, with no configuration, and `.html` templates work as well as `.twig` ones. A name that several themes hold jumps to each of them.
+- **Twig templates outside Symfony.** In any project that uses Twig, from Drupal and Craft to an application that builds its own `Twig\Environment`, a template name completes, jumps to its file, and lists its references wherever PHP renders it or another template extends or includes it, and a name no template holds is reported. The template directories are found from the names the templates reference, with no configuration, and `.html` templates work as well as `.twig` ones. A name that several themes hold jumps to each of them. Reported by @Bleksak.
 - **Unknown names in Twig templates.** A template, route name, or translation key that nothing declares is now reported in the Twig template that names it, as it is in PHP, with the quick fixes that change a template name or create the missing template. Creating or deleting a template updates the warnings in the open files that name it.
 - **Twig blocks.** In any project that uses Twig, a block jumps to the block it overrides, however many templates up, and a block that overrides nothing jumps to the templates that override it. `block()` and `parent()` jump to the block they render, find references lists a block across the templates that extend, use, or embed each other, and the blocks a template can override complete after `{% block`.
 - **Twig filters and functions.** In any project that uses Twig, a filter or function jumps to the PHP method or function behind it, whether the project's own extension declares it or Twig and the packages it installs do, and its hover shows that signature. Filters complete after `|` and functions where an expression starts, and a name no extension declares is reported.
@@ -975,17 +975,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Drupal
 
-- **Drupal services.** In a Drupal project, the service IDs and container parameters that core, contributed, and custom modules declare in their `*.services.yml` complete, jump to their declaration, and list their references wherever a services file, `$container->get()`, or `\Drupal::service()` names them, and a lookup is typed by the class the service is built from, or by the class or interface a lookup names by `::class`. A service a module's service provider builds from a class of its own, as the language module does with `language_manager`, is typed as either class. Rename leaves core and contributed extensions alone, as it does vendor code. Contributed by @giuseppe-esposito-87.
-- **Drupal entity types.** In a Drupal project, an entity type ID declared by an entity class's attribute or annotation completes, jumps to its declaration, and lists its references wherever the entity type manager is asked for it, and `getStorage()` is typed as that entity type's storage, so `load()`, `loadMultiple()`, `create()`, and the other loads return the entity class. An entity query started by `\Drupal::entityQuery()` or a storage's `getQuery()` gives the IDs of that entity type, or their number after `count()`. Test code also sees the entity types its test modules declare. Contributed by @giuseppe-esposito-87.
-- **Drupal hooks.** In a Drupal project, a hook implementation, procedural or by `#[Hook]`, jumps to the hook's `*.api.php` documentation and to the calls that fire it, core's computed hook names included, and an invocation jumps to the implementations it reaches. Hook names and implementations complete with their documented signature, and an implementation's untyped parameters take the documented types, narrowed to the entity class for a hook of one entity type. Hover on an implementation's name or `#[Hook]` shows the hook's documented signature and docblock. Contributed by @giuseppe-esposito-87.
-- **Drupal sites in any layout.** Modules and themes grouped in folders of their own, kept directly under `modules/` or `themes/`, or shipped inside an install profile are now indexed even when `.gitignore` leaves them out, so they work like those in `contrib/` and `custom/`. A site that keeps `core/` beside its `composer.json`, or a Drupal tree opened without any `composer.json`, is now recognized as a Drupal site. Contributed by @giuseppe-esposito-87.
-- **Drupal route names.** In a Drupal project, a route declared by a routing file, a `#[Route]` attribute, or a route builder completes, jumps to its declaration, and lists its references wherever code, a links file, or a template names it, from `Url::fromRoute()`, `$this->redirect()`, and `$form_state->setRedirect()` to `route_name:` and `path()`. A route name nothing declares is reported. The parameter keys those calls, links files, and templates pass jump to the placeholder of the route's path and complete from it, and a controller's parameter is typed as the entity Drupal upcasts it to, with a warning when a controller's type hint unrelated to the entity keeps Drupal from upcasting it. Contributed by @giuseppe-esposito-87.
-- **Drupal permissions and configuration.** In a Drupal project, a permission name completes from every permissions file, jumps to its declaration, and shows its title and description on hover, wherever an access check, a route's `_permission` requirement, or an entity type's `admin_permission` names it. A configuration name in `\Drupal::config()`, the config factory, a config form, or a `#config_target` completes and jumps to the default configuration and the schema entry that declare it, and the keys a configuration object's `get()`, `set()`, and `clear()` read complete from its schema one level at a time and jump to their schema line. Contributed by @giuseppe-esposito-87.
-- **Drupal render arrays, theme hooks, and libraries.** In a Drupal project, theme hook, render element, and library names complete, jump to their declaration, and show it on hover wherever render arrays, templates, and libraries or theme info files write them, and a theme hook also leads to its templates and each theme's override. A theme hook's templates receive its variables, typed by what the render arrays pass. A render element or library nothing declares is reported. Contributed by @giuseppe-esposito-87.
-- **Drupal plugin IDs.** In a Drupal project, the plugin types plugin managers declare are read from the managers themselves, so blocks, field types, widgets, formatters, constraints, and every other plugin type, core's and contributed modules' included, work alike. A plugin ID completes, jumps to the plugin class, and shows its manager on hover wherever a plugin manager's `createInstance()`, `getDefinition()`, or `hasDefinition()`, `BaseFieldDefinition::create()`, a field's display options, or `addConstraint()` names it, and a derivative ID leads to its base plugin. `createInstance()` is typed as the plugin's class, and go to implementation and the implementation code lens on a plugin manager, or on an interface only one manager implements, list its plugins.
+- **Drupal services.** In a Drupal project, the service IDs and container parameters that core, contributed, and custom modules declare in their `*.services.yml` complete, jump to their declaration, and list their references wherever a services file, `$container->get()`, or `\Drupal::service()` names them, and a lookup is typed by the class the service is built from, or by the class or interface a lookup names by `::class`. A service a module's service provider builds from a class of its own, as the language module does with `language_manager`, is typed as either class. Rename leaves core and contributed extensions alone, as it does vendor code. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal entity types.** In a Drupal project, an entity type ID declared by an entity class's attribute or annotation completes, jumps to its declaration, and lists its references wherever the entity type manager is asked for it, and `getStorage()` is typed as that entity type's storage, so `load()`, `loadMultiple()`, `create()`, and the other loads return the entity class. An entity query started by `\Drupal::entityQuery()` or a storage's `getQuery()` gives the IDs of that entity type, or their number after `count()`. Test code also sees the entity types its test modules declare. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal hooks.** In a Drupal project, a hook implementation, procedural or by `#[Hook]`, jumps to the hook's `*.api.php` documentation and to the calls that fire it, core's computed hook names included, and an invocation jumps to the implementations it reaches. Hook names and implementations complete with their documented signature, and an implementation's untyped parameters take the documented types, narrowed to the entity class for a hook of one entity type. Hover on an implementation's name or `#[Hook]` shows the hook's documented signature and docblock. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal sites in any layout.** Modules and themes grouped in folders of their own, kept directly under `modules/` or `themes/`, or shipped inside an install profile are now indexed even when `.gitignore` leaves them out, so they work like those in `contrib/` and `custom/`. A site that keeps `core/` beside its `composer.json`, or a Drupal tree opened without any `composer.json`, is now recognized as a Drupal site. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal route names.** In a Drupal project, a route declared by a routing file, a `#[Route]` attribute, or a route builder completes, jumps to its declaration, and lists its references wherever code, a links file, or a template names it, from `Url::fromRoute()`, `$this->redirect()`, and `$form_state->setRedirect()` to `route_name:` and `path()`. A route name nothing declares is reported. The parameter keys those calls, links files, and templates pass jump to the placeholder of the route's path and complete from it, and a controller's parameter is typed as the entity Drupal upcasts it to, with a warning when a controller's type hint unrelated to the entity keeps Drupal from upcasting it. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal permissions and configuration.** In a Drupal project, a permission name completes from every permissions file, jumps to its declaration, and shows its title and description on hover, wherever an access check, a route's `_permission` requirement, or an entity type's `admin_permission` names it. A configuration name in `\Drupal::config()`, the config factory, a config form, or a `#config_target` completes and jumps to the default configuration and the schema entry that declare it, and the keys a configuration object's `get()`, `set()`, and `clear()` read complete from its schema one level at a time and jump to their schema line. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal render arrays, theme hooks, and libraries.** In a Drupal project, theme hook, render element, and library names complete, jump to their declaration, and show it on hover wherever render arrays, templates, and libraries or theme info files write them, and a theme hook also leads to its templates and each theme's override. A theme hook's templates receive its variables, typed by what the render arrays pass. A render element or library nothing declares is reported. Contributed by @giuseppe-esposito-87. Reported by @syntlyx.
+- **Drupal plugin IDs.** In a Drupal project, the plugin types plugin managers declare are read from the managers themselves, so blocks, field types, widgets, formatters, constraints, and every other plugin type, core's and contributed modules' included, work alike. A plugin ID completes, jumps to the plugin class, and shows its manager on hover wherever a plugin manager's `createInstance()`, `getDefinition()`, or `hasDefinition()`, `BaseFieldDefinition::create()`, a field's display options, or `addConstraint()` names it, and a derivative ID leads to its base plugin. `createInstance()` is typed as the plugin's class, and go to implementation and the implementation code lens on a plugin manager, or on an interface only one manager implements, list its plugins. Reported by @syntlyx.
 - **Unknown Drupal plugins.** In a Drupal project, a plugin ID that `createInstance()`, `getDefinition()`, `BaseFieldDefinition::create()`, a field's display options, or `addConstraint()` names is reported when no plugin of its type declares it. A derivative of a declared plugin, a lookup the code checks with `hasDefinition()` first, a lookup in a file that may catch the exception a missing plugin throws, a plugin manager that finds plugins its own way, and test code are left alone.
 - **Unknown Drupal services.** In a Drupal project, a service ID that `\Drupal::service()` or a container's `get()` looks up is reported when no services file declares it and no service provider, compiler pass, or other PHP code could define it. A lookup the code checks with `has()` first, one that runs only when `moduleExists()` finds a module the site lacks, or one in a file that may catch the exception a missing service throws, is left alone, and so is test code.
-- **Drupal annotations without imports.** In a Drupal project, an annotation on a plugin class that no `use` imports, such as `@Block` or `@Translation`, jumps to its class, shows it on hover, and is found by Find References, wherever Drupal's plugin discovery would find it.
+- **Drupal annotations without imports.** In a Drupal project, an annotation on a plugin class that no `use` imports, such as `@Block` or `@Translation`, jumps to its class, shows it on hover, and is found by Find References, wherever Drupal's plugin discovery would find it. Reported by @syntlyx.
 - **Controller methods of a Drupal service.** In a routing file, the method of a `_controller` or `_title_callback` written as `service:method` jumps to the method of the service's class, completes from its public methods, and is listed among the method's references.
 - **Drupal form and render callbacks.** In a Drupal project, a callback named in a form or render array, such as a `#submit`, `#validate`, `#pre_render`, or `#ajax` callback, jumps to its method or function, completes, shows it on hover, is renamed with it, and lists its references. A callback that names nothing, or that cannot be called, is reported. Contributed by @giuseppe-esposito-87.
 - **Drupal event subscribers.** In a Drupal project, event subscribers are read as they are in Symfony: the methods a subscriber's map names navigate and are checked, and an event name passed to the event dispatcher completes and leads to the constant that names it, if any, and to every subscription that listens to it. Contributed by @giuseppe-esposito-87.
@@ -1020,7 +1020,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Tempest
 
-- **Tempest View templates.** In a Tempest project, PHP expressions in `.view.php` templates use imports and `@var` annotations for completion, hover, navigation, and diagnostics, and infer the data that callers, components, custom View objects, and slots pass in. Component tags, their attributes, dynamic components, and view paths complete and navigate, following the project's discovery configuration, named data passed to `view()` completes from the template's inputs, and hover explains the built-in components and directives. Contributed by @shuvroroy.
+- **Tempest View templates.** In a Tempest project, PHP expressions in `.view.php` templates use imports and `@var` annotations for completion, hover, navigation, and diagnostics, and infer the data that callers, components, custom View objects, and slots pass in. Component tags, their attributes, dynamic components, and view paths complete and navigate, following the project's discovery configuration, named data passed to `view()` completes from the template's inputs, and hover explains the built-in components and directives. Contributed by @shuvroroy. Reported by @kv-codec.
 - **Tempest routes.** Route actions and URI placeholders complete and navigate, including custom route attributes, decorators that add a URI prefix, and paths without a leading slash. Renaming an action parameter updates its placeholders and the named arguments of `uri()`. Contributed by @shuvroroy.
 - **Tempest models and queries.** `query(Book::class)` keeps its results typed as `Book` through fluent calls, and model properties complete and navigate in typed query builders and model helpers, forwarded named arguments and array keys included. Contributed by @shuvroroy.
 - **Container invocation arguments.** The named arguments `Container::invoke()` and the `invoke()` helper forward complete from the callable's parameters and go to them. Contributed by @shuvroroy.
@@ -1029,19 +1029,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Unknown configuration keys are reported.** A key in `.phpantom.toml` or the global config that PHPantom does not know, such as a typo, is reported with its file instead of silently doing nothing. The editor shows a warning when the config loads, and `analyze`, `fix`, `format`, and `move` print one per key. The rest of the config still applies.
 - **Switch inlay hints off by kind.** `parameter-names = false` or `closure-types = false` under `[inlay-hints]` hides parameter name hints at call sites or inferred types on closures, without touching other extensions' hints. Editor extensions can pass the same toggles, and changes apply to open files right away.
-- **Index files the workspace scan skips.** List files and directories under `[indexing] include` in `.phpantom.toml` to index them even though they are hidden or gitignored, such as Castor's `.castor/` tasks and its generated `.castor.stub.php`. Their symbols then complete, resolve, and stop being reported as unknown. A path inside the workspace is treated as project code, and one outside it as a library, like `vendor/`. See [configuration.md](configuration.md#extra-include-paths). Contributed by @joelwurtz.
+- **Index files the workspace scan skips.** List files and directories under `[indexing] include` in `.phpantom.toml` to index them even though they are hidden or gitignored, such as Castor's `.castor/` tasks and its generated `.castor.stub.php`. Their symbols then complete, resolve, and stop being reported as unknown. A path inside the workspace is treated as project code, and one outside it as a library, like `vendor/`. See [configuration.md](configuration.md#extra-include-paths). Contributed by @joelwurtz. Reported by @syntlyx.
 - **Stubs that override.** List stub files and directories under `[stubs] paths` in `.phpantom.toml`, and what they declare wins over every other declaration of the same name, PHP's own built-in stubs included. Use it for hand-written stubs of a PHP extension or to correct a signature you disagree with. Stub files are never analysed or edited, and an editor extension can pass a bundled stubs directory the same way. See [configuration.md](configuration.md#stubs).
 - **The other folders of a multi-root workspace resolve.** Classes, functions, and constants declared in another folder of the editor's workspace now complete, resolve, and jump to their declaration from this one. That folder is treated as a library, like `vendor/`, so its own diagnostics and renames stay with the folder itself. Adding or removing a folder takes effect without a restart.
-- **Stub packages installed with Composer.** A stub package such as `php-stubs/wordpress-stubs` or `php-stubs/woocommerce-stubs` works like a `[stubs]` path with nothing to configure, so WordPress and WooCommerce functions and classes resolve in a theme or plugin that requires them. An installed `jetbrains/phpstorm-stubs` takes over PHP's own functions and classes, and go-to-definition on a built-in opens it there. Installing, updating, or removing a package takes effect without a restart.
+- **Stub packages installed with Composer.** A stub package such as `php-stubs/wordpress-stubs` or `php-stubs/woocommerce-stubs` works like a `[stubs]` path with nothing to configure, so WordPress and WooCommerce functions and classes resolve in a theme or plugin that requires them. An installed `jetbrains/phpstorm-stubs` takes over PHP's own functions and classes, and go-to-definition on a built-in opens it there. Installing, updating, or removing a package takes effect without a restart. Reported by @0smr.
 - **Turn formatting off.** `enabled = false` under `[formatting]` in `.phpantom.toml` stops PHPantom from formatting, built-in formatter included. Contributed by @enwi.
 
 ### Changed
 
 #### Behaviour
 
-- **The outline shows each declaration's modifiers.** Every class, method, property and constant in the outline is described with its modifiers first, such as `private readonly Gateway` or `final`, so an editor can tell public members from private ones. Editors that label outline entries from the source, like Zed, show `private function charge` instead of a bare `charge`.
-- **Completing a class whose name is already imported adds an aliased import.** With `use Illuminate\Support\Collection;` in place, completing Eloquent's `Collection` now imports it as `EloquentCollection` and inserts that, instead of writing out its fully qualified name. Classes under a `Contracts` namespace take a `Contract` suffix instead, like `JsonableContract`. Renaming or moving a class into a name the file already imports picks its alias the same way.
-- **A type mismatch that only a possible `null` or `false` causes is no longer reported by default.** Passing a `string|false` to a `string` parameter, returning it from a `string` function or assigning it to a `string` property only fails if the value turns out empty. Set `possibly-empty-mismatches = true` under `[diagnostics]` to report these as errors. It replaces `downgrade-nullable-argument-mismatch`, which is gone. A mismatch where some other member fails is still reported. Contributed by @stubbedev.
+- **The outline shows each declaration's modifiers.** Every class, method, property and constant in the outline is described with its modifiers first, such as `private readonly Gateway` or `final`, so an editor can tell public members from private ones. Editors that label outline entries from the source, like Zed, show `private function charge` instead of a bare `charge`. Reported by @aszenz.
+- **Completing a class whose name is already imported adds an aliased import.** With `use Illuminate\Support\Collection;` in place, completing Eloquent's `Collection` now imports it as `EloquentCollection` and inserts that, instead of writing out its fully qualified name. Classes under a `Contracts` namespace take a `Contract` suffix instead, like `JsonableContract`. Renaming or moving a class into a name the file already imports picks its alias the same way. Reported by @DarkGhostHunter.
+- **A type mismatch that only a possible `null` or `false` causes is no longer reported by default.** Passing a `string|false` to a `string` parameter, returning it from a `string` function or assigning it to a `string` property only fails if the value turns out empty. Set `possibly-empty-mismatches = true` under `[diagnostics]` to report these as errors. It replaces `downgrade-nullable-argument-mismatch`, which is gone. A mismatch where some other member fails is still reported. Contributed by @stubbedev. Reported by @DarkGhostHunter.
 - **Pull diagnostics are advertised to every client.** Editors and tools that check the server's capabilities now see pull diagnostic support even when they don't declare it themselves, and a pull returns the diagnostics last published. Editors without pull support still receive pushed diagnostics as before.
 - **laravel-ide-helper files come back through `include`.** To index `_ide_helper.php` or `_ide_helper_models.php`, list them under `[indexing] include`. A leading `!` in `[indexing] exclude` no longer does it, since `!` now only undoes your own exclude patterns.
 - **Diagnostic messages read the same way across every check.** Names are written the way PHP spells them, without quotes (`Class App\Models\User not found`, `Unused variable $total`), members carry their class (`Method App\Models\User::save() not found`), string values stay quoted, and type mismatches read `expects X, got Y`. An `[[diagnostics.ignore]]` rule that matches on `message` may need updating; one that matches on `identifier` keeps working.
@@ -1126,7 +1126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Variables reassigned further down a `do`-`while` body.** Completion and hover inside a `do { … } while (…)` loop now see the type a variable is given further down the body, which is what it holds on every iteration after the first, the same as in the other loops.
 - **Static calls through a variable holding one of several class names.** In `$cls::make()`, where `$cls` may be `Apple::class` or `Pear::class`, the result now includes what `Pear` returns when it only answers the call through `__callStatic`.
 - **Integer literals too large for `int`.** A constant set to an integer past `PHP_INT_MAX`, such as `const BIG = 99999999999999999999;`, is now a `float`, the way PHP reads it, instead of an `int`.
-- **Untyped methods reached through long call chains.** A method without a declared return type that was first reached at the end of a long chain of such methods no longer stays untyped everywhere else it is called, so members used on its result are checked again.
+- **Untyped methods reached through long call chains.** A method without a declared return type that was first reached at the end of a long chain of such methods no longer stays untyped everywhere else it is called, so members used on its result are checked again. Reported by @petrovo-as.
 - **Static properties holding non-class values.** `Foo::$files` declared as `string[]` is now read as that array everywhere, instead of as an instance of `Foo`.
 - **Inherited constants defined with `self::` or `parent::`.** A constant such as `const B = self::A;` read through a subclass now holds the value from the class that declares it, as PHP does, instead of the subclass's override of `A`.
 - **Class constants set to `Foo::class`.** A constant such as `const SOURCE = Defaults::class;` now holds the class's name, so `$class = Settings::SOURCE;` followed by `new $class()` or `$class::MODE` resolves. A constant set to an enum's `::class` no longer reads as one of the enum's cases.
@@ -1148,6 +1148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Truthiness checks on untyped and `mixed` values.** Inside `if ($x)` or `if (!empty($x['key']))`, a value of unknown type is known to be truthy, so passing it to a function like `array_reduce()`, whose result is only `null` for an empty array, no longer reports that `null`.
 - **Arrays filled by key in a loop with an inner loop.** An array written at every value of a literal list, as in `foreach ([1, 2, 3] as $node) { $labels[$node] = 0; … }`, now keeps every key required when the body also holds a nested loop or `switch`, so reading `$labels[1]` afterwards no longer adds `null`. A `continue` that only skips the inner loop no longer counts as skipping the write.
 - **Breaking out of two loops from a loop over a plain `array`.** A `break 2` inside a `foreach` over an untyped `array` now carries the values it set past the outer loop. On the outer loop's later passes the inner loop no longer judged that branch impossible from a stale value of its loop variable.
+- **A ternary inside the object of a property access narrows its branches.** In `($a ?? $reg->get(($r = realpath($p)) ? $r : $p))?->text`, `$r` in the truthy branch is a `string` rather than `string|false`, so passing it on is no longer reported. Reported by @phcorp.
 - **Integers cast from a `ctype_digit()`-checked value.** After `ctype_digit($delay)` passes, `(int) $delay` and `intval($delay)` are known not to be negative, so passing them to a parameter such as `sleep()`'s `int<0, max>` is no longer reported.
 - **`ctype_digit()` narrows what it checks.** A string that passes `ctype_digit()` is now a `numeric-string`, and an integer is narrowed to the values the check accepts in either branch.
 - **Variables after a `try` whose body always returns.** When a `try` body always returns or throws, the code after the statement now sees only what the `catch` blocks left behind, so a variable set in a `catch` has that value afterwards instead of also keeping the one it had before the `try`.
@@ -1165,7 +1166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`instanceof` on an `object` no longer sticks after the `if`.** Once an `if ($o instanceof Foo)` with no `else` ends, `$o` is plain `object` again, and calls on it are no longer reported as missing from `Foo`.
 - **Identity checks on values of unknown type.** `assert($array[1] === null)` or `if ($x === 'a')` now narrows the checked value even when its type could not be resolved, such as an offset on an object of a missing class.
 - **`!== null` on a value that is one of several literals.** After an `if`/`elseif` chain that assigns a different literal in each arm and `null` in the `else`, testing the variable against `null` now narrows the types the arms tested, so passing `$node` to a parameter typed `A|B` no longer reports a mismatch.
-- **A `catch` block sees what the `try` body assigned before anything could throw.** A variable set by an immediately invoked closure, or by any statement that cannot throw, now keeps that value in the `catch` instead of reverting to what it held before the `try`.
+- **A `catch` block sees what the `try` body assigned before anything could throw.** A variable set by an immediately invoked closure, or by any statement that cannot throw, now keeps that value in the `catch` instead of reverting to what it held before the `try`. Reported by @anasgets111.
 - **A no-op emptiness check no longer breaks a `non-empty-string` argument.** After `if ($h !== '') { ... }`, passing `$h` to a `non-empty-string` parameter is no longer reported, since the variable is still a plain `string`.
 - **A value both branches could hold no longer says which branch ran.** When one branch leaves `$x` as `1|2` and the other as `2|3`, a later `if ($x === 2)` no longer narrows variables to what only one of the branches assigned. The same goes for arrays whose elements could hold such a value.
 - **A failed call with several `@phpstan-assert-if-true` tags narrows none of its arguments.** When `bothDefined($start, $end)` returns false, `$start` and `$end` are no longer both taken to be `null`, since only one of the promises has to have failed.
@@ -1218,7 +1219,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Generic objects passed through a function keep their template defaults.** Passing a plain `PendingRequest` through a function that re-binds its `TAsync` template keeps the default `false`, so `get()` still returns a `Response`. A template known only to be a `bool` now gives both branches of a conditional return type instead of the second one.
 - **Callbacks with a declared return type bind templates from their body.** In a chain such as `$banners->flatMap(fn ($b): Collection => $b->items)->filter(...)`, the callback now sees the items' type instead of a bare `Collection`. A closure body counts every `return`, including ones that return a local variable.
 - **Templates bound from arrays with known keys.** A parameter documented as `array<K, V>` or `array{k: T}` now binds its templates from an array whose keys are known, so `array_values($shape)` keeps the element types instead of giving `list<mixed>`.
-- **A template next to other types in a parameter union binds only what they leave over.** Passing `string|float|bool|null` values to a `@param array<K, T|string|null>` now binds `T` to `float|bool`, so the call's return type no longer brings back the `null` the function filtered out.
+- **A template next to other types in a parameter union binds only what they leave over.** Passing `string|float|bool|null` values to a `@param array<K, T|string|null>` now binds `T` to `float|bool`, so the call's return type no longer brings back the `null` the function filtered out. Reported by @landure.
 - **Generic classes named without their type arguments.** A variable assigned from a method of a bare `\Iterator` (or any generic class named without arguments) is now `mixed` instead of the template parameter's name, as the same call already was when used directly.
 - **Inner iterators keep their element type.** `getInnerIterator()` on an `IteratorIterator` or `FilterIterator` subclass now returns `Iterator<TKey, TValue>`, so `$this->getInnerIterator()->current()` has the element type the class's `@extends` tag gives.
 - **Quotes and brackets inside call arguments.** An argument such as `'a' === 'b'`, a string holding a `|`, `]` or `->`, or a nested index like `$a[$b['x']]['y']` is read as written when a call's generic or conditional return type is worked out. A call chained off `new Box(…)` no longer takes `Box`'s template types from its constructor.
@@ -1249,7 +1250,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Closure parameter hints keep their own class.** A closure parameter hinted with a class that only shares its short name with the type the callback is declared to receive, such as `App\Collection` against `Illuminate\Support\Collection<int, User>`, keeps the class it names. Completion and diagnostics inside the closure no longer use the other class.
 - **`array_map()` over a call on a parenthesised `new`.** `array_map(fn (Item $i) => …, (new Repo())->all())` now checks the callback against the elements `all()` returns instead of against `Repo`.
 - **A closure only reads `@param` from its own docblock.** A closure whose docblock does not mention a parameter no longer picks up the type from a `@param` written above an earlier closure.
-- **Variables inside a closure keep their types when another method is chained onto the call.** In `$obj->with(function (string $s) { … })->run()`, hover and completion inside the closure again know the types of its parameters and locals.
+- **Variables inside a closure keep their types when another method is chained onto the call.** In `$obj->with(function (string $s) { … })->run()`, hover and completion inside the closure again know the types of its parameters and locals. Reported by @florenceboettger.
 - **Closures passed to a static call through a variable.** A closure passed to `$class::each(…)`, where `$class` holds a class name or an object, now gets its parameter types and its `@param-closure-this` binding from the method, as it already did when the class name was written out.
 - **Closure parameters follow the rules of function parameters.** A closure's or arrow function's `@param` no longer replaces a native type it does not fit, so `/** @param Foo $x */ function (int $x)` reads `$x` as an `int`, the way a function's parameter is read.
 - **By-reference captures follow the callee's invocation tags across files.** After a closure with `use (&$x)` is passed to a function or method declared anywhere, whatever the method is called on, `$x` reflects whether the callee's `@param-immediately-invoked-callable` or `@param-later-invoked-callable` tag, or one it inherits, says the closure has already run, and what a closure that has run changed on `$this` is no longer taken as known. Without a tag, only a function parameter typed as a callable is taken to run the closure before returning, as in PHPStan.
@@ -1284,7 +1285,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`filter_var()` and `filter_input()` return types.** The filter now decides the result, so `filter_var($v, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])` is `int<1, max>|false` instead of `mixed`, and `FILTER_NULL_ON_FAILURE` turns the `false` into `null`.
 - **`class_implements()`, `class_parents()` and `class_uses()` on a class known to exist.** Passing an object no longer gives a possible `false`, and a class name checked with `class_exists()` or written as `Foo::class` no longer reports the `false` as an argument mismatch.
 - **Constants next to a removed one are no longer hidden.** `ASSERT_EXCEPTION`, `MB_CASE_UPPER`, `MB_CASE_LOWER`, `MB_CASE_TITLE`, and `MCRYPT_BLOWFISH_COMPAT` resolve again on the PHP versions that have them, instead of being treated as removed along with the constant declared just before them.
-- **APCu functions return only the form the call selects.** `apcu_store()`, `apcu_add()`, `apcu_delete()`, and `apcu_exists()` called with a single key return a `bool`, so returning one from a function declared `: bool` is no longer reported.
+- **APCu functions return only the form the call selects.** `apcu_store()`, `apcu_add()`, `apcu_delete()`, and `apcu_exists()` called with a single key return a `bool`, so returning one from a function declared `: bool` is no longer reported. Reported by @ADmad.
 
 #### PHPDoc and attributes
 
@@ -1345,7 +1346,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Trait methods imported under another name.** A class whose `use` block renames a trait method (`isLocal as isSafe`) is no longer told it must implement the abstract method that name already implements.
 - **`#[\AllowDynamicProperties]` classes.** Reading or writing a property such a class, or a subclass of one, does not declare is no longer reported as unknown.
 - **Arguments to a variadic parameter are type-checked.** Each argument collected by a `...$rest` parameter is now checked against the type the parameter declares, the same as any other argument. Mockery's `Mockery::mock(Foo::class, [...])` and `spy()` accept the mocked class's constructor arguments.
-- **`preg_replace()` on a value of unknown type.** Passing the result of `preg_replace()`, `str_replace()` or a related function on an untyped value straight to `trim()` or another function that takes a string is no longer reported, since the result has whatever shape the value had. A `string` subject still reports the `null` that `preg_replace()` returns on a regex error. Contributed by @stubbedev.
+- **`preg_replace()` on a value of unknown type.** Passing the result of `preg_replace()`, `str_replace()` or a related function on an untyped value straight to `trim()` or another function that takes a string is no longer reported, since the result has whatever shape the value had. A `string` subject still reports the `null` that `preg_replace()` returns on a regex error. Contributed by @stubbedev. Reported by @CicerBro.
 - **Bare `return;` with a `@return void|…` docblock.** A function whose docblock return type includes `void`, such as `@return void|string`, may now return without a value.
 - **Scalar coercion outside `strict_types`.** In a file without `declare(strict_types=1)`, a `bool` passed to a `string`, `int` or `float` parameter, an integer range passed to `string`, and any scalar passed to `bool` are no longer reported, since PHP converts them. The same holds for return values and property assignments. A callback's return value is still checked strictly, because nothing converts it.
 - **Subclasses may initialize a parent's readonly property on PHP 8.4.** Assigning an inherited readonly property in a subclass is no longer reported as a write from outside the declaring class when the project targets PHP 8.4 or later, which allows it.
@@ -1361,8 +1362,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Functions that read `func_get_args()`.** Calls such as `$query->select('id', 'name')` or `$request->only('a', 'b')` no longer report extra arguments when the method collects its arguments with `func_get_args()`.
 - **`object|null` return types.** A call documented as returning `object|null` no longer gets a "could not be resolved" hint on member access, matching a native `?object`.
 - **A broken chain in one method no longer hides problems in another.** When `$x->foo()` cannot be checked in one method, the same `$x->foo()->bar()` in a different method, where `$x` is a known class, is still checked for a missing `bar()`.
-- **Writing to a `global` variable is no longer reported as unused.** The same goes for a write through a reference, such as `$first = &$items[0]; $first = 5;`.
-- **A class with `__toString()` is accepted as `Stringable`.** Passing one where `Stringable` or `string|Stringable` is expected no longer reports a false type mismatch, whether the method is declared on the class, a parent, or a trait.
+- **Writing to a `global` variable is no longer reported as unused.** The same goes for a write through a reference, such as `$first = &$items[0]; $first = 5;`. Reported by @curiousyetlost.
+- **A class with `__toString()` is accepted as `Stringable`.** Passing one where `Stringable` or `string|Stringable` is expected no longer reports a false type mismatch, whether the method is declared on the class, a parent, or a trait. Reported by @redbeardcreator.
 - **Abstract methods a parent gets from a trait.** A class extending an abstract class whose trait declares an abstract method is now reported when it does not implement it, and "Implement missing methods" adds a stub for it. The diagnostic also names the interface a method comes from when that interface extends another with the same short name.
 - **Objects of a missing class are no longer reported as type mismatches.** Passing, returning or assigning an object whose class cannot be found, such as one from a package that is not installed, no longer reports a mismatch beside the missing class itself, since whether it extends or implements the expected type cannot be known. A final class or a scalar type is still reported.
 - **Member chains from `$this` inside traits are checked.** `$this->manager->missing()` in a trait is now reported when the classes using the trait type `$manager`, the same as it is through a variable. A member read directly on `$this`, `self` or `static` is still left to the classes using the trait.
@@ -1370,8 +1371,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Laravel
 
 - **Singular relationships can be `null`.** Reading a `hasOne`, `belongsTo`, `morphOne`, or `hasOneThrough` relationship as a property, such as `$post->author`, now gives `?Author`, since the related row may not exist. A relationship declared with `withDefault()` keeps the plain `Author`. Contributed by @pataar.
-- **Scopes keep custom Eloquent builders.** Chaining a local scope preserves the custom builder and its model type, including with ide-helper docblocks, so its methods remain available and valid returns are no longer reported as type mismatches. Contributed by @shuvroroy.
-- **Route groups in `bootstrap/app.php`.** Routes registered from the `then:` or `using:` callback of `withRouting()`, including route files grouped there under a name prefix, are now known by their full names and are no longer reported as unknown routes.
+- **Scopes keep custom Eloquent builders.** Chaining a local scope preserves the custom builder and its model type, including with ide-helper docblocks, so its methods remain available and valid returns are no longer reported as type mismatches. Contributed by @shuvroroy. Reported by @pataar.
+- **Route groups in `bootstrap/app.php`.** Routes registered from the `then:` or `using:` callback of `withRouting()`, including route files grouped there under a name prefix, are now known by their full names and are no longer reported as unknown routes. Reported by @miclf.
 - **Unsaved edits to included route files.** Routes in a file another route file or `bootstrap/app.php` loads, or that a service provider registers, are now read from the editor, so a route added there, by hand or with the "Create missing route" quick fix, is known before the file is saved.
 - **Imported `#[Table]` and `#[Connection]` attributes.** A model's table and connection attributes are now read when the attribute is imported with `use`, not only when written fully qualified, in files open in the editor and in `analyze`. Contributed by @shuvroroy.
 - **Nullable columns stay nullable through a cast.** A model attribute cast to `boolean`, `integer`, a date, an enum or another cast that hands `null` back untouched is now nullable when its column is, and so is a nullable `updated_at` or other timestamp column. A null check on a nullable date column, the soft-delete column included, leaves the date class with all its members.
@@ -1379,7 +1380,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`analyze` reads the database schema.** Model columns are typed from the schema dumps and migrations on the command line too, so `analyze` and `fix` agree with the editor about a column's type.
 - **`$pivot` right after startup.** A model reached through a many-to-many relationship no longer misses its `$pivot` property in completion or diagnostics when the editor asks for both at once while the relationship index is still being built.
 - **Comments inside a call no longer stop Laravel name completion.** A comment among a call's arguments, such as `whereHasMorph('commentable', ['video', /* note */ '|'])`, no longer stops route, config, morph alias and other Laravel names from completing, even when it holds a quote or a bracket.
-- **`self` in a scope called on a query.** A scope parameter typed `self` now accepts the model when the scope is called through a query, such as `Post::query()->relatedTo($post)`, instead of reporting that it expects a `Builder`.
+- **`self` in a scope called on a query.** A scope parameter typed `self` now accepts the model when the scope is called through a query, such as `Post::query()->relatedTo($post)`, instead of reporting that it expects a `Builder`. Reported by @nguyentranchung.
 - **Config keys with no config file are reported.** In a Laravel application, `config('gate.missing')` is now reported as an unknown config key when no config file declares `gate`, not only when the key is a typo inside a file that exists. Keys under a config file a package registers in a way that can't be read are still left alone.
 - **`response()` with content is a response.** `response($content)` now resolves to a `Response` even when `$content` may be `null`, so returning it from a method declared to return `Response` is no longer reported. Only `response()` with no arguments is the response factory.
 - **Hover on `model-property` arguments passed by name.** `where(column: 'email')` now hovers as the model property, like the positional form.
@@ -1405,7 +1406,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Laravel name completion beyond the first argument.** Completion now offers a name wherever the finished call names one: the view in `View::renderWhen($ok, '…')` or `Route::view('/about', '…')`, the ability in `$this->authorizeForUser($user, '…')`, the morph types in `whereHasMorph('commentable', ['…'])`, and every entry of a list such as `Gate::any([…])`. View names are also offered in `view()->make('…')` and a mailable's `$this->view('…')`, and route names are no longer offered in `$request->route('…')`, which reads a route parameter.
 - **Service providers in a `config/app.php` written with `array()`.** Only the classes listed under `providers` are now read as service providers, as they already were for the `[…]` spelling.
 - **Route files nothing visibly loads.** A route file in a subdirectory of `routes/` that no route file or service provider loads, as when `web.php` requires a whole directory through `glob()`, now has its routes completed and checked under their own names instead of reported as unknown.
-- **Routes of `laravel-package-tools` packages.** Route files a package registers with `$package->hasRoutes()`, as Filament does, are now read, so their routes complete and are no longer reported as unknown.
+- **Routes of `laravel-package-tools` packages.** Route files a package registers with `$package->hasRoutes()`, as Filament does, are now read, so their routes complete and are no longer reported as unknown. Reported by @nguyentranchung.
 - **Edits to route files outside `routes/`.** Editing a route file loaded from elsewhere, such as a module's route file that a service provider loads, now updates route completion, diagnostics and go-to-definition right away.
 - **Collection keys and values follow literal property paths.** `keyBy()`, `groupBy()`, and `pluck()` infer their result from the selected properties, including dotted paths and higher-order calls. Nested grouping respects `preserveKeys`. Contributed by @shuvroroy.
 - **Computed Eloquent attributes stay out of column suggestions.** Read-only accessors and appended values no longer appear as query columns or assignment keys unless another source declares a backing column. Attributes with setters still complete in `create()` and `fill()`, and computed properties remain available on models and in serialization settings. Contributed by @shuvroroy.
@@ -1413,7 +1414,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Blade templates
 
 - **Component tags spelled differently from their class.** `<livewire:last-24-hours-orders>` and `<x-forms.datePicker>` now navigate and complete and type their attributes like the spelling derived from the class name, since Laravel and Livewire reach the same class from either.
-- **Nested `@include`s inherit their includer's data.** A partial included without data no longer reports a variable as not passed when the template including it receives that variable from everywhere it is rendered or included, even if that template never declares it. Contributed by @zerone0x.
+- **Nested `@include`s inherit their includer's data.** A partial included without data no longer reports a variable as not passed when the template including it receives that variable from everywhere it is rendered or included, even if that template never declares it. Contributed by @zerone0x. Reported by @nguyentranchung.
 - **Blade component props that default to `null`.** A prop declared as `'type' => null` in `@props` now accepts whatever the caller passes, instead of being treated as always `null`, which reported every `match` arm on it as unreachable.
 - **Dead branches in Blade templates.** A mistake inside a branch the template can never take, such as `@if (false)`, is no longer reported, and diagnostics in live code are no longer dropped by mistake.
 - **Template variables passed from constants and config values.** A namespaced constant, a `config()` value or a translation that a controller passes to a Blade view now types the template's variable the same way it is typed in the controller, and so does a `config()` value or a translation that a service provider shares with its templates.
@@ -1454,7 +1455,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Same answers in the browser build.** Go-to-definition, rename, hover, signature help, and highlights in the WebAssembly build now resolve types as thoroughly as the language server does.
 - **`@see` links in hover.** A `@see` reference now links to the class it names, through the declaring file's `use` imports, rather than to another class with the same short name. Go-to-definition and type hierarchy no longer land in the wrong file in the same situation.
 - **Stale diagnostics after a quick edit.** An editor that pulls diagnostics no longer occasionally keeps showing the previous set when it asks for them just as a new set finishes.
-- **Diagnostics catch up after an edit in Neovim and Emacs.** Fixing an error, such as closing a class's brace, now clears its diagnostic once the edit has been checked, where these editors used to keep the diagnostics from the edit before. A file opened while the project is still being indexed now shows its diagnostics once indexing finishes, without needing an edit first. Contributed by @stubbedev.
+- **Diagnostics catch up after an edit in Neovim and Emacs.** Fixing an error, such as closing a class's brace, now clears its diagnostic once the edit has been checked, where these editors used to keep the diagnostics from the edit before. A file opened while the project is still being indexed now shows its diagnostics once indexing finishes, without needing an edit first. Contributed by @stubbedev. Reported by @sully-vian.
 - **Completion after an emoji.** Member, variable, array-key, class-name and PHPDoc tag completion now work on a line that has an emoji or other character outside the Basic Multilingual Plane before the cursor.
 - **A call still missing its `)`.** While you type a call or array whose closing bracket is not there yet, the rest of the class or function it is in keeps working: its imports are no longer reported as unused, and its members still complete, hover and resolve. The same goes for a statement being typed at the end of a file, such as the newest route in a routes file, from the moment its `(` is typed.
 - **Constants in `switch` cases.** Hover, go-to-definition, find references and rename now work on a constant or class constant written in a `case` label, and an import used only there is no longer reported as unused.
@@ -1510,7 +1511,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Imports
 
 - **Class constants in docblock types name their class.** The class in a docblock type such as `@param E::class $s` or `@return Status::ACTIVE` now counts as a use of its import, so that import is no longer reported as unused or removed, and go-to-definition, hover, and references reach the class.
-- **Docblock annotations name their class.** A Doctrine-style annotation such as `@ORM\Entity` or `@Route("/users")`, including one nested in another's arguments, now counts as a use of the import it goes through, so that import is no longer reported as unused or removed by the quick fix and `phpantom_lsp fix`. Go-to-definition, hover, references, and rename reach the annotation's class.
+- **Docblock annotations name their class.** A Doctrine-style annotation such as `@ORM\Entity` or `@Route("/users")`, including one nested in another's arguments, now counts as a use of the import it goes through, so that import is no longer reported as unused or removed by the quick fix and `phpantom_lsp fix`. Go-to-definition, hover, references, and rename reach the annotation's class. Reported by @devnix.
 - **Imports only fully qualified names refer to.** `use DateTime;` is now reported as unused when the file only ever writes `\DateTime`, and the same goes for function and constant imports.
 - **`@see` in a plain comment.** A `// @see Foo::bar()` inside a method body now counts as a use of the `Foo` import, so it is no longer reported unused or deleted by "Remove unused imports", and go-to-definition, find-references and rename follow it like a docblock `@see`.
 - **Imports used by an unfinished `::` access.** An import named only by a `Mailer::` still waiting for its member at the end of the file is no longer reported unused.
@@ -1524,8 +1525,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Rename, references, and move
 
-- **Named arguments in attributes.** In `#[Foo(bar: 'hello')]`, the `bar:` label is now a reference to the property a promoted `$bar` constructor parameter declares, so find references, rename, go-to-definition and hover reach it from both sides.
-- **`move` on Windows.** The `move` command no longer refuses every file as being outside the project on Windows, and a namespace such as `Tests\Unit` is no longer mistaken for the directory of the same name.
+- **Named arguments in attributes.** In `#[Foo(bar: 'hello')]`, the `bar:` label is now a reference to the property a promoted `$bar` constructor parameter declares, so find references, rename, go-to-definition and hover reach it from both sides. Reported by @procodix.
+- **`move` on Windows.** The `move` command no longer refuses every file as being outside the project on Windows, and a namespace such as `Tests\Unit` is no longer mistaken for the directory of the same name. Reported by @moroswitie.
 - **Static members reached through a differently cased class name are references.** Find References and rename on a static property, method, or constant now include `WIDGET::$count` and `{@see widget::$count}` when the class is declared `Widget`, as PHP's case-insensitive class names allow.
 - **A property and a method of the same name are told apart.** Find References, rename, document highlight, and the reference count lens on a property like `$email` no longer pick up an `email()` method on the same class, and the method's no longer pick up the property.
 - **Renaming one implementation of an interface method no longer breaks the interface.** Renaming `greet()` on a class that implements `Greeting` renamed only that class and its calls, leaving the interface and the other implementations behind. The editor now refuses the rename before asking for a new name, and points at `Greeting::greet()`, where renaming it updates every implementation and call. The same goes for a method an abstract parent or trait requires. Contributed by @Deadsquirrel93.
@@ -1534,10 +1535,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Indexing and configuration
 
-- **Tools installed with the Composer bin plugin.** In a project using `bamarni/composer-bin-plugin`, classes from the tools under `vendor-bin/` (PHPUnit's `TestCase`, say) resolve again without un-ignoring their vendor directories, and stay out of analysis like any other vendor code. PHPUnit's version is read from there too.
+- **Tools installed with the Composer bin plugin.** In a project using `bamarni/composer-bin-plugin`, classes from the tools under `vendor-bin/` (PHPUnit's `TestCase`, say) resolve again without un-ignoring their vendor directories, and stay out of analysis like any other vendor code. PHPUnit's version is read from there too. Reported by @provokateurin.
 - **`[indexing] exclude` covers Composer's class lists.** A class Composer's classmap or PSR-0 map names no longer resolves from a path you excluded, so excluding a path mid-session and restarting give the same result.
 - **Each Composer project of a workspace sees only its own dependencies.** In a monorepo, or a workspace with Composer projects nested below its root, a class that only another project installed or declares is now reported as unknown and no longer completes, and when two projects install different versions of a package, each file resolves the version its own project installed.
-- **Composer projects in subdirectories resolve their dependencies.** A Composer project with its own `vendor/` inside a workspace that has a root `composer.json` now has its installed packages indexed, including ones installed mid-session. `analyze` and `fix` find the Composer projects of a workspace without a root `composer.json` the same way the editor does, instead of treating it as plain PHP.
+- **Composer projects in subdirectories resolve their dependencies.** A Composer project with its own `vendor/` inside a workspace that has a root `composer.json` now has its installed packages indexed, including ones installed mid-session. `analyze` and `fix` find the Composer projects of a workspace without a root `composer.json` the same way the editor does, instead of treating it as plain PHP. Reported by @CodeWithKyrian.
 - **Helper functions behind a `function_exists()` check.** A function declared inside `if (! function_exists(...))` in a file that Composer does not autoload directly, such as the Laravel helpers Roots' Acorn loads for Sage themes (`app()`, `config()`, `public_path()`), now resolves instead of being reported as unknown.
 - **Classes in files that are not UTF-8.** A class, function or constant declared in a Latin-1 or Windows-1252 file now resolves, instead of showing up in workspace symbols but being reported as unknown wherever it is used.
 - **Monorepo subprojects are indexed like standalone projects.** In a workspace without a root `composer.json`, each subproject's local path-repository modules now resolve, its vendor classes rank below project code in completion, and a `composer update` in it is picked up without a restart.
@@ -1547,24 +1548,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Command line and external tools
 
-- **Errors in coc.nvim from external tool diagnostics.** Diagnostics from PHPStan, PHPCS and PHPMD no longer make clients that validate positions, such as coc.nvim, raise an error on every edit above the reported line. Contributed by @stubbedev.
-- **Builds without network access keep the PHP standard library.** A build that cannot download the PHP stubs now fails instead of producing a binary that reports every built-in function and class as unknown, which is what happened to the Homebrew package. Packagers can supply the stubs with `PHPANTOM_STUBS_DIR` (see [BUILDING.md](BUILDING.md#packaging-without-network-access)), and a binary built without stubs warns about it on startup.
-- **phpcbf fixes against the `[phpcs]` standard.** With `standard` set in `.phpantom.toml`, formatting now applies the rules PHPCS reports instead of PHP_CodeSniffer's default standard.
-- **A `[phpcs]` standard now selects phpcbf too.** A project that sets `standard` without a ruleset file or `require-dev` entry gets its fixes from phpcbf instead of the built-in formatter.
+- **Errors in coc.nvim from external tool diagnostics.** Diagnostics from PHPStan, PHPCS and PHPMD no longer make clients that validate positions, such as coc.nvim, raise an error on every edit above the reported line. Contributed by @stubbedev. Reported by @asdfzdfj.
+- **Builds without network access keep the PHP standard library.** A build that cannot download the PHP stubs now fails instead of producing a binary that reports every built-in function and class as unknown, which is what happened to the Homebrew package. Packagers can supply the stubs with `PHPANTOM_STUBS_DIR` (see [BUILDING.md](BUILDING.md#packaging-without-network-access)), and a binary built without stubs warns about it on startup. Reported by @Hector68.
+- **phpcbf fixes against the `[phpcs]` standard.** With `standard` set in `.phpantom.toml`, formatting now applies the rules PHPCS reports instead of PHP_CodeSniffer's default standard. Reported by @kallookoo.
+- **A `[phpcs]` standard now selects phpcbf too.** A project that sets `standard` without a ruleset file or `require-dev` entry gets its fixes from phpcbf instead of the built-in formatter. Reported by @gasaichandesu.
 
 #### Performance and stability
 
 - **`analyze` no longer stalls on large projects.** Analyzing a large framework codebase, such as `laravel/framework` itself, could sit idle for 10 to 30 seconds before reporting anything. It now takes about a second there. Contributed by @stubbedev.
 - **`analyze` reports the same errors on every run of a Laravel project.** A file calling `user()` on a request or guard could occasionally lose a type error between two runs of the same code. Contributed by @stubbedev.
 - **Classes inside a phar no longer go missing on a busy machine.** Classes shipped in a `.phar`, such as PHPStan's, could sometimes be reported as not found when the machine was under load.
-- **No more busy core after indexing large legacy scripts.** Preparing find-references data in the background could keep one CPU core busy indefinitely on a long file full of methods without return types.
+- **No more busy core after indexing large legacy scripts.** Preparing find-references data in the background could keep one CPU core busy indefinitely on a long file full of methods without return types. Reported by @petrovo-as.
 - **Find References no longer hangs on constructors or Laravel macros.** Finding the references of a `__construct` method could leave the server unresponsive until it was restarted, and so could finding or renaming a macro while a file that registers macros was being edited.
-- **No more crash on generated files with long operator chains.** A file that joins thousands of values with `.`, `+`, `&&` or a similar operator, as generated code often does, no longer crashes the server while indexing, in plain PHP and framework projects alike, and is analyzed and edited without delay. Expanding the selection from one operand of such a chain now selects the whole chain.
+- **No more crash on generated files with long operator chains.** A file that joins thousands of values with `.`, `+`, `&&` or a similar operator, as generated code often does, no longer crashes the server while indexing, in plain PHP and framework projects alike, and is analyzed and edited without delay. Expanding the selection from one operand of such a chain now selects the whole chain. Reported by @gaetanpinot-vm.
 
 ### Internal
 
 - **Tempest performance checks.** CI measures template editing, completion, navigation, and memory use against the Tempest playground. Contributed by @shuvroroy.
-- **Pull request benchmarks no longer fail on a slow runner.** Each benchmark runner measures both the PR and its base, so the 30% regression check reflects the change rather than which machine ran it. Contributed by @shuvroroy.
+- **Pull request benchmarks no longer fail on a slow runner.** Each benchmark runner measures both the PR and its base, so the 30% regression check reflects the change rather than which machine ran it. Contributed by @shuvroroy. Reported by @phcorp.
 - **Faster benchmark checks on pull requests.** Latency benchmarks now run split across four runners, and benchmark alerts on fork pull requests show up in the job summary instead of failing on a permission error. Contributed by @shuvroroy.
 - **A Drupal playground.** `examples/drupal/` is a Drupal 11 site with one custom module and one theme, for trying PHPantom on Drupal code, with runtime checks of what its comments claim. Contributed by @giuseppe-esposito-87.
 
@@ -1579,9 +1580,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and memory
 
-- **Indexing Blade templates with no DocBlock is now much faster.** Templates without a DocBlock declaring their variables have those variables inferred from the controllers that render them, and that is now much faster. The work is also spread across every core.
+- **Indexing Blade templates with no DocBlock is now much faster.** Templates without a DocBlock declaring their variables have those variables inferred from the controllers that render them, and that is now much faster. The work is also spread across every core. Reported by @yrpn.
 - **Faster reference counts and hover in untyped code.** Code lenses, hover and diagnostics are faster in projects where untyped methods call other untyped methods.
-- **Code that calls undefined functions is analyzed much faster.** Files full of calls to missing helpers or functions from uninstalled packages no longer take minutes to analyze.
+- **Code that calls undefined functions is analyzed much faster.** Files full of calls to missing helpers or functions from uninstalled packages no longer take minutes to analyze. Reported by @eric-hansen.
 - **Files with many diagnostics are reported much faster.** Large files that produce thousands of diagnostics no longer spend most of their time locating each one.
 - **Long scripts are analyzed much faster and in far less memory.** A long file of top-level code, such as a legacy procedural script or a generated configuration file, no longer takes minutes and gigabytes of memory to analyze.
 - **Untyped methods in large classes are inferred much faster.** Code that calls methods without a declared return type from a large class, such as a generated one, is no longer slowed down in proportion to the size of the file that declares them.
@@ -1607,8 +1608,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Closures and callables
 
 - **Invoking a property's closure is no longer checked against a same-named method.** `($this->onClose)()` is checked against the closure the property holds, not against an `onClose()` method. Contributed by @phcorp.
-- **Callbacks returning arrays keep their PHPDoc return type.** A parameter such as `(callable(string): string[])|null` now accepts an array-returning closure without a false type mismatch, including Symfony Console's autocompleter callback. Contributed by @shuvroroy.
-- **A closure created in a narrowed ternary, `&&`, `||` or `match` branch sees the narrowed variable.** `$c ? fn () => $this->take($c) : null` no longer reports `$c` as nullable inside the closure. Contributed by @phcorp.
+- **Callbacks returning arrays keep their PHPDoc return type.** A parameter such as `(callable(string): string[])|null` now accepts an array-returning closure without a false type mismatch, including Symfony Console's autocompleter callback. Contributed by @shuvroroy. Reported by @shulard.
+- **A closure created in a narrowed ternary, `&&`, `||` or `match` branch sees the narrowed variable.** `$c ? fn () => $this->take($c) : null` no longer reports `$c` as nullable inside the closure. Contributed by @phcorp. Reported by @mt-shihab26.
 - **A closure capturing a variable by reference sees later reassignments.** Inside `function () use (&$c) { … }`, `$c` now also has the types the code after the closure assigns to it, so a `$c = null` that follows the closure is no longer missed.
 
 #### Type checking
@@ -1656,12 +1657,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Indexing and configuration
 
 - **A function added by a watched file is found right away.** A function declared in a file created or changed on disk no longer keeps being reported as undefined while a diagnostic pass or hover is running.
-- **laravel-ide-helper files are skipped.** `_ide_helper.php` and `_ide_helper_models.php` are no longer indexed, since PHPantom resolves facades and models natively and their stand-in classes only competed with the real ones. List them with a leading `!` in `[indexing] exclude` to index them anyway.
+- **laravel-ide-helper files are skipped.** `_ide_helper.php` and `_ide_helper_models.php` are no longer indexed, since PHPantom resolves facades and models natively and their stand-in classes only competed with the real ones. List them with a leading `!` in `[indexing] exclude` to index them anyway. Reported by @yrpn.
 - **Files outside the project no longer break indexing.** A PHP file opened from elsewhere, or a file change in another folder of the editor's workspace, no longer stops the server when the configuration changes or drops the other file changes reported with it.
 
 #### Command line and external tools
 
-- **PHP_CodeSniffer only runs on projects that use it.** A `vendor/bin/phpcs` installed by some other package no longer produces coding-standard warnings. PHPCS diagnostics now need `squizlabs/php_codesniffer` in `require-dev`, a PHPCS ruleset file, or a `[phpcs] standard` in `.phpantom.toml`.
+- **PHP_CodeSniffer only runs on projects that use it.** A `vendor/bin/phpcs` installed by some other package no longer produces coding-standard warnings. PHPCS diagnostics now need `squizlabs/php_codesniffer` in `require-dev`, a PHPCS ruleset file, or a `[phpcs] standard` in `.phpantom.toml`. Reported by @yrpn.
 
 ## [0.11.0] - 2026-10-05
 
@@ -1677,7 +1678,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Editing and navigation
 
 - **Call hierarchy.** See which functions and methods call a given one, and what it calls in turn. Call sites are grouped by the function containing them, and callees resolve across files, including the constructor a `new` runs. Contributed by @sidux.
-- **Reference CodeLens.** A clickable reference count above classes, functions, methods, properties, and constants opens the Find References list. It replaces the read-only count at the end of the line. Counts are computed in the background, update only what an edit could have changed, and keep their line while loading so the file does not jump around. Contributed by @sidux.
+- **Reference CodeLens.** A clickable reference count above classes, functions, methods, properties, and constants opens the Find References list. It replaces the read-only count at the end of the line. Counts are computed in the background, update only what an edit could have changed, and keep their line while loading so the file does not jump around. Contributed by @sidux. Reported by @gjm.
 - **Implementation CodeLens.** Interfaces, abstract classes, and their methods show a clickable implementation count. Contributed by @sidux.
 - **Convert qualified names to imports.** A code action adds the matching `use`, `use function`, or `use const` and shortens every matching name in the file, adding an alias if the short name is already taken. A second action imports everything from a whole namespace at once. Contributed by @calebdw.
 - **Navigate to PHP classes from YAML and XML.** Ctrl+Click a fully-qualified class name or `Class::member` in any YAML or XML file to open it. These also count in Find References and CodeLens. Contributed by @sidux.
@@ -1686,7 +1687,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Diagnostics
 
 - **PHPMD support.** Projects using PHP Mess Detector 3 see its findings in the editor on save, or across the project when workspace diagnostics are on. The project's PHPMD config and `vendor/bin/phpmd` are found automatically, and each finding links to the rule's documentation. Configure or disable it with `[phpmd]` in `.phpantom.toml`.
-- **Nullable argument mismatches can be warnings.** With `[diagnostics] downgrade-nullable-argument-mismatch = true`, an argument that only fails its parameter type because it might be `null` is reported as a warning instead of an error. Off by default. Contributed by @iz-ahmad.
+- **Nullable argument mismatches can be warnings.** With `[diagnostics] downgrade-nullable-argument-mismatch = true`, an argument that only fails its parameter type because it might be `null` is reported as a warning instead of an error. Off by default. Contributed by @iz-ahmad. Reported by @DarkGhostHunter.
 
 #### Blade templates
 
@@ -1712,7 +1713,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Configuration and indexing
 
 - **Exclude paths and add PHP extensions.** `[indexing] exclude` in `.phpantom.toml` takes gitignore-style patterns to skip during indexing and `analyze`, and `[indexing] extensions` adds file types to treat as PHP (e.g. `["module", "inc", "theme"]` for Drupal). Open files are always served. Contributed by @syntlyx.
-- **Editor file settings reach the index.** The `[indexing]` lists can also come from the editor. VS Code and Cursor send `files.exclude` and `files.associations` automatically, and other editors can pass them as initialization options (see [Editor Setup](editor-setup.md)). Editor and project settings are combined, and changes from either apply mid-session without a restart.
+- **Editor file settings reach the index.** The `[indexing]` lists can also come from the editor. VS Code and Cursor send `files.exclude` and `files.associations` automatically, and other editors can pass them as initialization options (see [Editor Setup](editor-setup.md)). Editor and project settings are combined, and changes from either apply mid-session without a restart. Reported by @syntlyx.
 - **Symlinked directories are indexed.** Code linked into the project from elsewhere resolves like any other project code, and paths keep their symlinked spelling. Contributed by @liudashuang.
 
 #### Tooling and platform
@@ -1776,7 +1777,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Values that are genuinely open are `mixed`.** `mixed` beside a class in a union no longer absorbs the class at a later join, `int|float` no longer collapses to `float` or duplicates members across branches, and `(A&I)|A` simplifies to `A`.
 - **A call whose argument can never be reached is `never`.**
 - **A `@return mixed` body with disagreeing returns keeps `mixed`.** A body whose returns all agree still narrows the declaration.
-- **Standard-library return types follow the arguments.** `var_export($v, true)`, `mb_internal_encoding()`, `version_compare()`, and `sscanf()` return only the form the call selects. `range(1, 10)` is a list of `int`, a seeded `array_reduce()` is never `null`, `pow()` only includes `object` for an operand that is one, and `ini_get()` on a core directive is not `false`.
+- **Standard-library return types follow the arguments.** `var_export($v, true)`, `mb_internal_encoding()`, `version_compare()`, and `sscanf()` return only the form the call selects. `range(1, 10)` is a list of `int`, a seeded `array_reduce()` is never `null`, `pow()` only includes `object` for an operand that is one, and `ini_get()` on a core directive is not `false`. Reported by @ADmad.
 - **String builtins handed literals return literals.** `strtolower()` and the other case-changing, trimming, and repeating functions compute their result per literal alternative. Values from platform constants like `PHP_OS` are left alone.
 - **`get_class()` and `ReflectionClass::getInterfaceNames()` return class names.** `func_get_args()` is a `list<mixed>`, and `(bool) preg_match(…)` narrows the matches array.
 - **`new ReflectionProperty(Foo::class, 'bar')` remembers what it reflects,** like `getProperty()` already did.
@@ -1799,11 +1800,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Variables inside an immediately invoked closure resolve** for hover, completion, and the other position-based features.
 - **By-reference captures behave like PHP.** A closure capturing itself by reference sees the closure, not `null`. `use (&$x)` on an undefined variable makes it `null` and is no longer reported as undefined. Reads inside and after the closure see every value the closure assigns, including assignments on early-return paths and inside closures passed to a constructor.
 - **Closures in an immediately indexed array literal keep their parameter types.** `['isNull' => static fn (Type $t) => …][$name]`.
-- **A self-referencing first-class callable no longer crashes the server.** `$callback = $callback(...)` (found in `league/csv`) used to recurse until the process aborted.
+- **A self-referencing first-class callable no longer crashes the server.** `$callback = $callback(...)` (found in `league/csv`) used to recurse until the process aborted. Reported by @eric-hansen.
 
 #### PHPDoc and attributes
 
-- **Type aliases work outside the file that declares them.** Members typed with a `@phpstan-type`/`@psalm-type` alias resolve wherever the class is used, including imported, inherited, and trait-provided aliases, and hover shows the aliased type. Imported aliases built from other aliases expand fully (cycles stop at `mixed`), parameters typed with an alias narrow correctly, and iterating an aliased array keeps its key type.
+- **Type aliases work outside the file that declares them.** Members typed with a `@phpstan-type`/`@psalm-type` alias resolve wherever the class is used, including imported, inherited, and trait-provided aliases, and hover shows the aliased type. Imported aliases built from other aliases expand fully (cycles stop at `mixed`), parameters typed with an alias narrow correctly, and iterating an aliased array keeps its key type. Reported by @Grldk.
 - **Class names in `@phpstan-type` and `@phpstan-import-type` are references.** They are now highlighted, navigable, found by Find References, and updated by rename.
 - **Inline `@var` annotations are read more completely.** `@phpstan-var` and `@psalm-var` are honoured (and win over `@var`), `@var` above an array-element assignment applies (`$GLOBALS['x']`), stacked docblocks all apply, `@var` above `global` only types the imported variable, an inline `@var` describes the variable after the assignment rather than its right-hand side, and short class names resolve from the current namespace first (so `list<Error>` means the local `Error`).
 - **Vendor-prefixed tags win wherever they appear.** `@phpstan-method`/`@psalm-method` beat `@method`, and `@psalm-param`/`@phpstan-param` type the parameter inside the function body.
@@ -1846,7 +1847,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Offset reads see every alternative.** Reading an offset of a union of shapes answers with every alternative, a `count()` check on an entry no longer leaves it `never`, and `??=` on an offset stores the element whatever the key.
 - **Array functions keep shapes and literals.** `array_keys()`, `array_key_first()`/`last()`, `array_shift()`/`pop()`, `array_filter()`, `array_merge()` (including the accumulate-in-a-loop idiom), `min()`/`max()`, `preg_replace()`, and `strlen()` of a literal all keep what the input says. `reset()`/`end()`/`next()`/`prev()` no longer change the array's type, and the key-reading builtins read keys from literals, nested elements, and `array_fill_keys()`.
 - **Element functions include the empty-array result.** `reset()`, `end()`, `current()` include `false` and `array_pop()`, `array_shift()`, `array_first()`, `array_last()` include `null` unless the array is provably non-empty. `next()`, `prev()`, and `array_find()` always include it, `explode()` returns a `non-empty-list<string>`, and array functions see what a guard proved about their argument.
-- **`array_map()` is more precise.** It keeps the input's shape and keys (no longer inventing `int` keys), maps a `void` callback to `null`, returns what a callable-typed, first-class, or parameterless callback returns, reads the shape the callback body actually builds, and types the callback parameter as one element of a union of shapes.
+- **`array_map()` is more precise.** It keeps the input's shape and keys (no longer inventing `int` keys), maps a `void` callback to `null`, returns what a callable-typed, first-class, or parameterless callback returns, reads the shape the callback body actually builds, and types the callback parameter as one element of a union of shapes. Reported by @landure.
 - **Sorting keeps the values.** `sort()`, `rsort()`, `usort()`, and `shuffle()` give a list of the same values, and key-preserving sorts leave the type alone.
 - **Destructuring assigns every target correctly.** Nullable sources add `null`, unknown sources give `mixed`, unions of shapes contribute every alternative, and a skipped position (`[, $second]`) no longer shifts the later targets.
 - **A constant array of `Foo::class` entries keeps the class names.** `private const FOOS = [Foo::class];` is `list{'Foo'}`, so iterating it and making static calls on the entries works.
@@ -1919,7 +1920,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Blade templates
 
 - **Blade parsing follows the compiler.** An `@` inside a word is not a directive, `)` or `]` inside PHP comments no longer closes directive arguments, a directive ends a multi-line echo that contains it, quotes in `@verbatim` no longer leak into PHP, and a commented-out `@use` is not an import.
-- **Escaped frontend interpolations are left alone.** `@{{ name }}` and `@{!! name !!}` are not parsed as PHP, including across lines. Contributed by @shuvroroy.
+- **Escaped frontend interpolations are left alone.** `@{{ name }}` and `@{!! name !!}` are not parsed as PHP, including across lines. Contributed by @shuvroroy. Reported by @nguyentranchung.
 - **Highlighting and hover agree with the compiler.** `@@if`, `@{{ … }}`, and `@verbatim`/`@php` content are no longer coloured as Blade, and echo-delimiter lookalikes no longer trigger hover or go-to-definition.
 - **Unbalanced-directive and slot checks.** Two-argument `@push`, `@prepend`, and `@slot` are not unclosed blocks, `<x-slot:title>` is closed by `</x-slot>`, and `<x-slot name="footer">` shows as `x-slot:footer` in the outline.
 - **Component attributes are typed from the right expression** even when `@class`, `@style`, or `@json` appear earlier.
@@ -1932,7 +1933,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Editor features
 
-- **Go-to-definition on a subclass name no longer jumps to its parent.** At its own declaration it answers with itself, so "Declaration or Usages" in PhpStorm and Zed can show usages. The `extends` clause still navigates to the parent.
+- **Go-to-definition on a subclass name no longer jumps to its parent.** At its own declaration it answers with itself, so "Declaration or Usages" in PhpStorm and Zed can show usages. The `extends` clause still navigates to the parent. Reported by @EranNL.
 - **Go-to-definition on a member declaration no longer jumps to the prototype.** Methods, constants, and enum cases answer with their own location, and Go to Implementation and the `implements`/`extends` clauses still reach the prototype. Contributed by @EranNL.
 - **Methods implementing an interface keep their reference-count lens** alongside the prototype lens.
 - **Go to Implementation finds trait methods.** Methods a class takes from a trait are listed, as are classes using a trait's abstract method. Contributed by @sidux.
@@ -1960,7 +1961,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Formatting and command line
 
 - **phpcbf works on projects without a `phpcs.xml`.**
-- **phpcbf exit codes 2 and 4 no longer fail formatting.** These report remaining or conflicting issues, not errors.
+- **phpcbf exit codes 2 and 4 no longer fail formatting.** These report remaining or conflicting issues, not errors. Reported by @ADmad.
 - **Pint uses the project's `pint.json`.** External formatters now run from the workspace root.
 - **Pint no longer stalls on large files.**
 - **An external formatter that prints nothing no longer empties the file.**
@@ -1970,10 +1971,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and stability
 
-- **Deeply chained and guarded code no longer stalls analysis.** Methods with many chained calls in branches, or property guards mixed with chained calls, used to take exponentially longer (some never finished). Long methods are no longer re-read for every question.
+- **Deeply chained and guarded code no longer stalls analysis.** Methods with many chained calls in branches, or property guards mixed with chained calls, used to take exponentially longer (some never finished). Long methods are no longer re-read for every question. Reported by @bob2021.
 - **The editor stays responsive during slow requests.** PHPDoc generation, symbol pickers, selection ranges, quick-fix resolution, inlay hints, type hierarchy, and Laravel startup indexing no longer block other messages.
-- **A slow editor response no longer crashes the server.** Diagnostic refresh, progress, and navigation requests now wait for late answers.
-- **A running Laravel app no longer slows the editor.** Changes under `storage/framework/views` and `bootstrap/cache` are ignored, and file changes that add or remove no class keep the type caches.
+- **A slow editor response no longer crashes the server.** Diagnostic refresh, progress, and navigation requests now wait for late answers. Reported by @eric-hansen and @Fleeym.
+- **A running Laravel app no longer slows the editor.** Changes under `storage/framework/views` and `bootstrap/cache` are ignored, and file changes that add or remove no class keep the type caches. Reported by @eric-hansen and @Fleeym.
 - **Find References is faster on widely used names.** Positions are computed without rescanning files, and member searches share resolved receivers with the reference-count lens.
 - **Reference lenses reuse the completed workspace index** instead of walking the filesystem for every declaration. Contributed by @sidux.
 - **The reference-count worker no longer reruns workspace searches while you type.**
@@ -1998,7 +1999,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Blade templates
 
-- **Template variables come from a clear priority chain.** A template's variables are resolved from, in order: a `@bladestan-signature` docblock, `@props` and `@aware`, the component class (or Livewire's `$this`), `View::share()` and `View::composer()` registrations, the layout it extends, and finally the data passed at its render sites. Completion, hover, go-to-definition, and undefined-variable diagnostics all use the same set, alongside the variables Blade injects itself.
+- **Template variables come from a clear priority chain.** A template's variables are resolved from, in order: a `@bladestan-signature` docblock, `@props` and `@aware`, the component class (or Livewire's `$this`), `View::share()` and `View::composer()` registrations, the layout it extends, and finally the data passed at its render sites. Completion, hover, go-to-definition, and undefined-variable diagnostics all use the same set, alongside the variables Blade injects itself. Reported by @CicerBro.
 - **Every way of rendering a template is recognised.** `view()`, `View::make()`, `Route::view()`, `Response::view()`, the view factory's render helpers, mailable views, and Blade's `@include` family, `@extends`, and `@each` all navigate, hover, complete, and pass their data to the template. This works however the view factory or mailable is obtained, and data passed as a typed array is read from its type. Contributed by @shuvroroy.
 - **Render calls are checked against the template's contract.** When a template declares what it needs, a missing variable, a variable of the wrong type, or a key the template never reads is reported at the render call, matching what Bladestan reports in CI. Templates that declare nothing are not checked, so this is opt-in.
 - **Blade components are first-class.** `<x-alert>`, `<x-forms.date-picker>`, and `<livewire:counter>` navigate to their class or template, complete after `<x-` or `<livewire:`, and complete attributes from the constructor, `mount()`, or `@props`. Wrong attribute types and missing required attributes are reported on the tag, and `$component` works inside the tag body.
@@ -2011,13 +2012,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More places that name a Laravel key are recognised.** Route names in signed URLs, the `Redirect`, `URL`, and `Response` facades and helpers, `#[RedirectToRoute]`, and `Route::is()` / `routeIs()` patterns all get the same support. Notification mail views, `Lang::hasForLocale()`, and `Config::getMany()` are covered too.
 - **Environment variables.** `env('APP_NAME')` and `Env::get()` complete from `.env` and `.env.example`, hover to show the value and file, and appear in Find References. Values of names that look like secrets (`STRIPE_SECRET`, `APP_KEY`) are not shown. Unknown names are never reported, since the real runtime environment is not on disk.
 - **Route parameters complete from the route's URI.** The keys of `route('users.show', ['user' => $user])` complete from the route's `{parameters}`, including group prefixes and the URIs `Route::resource()` and `apiResource()` generate. Contributed by @shuvroroy.
-- **Artisan commands.** Command names complete, navigate, hover with their arguments and options, and are checked, including aliases. Inside a command, `$this->argument()` and `$this->option()` complete and are typed from the command's own `$signature`, and `Artisan::call()` parameters complete the target command's keys. Contributed by @shuvroroy and @krist7599555.
+- **Artisan commands.** Command names complete, navigate, hover with their arguments and options, and are checked, including aliases. Inside a command, `$this->argument()` and `$this->option()` complete and are typed from the command's own `$signature`, and `Artisan::call()` parameters complete the target command's keys. Contributed by @shuvroroy and @krist7599555. Reported by @CicerBro.
 - **Config values are typed from your `config/` files.** `config('database.default')`, `Config::get()`, and repository `get()` calls resolve to the type the config file actually holds, including nested array shapes and `env()` fallbacks. Framework defaults fill in keys a published config leaves out. Contributed by @calebdw.
 - **Path helpers link to files.** The argument of `base_path()`, `app_path()`, `config_path()`, `resource_path()`, and the other path helpers is a clickable link and completes one directory segment at a time. Contributed by @shuvroroy.
 - **Authorization abilities and policies.** Abilities in `Gate::allows()`, `$user->can()`, `$this->authorize()`, `can:` middleware, and Blade's `@can` family complete, hover, navigate, and are checked against `Gate::define()` registrations and model policies. An ability that belongs to a different model's policy is reported as such. Contributed by @shuvroroy.
 - **Container bindings and facades resolve to the bound class.** String keys bound in a service provider make `app('sentry')` and `resolve('sentry')` resolve to the bound class, with hover, navigation, and Find References on the key. Facades whose accessor names such a key, including hand-written facades with no `@method` docblock, now get their members from the class behind it. Contributed by @shuvroroy.
-- **Eloquent models know their database columns.** Columns from schema dumps in `database/schema` and from migrations become typed model properties with nullability and defaults. Custom connections, table names, and `Blueprint::macro()` helpers are respected, and editing one migration does not re-read the rest. Configure with `[laravel.migrations]` in `.phpantom.toml`. Contributed by @calebdw.
-- **Model factories build the right thing.** `has{Relationship}()`, `for{Relationship}()`, and `trashed()` complete and chain on factories, and `count(3)`, `times(3)`, or `factory(3)` make `create()` and `make()` return the model's collection instead of a single model. Contributed by @shuvroroy.
+- **Eloquent models know their database columns.** Columns from schema dumps in `database/schema` and from migrations become typed model properties with nullability and defaults. Custom connections, table names, and `Blueprint::macro()` helpers are respected, and editing one migration does not re-read the rest. Configure with `[laravel.migrations]` in `.phpantom.toml`. Contributed by @calebdw. Reported by @DarkGhostHunter.
+- **Model factories build the right thing.** `has{Relationship}()`, `for{Relationship}()`, and `trashed()` complete and chain on factories, and `count(3)`, `times(3)`, or `factory(3)` make `create()` and `make()` return the model's collection instead of a single model. Contributed by @shuvroroy. Reported by @DarkGhostHunter.
 - **Request input and `validated()` are typed from validation rules.** Field names complete wherever request input is read, with the rule shown and a link to where it is declared. `validated()` returns an array shape typed from the rules (nullable, optional, nested `items.*`, files, and enums included). Contributed by @shuvroroy.
 - **Higher-order collection proxies.** `$users->map->email` is typed like `$users->map(fn ($u) => $u->email)`, with completion and hover through the proxy and chaining afterwards. Contributed by @shuvroroy.
 - **`$pivot` on many-to-many related models.** Models reached through `belongsToMany` or `morphToMany` expose a typed `$pivot`, using the relationship's pivot model or `->using()` class, and hover lists the `->withPivot()` columns. Contributed by @shuvroroy.
@@ -2030,19 +2031,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Access to `private` and `protected` members is reported.** Reading or calling a member you cannot reach from the current scope is now flagged, checked against the class that declares it. Classes with magic methods, trait members, and `@see` references are left alone. Contributed by @petrovo-as.
 - **Illegal `readonly` writes and contradicting docblocks.** Writes to a `readonly` property from places PHP forbids (including `unset()`, `foreach` targets, and references), and `@param` or `@return` tags whose nullability contradicts the declaration, are now reported.
-- **Four new declaration diagnostics.** Enum cases that do not match the enum's backing type, overrides that drop an inherited `static` return type, abstract trait methods nothing implements (with "Implement missing methods" stubbing them), and `match` arms that can never match. Contributed by @calebdw.
+- **Four new declaration diagnostics.** Enum cases that do not match the enum's backing type, overrides that drop an inherited `static` return type, abstract trait methods nothing implements (with "Implement missing methods" stubbing them), and `match` arms that can never match. Contributed by @calebdw. Reported by @Disservin and @DarkGhostHunter.
 
 #### Type inference
 
 - **`preg_match()` gives `$matches` the right keys.** With a literal pattern, `$matches` becomes an array shape with the whole match, each group, and named groups, honouring `PREG_OFFSET_CAPTURE`, `PREG_UNMATCHED_AS_NULL`, and `preg_match_all()` modes. The shape also depends on whether the match succeeded in the current branch.
-- **By-reference closure captures update the outer variable.** A closure capturing `use (&$var)` that is passed to an immediately invoked callable can update the outer variable's type, following PHPStan's defaults. Contributed by @calebdw.
+- **By-reference closure captures update the outer variable.** A closure capturing `use (&$var)` that is passed to an immediately invoked callable can update the outer variable's type, following PHPStan's defaults. Contributed by @calebdw. Reported by @Disservin.
 - **`@psalm-this-out` and `@phpstan-self-out`.** A method call can now retype the object it was called on, as mutable generic containers describe.
 - **`@phpstan-require-implements` in traits.** `$this` inside the trait sees the required interface's members, matching `@phpstan-require-extends`. Contributed by @calebdw.
 
 #### Editing and navigation
 
-- **Override completion.** Completion in a class body, or after `function`, `$`, or `const`, offers every parent, interface, and trait member the class can still override or implement, inserting the full declaration with `#[\Override]` where supported. Contributed by @calebdw.
-- **Reference and implementation counts.** Classes, members, and functions show how many times they are used, as an inlay hint and above the declaration, with implementation counts on interfaces and abstract classes. Following a count lists exactly what it counted. Contributed by @calebdw and @petrovo-as.
+- **Override completion.** Completion in a class body, or after `function`, `$`, or `const`, offers every parent, interface, and trait member the class can still override or implement, inserting the full declaration with `#[\Override]` where supported. Contributed by @calebdw. Reported by @DarkGhostHunter.
+- **Reference and implementation counts.** Classes, members, and functions show how many times they are used, as an inlay hint and above the declaration, with implementation counts on interfaces and abstract classes. Following a count lists exactly what it counted. Contributed by @calebdw and @petrovo-as. Reported by @gjm.
 - **PHPUnit coverage metadata navigates both ways.** Ctrl+Click a target in `#[CoversClass]`, `#[CoversMethod]`, `#[CoversFunction]`, their `Uses` variants, or `@covers` / `@uses` / `@coversDefaultClass` to open it, and rename keeps them in step. Covered classes show a lens naming the tests that cover them.
 - **Two new code actions.** "Sort use statements" sorts imports like PhpStorm's Optimize Imports. "Convert to string interpolation" turns `'Hello ' . $name . '!'` into `"Hello {$name}!"` where that is safe.
 - **Semantic token modes.** `[semantic_tokens] mode = "contextual" | "full" | "off"` in `.phpantom.toml`. The default `contextual` mode only adds highlighting the editor's grammar cannot provide, `full` keeps the previous behaviour, and `off` disables it. Contributed by @calebdw.
@@ -2052,7 +2053,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Global settings.** `phpantom_lsp init --global` creates a config in your platform's config directory (`~/.config/phpantom_lsp/.phpantom.toml` on Linux) that every project inherits. A project's own `.phpantom.toml` is merged over it key by key, and errors in the global file are reported against that file.
 - **Config changes apply without a restart.** Editing the global config or a project's `.phpantom.toml` reloads settings within a couple of seconds. Previously only Laravel projects reloaded, and the global config never did.
-- **Analyze verbosity flags.** `phpantom_lsp analyze` supports `--debug` (prints each file as it is analysed, so hangs are easy to pin down) and `-v`/`-vv`/`-vvv` for timings, worker details, and memory usage.
+- **Analyze verbosity flags.** `phpantom_lsp analyze` supports `--debug` (prints each file as it is analysed, so hangs are easy to pin down) and `-v`/`-vv`/`-vvv` for timings, worker details, and memory usage. Reported by @CicerBro.
 - **PHPantom runs in the browser.** The type engine compiles to WebAssembly, giving web editors completion, hover, go-to-definition, highlighting, and rename without a server. Every release ships a prebuilt module. See [wasm.md](wasm.md) for the host interface. Contributed by @ondrejmirtes.
 
 ### Changed
@@ -2062,7 +2063,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One parser for all PHPDoc.** `@psalm-` and `@phpstan-` prefixed tags are treated as the same tag as their plain form everywhere, with the prefixed version taking precedence. Multi-line types, variance annotations, tags indented with extra spaces, and half-written docblocks are all handled more reliably, and prose after a type no longer leaks into it.
 - **Property hover shows the effective type on a `var` line.** Like method hover, the resolved type is shown above the code, and the code itself shows only the native declaration. Contributed by @calebdw.
 - **Live progress counts.** Indexing progress advances file by file with live counts (e.g. "Scanning vendor packages (3201/8544 files)"). Go to Implementation, Find References, and Type Hierarchy show the same live progress.
-- **One slow file no longer stops workspace diagnostics.** Previously a single file the analyser could not finish froze the progress bar and left the rest of the project undiagnosed. Now the other files keep going, a file still running after two seconds is named in the progress message, and one that takes more than ten is skipped and logged so it can be reported. Opening the file still diagnoses it normally.
+- **One slow file no longer stops workspace diagnostics.** Previously a single file the analyser could not finish froze the progress bar and left the rest of the project undiagnosed. Now the other files keep going, a file still running after two seconds is named in the progress message, and one that takes more than ten is skipped and logged so it can be reported. Opening the file still diagnoses it normally. Reported by @nguyentranchung.
 - **External tool re-runs only refresh files that changed.** A project-wide PHPStan, PHPCS, or Mago run no longer re-sends diagnostics for every file, only for files whose results differ.
 - **Updated the bundled mago toolchain to 1.46.0.** Contributed by @enwi.
 - **Updated embedded phpstorm-stubs.** Adds PHP 8.6 coverage and corrects several signatures, including Redis, FFI, enchant, xmlreader, `openssl_x509_parse()`, and `htmlspecialchars()`.
@@ -2094,16 +2095,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Narrowing and control flow
 
 - **`instanceof` narrows to exactly what it proves.** A successful check keeps a generic's type arguments (`Collection<User>` stays `Collection<User>`), replaces a wider type such as `object|null` instead of adding the class beside it, and drops the array half of a union like `UploadedFile|array<UploadedFile>|null`. Ruling a class out of a class-and-scalar union such as `Decimal|float` now leaves the scalar instead of dropping the whole union, and the `if (!$x instanceof Foo) { throw … }` guard narrows the same way as `assert()`.
-- **An `instanceof` check on an `object|string` value narrows it to the class.** `if ($server instanceof Server)` on a route parameter typed `object|string` used to give `object|string|Server`, so passing it on was reported as a type error. The check's result is now the whole answer, including in guards like `if (! $server instanceof Server || ! canManage($server))`.
+- **An `instanceof` check on an `object|string` value narrows it to the class.** `if ($server instanceof Server)` on a route parameter typed `object|string` used to give `object|string|Server`, so passing it on was reported as a type error. The check's result is now the whole answer, including in guards like `if (! $server instanceof Server || ! canManage($server))`. Reported by @nguyentranchung.
 - **`instanceof` on a nested property keeps the declared class.** `$this->holder->service instanceof MockInterface` now gives both the declared class and the interface, as the one-level form already did.
 - **A value proven to be two types at once is an intersection.** `$x instanceof Reader && $x instanceof Writer`, or `assertInstanceOf()` and `assert()` on a mock, now give `Reader&Writer` (or `MethodNode&MockObject`) instead of a union that satisfies neither. An existing intersection narrows within itself, and an `||` check still only proves one of its alternatives.
 - **`is_a($x, Foo::class, true)` keeps the class-string case.** On an `object|string` value the check now narrows to `Foo|class-string<Foo>`, so a following `is_string()` check is no longer reported as always false.
 - **`get_class($v) !== Foo::class` keeps subclasses.** A subclass's `get_class()` names the subclass, so it now survives the check instead of being ruled out with `Foo`.
 - **`match ($value::class)` narrows its subject in each arm.** Each arm narrows the subject to the classes it names, so handlers typed for those classes no longer report a mismatch.
 - **Negated `null` checks are read correctly.** `!($v != null)` no longer narrows to `null` (loose equality also matches `''`, `0`, and `[]`), and `!($v === null)` now proves the value is not null.
-- **`filled()` and `blank()` narrow their argument.** `if (filled($search))` now removes `null` from a `?string`. Assertions written as unions (`!=null|''`) work, and equality-form assertion tags no longer narrow the opposite branch to a wrong type.
+- **`filled()` and `blank()` narrow their argument.** `if (filled($search))` now removes `null` from a `?string`. Assertions written as unions (`!=null|''`) work, and equality-form assertion tags no longer narrow the opposite branch to a wrong type. Reported by @nguyentranchung.
 - **Laravel's bail-out helpers narrow the code after them.** After `abort_if($user === null, 404)`, `abort_unless()`, `throw_if()`, or `throw_unless()`, the value is narrowed with every guard form an `if` understands. More generally, any function whose conditional return type has a `never` branch now narrows the argument that would select it, for variables, properties, and array elements.
-- **Calling a `never` function or method ends the branch.** Guards like `if (!$x instanceof Foo) { abort(); }` narrow what follows when `abort()` returns `never`, for functions, static calls, and methods (declared, inherited, or from a trait), whatever the call is written on (`app()->abort(422)`, `$this->responder->abort(422)`, …). Assignments in such a branch are treated as dead code.
+- **Calling a `never` function or method ends the branch.** Guards like `if (!$x instanceof Foo) { abort(); }` narrow what follows when `abort()` returns `never`, for functions, static calls, and methods (declared, inherited, or from a trait), whatever the call is written on (`app()->abort(422)`, `$this->responder->abort(422)`, …). Assignments in such a branch are treated as dead code. Reported by @Bleksak.
 - **Guards written with `if: … endif;` narrow.** The colon syntax now exits the same way the brace form does.
 - **`&&` and `||` guards narrow the next operand wherever they are written.** Assignments, arguments, array entries, ternary conditions, `match` arms, and `do`/`while` and `for` conditions now narrow like an `if` condition does, so `$ok = is_string($v) && strlen($v) > 0` no longer reports anything.
 - **A negated compound guard narrows by every part.** After `if (!is_string($payload) || $payload === '') { return; }` each operand's inverse applies, for any exit (`return`, `throw`, `continue`, `abort()`) and in the `else` branch. `is_resource()` is now a type guard, and `!== ''` / `!== []` give `non-empty-string` / `non-empty-array`.
@@ -2114,7 +2115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Read loops keep the narrowing their condition established.** In `while ($line !== false) { useString($line); $line = readLine(); }` the read at the top of the body is no longer judged against the reassigned type. `for` conditions now narrow the body and the code after the loop the same way `while` conditions do.
 - **`for` loop details are tracked.** An `instanceof` in a `for` condition narrows the rest of the condition, and the update clause (`$node = $node->next`) now feeds its type into the next iteration and the code after the loop.
 - **A loop over a non-empty array runs at least once.** After `if (!$qtys) { return 0; }`, a `foreach` over `$qtys` replaces the `$max = null;` sentinel, and variables first assigned inside the loop are defined after it. Arrays proven non-empty by guards, `non-empty-array` annotations, required shape keys, or literals all count.
-- **Null-initialized variables reassigned in an untyped `foreach` are not stuck as `null`.** When the iterable has no known element type, the loop value is `mixed`, so later merges and `is_null` early returns work. Contributed by @calebdw.
+- **Null-initialized variables reassigned in an untyped `foreach` are not stuck as `null`.** When the iterable has no known element type, the loop value is `mixed`, so later merges and `is_null` early returns work. Contributed by @calebdw. Reported by @Disservin.
 - **Writes to a `foreach` value variable stay in their iteration.** The value and key variables are reset to the element type on every pass, so a write at the end of the body no longer leaks into the next iteration's guards.
 - **`break` carries its state out of the loop.** Variables assigned before a `break` (including in `switch` arms and inner loops) now contribute to the type after the loop.
 - **An assignment inside `try` survives a `catch` that rethrows.** A `catch` that throws or returns no longer puts back the type the variable had before the `try`.
@@ -2122,7 +2123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ternaries and `match` arms see what their condition proved.** Each arm of a ternary is resolved under its own side of the condition, wherever the ternary appears (assignments, arguments, returns, `throw`, `new Foo(…)`), for every kind of check, including the explicit `$x ? $x : ''` form and repeated properties like `$article->alt ? $article->alt : $article->title`. `match (true)` arms narrow their results the same way, and later arms know the earlier ones failed.
 - **A guard inside an `echo` narrows.** Ternaries, `&&` chains, and `match (true)` in an echoed expression now narrow, which fixes Blade `{{ … }}` echoes as well as plain PHP.
 - **Checks on a function or static call carry to the same call written again.** `if (currentUser()) { render(currentUser()); }`, `Session::current()`, and guards like `if (mb_strpos($slug, $m) !== false) { … mb_strpos($slug, $m) … }` now narrow the repeated call. Arguments are part of the match, and the proof ends when anything the call reads is written, at the end of the branch, or on the next loop iteration. Calls that return something different each time (`fgets()`, `array_shift()`, `time()`, `rand()`) are never remembered.
-- **A check on a method call narrows the same call.** `if ($this->getHttpKernel() instanceof TerminableInterface) { $this->getHttpKernel()->terminate(...); }` and scalar checks like `$this->value() !== false` now narrow the repeated argument-less call, through `instanceof`, `assert()`, `is_a()`, and truthy or null tests, including where the call is passed as an argument. Completion, hover, and go-to-definition see it too.
+- **A check on a method call narrows the same call.** `if ($this->getHttpKernel() instanceof TerminableInterface) { $this->getHttpKernel()->terminate(...); }` and scalar checks like `$this->value() !== false` now narrow the repeated argument-less call, through `instanceof`, `assert()`, `is_a()`, and truthy or null tests, including where the call is passed as an argument. Completion, hover, and go-to-definition see it too. Reported by @real420og.
 - **Remembered checks expire when their state may have changed.** A call on a receiver drops what was proven about other calls, properties, and elements read through it (unless the callee is `@pure`), and assigning a new object to `$a` ends earlier checks on `$a->value`. Properties checked before a method call on the same object keep their narrowing.
 - **`?->` chains narrow their receivers.** Inside `if ($image?->file_id !== null)`, after `$period = $agreement?->latestPeriod(); if (!$period instanceof Period) { return; }`, and when a `?->` chain is compared with a non-null value, every receiver along the chain is known to be non-null.
 - **Static properties remember writes and checks.** The lazy-initialisation idiom `if (self::$repo === null) { self::$repo = new Repo(); } return self::$repo;` now returns `Repo`, not `?Repo`.
@@ -2147,10 +2148,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Property reads through reflection are typed.** `(new ReflectionObject($config))->getProperty('shell')->getValue($config)` now resolves to the property's declared type when the name is a literal, and `new ReflectionObject($x)` keeps the class it reflects.
 - **A class's own `offsetGet()` beats the `ArrayAccess` docblock.** `$pens[0]` on a class with `offsetGet(): Pen` now resolves to `Pen` instead of an unknown `TValue`.
 - **Magic constants have types.** `__LINE__` is an `int` and `__FILE__`, `__DIR__`, `__CLASS__`, and the rest are strings, so `__LINE__ + 3` stays an `int`. `__CLASS__` keeps the class it names.
-- **Constants keep their values.** Class constants with a scalar initializer resolve to that value (`'foo'`, `1`, `3.14`) wherever they are used, typed class constants (`private const int FLAGS = …`) keep their initializer, and constants built from other constants are folded through bitwise operators, so `json_encode($v, self::FLAGS)` knows about `JSON_THROW_ON_ERROR`. Flag masks stored in variables keep their value too.
+- **Constants keep their values.** Class constants with a scalar initializer resolve to that value (`'foo'`, `1`, `3.14`) wherever they are used, typed class constants (`private const int FLAGS = …`) keep their initializer, and constants built from other constants are folded through bitwise operators, so `json_encode($v, self::FLAGS)` knows about `JSON_THROW_ON_ERROR`. Flag masks stored in variables keep their value too. Reported by @nguyentranchung.
 - **More constant references resolve.** `parent::SOME_CONSTANT` and members read off a constant (`self::TYPED->value` on an enum case) now resolve, and a variable holding a global constant (`$mode = PHP_ROUND_HALF_UP;`) is typed during diagnostics as it already was on hover.
 - **Conditional return types pick the right branch.** Conditions are decided by the argument's resolved type and class hierarchy (so `Order::find(7)` is `Order|null` and a list of ids gives a collection), by named constants and literal values, and by a parameter's default when the argument is left out (as in `str_word_count()`). A default like `self::EXCEPTION_ON_INVALID_REFERENCE` resolves against the declaring class. Conditions that cannot be decided still report every branch.
-- **Conditional return types recognize interpolated strings as strings.** `config("{$prefix}.host")` now takes the `string` branch. Contributed by @calebdw.
+- **Conditional return types recognize interpolated strings as strings.** `config("{$prefix}.host")` now takes the `string` branch. Contributed by @calebdw. Reported by @enwi.
 - **A standalone `@var` cast above `return` is honoured.** `/** @var int */` written above `return giveString();` now casts the returned value, as PHPStan does.
 - **`@return mixed` no longer hides a method's real return type.** Such a method now gets its return type from its body, as an undeclared method does.
 - **An untyped property takes its type from its assignments.** `private $context;` assigned from a typed parameter or `new` in the constructor or setters now has that type.
@@ -2161,34 +2162,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docblock reading is more robust.** A tag written on the `/**` line itself is now read, a one-line function no longer picks up the previous function's `@param`, a `/* … */` comment between two annotated assignments no longer brings back the earlier annotation, and `/** @var \Closure(User $user): string $callback */` annotates `$callback` rather than `$user`.
 - **A standalone `@var` block keeps its variable in scope.** A `/** @var Model $model */` that does not sit directly above an assignment (as at the top of a Blade template) now survives comments and blocks written after it.
 - **A docblock can refine one member of a native union.** `/** @return false|string */` on a `bool|string` return now gives `false|string`.
-- **Literal types are kept precisely.** Exact string, integer, and float values survive parentheses, signs, `match`, ternaries, and `??`, and are widened only where PHP requires. Contributed by @snowyukitty.
+- **Literal types are kept precisely.** Exact string, integer, and float values survive parentheses, signs, `match`, ternaries, and `??`, and are widened only where PHP requires. Contributed by @snowyukitty. Reported by @calebdw.
 - **A ternary with a constant condition only uses the live branch.** `true ? 1 : 2` is `1`, not `1|2`.
 - **`true` and `false` keep their own type.** `$time = false; … if ($time) { … }` now narrows to the non-false value, and `$found = false; … if ($found)` reports `true` inside the branch. Generated return types still use `bool`.
 - **`?:` drops the value it replaces.** `$response->getContent() ?: ''` is now a `string`, not `string|false`.
-- **Casts are typed everywhere.** `(int) $a` in a ternary branch, `(string) $value` as an argument, and `!` and `~` now resolve to their result type.
+- **Casts are typed everywhere.** `(int) $a` in a ternary branch, `(string) $value` as an argument, and `!` and `~` now resolve to their result type. Reported by @Bleksak.
 - **Integer arithmetic stays integer.** Refined ints like `int<0,max>` (from `strlen()` or `count()`) add up to `int`, and `-$count` on an `int` stays an `int`.
 - **Arrow functions keep their parameters in their type.** `fn (BrandView $view) => …` is now `Closure(BrandView): …`, so it satisfies a matching `Closure(…)` parameter.
 - **Union types are cleaner.** Repeated alternatives are dropped, a class and its generic form are not listed twice, `true|false` becomes `bool`, and `(A|B)&C` keeps its parentheses in hover and messages. Two classes with the same short name in different namespaces are no longer collapsed into one.
 - **An untypeable branch widens the result instead of vanishing.** `array_key_exists('k', $s) ? $s['k'] : 'exception'` on `array|string|null` no longer resolves to just `'exception'`, and reading an offset from a string gives `string`.
 - **Writes through `__set` no longer change what `__get` returns.** `$bag->a = 9` on a class with a magic setter no longer makes the next read `9`.
-- **Assignments through a by-reference closure capture are kept.** A closure with `use (&$var)` now widens the outer variable even when PHPantom cannot prove when it runs, as PHPStan does.
+- **Assignments through a by-reference closure capture are kept.** A closure with `use (&$var)` now widens the outer variable even when PHPantom cannot prove when it runs, as PHPStan does. Reported by @lly0414.
 - **`$this` in nested `@param-closure-this` closures resolves to the innermost binding.** Nested route groups and macros resolve `$this`, `self::`, and `static::` correctly, including when the outer closure is stored in a variable or returned. The tag's class is now looked up in the file that declares it, not the calling file.
 - **Static calls resolve as accurately as instance calls.** `Foo::bar()` now handles `@phpstan-type` aliases, inherited generic return types, and the `__callStatic()` fallback.
 - **`$string::method()` is not reported as scalar access.** A static call on a `string` is valid PHP and is now left unchecked, and on a `class-string<T>` it resolves against `T` (`$job->class_name::dispatch()`).
 - **Every feature resolves types as well as hover does.** Return types inferred from method bodies, Laravel auth guard models, and validation rule shapes were only used by hover, completion, and diagnostics. Go-to-definition, references, signature help, code actions, rename, and inlay hints now use them too.
-- **PHP 8.4 property hook bodies are analysed.** Navigation, hover, and completion now work inside `get` and `set` hooks, including hooks on promoted constructor properties, with `$this` and `$value` typed.
+- **PHP 8.4 property hook bodies are analysed.** Navigation, hover, and completion now work inside `get` and `set` hooks, including hooks on promoted constructor properties, with `$this` and `$value` typed. Reported by @aszenz.
 - **Parent property hook calls are understood.** `parent::$label::get()` is no longer reported as two missing members, and an ordinary `Registry::$instance::get('service')` is no longer mistaken for a hook call.
 
 #### Generics and templates
 
-- **A missing generic argument uses the `@template` default.** `@template TAsync of bool = false` now applies when no argument is given, so `Http::get()` returns a `Response` (with `json()` and the rest) and `async()` still returns a `PromiseInterface`. Contributed by @shuvroroy.
+- **A missing generic argument uses the `@template` default.** `@template TAsync of bool = false` now applies when no argument is given, so `Http::get()` returns a `Response` (with `json()` and the rest) and `async()` still returns a `PromiseInterface`. Contributed by @shuvroroy. Reported by @nguyentranchung.
 - **Changing a `@template` default takes effect immediately.** Editing `= false` to `= true` now updates dependent return types.
 - **A generic class named without type arguments uses the template bounds.** `@var ItemCollection $items` followed by `$items->first()` now gives the declared bound (or `mixed`) instead of a nonexistent `TModel` class.
 - **Short `@implements` argument lists bind the value parameter.** `@implements Bag<User>` now binds `User` to `TValue`, not `TKey`, when merging interface members.
 - **Templates bind from every place they appear.** A template used by several parameters (`@param T[] $first, @param T[] $second`) is the union of all of them, a template in one alternative of a union `@param` (`Collection<TKey, TValue>|array<TKey, TValue>`, `iterable<…>|TWrapValue`) binds from the alternative the argument matches, and a property argument (`$this->items`) binds as well as a local does.
 - **Templates keep the full type of an argument.** `passthrough(Carbon::create(2024))` now binds `?Carbon` rather than `Carbon`, the same as when the call is assigned to a variable first.
 - **An argument is not checked against a template only it bound.** `assertSame(url('/login'), $x)` and `$this->travelTo(Carbon::create(2024))` no longer report circular mismatches.
-- **Callback return types bind templates correctly.** Every template in a callback's declared return shape now binds (so `Collection::flatMap()` gives the right key and value types), and the body is used when the closure's annotation says less.
+- **Callback return types bind templates correctly.** Every template in a callback's declared return shape now binds (so `Collection::flatMap()` gives the right key and value types), and the body is used when the closure's annotation says less. Reported by @krist7599555.
 - **A callback whose body is a call binds the template it returns.** `->keyBy(fn (Review $r) => $r->getRating())` now binds `int` as the key.
 - **Closure parameters typed `array` take the element type from the call.** `array_map(static fn (array $case) => $case[0]->name, …)` now types `$case` from the array, including when the array is an inline call like `iterator_to_array(self::cases())`.
 - **Named arguments bind to the right parameters.** Reordered or skipped named arguments no longer break template bindings or closure parameter types.
@@ -2200,7 +2201,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Arrays and built-in functions
 
-- **`array_filter()` narrows what survives.** A callback that tests values (`fn ($v) => $v !== null`, `'is_int'`, `instanceof`) narrows the element type, one that tests keys narrows the key type, and both narrow together with `ARRAY_FILTER_USE_BOTH`. This also works for `array<T>` and `T[]`.
+- **`array_filter()` narrows what survives.** A callback that tests values (`fn ($v) => $v !== null`, `'is_int'`, `instanceof`) narrows the element type, one that tests keys narrows the key type, and both narrow together with `ARRAY_FILTER_USE_BOTH`. This also works for `array<T>` and `T[]`. Reported by @lcroberts.
 - **`array_filter()` without a callback removes falsy values.** An `array<string, string|null>` comes back without `null`. This also improves `if ($x)` and `$x ?:` on unions.
 - **A filtered list is no longer a `list`.** `array_filter()` keeps keys, so its result is `array<int, T>`. `array_values()` still gives a list.
 - **Array builtins answer in terms of the array they were given.** `array_keys()`, `array_values()`, `array_search()`, `array_key_first()`, `array_key_last()`, and `key()` use the array's real key and value types. `array_pop()`, `array_slice()`, `array_merge()`, `current()`, and the rest now keep scalar element types (a `list<string>` pops a `string`) and unwrap nested arrays by one level.
@@ -2214,7 +2215,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More builtins return what their arguments select.** `pathinfo($p, PATHINFO_FILENAME)`, `print_r($v, true)`, `hrtime(true)`, `microtime(true)`, `getenv('HOME')`, `mb_convert_encoding()` on a string, `abs()` on an `int`, and `SimpleXMLElement::asXML()` now return the single type they produce, including through constants and parameter defaults.
 - **`json_encode()` with `JSON_THROW_ON_ERROR` is never `false`.** The flag is recognized on its own, combined with other flags, as a number, or held in a constant.
 - **Builtins whose failure branch is rarely checked are not reported.** Functions like `tempnam()` that PHPStan exempts no longer trigger `string|false` errors. Hover still shows `string|false`, and functions where `false` is meaningful, like `strpos()`, are still checked.
-- **Out-parameters are typed after the call.** A by-reference parameter that defaults to `null` (`preg_match()`'s `$matches`, `parse_str()`, `exec()`, and your own functions) is no longer nullable afterwards. A stored result (`$ok = preg_match($p, $s, $m); if ($ok)`) narrows the matches the same way testing the call directly does.
+- **Out-parameters are typed after the call.** A by-reference parameter that defaults to `null` (`preg_match()`'s `$matches`, `parse_str()`, `exec()`, and your own functions) is no longer nullable afterwards. A stored result (`$ok = preg_match($p, $s, $m); if ($ok)`) narrows the matches the same way testing the call directly does. Reported by @DarkGhostHunter.
 - **Builtin arguments are read in more forms.** `$error ?? ''`, `$data['message']`, global constants like `PHP_VERSION`, concatenation, and `?:` now decide a builtin's return type like a variable does.
 - **Stubs that were too strict or too loose are fixed.** `ctype_digit()` and the `ctype_*` family accept `mixed`, `define()` accepts any value, `ReflectionClass::newInstanceArgs()` no longer returns `null`, and the closure passed to `spl_autoload_register()` gets a `string` parameter.
 - **Array literals record exactly what they hold.** `[$violation, $file, $line]` keeps each position's type for destructuring and indexing, literal values like `[1, 1.5, '123']` keep their values (so they satisfy `numeric`), and mixed literals like `['first', 'b' => 1]` keep their positional entries. Each entry is still checked against a `list<int>` or similar parameter.
@@ -2235,7 +2236,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Name resolution
 
-- **Names resolve against the current namespace like PHP does.** Unqualified and qualified class names (`B::x()`, `new View\Event()`) in a namespace now resolve to the same-namespace class before a global one, and imports of the first segment take precedence. This applies inside plain functions, file-scope closures, and top-level code as well as classes.
+- **Names resolve against the current namespace like PHP does.** Unqualified and qualified class names (`B::x()`, `new View\Event()`) in a namespace now resolve to the same-namespace class before a global one, and imports of the first segment take precedence. This applies inside plain functions, file-scope closures, and top-level code as well as classes. Reported by @markkimsal and @Metrol.
 - **Files with several `namespace` blocks are analysed correctly.** Code after the second `namespace` line is resolved against that namespace, calls to functions in another block of the same file have their return type, and classes in a global `namespace { }` block keep their global name (`PDO` is no longer `Pdo\PDO`).
 - **Functions called through an imported namespace are found.** `use Core\Ip;` followed by `Ip\isIpAllowed()` is no longer reported as undefined. Contributed by @petrovo-as.
 - **Namespaced constants are found however they are written.** `Config\GRADES`, `\App\Config\GRADES`, `use const` imports, and fully-qualified globals like `\PHP_EOL` now resolve.
@@ -2264,11 +2265,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Stringable` respects `strict_types`.** A `Stringable` object passed to a `string` parameter is reported under `declare(strict_types=1)`. `static` and `$this` types of a `Stringable` class (such as `SimpleXMLElement`) are accepted otherwise.
 - **`int / int` and `int ** int` fit `int` positions.** Their `int|float` result is accepted where one branch fits, and a `float` reaching an `int` outside `strict_types` is accepted as PHP does.
 - **`self`, `static`, and `parent` in parameter types resolve to real classes.** `canChangeTo(self $next)` no longer reports "expects self, got State", and `parent` parameters are now checked.
-- **`class-string<static>` is checked correctly.** Sibling subclasses' `::class` constants are accepted, unrelated classes are reported, and `static` and `$this` now keep the class they are bound to, shown in hover as `static(App\Foo)`. Contributed by @calebdw.
+- **`class-string<static>` is checked correctly.** Sibling subclasses' `::class` constants are accepted, unrelated classes are reported, and `static` and `$this` now keep the class they are bound to, shown in hover as `static(App\Foo)`. Contributed by @calebdw. Reported by @enwi.
 - **The `object` and `iterable` rules apply everywhere.** Completion filtering and hover know a class is an `object` and a `Traversable` is `iterable`, and a nullable value no longer satisfies an `object` or `iterable` parameter.
 - **`?->` on a `null` subject is not reported.** Only a plain `->` on `null` is a crash.
 - **`isset()` in a short-circuit marks the variable defined.** `isset($x) && $x == 1` (common in Blade `@if`) no longer reports `$x` as undefined.
-- **By-reference method out-parameters define the variable.** Passing an undeclared variable to a by-ref method parameter no longer reports it as undefined. Contributed by @calebdw.
+- **By-reference method out-parameters define the variable.** Passing an undeclared variable to a by-ref method parameter no longer reports it as undefined. Contributed by @calebdw. Reported by @Disservin.
 - **Diagnostics run inside property hooks.** Misspelled variables in `get`/`set` hooks are reported, closures in one-line hooks have their members checked, and extract/inline code actions use the hook's scope.
 - **Deprecation warnings use each variable's own type.** Two methods with a same-named parameter of different types no longer share a deprecation result (such as `Request::get` reported on an HTTP client call).
 - **Calls with the same text are resolved separately.** `self::make()` in two classes, or `$var->method()` with different `$var` types, no longer share argument-count or argument-type results.
@@ -2278,30 +2279,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
-- **Custom Eloquent builders keep their model.** `SiteCertificate::query()->whereKey($id)->firstOrFail()` now returns `SiteCertificate` when the model uses a custom builder, with or without generics and at any depth of builder inheritance.
+- **Custom Eloquent builders keep their model.** `SiteCertificate::query()->whereKey($id)->firstOrFail()` now returns `SiteCertificate` when the model uses a custom builder, with or without generics and at any depth of builder inheritance. Reported by @nguyentranchung.
 - **Custom builders are no longer cached half-built.** A builder could get stuck without its virtual members and mixin methods until the file was edited.
-- **Query chains keep the model through `Query\Builder` methods.** Methods reached through `@mixin` (such as `lockForUpdate()`) keep `Builder<TModel>`, including on relations. Contributed by @calebdw.
-- **Eloquent inference works for aliased models.** `use App\Models\Channel as ChannelModel` now types `ChannelModel::whereName(...)->firstOrFail()` correctly. Contributed by @calebdw.
-- **Builder methods chained on a relation stay on the relation.** `$this->belongsTo(Author::class)->withTrashed()` returns a `BelongsTo`, so methods declared `: BelongsTo` are no longer reported.
+- **Query chains keep the model through `Query\Builder` methods.** Methods reached through `@mixin` (such as `lockForUpdate()`) keep `Builder<TModel>`, including on relations. Contributed by @calebdw. Reported by @enwi.
+- **Eloquent inference works for aliased models.** `use App\Models\Channel as ChannelModel` now types `ChannelModel::whereName(...)->firstOrFail()` correctly. Contributed by @calebdw. Reported by @enwi.
+- **Builder methods chained on a relation stay on the relation.** `$this->belongsTo(Author::class)->withTrashed()` returns a `BelongsTo`, so methods declared `: BelongsTo` are no longer reported. Reported by @HelgeSverre.
 - **Queries return the model's own collection class.** `get()`, relation properties, and relation queries now return the collection set by `#[CollectedBy]`, `HasCollection`, or `newCollection()`.
 - **Models always have a primary key.** `$model->id` resolves without a migration, honouring `$primaryKey` and `$keyType`.
-- **Framework internals no longer appear as model properties.** Methods like `hasMany` and `belongsTo` are no longer offered as relationship properties.
+- **Framework internals no longer appear as model properties.** Methods like `hasMany` and `belongsTo` are no longer offered as relationship properties. Reported by @DarkGhostHunter.
 - **Factories use their declared `$model`.** A factory's `$model` property now decides the model for `make()`, `create()`, and the rest, through shared base factories too, and a nullable `count()` keeps the model-or-collection union. Contributed by @shuvroroy.
 - **Factories keep their model through a shared base factory.** Naming conventions now apply to the concrete factory, not the base. Contributed by @shuvroroy.
 - **Collection re-keying methods rebind keys correctly.** `keyBy()`, `groupBy()`, and `mapWithKeys()` work on collection subclasses that only use `@extends`, `mapWithKeys()` binds the array's key rather than the whole array, and `static fn` and unannotated callbacks bind the key from their body.
-- **`auth()->user()` and `Auth::user()` return the configured model.** Completion, hover, navigation, and diagnostics see the concrete model.
+- **`auth()->user()` and `Auth::user()` return the configured model.** Completion, hover, navigation, and diagnostics see the concrete model. Reported by @entity.
 - **`App::make()`, `makeWith()`, and `resolve()` return the requested class.** `App::make(CurrencyHelper::class)->format()` now resolves, including when chained directly.
-- **Facade static calls keep concrete return types.** Calls through facades resolve via `getFacadeAccessor()` and `@mixin` targets before `__callStatic()`. Contributed by @calebdw.
+- **Facade static calls keep concrete return types.** Calls through facades resolve via `getFacadeAccessor()` and `@mixin` targets before `__callStatic()`. Contributed by @calebdw. Reported by @enwi.
 - **Dotted container keys are not truncated.** `app('demo.bakery')` no longer resolves to a class named `Demo`.
 - **`$this`, `self::`, and `static::` in macro closures resolve to the macro target.** Diagnostics, hover, and go-to-definition now agree with completion, and Carbon's `self::this()` idiom works.
-- **Macros registered through facades bind `$this` to the facade target.** `Request::macro()` and `Context::macro()` closures see the class behind the facade. Contributed by @calebdw.
+- **Macros registered through facades bind `$this` to the facade target.** `Request::macro()` and `Context::macro()` closures see the class behind the facade. Contributed by @calebdw. Reported by @devhammed.
 - **Request accessors return what each call returns.** `header()`, `query()`, `cookie()`, `post()`, `input()`, and `file()` return the whole bag without a key, the item with one, and drop `null` when a non-null default is given. `file('photo')` uses validation rules to tell single uploads from lists, and named arguments (`file(key: 'photos')`) bind to the right parameter.
 - **Translation helpers return what the key names.** `__()`, `trans()`, and `Lang::get()` return `string` for a single line, an array for a group, and `null` with no key, so `{{ __('messages.welcome') }}` is no longer reported.
 - **`url()` with a path returns `string`.** Contributed by @shuvroroy.
 - **`view('name')` returns the concrete `Illuminate\View\View`.** Components declaring `render(): View` no longer report a mismatch.
 - **View names with `/` resolve.** `view('redirects/create')` and `@include('partials/modal')` work like the dotted spelling.
 - **Custom view directories are recognized.** Views under paths registered in `config/view.php` resolve, complete, and navigate.
-- **Routes under dynamic groups are not reported as unknown.** Groups named with a variable (`Route::name($panelId)`, `Route::name('filament.' . $panelId . '.')`, `Route::group(['as' => $dynamic], …)`, as Filament does) no longer flag the routes they register, while other route names are still checked.
+- **Routes under dynamic groups are not reported as unknown.** Groups named with a variable (`Route::name($panelId)`, `Route::name('filament.' . $panelId . '.')`, `Route::group(['as' => $dynamic], …)`, as Filament does) no longer flag the routes they register, while other route names are still checked. Reported by @nguyentranchung.
 - **`Route::resource()` names with a slash are correct.** `Route::resource('photos/comments', …)` registers `comments.show`, not `photos.comments.show`. Contributed by @shuvroroy.
 - **Laravel Folio page routes are recognized.** Named Folio pages complete, hover, navigate, and are no longer reported as unknown routes.
 - **Service provider changes apply immediately.** Container bindings, view and translation paths, routes, config files, and component namespaces registered by a provider update when it is edited or added.
@@ -2310,10 +2311,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Blade templates
 
-- **Raw echoes work.** `{!! $html !!}` is now analysed as PHP, and each echo form only closes at its own terminator.
+- **Raw echoes work.** `{!! $html !!}` is now analysed as PHP, and each echo form only closes at its own terminator. Reported by @nguyentranchung.
 - **An unterminated echo no longer breaks the rest of the template.** A `{{` or `{!!` without a closer only affects its own line.
 - **Inline `@php(…)` no longer hides the rest of the template.** It ends at its closing parenthesis and updates the template's variables.
-- **Blade comments are just text.** Quotes, `*/`, `@endphp`, and commented-out echoes inside `{{-- … --}}` no longer break the code after them, and an unterminated comment no longer swallows the file.
+- **Blade comments are just text.** Quotes, `*/`, `@endphp`, and commented-out echoes inside `{{-- … --}}` no longer break the code after them, and an unterminated comment no longer swallows the file. Reported by @krist7599555.
 - **Blade comments with quotes no longer corrupt the file.** Contributed by @krist7599555.
 - **All of Laravel's Blade directives are understood.** `@can`, `@lang`, `@choice`, `@unset`, `@js`, `@vite`, `@dd`, `@pushIf`, `@pushOnce`, `@hasSection`, `@json`, `@dump`, and others are now analysed. `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly`, `@required`, `@stack`, `@unless`, `@isset`, `@empty`, and `@switch`/`@case` with class constants no longer cause cascading errors, and `<?xml ?>` declarations are no longer read as PHP.
 - **`@use`, `@inject`, and imports in templates work.** `use` statements in `@php` or `<?php` blocks and `@use(...)` import classes for the whole template, `@inject` defines its variable, and unused imports are reported.
@@ -2346,45 +2347,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docblock navigation is more reliable.** `{@see}` nested in other text or tags, multi-line `@method` and `@property` tags, and types mixing `*` with non-ASCII names now navigate correctly.
 - **`{@see method()}` finds the class's own method.**
 - **Go-to-definition on an override jumps to what it overrides.** This works for methods, properties, constants, and classes with a parent. Contributed by @calebdw.
-- **Code lens navigation works in every editor.** Lenses adapt to what the editor supports instead of guessing by name. Contributed by @calebdw.
-- **Go-to-implementation is more reliable.** Results no longer depend on which files you viewed earlier, interfaces from dependencies (such as Symfony's `HttpKernelInterface`) are answered from their packages, abstract classes with a method body and classes inheriting a method are included. Built-in interfaces like `Countable` still search only your project.
-- **Go-to-implementation works when an interface and class share a short name.** Contributed by @calebdw.
+- **Code lens navigation works in every editor.** Lenses adapt to what the editor supports instead of guessing by name. Contributed by @calebdw. Reported by @CicerBro.
+- **Go-to-implementation is more reliable.** Results no longer depend on which files you viewed earlier, interfaces from dependencies (such as Symfony's `HttpKernelInterface`) are answered from their packages, abstract classes with a method body and classes inheriting a method are included. Built-in interfaces like `Countable` still search only your project. Reported by @real420og.
+- **Go-to-implementation works when an interface and class share a short name.** Contributed by @calebdw. Reported by @josephkerkhof.
 - **Searches during indexing show what they are waiting for.** Find References, Rename, and Go to Implementation show "Waiting for workspace index" in their progress.
-- **Hover no longer depends on indexing timing.** Requests on a file that has not been parsed yet parse it immediately.
+- **Hover no longer depends on indexing timing.** Requests on a file that has not been parsed yet parse it immediately. Reported by @aszenz.
 - **Hover is quiet on every declaration.** Global functions, top-level `const`, and promoted constructor parameters no longer repeat their own signature.
 
 #### Completion, hover, and code actions
 
 - **Comments and line breaks no longer break string completion.** Completion inside strings (Eloquent columns and relations, request keys, route, config, view, and translation keys, `model-property`, and route and Artisan parameters) now works when comments or line breaks sit between the call and the string, and knows when the cursor is outside a string. Escaped quotes in names are read correctly.
 - **String completion no longer scans the whole file.** The search for the enclosing call is bounded.
-- **Completion works after a multi-line closure argument.** `->map(function () { … })->` now offers members. Contributed by @calebdw.
-- **Member names no longer suggest classes.** Typing after `function`, `const`, or `case` no longer offers class names. Contributed by @calebdw.
+- **Completion works after a multi-line closure argument.** `->map(function () { … })->` now offers members. Contributed by @calebdw. Reported by @KC3NZO.
+- **Member names no longer suggest classes.** Typing after `function`, `const`, or `case` no longer offers class names. Contributed by @calebdw. Reported by @DarkGhostHunter.
 - **`extends` is not offered for enums.**
 - **Vendor functions and constants rank as vendor code in completion.**
 - **Generated PHPDoc uses the file's imports.** Completions and code actions write `Collection<TKey, TValue>` instead of the fully-qualified name.
-- **Override completion writes valid return types.** `@return $this` becomes `: static`, template types are not used as native hints, and overrides of trait methods restate the docblock types the signature cannot express.
+- **Override completion writes valid return types.** `@return $this` becomes `: static`, template types are not used as native hints, and overrides of trait methods restate the docblock types the signature cannot express. Reported by @DarkGhostHunter.
 - **Generated return types understand any expression.** Calls, ternaries, `match`, property access, and multi-line arrays are resolved instead of becoming `mixed`.
 - **"Extract function" leaves by-reference writes alone.** Selections that write to a by-reference variable are no longer extracted.
 - **"Promote to constructor property" keeps attributes and docblock.** Attributes move to the parameter, and the property's docblock is removed with it.
 - **"Make constructor final" puts `final` on the constructor.**
-- **Semantic highlighting is more accurate.** Class constants use the constant color, attributes use the decorator color, and deprecated enum cases are marked. Contributed by @calebdw.
+- **Semantic highlighting is more accurate.** Class constants use the constant color, attributes use the decorator color, and deprecated enum cases are marked. Contributed by @calebdw. Reported by @CicerBro.
 - **`@property` tag names are colored as properties.**
 - **Hover lists a one-sided `if` union in source order.**
 - **Short chains after `new X(...)` are not broken across lines.** From mago 1.44.0.
 
 #### External tools and configuration
 
-- **PHPStan is detected more accurately.** It runs for Laravel projects with Larastan (or a fork), for any project with a `phpstan.neon`, `phpstan.neon.dist`, or `phpstan.dist.neon`, and for projects that require `phpstan/phpstan` directly. A `vendor/bin/phpstan` from a transitive dependency is ignored, and plain PHPStan is not run on a Laravel application without Larastan, whether from `vendor/bin` or `$PATH`.
+- **PHPStan is detected more accurately.** It runs for Laravel projects with Larastan (or a fork), for any project with a `phpstan.neon`, `phpstan.neon.dist`, or `phpstan.dist.neon`, and for projects that require `phpstan/phpstan` directly. A `vendor/bin/phpstan` from a transitive dependency is ignored, and plain PHPStan is not run on a Laravel application without Larastan, whether from `vendor/bin` or `$PATH`. Reported by @eric-hansen.
 - **PHPStan sees the file's real location.** Location-aware rules (such as Larastan's `env()` check) no longer fire while you edit.
 - **Project-wide scans no longer overwrite newer results.** PHPStan, PHPCS, and Mago scans no longer restore diagnostics to closed files or replace newer per-file results.
-- **phpcbf is used when the project has a PHPCS config.** A `phpcs.xml` (or variant) enables it even when PHP_CodeSniffer is a transitive dependency.
+- **phpcbf is used when the project has a PHPCS config.** A `phpcs.xml` (or variant) enables it even when PHP_CodeSniffer is a transitive dependency. Reported by @ADmad.
 - **Mago formatting wins when configured.** A `[formatter]` table in `mago.toml` keeps formatting with Mago even when a `phpcs.xml` exists.
-- **Mago checks run only when configured.** `mago lint` runs with a `[linter]` table and `mago analyze` with an `[analyzer]` table, only when `carthage-software/mago` is a direct dependency. On Laravel projects, `mago analyze` runs only with a Laravel extension configured. `[mago]` settings in `.phpantom.toml` override this.
+- **Mago checks run only when configured.** `mago lint` runs with a `[linter]` table and `mago analyze` with an `[analyzer]` table, only when `carthage-software/mago` is a direct dependency. On Laravel projects, `mago analyze` runs only with a Laravel extension configured. `[mago]` settings in `.phpantom.toml` override this. Reported by @nguyentranchung.
 - **`.phpantom.toml` completion knows the Mago `lint` and `analyze` keys.**
 - **The macOS global config path is documented correctly.** It is `~/.config/phpantom_lsp/.phpantom.toml`.
 - **Drupal test base classes resolve.** `web/core/tests/` is now indexed. Contributed by @syntlyx.
 - **`analyze` and `fix` resolve paths from the working directory.** A path that matches nothing is now an error.
-- **Linux binaries run on any distribution.** They are statically linked, so they work on older glibc and musl systems, and use less memory.
+- **Linux binaries run on any distribution.** They are statically linked, so they work on older glibc and musl systems, and use less memory. Reported by @zobo and @kczx3.
 
 #### Editor integration and stability
 
@@ -2397,10 +2398,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editing during indexing shows current results.** Open files keep their edited state while the workspace indexes.
 - **Workspaces opened through symlinks work.** `vendor/` is recognized under either path spelling, Blade templates match their view roots, and a new `vendor/` from `composer install` is picked up without a restart. Contributed by @shuvroroy.
 - **`analyze` gives the same results every run.** Results no longer depend on worker timing or core count, and classes or functions declared in more than one file always resolve to the same declaration, even after the winning file changes.
-- **Functions behind `__DIR__`-relative `require_once` chains are indexed.** Calls like `\Safe\base64_decode()` are found.
+- **Functions behind `__DIR__`-relative `require_once` chains are indexed.** Calls like `\Safe\base64_decode()` are found. Reported by @yankewei.
 - **Phar archives without a line break after the stub are read.**
-- **Crashes and hangs are fixed.** Very long fluent chains, long `??` chains and nested ternaries, deeply nested `array_map`/`array_filter` closures, Pest expectation chains through union types, `"\x8b"` byte escapes, and non-ASCII characters in edited files no longer crash, hang, or stop analysis.
-- **Variable resolution with `global` no longer hangs.**
+- **Crashes and hangs are fixed.** Very long fluent chains, long `??` chains and nested ternaries, deeply nested `array_map`/`array_filter` closures, Pest expectation chains through union types, `"\x8b"` byte escapes, and non-ASCII characters in edited files no longer crash, hang, or stop analysis. Reported by @enwi.
+- **Variable resolution with `global` no longer hangs.** Reported by @aaaaaandrew.
 - **Deeply nested class hierarchies resolve completely.** Only real dependency cycles fall back to partial results, and they do so consistently.
 - **Lower memory use and faster analysis.** Assertion narrowing no longer leaks memory, stub indexes are shared instead of copied (roughly halving `analyze` time on large Laravel projects), and the deprecation check parses each file once.
 
@@ -2410,7 +2411,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Diagnostics
 
-- **Return type mismatches (`type_mismatch_return`).** `return` statements are checked against the declared return type, including values returned from `void` functions and bare `return;` in non-void functions. Generators are skipped. Contributed by @calebdw.
+- **Return type mismatches (`type_mismatch_return`).** `return` statements are checked against the declared return type, including values returned from `void` functions and bare `return;` in non-void functions. Generators are skipped. Contributed by @calebdw. Reported by @Disservin.
 - **Property type mismatches (`type_mismatch_property`).** Plain `=` assignments to typed properties (`$this->prop = …`, `self::$prop = …`) are checked against the declared type. Untyped and `mixed` properties are not flagged. Contributed by @calebdw.
 - **PSR-4 mismatches and rename-based moves.** A file whose namespace or class name does not match its PSR-4 path warns, with quick fixes. Renaming a class from its declaration lets you edit the full name to move it between namespaces, and renaming a namespace moves PSR-4 directories and updates references across the project. Contributed by @calebdw.
 - **Case-sensitive autoloading.** A class reference whose casing differs from the declaration is flagged with a quick fix, catching code that works on macOS or Windows but fails on Linux.
@@ -2419,7 +2420,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Type inference
 
 - **Conditional return types keep intersections.** A `@return ($x is class-string<T> ? T&SomeInterface : SomeInterface)` resolves to the class intersected with the interface, so `mock(Foo::class)` and `$this->mock(Foo::class)` resolve to `Foo&MockInterface` without spurious mismatches.
-- **`array_map` infers its output from the callback.** The result reflects what the callback returns, from its return type hint or its body, so `array_map(fn(Item $item): string => $item->id, $items)` is `list<string>`. Contributed by @calebdw.
+- **`array_map` infers its output from the callback.** The result reflects what the callback returns, from its return type hint or its body, so `array_map(fn(Item $item): string => $item->id, $items)` is `list<string>`. Contributed by @calebdw. Reported by @jackwh.
 - **`@template` on `@method` tags.** Virtual methods can declare their own template parameters (`@method TVal get<TVal of mixed>(TVal $default)`), inferred at call sites like real methods.
 - **`#[ArrayShape]` attribute.** Functions annotated with `#[ArrayShape([...])]`, such as `parse_url`, `stat`, and `pathinfo`, give array key completion, hover types, and correct resolution.
 
@@ -2429,24 +2430,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Macro hover shows origin and inferred return types.** Hover labels macro methods as "macro" and, when the closure has no return type, shows the type inferred from its body marked "(inferred)". Regular methods with inferred return types get the same marker. Contributed by @calebdw.
 - **Custom Eloquent builders.** Models using `#[UseEloquentBuilder]` forward the builder's methods as static methods, and `query()`, `newQuery()`, and `newModelQuery()` return the custom builder. Contributed by @MingJen.
 - **Relation and column name completion.** Strings passed to `with()`, `load()`, `whereHas()`, and similar methods complete relationship names (with dot notation for nested relations), and `where()`, `orderBy()`, `select()`, `pluck()`, and similar complete column names.
-- **The authenticated user resolves to your model.** `$request->user()`, `auth()->user()`, and `Auth::user()` resolve to the model configured in `config/auth.php`, including per-guard models like `auth('admin')->user()`. When the model could vary at runtime, the result is a union of the candidates.
+- **The authenticated user resolves to your model.** `$request->user()`, `auth()->user()`, and `Auth::user()` resolve to the model configured in `config/auth.php`, including per-guard models like `auth('admin')->user()`. When the model could vary at runtime, the result is a union of the candidates. Reported by @AbyssWaIker.
 - **Container string aliases and global facades.** `resolve('blade.compiler')` and `app('cache')` resolve to the class Laravel binds, and global aliases such as `\App` and `\DB` resolve to their facades. Both tables are read from the Laravel version you have installed, and your own classes still win over an alias of the same name.
-- **`model-property<T>` is recognised.** Larastan's pseudo-type no longer triggers "unknown class" and is treated as a string.
+- **`model-property<T>` is recognised.** Larastan's pseudo-type no longer triggers "unknown class" and is treated as a string. Reported by @calebdw.
 - **Route controller actions.** Method-name strings inside `Route::controller(X::class)->group(…)` resolve to the controller's methods, with completion, go-to-definition, Find References, rename, hover, and diagnostics. Contributed by @calebdw.
 
 #### Completion and hover
 
-- **Completion ranked by where symbols come from.** Project code ranks first, then PHP core, then your direct Composer dependencies, then transitive ones. Contributed by @calebdw.
+- **Completion ranked by where symbols come from.** Project code ranks first, then PHP core, then your direct Composer dependencies, then transitive ones. Contributed by @calebdw. Reported by @charjr.
 - **Imported and same-namespace symbols rank first.** Symbols already imported or in the current namespace always appear above others. Contributed by @calebdw.
-- **Static methods complete after `->`.** PHP allows calling static methods through an instance, so they are now offered. Static properties remain `::` only. Contributed by @calebdw.
-- **Magic methods complete when implemented.** `__invoke`, `__toString`, and other magic methods a class declares are offered (below regular methods) and support go-to-definition.
-- **Package badges in hover.** Hover shows where a symbol comes from: 🟢 direct Composer dependency, 🟠 transitive dependency, 🟣 PHP core or extension. Project symbols show no badge. Contributed by @calebdw.
+- **Static methods complete after `->`.** PHP allows calling static methods through an instance, so they are now offered. Static properties remain `::` only. Contributed by @calebdw. Reported by @z01cbrag.
+- **Magic methods complete when implemented.** `__invoke`, `__toString`, and other magic methods a class declares are offered (below regular methods) and support go-to-definition. Reported by @Bleksak.
+- **Package badges in hover.** Hover shows where a symbol comes from: 🟢 direct Composer dependency, 🟠 transitive dependency, 🟣 PHP core or extension. Project symbols show no badge. Contributed by @calebdw. Reported by @charjr.
 - **Correct badges for external path-repository packages.** Symlinked path-repository packages outside the workspace show their package badge, while modules inside the workspace still show none. Contributed by @calebdw.
-- **`@phpstan-sealed` tag.** Classes named in the tag count as used imports, and docblock completion offers the tag. Contributed by @calebdw.
+- **`@phpstan-sealed` tag.** Classes named in the tag count as used imports, and docblock completion offers the tag. Contributed by @calebdw. Reported by @haase-fabian.
 
 #### Editing and navigation
 
-- **Array-callable navigation.** Method names in `[Controller::class, 'method']` and `[$object, 'method']` support go-to-definition, Find References, and rename, which covers Laravel routes like `Route::get('/', [IndexPageController::class, 'indexPage'])`.
+- **Array-callable navigation.** Method names in `[Controller::class, 'method']` and `[$object, 'method']` support go-to-definition, Find References, and rename, which covers Laravel routes like `Route::get('/', [IndexPageController::class, 'indexPage'])`. Reported by @innerdev.
 - **Array-callable method completion.** Typing inside the method-name string of an array callable completes the class's methods, including inherited and trait methods. (thanks @calebdw)
 - **`compact()` strings are linked to variables.** Rename, Find References, and go-to-definition treat `compact('user')` as a use of `$user`. Contributed by @calebdw.
 - **Rename updates conditional return types.** Renaming a parameter also renames it inside `@return ($param is true ? T : U)`. Contributed by @calebdw.
@@ -2454,15 +2455,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Code actions
 
-- **Convert arrow function to closure.** Rewrites `fn($x) => $x * 2` as a closure, capturing outer variables with `use()`. Contributed by @calebdw.
-- **Convert to arrow function.** Rewrites a single-expression closure as an arrow function when that is safe (PHP 7.4+).
+- **Convert arrow function to closure.** Rewrites `fn($x) => $x * 2` as a closure, capturing outer variables with `use()`. Contributed by @calebdw. Reported by @innocenzi.
+- **Convert to arrow function.** Rewrites a single-expression closure as an arrow function when that is safe (PHP 7.4+). Reported by @innocenzi.
 - **Convert switch to match.** Rewrites a `switch` whose arms all return or assign to the same variable as a `match` expression (PHP 8.0+).
 - **Extract interface.** Generates `{ClassName}Interface.php` from a class's public methods, keeps relevant `@template` tags, and adds `implements` to the class.
 
 #### Tooling and platform
 
 - **`analyze` and `fix` work without composer.json.** Projects that never adopted Composer (WordPress sites, legacy code) are analysed as plain PHP trees, with a note on stderr so a mistyped `--project-root` is not missed.
-- **`update` command.** `phpantom_lsp update` downloads the latest release and replaces the binary. `--check` reports whether an update exists and `--no-confirm` suits CI. Contributed by @calebdw.
+- **`update` command.** `phpantom_lsp update` downloads the latest release and replaces the binary. `--check` reports whether an update exists and `--no-confirm` suits CI. Contributed by @calebdw. Reported by @maximal.
 - **Indexes stay fresh automatically.** Files created, deleted, or edited outside the editor (e.g. by `git checkout`) are picked up without a restart, and vendor packages are rescanned when `composer.json` or `composer.lock` changes.
 - **Built-in formatter respects `mago.toml`.** The fallback formatter applies the `[formatter]` settings from a `mago.toml` at the workspace root. Contributed by @enwi.
 - **Path-repository packages are part of the project.** Local Composer packages installed through path repositories (such as `internachi/modular` modules) have their PSR-4 mappings included. Packages living outside `vendor/` are analysed as your own code, the rest as dependencies. Contributed by @calebdw.
@@ -2513,15 +2514,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Classes implementing `Iterator` directly** type their `foreach` values, fixing `SimpleXMLElement::children()`.
 - **The `@` operator no longer blocks type resolution** (`$xml = @simplexml_load_string($content)`).
 - **Assignments inside conditions are tracked**, including `if (!$item = find())` and `while (is_object($token = $iter->next()))`.
-- **`iterator_to_array()` returns an array** with the iterator's key and value types. Contributed by @calebdw.
-- **Reassigning a variable from its own element** (`$value = $value[0]`) updates its type. Contributed by @calebdw.
+- **`iterator_to_array()` returns an array** with the iterator's key and value types. Contributed by @calebdw. Reported by @markkimsal.
+- **Reassigning a variable from its own element** (`$value = $value[0]`) updates its type. Contributed by @calebdw. Reported by @alexchexes.
 - **A class named after a pseudo-type**, such as PHP 8.4's `BcMath\Number`, resolves to the real class.
 - **Generator closures bind templates.** `LazyCollection::make(function() { yield (string) $x; })` resolves to `LazyCollection<int, string>`. Contributed by @calebdw.
 - **`foreach` keys through a generic `IteratorAggregate`** use the declared key type. Contributed by @calebdw.
-- **`Generic<T>[]`, `array{…}[]`, and `(…)[]` types** parse as arrays. Contributed by @calebdw.
-- **`+=` on arrays infers `array`** instead of `int|float`. Contributed by @calebdw.
-- **`$str[0] = 'z'` keeps a string a string.** Contributed by @calebdw.
-- **`mixed` array values.** Reading a key from `array<string, mixed>` gives `mixed` instead of nothing, removing false type mismatches and member warnings. Contributed by @calebdw.
+- **`Generic<T>[]`, `array{…}[]`, and `(…)[]` types** parse as arrays. Contributed by @calebdw. Reported by @lly0414.
+- **`+=` on arrays infers `array`** instead of `int|float`. Contributed by @calebdw. Reported by @ADmad.
+- **`$str[0] = 'z'` keeps a string a string.** Contributed by @calebdw. Reported by @Disservin.
+- **`mixed` array values.** Reading a key from `array<string, mixed>` gives `mixed` instead of nothing, removing false type mismatches and member warnings. Contributed by @calebdw. Reported by @Disservin.
 - **Classes defined inside conditional blocks** (like Doctrine's per-version `ServiceEntityRepository`) keep their parent and generics. Contributed by @MrSrsen.
 - **PDO fetch methods follow the fetch mode.** `fetch(PDO::FETCH_OBJ)` is an object and `fetch(PDO::FETCH_ASSOC)` an array. Conditional return types keyed on class constants are evaluated in general.
 - **Chained and untyped access.** Null-safe chains like `$a->b?->c()` resolve, array access on unknown types gives `mixed`, `foreach` resolves through distant iterable interfaces, and nested shape narrowing targets the right key.
@@ -2531,7 +2532,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Generics with fewer arguments than parameters.** `@extends Collection<User>` binds `User` to the value parameter.
 - **Nullable generic returns through inheritance.** A repository's `find()` returns `Entity|null` instead of `object|null`. Contributed by @MrSrsen.
 - **Conditional `is null` return types** resolve consistently, and an explicit `null` argument picks the null branch.
-- **`@mixin Foo|Bar`** exposes members from every class in the union.
+- **`@mixin Foo|Bar`** exposes members from every class in the union. Reported by @nexxai.
 - **`@mixin` of an Eloquent model** exposes the model's relationships, scopes, casts, and accessors.
 - **`@mixin T` of a template parameter** resolves through its bound, using the most specific bound in the chain.
 - **Method-level templates bound to array types** resolve inside the method's own body.
@@ -2540,7 +2541,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Callbacks passed to generic helpers.** `Cache::remember($key, $ttl, fn() => new Order())` resolves to `Order` (and likewise `rememberForever`, `sear`, `flexible`, `withoutOverlapping`).
 - **`__benevolent<T>`** resolves to its inner type.
 - **`ArrayAccess` indexing** resolves through the generic annotation or `offsetGet()`. A class's own template parameter used in its `@implements`/`@extends` also resolves correctly.
-- **Self-referencing reassignment.** In `$items = implode(', ', array_map($fn, $items))`, the `$items` on the right uses its previous type.
+- **Self-referencing reassignment.** In `$items = implode(', ', array_map($fn, $items))`, the `$items` on the right uses its previous type. Reported by @Disservin.
 - **PHPDoc tags indented with extra spaces** after the `*` are read like normal tags.
 - **Leading-backslash types** like `\Redis` resolve to the global class even when a same-named class is imported.
 
@@ -2566,7 +2567,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`$this` narrowed by `assert()`** works in top-level test closures (e.g. Pest) and for subclasses in regular methods.
 - **Short-circuit conditions narrow later operands**, so `if (!$x instanceof Foo || !$x->method())` resolves `$x->method()`.
 - **Assertion methods narrow however they are called**: via `$this->`, `self::`, `static::`, `parent::`, or a subclass. The `@phpstan-assert =Foo` form is parsed too.
-- **Reassignments in an `if` branch** no longer leak into later `elseif` or `else` branches. Contributed by @calebdw.
+- **Reassignments in an `if` branch** no longer leak into later `elseif` or `else` branches. Contributed by @calebdw. Reported by @alexchexes.
 - **The alternate `if:`/`endif;` syntax narrows** like the brace syntax.
 - **Ternary conditions narrow properties and method calls**, as in `$this->node instanceof Artifact ? $this->node->getCompilationUnit() : null`.
 
@@ -2582,14 +2583,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unions of class names passed to `class-string<T>`** bind each class and check each against the bound.
 - **`::class` arguments bound to a bare template** no longer report a mismatch, fixing `Mockery::type(SomeClass::class)`.
 - **Generic calls no longer borrow types from other call sites** with the same text.
-- **Overloaded built-in functions** like `strtr()` are only flagged when no signature matches. Contributed by @calebdw.
-- **`@phpstan-type` / `@psalm-type` aliases** are expanded before checking, and imported aliases are not mistaken for classes. Contributed by @calebdw.
-- **`int<min,max>` ranges and refined ints** (`positive-int`, `non-negative-int`, and so on) are compatible with each other where they should be. Contributed by @calebdw.
+- **Overloaded built-in functions** like `strtr()` are only flagged when no signature matches. Contributed by @calebdw. Reported by @alexchexes.
+- **`@phpstan-type` / `@psalm-type` aliases** are expanded before checking, and imported aliases are not mistaken for classes. Contributed by @calebdw. Reported by @alexchexes.
+- **`int<min,max>` ranges and refined ints** (`positive-int`, `non-negative-int`, and so on) are compatible with each other where they should be. Contributed by @calebdw. Reported by @alexchexes.
 - **Intersections with extra members** satisfy narrower intersections, as with `Mockery::mock(Foo::class)` passed to `Foo&MockInterface`.
-- **Resource handles that became objects** (`finfo_open`, `imap_open`, `pg_connect`, and others) return the object type for your PHP version.
-- **Integer literals satisfy integer ranges**, e.g. `usleep(10_000)` against `int<0, max>`. Contributed by @calebdw.
-- **Literal types.** `orderBy('id', 'desc')` matches `'asc'|'desc'`, and a provably wrong literal is flagged. Contributed by @calebdw.
-- **`declare(strict_types=1)` is honoured.** Coercions PHP disallows under strict types (such as int to string) are flagged. Contributed by @calebdw.
+- **Resource handles that became objects** (`finfo_open`, `imap_open`, `pg_connect`, and others) return the object type for your PHP version. Reported by @alexchexes.
+- **Integer literals satisfy integer ranges**, e.g. `usleep(10_000)` against `int<0, max>`. Contributed by @calebdw. Reported by @CicerBro.
+- **Literal types.** `orderBy('id', 'desc')` matches `'asc'|'desc'`, and a provably wrong literal is flagged. Contributed by @calebdw. Reported by @CicerBro.
+- **`declare(strict_types=1)` is honoured.** Coercions PHP disallows under strict types (such as int to string) are flagged. Contributed by @calebdw. Reported by @CicerBro.
 - **Named arguments match parameters by name**, fixing conditional returns, missing-argument errors, and by-reference inference with out-of-order named arguments.
 - **Argument-count false positives.** Extra arguments to a class without a constructor, `\mt_rand()` with a leading backslash, and immediately invoked returned callables (`makeHandler($a, $b)($request)`) are checked correctly, including their inlay hints. Contributed by @calebdw.
 - **Integer literals and refined ints.** `1` satisfies `positive-int`, `0` does not, and `non-zero-int` and `callable-string` types are recognised.
@@ -2607,7 +2608,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Calls handled by `__call` / `__callStatic`** are no longer flagged, and their return type keeps the chain going.
 - **By-reference closure captures** (`use (&$var)`) count as used.
 - **`stream_bucket_make_writeable()` results** no longer warn on PHP versions before 8.4.
-- **Diagnostics update after a function signature changes.** Other open files calling the function are refreshed on save, and a `didSave` handler helps editors like Neovim. Contributed by @calebdw.
+- **Diagnostics update after a function signature changes.** Other open files calling the function are refreshed on save, and a `didSave` handler helps editors like Neovim. Contributed by @calebdw. Reported by @Disservin.
 - **Inherited members are not flagged right after opening a project.**
 - **`@var` annotations no longer leak between functions.**
 - **Unused-import dimming** lands on the right line when imports share a prefix.
@@ -2616,7 +2617,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Laravel
 
 - **Date helpers respect `Date::use()`.** `now()`, `today()`, and `Date` facade calls resolve to the class your provider configures (e.g. `CarbonImmutable`), and changes apply during the session.
-- **Values typed as a Laravel contract** use their concrete class, so macros and other `__call` methods are not reported missing.
+- **Values typed as a Laravel contract** use their concrete class, so macros and other `__call` methods are not reported missing. Reported by @AbyssWaIker.
 - **Relations resolve regardless of casing**, as Laravel does (`$order->orderproducts` for `orderProducts()`).
 - **Paginated results carry their model.** `foreach (User::paginate() as $user)` gives `$user` the model type.
 - **`Storage::fake()` and `persistentFake()`** resolve to `FilesystemAdapter`, so test assertions complete.
@@ -2626,14 +2627,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Extract Variable is no longer offered on declarations.** Contributed by @calebdw.
 - **Extract Method handles more selections.** Variables read before being assigned are passed in as well as returned, and early returns that use selection-local variables stay inside the new method.
-- **"Go to Declaration or Usages" lists usages** when invoked on a declaration.
+- **"Go to Declaration or Usages" lists usages** when invoked on a declaration. Reported by @LordSimal.
 - **Edited functions and constants update immediately** in completion, hover, and go-to-definition.
 - **Reloaded files no longer leave ghost classes** in completion, implementations, or type hierarchy.
-- **`@see self::member()`** navigates. Contributed by @calebdw.
-- **Multi-line grouped imports** no longer cause false unknown-class errors, and go-to-definition works on grouped names. Contributed by @calebdw.
+- **`@see self::member()`** navigates. Contributed by @calebdw. Reported by @CicerBro.
+- **Multi-line grouped imports** no longer cause false unknown-class errors, and go-to-definition works on grouped names. Contributed by @calebdw. Reported by @Hector68 and @AminulBD.
 - **Type Hierarchy works in more editors**, notably Zed. Contributed by @sidux.
 - **More accurate go-to-definition and rename.** Qualified names in `@see` land correctly, and renaming a property selects the whole `$name`.
-- **`@phpstan-require-extends` and `@phpstan-require-implements` navigation.** Names in these tags support go-to-definition and hover and count as used imports. Contributed by @calebdw.
+- **`@phpstan-require-extends` and `@phpstan-require-implements` navigation.** Names in these tags support go-to-definition and hover and count as used imports. Contributed by @calebdw. Reported by @haase-fabian.
 - **Renaming variables in nested closures and arrow functions** updates every occurrence. Contributed by @calebdw.
 - **Variables in dynamic property access** (`$message->{$attribute}`) count as used and are included in references and rename. Contributed by @calebdw.
 - **Member rename stays on its own declaration**, leaving unrelated classes, sibling implementations, and unresolvable receivers alone. Contributed by @calebdw.
@@ -2642,13 +2643,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Document outline ranges** cover the whole declaration, as editors expect.
 - **Type Hierarchy** finds the class name when it is on a different line from `class`.
 - **Edits on Windows (CRLF) files land correctly** for rename, import removal, and the PHPStan return-type quick fix.
-- **Code lens clicks work in all editors**, including Zed, Neovim, and Emacs.
+- **Code lens clicks work in all editors**, including Zed, Neovim, and Emacs. Reported by @gjm.
 - **Promote to constructor property** no longer deletes sibling properties declared on the same line.
 
 #### Completion, hover, and highlighting
 
 - **Symfony polyfills count as PHP core** for completion ranking and hover badges. Contributed by @calebdw.
-- **Misspelled members are not coloured as valid code.** Semantic highlighting checks that a member exists, and existing members get deprecated and static styling.
+- **Misspelled members are not coloured as valid code.** Semantic highlighting checks that a member exists, and existing members get deprecated and static styling. Reported by @calebdw.
 - **Highlighting no longer goes stale while typing.**
 - **`namespace` and `use` lines keep the editor's own colouring** in PHP files.
 - **`throw new` and `catch` completion** offer only Throwable classes and rank, shorten, and style names like other class completion.
@@ -2658,8 +2659,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### External tools
 
 - **External diagnostics are no longer hidden** by a native diagnostic on the same line, and diagnostics on a line are ordered most severe first.
-- **External formatters no longer break the connection.** php-cs-fixer and PHP_CodeSniffer could swallow editor input and drop the server. Timeouts now name the tool and can be raised with `[formatting] timeout`.
-- **PHPStan, PHPCS, and Mago run on open and save only**, without a debounce delay. Contributed by @calebdw.
+- **External formatters no longer break the connection.** php-cs-fixer and PHP_CodeSniffer could swallow editor input and drop the server. Timeouts now name the tool and can be raised with `[formatting] timeout`. Reported by @rtorralba.
+- **PHPStan, PHPCS, and Mago run on open and save only**, without a debounce delay. Contributed by @calebdw. Reported by @stefanmaske.
 - **`@phpstan-ignore` with a reason** clears the diagnostic immediately. Contributed by @calebdw.
 - **Large external tool reports** no longer time out.
 
@@ -2702,20 +2703,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Argument type mismatches.** Calls whose argument types are incompatible with the parameter types are flagged.
 - **Invalid class kinds.** Using a class-like where it is guaranteed to fail at runtime is flagged: `new` on an abstract class, interface, trait, or enum, `extends` on a final class, `implements` with a non-interface, `catch` with a non-Throwable, and similar.
 - **Unused variables.** Variables that are assigned but never read are dimmed. Names like `$_` or starting with `$_` are exempt.
-- **Mago diagnostics.** Mago lint and analyze results appear in the editor with quick fixes. Configure under `[mago]` in `.phpantom.toml`.
+- **Mago diagnostics.** Mago lint and analyze results appear in the editor with quick fixes. Configure under `[mago]` in `.phpantom.toml`. Reported by @Bleksak.
 - **PHPCS diagnostics.** PHP_CodeSniffer violations appear in the editor. Configure under `[phpcs]` in `.phpantom.toml`.
 - **Magic property diagnostics.** With `report-magic-properties` under `[diagnostics]`, classes with `__get` and declared virtual properties (such as `@property` tags or Eloquent columns) report unknown properties instead of allowing everything.
 - **Inline suppression.** `// @phpantom-ignore code` on the same line or the line above suppresses a diagnostic. Separate several codes with commas, or leave the code off to suppress everything on that line.
 
 #### Type inference
 
-- **Broader type narrowing.** `instanceof`, type-guard functions, strict `in_array()`, `assert()`, `@phpstan-assert-if-true`/`-if-false`, and `&&`/`||` conditions narrow types in branches, guard clauses, `while` bodies, ternaries, and `match(true)` arms.
+- **Broader type narrowing.** `instanceof`, type-guard functions, strict `in_array()`, `assert()`, `@phpstan-assert-if-true`/`-if-false`, and `&&`/`||` conditions narrow types in branches, guard clauses, `while` bodies, ternaries, and `match(true)` arms. Reported by @calebdw.
 - **Return types inferred from method bodies.** Methods without a declared return type get one from their `return` statements.
 - **Closure parameter inference.** Untyped closure parameters are inferred from the callable signature they are passed to, including through `static`-returning chains and generics.
 - **Generics.** `@mixin T` resolves through the template bound, `new $var()` with `class-string<T>` gives `T`, and SPL collection classes carry template parameters.
 - **Untyped properties are inferred from the constructor.** Contributed by @lucasacoutinho.
 - **Binary operator types.** Hover and resolution show results for arithmetic operators (`int + float` is `float`, `int / int` is `int|float`), and compound assignments update the variable.
-- **Nested array shapes from key assignments.** `$b['a']['b'] = 'x'` produces `array{a: array{b: string}}`, so incrementally built arrays get key completion.
+- **Nested array shapes from key assignments.** `$b['a']['b'] = 'x'` produces `array{a: array{b: string}}`, so incrementally built arrays get key completion. Reported by @Bleksak.
 - **Loop type propagation.** Variables assigned late in a loop body are visible from the start of later iterations.
 - **`global` variables** resolve to their top-level type.
 - **`array_reduce`, `array_sum`, and `array_product`** return the expected types.
@@ -2727,14 +2728,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Editing and navigation
 
-- **Namespace renaming.** Renaming a namespace segment updates declarations, imports, and references across the workspace and moves the PSR-4 directory.
+- **Namespace renaming.** Renaming a namespace segment updates declarations, imports, and references across the workspace and moves the PSR-4 directory. Reported by @Bleksak.
 - **Linked editing ranges.** All occurrences of a variable in its scope can be edited together.
 - **Find References and rename for PHPDoc virtual members.** `@property`, `@property-read`, `@property-write`, and `@method` declarations are included alongside their usages, including on nullable and union types. Contributed by @AbyssWaIker.
 - **Closure inlay hints.** Closures passed to callable parameters show their inferred parameter and return types.
 
 #### Code actions
 
-- **Replace FQCN with import.** Adds a `use` statement and shortens every occurrence of the name in the file. A second action does this for every fully-qualified name at once, skipping conflicts.
+- **Replace FQCN with import.** Adds a `use` statement and shortens every occurrence of the name in the file. A second action does this for every fully-qualified name at once, skipping conflicts. Reported by @erikgaal.
 - **Import all missing classes.** Imports every unresolved class in the file at once, leaving ambiguous names for you to choose.
 - **Context-aware import candidates.** Import suggestions only offer interfaces after `implements`, traits after `use`, and so on.
 - **Convert to instance variable.** Promotes a local variable to a class property and rewrites its uses to `$this->prop` (or `self::$prop` in static methods).
@@ -2749,7 +2750,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Behaviour
 
 - **First-class callables use the shared return type logic.** `$fn = $obj->method(...)` is more accurate for chained calls and generics.
-- **Diagnostics arrive sooner.** Editors with pull diagnostics get results on first open without a delay, and external tool updates no longer re-run native diagnostics.
+- **Diagnostics arrive sooner.** Editors with pull diagnostics get results on first open without a delay, and external tool updates no longer re-run native diagnostics. Reported by @eric-hansen.
 - **Mixins and virtual accessors are always fully resolved**, so they no longer go missing after edits.
 - **Consistent diagnostic codes.** All codes use `snake_case` noun phrases such as `unknown_variable`, `type_mismatch_argument`, `argument_count_mismatch`, `deprecated_usage`, and `missing_implementation`. Editor filters on the old codes need updating.
 - **Updated embedded phpstorm-stubs.**
@@ -2787,7 +2788,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`break` in `else`** contributes to the type after the loop.
 - **The pre-loop value of a loop target** no longer survives after looping over a non-empty literal array.
 - **`foreach` over `::class` literal arrays** supports `$className::CONST` and `$className::method()`.
-- **Hover on the left side of a reassignment** shows the new type.
+- **Hover on the left side of a reassignment** shows the new type. Reported by @Bleksak.
 - **Magic `__get` and `__call`** return their declared types, and `__get` with `key-of<T>` infers the property's type.
 - **`SoapClient`** accepts any method call.
 - **Literal `true`/`false`** stay precise in template inference.
@@ -2817,13 +2818,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Short class names** in `@var`, `@param`, and `new` are fully qualified before use.
 - **`$this` no longer resolves inside static methods.**
 - **Hover reflects docblock edits** in other files immediately.
-- **`foreach` element types** resolve through nested generic access, static properties, type aliases, and by-reference bindings.
+- **`foreach` element types** resolve through nested generic access, static properties, type aliases, and by-reference bindings. Reported by @HeySora.
 - **Variables stay visible after a closure argument** in a chained call.
 - **`@param` annotations no longer leak** across sibling methods or closures.
 - **Inherited parameter types** carry over to child methods.
 - **Union-typed method calls** keep resolving on their second occurrence.
 - **Fluent `static`/`self` chains** work in namespaced classes.
-- **Type narrowing.** `is_*()` guards narrow multi-member unions, `instanceof` narrows `mixed` and `object`, `=== null` and `== null` narrow, `assert()` narrowing persists, `isset()`/`empty()` strip `null`, properties and shape keys narrow, OR'd `instanceof` gives a union, the loop condition's inverse applies after the loop, and branch merges keep nullability.
+- **Type narrowing.** `is_*()` guards narrow multi-member unions, `instanceof` narrows `mixed` and `object`, `=== null` and `== null` narrow, `assert()` narrowing persists, `isset()`/`empty()` strip `null`, properties and shape keys narrow, OR'd `instanceof` gives a union, the loop condition's inverse applies after the loop, and branch merges keep nullability. Reported by @calebdw.
 
 #### Generics and templates
 
@@ -2844,7 +2845,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Short names in type hints** prefer the owning type's namespace.
 - **Unqualified class names** in namespaced code fall back to the global class when no namespaced one exists.
 - **Imported classes are not shadowed** by global stubs, fixing Laravel facade static calls.
-- **Same-named classes in other namespaces** no longer hide inherited members or count as the same class.
+- **Same-named classes in other namespaces** no longer hide inherited members or count as the same class. Reported by @mtorromeo.
 - **Transitive interface inheritance** is recognised in subtype checks.
 - **Conditional return types** check interface implementations and resolve names through the defining file's imports.
 
@@ -2854,27 +2855,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fewer type-mismatch false positives** for bare `array` arguments, properties narrowed with `instanceof`, type alias parameters, and shadowed imports.
 - **Functions inside `if (!function_exists(...))`** no longer produce unresolved-member errors.
 - **`parent::__construct()` with `@extends` generics** no longer reports false type errors.
-- **Vendor functions and constants are indexed at startup**, removing false unknown-function errors.
+- **Vendor functions and constants are indexed at startup**, removing false unknown-function errors. Reported by @devnix.
 - **`\Closure` satisfies `callable`.**
-- **Fewer undefined-variable false positives** for by-reference parameters, nested array assignments, and names starting with `$this`.
+- **Fewer undefined-variable false positives** for by-reference parameters, nested array assignments, and names starting with `$this`. Reported by @Bleksak and @HeySora.
 - **`catch` types match across namespaces.**
 - **Nested `match(true)`** no longer produces wrong diagnostics.
 - **Lowercase built-in class names** count as objects.
 - **No false "class not found"** for global classes loaded through Composer `files` autoloading.
 - **Generic class methods** have templates substituted before argument checks.
-- **No false errors on startup** for files opened while indexing.
+- **No false errors on startup** for files opened while indexing. Reported by @eric-hansen, @ligas-pratama-yoga and @pnx.
 - **Duplicate or stale pull diagnostics** no longer appear.
 - **Non-deterministic results** on generics-heavy projects are gone.
 
 #### Editing and navigation
 
-- **Renaming a class keeps `self`, `static`, and `parent`.**
-- **Renaming a variable follows closure `use` captures and arrow functions.**
+- **Renaming a class keeps `self`, `static`, and `parent`.** Reported by @calebdw.
+- **Renaming a variable follows closure `use` captures and arrow functions.** Reported by @calebdw.
 - **Eloquent `$dates` properties and `where{Property}()` methods** support go-to-definition.
 - **Type hierarchy registration** respects the editor's capabilities.
 - **Auto-import formatting.** A blank line is added before the first import, and removing unused imports works in braced namespaces.
-- **Implement methods** no longer writes generic docblock syntax as a native return type.
+- **Implement methods** no longer writes generic docblock syntax as a native return type. Reported by @pnx.
 - **Laravel scopes.** Public methods with `#[Scope]` are no longer treated as scopes.
+- **Go-to-definition keeps working on a file after it is opened and closed.** Reported by @math625f.
 
 #### Indexing
 
@@ -2884,7 +2886,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Performance and stability
 
 - **No deadlock** when navigating to an unparsed vendor class.
-- **No freezes under heavy editor activity.** Server-to-client requests can no longer deadlock, and the process exits cleanly if its main loop stops.
+- **No freezes under heavy editor activity.** Server-to-client requests can no longer deadlock, and the process exits cleanly if its main loop stops. Reported by @Emilvooo.
 - **No hangs on deeply nested loops** or on `$arr['key'] = f($arr['key'])` patterns.
 - **No stack overflows** on large files.
 - **Hover scales linearly** on files with many method calls.
@@ -2896,7 +2898,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type inference
 
-- **`@psalm-return`, `@psalm-param`, and `@psalm-var`.** Psalm-prefixed tags are recognised alongside their PHPStan equivalents everywhere types are read.
+- **`@psalm-return`, `@psalm-param`, and `@psalm-var`.** Psalm-prefixed tags are recognised alongside their PHPStan equivalents everywhere types are read. Reported by @Bleksak.
 - **Type-guard narrowing.** `is_array()`, `is_string()`, `is_int()`, `is_float()`, `is_bool()`, `is_object()`, `is_numeric()`, and `is_callable()` narrow unions in branches and after guard clauses, keeping generic element types.
 - **Array value tracking.** Arrays built with variable keys in loops keep their element types through `foreach`, bracket access, and `??`, and `foreach` over generic arrays keeps shape and scalar element types.
 - **Inherited docblock types.** A child method without its own `@return` or `@param` docblock inherits the parent's richer types and descriptions.
@@ -2917,7 +2919,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Code actions
 
-- **Refactoring actions.** Extract function, method, variable, and constant, inline variable, promote constructor parameter, generate constructor, getters/setters, and property hooks (PHP 8.4+). The lightbulb menu appears instantly because edits are only computed when you pick an action.
+- **Refactoring actions.** Extract function, method, variable, and constant, inline variable, promote constructor parameter, generate constructor, getters/setters, and property hooks (PHP 8.4+). The lightbulb menu appears instantly because edits are only computed when you pick an action. Reported by @calebdw.
 - **PHPStan quick fixes.** Automatic fixes for many PHPStan errors, including mismatched `@return`/`@param`/`@var` tags, unsafe `new static()`, `#[Override]`, `#[\ReturnTypeWillChange]`, void return mismatches, unreachable statements, always-true `assert()` calls, visibility of overrides, and ternaries that can become `??` or `?->`. Each fix clears its diagnostic immediately.
 
 #### Diagnostics
@@ -2959,13 +2961,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`$this->prop` as an argument** keeps its generic, nullable, or union type.
 - **`@phpstan-assert` and `@psalm-assert` with generics** parse the full type.
 - **`parent::method()` as an argument** resolves its return type.
-- **Conditional return types show the resolved class in hover**, e.g. Symfony's `SerializerInterface::deserialize()`.
+- **Conditional return types show the resolved class in hover**, e.g. Symfony's `SerializerInterface::deserialize()`. Reported by @Bleksak.
 - **Null narrowing from `!== null`, `!is_null()`, and truthy checks**, in chains, ternaries, and `return` statements.
 - **Assignments in `if`/`while` conditions** type the variable in the body.
 - **Loop-body assignments** are visible throughout the loop.
 - **`@var` annotations no longer leak** across classes and methods.
 - **An inline `@var` cast** does not affect the right side of the same assignment.
-- **`foreach` over unions containing arrays** (`User|array<User>`) yields the element type.
+- **`foreach` over unions containing arrays** (`User|array<User>`) yields the element type. Reported by @Bleksak.
 - **`@param` overrides a native type hint** when it is more specific. Contributed by @calebdw.
 - **Reassignments in `try`/`catch`/`finally`** are tracked.
 - **`instanceof` with an unloadable class** treats the variable as unknown instead of keeping the old type.
@@ -2984,8 +2986,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Closure parameters inside `switch` cases and `if` conditions** are inferred.
 - **No stack overflow** when a `foreach` value shadows the iterated receiver (`foreach ($category->getBranch() as $category)`).
 - **PHPStan `*` wildcards and variance annotations** in generic arguments parse correctly.
-- **Interleaved array and property access** like `$results[$i]->activities[$id]->extras` resolves.
-- **`\assert()` with a leading backslash** narrows.
+- **Interleaved array and property access** like `$results[$i]->activities[$id]->extras` resolves. Reported by @Bleksak.
+- **`\assert()` with a leading backslash** narrows. Reported by @Bleksak.
 - **Array shapes built in branches inside loops** are kept through `foreach`.
 - **Self-referential reassignments in nested loops** no longer cause false "type could not be resolved" errors.
 
@@ -3013,11 +3015,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Diagnostics
 
 - **Static property access** (`self::$prop`) is not reported as an undefined variable. Contributed by @lucasacoutinho.
-- **Files without a namespace** get correct "class not found" diagnostics and import actions.
+- **Files without a namespace** get correct "class not found" diagnostics and import actions. Reported by @calebdw.
 - **Broken chains report only the first missing link.**
-- **Vendor files open in the editor** get diagnostics.
+- **Vendor files open in the editor** get diagnostics. Reported by @frederikbosch.
 - **PHPStan diagnostics are not hidden** by unrelated native ones on the same line.
-- **Aliased namespace imports used in attributes** (`#[Assert\Uuid]`) are not reported as unused.
+- **Aliased namespace imports used in attributes** (`#[Assert\Uuid]`) are not reported as unused. Reported by @kv-codec.
 - **Deprecated classes in `implements`** are shown with strikethrough.
 - **Callable types inside unions** are parenthesised correctly in hover and completion, e.g. `(Closure(int): string)|Foo`.
 
@@ -3025,13 +3027,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Completion no longer triggers on `<?php`.**
 - **Update docblock** compares types structurally and no longer proposes needless changes.
-- **No crash generating docblocks** on lines with multibyte characters.
+- **No crash generating docblocks** on lines with multibyte characters. Reported by @frederikbosch.
 - **`@throws` on methods** resolves imported short names.
 - **Find References for global classes** no longer includes same-named namespaced classes.
-- **`@see` tags in loose docblocks** support go-to-definition.
+- **`@see` tags in loose docblocks** support go-to-definition. Reported by @calebdw.
 - **Attributes** on properties, constants, parameters, and enum cases support hover and go-to-definition.
-- **Functions imported with `use function`** resolve.
+- **Functions imported with `use function`** resolve. Reported by @psqq.
 - **Generate getter** uses `isFoo()` for `?bool` properties.
+- **Removing unused imports** no longer leaves blank lines behind. Reported by @calebdw.
 
 ## [0.6.0] - 2026-03-26
 
@@ -3059,11 +3062,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Workspace symbols.** "Go to Symbol in Workspace" searches all indexed files, including vendor classes.
 - **Type hierarchy.** Browse a class's supertypes and subtypes across files.
 - **Code lens.** Methods that override or implement a parent method show a clickable link to the original.
-- **File rename on class rename.** Renaming a class in a PSR-4 file also renames the file, when the file holds a single class and the editor supports it.
+- **File rename on class rename.** Renaming a class in a PSR-4 file also renames the file, when the file holds a single class and the editor supports it. Reported by @calebdw.
 - **Folding ranges** for class and function bodies, closures, arrays, argument lists, control flow, doc comments, and comment groups.
 - **Selection ranges.** Smart expand selection follows the code structure.
 - **Document links.** `require`/`include` paths are Ctrl+Clickable, including `__DIR__` and `dirname()` forms.
-- **`@see` and `@link`.** `@see` references support go-to-definition, hover shows `@link` and `@see` URLs, and deprecation messages include `@see` targets.
+- **`@see` and `@link`.** `@see` references support go-to-definition, hover shows `@link` and `@see` URLs, and deprecation messages include `@see` targets. Reported by @calebdw.
 - **Progress indicators** for Go to Implementation and Find References.
 
 #### Code actions
@@ -3081,7 +3084,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Formatting.** Built-in PER-CS 2.0 formatting works out of the box. Projects with php-cs-fixer or PHP_CodeSniffer in `require-dev` use those instead (both can run in sequence). Configure under `[formatting]` in `.phpantom.toml`.
 - **`analyze` command.** `phpantom_lsp analyze` reports PHPantom's diagnostics for a whole Composer project in a PHPStan-like table, optionally limited to a path. Supports `--severity` and `--no-colour`.
-- **Classes in `.phar` archives** (such as `phpstan.phar`) are indexed, with no PHP runtime needed. Only uncompressed phars are supported.
+- **Classes in `.phar` archives** (such as `phpstan.phar`) are indexed, with no PHP runtime needed. Only uncompressed phars are supported. Reported by @calebdw.
 - **PSR-0 autoloading** is supported.
 - **Global config.** A `.phpantom.toml` in your config directory (typically `~/.config/phpantom_lsp/.phpantom.toml`) provides defaults that project configs override. Contributed by @calebdw.
 - **Config schema.** A bundled JSON schema enables completion and validation of `.phpantom.toml` in supporting editors. Contributed by @calebdw.
@@ -3115,9 +3118,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Editing and navigation
 
 - **Correct positions** in files containing emoji or other supplementary Unicode characters.
-- **Parameter rename and references** cover the body and the `@param` tag, from either side. Document highlight is fixed too.
-- **Class rename updates imports**, keeping aliases and adding one if the new name collides.
-- **Trait alias go-to-definition** jumps to the trait method.
+- **Parameter rename and references** cover the body and the `@param` tag, from either side. Document highlight is fixed too. Reported by @calebdw.
+- **Class rename updates imports**, keeping aliases and adding one if the new name collides. Reported by @calebdw.
+- **Trait alias go-to-definition** jumps to the trait method. Reported by @calebdw.
+- **Find References no longer lists each match twice** on Windows. Reported by @eranif.
+- **Enum cases can be renamed.** Reported by @calebdw.
 
 #### Diagnostics
 
@@ -3133,6 +3138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Hover on union members** shows every branch that declares the member, deduplicated when they share a declaring class.
 - **Hover on inherited members** shows the declaring class.
 - **No double parentheses** when completing a call that already has `()` after the cursor.
+- **No double `$`** when completing a variable, in code or in a docblock. Reported by @Bleksak.
 - **Namespace alias completion** (`OA\Re` with `use OpenApi\Attributes as OA`) suggests classes.
 - **Catch completion** includes Throwable interfaces and abstract exceptions.
 - **Traits are excluded** from type-hint and PHPDoc type completion.
@@ -3148,7 +3154,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Closure and arrow function scope** follows PHP's rules for variable completion.
 - **Function return types from other files** resolve imported short names, as do parameter and `@throws` types.
 - **Docblock types only override native types** when they are a compatible refinement.
-- **PHPStan pseudo-types** like `non-positive-int`, `lowercase-string`, and `callable-object` are recognised.
+- **PHPStan pseudo-types** like `non-positive-int`, `lowercase-string`, and `callable-object` are recognised. Reported by @Bleksak.
 - **`?ClassName` and `Collection<Item>`** resolve everywhere.
 - **Generics through transitive interfaces** are substituted at every level.
 - **Templates inside array and object shapes** are substituted through `@extends`.
@@ -3183,7 +3189,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Editing and navigation
 
-- **Find References.** Find every usage of a class, method, property, constant, function, or variable. Variables are scoped to their function or closure, and members to the class hierarchy.
+- **Find References.** Find every usage of a class, method, property, constant, function, or variable. Variables are scoped to their function or closure, and members to the class hierarchy. Reported by @dotdash.
 - **Rename.** Rename variables, classes, methods, properties, functions, and constants across the workspace.
 - **Document highlighting.** Highlights all occurrences of the symbol under the cursor, distinguishing reads and writes for variables.
 - **Reverse go-to-implementation.** Jump from a concrete method to the interface or abstract declaration, and back.
@@ -3206,7 +3212,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`new $classStringVar` and `$classStringVar::method()`** resolve.
 - **Invoked closures** like `(fn(): Foo => ...)()` resolve to their return type.
 - **PHP version-aware stubs.** The target PHP version is read from `composer.json` and built-in signatures are filtered to match.
-- **`@param-closure-this`.** `$this` inside a closure uses the declared type.
+- **`@param-closure-this`.** `$this` inside a closure uses the declared type. Reported by @calebdw.
 - **By-reference parameter types.** A variable passed to a typed `&$var` parameter takes that type.
 - **`iterator_to_array()`** resolves the element type from the iterator's generics.
 - **Enum case properties.** `$case->name` and `$case->value` resolve.
@@ -3267,7 +3273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Editing and navigation
 
 - **Go-to-implementation no longer produces false positives across namespaces.**
-- **Go-to-definition on trait `as` alias and `insteadof` declarations.**
+- **Go-to-definition on trait `as` alias and `insteadof` declarations.** Reported by @calebdw.
 
 #### Performance and stability
 

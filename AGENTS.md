@@ -80,7 +80,8 @@ full set of CI checks, testing conventions, and code style rules.
   summary plus one or two sentences, with no explanation of the
   internal cause. Follow the entry rules in the Changelog section of
   `docs/CONTRIBUTING.md`. Include `Contributed by @username`
-  with the GitHub username of the author.
+  with the GitHub username of the author, and `Reported by @username`
+  with the GitHub username of whoever opened the issue it fixes.
 - **Reference issues in commits.** When fixing a GitHub issue, include
   `Closes #123` in the commit message body.
 - **Prefer single tests.** Run individual tests (`cargo test test_name`)

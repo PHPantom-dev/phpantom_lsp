@@ -205,6 +205,7 @@ Keep entries short and easy to scan:
 - Keep the details a user acts on: config keys, CLI flags, and a short code example when it makes the change concrete. One headline number is enough for a performance entry.
 - If a section groups its entries under `####` headings (Laravel, Blade templates, Type inference, Diagnostics, Performance and memory, and so on), put your entry under the matching one. Related fixes can share one entry.
 - End with `Contributed by @username` if you are not the maintainer. Don't reference the issue a change fixes.
+- When the change fixes or implements a GitHub issue opened by someone other than the maintainer, also end with `Reported by @username`, after any `Contributed by`. Skip it when the reporter and the contributor are the same person.
 
 Example:
 
