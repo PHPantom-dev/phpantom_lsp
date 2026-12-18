@@ -56,12 +56,15 @@ pub(crate) fn collection_property_return(
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let projected = project_properties(owner, receiver, projection, args, ctx)?;
-    // A subclass that declares no templates takes no type arguments, so the
-    // collection it returns is typed by its own `@extends` binding.
-    Some(if owner.template_params.is_empty() {
-        without_type_args(&projected, owner.fqn())
-    } else {
+    // A subclass that declares no templates takes its arguments in place of
+    // the ones its `@extends` binding gives, and is typed by that binding
+    // when it has none to replace.
+    Some(if !owner.template_params.is_empty() {
         projected
+    } else if let [_] = owner.extends_generics.as_slice() {
+        crate::inheritance::without_restated_bindings(&projected, ctx.file.class_loader)
+    } else {
+        without_type_args(&projected, owner.fqn())
     })
 }
 
@@ -99,8 +102,13 @@ fn project_properties(
         }
     };
     let inherited_types;
+    // A subclass without templates written with arguments has them in place
+    // of its `@extends` binding (a re-keyed `Users<string, User>`).
     let types = if let TypeKind::Generic(generic) = receiver.kind()
-        && generic.name.eq_ignore_ascii_case(base)
+        && (generic.name.eq_ignore_ascii_case(base)
+            || (owner.template_params.is_empty()
+                && generic.name.eq_ignore_ascii_case(&owner_name)
+                && generic.args.len() == 2))
     {
         generic.args.as_slice()
     } else {

@@ -5,13 +5,15 @@
 //! `@extends Collection<int, Item>` fixes the types), and a caller that
 //! knows better type arguments has to be able to bind them.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::ClassInfo;
 
+use super::generics::bind_template_args;
 use super::resolve_class_with_inheritance;
 
 /// Whether `class` declares no `@template` of its own but still takes
@@ -63,10 +65,18 @@ fn rebindable_parent(
         return None;
     }
     match class.extends_generics.as_slice() {
-        [(parent, args)] if args.len() == new_arg_count => Some(RebindTarget {
-            ancestor: *parent,
-            intermediates: Vec::new(),
-        }),
+        // A binding written short (`@extends Collection<Item>`) is
+        // rebound by a full argument list too.
+        [(parent, args)]
+            if args.len() == new_arg_count
+                || class_loader(Fqn::new(parent.strip_prefix('\\').unwrap_or(parent)))
+                    .is_some_and(|parent| parent.template_params.len() == new_arg_count) =>
+        {
+            Some(RebindTarget {
+                ancestor: *parent,
+                intermediates: Vec::new(),
+            })
+        }
         [] => {
             let mut intermediates: Vec<Atom> = Vec::new();
             let mut ancestor = atom(class.parent_class.as_deref()?);
@@ -92,6 +102,162 @@ fn rebindable_parent(
         }
         _ => None,
     }
+}
+
+/// How a late-bound `static<…>` that a class `declaring` writes for its own
+/// template parameters names a subclass that declares no templates but
+/// binds an ancestor through its one `@extends`.
+///
+/// `final class PriceCollection extends Collection` with `@extends
+/// Collection<int, Price>` is typed by that binding, yet `keyBy()`'s
+/// `static<TNewKey, TValue>` is a `PriceCollection` keyed by `TNewKey`.
+/// The arguments are re-expressed as arguments for the bound ancestor,
+/// which [`rebind_extends_only_generics`] then puts in place of the
+/// binding.  `declaring` is the ancestor itself, or a class, interface or
+/// trait it hands its own templates to (`@implements Enumerable<TKey,
+/// TValue>`).
+pub(crate) struct LateBoundRebind {
+    /// The arguments the binding gives the ancestor, in its template order.
+    binding: Vec<PhpType>,
+    /// For each of `declaring`'s templates, the ancestor template it stands
+    /// for.
+    positions: Vec<Option<usize>>,
+}
+
+impl LateBoundRebind {
+    /// The ancestor's arguments for a `static<…>` written with `args`, or
+    /// `None` when they are the binding the subclass already has.
+    pub(crate) fn rebound_args(&self, args: &[PhpType]) -> Option<Vec<PhpType>> {
+        if args.len() != self.positions.len() {
+            return None;
+        }
+        let mut rebound = self.binding.clone();
+        for (arg, position) in args.iter().zip(&self.positions) {
+            if let Some(at) = *position {
+                rebound[at] = arg.clone();
+            }
+        }
+        (rebound != self.binding).then_some(rebound)
+    }
+
+    /// Fold the mapping into a transform fingerprint's context.
+    pub(crate) fn write_key(&self, key: &mut String) {
+        key.push_str("rebind:");
+        for arg in &self.binding {
+            key.push_str(&arg.to_string());
+            key.push(',');
+        }
+        for position in &self.positions {
+            match position {
+                Some(at) => key.push_str(&at.to_string()),
+                None => key.push('_'),
+            }
+            key.push(',');
+        }
+        key.push(';');
+    }
+}
+
+/// The ancestor a class that declares no templates binds through its one
+/// `@extends`, and the arguments it gives it, in the ancestor's template
+/// order with a short list filled in.
+fn extends_binding(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<(Arc<ClassInfo>, Vec<PhpType>)> {
+    if !class.template_params.is_empty() {
+        return None;
+    }
+    let [(ancestor_name, _)] = class.extends_generics.as_slice() else {
+        return None;
+    };
+    let ancestor = class_loader(Fqn::new(
+        ancestor_name.strip_prefix('\\').unwrap_or(ancestor_name),
+    ))?;
+    let bound = bind_template_args(&ancestor, &class.extends_generics, &HashMap::new())?;
+    let binding = ancestor
+        .template_params
+        .iter()
+        .map(|param| bound.get(param.as_str()).cloned())
+        .collect::<Option<Vec<_>>>()?;
+    Some((ancestor, binding))
+}
+
+/// `ty` with each `Foo<…>` that gives a class declaring no templates the
+/// very arguments its `@extends` binding does written as plain `Foo`, which
+/// is the same class.  A rebound `static<…>` meets its subclass's binding
+/// again once a call decides what its arguments are.
+pub(crate) fn without_restated_bindings(
+    ty: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> PhpType {
+    let restated = |name: &str, args: &[PhpType]| {
+        class_loader(Fqn::new(name.strip_prefix('\\').unwrap_or(name)))
+            .and_then(|class| extends_binding(&class, class_loader))
+            .is_some_and(|(_, binding)| binding == args)
+    };
+    match ty.raw_kind() {
+        TypeKind::Generic(_) => {
+            let mapped = ty.map_children(&|child| without_restated_bindings(child, class_loader));
+            match mapped.raw_kind() {
+                TypeKind::Generic(g) if restated(&g.name, &g.args) => PhpType::named(g.name),
+                _ => mapped,
+            }
+        }
+        TypeKind::StaticType(_, Some(class)) => {
+            PhpType::static_of(&without_restated_bindings(class, class_loader))
+        }
+        TypeKind::ThisType(_, Some(class)) => {
+            PhpType::this_of(&without_restated_bindings(class, class_loader))
+        }
+        _ => ty.map_children(&|child| without_restated_bindings(child, class_loader)),
+    }
+}
+
+/// The [`LateBoundRebind`] for a `static<…>` that `declaring` writes, as
+/// `child` inherits it, or `None` when `child` declares templates of its
+/// own, does not bind exactly one ancestor through `@extends`, or the
+/// ancestor hands `declaring` none of its templates.
+pub(crate) fn late_bound_rebind(
+    child: &ClassInfo,
+    declaring: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<LateBoundRebind> {
+    if declaring.template_params.is_empty() {
+        return None;
+    }
+    let (ancestor, binding) = extends_binding(child, class_loader)?;
+
+    let declaring_fqn = declaring.fqn();
+    let positions: Vec<Option<usize>> = if ancestor.fqn().eq_ignore_ascii_case(&declaring_fqn) {
+        (0..ancestor.template_params.len()).map(Some).collect()
+    } else {
+        let (_, args) = ancestor
+            .extends_generics
+            .iter()
+            .chain(&ancestor.implements_generics)
+            .chain(&ancestor.use_generics)
+            .find(|(name, _)| {
+                name.strip_prefix('\\')
+                    .unwrap_or(name)
+                    .eq_ignore_ascii_case(&declaring_fqn)
+            })?;
+        // A short argument list binds the trailing templates.
+        let offset = declaring.template_params.len().checked_sub(args.len())?;
+        (0..declaring.template_params.len())
+            .map(|i| {
+                let arg = args.get(i.checked_sub(offset)?)?;
+                ancestor
+                    .template_params
+                    .iter()
+                    .position(|param| arg.is_named(param))
+            })
+            .collect()
+    };
+    positions
+        .iter()
+        .any(Option::is_some)
+        .then_some(LateBoundRebind { binding, positions })
 }
 
 /// Re-derive `class` with its `@extends` generic binding replaced by

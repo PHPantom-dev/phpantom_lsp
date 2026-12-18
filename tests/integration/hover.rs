@@ -273,11 +273,11 @@ class Pair {
     );
 }
 
-/// A subclass with no templates of its own drops the arguments a
-/// `static<…>` return writes, and hover on a member read on the result
-/// shows the types its own `@extends` binds.
+/// A subclass with no templates of its own takes the arguments a
+/// `static<…>` return writes in place of its `@extends` binding, and hover
+/// on a member read on the result shows them.
 #[test]
-fn hover_member_after_static_return_on_subclass_shows_its_own_binding() {
+fn hover_member_after_static_return_on_subclass_shows_the_rebound_types() {
     let content = r#"<?php
 /**
  * @template TKey
@@ -316,13 +316,13 @@ function f(Apples $apples): void {
 
     let after_keys = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
     assert!(
-        after_keys.contains("**return** `Apple`"),
+        after_keys.contains("**return** `string`"),
         "got: {after_keys}"
     );
 
     let after_key_by = crate::common::hover_last(&backend, content, "firstKey();\n");
     assert!(
-        after_key_by.contains("**return** `string`"),
+        after_key_by.contains("**return** `int`"),
         "got: {after_key_by}"
     );
 
@@ -426,8 +426,8 @@ class Wrapper {
     );
 }
 
-/// A subclass with no templates of its own drops the arguments a
-/// `static<…>` return writes and keeps the types it binds, and one with
+/// A subclass with no templates of its own takes the arguments a
+/// `static<…>` return writes in place of the types it binds, and one with
 /// templates takes them in its own templates' places.
 #[test]
 fn hover_generic_static_return_rebases_subclasses() {
@@ -475,11 +475,11 @@ function run(Apples $apples, Models $models): void {
         content,
         &[
             ("$kept", "Apple"),
-            ("$key", "Apple"),
-            ("$keyCall", "Apple"),
-            ("$keyKept", "Apple"),
-            ("$keyOfKey", "Apple"),
-            ("$keyOfKeyAgain", "Apple"),
+            ("$key", "string"),
+            ("$keyCall", "string"),
+            ("$keyKept", "string"),
+            ("$keyOfKey", "int"),
+            ("$keyOfKeyAgain", "int"),
             ("$model", "Apple"),
             ("$modelKey", "string"),
             ("$modelKeyCall", "string"),

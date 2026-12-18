@@ -19,13 +19,13 @@ use crate::virtual_members::{
 };
 
 use super::{
-    ClassRef, apply_substitution_to_method, apply_substitution_to_property,
+    ClassRef, LateBoundRebind, apply_substitution_to_method, apply_substitution_to_property,
     bind_inherited_class_keywords, bind_inherited_class_keywords_in_property,
     build_substitution_map, declared_self_type, enrich_method_arc_from_ancestor,
     enrich_property_arc_from_ancestor, fill_template_bounds, late_bound_rebase_key,
-    method_has_bare_self, method_has_inherited_class_keyword, method_has_late_bound_generic,
-    method_references_params, property_has_inherited_class_keyword, property_references_params,
-    rebase_late_bound_returns, replace_bare_self_in_method, traits,
+    late_bound_rebind, method_has_bare_self, method_has_inherited_class_keyword,
+    method_has_late_bound_generic, method_references_params, property_has_inherited_class_keyword,
+    property_references_params, rebase_late_bound_returns, replace_bare_self_in_method, traits,
 };
 
 /// Bundles the trait-level configuration passed through
@@ -334,10 +334,12 @@ struct LevelTransform<'a> {
     /// The parent's template parameters, the order a `static<…>` it
     /// declares writes its arguments in.
     declaring_templates: &'a [Atom],
-    /// What re-basing a `static<…>` return depends on beyond `subs`, folded
-    /// into the fingerprint of the members that have one.  Built the first
-    /// time such a member comes along.
-    rebase_key: std::cell::OnceCell<String>,
+    declaring: &'a ClassInfo,
+    /// How a `static<…>` return names a `child` without templates of its
+    /// own, and what re-basing one depends on beyond `subs`, folded into
+    /// the fingerprint of the members that have one.  Built the first time
+    /// such a member comes along.
+    rebase: std::cell::OnceCell<(Option<LateBoundRebind>, String)>,
     /// Template parameter names substituted at this level, used to
     /// decide per member whether substitution would change anything.
     /// Empty when the parent is non-generic, in which case every
@@ -375,7 +377,8 @@ impl<'a> LevelTransform<'a> {
             subs,
             child,
             declaring_templates: &parent.template_params,
-            rebase_key: std::cell::OnceCell::new(),
+            declaring: parent,
+            rebase: std::cell::OnceCell::new(),
             sub_keys: subs.keys().cloned().collect(),
             self_type: declared_self_type(parent, subs),
             generic_self: !parent.template_params.is_empty(),
@@ -402,16 +405,25 @@ impl<'a> LevelTransform<'a> {
         method: &MethodInfo,
         needs_sub: bool,
         needs_keywords: bool,
+        class_loader: &ResolvedClassLoader<'_>,
     ) -> TransformFingerprint {
         let fingerprint = self.fingerprint(needs_sub, needs_keywords);
         if needs_sub && method_has_late_bound_generic(method) {
-            let rebase_key = self
-                .rebase_key
-                .get_or_init(|| late_bound_rebase_key(self.child));
+            let (_, rebase_key) = self.rebase.get_or_init(|| {
+                let rebind = late_bound_rebind(self.child, self.declaring, class_loader);
+                let key = late_bound_rebase_key(self.child, rebind.as_ref());
+                (rebind, key)
+            });
             fingerprint.with_context(rebase_key)
         } else {
             fingerprint
         }
+    }
+
+    /// The [`LateBoundRebind`] a `static<…>` return is re-based with, once
+    /// [`Self::method_fingerprint`] has built it for a method that has one.
+    fn rebind(&self) -> Option<&LateBoundRebind> {
+        self.rebase.get().and_then(|(rebind, _)| rebind.as_ref())
     }
 }
 
@@ -511,7 +523,7 @@ fn merge_parent_methods(
         let transformed = || {
             intern_transformed_method(
                 method,
-                transform.method_fingerprint(method, needs_sub, needs_keywords),
+                transform.method_fingerprint(method, needs_sub, needs_keywords, class_loader),
                 || {
                     let mut ancestor_method = (**method).clone();
                     if needs_sub {
@@ -519,6 +531,7 @@ fn merge_parent_methods(
                         rebase_late_bound_returns(
                             &mut ancestor_method,
                             transform.declaring_templates,
+                            transform.rebind(),
                             transform.subs,
                             transform.child,
                         );
@@ -631,7 +644,6 @@ fn enrich_from_interfaces(
     class_loader: &ResolvedClassLoader<'_>,
 ) {
     let class_fqn = class.fqn();
-    let rebase_key = std::cell::OnceCell::new();
     for iface_name in &class.interfaces {
         let Some(iface) = crate::class_lookup::load_ancestor(&class_fqn, iface_name, class_loader)
         else {
@@ -659,6 +671,7 @@ fn enrich_from_interfaces(
         let iface_fqn = iface.fqn();
         let fp_iface = TransformFingerprint::new(Some(&iface_subs), Some(iface_fqn.as_str()), 0);
         let iface_self = std::cell::OnceCell::new();
+        let rebase = std::cell::OnceCell::new();
 
         for method in &iface.methods {
             // Only enrich methods that the class already has (i.e. overrides).
@@ -675,8 +688,12 @@ fn enrich_from_interfaces(
                 let needs_self = method_has_bare_self(method);
                 if needs_sub || needs_self {
                     let fingerprint = if needs_sub && method_has_late_bound_generic(method) {
-                        fp_iface
-                            .with_context(rebase_key.get_or_init(|| late_bound_rebase_key(class)))
+                        let (_, rebase_key) = rebase.get_or_init(|| {
+                            let rebind = late_bound_rebind(class, &iface, class_loader);
+                            let key = late_bound_rebase_key(class, rebind.as_ref());
+                            (rebind, key)
+                        });
+                        fp_iface.with_context(rebase_key)
                     } else {
                         fp_iface
                     };
@@ -687,6 +704,7 @@ fn enrich_from_interfaces(
                             rebase_late_bound_returns(
                                 &mut m,
                                 &iface.template_params,
+                                rebase.get().and_then(|(rebind, _)| rebind.as_ref()),
                                 &iface_subs,
                                 class,
                             );

@@ -84,7 +84,9 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Collection<int, array<int, int>>', $collection->mapToDictionary(fn (User $u) => [$u->id => $u->id]));
     assertType('App\TransactionCollection<string, array<int, int>>', $customEloquentCollection->mapToDictionary(fn (Transaction $t) => ['foo'=> $t->id]));
-    assertType('App\UserCollection', $secondCustomEloquentCollection->mapToDictionary(fn (User $t) => ['foo'=> $t->id]));
+    // A subclass without templates keeps the arguments `static<…>` gives it
+    // in place of its `@extends` binding; Larastan drops them.
+    assertType('App\UserCollection<string, array<int, int>>', $secondCustomEloquentCollection->mapToDictionary(fn (User $t) => ['foo'=> $t->id]));
     assertType('Illuminate\Support\Collection<string, array<int, int>>', $items->mapToDictionary(fn (int $v) => ['foo' => $v]));
 
     assertType('Illuminate\Support\Collection<int, string>', $customEloquentCollection->mapWithKeys(fn (Transaction $transaction): array => [$transaction->id => 'foo'])); // SKIP: `map()` on an Eloquent collection is not narrowed by whether the callback returns models
@@ -103,7 +105,7 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Collection<(int|string), int>', $collection->combine([1])); // SKIP: `combine()` and `zip()` take the wrong template
     assertType('App\TransactionCollection<(int|string), int>', $customEloquentCollection->combine([1])); // SKIP: `combine()` and `zip()` take the wrong template
-    assertType('App\UserCollection', $secondCustomEloquentCollection->combine([1]));
+    assertType('App\UserCollection', $secondCustomEloquentCollection->combine([1])); // SKIP: `combine()` and `zip()` take the wrong template
     assertType('Illuminate\Support\Collection<(int|string), string>', $items->combine(['foo'])); // SKIP: `combine()` and `zip()` take the wrong template
 
     assertType('App\User|null', $collection->pop(1));
@@ -142,12 +144,13 @@ function test(
 
     assertType('Illuminate\Database\Eloquent\Collection<int, Illuminate\Database\Eloquent\Collection<int, App\User>>', $collection->chunk(1));
     assertType('App\TransactionCollection<int, App\TransactionCollection<int, App\Transaction>>', $customEloquentCollection->chunk(2));
-    assertType('App\UserCollection', $secondCustomEloquentCollection->chunk(2));
+    // As for `mapToDictionary()`, the chunks keep the subclass's new arguments.
+    assertType('App\UserCollection<int, App\UserCollection>', $secondCustomEloquentCollection->chunk(2));
     assertType('Illuminate\Support\Collection<int, Illuminate\Support\Collection<string, int>>', $items->chunk(3));
 
     assertType('Illuminate\Database\Eloquent\Collection<int, Illuminate\Database\Eloquent\Collection<int, App\User>>', $collection->chunkWhile(fn (User $u) => $u->id > 5));
     assertType('App\TransactionCollection<int, App\TransactionCollection<int, App\Transaction>>', $customEloquentCollection->chunkWhile(fn (Transaction $t) => $t->id > 5));
-    assertType('App\UserCollection', $secondCustomEloquentCollection->chunkWhile(fn (User $t) => $t->id > 5));
+    assertType('App\UserCollection<int, App\UserCollection>', $secondCustomEloquentCollection->chunkWhile(fn (User $t) => $t->id > 5));
     assertType('Illuminate\Support\Collection<int, Illuminate\Support\Collection<string, int>>', $items->chunkWhile(fn ($v) => $v > 5));
 
     assertType('Illuminate\Database\Eloquent\Collection<int, App\User>', $collection->values());

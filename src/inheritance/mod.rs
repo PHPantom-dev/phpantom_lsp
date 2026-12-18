@@ -47,7 +47,10 @@ pub(crate) use member_types::{
     resolve_property_type_hint,
 };
 pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
-pub(crate) use rebind::{is_extends_only_generic_rebindable, rebind_extends_only_generics};
+pub(crate) use rebind::{
+    LateBoundRebind, is_extends_only_generic_rebindable, late_bound_rebind,
+    rebind_extends_only_generics, without_restated_bindings,
+};
 
 #[cfg(test)]
 pub(crate) use generics::apply_substitution;

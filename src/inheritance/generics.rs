@@ -12,6 +12,8 @@ use crate::atom::Atom;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, PropertyInfo};
 
+use super::LateBoundRebind;
+
 /// Apply generic type substitution to a method's return type, type
 /// assertions and parameter type hints.
 pub(crate) fn apply_substitution_to_method(
@@ -77,19 +79,26 @@ pub(crate) fn apply_substitution_to_method(
 /// applied to the method.  A template of `child` that the binding hands
 /// straight to one of `declaring`'s takes the argument written in that
 /// one's place; any other takes its default or its bound, the way PHPStan
-/// re-bases a generic `static`.  A `child` with no templates of its own
-/// takes no arguments, so `static<…>` is plain `static` there: the
-/// subclass, typed by its own binding, as PHPStan has it.
+/// re-bases a generic `static`.
+///
+/// A `child` with no templates of its own is typed by its binding, so
+/// `static<…>` is plain `static` there, as PHPStan has it, unless `rebind`
+/// shows how the arguments name `child` with its `@extends` binding
+/// replaced and they differ from it (see [`LateBoundRebind`]).
 pub(crate) fn rebase_late_bound_returns(
     method: &mut MethodInfo,
     declaring: &[Atom],
+    rebind: Option<&LateBoundRebind>,
     subs: &HashMap<String, PhpType>,
     child: &ClassInfo,
 ) {
     let rebase = |ty: &PhpType| {
         ty.map_late_bound_generics(&|name, args| {
             if child.template_params.is_empty() {
-                return PhpType::named(name);
+                return match rebind.and_then(|rebind| rebind.rebound_args(&args)) {
+                    Some(rebound) => PhpType::generic_atom(name, rebound),
+                    None => PhpType::named(name),
+                };
             }
             let rebased = child
                 .template_params
@@ -141,11 +150,15 @@ pub(crate) fn method_has_late_bound_generic(method: &MethodInfo) -> bool {
 /// fingerprint of a transform that re-bases late-bound returns onto them
 /// (see [`rebase_late_bound_returns`]), since two children can bind an
 /// ancestor the same way while ordering their own templates differently.
-/// Empty for a child without templates, which still sets its copies apart
-/// from a plain substitution of the ancestor (`Foo<int>`), where
-/// `static<…>` keeps its arguments.
-pub(crate) fn late_bound_rebase_key(child: &ClassInfo) -> String {
+/// For a child without templates it is how `rebind` maps the arguments,
+/// and otherwise empty, which still sets its copies apart from a plain
+/// substitution of the ancestor (`Foo<int>`), where `static<…>` keeps its
+/// arguments.
+pub(crate) fn late_bound_rebase_key(child: &ClassInfo, rebind: Option<&LateBoundRebind>) -> String {
     let mut key = String::new();
+    if let Some(rebind) = rebind {
+        rebind.write_key(&mut key);
+    }
     for param in &child.template_params {
         key.push_str(param);
         key.push('=');

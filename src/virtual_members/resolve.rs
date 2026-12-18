@@ -1216,7 +1216,7 @@ fn merge_interface_members_into(
     {
         let iface_fqn = resolved_iface.fqn();
         let fp = super::cache::TransformFingerprint::new(Some(iface_subs), Some(&iface_fqn), 0);
-        let rebase_key = std::cell::OnceCell::new();
+        let rebase = std::cell::OnceCell::new();
         let self_type = crate::inheritance::declared_self_type(&resolved_iface, iface_subs);
         let declaring_templates = std::mem::take(&mut resolved_iface.template_params);
         for method in resolved_iface.methods.make_mut().iter_mut() {
@@ -1225,9 +1225,12 @@ fn merge_interface_members_into(
                 continue;
             }
             let fp = if sub && crate::inheritance::method_has_late_bound_generic(method) {
-                fp.with_context(
-                    rebase_key.get_or_init(|| crate::inheritance::late_bound_rebase_key(merged)),
-                )
+                let (_, rebase_key) = rebase.get_or_init(|| {
+                    let rebind = crate::inheritance::late_bound_rebind(merged, iface, class_loader);
+                    let key = crate::inheritance::late_bound_rebase_key(merged, rebind.as_ref());
+                    (rebind, key)
+                });
+                fp.with_context(rebase_key)
             } else {
                 fp
             };
@@ -1238,6 +1241,7 @@ fn merge_interface_members_into(
                     crate::inheritance::rebase_late_bound_returns(
                         &mut m,
                         &declaring_templates,
+                        rebase.get().and_then(|(rebind, _)| rebind.as_ref()),
                         iface_subs,
                         merged,
                     );
