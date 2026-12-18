@@ -1604,23 +1604,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Test suites and benchmarks">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#l96-reconcile-laravel-playground-diagnostics" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L96. Reconcile Laravel playground diagnostics
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2459,23 +2442,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Test suites and benchmarks">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#l96-reconcile-laravel-playground-diagnostics" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L96. Reconcile Laravel playground diagnostics
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -3373,8 +3339,7 @@ names it is given, unless the model overrides the method.</p>
 <p><code>argument($name)</code> and <code>option($name)</code> are typed from the signature; the
 argument-less forms, which return every argument or option, and the
 options Artisan gives every command (<code>help</code>, <code>verbose</code>, …) are not.
-<code>$this</code> in an <code>Artisan::command()</code> closure is also not typed as the
-<code>ClosureCommand</code> it runs as. Marked <code>// SKIP: console arguments and options
+Marked <code>// SKIP: console arguments and options
 are not read from the command signature</code>.</p>
 <h4 id="l84-guards-and-the-authenticated-user-are-not-read-from-configauthphp">L84. Guards and the authenticated user are not read from <code>config/auth.php</code><a class="headerlink" href="#l84-guards-and-the-authenticated-user-are-not-read-from-configauthphp" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
@@ -3530,17 +3495,7 @@ expression's are (count and types), reporting on the <code>dispatch()</code> cal
 and a class without a constructor dispatched with arguments.</p>
 <hr />
 <h2 id="test-suites-and-benchmarks">Test suites and benchmarks<a class="headerlink" href="#test-suites-and-benchmarks" title="Permanent link">&para;</a></h2>
-<h3 id="l96-reconcile-laravel-playground-diagnostics">L96. Reconcile Laravel playground diagnostics<a class="headerlink" href="#l96-reconcile-laravel-playground-diagnostics" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: Medium</strong></p>
-<p><code>phpantom_lsp analyze --project-root examples/laravel --no-colour</code>
-reported ten diagnostics against the four expected in
-<code>docs/CONTRIBUTING.md</code>. Check each extra report. The misspelled
-<code>&lt;flux:buton&gt;</code> is deliberate. The two unresolved calls on <code>$this</code> in
-<code>routes/console.php</code> exercise the closure binding gap described in
-<a href="#l83-console-command-arguments-and-options-are-not-read-from-the-signature">L83</a>.</p>
-<p>Fix false positives at their source. Document the intentional diagnostics
-by location and code in the contributor guide and verify that the
-playground reports exactly those diagnostics.</p>
+<p>No outstanding items.</p>
 
 
 
