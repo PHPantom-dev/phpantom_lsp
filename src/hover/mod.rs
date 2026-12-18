@@ -17,6 +17,7 @@
 
 mod class;
 mod constants;
+mod expression_type;
 pub(crate) mod formatting;
 mod function;
 mod member;

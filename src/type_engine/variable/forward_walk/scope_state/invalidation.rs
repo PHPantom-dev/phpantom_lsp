@@ -272,19 +272,23 @@ impl ScopeState {
             self.assertions
                 .retain_items_mentioning(var_name, |c| !stale(&c.subject));
         }
+        // Each item of a holder's list is a proof of its own, so a stale
+        // item goes alone: `$copy = $a` records proofs about `$copy` under
+        // `$a`, and dropping `$copy` must leave what `$a` proves about
+        // other values in place.
         if !self.non_null_implications.is_empty() {
             self.non_null_implications.remove(&key);
             self.non_null_implications
-                .retain_mentioning(var_name, |holder, implied| {
-                    !stale(holder) && !implied.iter().any(&stale)
-                });
+                .retain_mentioning(var_name, |holder, _| !stale(holder));
+            self.non_null_implications
+                .retain_items_mentioning(var_name, |implied| !stale(implied));
         }
         if !self.implied_narrowings.is_empty() {
             self.implied_narrowings.remove(&key);
             self.implied_narrowings
-                .retain_mentioning(var_name, |holder, narrowed| {
-                    !stale(holder) && !narrowed.iter().any(|proof| stale(&proof.key))
-                });
+                .retain_mentioning(var_name, |holder, _| !stale(holder));
+            self.implied_narrowings
+                .retain_items_mentioning(var_name, |proof| !stale(&proof.key));
         }
         if !self.preg_outcomes.is_empty() {
             self.preg_outcomes.remove(&key);

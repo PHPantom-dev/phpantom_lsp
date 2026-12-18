@@ -152,6 +152,17 @@ fn note_mention(mentions: &mut AtomTrie<Vec<Atom>>, variable: Atom, holder: Atom
     }
 }
 
+impl<V> ProofMap<V> {
+    /// Whether an entry may read `variable`, a single `$name`: its holder
+    /// or one of its subjects spells it out.  May say yes for an entry
+    /// that no longer reads it.
+    pub fn may_mention(&self, variable: &Atom) -> bool {
+        self.mentions
+            .get(variable)
+            .is_some_and(|holders| holders.iter().any(|holder| self.map.contains_key(holder)))
+    }
+}
+
 impl<V: ProofSubjects> ProofMap<V> {
     fn index(mentions: &mut AtomTrie<Vec<Atom>>, holder: Atom, value: &V) {
         let mut note = |variable: Atom| note_mention(mentions, variable, holder);
@@ -241,7 +252,17 @@ impl<T: Clone + ProofItem> ProofMap<Vec<T>> {
             self.map.retain_items(keep);
             return;
         };
-        let Some(holders) = self.mentions.get(&token) else {
+        self.retain_held_items_mentioning(&token, |_, item| keep(item));
+    }
+
+    /// Like [`Self::retain_items_mentioning`], with `keep` told the holder
+    /// of each item, for a `variable` that is one `$name`.
+    pub fn retain_held_items_mentioning(
+        &mut self,
+        variable: &Atom,
+        mut keep: impl FnMut(&Atom, &T) -> bool,
+    ) {
+        let Some(holders) = self.mentions.get(variable) else {
             return;
         };
         let touched: Vec<Atom> = holders
@@ -249,7 +270,7 @@ impl<T: Clone + ProofItem> ProofMap<Vec<T>> {
             .filter(|holder| {
                 self.map
                     .get(holder)
-                    .is_some_and(|items| !items.iter().all(&mut keep))
+                    .is_some_and(|items| !items.iter().all(|item| keep(holder, item)))
             })
             .copied()
             .collect();
@@ -257,7 +278,7 @@ impl<T: Clone + ProofItem> ProofMap<Vec<T>> {
             let Some(items) = self.map.get_mut(holder) else {
                 continue;
             };
-            items.retain(&mut keep);
+            items.retain(|item| keep(holder, item));
             if items.is_empty() {
                 self.map.remove(holder);
             }

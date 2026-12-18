@@ -218,6 +218,7 @@ before it is built:
   `assertEquals()` between two scalars of one type, and `assertEmpty()` at
   all.
 - An `assertSame()` or `assertEmpty()` that always passes or always fails.
+- A static assertion called on an instance (`$this->staticFn()`).
 
 ---
 

@@ -12,7 +12,7 @@
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
-use crate::atom::{atom, bytes_to_str};
+use crate::atom::bytes_to_str;
 use crate::class_lookup::ResolvedClassLoader;
 use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind};
@@ -324,9 +324,6 @@ pub(in crate::type_engine) fn resolve_variable_in_statements<'b>(
     // once (if needed) to walk top-level statements.
     let stmts: Vec<&Statement> = statements.collect();
 
-    // When the cursor turns out to be at the top level (not inside any
-    // class or function), the top-level scope built for `global` is also
-    // reused for the variable lookup, avoiding a redundant second walk.
     let ctx_with_tls;
     let ctx = match with_top_level_scope(&stmts, ctx) {
         Some(with_tls) => {
@@ -402,30 +399,15 @@ pub(in crate::type_engine) fn resolve_variable_in_statements<'b>(
     }
 
     // The cursor is not inside any class/interface/enum body — it must
-    // be in top-level code.  Look up the variable from the pre-computed
-    // top-level scope (built above with cursor_offset=u32::MAX).
-    if let Some(ref tls) = ctx.top_level_scope {
-        let prefixed = if ctx.var_name.starts_with('$') {
-            ctx.var_name.to_string()
-        } else {
-            format!("${}", ctx.var_name)
-        };
-        if let Some(types) = tls.get(&atom(&prefixed))
-            && !types.is_empty()
-        {
-            return types.clone();
-        }
-    } else {
-        // Fallback: top_level_scope was not pre-computed (should not
-        // happen in normal flow, but be defensive).  Run a
-        // position-aware forward walk.
-        let flow = super::forward_walk::WalkFlow::default();
-        let fw_ctx = super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow);
-        if let Some(fw_results) =
-            super::forward_walk::resolve_in_top_level(ctx.var_name, stmts.iter().copied(), &fw_ctx)
-        {
-            return fw_results;
-        }
+    // be in top-level code.  Walk it up to the cursor: the top-level scope
+    // built for `global` holds what the file leaves behind at its end, not
+    // what a variable holds here.
+    let flow = super::forward_walk::WalkFlow::default();
+    let fw_ctx = super::forward_walk::ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow);
+    if let Some(fw_results) =
+        super::forward_walk::resolve_in_top_level(ctx.var_name, stmts.iter().copied(), &fw_ctx)
+    {
+        return fw_results;
     }
 
     vec![]

@@ -4249,15 +4249,17 @@ function f(Ty $t1, Ty $t2, Ty $t3): void {{
     );
 }
 
-/// Writing to the other flag between the guard and the read drops the
-/// proof: what the guard established is about the value it tested.
+/// Writing to the other flag between the guard and the read drops what
+/// the guard proved about the flag, and keeps what it proved about the
+/// value the flag tested: `$t2` was not written.
 #[test]
-fn writing_the_other_flag_drops_the_disjunction_proof() {
+fn writing_the_other_flag_keeps_what_the_guard_proved_about_its_subject() {
     let backend = create_test_backend();
     let uri = "file:///disjunction_guard_reassigned.php";
     let content = format!(
         r#"<?php
 {FLAG_PAIR_SCAFFOLD}
+function takesTrue(true $b): void {{}}
 function f(Ty $t1, Ty $t2, bool $other): void {{
     $isI = $t1 instanceof ConstantArrayType;
     $isJ = $t2 instanceof ConstantArrayType;
@@ -4266,6 +4268,9 @@ function f(Ty $t1, Ty $t2, bool $other): void {{
     }}
     $isJ = $other;
     takesConstant($isI ? $t1 : $t2);
+    if (!$isI) {{
+        takesTrue($isJ);
+    }}
 }}
 "#
     );
@@ -4274,6 +4279,10 @@ function f(Ty $t1, Ty $t2, bool $other): void {{
     assert_eq!(
         errors.len(),
         1,
+        "only the reassigned flag lost what the guard proved, got: {errors:?}"
+    );
+    assert!(
+        errors[0] == "Argument 1 ($b) expects true, got bool",
         "the reassigned flag is not what the guard proved, got: {errors:?}"
     );
 }

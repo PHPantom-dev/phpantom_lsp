@@ -2014,6 +2014,38 @@ function f(): void
     }
 }
 
+/// A file that uses `global` still reads a top-level variable where the
+/// cursor is, not where the file leaves it.
+#[test]
+fn hover_top_level_variable_in_file_using_global() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Foo {}
+class Bar {}
+function f(): void
+{
+    global $top;
+}
+$top = new Foo();
+$gone = new Bar();
+$top;
+$gone;
+unset($gone);
+$top = new Bar();
+"#;
+
+    for (line, col, var, ty) in [(9, 1, "$top", "Foo"), (10, 1, "$gone", "Bar")] {
+        let hover = hover_at(&backend, uri, content, line, col)
+            .unwrap_or_else(|| panic!("hover should be active on `{var}`"));
+        let text = hover_text(&hover);
+        assert!(
+            text.contains(&format!("{var} = {ty}")),
+            "hover on `{var}` should show {ty}: {text}"
+        );
+    }
+}
+
 #[test]
 fn hover_active_on_foreach_variable_definition_site() {
     let backend = create_test_backend();
@@ -20121,4 +20153,48 @@ final class SignupCest
         "{text}"
     );
     assert!(text.contains("Opens the signup form."), "{text}");
+}
+
+/// Copying a variable and then dropping the copy leaves what the original
+/// proves about other variables in place.
+#[test]
+fn hover_narrowing_survives_dropping_a_copy() {
+    for drop in ["unset($copy);", "$copy = 1;"] {
+        let content = format!(
+            "<?php\nfunction f(?string $a, ?string $b) {{\n    if (null === $a && null === $b) {{ return; }}\n    $copy = $a;\n    {drop}\n    if (null === $a) {{\n        $b;\n    }}\n}}\n"
+        );
+        let backend = create_test_backend();
+        let hover = hover_at(&backend, "file:///test.php", &content, 6, 9)
+            .unwrap_or_else(|| panic!("hover should be active on `$b` after `{drop}`"));
+        let text = hover_text(&hover);
+        assert!(
+            text.contains("$b = string"),
+            "`$b` should stay narrowed after `{drop}`: {text}"
+        );
+    }
+}
+
+/// A counter a `goto` steps up, inside a loop that enters it again with
+/// the value the last pass left, still reads every value the `goto` can
+/// stop at.
+#[test]
+fn hover_goto_counter_inside_a_loop() {
+    let content = r#"<?php
+/** @param list<int> $items */
+function c(array $items): void {
+    $n = 0;
+    foreach ($items as $item) {
+        again:
+        $n++;
+        if ($n < 5) {
+            goto again;
+        }
+        $n;
+    }
+}
+"#;
+    let backend = create_test_backend();
+    let hover = hover_at(&backend, "file:///test.php", content, 10, 9).expect("hover on `$n`");
+    let text = hover_text(&hover);
+    assert!(text.contains("$n = int<5, max>"), "{text}");
 }

@@ -16,7 +16,7 @@ enum Foo: int
 		}
 
 		match ($this) {
-			self::ALLOW_ONLY_INT => assertType('int', $nullable), // SKIP: narrowing $nullable here requires combining the negated compound guard condition above with the enum discriminant of this arm (AND/OR algebra gap, see docs/todo/type-inference.md)
+			self::ALLOW_ONLY_INT => assertType('int', $nullable), // SKIP: a guard over two variables is not remembered
 			self::ALLOW_NULLABLE_INT => assertType('int|null', $nullable),
 		};
 	}

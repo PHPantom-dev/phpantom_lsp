@@ -36,6 +36,14 @@ contributor even though it's short.
 | T88   | [Generic `@phpstan-type` aliases](todo/type-inference.md#t88-generic-phpstan-type-aliases)                                                                      | Medium      | Medium      |
 | D53   | [`docblock_missing_null` skips a tag that refines a nullable hint](todo/diagnostics.md#d53-docblock_missing_null-skips-a-tag-that-refines-a-nullable-hint)      | Low         | Low         |
 | T97   | [`@phpstan-assert` on a property hook](todo/type-inference.md#t97-phpstan-assert-on-a-property-hook)                                                            | Low         | Medium      |
+| T107 | [Built-in results that can change between calls are remembered](todo/type-inference.md#t107-built-in-results-that-can-change-between-calls-are-remembered) | Low-Medium | Low |
+| T113 | [Built-ins and operators are typed narrower than what PHP returns](todo/type-inference.md#t113-built-ins-and-operators-are-typed-narrower-than-what-php-returns) | Low-Medium | Low |
+| T109 | [A narrowing removes a type the value can still have](todo/type-inference.md#t109-a-narrowing-removes-a-type-the-value-can-still-have) | Medium | Low-Medium |
+| T111 | [Inherited and merged docblocks give the wrong type](todo/type-inference.md#t111-inherited-and-merged-docblocks-give-the-wrong-type) | Low-Medium | Low-Medium |
+| T106 | [Writes PHPantom does not see leave a narrowed value in place](todo/type-inference.md#t106-writes-phpantom-does-not-see-leave-a-narrowed-value-in-place) | Medium | Medium |
+| T110 | [Conditional return types take the wrong branch](todo/type-inference.md#t110-conditional-return-types-take-the-wrong-branch) | Low-Medium | Medium |
+| T112 | [A template's name leaks into a result](todo/type-inference.md#t112-a-templates-name-leaks-into-a-result) | Low-Medium | Medium |
+| T108 | [A loop or jump leaves a variable narrower than what reaches the code after it](todo/type-inference.md#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it) | Medium | Medium-High |
 |       | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -57,6 +65,23 @@ contributor even though it's short.
 | T74  | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium      | Medium-High |
 | D63  | [A type check that can never pass is not reported](todo/diagnostics.md#d63-a-type-check-that-can-never-pass-is-not-reported)                                              | Low-Medium  | Medium-High |
 | D59  | [A `@var` property type that differs from the parent's is not reported](todo/diagnostics.md#d59-a-var-property-type-that-differs-from-the-parents-is-not-reported)        | Low         | Low-Medium  |
+| T119 | [Built-ins declare looser return types than PHP's](todo/type-inference.md#t119-built-ins-declare-looser-return-types-than-phps) | Low-Medium | Low |
+| T118 | [Literal values the evaluator does not fold](todo/type-inference.md#t118-literal-values-the-evaluator-does-not-fold) | Low | Low |
+| T127 | [Docblock types and tags that are not read](todo/type-inference.md#t127-docblock-types-and-tags-that-are-not-read) | Low | Low |
+| T128 | [Unions are not simplified](todo/type-inference.md#t128-unions-are-not-simplified) | Low | Low |
+| T130 | [Facts PHPantom forgets though nothing can have changed them](todo/type-inference.md#t130-facts-phpantom-forgets-though-nothing-can-have-changed-them) | Low | Low |
+| T115 | [Array functions lose a literal array's keys and shape](todo/type-inference.md#t115-array-functions-lose-a-literal-arrays-keys-and-shape) | Low-Medium | Low-Medium |
+| T116 | [Array writes, spreads and operators lose a shape's keys](todo/type-inference.md#t116-array-writes-spreads-and-operators-lose-a-shapes-keys) | Low-Medium | Low-Medium |
+| T122 | [`isset()`, `array_key_exists()` and `in_array()` narrow arrays only in part](todo/type-inference.md#t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part) | Low-Medium | Low-Medium |
+| T126 | [`static`, `$this` and `@phpstan-self-out` lose their type arguments or their marker](todo/type-inference.md#t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker) | Low | Low-Medium |
+| T129 | [Closures, first-class callables and partial application lose their signature](todo/type-inference.md#t129-closures-first-class-callables-and-partial-application-lose-their-signature) | Low | Low-Medium |
+| T120 | [A check inside a larger expression does not narrow](todo/type-inference.md#t120-a-check-inside-a-larger-expression-does-not-narrow) | Medium | Medium |
+| T121 | [Comparisons and type checks that do not narrow](todo/type-inference.md#t121-comparisons-and-type-checks-that-do-not-narrow) | Medium | Medium |
+| T124 | [Templates are bound from callables only in part](todo/type-inference.md#t124-templates-are-bound-from-callables-only-in-part) | Low-Medium | Medium |
+| T125 | [Template arguments are bound loosely or lost](todo/type-inference.md#t125-template-arguments-are-bound-loosely-or-lost) | Low-Medium | Medium |
+| T117 | [Unsealed array shapes are only partly modelled](todo/type-inference.md#t117-unsealed-array-shapes-are-only-partly-modelled) | Low | Medium |
+| T114 | [Joining two branches merges shapes with different keys into one with optional keys](todo/type-inference.md#t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys) | Medium | Medium-High |
+| T123 | [A guard over two variables is not remembered](todo/type-inference.md#t123-a-guard-over-two-variables-is-not-remembered) | Low-Medium | Medium-High |
 
 # Feature Sets
 
@@ -313,7 +338,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T101 | [A function whose body is a single type check does not narrow its argument](todo/type-inference.md#t101-a-function-whose-body-is-a-single-type-check-does-not-narrow-its-argument) | Low-Medium | Medium |
 | T104 | [A check on a property or array element does not prove its container exists](todo/type-inference.md#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists) | Medium | Medium |
 | T105 | [Class-name checks narrow only some subjects and spellings](todo/type-inference.md#t105-class-name-checks-narrow-only-some-subjects-and-spellings) | Low-Medium | Medium |
-| T106 | [`@psalm-external-mutation-free` is not read](todo/type-inference.md#t106-psalm-external-mutation-free-is-not-read) | Low | Low-Medium |
+| T131 | [`@psalm-external-mutation-free` is not read](todo/type-inference.md#t131-psalm-external-mutation-free-is-not-read) | Low | Low-Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | T91 | [A closure held in a variable and bound later does not get that `$this`](todo/type-inference.md#t91-a-closure-held-in-a-variable-and-bound-later-does-not-get-that-this) | Medium | Medium-High |
 | T96 | [`class-string-map` and templates declared by array keys](todo/type-inference.md#t96-class-string-map-and-templates-declared-by-array-keys) | Low-Medium | Medium-High |

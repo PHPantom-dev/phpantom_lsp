@@ -1007,11 +1007,13 @@ What a closure writes through a `use (&$x)` capture is merged into `$x` at
 the closure literal, as if the body ran there and might run again. PHPStan
 now applies those writes where the closure is called (directly, through
 the variable holding it, or by a function it is passed to), so the
-variable keeps its value until then and the closure body starts from the
-value at its creation. Sound either way, but the early merge widens every
-read between the closure and its call. PHPStan's
-`closure-passed-by-reference.php` and two lines of `constantTypes.php`
-(`tests/phpstan_nsrt/`) are skipped for this.
+variable keeps its value until then and the closure body reads the value
+the variable holds at each call. Sound either way, but the early merge
+widens every read between the closure and its call. PHPStan's
+`closure-passed-by-reference.php`, two lines of `constantTypes.php`,
+`closure-byref-uses-at-invocation.php` and
+`closure-by-ref-use-call-forgets-reads.php` (`tests/phpstan_nsrt/`) are
+skipped for this.
 
 ---
 
@@ -1665,7 +1667,917 @@ cases.
 
 ---
 
-## T106. `@psalm-external-mutation-free` is not read
+## T106. Writes PHPantom does not see leave a narrowed value in place
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+private int $foo = 0;
+
+public function run(): void
+{
+    $this->foo = 1;
+    $this->maybeWrite();   // returns int, sometimes sets $this->foo = 2
+    $this->foo;            // 1, should be int
+}
+```
+
+A write happens and the narrowing survives it, so the type is wrong
+rather than loose, and diagnostics built on it can be false positives. The cases the ported suites found:
+
+- a `$this` method call that returns a value is read as computing it
+  only (`CallEffect::None` in
+  `src/type_engine/variable/forward_walk/receiver_mutation.rs`), and so
+  is one in an `if` condition (`if (!$this->load()) return;`);
+- a closure that writes a property of an object it is passed or
+  captures by reference, called later (`$c($this)`), and a closure body
+  that keeps the narrowing of a captured object's property, or of
+  `$this`'s, from where it was created;
+- a by-reference closure called after its variable was rebound with
+  `=&`, a by-reference `foreach` or `[&$x]`, after it escaped, or inside
+  a `try` whose `catch` then sees only its last write;
+- a variable bound by reference to a static property, when a call writes
+  the property;
+- a narrowed `$a[$k]` after a write or `unset()` through another key
+  that may be the same one (`$g[$k]['lit'] = 6; $g['x']['lit'] = 's';`).
+
+The SKIPs are in `tests/phpstan_nsrt/` (`method-call-preserved-properties.php`,
+`bug-13735b.php`, `bug-13563.php`, `specified-types-closure-use.php`,
+`closure-byref-uses-at-invocation.php`) and `tests/psalm_assertions/`
+(`type_reconciliation_conditional.php`, `reference_constraint.php`,
+`array_assignment.php`, `array_access.php`).
+
+---
+
+## T107. Built-in results that can change between calls are remembered
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+if (file_get_contents($path) === 'data') {
+    file_get_contents($path);   // 'data', should be string|false
+}
+if (ob_get_level() === 2) {
+    ob_get_clean();
+    ob_get_level();             // 2, should be 1
+}
+```
+
+A call compared in a condition is remembered for the next identical
+call, which is only right when nothing can change its result in
+between. `file_get_contents()`, `fopen()`, `shell_exec()`, `realpath()`,
+`IntlCalendar::getNow()` and a function marked `@phpstan-impure` read
+state outside the program, and `file_put_contents()`, `header()` and
+`ob_get_clean()` change the state another built-in reports, so the
+remembered result should be forgotten or updated. The SKIPs are in
+`tests/phpstan_nsrt/` (`filesystem-functions.php`,
+`side-effects-builtin-areas.php`, `side-effects-remembered-results.php`,
+`impure-call-asserts-not-remembered.php`, `side-effects-headers-php8.php`,
+`output-buffering.php`, `bug-13416.php`).
+
+---
+
+## T108. A loop or jump leaves a variable narrower than what reaches the code after it
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+$a = $b = $c = $d = $e = 'x';
+while ($n-- > 0) { $e = $d; $d = $c; $c = $b; $b = $a; $a = 'y'; }
+$e;   // 'x', should be 'x'|'y'
+```
+
+Values that need several iterations to propagate, or that leave a loop by
+an unusual route, are missing after it:
+
+- a loop stops re-walking before its types stop changing (the chain
+  above, a `for` whose step pushes onto an array, a counter written in a
+  nested `if` condition of `while (true)`, `$i--` in a `while`
+  condition);
+- `while (true)` left both by `break 2` from an inner loop and by its
+  own `break` keeps only the `break 2` state;
+- a `break` out of a `try` ignores what the `finally` block assigns.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`loop-widening-fixpoint.php`,
+`loop-generalize-written-variables.php`, `by-ref-closure-list-widening.php`,
+`nested-loop-counter.php`, `loop-join-conditional-expressions.php`,
+`bug-15726.php`, `bug-15849.php`) and `tests/psalm_assertions/loop_while.php`.
+
+---
+
+## T109. A narrowing removes a type the value can still have
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+class A {}   // not final
+/** @var A|stdClass $x */
+if ($x::class === A::class) {} else {
+    $x;   // stdClass, should be A|stdClass (a subclass of A gets here)
+}
+```
+
+Each of these narrows to something the value is not, or to `never`
+where code still runs:
+
+- the false branch of an exact class check (`$x::class ===`,
+  `get_debug_type($x) !==`) removes a class that is not final;
+- `is_a()` or `instanceof` of a class PHPantom cannot load replaces the
+  type instead of intersecting it, and so do `===` and a strict
+  `in_array()` against a value of another type (`A&B` becomes `C`, not
+  `A&B&C`);
+- an assignment on the right of a comparison is applied to its left
+  operand (`$y < ($y = 10)`);
+- a nullsafe call that writes its receiver by reference narrows it to
+  `never`;
+- a `list{…}` shape with a key a list cannot have, and the true branch
+  of `array_is_list()` on a shape with optional string keys, become
+  `never` instead of dropping the impossible keys;
+- merging two large unions of shapes makes a key required that one
+  side lacks.
+- a readonly property keeps the value its constructor assigned in a
+  class with `__sleep()`, whose objects can come back from
+  `unserialize()` without the constructor running.
+
+The SKIPs are in `tests/psalm_assertions/` (`type_reconciliation_conditional.php`,
+`type_reconciliation_comparison_assertion.php`, `intersection_type.php`,
+`type_reconciliation_value.php`, `type_reconciliation_type.php`) and
+`tests/phpstan_nsrt/` (`array-shape-list-optional.php`, `bug-14938.php`,
+`preserve-large-constant-array.php`, `bug-15056.php`).
+
+---
+
+## T110. Conditional return types take the wrong branch
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @template T @param T $val @return ($val is array ? T : null) */
+function validateArray(mixed $val): ?array {}
+
+/** @var array{a: int}|string $as */
+validateArray($as);   // array{a: int}|string|null, should be array{a: int}|null
+```
+
+- The branch a condition picks keeps the template unnarrowed, so the
+  `string` half of the argument comes back from the `array` branch.
+- `($id is class-string<T> ? T : 'other')` binds `T` from the argument
+  instead of testing it against the `T` the other arguments bound.
+- A condition on a class template is tested against the template's
+  bound, not the argument the class was given (`Map<string, int>` takes
+  the `K is array-key` else branch).
+- A template given `mixed` or a plain `iterable` takes only the true
+  branch of `(T is array ? 'Y' : 'N')`, and one tested against an enum
+  case takes both.
+- A condition testing an array-shape parameter returns the argument's
+  type instead of either branch.
+- In a namespace, `falsy` the type and `\falsy` a class of that name
+  are mixed up.
+- A conditional on a variadic parameter called with no arguments is
+  left undecided.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`conditional-type-for-parameter-template.php`,
+`bug-8048.php`, `conditional-return-type-template-binding.php`,
+`bug-15321.php`, `bug-3853.php`, `conditional-types-with-templates.php`),
+`tests/psalm_assertions/template_conditional_return_type.php` and
+`tests/mir/generics/conditional_return_template_enum_case_resolves.php`.
+
+---
+
+## T111. Inherited and merged docblocks give the wrong type
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @extends Base<self> */ class Child extends Base {}
+final class GrandChild extends Child {}
+
+(new GrandChild())->get();   // GrandChild, should be Child
+```
+
+- `self` in an `@extends` or `@implements` argument becomes the class
+  the member is called on, or stays `self`.
+- An override that documents only some of its parameters replaces the
+  inherited docblock instead of merging with it parameter by parameter,
+  and one with no docblock does not inherit `@param-out`.
+- An inherited `@return` replaces a narrower native return type on the
+  override, where the two should be combined.
+- An unresolvable `@psalm-param` overrides a valid `@param`, and an
+  imported type alias the source class does not declare is read as a
+  class name.
+- With several `@mixin` tags, a templated `@mixin T` loses to a named
+  mixin even when it comes first.
+- Reading a magic property after a write gives the `@property-write`
+  type instead of the `@property-read` one.
+- `@phpstan-self-out` on a static method is applied to the receiver.
+
+The SKIPs are in `tests/psalm_assertions/` (`template_class_template_extends.php`,
+`docblock_inheritance.php`, `mixin_annotation.php`, `magic_property.php`),
+`tests/phpstan_nsrt/` (`bug-15842.php`, `psalm-prefix-unresolvable.php`,
+`self-out.php`) and `tests/mir/generics/` (`template_implements_self_arg.php`,
+`import_type_cross_file_chain_and_unknown.php`).
+
+---
+
+## T112. A template's name leaks into a result
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @template R @param Closure<T>(T): R $cb @return R */
+function m(Closure $cb) {}
+
+/** @var Closure<U>(U): list<U> $own */
+m($own);   // list<U>, should be mixed
+```
+
+A template that nothing binds should resolve to its bound (or `mixed`)
+before it reaches the caller, but several paths hand its name on:
+
+- a callable's own template, through a callee or a pipeline of
+  callables, and a first-class callable's templates;
+- substituting into a generic closure type captures the closure's own
+  template of the same name;
+- a parent's template through a subclass that declares none;
+- a template bound that names another template;
+- an unbound class template in a return type, which should fall back to
+  the native return type;
+- a template bound from a bare `callable` falls back to its default
+  instead of `mixed`.
+
+The SKIPs are in `tests/psalm_assertions/` (`template_callable_template.php`,
+`template_function_template.php`, `callable.php`),
+`tests/phpstan_nsrt/nested-generic-incomplete-constructor.php` and
+`tests/mir/generics/` (`bare_subclass_infers_template_through_ancestor.php`,
+`unbound_class_template_return_falls_back_to_native_hint.php`).
+
+---
+
+## T113. Built-ins and operators are typed narrower than what PHP returns
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+`ls`;                       // string, should be string|false|null
+$s ** 0;                    // 1, should be 1|1.0
+2 ** 62 + 2 ** 62 - 1;      // int, should be float (it overflows)
+```
+
+- A backtick command is typed `string`.
+- `null ** $int` and `$string ** 0` leave out the float result, and an
+  integer sum that overflows stays `int`.
+- `settype()` on an array element does not change the element, and
+  `settype($o, 'object')` on an object gives `stdClass`.
+- `array_flip()` of numeric-string values keeps them as string keys,
+  where PHP casts them to `int`.
+- `array_splice()` with a replacement shape that has optional keys puts
+  values at the wrong positions.
+- `preg_match_all()` with `PREG_SET_ORDER` drops an unmatched group that
+  comes before a matched one, and types `MARK` as a scalar.
+- Destructuring an `ArrayAccess` object drops the `null` its offset type
+  allows.
+- A by-reference argument with no `@param-out` keeps its old type after
+  the call, where it should take the parameter's type.
+- Side effects in the keys of an array write (`$a[array_shift($q)]++`,
+  `$a[$i++][$i++]`) are not evaluated once and in PHP's order.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`varying-expressions-not-remembered.php`,
+`pow.php`, `set-type-type-specifying.php`, `array-flip.php`,
+`array_splice.php`, `preg_match_all_shapes.php`) and
+`tests/psalm_assertions/` (`binary_operation.php`, `loop_foreach.php`,
+`template_function_template.php`, `array_assignment.php`).
+
+---
+
+## T114. Joining two branches merges shapes with different keys into one with optional keys
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+$x = ['ab'];
+if (rand(0, 1)) { $x[] = 'xy'; }
+if (count($x) > 1) {
+    $x;   // list{0: 'ab', 1?: 'xy'}, should be array{'ab', 'xy'}
+}
+
+foreach ($rows as $k => $row) {
+    $a[$k]['foo'][] = $row;
+    $a[$k]['bar'][] = $row;   // every key optional, should keep which go together
+}
+```
+
+Where the two sides of a join hold shapes with different keys, the
+result is one shape whose differing keys are optional, so which keys go
+together is lost and a later check cannot pick a side. PHPStan keeps the
+shapes apart up to a size limit. The same happens to the entries of an
+array written under a key that is not a literal. Most of the
+`tests/phpstan_nsrt/preg_match_shapes.php` SKIPs are this, with
+`bug11480.php`, `bug-10025.php`, `bug-10640.php`, `bug-12078.php`,
+`bug-6173.php`, `bug-15906.php`, `bug-13786.php` and `bug-15854.php`.
+Mind P87 in `performance.md`: keeping shapes apart must not make the
+joins it measures slower.
+
+---
+
+## T115. Array functions lose a literal array's keys and shape
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+$i = [1, 2, 3];
+array_diff($i, []);   // array<int<0, max>, 1|2|3>, should be array<0|1|2, 1|2|3>
+key(['abc', 123]);    // int, should be 0|1
+```
+
+- `array_diff()`, `array_unique()`, `array_filter()` and `key()` widen a
+  literal list's keys to `int<0, max>` or `int`, and `array_unique()`
+  forgets that the list is non-empty.
+- `array_keys()` of a shape with an optional key gives a list instead of
+  a shape, and `array_intersect_key()` gives an unbounded `list<…>`
+  where the number of entries is bounded.
+- `array_filter()` with a `null` callback and a mode does not remove
+  falsy values, and of an array whose values are all falsy is not
+  `array{}`.
+- `array_reduce()` over an empty array is not its initial value.
+- `array_map()` over a union of shapes merges the union.
+- `array_key_first()` of a list is not `0|null` (`0` once non-empty).
+- `array_merge()` or `array_replace()` of a spread union of a literal
+  list and an empty array gives a generic array.
+- `array_splice()` on a literal list gives a generic array instead of a
+  list.
+- `array_change_key_case()` with an unknown case on a shape.
+- `array_find()` does not see that the callback holds for the shape's
+  first entry.
+- An element read at a key found by a strict `array_search()` is not
+  narrowed to the needle's type.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`array-functions.php`,
+`array-intersect-key.php`, `array_keys-phpstan.php`, `array-filter-php8.php`,
+`bug-14081.php`, `bug-14526.php`, `bug-14472.php`, `array-change-key-case.php`,
+`array-search-existing.php`, `equality-narrowing-new-world.php`) and Pun's
+`coverage/array-keys-constant/keys.php`, `argument-based-arrays/diff.php` and
+`array-find-narrowing/rows.php`.
+
+---
+
+## T116. Array writes, spreads and operators lose a shape's keys
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @var list<int>|null $a */
+$a[0] = 5;   // non-empty-array<int, int>, should be list{5, ...<int>}
+
+/** @var array{page?: int, search?: string} $q */
+$copy = [...$q];   // array<string, int|string>, should be array{page?: int, search?: string}
+```
+
+- Writing index 0 into a list loses the list, and a nested write at a
+  negative key is not keyed at that key.
+- Spreading a shape with string keys, or a `non-empty-list` (which keeps
+  its first element), into an array literal gives a generic array.
+- `+` drops the keys its right-hand shape guarantees.
+- An intersection of a shape and a generic array is not reduced to one
+  shape.
+- `unset()` with a variable holding a known key makes every entry
+  optional.
+- A nested read through a static property with a variable key ignores
+  the narrowed write.
+- A by-reference `foreach` over a shape keeps the old values and opens
+  the shape, and one over an array writes the loop variable's
+  intermediate types back into it.
+- Destructuring a key an open shape does not list includes the listed
+  keys' value types, and destructuring an iterable in a `foreach` value
+  gives `mixed`.
+- Writing another key of an array forgets that an element under a
+  different key of it exists.
+- A shape whose only key is optional and is known non-empty keeps the
+  key optional.
+- An auto-incremented key right below `PHP_INT_MAX` gives up the shape.
+- After a `foreach` over a shape, the loop variables are not its last
+  entry, and a `foreach` over a variable holding one of a few literal
+  arrays, or appending to the array it iterates, is not followed entry
+  by entry.
+
+The SKIPs are in `tests/psalm_assertions/` (`array_assignment.php`,
+`binary_operation.php`, `array_access.php`, `loop_foreach.php`,
+`list.php`, `constant_test.php`), `tests/phpstan_nsrt/` (`bug-7776.php`,
+`bug-15391.php`, `bug-13802.php`, `bug-15250.php`, `write-other-literal-offset.php`,
+`foreach-loop-variables.php`, `bug-8924.php`, `bug-9753.php`,
+`prestashop-breakdowns-empty-array.php`) and
+`tests/mir/array_destructuring/identical_empty_array_keeps_open_and_optional_shapes.php`.
+
+---
+
+## T117. Unsealed array shapes are only partly modelled
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param array{a: int, ...<'b'|'c', string>} $b */
+$b;   // kept as written, should be array{a: int, b?: string, c?: string}
+
+$a = [1, 2, 3];
+$a[$i] = 4;   // non-empty-array<int, 1|2|3|4>, should be array{0: 1|4, 1: 2|4, 2: 3|4, ...<int, 4>}
+```
+
+`array{…, ...<K, V>}` is parsed and printed, but little else knows it:
+extras over a finite key set should become optional keys and an invalid
+key type `int|string`; reading a key the shape does not list should give
+only the extras' value type; iterating should give the listed keys and
+the extras' key type; `isset()` of an impossible key should give
+`never`; `array_search()`, `array_sum()`, `array_combine()`,
+`array_fill_keys()`, `array_flip()` and `+` should keep the listed
+entries; a template in `...<int, T>` should bind from the extras only;
+and a write at a key range that runs past the listed keys, or an array
+literal mixing literal and variable keys, should give an unsealed shape
+rather than `array<K, V>`. `array<'foo', string>` should also print as
+`array{foo?: string}`. The SKIPs are in `tests/phpstan_nsrt/`
+(`unsealed-array-shapes.php`, `constant-array-type-set.php`,
+`array-combine-php8.php`, `array-fill-keys.php`, `array-flip.php`,
+`array-sum.php`, `bug-14799.php`, `array-intersect-key.php`,
+`bug-15890.php`).
+
+---
+
+## T118. Literal values the evaluator does not fold
+
+**Impact: Low · Complexity: Low**
+
+```php
+strlen(INF);           // int, should be 3
+7.0 % 4;               // int, should be 3
+/** @param 1|2|3 $c */
+$c % 3;                // int, should be 0|1|2
+sprintf('%d-%d', $u, 1);   // string, should be the literals for each $u
+```
+
+- `INF`, `NAN` and `PHP_INT_MIN` converted to strings, `0.0` told apart
+  from `-0.0`, and a double-quoted string's escapes decoded.
+- A float literal argument typed `float` instead of its value, and
+  `(float) '1e999'` and `(int) -9.2233720368547758E+18` folded.
+- Arithmetic on null, bool, float or string operands, or on a small
+  union of literals (`%`, `**`, `~`, `& 0`), and a negative exponent
+  giving `float`.
+- String interpolation of an integer range (`"$r"` for `int<0, 2>`)
+  folded to its literals, as `strval()` already is, and `sprintf()` with
+  a union of literal arguments.
+- A built-in called with named arguments, or through a literal callable
+  (`('strlen')('abc')`), evaluated on its arguments.
+- A class constant initialised with `true` or `false` read as `bool`
+  through `$foo::CONST`.
+
+The SKIPs are in Pun's `strlen/values.php` and `strlen/flow.php`,
+`tests/phpstan_nsrt/` (`modulo-operator.php`, `power-integer-intervals.php`,
+`pow.php`, `integer-union-bounds.php`, `bug-13378.php`, `deducted-types.php`),
+`tests/psalm_assertions/` (`binary_operation.php`, `cast.php`) and
+`tests/wordpress_stubs/data/return/` (`maybe-serialize.php`, `stripslashes.php`).
+
+---
+
+## T119. Built-ins declare looser return types than PHP's
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+session_status();   // int, should be 0|1|2
+filesize($f);       // int|false, should be int<0, max>|false
+```
+
+The stubs' return types are looser than what the functions can return:
+`session_status()` (`0|1|2`), `json_last_error()` (its constants),
+`filesize()` (`int<0, max>|false`), `headers_list()`
+(`list<non-empty-string>`), `strcoll()` (`int<-1, 1>`),
+`Locale::getDefault()` (`non-empty-string`), `array_unshift()`
+(`int<1, max>`), `ini_get('precision')` (`numeric-string`),
+`random_bytes(3)` (`non-empty-string`), `DateInterval::$days` from
+`diff()` (`int`), `Randomizer::pickArrayKeys()`, and
+`ReflectionClass::implementsInterface()`, which should narrow the
+reflection's template as Psalm's stub does. Stub patches in
+`src/stub_patches/`, as for B1149. The SKIPs are in `tests/phpstan_nsrt/`
+(`side-effects-builtin-areas.php`, `side-effects-global-state.php`,
+`side-effects-reads-written-arguments.php`, `side-effects-filesystem-writes.php`,
+`bug-14428.php`, `bug-15256-shadowed-functions.php`) and
+`tests/psalm_assertions/type_reconciliation_conditional.php`.
+
+---
+
+## T120. A check inside a larger expression does not narrow
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+if ($r = $min !== null) { $min; }    // ?int, should be int
+if ($x ?? false) {} else { $x; }      // not narrowed
+if ((bool) strlen($s)) {} else { $s; } // string, should be ''
+```
+
+The same check narrows on its own but not where it sits:
+
+- an assignment in a condition does not pass on its right side's
+  narrowing (`if ($v = $box?->get())` should prove `$box`);
+- a falsy check on `$x ?? <falsy value>`, and a truthy
+  `$a?->m() ?? <falsy value>` other than `?? false`;
+- `instanceof` on `($arr['k'] ?? null)`;
+- the falsy branch of a cast (`(bool) strlen($x)`, `(string) $int`), and
+  `!($s != null)`;
+- comparing `$x++` or `$x--` with a literal;
+- `$x?->m() === null` where `m()` cannot return `null`;
+- `array_key_exists()` inside `(… && …) === true`;
+- comparing a ternary's result does not narrow the operands of the arm
+  that produced it, and a ternary's condition does not narrow a repeated
+  call in its true arm;
+- an assertion call used as the receiver of a chained call, an `assert()`
+  joined by `&&` in an expression statement, and an unconditional
+  assertion in the left operand of a `&&` or `||` statement;
+- a check on a variable assigned from `$c->current()->result` does not
+  narrow that chain.
+
+The SKIPs are in `tests/psalm_assertions/` (`type_reconciliation_type_algebra.php`,
+`type_reconciliation_isset.php`, `type_reconciliation_conditional.php`),
+`tests/phpstan_nsrt/` (`coalesce-non-null-left-in-falsey-context.php`,
+`bug-7639.php`, `narrow-cast.php`, `loose-equality-narrowing.php`,
+`bug-5473.php`, `boolean-and-conditional-holders-mixed-context.php`,
+`bug-15307.php`, `bug-15785.php`), `tests/mago/short_circuit_assignment.php`,
+`tests/mir/type_check_mismatch/nullsafe_method_call_null_check_narrows_receiver.php`
+and Pun's `coverage/max/remembered-function-calls.php`.
+
+---
+
+## T121. Comparisons and type checks that do not narrow
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+if (!strlen($s)) { $s; }                        // string, should be ''
+if (get_debug_type($m) === 'int') { $m; }       // mixed, should be int
+match ($type) { 'org' => 1, 'prof', 'mp' => 2 };
+$type;                                           // string, should be 'mp'|'org'|'prof'
+```
+
+- A falsy `strlen()` or `mb_strlen()`, including `== false`.
+- A loose `==` does not remove the types that can never equal the other
+  side (`bool|int == array`, `Plain|string == 'a'` without
+  `__toString()`, `int == '5'`, `mixed == NAN`).
+- `gettype() === 'resource'` (and `'resource (closed)'`) in its false
+  branch, and `get_debug_type()` against a scalar name.
+- A long `||` chain of string `===` checks in its true branch.
+- A `switch` on `array-key` with string cases, a `match` arm on its
+  subject, and a `match` with no `default` on its subject after it.
+- `iterator_count()` compared with 0, `array_key_exists()` on `mixed`,
+  and passing an untyped value to a built-in that accepts only arrays.
+- `method_exists()` does not rule out a final class that lacks the
+  method, nor add `hasMethod()` to a class-typed or template-typed value
+  (and `hasMethod()`/`hasProperty()` are dropped by a later
+  `instanceof`).
+- `!is_countable()` keeps arrays and `Countable` classes, and the false
+  branch of an `iterable<K, V>` assertion keeps a `Generator<K, V>` it
+  covers.
+- `instanceof $this`, `$x->{$name} instanceof Foo`, and `===` between
+  two template-typed values.
+- `@phpstan-assert-if-true` naming one member of a union of shapes in
+  its true branch.
+- A `foreach` that exits on some entries does not narrow the array
+  after it.
+- A `catch` after an earlier `catch` of the same class, and the false
+  branch of `is_int($x) && ctype_digit($x)`.
+- A function with an `@phpstan-assert-if-true` on a parameter loses its
+  return type in a truthiness check (`scandir()`).
+
+The SKIPs are in `tests/phpstan_nsrt/` (`bug-13688.php`, `loose-equality-narrowing.php`,
+`bug-4890.php`, `bug-4890-php8.php`, `this-subtractable.php`, `bug-13301-php8.php`,
+`array-reverse.php`, `template-bound-subtype.php`, `bug-13735b.php`,
+`assert-if-true-merged-shapes.php`, `bug-12434.php`, `bug-15250.php`,
+`bug-5755.php`, `bug-13959.php`, `dead-catch.php`, `ctype-digit.php`,
+`bug-14705.php`), `tests/psalm_assertions/` (`type_reconciliation_conditional.php`,
+`type_reconciliation_comparison_assertion.php`, `type_reconciliation_type_algebra.php`,
+`type_reconciliation_value.php`, `switch_type.php`, `match.php`),
+`tests/mir/` (`type_check_mismatch/iterator_count_narrowing.php`,
+`type_check_mismatch/is_countable_and_iterable_false_branch_class_hierarchy_exclusion.php`,
+`type_check_mismatch/self_static_parent_atom_false_branch_exclusion.php`,
+`generics/match_literal_arm_narrows_subject.php`) and Pun's
+`method-exists-false/exists.php`.
+
+---
+
+## T122. `isset()`, `array_key_exists()` and `in_array()` narrow arrays only in part
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @param array{b?: ?string} $a */
+if (!isset($a['b'])) { $a; }   // array{b?: ?string}, should be array{b?: null}
+
+/** @param list{0?: string, 1?: string, 2?: string} $c */
+if (isset($c[2])) { $c; }      // should be list{string, string, string}
+```
+
+- `!isset($a['k'])` does not narrow the entry to `null`, nor rule out an
+  open shape that always has the key (or a property holding one).
+- `isset()` on a list offset is only partly applied, and an `||` of
+  `isset()` checks on optional keys does not split a shape that also has
+  a required key.
+- `isset()` on an optional object-shape property inside an intersection
+  does not make it required.
+- An `isset()`-and-throw inside a `foreach` over a literal array's keys
+  does not make those keys required.
+- Narrowing the key after `isset($a[$k])` does not re-read the element.
+- A negated non-strict `in_array()` does not remove the elements that
+  loosely equal the needle, a positive one does not narrow the only
+  entry that can hold it, and one called with named arguments does not
+  narrow at all.
+
+The SKIPs are in `tests/psalm_assertions/` (`type_reconciliation_isset.php`,
+`type_reconciliation_array_key_exists.php`, `array_access.php`,
+`type_reconciliation_in_array.php`) and `tests/phpstan_nsrt/` (`bug-7224.php`,
+`bug-15047.php`, `bug-11820.php`).
+
+---
+
+## T123. A guard over two variables is not remembered
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```php
+if ($nullable === null && $this === self::ALLOW_ONLY_INT) {
+    throw new LogicException();
+}
+match ($this) {
+    self::ALLOW_ONLY_INT => $nullable,   // ?int, should be int
+};
+```
+
+A condition that ties two variables together narrows each one only
+while both are known at once. After it, narrowing one does not narrow
+the other:
+
+- a negated compound guard and a later check of one of its operands (the
+  enum discriminant above, a `||` of two variables);
+- `$a === $b` followed by a check on `$b`;
+- a correlation between two captured variables inside a closure;
+- a branch a condition makes impossible (`isset($a['childs'])` on a
+  shape without the key) keeps the other variables' types instead of
+  leaving the code unreachable.
+
+PHPStan records these as conditional expression holders. T95 is the
+assigned-from-a-ternary case of the same mechanism. The SKIPs are in
+`tests/phpstan_data/Analyser/scope-in-enum-match-arm-body.php` and
+`tests/phpstan_nsrt/` (`bug-6663.php`, `relational-comparison-facts.php`,
+`closure-use-conditional-guard-reassigned.php`, `bug-15909.php`,
+`bug-10090.php`).
+
+---
+
+## T124. Templates are bound from callables only in part
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @template T @param T $a @return T */
+function identity($a) {}
+
+$g = identity(...);
+$g(1);   // mixed, should be 1
+
+/** @template R @param callable(): R $c @return R */
+function call(callable $c) {}
+call(fn (): string => 'x');   // string, should be 'x'
+```
+
+- A first-class callable of a generic function or method is not itself
+  generic, and one of a built-in with several signatures has only one.
+- A closure's declared return type, not the narrower type its body
+  returns, binds the template; a body wider than the declared type binds
+  the body's.
+- Calling a generic callable does not bind its template through
+  `class-string<T>`, and one that comes from a type alias is not
+  instantiated.
+- A template that appears only in a callable parameter is not bound as
+  contravariant.
+- Templates that callbacks feed back into are solved in a single round,
+  and a callback's parameter is not narrowed to the template the other
+  arguments decide.
+- A call to a closure held in a variable is not evaluated with that
+  call's arguments.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`first-class-callables.php`,
+`template-bound-dependency-order.php`, `generic-callables.php`,
+`template-return-variance.php`, `template-accumulator-fixed-point.php`,
+`unresolved-template-argument-union-parameter.php`, `bug-15771.php`,
+`bug-15415.php`, `closure-byref-uses-at-invocation.php`),
+`tests/psalm_assertions/` (`template_callable_template.php`,
+`template_class_template.php`, `template_function_template.php`,
+`template_conditional_return_type.php`) and
+`tests/mir/generics/override_without_docblock_interface_return.php`.
+
+---
+
+## T125. Template arguments are bound loosely or lost
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @template T of int|null @param T $a */
+function f($a) {
+    if (is_int($a)) { $a; }   // int, should be T of int
+}
+
+/** @template T of object @param T $t @return T */
+function doFoo(object $t = new stdClass()) {}
+doFoo();   // object, should be stdClass
+```
+
+- Narrowing a template-typed value (`is_int()`, a comparison, `abs()`,
+  merging with a range, `instanceof` a class) drops the template instead
+  of narrowing it.
+- A float literal bound to a template with a float-range or
+  float-literal bound is widened to `float`, and a template bounded by
+  literals is replaced by its bound in a docblock union.
+- An omitted argument does not bind a template from the parameter's
+  default, and a template bounded by another template does not widen
+  it.
+- A template is not bound from a `class-string` argument when the union
+  parameter also has generic object members, nor when both parameter
+  and argument are nullable generics, nor from `$obj::class`, and
+  binding `class-string<T>` ignores the template's bound.
+- Call-site variance projections (`*`, `covariant`, `contravariant`) are
+  lost or misread; the `contravariant` case reads the projection as the
+  element type, which is unsound.
+- Iterating a class whose `@extends` passes a wrapped template two
+  levels up loses the wrapper.
+- Array access on an `ArrayAccess` object does not bind
+  `offsetGet()`'s method template.
+- A static call through a union of class-strings gives the declared
+  return type instead of each class's, and does not fold an enum's
+  `from()`.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`bug-11894.php`, `bug-15714.php`,
+`template-range-and-constant-float-bound.php`, `template-union-bound-in-union-param.php`,
+`bug-9961.php`, `new-in-initializers.php`, `template-call-site-bounds.php`,
+`generic-offset-get.php`, `method-call-return-type-fallback.php`),
+`tests/psalm_assertions/` (`template_star_projection.php`,
+`template_call_site_variance.php`, `template_class_template_extends.php`,
+`template_function_class_string_template.php`, `loop_foreach.php`,
+`try_catch.php`) and Pun's `phpdoc-unions/controls.php`.
+
+---
+
+## T126. `static`, `$this` and `@phpstan-self-out` lose their type arguments or their marker
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @var static */ private $next;   // drops the receiver's type arguments
+clone(new static, []);              // Foo, should be static(Foo)
+```
+
+- Methods called after `@phpstan-self-out static<T&U>` still return
+  bare `T`, and a property declared `@var static` drops the receiver's
+  template arguments.
+- `static::class` passed to `class-string<T>` binds the class, not
+  `static`; `new static($b)` in a generic class loses `static`; a
+  `static` return through `class-string<self>` should give the class.
+- Narrowing `$this` or `static` by `instanceof` drops the marker, so the
+  branches do not merge back to `$this`, and a narrowed `static|false`
+  result keeps printing as `static(Node)` outside the class.
+- PHP 8.5's `clone($obj, [...])` is typed like a plain function call.
+- A conditional `@psalm-self-out`/`@phpstan-self-out` is not resolved
+  against the call's arguments, `@psalm-self-out $this<U>` is not read,
+  one is not inherited through `@inheritDoc`, and one on part of an
+  intersection receiver keeps the old type beside the new one.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`bug-12575.php`, `bug-15378.php`,
+`bug-15850.php`, `bug-4247.php`, `generic-static-in-class.php`, `bug-7096.php`,
+`this-subtractable.php`, `argless-call-narrowing-walked-type.php`,
+`clone-with.php`), `tests/psalm_assertions/this_out.php` and
+`tests/mir/self_out/`.
+
+---
+
+## T127. Docblock types and tags that are not read
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @return NoReturn */ function f1() {}
+f1();   // NoReturn, should be never
+
+/** @var value-of<StringEnum::*> $s */   // left unresolved, should be 'bar'|'foo'
+```
+
+- `@return NoReturn` (any case) as `never` when no class has the name.
+- An inline `@var` on a parameter that is not promoted.
+- `@phan-assert`, `@phan-assert-true-condition` and
+  `@phan-assert-false-condition`.
+- `@pure-unless-parameter-passed`.
+- A class's type alias in a closure's docblock, and a closure's
+  `@return` written above it.
+- A trait property's `@var` refining its native type.
+- `value-of<Enum::*>`, and `->value` on the cases of a `value-of<CONST>`.
+- A `class_alias()` name in `@mixin`.
+- `T[K]` over function templates (T59 is the class-template case).
+- Wildcard constant types `T::*` and `static::*` through a template or
+  an interface, which should fall back to the native type when they
+  cannot be resolved.
+- `array<int, int, int>` and `iterable` with three type arguments, which
+  should be `mixed`.
+
+The SKIPs are in `tests/phpstan_nsrt/` (`bug-8242.php`, `bug-9000.php`,
+`bug-15890.php`, `bug-4548.php`, `class-constant-wildcard-static-template.php`,
+`side-effects-written-arguments.php`, `unresolvable-types.php`),
+`tests/mago/parameter_docblock_var.php`, `tests/psalm_assertions/` (`enum.php`,
+`mixin_annotation.php`) and `tests/mir/` (`type_check_mismatch/phan_assert_tags.php`,
+`type_check_mismatch/arrow_function_docblock_expands_class_type_alias.php`,
+`generics/type_alias_namespaced_body_not_re_resolved.php`,
+`generics/trait_property_var_docblock_refines_native_hint.php`).
+
+---
+
+## T128. Unions are not simplified
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @var array<int>|array<int|string> $a */   // should be array<int|string>
+same($dog, $animal);                          // Dog|Animal, should be Animal
+```
+
+A union keeps a member another already covers: a narrower generic array
+beside a wider one, `never`, a class beside an interface it implements
+(`R|R&I`, `A|Shape`), a callable type beside its own `Closure` class,
+`string|mixed` from a conditional return type, and `?:` on `mixed`
+spelling out the falsy values. The SKIPs are in `tests/phpstan_nsrt/`
+(`array-union-keep-separate.php`, `bug-14571.php`, `bug-15016.php`,
+`template-call-site-bounds.php`, `bug-15943.php`, `bug-14799.php`) and
+`tests/mir/` (`flow/instanceof_union_absorbs_redundant_intersection.php`,
+`type_check_mismatch/or_disjunct_recognizes_is_a_leaf.php`,
+`type_check_mismatch/inline_var_closure_signature_resolves_imports.php`,
+`flow/conditional_return_type_operator_subject.php`).
+
+---
+
+## T129. Closures, first-class callables and partial application lose their signature
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+Closure::fromCallable([$plain, 'to']);   // Closure(): string, should be Closure(int): string
+sum(1, 2, 3.5, ...);                     // Closure(), should be Closure(float...)
+```
+
+- `Closure::fromCallable([$obj, 'm'])` drops the method's parameters.
+- Partial application (PHP 8.6) with placeholders over a variadic
+  parameter is mistyped, its bound arguments' assignments and
+  by-reference writes are not applied, one whose placeholder decides a
+  conditional return picks one branch, and one of a static method is not
+  a `static` closure.
+- `instanceof Closure` on a callable-typed property drops its signature.
+- An arrow function passed for `callable(never...)` keeps its declared
+  parameter type.
+- A closure declared `iterable` is not typed by the `Generator` its body
+  yields.
+- `::class` on an intersection-typed object has no type.
+- A function declared inside another function's body is not analysed.
+
+The SKIPs are in `tests/psalm_assertions/` (`template_class_template.php`,
+`partial_function_application.php`), `tests/phpstan_doctrine/data/QueryResult/queryBuilderExpressionTypeResolverPartialFunctionApplication.php`,
+`tests/mir/type_check_mismatch/or_instanceof_union_keeps_closure_atom.php`
+and `tests/phpstan_nsrt/` (`bug-15285.php`, `iterator_to_array.php`,
+`bug-15406.php`, `bug-4875.php`, `bug-15415.php`).
+
+---
+
+## T130. Facts PHPantom forgets though nothing can have changed them
+
+**Impact: Low · Complexity: Low**
+
+```php
+if ($foo->bar === null) return;
+var_dump($foo);
+$foo->bar;   // ?int, should be int
+```
+
+- Passing an object to a built-in that only reads it (`var_dump()`), or
+  an `(object) [...]` object to a function that writes one of its
+  properties, forgets the other properties.
+- A remembered call is not kept for `ftell()`, a truthy `session_id()`,
+  `isset($arr[printf(…)])`, or a static call spelled with a fully
+  qualified class name.
+- `??` on a readonly property the constructor assigned still adds
+  `null`.
+- Nullsafe short-circuiting does not extend through `::`
+  (`$a?->b::get()`, `$a?->b::$value`).
+
+The SKIPs are in `tests/phpstan_nsrt/` (`side-effects-written-arguments.php`,
+`filesystem-functions.php`, `side-effects-global-state.php`,
+`side-effects-remembered-results.php`, `bug-15056.php`,
+`bug-nullsafe-prop-static-access.php`),
+`tests/psalm_assertions/type_reconciliation_redundant_condition.php` and
+Pun's `remembered-static-calls/calls.php`.
+
+---
+
+## T131. `@psalm-external-mutation-free` is not read
 
 **Impact: Low · Complexity: Low-Medium**
 

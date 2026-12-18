@@ -12,13 +12,13 @@ class Foo
 		$f = function () {
 
 		};
-		assertType('void', $f()); // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		assertType('void', $f());
 		assertType('Closure(): void', $f);
 
 		$f = function () {
 			return;
 		};
-		assertType('void', $f()); // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		assertType('void', $f());
 		assertType('Closure(): void', $f);
 
 		$f = function () {
@@ -127,7 +127,7 @@ class Foo
 
 			$this->returnNever();
 		};
-		assertType('void', $f()); // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		assertType('void', $f());
 		assertType('Closure(): void', $f);
 
 		$f = function(array $a) {
@@ -144,7 +144,7 @@ class Foo
 				$this->returnNever();
 			}
 		};
-		assertType('void', $f([])); // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		assertType('void', $f([]));
 		assertType('Closure(array): void', $f);
 
 		$f = function() {

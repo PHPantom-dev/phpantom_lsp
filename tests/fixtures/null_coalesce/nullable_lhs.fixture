@@ -2,7 +2,6 @@
 // feature: completion
 // Adapted from phpactor null-coalesce/null-coalesce_nullable.test
 // When LHS is ?Foo, the ?? produces a union of Foo and the RHS type
-// ignore: function return type not flowing through ?? in top-level context
 // expect: fooMethod(
 // expect: barMethod(
 ---

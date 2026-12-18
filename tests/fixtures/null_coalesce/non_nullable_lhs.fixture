@@ -2,7 +2,6 @@
 // feature: completion
 // Adapted from phpactor null-coalesce/null-coalesce_null.test
 // When LHS is not nullable, the ?? expression should resolve to only the LHS type
-// ignore: we don't yet optimize away the RHS when LHS is provably non-nullable
 // expect: fooMethod(
 // expect_absent: barMethod(
 ---

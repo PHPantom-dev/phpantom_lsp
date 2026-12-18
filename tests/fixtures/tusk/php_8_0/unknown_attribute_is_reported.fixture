@@ -3,7 +3,6 @@
 // php: 8.5
 // feature: diagnostics
 // expect_code: unknown_class
-// ignore: attribute class names are deliberately not checked: PHP only resolves them through reflection, and they often come from dependencies that are not indexed
 ---
 <?php
 namespace App;

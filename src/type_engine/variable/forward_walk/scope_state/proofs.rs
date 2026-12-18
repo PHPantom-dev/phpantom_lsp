@@ -897,3 +897,33 @@ impl ProofList {
         }
     }
 }
+
+impl ScopeState {
+    /// Keep, of the pairings that read one of `vars`, only the ones `next`
+    /// holds as well, under the same holder.
+    pub(crate) fn keep_pairings_held_by(&mut self, next: &ScopeState, vars: &[Atom]) {
+        use crate::type_engine::type_ops::condition_facts::key_reads_variable;
+        for var in vars {
+            let reads = |key: &Atom| key == var || key_reads_variable(key, var.as_str());
+            self.implied_narrowings
+                .retain_held_items_mentioning(var, |holder, proof| {
+                    !(reads(holder) || reads(&proof.key))
+                        || next.implied_narrowings.get(holder).is_some_and(|theirs| {
+                            theirs.iter().any(|q| {
+                                q.key == proof.key
+                                    && same_types(&q.types, &proof.types)
+                                    && same_trigger(&q.trigger, &proof.trigger)
+                            })
+                        })
+                });
+            self.non_null_implications
+                .retain_held_items_mentioning(var, |holder, implied| {
+                    !(reads(holder) || reads(implied))
+                        || next
+                            .non_null_implications
+                            .get(holder)
+                            .is_some_and(|theirs| theirs.contains(implied))
+                });
+        }
+    }
+}

@@ -999,6 +999,13 @@ directories deep is not read`.
 - Eloquent getters are typed as the framework's plain arrays
   (`getCasts()`, `getAppends()`, …), where the model's declarations give
   their keys.
+- The pivot accessor template in a `BelongsToMany` result's object shape
+  (`Role&object{pivot: Pivot}`) is not substituted, so `find()`,
+  `findOrFail()` and `paginate()` on the relation lose their type.
+- A static call on a `class-string<TModel>` variable, or on a `TModel`
+  object, is not resolved (`$modelClass::findOrFail(1)`,
+  `$modelClass::where(…)->first()`). T86 is the call that resolves but to
+  the bound.
 
 #### L88. Collection types
 

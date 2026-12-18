@@ -128,6 +128,27 @@ function f($key): void {
 `array-key`, so a later `is_string()` gives `string` and a
 `non-empty-string` parameter rejects it.
 
+### B1155. A type read inside a statement misses what the walk applies to that statement
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+function f(array $arr): void {
+    /** @var non-empty-array<string> $arr */
+    strlen(array_pop($arr));   // hover on `$arr`: `array<string>`
+}
+```
+
+Outside a diagnostic pass, a position inside a statement is resolved
+from the statements before it, so whatever the walk applies on entering
+that statement is missing: here the `@var` above it, and `array_pop($arr)`
+reads as `string|null` rather than `string`. A diagnostic pass reads the
+scope it recorded and gets it right. Reading every `assertType()`
+expression in place through `Backend::expression_type_at` instead of
+through an assigned variable shows the size of it: 673 assertions in 184
+files of the ported suites come out differently, which is why the
+assertion runner still assigns to a variable.
+
 ## Array types
 
 ### B1153. A loop that replaces every element keeps the old element type after a `continue`

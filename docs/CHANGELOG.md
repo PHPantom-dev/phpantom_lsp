@@ -161,6 +161,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type inference
 
+- **Top-level variables in a file that uses `global`.** In such a file, a variable at the top level now reads as it is at the cursor, not as the file leaves it, so hover no longer shows a value it is only given later, or nothing for one unset further down.
+- **Dropping a copy keeps what a check proved.** After `$copy = $a;`, unsetting or reassigning `$copy` no longer forgets what an earlier check proved about the variables tested together with `$a`, such as `$b` past `if ($a === null && $b === null) { return; }`.
+- **Loops keep every value a variable can reach.** A check made on a loop's first passes no longer narrows later passes it does not hold for, so the value after the loop keeps the iterations that run to the end. A counter that climbs toward a range it can reach, such as one a `goto` steps up inside a `foreach`, now includes every value in between.
 - **Array keys PHP casts.** A `null`, bool or float key, as in `$arr[null] = 1` or `[true => $v] = $row`, now names the entry PHP stores it under when an array is read, written, unset or destructured.
 - **An array literal with a runtime key is not empty.** `[$key => 1]` is now `non-empty-array<string, 1>`, so passing it where an empty array is not allowed is no longer in doubt.
 - **Arrays holding an `int` or a `float` stay apart.** `$flag ? ['v' => 1] : ['v' => $float]` now keeps the array with the `int` beside the one with the `float`, instead of reading both as `float`.

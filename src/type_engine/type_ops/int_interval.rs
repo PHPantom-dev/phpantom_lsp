@@ -460,6 +460,41 @@ fn int_alternatives_hull(types: &[ResolvedType]) -> Option<IntInterval> {
     hull
 }
 
+/// The integer alternatives of `types`, sorted, with the ones that overlap
+/// or touch joined into one.
+fn int_alternatives(types: &[ResolvedType]) -> Vec<IntInterval> {
+    let mut intervals: Vec<IntInterval> = types
+        .iter()
+        .flat_map(|rt| rt.type_string.union_members())
+        .filter_map(IntInterval::of_int)
+        .collect();
+    intervals.sort_by_key(|interval| interval.min.unwrap_or(i64::MIN));
+    let mut joined: Vec<IntInterval> = Vec::with_capacity(intervals.len());
+    for interval in intervals {
+        match joined.last_mut() {
+            Some(last)
+                if last.max.is_none_or(|max| {
+                    interval.min.is_none_or(|min| min <= max.saturating_add(1))
+                }) =>
+            {
+                *last = last.hull(interval);
+            }
+            _ => joined.push(interval),
+        }
+    }
+    joined
+}
+
+/// Whether every integer `after` holds is one `before` held.
+fn ints_covered(before: &[IntInterval], after: &[IntInterval]) -> bool {
+    after.iter().all(|interval| {
+        before.iter().any(|held| {
+            let (below, above) = held.is_exceeded_by(*interval);
+            !below && !above
+        })
+    })
+}
+
 /// Widen a loop-carried local whose integers grew from one entry of the
 /// loop body to the next, the way PHPStan's `generalizeWith()` does.
 ///
@@ -467,6 +502,10 @@ fn int_alternatives_hull(types: &[ResolvedType]) -> Option<IntInterval> {
 /// pass: `$i = $i + 1` enters the body as `0`, then as `0|1`, and the loop
 /// may run any number of times, so the range is opened on that side
 /// (`int<0, max>`). Every other alternative the local holds is kept.
+///
+/// Integers that grew into a gap between two of its ranges move toward
+/// the range above or below on every pass, so the gap is filled:
+/// `0|int<5, max>`, then `int<0, 1>|int<5, max>`, widens to `int<0, max>`.
 ///
 /// Returns `None` when nothing grew, or the widened types otherwise.
 pub(crate) fn widen_grown_ints(
@@ -481,7 +520,10 @@ pub(crate) fn widen_grown_ints(
         max: if above { None } else { after.max },
     };
     if widened == after {
-        return None;
+        let current_ints = int_alternatives(current);
+        if current_ints.len() < 2 || ints_covered(&int_alternatives(previous), &current_ints) {
+            return None;
+        }
     }
 
     let mut types = Vec::with_capacity(current.len());
@@ -510,6 +552,22 @@ mod tests {
 
     fn interval(min: Option<i64>, max: Option<i64>) -> IntInterval {
         IntInterval { min, max }
+    }
+
+    fn ints(text: &str) -> Vec<ResolvedType> {
+        vec![ResolvedType::from_type_string(PhpType::parse(text))]
+    }
+
+    #[test]
+    fn growth_into_a_gap_fills_it() {
+        let widened = widen_grown_ints(&ints("0|int<5, max>"), &ints("int<0, 1>|int<5, max>"))
+            .expect("the lower range grew");
+        assert_eq!(widened.len(), 1);
+        assert_eq!(widened[0].type_string.to_string(), "int<0, max>");
+        assert!(widen_grown_ints(&ints("0|int<5, max>"), &ints("0|int<5, max>")).is_none());
+        assert!(
+            widen_grown_ints(&ints("0|1|int<5, max>"), &ints("int<0, 1>|int<5, max>")).is_none()
+        );
     }
 
     #[test]

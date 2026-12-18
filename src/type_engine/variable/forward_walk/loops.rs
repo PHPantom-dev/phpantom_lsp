@@ -5,6 +5,7 @@
 //! instead of being read from the first pass alone.
 
 use super::*;
+use crate::atom::Atom;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
@@ -120,6 +121,43 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             walk_body_forward(body_stmts.iter().copied(), scope, discovery_ctx)
         })
     };
+    // Keep, of the pairings `entry` holds about `vars`, the ones the pass
+    // walked from it records again at the loop head.
+    //
+    // A pairing the back edge brings (`$operators` non-empty only where
+    // `$operands` is still `[]`) was recorded on the passes walked so far,
+    // and survives the join at the loop head because it is vacuous on the
+    // edge into the loop.  The walks it was recorded on are not all the
+    // passes there are when they stop at the cap, nor once widening has
+    // made a value stand for passes no walk made: a later pass can break
+    // it.  One that holds on every pass (`$mode` is `')'` only where the
+    // depth never counted up) comes back from one more pass as it went in.
+    let confirm_pairings =
+        |entry: &mut ScopeState,
+         vars: &[Atom],
+         seed: &mut dyn FnMut(&mut ScopeState, LoopSeedPoint)| {
+            let vars: Vec<Atom> = vars
+                .iter()
+                .filter(|var| {
+                    entry.implied_narrowings.may_mention(var)
+                        || entry.non_null_implications.may_mention(var)
+                })
+                .copied()
+                .collect();
+            if vars.is_empty() {
+                return;
+            }
+            let mut probe = entry.clone();
+            let mut probe_continues = Vec::new();
+            start_walk();
+            settling_walk(&mut probe);
+            finish_walk(&mut probe, &mut probe_continues);
+            let mut walked = back_edge_state(&probe, &probe_continues);
+            seed(&mut walked, LoopSeedPoint::AfterBody);
+            let mut seed = seed;
+            let next = merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed);
+            entry.keep_pairings_held_by(&next, &vars);
+        };
 
     // ── Inside a loop that is still settling: one walk ──────────
     if ctx.settling {
@@ -189,11 +227,12 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         let mut next = None;
         if scope_has_changes(pre_loop_scope, &walked) {
             let mut entry = merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed);
+            let mut widened = Vec::new();
             let settled = previous_entry.as_ref().is_some_and(|previous| {
                 if entry.walks_the_same_as(previous) {
                     return true;
                 }
-                widen_grown_locals(
+                widened = widen_grown_locals(
                     pre_loop_scope,
                     previous,
                     &mut entry,
@@ -205,6 +244,12 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
                 entry.walks_the_same_as(previous)
             });
             if !settled {
+                // The last walk the cap allows starts from an entry the
+                // walks have not settled on.
+                if iteration + 1 >= re_walks {
+                    widened = rewritten_locals(pre_loop_scope, &entry);
+                }
+                confirm_pairings(&mut entry, &widened, &mut seed);
                 next = Some(entry);
             }
         }
@@ -223,13 +268,14 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             seed(scope, LoopSeedPoint::AfterBody);
             *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
             if let Some(previous) = previous_entry.as_ref() {
-                widen_grown_locals(
+                let widened = widen_grown_locals(
                     pre_loop_scope,
                     previous,
                     scope,
                     self_dependent,
                     !previous_is_first,
                 );
+                confirm_pairings(scope, &widened, &mut seed);
             }
             unsettled = false;
             let full_ctx =
@@ -284,13 +330,14 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         seed(scope, LoopSeedPoint::AfterBody);
         *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
         if let Some(previous) = previous_entry.as_ref() {
-            widen_grown_locals(
+            let widened = widen_grown_locals(
                 pre_loop_scope,
                 previous,
                 scope,
                 self_dependent,
                 !previous_is_first,
             );
+            confirm_pairings(scope, &widened, &mut seed);
         }
         let final_entry = (!self_dependent.is_empty()).then(|| scope.clone());
         start_walk();
@@ -450,15 +497,17 @@ impl<'a> LoopBodyCtxs<'a> {
 ///
 /// A value the body nests in itself is folded into a type that contains
 /// itself first; see [`fold_recursion`].
+///
+/// Returns the locals it widened.
 fn widen_grown_locals(
     pre_loop_scope: &ScopeState,
     previous: &ScopeState,
     entry: &mut ScopeState,
     self_dependent: &HashSet<String>,
     arrays: bool,
-) {
+) -> Vec<Atom> {
     if self_dependent.is_empty() {
-        return;
+        return Vec::new();
     }
     let mut widened = Vec::new();
     let _ = entry
@@ -483,9 +532,25 @@ fn widen_grown_locals(
             }
             ControlFlow::Continue(())
         });
+    let mut names = Vec::with_capacity(widened.len());
     for (name, types) in widened {
         entry.locals.insert(name, types);
+        names.push(name);
     }
+    names
+}
+
+/// The locals whose types at `entry` differ from what they held before
+/// the loop.
+fn rewritten_locals(pre_loop_scope: &ScopeState, entry: &ScopeState) -> Vec<Atom> {
+    let mut rewritten = Vec::new();
+    let _ = entry
+        .locals
+        .diff::<()>(&pre_loop_scope.locals, |name, _, _| {
+            rewritten.push(*name);
+            ControlFlow::Continue(())
+        });
+    rewritten
 }
 
 /// Join into `scope` what a loop's self-dependent locals grow to over the

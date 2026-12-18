@@ -8,7 +8,10 @@
 //!
 //! 1. Parses the PHP source to find every `assertType()` call.
 //! 2. Transforms each call into `$__phpantom_assert_N = expr;` so that
-//!    the expression result is assigned to a variable we can hover on.
+//!    the expression result is assigned to a variable we can hover on,
+//!    followed by `unset($__phpantom_assert_N);` when the call is a
+//!    statement of its own, so the variable is out of scope again for
+//!    the code after it.
 //! 3. Opens the transformed source in a test backend.
 //! 4. Hovers on each `$__phpantom_assert_N` variable to resolve its type.
 //! 5. Compares the hover type against the expected type string.
@@ -526,15 +529,53 @@ fn rhs(expr: &str) -> String {
     expr.to_string()
 }
 
+/// Where an assertion landed in the transformed source.
+struct AssertionSite {
+    var_name: String,
+    expected: String,
+    /// 0-based line in the transformed source.
+    line: u32,
+    /// 1-based line in the original source.
+    original_line: usize,
+    /// See [`calls_closure_value`].
+    calls_closure_value: bool,
+}
+
+/// Whether `expr` calls a closure value (`$f()`, `(function () {})()`)
+/// rather than a function or method by name.  PHPStan reads the `void` a
+/// named callee returns as `null`, but keeps a closure value's `void`.
+fn calls_closure_value(expr: &str) -> bool {
+    let expr = expr.trim();
+    let callee_end = if let Some(rest) = expr.strip_prefix('$') {
+        let name_len = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        1 + name_len
+    } else if let Some(inner) = expr.strip_prefix('(') {
+        let inner = inner.trim_start();
+        let is_closure = ["function", "fn", "static"].iter().any(|kw| {
+            inner
+                .strip_prefix(kw)
+                .is_some_and(|after| after.starts_with([' ', '(']))
+        });
+        if !is_closure {
+            return false;
+        }
+        match matching_close_paren(&expr[1..]) {
+            Some(close) => close + 2,
+            None => return false,
+        }
+    } else {
+        return false;
+    };
+    expr[callee_end..].trim_start().starts_with('(')
+}
+
 /// Transform the PHP source by replacing each `assertType(...)` call
 /// with `$__phpantom_assert_N = expr;` so we can hover on the variable.
 ///
-/// Returns the transformed source and a list of (var_name, expected_type,
-/// line_in_transformed, original_line) tuples.
-fn transform_source(
-    source: &str,
-    assertions: &[AssertTypeCall],
-) -> (String, Vec<(String, String, u32, usize)>) {
+/// Returns the transformed source and where each assertion landed in it.
+fn transform_source(source: &str, assertions: &[AssertTypeCall]) -> (String, Vec<AssertionSite>) {
     if assertions.is_empty() {
         return (source.to_string(), Vec::new());
     }
@@ -549,7 +590,7 @@ fn transform_source(
     }
 
     let mut result = String::with_capacity(source.len());
-    let mut assertion_locations: Vec<(String, String, u32, usize)> = Vec::new();
+    let mut assertion_locations: Vec<AssertionSite> = Vec::new();
     let mut output_line: u32 = 0; // 0-based line counter in output
     // A multi-line call is replaced as a whole on its first line, so the
     // original lines it continues onto must not be copied through.
@@ -566,28 +607,39 @@ fn transform_source(
             for &idx in indices {
                 let a = &assertions[idx];
                 let var_name = format!("$__phpantom_assert_{}", idx);
+                // An assertion that is a statement of its own is followed
+                // by an `unset()`, so the variable is gone again by the
+                // next statement: `get_defined_vars()` must not list it.
                 let replacement = match a.in_line {
                     Some((start, end)) => {
                         // The name may be qualified (`\PHPStan\Testing\assertType`).
                         let before = line[..start]
                             .trim_end_matches(|c: char| c.is_alphanumeric() || "_\\".contains(c));
-                        format!("{before}{var_name} = {}{}", rhs(&a.expr), &line[end..])
+                        let after = &line[end..];
+                        match after.trim_start().strip_prefix(';') {
+                            Some(rest) if before.trim().is_empty() => format!(
+                                "{before}{var_name} = {}; unset({var_name});{rest}",
+                                rhs(&a.expr)
+                            ),
+                            _ => format!("{before}{var_name} = {}{after}", rhs(&a.expr)),
+                        }
                     }
                     None => {
                         // Preserve indentation from the original line.
                         let indent = &line[..line.len() - line.trim_start().len()];
-                        format!("{indent}{var_name} = {};", rhs(&a.expr))
+                        format!("{indent}{var_name} = {}; unset({var_name});", rhs(&a.expr))
                     }
                 };
                 result.push_str(&replacement);
                 result.push('\n');
 
-                assertion_locations.push((
+                assertion_locations.push(AssertionSite {
+                    calls_closure_value: calls_closure_value(&a.expr),
                     var_name,
-                    a.expected.clone(),
-                    output_line,
-                    a.original_line,
-                ));
+                    expected: a.expected.clone(),
+                    line: output_line,
+                    original_line: a.original_line,
+                });
                 output_line += replacement.lines().count() as u32;
                 skip_until = skip_until.max(a.original_line + a.line_count - 1);
             }
@@ -1717,9 +1769,20 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
         .components()
         .any(|component| component.as_os_str() == "psalm_assertions");
 
-    for (var_name, expected, line, original_line) in &locations {
+    let transformed_lines: Vec<&str> = transformed.lines().collect();
+    let line_starts: Vec<usize> = std::iter::once(0)
+        .chain(transformed.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+
+    for AssertionSite {
+        var_name,
+        expected,
+        line,
+        original_line,
+        calls_closure_value,
+    } in &locations
+    {
         // Find the column of the variable in the transformed source.
-        let transformed_lines: Vec<&str> = transformed.lines().collect();
         let target_line = *line as usize;
 
         if target_line >= transformed_lines.len() {
@@ -1746,6 +1809,22 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
                 let hover_text = extract_hover_text(&h);
                 match extract_type_from_hover(&hover_text, var_name) {
                     Some(actual_type) => {
+                        // A variable cannot hold `void`: assigned a `void`
+                        // call, it holds `null`.  The expression, read where
+                        // it is written, tells the two apart.
+                        let rhs_offset =
+                            line_starts[target_line] + col as usize + var_name.len() + 3;
+                        let actual_type = if *calls_closure_value
+                            && actual_type == "null"
+                            && backend
+                                .expression_type_at(&uri, &transformed, rhs_offset as u32)
+                                .as_deref()
+                                == Some("void")
+                        {
+                            "void".to_string()
+                        } else {
+                            actual_type
+                        };
                         // Psalm does not mark a closure that takes no
                         // `$this` the way PHPStan does.
                         let actual_type = if is_psalm {

@@ -11,14 +11,14 @@ assertType('array<string, mixed>', get_defined_vars()); // any variable can exis
 function doFoo(int $param) {
 	$local = "foo";
 	assertType('array{param: int, local: \'foo\'}', get_defined_vars());
-	assertType('array{\'param\', \'local\'}', array_keys(get_defined_vars())); // SKIP: the runner's own `$__phpantom_assert_N` variable from the line above is in scope here
+	assertType('array{\'param\', \'local\'}', array_keys(get_defined_vars()));
 }
 
 function doBar(int $param) {
 	global $global;
 	$local = "foo";
 	assertType('array{param: int, global: \'foo\', local: \'foo\'}', get_defined_vars()); // PHPStan says `global: mixed`; PHPantom reads a `global` from the top-level scope
-	assertType('array{\'param\', \'global\', \'local\'}', array_keys(get_defined_vars())); // SKIP: the runner's own `$__phpantom_assert_N` variable from the line above is in scope here
+	assertType('array{\'param\', \'global\', \'local\'}', array_keys(get_defined_vars()));
 }
 
 function doConditional(int $param) {
@@ -30,7 +30,7 @@ function doConditional(int $param) {
 		$other = "baz";
 		assertType('array{param: int, local: \'foo\', other: \'baz\'}', get_defined_vars());
 	}
-	assertType('array{param: int, local: \'foo\', conditional: \'bar\'}', get_defined_vars()); // SKIP: the runner's own `$__phpantom_assert_N` variable from the branch above is in scope here
+	assertType('array{param: int, local: \'foo\', conditional: \'bar\'}', get_defined_vars());
 }
 
 function doRandom(int $param) {
@@ -42,7 +42,7 @@ function doRandom(int $param) {
 		$random2 = "baz";
 		assertType('array{param: int, local: \'foo\', random2: \'baz\'}', get_defined_vars());
 	}
-	assertType('array{param: int, local: \'foo\', random1?: \'bar\', random2?: \'baz\'}', get_defined_vars()); // SKIP: the runner's own `$__phpantom_assert_N` variable from the branches above is in scope here; PHPStan lists `random2` first, PHP lists them in source order
+	assertType('array{param: int, local: \'foo\', random1?: \'bar\', random2?: \'baz\'}', get_defined_vars());
 }
 
 class A

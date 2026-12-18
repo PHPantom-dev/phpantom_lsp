@@ -7,13 +7,13 @@ class Foo
 
 	public function doFoo()
 	{
-		\PHPStan\Testing\assertType('void', (function () { // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		\PHPStan\Testing\assertType('void', (function () {
 
 		})());
 		\PHPStan\Testing\assertType('Closure(): void', function () {
 
 		});
-		\PHPStan\Testing\assertType('void', (function () { // SKIP the runner reads the call through a variable, and a variable assigned a void call holds null
+		\PHPStan\Testing\assertType('void', (function () {
 			return;
 		})());
 		\PHPStan\Testing\assertType('Closure(): void', function () {
