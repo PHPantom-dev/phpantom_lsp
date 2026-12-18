@@ -1572,6 +1572,13 @@ string to the file, complete it from the theme's PHP files, and report a
 literal name no file matches. The <code>$args</code> array passed to
 <code>get_template_part()</code> arrives in the part as <code>$args</code>, the same shape of
 problem as Blade and Twig template variables.</p>
+<p>WooCommerce goes further: <code>wc_get_template()</code> and
+<code>wc_get_template_html()</code> <code>extract()</code> their array, so each key becomes a
+variable of the template (<code>templates/emails/customer-completed-order.php</code>
+gets its <code>$order</code> that way). Type each one as the union of what the callers
+pass, with a docblock or assignment in the template winning. Tusk PHP
+does this in <code>internal/framework/wordpress/templates.go</code> (f5f91f5), and
+its WooCommerce benchmark has three cases on it.</p>
 <p><strong>Where to look:</strong> Laravel's view names (<code>src/virtual_members/laravel/view_names.rs</code>)
 and the Twig template-name support.</p>
 <hr />

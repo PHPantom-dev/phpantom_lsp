@@ -1593,6 +1593,16 @@ a <code>@template</code> too, where the release returns a <code>BlockInterface</
 <code>$this-&gt;getLayout()-&gt;createBlock(Renderer::class)-&gt;setTemplate(…)</code> knows
 nothing of the block it made (14 such calls in ElasticSuite). Port the
 <code>@template</code>s to the releases that lack them.</p>
+<p>For <code>RequestInterface</code> and the other interfaces <code>di.xml</code> gives a
+preference, Tusk PHP has a broader answer than a patch per interface
+(24efa08, <code>resolve.go</code> <code>preferredMember</code>): a member the interface lacks
+is looked up on the classes preferred for it, most likely first, and
+only when the receiver is an interface. PHPantom already reads the
+preferences for hover and go-to-implementation, so the data is there.
+Weigh it against the patches: it covers every interface with a
+preference, but it also reaches subtype-only members (in core it found a
+<code>getForceApplyDiscountToParentItem</code> that only the concrete product types
+declare).</p>
 <hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>

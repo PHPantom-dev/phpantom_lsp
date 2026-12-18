@@ -3161,6 +3161,24 @@ a file created by a copy or a generator is left alone.</p>
 <p><strong>Where to look:</strong> <code>src/rename/file_operations.rs</code> (the
 <code>willRenameFiles</code> handler and its PSR-4 path helpers),
 <code>crate::composer::resolve_namespace_from_path</code>.</p>
+<hr />
+<h2 id="f99-find-references-on-a-declaration-in-vendor-finds-nothing">F99. Find References on a declaration in <code>vendor/</code> finds nothing<a class="headerlink" href="#f99-find-references-on-a-declaration-in-vendor-finds-nothing" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>Find References searches the project's own files only
+(<code>user_file_symbol_maps_matching</code> in <code>src/references/mod.rs</code> drops every
+file under a vendor directory). That is right when the request starts in
+the project, but a developer reading a package's code, a Sylius or Magento
+module opened from <code>vendor/</code>, gets no answer for a symbol the package
+declares and uses. In Magento and Sylius projects nearly all the code is
+under <code>vendor/</code>, and Tusk PHP's benchmark has five such cases that
+PHPantom fails (a Sylius command class, an attribute constant and an
+API context key; a Magento method's subclass calls and an enum).</p>
+<p>When the declaration is in a package, search that package's files too,
+the way go-to-implementation already does for a target in a package
+(<code>scan_vendor_target</code> in <code>src/definition/implementation.rs</code>). Vendor
+files are not kept parsed, so the candidates have to be filtered first:
+Tusk PHP reads each vendor file's words into a small filter and parses
+only the files that contain the name.</p>
 
 
 
