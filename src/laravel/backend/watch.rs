@@ -21,11 +21,18 @@ pub(crate) struct LaravelWatchedChanges {
     translations_changed: bool,
     schema_full_rebuild: bool,
     migration_changes: Vec<(PathBuf, FileChangeType)>,
+    /// Files the provider-built registries (macros, gates, events,
+    /// middleware, morph map, storage drivers, provider resources) read,
+    /// under the URI each is tracked by.
+    registry_files: Vec<String>,
 }
 
 impl LaravelWatchedChanges {
     pub(crate) fn is_empty(&self) -> bool {
-        !self.translations_changed && !self.schema_full_rebuild && self.migration_changes.is_empty()
+        !self.translations_changed
+            && !self.schema_full_rebuild
+            && self.migration_changes.is_empty()
+            && self.registry_files.is_empty()
     }
 
     /// Rebuild the whole schema index, as for a change to the settings the
@@ -131,6 +138,68 @@ impl LaravelWatchClassifier {
 }
 
 impl Backend {
+    /// Record a change on disk to a file the Laravel registries read, in
+    /// `batch`.
+    ///
+    /// The registries read their files from disk without parsing them,
+    /// and only an edit or a parse refreshes them, so a file changed
+    /// outside the editor (a `git pull`) would otherwise keep feeding them
+    /// its old registrations until a restart.  Only a file they already
+    /// track is followed, so the whole-workspace report of a refocus reads
+    /// nothing else.
+    pub(crate) fn note_watched_laravel_registry_file(
+        &self,
+        uri: &str,
+        path: &Path,
+        batch: &mut LaravelWatchedChanges,
+    ) {
+        let canonical = crate::util::path_to_uri(path);
+        let tracked = [uri, canonical.as_str()]
+            .into_iter()
+            .find(|spelling| self.laravel_registry_tracks(spelling));
+        if let Some(tracked) = tracked {
+            batch.registry_files.push(tracked.to_string());
+        }
+    }
+
+    /// Whether a Laravel registry reads `uri`: a service provider or a
+    /// provider list file seeding the macro scan, or a file contributing
+    /// to one of the registries.
+    fn laravel_registry_tracks(&self, uri: &str) -> bool {
+        use crate::laravel::virtual_members::file_contributions::Registry;
+        fn contributes<R: Registry>(registry: &parking_lot::RwLock<R>, uri: &str) -> bool {
+            registry.read().files().has_uri(uri)
+        }
+        let laravel = &self.laravel;
+        laravel.macro_seeds.read().contains_key(uri)
+            || laravel.macro_mixin_uris.read().contains(uri)
+            || laravel.date_seed_uris.read().contains(uri)
+            || {
+                let macros = laravel.macros.read();
+                macros.files.has_uri(uri) || macros.open_call_files.has_uri(uri)
+            }
+            || laravel.provider_scans.read().scan_for(uri).is_some()
+            || contributes(&laravel.storage_drivers, uri)
+            || contributes(&laravel.morph_map, uri)
+            || contributes(&laravel.gates, uri)
+            || contributes(&laravel.events, uri)
+            || contributes(&laravel.middleware, uri)
+    }
+
+    /// Bring the Laravel registries up to date with the files a watched
+    /// batch changed on disk, as an edit to each would.
+    pub(crate) fn apply_watched_laravel_registry_changes(&self, changes: &LaravelWatchedChanges) {
+        for uri in &changes.registry_files {
+            // Gone again since the event: the deletion event that follows
+            // drops what it contributed.
+            let Some(content) = self.get_file_content(uri) else {
+                continue;
+            };
+            self.refresh_laravel_before_parse(uri, &content);
+            self.refresh_laravel_after_parse(uri, &content);
+        }
+    }
+
     /// Forget the translation catalogue when a watched batch changed a
     /// translation file.
     pub(crate) fn forget_watched_laravel_translations(&self, changes: &LaravelWatchedChanges) {

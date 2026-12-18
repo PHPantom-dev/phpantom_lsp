@@ -148,6 +148,95 @@ fn deleting_a_provider_drops_its_gate_and_macro_registrations() {
     assert!(!backend.laravel.macros.read().files.has_uri(&uri));
 }
 
+/// A provider the macro scan read from disk is never parsed, so a change
+/// to it outside the editor (a `git pull`) has to reach the registries
+/// without one.
+#[cfg(feature = "laravel")]
+#[test]
+fn changing_an_unparsed_provider_on_disk_refreshes_its_registrations() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let provider = root.join("app/Providers/AppServiceProvider.php");
+    std::fs::create_dir_all(provider.parent().unwrap()).unwrap();
+    let uri = crate::util::path_to_uri(&provider);
+    let before = "<?php\n\
+         namespace App\\Providers;\n\
+         use Illuminate\\Support\\Collection;\n\
+         use Illuminate\\Support\\Facades\\Gate;\n\
+         class AppServiceProvider {\n\
+             public function boot(): void {\n\
+                 Collection::macro('ensure', fn ($type) => $this);\n\
+                 Gate::define('edit-post', fn ($user) => true);\n\
+             }\n\
+         }\n";
+    std::fs::write(&provider, before).unwrap();
+
+    let backend = Backend::new_test();
+    backend
+        .resolved_class_cache
+        .write()
+        .laravel_mut()
+        .set_enabled(true);
+    // What the startup scan does: read the file, never parse it.
+    backend.refresh_laravel_after_parse(&uri, before);
+    assert!(!backend.parsed_uris.read().contains(&uri));
+    let collection = "Illuminate\\Support\\Collection";
+    let builder = "Illuminate\\Database\\Eloquent\\Builder";
+    assert!(
+        backend
+            .laravel
+            .macros
+            .read()
+            .has_macro(collection, "ensure")
+    );
+    assert!(
+        !backend
+            .laravel
+            .macros
+            .read()
+            .has_macro(builder, "createOrFirst")
+    );
+
+    let after = "<?php\n\
+         namespace App\\Providers;\n\
+         use Illuminate\\Database\\Eloquent\\Builder;\n\
+         use Illuminate\\Support\\Collection;\n\
+         use Illuminate\\Support\\Facades\\Gate;\n\
+         class AppServiceProvider {\n\
+             public function boot(): void {\n\
+                 Collection::macro('ensure', fn ($type) => $this);\n\
+                 Builder::macro('createOrFirst', function (array $attributes = []) { return $this; });\n\
+                 Gate::define('delete-post', fn ($user) => true);\n\
+             }\n\
+         }\n";
+    std::fs::write(&provider, after).unwrap();
+    let params = DidChangeWatchedFilesParams {
+        changes: vec![FileEvent {
+            uri: Uri::from_file_path(&provider).unwrap(),
+            kind: FileChangeType::Changed,
+        }],
+    };
+    assert!(backend.apply_watched_file_changes(&params, &root));
+
+    assert!(
+        backend
+            .laravel
+            .macros
+            .read()
+            .has_macro(collection, "ensure")
+    );
+    assert!(
+        backend
+            .laravel
+            .macros
+            .read()
+            .has_macro(builder, "createOrFirst")
+    );
+    let gates = backend.laravel.gates.read();
+    assert!(gates.definition("edit-post").is_none());
+    assert!(gates.definition("delete-post").is_some());
+}
+
 /// A running Laravel application compiles Blade templates into
 /// storage/framework/views and rewrites the bootstrap/cache manifests
 /// on every request it serves; those events must not reach the

@@ -660,6 +660,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Laravel application in a subdirectory of the workspace is read from its own directory.** When the workspace is a monorepo opened at its top, with the application in a folder such as `backend/`, its views, config, routes, translations, `.env`, assets and auth model are found there, so `view()` names and `Auth::user()` resolve instead of being reported.
 - **Creating a missing Inertia page stays inside the page directory.** A page name with `..` segments, such as `Inertia::render('../../x')`, is reported as unknown but no longer offers to create a file outside the project. Reported by @bhavyamalhotra2210.
 - **String keys with a declared facade alias.** A project that declares a global class extending a facade, such as `class Cache extends \Illuminate\Support\Facades\Cache {}`, keeps completion, go-to-definition and diagnostics for the names passed to it, as in `Cache::store('redis')`.
+- **Service providers changed outside the editor.** Macros, gates, event listeners, middleware, the morph map and other registrations a provider adds now update when the provider changes on disk, after a `git pull` for example, instead of only after a restart. Reported by @niksteklo34.
 
 #### Blade templates
 

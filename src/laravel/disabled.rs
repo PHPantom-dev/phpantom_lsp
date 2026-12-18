@@ -828,6 +828,16 @@ impl Backend {
 
     pub(crate) fn forget_watched_laravel_translations(&self, _changes: &LaravelWatchedChanges) {}
 
+    pub(crate) fn note_watched_laravel_registry_file(
+        &self,
+        _uri: &str,
+        _path: &Path,
+        _batch: &mut LaravelWatchedChanges,
+    ) {
+    }
+
+    pub(crate) fn apply_watched_laravel_registry_changes(&self, _changes: &LaravelWatchedChanges) {}
+
     pub(crate) fn apply_watched_laravel_schema_changes(
         &self,
         _root: &Path,

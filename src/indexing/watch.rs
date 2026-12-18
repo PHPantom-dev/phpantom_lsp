@@ -199,6 +199,10 @@ impl Backend {
             }
         }
 
+        // After the re-index, so a provider whose class list changed
+        // resolves the classes it now names.
+        self.apply_watched_laravel_registry_changes(&batch.laravel);
+
         if !batch.global_tag_changes.is_empty() {
             self.symbols.rescan_global_tags(&batch.global_tag_changes);
         }
@@ -383,6 +387,12 @@ impl Backend {
             // events the way the workspace scanners skip the files.
             if filters.is_excluded_path(&file_path, false) {
                 continue;
+            }
+
+            // Followed whether the file is loaded or not: re-indexing it
+            // does not refresh the registries.
+            if change.kind == FileChangeType::Changed && laravel.is_some() {
+                self.note_watched_laravel_registry_file(&uri_str, &file_path, &mut batch.laravel);
             }
 
             if change.kind == FileChangeType::Changed {
