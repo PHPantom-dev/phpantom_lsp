@@ -10,8 +10,8 @@
 //! array's value type.
 
 use crate::common::{
-    create_test_backend, create_test_backend_with_full_stubs, hover_at, hover_text,
-    slow_diagnostic_messages,
+    assert_assigned_types, assigned_type, create_test_backend, create_test_backend_with_full_stubs,
+    hover_at, hover_text, slow_diagnostic_messages,
 };
 use phpantom_lsp::Backend;
 
@@ -5367,4 +5367,65 @@ function f(SplFixedArray $a): void {
 "#;
     let text = hover_marked(&backend, uri, content);
     assert!(!text.contains('3'), "expected int, got: {text}");
+}
+
+// ─── Proofs about an array's entries ────────────────────────────────────────
+
+/// A variable key holding one literal reads that entry from every shape of
+/// a union, not only from the first.
+#[test]
+fn a_literal_variable_key_reads_every_shape_of_a_union() {
+    assert_assigned_types(
+        r#"<?php
+class Foo {}
+/** @param array{0: string, ...<array-key, string>}|array{0: Foo, ...<array-key, Foo>} $items */
+function f(array $items): void {
+    $i = 0;
+    $entry = $items[$i];
+}
+"#,
+        &[("$entry", "string|Foo")],
+    );
+}
+
+/// Checking an entry of `A[]|B[]` against `B` in a loop leaves the array
+/// usable after the loop.
+#[test]
+fn an_entry_checked_in_a_loop_keeps_the_array() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = r#"<?php
+class Foo {}
+/** @param string[]|Foo[] $items */
+function f(array $items): void {
+    foreach ([0, 1] as $i) {
+        if (!array_key_exists($i, $items)) { return; }
+        if (!$items[$i] instanceof Foo) { return; }
+    }
+    $after = $items;
+}
+"#;
+    let ty = assigned_type(&backend, "file:///test.php", content, "$after");
+    assert!(
+        ty.contains("Foo") && !ty.contains("never"),
+        "expected the array to survive, got: {ty}"
+    );
+}
+
+/// `''` is the only empty `array-key`, so ruling it out leaves the
+/// integers and the non-empty strings.
+#[test]
+fn ruling_out_the_empty_string_from_an_array_key() {
+    assert_assigned_types(
+        r#"<?php
+/** @param array-key $key */
+function f($key): void {
+    if ($key === '') {
+        $empty = $key;
+        return;
+    }
+    $rest = $key;
+}
+"#,
+        &[("$empty", "''"), ("$rest", "int|non-empty-string")],
+    );
 }

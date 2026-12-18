@@ -20198,3 +20198,29 @@ function c(array $items): void {
     let text = hover_text(&hover);
     assert!(text.contains("$n = int<5, max>"), "{text}");
 }
+
+/// A variable a by-reference call already held a value in is the value the
+/// call is handed: hovering `$arr` in `array_pop($arr)` shows the array
+/// before the pop, and the call reads its element type from that.
+#[test]
+fn hover_on_a_by_reference_argument_shows_the_value_passed_in() {
+    let backend = create_test_backend_with_function_stubs();
+    let uri = "file:///by_ref_argument.php";
+    let content = r#"<?php
+function f(array $arr): void {
+    /** @var non-empty-array<string> $arr */
+    strlen(array_pop($arr));
+}
+"#;
+    backend.update_ast(uri, content);
+    let var = content.find("$arr))").unwrap() as u32;
+    assert_eq!(
+        backend.expression_type_at(uri, content, var).as_deref(),
+        Some("non-empty-array<string>")
+    );
+    let call = content.find("array_pop(").unwrap() as u32;
+    assert_eq!(
+        backend.expression_type_at(uri, content, call).as_deref(),
+        Some("string")
+    );
+}

@@ -941,11 +941,15 @@ impl<'b> ExprWalk<'b> {
         process_call_effects(expr, &mut after, ctx);
         process_self_out_narrowing(expr, &mut after, ctx);
         crate::doctrine::process_dql_builder_call(expr, &mut after, ctx);
-        // A cursor on a variable the call wrote through asks about what the
-        // call left there: `$m` in `preg_match('/(a)/', $s, $m)`.
+        // A cursor on a variable the call introduces asks about what the
+        // call left there: `$m` in `preg_match('/(a)/', $s, $m)`.  One that
+        // already held a value is the value the call is handed: `$arr` in
+        // `array_pop($arr)` is the array before the pop, and a call read
+        // in place resolves its argument from there.
         if let Some(cursor_scope) = ctx.cursor_scope
             && let Some(written) = argument_at_cursor(expr, ctx.cursor_offset)
-            && !same_types(scope.get(written), after.get(written))
+            && scope.get(written).is_empty()
+            && !after.get(written).is_empty()
         {
             cursor_scope.record(&after);
         }

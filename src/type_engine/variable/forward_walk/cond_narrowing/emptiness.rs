@@ -955,6 +955,7 @@ pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<P
                 "lowercase-string" => PhpType::non_empty_lowercase_string(),
                 "uppercase-string" => PhpType::non_empty_uppercase_string(),
                 "literal-string" => PhpType::non_empty_literal_string(),
+                "array-key" => PhpType::union(vec![PhpType::int(), PhpType::non_empty_string()]),
                 _ => ty.clone(),
             })
         }
@@ -982,9 +983,8 @@ pub(super) fn refine_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<PhpTy
             }
             match ty.kind() {
                 TypeKind::Named(name) => match name.to_ascii_lowercase().as_str() {
-                    "string" | "literal-string" | "lowercase-string" | "uppercase-string" => {
-                        Some(PhpType::literal_string_value(""))
-                    }
+                    "string" | "literal-string" | "lowercase-string" | "uppercase-string"
+                    | "array-key" => Some(PhpType::literal_string_value("")),
                     "non-empty-string"
                     | "non-falsy-string"
                     | "truthy-string"

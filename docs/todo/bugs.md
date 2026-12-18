@@ -91,63 +91,45 @@ shapes for the example. The union arises from a nested
 
 ## Narrowing
 
-No outstanding items.
-
-### B1151. A checked element of `A[]|B[]` in a loop makes the array `never`
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @param string[]|Foo[] $items */
-function f(array $items): void {
-    foreach ([0, 1] as $i) {
-        if (!array_key_exists($i, $items)) { return; }
-        if (!$items[$i] instanceof Foo) { return; }
-    }
-    $items;   // `never`, so `$items[2]->name()` is "Cannot call method on never"
-}
-```
-
-It takes both checks and the loop: without `array_key_exists()`, without
-the loop, or with `array<string|Foo>`, the type survives. PHPUnit's
-`assertArrayHasKey()` followed by `assertInstanceOf()` is the same shape.
-
-### B1152. `!== ''` on an `array-key` does not leave `non-empty-string`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param array-key $key */
-function f($key): void {
-    if ($key === '') { return; }
-    $key;   // `array-key`, should be `int|non-empty-string`
-}
-```
-
-`int|string` narrows correctly. Keys from `array_keys()` are
-`array-key`, so a later `is_string()` gives `string` and a
-`non-empty-string` parameter rejects it.
-
-### B1155. A type read inside a statement misses what the walk applies to that statement
+### B1155. An expression read in place misses what the walk knows about it
 
 **Impact: Medium · Complexity: Medium**
 
 ```php
-function f(array $arr): void {
-    /** @var non-empty-array<string> $arr */
-    strlen(array_pop($arr));   // hover on `$arr`: `array<string>`
+function f(string $path): void {
+    if (is_readable($path)) {
+        is_readable($path);   // in place: `bool`; assigned to a variable: `true`
+    }
 }
 ```
 
-Outside a diagnostic pass, a position inside a statement is resolved
-from the statements before it, so whatever the walk applies on entering
-that statement is missing: here the `@var` above it, and `array_pop($arr)`
-reads as `string|null` rather than `string`. A diagnostic pass reads the
-scope it recorded and gets it right. Reading every `assertType()`
-expression in place through `Backend::expression_type_at` instead of
-through an assigned variable shows the size of it: 673 assertions in 184
+`Backend::expression_type_at` resolves the expression with the generic
+resolver, reading each variable in it at its own position, while an
+assignment resolves its right-hand side inside the walk, against the
+scope the walk reached. So what the walk records about an expression
+rather than a variable (a call a condition proved, here) is missing in
+place. A `void` call also reads as `void` in place and as `null` once
+assigned. Reading every `assertType()` expression in place instead of
+through an assigned variable shows the size of it: 634 assertions in 169
 files of the ported suites come out differently, which is why the
 assertion runner still assigns to a variable.
+
+### B1159. `instanceof` on an entry keeps the shapes whose entry cannot be an object
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param array{0: string}|array{0: Foo} $items */
+function f(array $items): void {
+    if ($items[0] instanceof Foo) {
+        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`
+    }
+}
+```
+
+The shapes of a union are only told apart when the check and the entry
+are both scalars, so a class check never drops a shape whose entry is a
+string. A variable key (`$items[$i]`) does not reach the shapes at all.
 
 ## Array types
 

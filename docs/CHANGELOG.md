@@ -248,6 +248,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **Ruling out `''` from an `array-key`.** After `$key === ''` fails, an `array-key` is now `int|non-empty-string`, so a key from `array_keys()` that is checked this way is accepted where a non-empty string is expected.
+- **Checking an entry of a union of arrays keeps the array.** Testing `$items[$i] instanceof Foo` on a `string[]|Foo[]` in a loop no longer leaves `$items` as `never` after the loop. A variable key that holds one literal now reads that entry from every array of the union.
 - **A method call keeps what it cannot change.** After `$this->reset()`, a property neither `reset()` nor the methods it calls on `$this` write keeps the type a check or an assignment gave it, where every narrowed property went back to its declared type. One it only appends to with `.=` becomes a string, and what a subclass's override or code outside the class could write is still forgotten.
 - **Code after a loop that never ends is dimmed.** A `while (true)` or `for (;;)` with no `break` out of it, a `break 2` that skips the rest of the outer loop, and a `try` or `switch` that leaves on every path now grey out the code after them.
 - **A strict `in_array()` or `instanceof` keeps what the value already was.** Where `in_array($stream, $writers, true)` holds for a `Readable&Seekable` stream and a list of `Writable`s, the stream is now `Readable&Seekable&Writable` rather than just `Writable`, and the same goes for `$stream instanceof Writable`. A `Readable` found in a list of `Readable&Writable`s is now both.
@@ -703,6 +705,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Completion, hover, and editor features
 
+- **Hover on a by-reference argument shows the value passed in.** Hovering `$arr` in `array_pop($arr)` now shows the array before the call, not after it, so the call's own type is right too. A variable the call creates, such as `$matches` in `preg_match()`, still shows what the call leaves in it.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
 - **Go to definition prefers a real property over a `@property` tag.** When one trait of a class declares a property and another documents it with a `@property` or `@method` tag, go to definition now opens the declaration, which is what PHP uses, rather than the tag.
 - **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out.

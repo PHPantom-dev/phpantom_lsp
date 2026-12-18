@@ -529,8 +529,15 @@ pub(crate) fn listed_entries_read(base: &PhpType, key: &PhpType) -> Option<PhpTy
         .collect::<Option<_>>()?;
     match segs.as_slice() {
         [] => None,
+        // Each alternative of a union reads its own entry: `array{0: A}|array{0: B}`
+        // holds an `A` or a `B` under `0`, not just the first shape's `A`.
         [ArrayBracketSegment::StringKey(key) | ArrayBracketSegment::IntKey(key)] => {
-            Some(base.shape_entry(key)?.value_type.clone())
+            let values = base
+                .union_members()
+                .into_iter()
+                .map(|member| Some(member.shape_entry(key)?.value_type.clone()))
+                .collect::<Option<Vec<_>>>()?;
+            Some(PhpType::union(values))
         }
         _ => read_listed_entries(base, &segs),
     }
