@@ -137,6 +137,12 @@
 //!     `array`, which the trailing callback contradicts; it becomes
 //!     `array|callable`.
 //!
+//! 14. **`get_declared_classes()`**, **`get_declared_interfaces()`** and
+//!     **`get_declared_traits()`** -- declared bare `array`, though every
+//!     name in them is one that exists. They return `list<class-string>`,
+//!     `list<interface-string>` and `list<trait-string>`, as in PHPStan's
+//!     function map.
+//!
 //! ### Third-party patches
 //!
 //! [`apply_third_party_class_patches`] and
@@ -210,6 +216,11 @@
 //! 9. **`Phar::setStub`** / **`PharData::setStub`** -- the stubs declare
 //!    `$length` without its `= -1` default, so the usual one-argument call
 //!    reads as an argument count mismatch.
+//!
+//! 10. **`Redis::multi()`** / **`Redis::pipeline()`** -- declared
+//!     `bool|Redis`, but phpredis returns the client or `false`, never
+//!     `true`, so a `false` check leaves a `true` the call cannot produce.
+//!     Both become `Redis|false`.
 //!
 //! ## Removing patches
 //!

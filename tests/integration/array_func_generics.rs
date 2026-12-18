@@ -1150,3 +1150,35 @@ function probe(array $rows, array $labels): void {
         &[("$objects", "list<Row>"), ("$texts", "list<string>")],
     );
 }
+
+/// Flipping a shape swaps each key with its value, so the pairing survives,
+/// and a union of shapes flips each alternative. A repeated value keeps the
+/// last key holding it, which a PHPDoc shape, whose keys may come in any
+/// order, leaves open.
+#[test]
+fn array_flip_of_shapes_pairs_each_value_with_its_key() {
+    let content = r#"<?php
+/**
+ * @param array{X: 'x', Y: 'y'}|array{Z: 'z'} $aliases
+ * @param array{a: 1, b?: '2'} $optional
+ * @param array{a: 1, b: 1} $repeated
+ */
+function probe(array $aliases, array $optional, array $repeated): void {
+    $byAlias = array_flip($aliases);
+    $byNumber = array_flip($optional);
+    $literal = array_flip(['1', '2']);
+    $collapsed = array_flip($repeated);
+    $lastWins = array_flip(['a' => 1, 'b' => 2, 'c' => 1]);
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$byAlias", "array{x: 'X', y: 'Y'}|array{z: 'Z'}"),
+            ("$byNumber", "array{1: 'a', 2?: 'b'}"),
+            ("$literal", "array{1: 0, 2: 1}"),
+            ("$collapsed", "array{1: 'a'|'b'}"),
+            ("$lastWins", "array{1: 'c', 2: 'b'}"),
+        ],
+    );
+}

@@ -53,41 +53,7 @@ with this entry's title and passes against the patched parser.
 
 ## Standard-library return types
 
-### B1149. `get_declared_classes()` and `Redis::pipeline()` are typed too loosely
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-foreach (get_declared_classes() as $class) {
-    new ReflectionClass($class);       // expects class-string, got string
-}
-
-if (!$pipeline = $redis->pipeline()) { throw new Exception(); }
-$callback($pipeline);                  // `true|Redis`, should be `Redis`
-```
-
-`get_declared_classes()`, `get_declared_interfaces()` and
-`get_declared_traits()` return `list<class-string>`. phpredis returns the
-object itself or `false` from `pipeline()`, never `true`; the stub's
-`bool|Redis` says otherwise (PHPStan makes that union benevolent).
-Correct them in `src/stub_patches/` and upstream in phpstorm-stubs.
-
-### B1150. `array_flip()` of a union of shapes loses its string keys
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param array{X: 'x', Y: 'y'}|array{Z: 'z'} $aliases */
-function f(array $aliases): void {
-    array_flip($aliases);   // array<int|string, string>, should be keyed by 'x'|'y'|'z'
-}
-```
-
-One shape gives `array<'x'|'y', 'X'|'Y'>`, which keeps the keys but not
-the pairing: PHPStan gives `array{x: 'X', y: 'Y'}`, and a union of two such
-shapes for the example. The union arises from a nested
-`foreach` over a constant, so the flipped array no longer fits an
-`array<string, string>` parameter.
+No outstanding items.
 
 ## Narrowing
 

@@ -477,6 +477,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Reading an offset of a `non-empty-array` is `mixed`.** It used to have no type at all, so a check on the offset narrowed nothing.
 - **`unset()` of an integer key.** `unset($a[1])` removes that entry from an array shape, so `[1, 2, 3]` becomes `array{0: 1, 2: 3}`, and a list loses its list promise.
 - **`count()` of a fixed-size array.** `count()` and `sizeof()` of an array shape give its size, or the range its optional entries allow, also with a `COUNT_NORMAL` or `COUNT_RECURSIVE` mode when no entry can hold an array.
+- **`array_flip()` of an array shape keeps each key with its value.** Flipping `array{X: 'x', Y: 'y'}` gives `array{x: 'X', y: 'Y'}`, and a union of shapes flips each of them, so the result still fits an `array<string, string>` parameter.
 
 #### Built-in functions and constants
 
@@ -535,6 +536,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`base64_decode()` returns `false` only in strict mode.** Without `$strict` it is typed `string`.
 - **`pathinfo()` may leave out `dirname`.** The empty path has no directory part, so the array's `dirname` key is optional.
 - **`count_chars()` takes its return type from the mode.** `count_chars($s, 3)` and mode 4 are a `string`, and the other modes, including the default, are `array<int, int>`.
+- **`get_declared_classes()` lists class names.** It and `get_declared_interfaces()` and `get_declared_traits()` give lists of class, interface and trait names, so passing one to `new ReflectionClass()` is no longer reported.
+- **`Redis::pipeline()` and `multi()` never return `true`.** They return the client or `false`, so checking the result for `false` leaves a `Redis`.
 
 #### PHPDoc and attributes
 

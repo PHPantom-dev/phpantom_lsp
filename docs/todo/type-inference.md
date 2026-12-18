@@ -2154,7 +2154,7 @@ The stubs' return types are looser than what the functions can return:
 `diff()` (`int`), `Randomizer::pickArrayKeys()`, and
 `ReflectionClass::implementsInterface()`, which should narrow the
 reflection's template as Psalm's stub does. Stub patches in
-`src/stub_patches/`, as for B1149. The SKIPs are in `tests/phpstan_nsrt/`
+`src/stub_patches/`. The SKIPs are in `tests/phpstan_nsrt/`
 (`side-effects-builtin-areas.php`, `side-effects-global-state.php`,
 `side-effects-reads-written-arguments.php`, `side-effects-filesystem-writes.php`,
 `bug-14428.php`, `bug-15256-shadowed-functions.php`) and

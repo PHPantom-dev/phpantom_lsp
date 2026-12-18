@@ -62,6 +62,12 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         "getallheaders" | "apache_request_headers" => func.return_type = Some(PhpType::array()),
         "mysqli_fetch_assoc" => func.return_type = Some(PhpType::parse(MYSQLI_ASSOC_ROW)),
         "mysqli_fetch_all" => func.return_type = Some(PhpType::parse("list<array>")),
+        // Only a class that exists can have been declared.
+        "get_declared_classes" => func.return_type = Some(PhpType::parse("list<class-string>")),
+        "get_declared_interfaces" => {
+            func.return_type = Some(PhpType::parse("list<interface-string>"))
+        }
+        "get_declared_traits" => func.return_type = Some(PhpType::parse("list<trait-string>")),
         "class_implements" => patch_class_relation(func, "interface-string"),
         "class_parents" => patch_class_relation(func, "class-string"),
         "class_uses" => patch_class_relation(func, "trait-string"),

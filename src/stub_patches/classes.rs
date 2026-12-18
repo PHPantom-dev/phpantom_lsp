@@ -69,6 +69,13 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
         "SplFileObject" => {
             patch_method_return_type(class, "fstat", PhpType::parse(super::functions::STAT_SHAPE))
         }
+        // phpredis hands back the client itself, or `false` when the mode
+        // cannot be entered; never `true`, as the stubs' `bool|Redis` says.
+        "Redis" => {
+            for method in ["multi", "pipeline"] {
+                patch_method_return_type(class, method, PhpType::parse("Redis|false"));
+            }
+        }
         "Phar" | "PharData" => with_method_mut(class, "setStub", |method| {
             if let Some(length) = method.parameters.make_mut().get_mut(1)
                 && length.default_value.is_none()

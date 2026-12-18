@@ -26,6 +26,7 @@ mod callable;
 mod column;
 mod fill;
 mod filter;
+mod flip;
 mod key_case;
 mod keys;
 mod map;
@@ -41,6 +42,7 @@ use filter::{
     callback_guard_names, filter_callback_narrowing, filter_callback_type, filter_element_type,
     filter_shape_type, filtered_container,
 };
+use flip::array_flip_type;
 use key_case::array_change_key_case_type;
 use keys::{
     keys_or_values_list, list_keys, literal_array_key, literal_key_union, renumbered_list,
@@ -410,6 +412,12 @@ pub(crate) fn array_func_raw_type(func_name: &str, args: &dyn ArrayFuncArgs) -> 
 
     if func_name.eq_ignore_ascii_case("array_change_key_case") {
         return array_change_key_case_type(args);
+    }
+
+    if func_name.eq_ignore_ascii_case("array_flip")
+        && let Some(flipped) = array_flip_type(args)
+    {
+        return Some(flipped);
     }
 
     if func_name.eq_ignore_ascii_case("array_pad") {

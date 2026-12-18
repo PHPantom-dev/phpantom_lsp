@@ -1177,3 +1177,28 @@ function probe(int $param, bool $flag): void {
         ],
     );
 }
+
+/// Only a class that exists can have been declared, and phpredis hands back
+/// the client itself or `false` from `pipeline()`, never `true`.
+#[test]
+fn declared_class_lists_and_redis_modes_are_typed_by_what_they_return() {
+    let content = r#"<?php
+function probe(Redis $redis): void {
+    $classes = get_declared_classes();
+    $interfaces = get_declared_interfaces();
+    $traits = get_declared_traits();
+    $pipeline = $redis->pipeline();
+    $multi = $redis->multi();
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$classes", "list<class-string>"),
+            ("$interfaces", "list<interface-string>"),
+            ("$traits", "list<trait-string>"),
+            ("$pipeline", "Redis|false"),
+            ("$multi", "Redis|false"),
+        ],
+    );
+}

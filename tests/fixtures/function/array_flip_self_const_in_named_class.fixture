@@ -1,7 +1,7 @@
 // test: `array_flip(self::CONST)` inside a named class flips the constant's array
 // feature: hover
 // php: 8.3
-// expect: array<'b', 'a'>
+// expect: array{b: 'a'}
 ---
 <?php
 
