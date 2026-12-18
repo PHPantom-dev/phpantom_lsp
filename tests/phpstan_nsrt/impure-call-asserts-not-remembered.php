@@ -9,10 +9,10 @@ function doFoo(string $path): void
 	// realpath() carries @phpstan-assert-if-true on $path but is impure - the
 	// assert narrows $path, the call's own value is never remembered
 	if (realpath($path)) {
-		assertType('non-empty-string|false', realpath($path)); // SKIP: PHPantom gives `non-falsy-string`
+		assertType('non-empty-string|false', realpath($path));
 	}
 	if (realpath($path) ?: null) {
-		assertType('non-empty-string|false', realpath($path)); // SKIP: PHPantom gives `non-falsy-string|''|'0'|false`
+		assertType('non-empty-string|false', realpath($path));
 	}
 }
 

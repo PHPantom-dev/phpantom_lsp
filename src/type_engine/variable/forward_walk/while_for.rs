@@ -90,9 +90,12 @@ pub(crate) fn process_while<'b>(
     // `merge_branch`'s "an unreachable side contributes nothing" rule
     // discard whatever the body actually assigned.  See the matching
     // comment in `process_foreach`.
+    // As at the end of an `if`, a member path or call result only one
+    // path holds says nothing about the other: a `session_start()` in the
+    // body forgot what `session_status()` returned before the loop.
     if !pre_loop_scope.unreachable {
         let mut never_ran = entry.falsey(ctx).clone();
-        never_ran.merge_branch(&exited);
+        never_ran.merge_branch_rereading_one_sided_keys(&exited);
         exited = never_ran;
     }
     // A `while (true)` never fails its test, so it leaves only through a
@@ -237,7 +240,7 @@ pub(crate) fn process_for<'b>(
         // keeping that path.
         if !always_enters && !pre_loop_scope.unreachable {
             let mut never_ran = entry.falsey(ctx).clone();
-            never_ran.merge_branch(&exited);
+            never_ran.merge_branch_rereading_one_sided_keys(&exited);
             exited = never_ran;
         }
         *scope = exited;

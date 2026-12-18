@@ -255,13 +255,12 @@ fn non_chain_subject_key(expr: &Expression<'_>) -> Option<String> {
             let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
                 return None;
             };
+            let method = bytes_to_str(ident.value);
+            if !is_deterministic_static_method(&class, method) {
+                return None;
+            }
             let args = argument_list_key(&sc.argument_list)?;
-            Some(format!(
-                "{}::{}({})",
-                class,
-                bytes_to_str(ident.value),
-                args
-            ))
+            Some(format!("{}::{}({})", class, method, args))
         }
         Expression::Call(Call::Function(fc)) => {
             let Expression::Identifier(ident) = fc.function else {
@@ -782,9 +781,27 @@ fn is_deterministic_function(name: &str) -> bool {
         .any(|candidate| candidate.eq_ignore_ascii_case(name))
 }
 
+/// [`is_deterministic_function`] for a static method, `class` as written.
+///
+/// The class is matched on its short name: the key is built before any
+/// name is resolved, and a project class that shares the name only loses
+/// a remembered result.
+fn is_deterministic_static_method(class: &str, method: &str) -> bool {
+    let short = class.rsplit('\\').next().unwrap_or(class);
+    !NON_DETERMINISTIC_STATIC_METHODS
+        .iter()
+        .any(|(c, m)| c.eq_ignore_ascii_case(short) && m.eq_ignore_ascii_case(method))
+}
+
+/// Built-in static methods that read the clock.
+const NON_DETERMINISTIC_STATIC_METHODS: &[(&str, &str)] = &[
+    ("IntlCalendar", "getNow"),
+    ("IntlGregorianCalendar", "getNow"),
+];
+
 /// Functions whose result depends on something other than their
-/// arguments: the position of a stream or array cursor, the clock, or a
-/// source of randomness.
+/// arguments: the position of a stream or array cursor, the clock, a
+/// source of randomness, or what lies outside the program.
 const NON_DETERMINISTIC_FUNCTIONS: &[&str] = &[
     // Stream and file cursors.
     "fgetc",
@@ -856,6 +873,39 @@ const NON_DETERMINISTIC_FUNCTIONS: &[&str] = &[
     "str_shuffle",
     "uniqid",
     "array_rand",
+    // Files, processes and the machine, which can change between two
+    // calls without the program writing them.  The stat-cached checks
+    // (`is_file()`, `filesize()`) are not here: they hold until a
+    // filesystem write clears them.
+    "disk_free_space",
+    "disk_total_space",
+    "diskfreespace",
+    "exec",
+    "file",
+    "file_get_contents",
+    "fopen",
+    "fstat",
+    "getcwd",
+    "get_headers",
+    "get_meta_tags",
+    "getrusage",
+    "glob",
+    "intlcal_get_now",
+    "md5_file",
+    "memory_get_peak_usage",
+    "memory_get_usage",
+    "parse_ini_file",
+    "popen",
+    "posix_getcwd",
+    "proc_open",
+    "readlink",
+    "realpath",
+    "sha1_file",
+    "shell_exec",
+    "sys_getloadavg",
+    "system",
+    "tempnam",
+    "tmpfile",
 ];
 
 /// Extract a literal key from an array access expression.
@@ -1048,5 +1098,27 @@ mod tests {
         assert!(!is_deterministic_function("time"));
         assert!(is_deterministic_function("mb_strpos"));
         assert!(is_deterministic_function("myOwnHelper"));
+    }
+
+    #[test]
+    fn a_function_reading_outside_the_program_is_not_deterministic() {
+        assert!(!is_deterministic_function("file_get_contents"));
+        assert!(!is_deterministic_function("shell_exec"));
+        assert!(is_deterministic_function("is_file"));
+    }
+
+    #[test]
+    fn a_clock_reading_static_method_is_not_deterministic() {
+        assert!(!is_deterministic_static_method("IntlCalendar", "getNow"));
+        assert!(!is_deterministic_static_method("\\IntlCalendar", "GETNOW"));
+        assert!(!is_deterministic_static_method(
+            "IntlGregorianCalendar",
+            "getNow"
+        ));
+        assert!(is_deterministic_static_method(
+            "IntlCalendar",
+            "createInstance"
+        ));
+        assert!(is_deterministic_static_method("Carbon", "parse"));
     }
 }

@@ -320,7 +320,7 @@ class Foo
 			assertType('string|false', socket_read($socket, 1));
 		}
 		if (shell_exec('ls') === 'a') {
-			assertType('string|false|null', shell_exec('ls')); // SKIP: PHPantom gives `'a'`
+			assertType('string|false|null', shell_exec('ls'));
 		}
 	}
 

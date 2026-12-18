@@ -62,7 +62,7 @@ class Foo
 	public function nondeterministicStatic(): void
 	{
 		if (\IntlCalendar::getNow() === 1.0) {
-			assertType('float', \IntlCalendar::getNow()); // SKIP: PHPantom gives `1.0`
+			assertType('float', \IntlCalendar::getNow());
 		}
 	}
 

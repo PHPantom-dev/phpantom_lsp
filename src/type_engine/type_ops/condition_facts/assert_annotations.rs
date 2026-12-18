@@ -551,10 +551,7 @@ pub(in crate::type_engine) fn find_property_assertions_in_chain(
             return Some(found);
         }
     }
-    let ancestors = class
-        .parent_class
-        .iter()
-        .chain(class.interfaces.iter());
+    let ancestors = class.parent_class.iter().chain(class.interfaces.iter());
     for ancestor_name in ancestors {
         let Some(ancestor) = class_loader(Fqn::new(ancestor_name)) else {
             continue;

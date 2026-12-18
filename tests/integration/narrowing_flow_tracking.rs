@@ -3451,3 +3451,58 @@ function test(Shelf $shelf): void {
     );
     expect("'set'", "the box no longer clears what it holds");
 }
+
+/// A loop body that writes the state a remembered call reads leaves that
+/// result forgotten after the loop, whichever loop it is.
+#[test]
+fn a_loop_that_writes_global_state_forgets_the_remembered_result() {
+    let content = r#"<?php
+function probe(array $items): void {
+    if (session_status() === PHP_SESSION_NONE) {
+        while (rand(0, 1)) {
+            session_start();
+        }
+        $afterWhile = session_status();
+    }
+    if (ini_get('precision') === '14') {
+        for ($i = 0; $i < count($items); $i++) {
+            ini_set('precision', '17');
+        }
+        $afterFor = ini_get('precision');
+    }
+    if (session_status() === PHP_SESSION_NONE) {
+        while (rand(0, 1)) {
+            echo 'x';
+        }
+        $untouched = session_status();
+    }
+}
+"#;
+    crate::common::assert_assigned_types(
+        content,
+        &[
+            ("$afterWhile", "int"),
+            ("$afterFor", "string"),
+            ("$untouched", "1"),
+        ],
+    );
+}
+
+/// Opening an output buffer in a loop moves the level by however many
+/// passes the loop made, so the remembered level is forgotten.
+#[test]
+fn an_output_buffer_opened_in_a_loop_forgets_the_level() {
+    let content = r#"<?php
+function probe(): void {
+    if (ob_get_level() === 1) {
+        ob_start();
+        $opened = ob_get_level();
+        while (rand(0, 1)) {
+            ob_start();
+        }
+        $looped = ob_get_level();
+    }
+}
+"#;
+    crate::common::assert_assigned_types(content, &[("$opened", "2"), ("$looped", "int")]);
+}

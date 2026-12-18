@@ -1660,34 +1660,6 @@ The SKIPs are in `tests/phpstan_nsrt/` (`method-call-preserved-properties.php`,
 
 ---
 
-## T107. Built-in results that can change between calls are remembered
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-if (file_get_contents($path) === 'data') {
-    file_get_contents($path);   // 'data', should be string|false
-}
-if (ob_get_level() === 2) {
-    ob_get_clean();
-    ob_get_level();             // 2, should be 1
-}
-```
-
-A call compared in a condition is remembered for the next identical
-call, which is only right when nothing can change its result in
-between. `file_get_contents()`, `fopen()`, `shell_exec()`, `realpath()`,
-`IntlCalendar::getNow()` and a function marked `@phpstan-impure` read
-state outside the program, and `file_put_contents()`, `header()` and
-`ob_get_clean()` change the state another built-in reports, so the
-remembered result should be forgotten or updated. The SKIPs are in
-`tests/phpstan_nsrt/` (`filesystem-functions.php`,
-`side-effects-builtin-areas.php`, `side-effects-remembered-results.php`,
-`impure-call-asserts-not-remembered.php`, `side-effects-headers-php8.php`,
-`output-buffering.php`, `bug-13416.php`).
-
----
-
 ## T108. A loop or jump leaves a variable narrower than what reaches the code after it
 
 **Impact: Medium · Complexity: Medium-High**

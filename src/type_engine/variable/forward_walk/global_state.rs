@@ -9,6 +9,7 @@
 
 use super::*;
 
+use crate::php_type::PhpType;
 use crate::type_engine::type_ops::condition_facts;
 
 /// The parts of global state the calls read so far write.
@@ -275,6 +276,86 @@ fn is_stat_call(key: &str) -> bool {
             && name.as_bytes()[f.len()] == b'('
             && name[..f.len()].eq_ignore_ascii_case(f)
     })
+}
+
+/// The key `ob_get_level()` is remembered under.
+const OUTPUT_BUFFER_LEVEL_KEY: &str = "ob_get_level()";
+
+/// Move a remembered `ob_get_level()` by the buffer the call to `name`
+/// opens or closes.
+///
+/// `if (ob_get_level() === 2)` proves the nesting level until the next
+/// call that changes it: `ob_start()` opens a buffer, and the calls that
+/// end one close it.  Closing with no buffer open fails, so a level of
+/// `0` stays `0`.  A level the scope does not hold as integers is
+/// forgotten, and so is one inside a loop (`in_loop`), whose body runs
+/// the call an unknown number of times.
+pub(super) fn shift_output_buffer_level(name: &str, in_loop: bool, scope: &mut ScopeState) {
+    if !scope.contains(OUTPUT_BUFFER_LEVEL_KEY) {
+        return;
+    }
+    let name = crate::util::strip_fqn_prefix(name);
+    let delta = if name.eq_ignore_ascii_case("ob_start") {
+        1
+    } else if [
+        "ob_get_clean",
+        "ob_get_flush",
+        "ob_end_clean",
+        "ob_end_flush",
+    ]
+    .iter()
+    .any(|closing| name.eq_ignore_ascii_case(closing))
+    {
+        -1
+    } else {
+        return;
+    };
+    if in_loop {
+        scope.remove(OUTPUT_BUFFER_LEVEL_KEY);
+        return;
+    }
+    let shifted: Option<Vec<ResolvedType>> = scope
+        .get(OUTPUT_BUFFER_LEVEL_KEY)
+        .iter()
+        .map(|rt| {
+            Some(ResolvedType {
+                type_string: shift_level(&rt.type_string, delta)?,
+                ..rt.clone()
+            })
+        })
+        .collect();
+    match shifted {
+        Some(types) if !types.is_empty() => scope.set(OUTPUT_BUFFER_LEVEL_KEY, types),
+        _ => scope.remove(OUTPUT_BUFFER_LEVEL_KEY),
+    }
+}
+
+/// `level` moved by `delta`, never below `0`, or `None` when it is not an
+/// integer type.
+fn shift_level(level: &PhpType, delta: i64) -> Option<PhpType> {
+    use crate::php_type::TypeKind;
+    let shift = |value: i64| value.checked_add(delta).map(|v| v.max(0));
+    let shift_bound = |bound: &str| match bound {
+        "min" | "max" => Some(bound.to_string()),
+        _ => Some(shift(bound.parse().ok()?)?.to_string()),
+    };
+    match level.kind() {
+        TypeKind::Literal(literal) => Some(PhpType::literal_int(
+            shift(literal.parse_i64()?)?.to_string(),
+        )),
+        TypeKind::IntRange(min, max) => Some(PhpType::int_range(
+            shift_bound(min.as_str())?,
+            shift_bound(max.as_str())?,
+        )),
+        TypeKind::Union(members) => Some(PhpType::union(
+            members
+                .iter()
+                .map(|member| shift_level(member, delta))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        TypeKind::Named(name) if name.as_str().eq_ignore_ascii_case("int") => Some(level.clone()),
+        _ => None,
+    }
 }
 
 /// The functions that report the last error an extension recorded, each

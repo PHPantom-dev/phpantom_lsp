@@ -30,7 +30,7 @@ class MoreTests
 	public function test1(): void
 	{
 		if (fopen('foo.txt', 'r') === false) {
-			assertType('resource|false', fopen('foo.txt', 'r')); // SKIP: PHPantom gives `false`
+			assertType('resource|false', fopen('foo.txt', 'r'));
 		}
 	}
 
@@ -59,9 +59,9 @@ class MoreTests
 	public function test4(string $path): void
 	{
 		if (file_get_contents($path) === 'data') {
-			assertType('string|false', file_get_contents($path)); // SKIP: PHPantom gives `'data'`
+			assertType('string|false', file_get_contents($path));
 			file_put_contents($path, 'other');
-			assertType('string|false', file_get_contents($path)); // SKIP: PHPantom gives `'data'`
+			assertType('string|false', file_get_contents($path));
 		}
 	}
 

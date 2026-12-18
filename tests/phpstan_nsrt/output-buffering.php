@@ -90,7 +90,7 @@ function levelNarrowedToConstInt(): void
 		assertType('2', ob_get_level());
 		assertType('(string|false)', ob_get_clean());
 		// closing call decrements the const-int level, keeping it exact
-		assertType('1', ob_get_level()); // SKIP: PHPantom gives `2`
+		assertType('1', ob_get_level());
 	}
 }
 
@@ -112,7 +112,7 @@ function levelNarrowedToUnionInt(): void
 		assertType('1|3', ob_get_level());
 		assertType('(string|false)', ob_get_contents());
 		ob_start();
-		assertType('2|4', ob_get_level()); // SKIP: PHPantom gives `1|3`
+		assertType('2|4', ob_get_level());
 		assertType('(string|false)', ob_get_contents());
 	}
 }

@@ -57,7 +57,7 @@ function testImpureStaticCallNotNarrowedByCount(): void
 {
 	assert(count(MyRecord::find()) === 1);
 	// Impure call result should not be narrowed
-	assertType('int<0, max>', count(MyRecord::find())); // SKIP: PHPantom gives `1`
+	assertType('int<0, max>', count(MyRecord::find()));
 }
 
 function testImpureMethodCallNotNarrowedByCount(): void

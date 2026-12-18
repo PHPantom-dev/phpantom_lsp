@@ -96,6 +96,11 @@ pub(crate) fn process_call_effects<'b>(
         None => forget_static_properties_after_impure_call(expr, scope, ctx),
     }
     apply_invalidations(invalidations, scope, ctx);
+    if let Expression::Call(Call::Function(fc)) = expr
+        && let Expression::Identifier(ident) = fc.function
+    {
+        global_state::shift_output_buffer_level(bytes_to_str(ident.value()), ctx.in_loop, scope);
+    }
 }
 
 /// Apply what a call (or a write to a property) invalidates.
@@ -676,64 +681,60 @@ pub(crate) fn forget_impure_call_results(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    match condition {
+    forget_impure_results(condition, scope, ctx, false);
+}
+
+/// [`forget_impure_call_results`] for one expression, returning whether
+/// its value came from an impure call when `report` asks for that.
+///
+/// A call handed such a value is not the same call twice either:
+/// `count(MyRecord::find())` counts what the next `find()` returns, so its
+/// own result goes along with the impure call's.
+fn forget_impure_results(
+    expr: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    report: bool,
+) -> bool {
+    match expr {
         Expression::Parenthesized(inner) => {
-            forget_impure_call_results(inner.expression, scope, ctx)
+            forget_impure_results(inner.expression, scope, ctx, report)
         }
-        Expression::UnaryPrefix(unary) => forget_impure_call_results(unary.operand, scope, ctx),
+        Expression::UnaryPrefix(unary) => forget_impure_results(unary.operand, scope, ctx, report),
         // A left-associative chain (`$a && $b && $c`) nests on the left and
         // can be thousands of operators deep, so walk the left spine in a
         // loop rather than a frame per operator.
         Expression::Binary(_) => {
             let mut spine = Vec::new();
-            let mut leftmost = condition;
+            let mut leftmost = expr;
             while let Expression::Binary(bin) = leftmost {
                 spine.push(bin.rhs);
                 leftmost = bin.lhs;
             }
-            forget_impure_call_results(leftmost, scope, ctx);
+            forget_impure_results(leftmost, scope, ctx, false);
             for rhs in spine.into_iter().rev() {
-                forget_impure_call_results(rhs, scope, ctx);
+                forget_impure_results(rhs, scope, ctx, false);
             }
+            false
         }
         Expression::Call(call) => {
+            let key = condition_facts::expr_to_subject_key(expr).filter(|key| scope.contains(key));
             // A type guard narrows its argument: `is_wp_error(impure())`
             // proves no more about the next `impure()` than a comparison.
+            let mut impure_argument = false;
             for arg in call.get_argument_list().arguments.iter() {
-                forget_impure_call_results(arg.value(), scope, ctx);
+                impure_argument |= forget_impure_results(arg.value(), scope, ctx, key.is_some());
             }
-            let Some(key) = condition_facts::expr_to_subject_key(condition) else {
-                return;
-            };
-            if !scope.contains(&key) {
-                return;
+            if key.is_none() && !report {
+                return false;
             }
-            let effect = match call {
-                Call::Method(MethodCall { object, method, .. })
-                | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }) => {
-                    let ClassLikeMemberSelector::Identifier(ident) = method else {
-                        return;
-                    };
-                    method_call_effect(object, bytes_to_str(ident.value), scope, ctx)
-                }
-                Call::StaticMethod(sc) => {
-                    let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
-                        return;
-                    };
-                    static_call_effect(sc.class, bytes_to_str(ident.value), ctx).0
-                }
-                Call::Function(fc) => {
-                    let Expression::Identifier(ident) = fc.function else {
-                        return;
-                    };
-                    function_call_effect(fc.function, bytes_to_str(ident.value()), ctx)
-                }
-            };
-            if effect.forgets_own_result() {
+            let impure = impure_argument || call_is_impure(expr, scope, ctx);
+            if impure && let Some(key) = key {
                 scope.remove(&key);
             }
+            impure
         }
-        _ => {}
+        _ => false,
     }
 }
 

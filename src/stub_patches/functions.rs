@@ -60,6 +60,10 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         "fgetcsv" => func.return_type = Some(PhpType::parse("non-empty-list<string|null>|false")),
         // Every SAPI that defines them builds the array unconditionally.
         "getallheaders" | "apache_request_headers" => func.return_type = Some(PhpType::array()),
+        // An absolute path is never empty.
+        "realpath" => func.return_type = Some(PhpType::parse("non-empty-string|false")),
+        // Only LiteSpeed's can fail; the Apache and CGI ones always build it.
+        "apache_response_headers" => func.return_type = Some(PhpType::array()),
         "mysqli_fetch_assoc" => func.return_type = Some(PhpType::parse(MYSQLI_ASSOC_ROW)),
         "mysqli_fetch_all" => func.return_type = Some(PhpType::parse("list<array>")),
         // Only a class that exists can have been declared.
