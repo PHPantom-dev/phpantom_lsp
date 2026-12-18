@@ -330,7 +330,7 @@ class AliasInClassTemplateBound
 	 */
 	public function doFoo($u): void
 	{
-		assertType('T (class GenericTypeAliases\AliasInClassTemplateBound, argument)', $u->get()); // SKIP B1160: An alias in a class template's bound does not reach a member call
+		assertType('T (class GenericTypeAliases\AliasInClassTemplateBound, argument)', $u->get());
 	}
 
 	/**

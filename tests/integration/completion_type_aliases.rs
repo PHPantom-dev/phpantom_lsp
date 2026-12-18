@@ -1328,6 +1328,53 @@ async fn test_phpstan_type_alias_in_var_annotation() {
     }
 }
 
+/// An alias naming a class template's bound, in a namespaced file, reaches
+/// a member call on a parameter typed by that template.
+#[tokio::test]
+async fn test_alias_in_class_template_bound_reaches_member_call() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///alias_class_template_bound.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "class Logger {\n",
+        "    public function info(string $msg): void {}\n",
+        "}\n",
+        "/** @template T */\n",
+        "class Box { /** @return T */ public function get() {} }\n",
+        "/**\n",
+        " * @template U of LoggerBox\n",
+        " * @phpstan-type LoggerBox Box<Logger>\n",
+        " */\n",
+        "class Holder {\n",
+        "    /** @param U $u */\n",
+        "    public function run($u): void {\n",
+        "        $u->get()->\n",
+        "    }\n",
+        "}\n",
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    let result = completion_response(&backend, &uri, 14, 19, None).await;
+
+    match result {
+        Some(CompletionResponse::CompletionItemList(items)) => {
+            let methods = labels_by_kind(&items, CompletionItemKind::Method);
+            assert!(
+                methods.contains(&"info"),
+                "Should include Logger::info() through the aliased bound, got: {:?}",
+                methods
+            );
+        }
+        other => panic!(
+            "Expected CompletionResponse::CompletionItemList, got: {:?}",
+            other
+        ),
+    }
+}
+
 // ─── Docblock parsing unit tests ────────────────────────────────────────────
 
 #[cfg(test)]

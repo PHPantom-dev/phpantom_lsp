@@ -803,7 +803,7 @@ impl Backend {
                 .template_param_bounds
                 .values_mut()
                 .chain(class.template_param_defaults.values_mut()),
-            &scope.type_resolver(&tpl_params),
+            &scope.type_resolver(&generic_arg_skip),
         );
     }
 
