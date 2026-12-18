@@ -942,17 +942,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1610,17 +1599,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1809,18 +1787,6 @@ assigned. Reading every <code>assertType()</code> expression in place instead of
 through an assigned variable shows the size of it: 634 assertions in 169
 files of the ported suites come out differently, which is why the
 assertion runner still assigns to a variable.</p>
-<h3 id="b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object">B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object<a class="headerlink" href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param array{0: string}|array{0: Foo} $items */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(array $items): void {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if ($items[0] instanceof Foo) {</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    }</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>The shapes of a union are only told apart when the check and the entry
-are both scalars, so a class check never drops a shape whose entry is a
-string. A variable key (<code>$items[$i]</code>) does not reach the shapes at all.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
