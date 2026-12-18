@@ -121,6 +121,18 @@ impl Backend {
     /// URI, and the position, and is responsible for calling
     /// [`Backend::handle_with_position`] itself (some handlers run
     /// Blade-specific checks first).
+    /// Wait until the `initialized` handshake has built the class index.
+    ///
+    /// Every request that resolves a symbol calls this first: vendor
+    /// classes are found only through that index, so a request answered
+    /// before it is built finds nothing and answers empty.
+    async fn wait_for_discovery(&self) {
+        let mut discovered = self.workspace_index.discovered.subscribe();
+        // An error means the sender is gone, which happens only with the
+        // backend itself.
+        let _ = discovered.wait_for(|done| *done).await;
+    }
+
     async fn run_position_request<T, F>(
         &self,
         name: &'static str,
@@ -132,6 +144,7 @@ impl Backend {
         T: Send + 'static,
         F: FnOnce(&Backend, &str, Position) -> Result<Option<T>> + Send + 'static,
     {
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         let uri_clone = uri.clone();
         run_blocking_cancel_safe(name, move || body(&backend, &uri_clone, position))
@@ -195,6 +208,7 @@ impl Backend {
         R: Send + 'static,
         F: FnOnce(&Backend) -> R + Send + 'static,
     {
+        self.wait_for_discovery().await;
         let token = match token {
             Some(t) => Some(t),
             None => self.progress_create(name).await,
@@ -675,6 +689,7 @@ impl LanguageServer for Backend {
     }
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
+        self.wait_for_discovery().await;
         let started = std::time::Instant::now();
 
         // Run the (CPU-bound) resolution on a blocking thread so it does not
@@ -709,6 +724,7 @@ impl LanguageServer for Backend {
         // Offloaded to a blocking thread for the same reason as `completion`:
         // an editor resolves every visible item, so a dozen of these land per
         // keystroke and must not tie up async workers.
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         let fallback = params.clone();
         let item = run_blocking_cancel_safe("completion_resolve", move || {
@@ -757,6 +773,7 @@ impl LanguageServer for Backend {
     ) -> Result<Option<Vec<CodeActionResponse>>> {
         let uri = params.text_document.uri.to_string();
 
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         let uri_clone = uri.clone();
         run_blocking_cancel_safe("code_action", move || {
@@ -777,6 +794,7 @@ impl LanguageServer for Backend {
         // Resolving an action parses the file and walks the AST several times
         // (scope map, return analysis, return type), and the editor blocks its
         // UI on the reply, so the work belongs off the request task.
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         let fallback = action.clone();
         let (resolved, republish_uri) =
@@ -908,6 +926,7 @@ impl LanguageServer for Backend {
             .uri
             .to_string();
         let position = params.text_document_position_params.position;
+        self.wait_for_discovery().await;
         let new_name = params.new_name.clone();
 
         let backend = self.clone_for_blocking();
@@ -955,6 +974,7 @@ impl LanguageServer for Backend {
     }
 
     async fn will_rename_files(&self, params: RenameFilesParams) -> Result<Option<WorkspaceEdit>> {
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         let outcome = run_blocking_cancel_safe("will_rename_files", move || {
             // The move reaches every reference in the workspace, so the
@@ -1006,6 +1026,7 @@ impl LanguageServer for Backend {
     ) -> Result<Option<WorkspaceSymbolResponse>> {
         // The query is matched against every symbol of every parsed file, so
         // this walks the whole workspace index.
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("symbol", move || {
             backend.handle_workspace_symbol(&params.query)
@@ -1034,6 +1055,7 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
+        self.wait_for_discovery().await;
         let uri = params.text_document.uri.to_string();
         let backend = self.clone_for_blocking();
         let u = uri.clone();
@@ -1049,6 +1071,7 @@ impl LanguageServer for Backend {
     }
 
     async fn code_lens_resolve(&self, params: CodeLens) -> Result<CodeLens> {
+        self.wait_for_discovery().await;
         let fallback = params.clone();
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("code_lens_resolve", move || {
@@ -1142,6 +1165,7 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
+        self.wait_for_discovery().await;
         let uri = params.text_document.uri.to_string();
         // Highlighting is requested on every keystroke, re-serializes the whole
         // token array, and is one of the most expensive whole-file requests.
@@ -1161,6 +1185,7 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
+        self.wait_for_discovery().await;
         self.inlay_hint_request(params).await
     }
 
@@ -1200,6 +1225,7 @@ impl LanguageServer for Backend {
         &self,
         params: CallHierarchyIncomingCallsParams,
     ) -> Result<Option<Vec<CallHierarchyIncomingCall>>> {
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("incoming_calls", move || {
             // Ahead of reading the file: a refresh that parses new files can
@@ -1215,6 +1241,7 @@ impl LanguageServer for Backend {
         &self,
         params: CallHierarchyOutgoingCallsParams,
     ) -> Result<Option<Vec<CallHierarchyOutgoingCall>>> {
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("outgoing_calls", move || {
             backend.outgoing_calls_impl(&params.item)
@@ -1274,6 +1301,7 @@ impl LanguageServer for Backend {
     ) -> Result<Option<Vec<TypeHierarchyItem>>> {
         // Walking to the parents loads each one, which can lazily parse files
         // that are not indexed yet.
+        self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(
             run_blocking_cancel_safe("supertypes", move || backend.supertypes_impl(&params.item))
@@ -1536,5 +1564,45 @@ mod tests {
             ended.is_ok(),
             "the cancelled request never ended its progress"
         );
+    }
+
+    /// A request that arrives while the `initialized` handshake builds the
+    /// class index waits for it rather than answering from half of it, and
+    /// still runs once discovery ends in a panic.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn requests_wait_for_discovery() {
+        let backend = Backend::new_test();
+        let request = |backend: &Backend| {
+            let backend = backend.clone_for_blocking();
+            async move {
+                backend
+                    .run_position_request("test", String::new(), Position::default(), |_, _, _| {
+                        Ok(Some(()))
+                    })
+                    .await
+            }
+        };
+        let short = std::time::Duration::from_millis(100);
+
+        assert!(
+            tokio::time::timeout(short, request(&backend)).await.is_ok(),
+            "a backend that never ran the handshake made a request wait"
+        );
+
+        let discovery = crate::backend::DiscoveryGuard::close(&backend.workspace_index.discovered);
+        let waiting = tokio::spawn(request(&backend));
+        tokio::time::sleep(short).await;
+        assert!(!waiting.is_finished(), "the request ran during discovery");
+
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _discovery = discovery;
+            panic!("discovery failed");
+        }));
+        assert!(ended.is_err());
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
+            .await
+            .expect("the request kept waiting after discovery ended")
+            .unwrap();
+        assert!(matches!(answer, Ok(Some(()))));
     }
 }

@@ -359,6 +359,31 @@ names).
 
 ---
 
+#### L92. A cast that only casts writes changes the type reads get
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+class Hash implements CastsInboundAttributes
+{
+    public function set($model, string $key, $value, array $attributes): string { /* … */ }
+}
+
+protected function casts(): array { return ['password' => Hash::class]; }
+
+$user->password;   // the column's type, `string`
+```
+
+A caster implementing `CastsInboundAttributes` has no `get()`: Laravel
+returns the stored value on a read. `resolve_cast_type()` in
+`src/laravel/virtual_members/casts.rs` reads `CastsAttributes` and
+`Castable` only, so such a caster falls through to `mixed`. Keep the
+column's type for an inbound cast, and for a `Foo::class` cast naming a
+class that does not resolve. Tusk PHP does both (e32f545,
+`internal/models/eloquent_casts_test.go`).
+
+---
+
 ## Laravel string-context intelligence (completion, hover, diagnostics)
 
 This is the set of features that live *inside string literals* passed to
@@ -739,6 +764,45 @@ tests. The column types are from Larastan's type tests
   policy.
 
 Found by Phoxite's `validation_tests.rs` and `auth_tests.rs`.
+
+---
+
+#### L91. Validation rules declared outside `rules()` and `validate()`
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+class Profile extends \Livewire\Component
+{
+    #[Validate('required|email')]
+    public string $email = '';
+
+    protected $rules = ['name' => 'required|min:3'];
+
+    public function save(): void
+    {
+        $this->validateOnly('email');
+    }
+}
+
+// Laravel's starter kits
+'password' => $this->passwordRules(),
+```
+
+Rule names complete and hover where `src/laravel/virtual_members/validation_strings/context.rs`
+finds a rules array: a `rules()`, `messages()` or `attributes()` method,
+`validate()`, `validateWithBag()`, `sometimes()` and `Validator::make()`.
+These are not read:
+
+- On a Livewire component or `Form`: the first or `rule:` argument of
+  `#[Validate]` and `#[Rule]`, a `$rules` property, and `validateOnly()`.
+- A method whose returned array lands in a rules position (a field's
+  value, a spread, or the whole rules argument), such as the starter
+  kits' `passwordRules()` and `profileRules()`. Follow `$this`, `self`,
+  `static` and named-class calls to the method, across files.
+
+Tusk PHP covers both (`internal/framework/laravel/validation_helpers.go`,
+with tests in `validation_helpers_test.go` and `validation_test.go`).
 
 ---
 

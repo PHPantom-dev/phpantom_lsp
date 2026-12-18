@@ -295,6 +295,14 @@ impl Backend {
     }
 
     pub(crate) async fn on_initialized(&self) {
+        let workspace_root = self.workspace.workspace_root.read().clone();
+        // Closed before the first `.await`: each one lets the serve loop
+        // start the requests that arrived since, which would otherwise
+        // resolve against a class index still being built.
+        let discovery = workspace_root
+            .is_some()
+            .then(|| crate::backend::DiscoveryGuard::close(&self.workspace_index.discovered));
+
         if !crate::stubs::has_embedded_stubs()
             && let Some(client) = &self.client
         {
@@ -302,8 +310,6 @@ impl Backend {
                 .show_message(MessageType::Warning, crate::stubs::MISSING_STUBS_WARNING)
                 .await;
         }
-
-        let workspace_root = self.workspace.workspace_root.read().clone();
 
         if let Some(root) = workspace_root {
             // ── Load project configuration ──────────────────────────────
@@ -381,6 +387,11 @@ impl Backend {
                 mapping_backend.index_doctrine_mapping_files();
             })
             .await;
+
+            // Requests proceed from here. Laravel's macro and schema
+            // indexes below can take seconds on a large project, and until
+            // they land a request misses only the members they add.
+            drop(discovery);
 
             // Laravel-only startup work.  The project classification is
             // set by the init pass above from composer.json, so it has to

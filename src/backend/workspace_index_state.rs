@@ -6,7 +6,6 @@ use parking_lot::Mutex;
 
 /// The state of the workspace index: whether it is built, the lock its
 /// build holds, and the progress a request waiting on it reports.
-#[derive(Default)]
 pub(crate) struct WorkspaceIndexState {
     /// Whether the workspace directory has been fully scanned for PHP and
     /// resource files.
@@ -32,4 +31,43 @@ pub(crate) struct WorkspaceIndexState {
     /// own progress token so the wait reads as "the workspace is still
     /// indexing" rather than a stalled request.
     pub(crate) status: Mutex<Option<(u32, String)>>,
+    /// Whether the class index of the initial discovery is in place:
+    /// `false` from the start of the `initialized` handshake until its
+    /// discovery pass has merged every class, function and constant.
+    ///
+    /// Vendor classes are found only through that index, so a request
+    /// answered before it is built resolves nothing and answers empty.
+    /// Requests wait on this instead. It starts `true`, so a backend that
+    /// never runs the handshake (the CLI, tests) never waits.
+    pub(crate) discovered: tokio::sync::watch::Sender<bool>,
+}
+
+impl Default for WorkspaceIndexState {
+    fn default() -> Self {
+        Self {
+            indexed: AtomicBool::default(),
+            lock: Mutex::default(),
+            full_in_progress: AtomicBool::default(),
+            status: Mutex::default(),
+            discovered: tokio::sync::watch::Sender::new(true),
+        }
+    }
+}
+
+/// Holds [`WorkspaceIndexState::discovered`] at `false` while alive, so
+/// the requests waiting on it resume when discovery ends, even when it
+/// ends in a panic.
+pub(crate) struct DiscoveryGuard<'a>(&'a tokio::sync::watch::Sender<bool>);
+
+impl<'a> DiscoveryGuard<'a> {
+    pub(crate) fn close(gate: &'a tokio::sync::watch::Sender<bool>) -> Self {
+        gate.send_replace(false);
+        Self(gate)
+    }
+}
+
+impl Drop for DiscoveryGuard<'_> {
+    fn drop(&mut self) {
+        self.0.send_replace(true);
+    }
 }

@@ -241,6 +241,8 @@ ships, remove every row that names it.
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
+| L91 | [Validation rules declared outside `rules()` and `validate()`](todo/laravel.md#l91-validation-rules-declared-outside-rules-and-validate) | Medium | Low-Medium |
+| L92 | [A cast that only casts writes changes the type reads get](todo/laravel.md#l92-a-cast-that-only-casts-writes-changes-the-type-reads-get) | Low-Medium | Low |
 | BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
@@ -414,6 +416,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
 | F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
+| F99 | [Find References on a declaration in `vendor/` finds nothing](todo/lsp-features.md#f99-find-references-on-a-declaration-in-vendor-finds-nothing) | Medium | Medium |
 | F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
 | S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing) | Low         | Medium      |

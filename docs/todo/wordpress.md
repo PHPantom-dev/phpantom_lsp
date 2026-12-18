@@ -187,6 +187,14 @@ literal name no file matches. The `$args` array passed to
 `get_template_part()` arrives in the part as `$args`, the same shape of
 problem as Blade and Twig template variables.
 
+WooCommerce goes further: `wc_get_template()` and
+`wc_get_template_html()` `extract()` their array, so each key becomes a
+variable of the template (`templates/emails/customer-completed-order.php`
+gets its `$order` that way). Type each one as the union of what the callers
+pass, with a docblock or assignment in the template winning. Tusk PHP
+does this in `internal/framework/wordpress/templates.go` (f5f91f5), and
+its WooCommerce benchmark has three cases on it.
+
 **Where to look:** Laravel's view names (`src/virtual_members/laravel/view_names.rs`)
 and the Twig template-name support.
 

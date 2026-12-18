@@ -175,6 +175,17 @@ a `@template` too, where the release returns a `BlockInterface`, so
 nothing of the block it made (14 such calls in ElasticSuite). Port the
 `@template`s to the releases that lack them.
 
+For `RequestInterface` and the other interfaces `di.xml` gives a
+preference, Tusk PHP has a broader answer than a patch per interface
+(24efa08, `resolve.go` `preferredMember`): a member the interface lacks
+is looked up on the classes preferred for it, most likely first, and
+only when the receiver is an interface. PHPantom already reads the
+preferences for hover and go-to-implementation, so the data is there.
+Weigh it against the patches: it covers every interface with a
+preference, but it also reaches subtype-only members (in core it found a
+`getForceApplyDiscountToParentItem` that only the concrete product types
+declare).
+
 ---
 
 ## MG11. Port PHPStan's Magento extension tests
