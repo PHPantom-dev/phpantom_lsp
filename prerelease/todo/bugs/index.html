@@ -960,10 +960,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1151-a-checked-element-of-ab-in-a-loop-makes-the-array-never" class="md-nav__link">
+  <a href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1151. A checked element of <code>A[]|B[]</code> in a loop makes the array <code>never</code>
+        B1155. An expression read in place misses what the walk knows about it
       </span>
     </span>
   </a>
@@ -971,21 +971,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1152-on-an-array-key-does-not-leave-non-empty-string" class="md-nav__link">
+  <a href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1152. <code>!== ''</code> on an <code>array-key</code> does not leave <code>non-empty-string</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1155-a-type-read-inside-a-statement-misses-what-the-walk-applies-to-that-statement" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1155. A type read inside a statement misses what the walk applies to that statement
+        B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object
       </span>
     </span>
   </a>
@@ -1718,10 +1707,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1151-a-checked-element-of-ab-in-a-loop-makes-the-array-never" class="md-nav__link">
+  <a href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1151. A checked element of <code>A[]|B[]</code> in a loop makes the array <code>never</code>
+        B1155. An expression read in place misses what the walk knows about it
       </span>
     </span>
   </a>
@@ -1729,21 +1718,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1152-on-an-array-key-does-not-leave-non-empty-string" class="md-nav__link">
+  <a href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1152. <code>!== ''</code> on an <code>array-key</code> does not leave <code>non-empty-string</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1155-a-type-read-inside-a-statement-misses-what-the-walk-applies-to-that-statement" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1155. A type read inside a statement misses what the walk applies to that statement
+        B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object
       </span>
     </span>
   </a>
@@ -1996,62 +1974,50 @@ shapes for the example. The union arises from a nested
 <code>foreach</code> over a constant, so the flipped array no longer fits an
 <code>array&lt;string, string&gt;</code> parameter.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
-<h3 id="b1151-a-checked-element-of-ab-in-a-loop-makes-the-array-never">B1151. A checked element of <code>A[]|B[]</code> in a loop makes the array <code>never</code><a class="headerlink" href="#b1151-a-checked-element-of-ab-in-a-loop-makes-the-array-never" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param string[]|Foo[] $items */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $items): void {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    foreach ([0, 1] as $i) {</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        if (!array_key_exists($i, $items)) { return; }</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">        if (!$items[$i] instanceof Foo) { return; }</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    }</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">    $items;   // `never`, so `$items[2]-&gt;name()` is "Cannot call method on never"</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">}</span>
-</code></pre></div>
-<p>It takes both checks and the loop: without <code>array_key_exists()</code>, without
-the loop, or with <code>array&lt;string|Foo&gt;</code>, the type survives. PHPUnit's
-<code>assertArrayHasKey()</code> followed by <code>assertInstanceOf()</code> is the same shape.</p>
-<h3 id="b1152-on-an-array-key-does-not-leave-non-empty-string">B1152. <code>!== ''</code> on an <code>array-key</code> does not leave <code>non-empty-string</code><a class="headerlink" href="#b1152-on-an-array-key-does-not-leave-non-empty-string" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param array-key $key */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f($key): void {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if ($key === '') { return; }</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    $key;   // `array-key`, should be `int|non-empty-string`</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>int|string</code> narrows correctly. Keys from <code>array_keys()</code> are
-<code>array-key</code>, so a later <code>is_string()</code> gives <code>string</code> and a
-<code>non-empty-string</code> parameter rejects it.</p>
-<h3 id="b1155-a-type-read-inside-a-statement-misses-what-the-walk-applies-to-that-statement">B1155. A type read inside a statement misses what the walk applies to that statement<a class="headerlink" href="#b1155-a-type-read-inside-a-statement-misses-what-the-walk-applies-to-that-statement" title="Permanent link">&para;</a></h3>
+<h3 id="b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it">B1155. An expression read in place misses what the walk knows about it<a class="headerlink" href="#b1155-an-expression-read-in-place-misses-what-the-walk-knows-about-it" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">function f(array $arr): void {</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    /** @var non-empty-array&lt;string&gt; $arr */</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    strlen(array_pop($arr));   // hover on `$arr`: `array&lt;string&gt;`</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">function f(string $path): void {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    if (is_readable($path)) {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">        is_readable($path);   // in place: `bool`; assigned to a variable: `true`</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    }</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
 </code></pre></div>
-<p>Outside a diagnostic pass, a position inside a statement is resolved
-from the statements before it, so whatever the walk applies on entering
-that statement is missing: here the <code>@var</code> above it, and <code>array_pop($arr)</code>
-reads as <code>string|null</code> rather than <code>string</code>. A diagnostic pass reads the
-scope it recorded and gets it right. Reading every <code>assertType()</code>
-expression in place through <code>Backend::expression_type_at</code> instead of
-through an assigned variable shows the size of it: 673 assertions in 184
+<p><code>Backend::expression_type_at</code> resolves the expression with the generic
+resolver, reading each variable in it at its own position, while an
+assignment resolves its right-hand side inside the walk, against the
+scope the walk reached. So what the walk records about an expression
+rather than a variable (a call a condition proved, here) is missing in
+place. A <code>void</code> call also reads as <code>void</code> in place and as <code>null</code> once
+assigned. Reading every <code>assertType()</code> expression in place instead of
+through an assigned variable shows the size of it: 634 assertions in 169
 files of the ported suites come out differently, which is why the
 assertion runner still assigns to a variable.</p>
+<h3 id="b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object">B1159. <code>instanceof</code> on an entry keeps the shapes whose entry cannot be an object<a class="headerlink" href="#b1159-instanceof-on-an-entry-keeps-the-shapes-whose-entry-cannot-be-an-object" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param array{0: string}|array{0: Foo} $items */</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f(array $items): void {</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if ($items[0] instanceof Foo) {</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        $items;   // `array{0: string}|array{0: Foo}`, should be `array{0: Foo}`</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    }</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">}</span>
+</code></pre></div>
+<p>The shapes of a union are only told apart when the check and the entry
+are both scalars, so a class check never drops a shape whose entry is a
+string. A variable key (<code>$items[$i]</code>) does not reach the shapes at all.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue">B1153. A loop that replaces every element keeps the old element type after a <code>continue</code><a class="headerlink" href="#b1153-a-loop-that-replaces-every-element-keeps-the-old-element-type-after-a-continue" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/** @param list&lt;string|Foo&gt; $items */</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">function f(array $items, array $untyped): void {</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    foreach ($items as $i =&gt; $item) {</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">        if (!is_string($item)) { continue; }</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">        $items[$i] = new Foo();</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">    }</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">    $items;     // `list&lt;string|Foo&gt;`, should be `list&lt;Foo&gt;`</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">    foreach ($untyped as $i =&gt; $item) { $untyped[$i] = new Foo(); }</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x">    $untyped;   // `non-empty-array`, should be `array&lt;Foo&gt;`</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @param list&lt;string|Foo&gt; $items */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">function f(array $items, array $untyped): void {</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    foreach ($items as $i =&gt; $item) {</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">        if (!is_string($item)) { continue; }</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">        $items[$i] = new Foo();</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">    }</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">    $items;     // `list&lt;string|Foo&gt;`, should be `list&lt;Foo&gt;`</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">    foreach ($untyped as $i =&gt; $item) { $untyped[$i] = new Foo(); }</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">    $untyped;   // `non-empty-array`, should be `array&lt;Foo&gt;`</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>A loop that writes <code>$items[$i]</code> unconditionally already gives the new
 element type. At a <code>continue</code>, the element at the loop's own key is what
@@ -2062,20 +2028,20 @@ array is said to be non-empty although the loop may not have run.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <h3 id="b1148-a-variable-holding-from-of-a-known-value-has-no-members">B1148. A variable holding <code>from()</code> of a known value has no members<a class="headerlink" href="#b1148-a-variable-holding-from-of-a-known-value-has-no-members" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">enum Suit: string {</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    case Hearts = 'h';</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    case Spades = 's';</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    public function label(): string { return $this-&gt;name; }</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">}</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">function f(Card $card, string $raw): void {</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">    $a = Suit::from('h');</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="x">    $a-&gt;label();                       // type of $a could not be resolved</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">    $b = Suit::from($card-&gt;suit-&gt;value);</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="x">    $b-&gt;label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="x">    Suit::from('h')-&gt;label();          // works</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="x">    $c = Suit::from($raw);</span>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="x">    $c-&gt;label();                       // works, `$c` is `Suit`</span>
-<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">enum Suit: string {</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    case Hearts = 'h';</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    case Spades = 's';</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">    public function label(): string { return $this-&gt;name; }</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">}</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">function f(Card $card, string $raw): void {</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">    $a = Suit::from('h');</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x">    $a-&gt;label();                       // type of $a could not be resolved</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">    $b = Suit::from($card-&gt;suit-&gt;value);</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x">    $b-&gt;label();                       // same, `$b` is `Suit::Hearts|Suit::Spades`</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x">    Suit::from('h')-&gt;label();          // works</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x">    $c = Suit::from($raw);</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="x">    $c-&gt;label();                       // works, `$c` is `Suit`</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="x">}</span>
 </code></pre></div>
 <p>The case types themselves are right (an argument check prints them), and a
 variable narrowed to a case by <code>===</code> has its members, so the types
@@ -2088,8 +2054,8 @@ the narrowed ones are. Integer-backed enums are affected too.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types">B1156. <code>static&lt;K, V&gt;</code> far above a subclass's binding keeps the old types<a class="headerlink" href="#b1156-statick-v-far-above-a-subclasss-binding-keeps-the-old-types" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @extends Collection&lt;int, Price&gt; */</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">final class PriceCollection extends Collection {}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @extends Collection&lt;int, Price&gt; */</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">final class PriceCollection extends Collection {}</span>
 </code></pre></div>
 <p>A subclass that declares no templates takes the arguments of a <code>static&lt;…&gt;</code>
 return in place of its <code>@extends</code> binding when the method comes from the
