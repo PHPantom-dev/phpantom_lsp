@@ -394,9 +394,13 @@ fn atom_map_ty(m: &AtomMap<PhpType>) -> Sz {
 }
 
 fn assertions(v: &Vec<TypeAssertion>) -> Sz {
+    assertion_slots(v, v.capacity())
+}
+
+fn assertion_slots(v: &[TypeAssertion], capacity: usize) -> Sz {
     let mut z = Sz::default();
-    z.add(v.capacity() * size_of::<TypeAssertion>());
-    z.slot(v.capacity());
+    z.add(capacity * size_of::<TypeAssertion>());
+    z.slot(capacity);
     for a in v {
         z.add(a.param_name.capacity());
         z += ty(&a.asserted_type);
@@ -794,6 +798,7 @@ impl Audit {
         }
         self.p_types += opt_ty(&p.type_hint);
         self.p_types += opt_ty(&p.native_type_hint);
+        self.p_types += assertion_slots(&p.get_assertions, p.get_assertions.len());
         self.p_docs += s(&p.description);
         self.p_docs += see(&p.see_refs);
         self.p_docs += s(&p.deprecation_message);

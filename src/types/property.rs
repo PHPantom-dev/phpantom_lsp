@@ -87,6 +87,11 @@ pub struct PropertyInfo {
     /// `get` hook (or, for a virtual one, is nothing but the hook) instead
     /// of returning the value last written to it.
     pub has_hooks: bool,
+    /// The `@phpstan-assert` / `@psalm-assert` tags of the `get` hook, so
+    /// that reading the property in a condition narrows what they name the
+    /// way a call to an asserting method does.  Written above the hook, or
+    /// above the property when the hook carries none of its own.
+    pub get_assertions: Box<[TypeAssertion]>,
     /// Structured source for synthesized/model properties.
     pub source: Option<PropertySource>,
 }
@@ -334,6 +339,7 @@ impl PropertyInfo {
             is_virtual: true,
             is_write_only: false,
             has_hooks: false,
+            get_assertions: Box::default(),
             source: None,
         }
     }

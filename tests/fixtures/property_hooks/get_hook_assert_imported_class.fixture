@@ -1,0 +1,39 @@
+// test: a get hook's @phpstan-assert-if-true names a class through its own file's imports, read from another namespace
+// feature: completion
+// expect: libOnly(
+// expect_absent: globalOnly(
+---
+<?php
+
+namespace {
+    class Widget {
+        public function globalOnly(): void {}
+    }
+}
+
+namespace Lib {
+    class Widget {
+        public function libOnly(): void {}
+    }
+}
+
+namespace App {
+    use Lib\Widget;
+
+    class Holder {
+        public ?object $item = null;
+
+        public bool $ready {
+            /** @phpstan-assert-if-true Widget $this->item */
+            get => $this->item instanceof Widget;
+        }
+    }
+}
+
+namespace Caller {
+    function test(\App\Holder $holder): void {
+        if ($holder->ready) {
+            $holder->item-><>
+        }
+    }
+}

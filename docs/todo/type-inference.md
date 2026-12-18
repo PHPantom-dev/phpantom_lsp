@@ -1445,31 +1445,6 @@ and mir's `tests/fixtures/by-kind/invalid_argument/class_string_map_*.phpt`
 
 ---
 
-## T97. `@phpstan-assert` on a property hook
-
-**Impact: Low · Complexity: Medium**
-
-```php
-public bool $sponsored {
-    /** @phpstan-assert-if-true !null $this->sponsorName */
-    get => $this->sponsorName !== null;
-}
-
-if ($sponsor->sponsored) {
-    $sponsor->sponsorName;   // ?string, should be string
-}
-```
-
-A `get` hook can carry `@phpstan-assert-if-true` and friends (above the
-hook or above the property), so reading the property in a condition
-narrows what the tag names, the way a call to an asserting method does.
-The tags are not read there. PHPStan supports it, including tags on an
-interface's hook declaration (61027562a). The value is low until hooks are
-common. PHPStan's `property-hook-asserts.php` (5 of 19 lines pass) is the
-fixture to port.
-
----
-
 ## T98. A pipe into a type check does not narrow
 
 **Impact: Low · Complexity: Low**

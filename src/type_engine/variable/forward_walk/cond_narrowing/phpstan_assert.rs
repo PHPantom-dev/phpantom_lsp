@@ -42,13 +42,43 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
         }
         other => other,
     };
-    let call = match func_call_expr {
-        Expression::Call(c) => c,
-        _ => return,
-    };
-
     // Determine whether the function returned true in this branch.
     let function_returned_true = !(inverted ^ condition_negated);
+
+    let call = match func_call_expr {
+        Expression::Call(c) => c,
+        // Reading a hooked property runs its `get` hook, whose tags promise
+        // what a call to an asserting method would.
+        Expression::Access(access @ (Access::Property(_) | Access::NullSafeProperty(_))) => {
+            let (object, property, nullsafe) = match access {
+                Access::Property(fetch) => (fetch.object, &fetch.property, false),
+                Access::NullSafeProperty(fetch) => (fetch.object, &fetch.property, true),
+                _ => return,
+            };
+            let ClassLikeMemberSelector::Identifier(ident) = property else {
+                return;
+            };
+            if nullsafe && !function_returned_true {
+                return;
+            }
+            let scope_resolver = scope.snapshot_resolver();
+            let mut to_apply = Vec::new();
+            collect_receiver_member_assertions(
+                object,
+                ReceiverMember::Property {
+                    name: bytes_to_str(ident.value),
+                },
+                function_returned_true,
+                scope,
+                ctx,
+                &scope_resolver,
+                &mut to_apply,
+            );
+            apply_collected_assertions(to_apply, scope, ctx, &scope_resolver);
+            return;
+        }
+        _ => return,
+    };
 
     let scope_resolver = scope.snapshot_resolver();
 
@@ -211,176 +241,26 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             argument_list,
             ..
         }) => {
+            let ClassLikeMemberSelector::Identifier(ident) = method else {
+                return;
+            };
             // `$var?->method()` returns `null` for a `null` receiver, so
             // only the outcome where it returned `true` is the method's.
             if matches!(call, Call::NullSafeMethod(_)) && !function_returned_true {
                 return;
             }
-            // Instance method: `$var->method()` with `@phpstan-assert-if-true Type $this`.
-            // The receiver is any subject the scope can key, not just a
-            // bare local: `$this->scope->isInClass()` is the same promise
-            // about the same value, and the guard is written that way
-            // wherever the scope is held in a property.
-            let Some(receiver_var) = condition_facts::expr_to_subject_key(object) else {
-                return;
-            };
-            let method_name = match method {
-                ClassLikeMemberSelector::Identifier(ident) => bytes_to_str(ident.value).to_string(),
-                _ => return,
-            };
-            // A compound receiver is not a tracked local, so its type has
-            // to be brought into the scope before it can be read.
-            seed_synthetic_key_if_needed(&receiver_var, scope, ctx);
-            // Resolve the receiver's type to find the method's assertions.
-            let receiver_types = scope.get(&receiver_var).to_vec();
-            if receiver_types.is_empty() {
-                return;
-            }
-            // Collect assertions from all candidate classes.  What a class
-            // promises about a member or an argument is kept apart per
-            // receiver entry: a union receiver is only one of its classes,
-            // so the promise holds where it was that class.
-            let mut per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)> = Vec::new();
-            let mut class_entries = 0usize;
-            for (entry, rt) in receiver_types.iter().enumerate() {
-                // An intersection-typed receiver carries one entry per
-                // member, so the class each entry names is looked up
-                // rather than the joined `A&B` text, which is not a class.
-                let receiver = match resolve_receiver_class(rt, ctx) {
-                    Some(ci) => ci,
-                    None => {
-                        continue;
-                    }
-                };
-                class_entries += 1;
-                // Search the trait/parent chain for the method's assertions
-                // using raw class loads only (a full merge would poison the
-                // shared resolved-class cache mid-walk).
-                let (method, _) = match condition_facts::find_assertion_method_in_chain(
-                    &receiver,
-                    &method_name,
-                    ctx.file.class_loader,
-                    &mut Vec::new(),
-                    0,
-                ) {
-                    Some(found) => found,
-                    None => continue,
-                };
-                // The assertions name the receiver class's own templates
-                // (`Ok<TOk> $this`), which a `Result<int, string>` receiver
-                // fills in.
-                let receiver_subs = match rt.type_string.kind() {
-                    TypeKind::Generic(g) if !receiver.template_params.is_empty() => {
-                        crate::inheritance::build_generic_subs(&receiver, &g.args)
-                    }
-                    _ => HashMap::new(),
-                };
-                let assertions =
-                    merge_negated_exclusions(method.type_assertions(), function_returned_true);
-                let skip_negations = negations_are_disjunctive(&assertions, function_returned_true);
-                for assertion in assertions.iter() {
-                    let applies_positively = match assertion.kind {
-                        AssertionKind::IfTrue => function_returned_true,
-                        AssertionKind::IfFalse => !function_returned_true,
-                        AssertionKind::Always => continue,
-                    };
-                    if !applies_positively && (assertion.is_equality || skip_negations) {
-                        continue;
-                    }
-                    let should_exclude = assertion.negated ^ !applies_positively;
-                    let asserted_type = condition_facts::bind_call_templates(
-                        &assertion.asserted_type,
-                        method.template_params(),
-                        &TemplateCallee::of_method(&method),
-                        argument_list,
-                        &build_var_ctx("", ctx, &scope_resolver),
-                    );
-                    let asserted_type = if receiver_subs.is_empty() {
-                        asserted_type
-                    } else {
-                        crate::type_engine::type_ops::conditional::drop_intersected_supertypes(
-                            &asserted_type.substitute(&receiver_subs),
-                            ctx.file.class_loader,
-                        )
-                    };
-                    // Resolve `self`/`static`/`$this` in the asserted type
-                    // against the *declaring* class (e.g. `Decimal`), not the
-                    // enclosing class (e.g. `Monetary`).  Without this,
-                    // `@phpstan-assert-if-false self<true> $this` on
-                    // `Decimal::isZero()` would narrow $denominator to
-                    // `Monetary` instead of `Decimal`.
-                    let resolved_type = if asserted_type.contains_self_ref() {
-                        asserted_type.replace_self(&receiver.fqn())
-                    } else {
-                        asserted_type
-                    };
-                    if assertion.param_name == "$this" {
-                        // Narrows the receiver itself, as far as this entry
-                        // goes: on `ManyToOne|Other` each class's own tag
-                        // speaks for the path where the receiver was it.
-                        per_entry.push((
-                            entry,
-                            resolved_type,
-                            should_exclude,
-                            receiver_var.clone(),
-                        ));
-                    } else if let Some(member) = assertion.param_name.strip_prefix("$this->") {
-                        // `@phpstan-assert-if-true !null
-                        // $this->getTraitReflection()` on `isInTrait()` is a
-                        // promise about a member read off the *receiver*, so
-                        // at the call site the subject is that same read
-                        // through the variable the call was written on.
-                        per_entry.push((
-                            entry,
-                            resolved_type,
-                            should_exclude,
-                            format!("{receiver_var}->{member}"),
-                        ));
-                    } else {
-                        let mut arg_vars = condition_facts::find_assertion_arg_variables(
-                            argument_list,
-                            &assertion.param_name,
-                            &method.parameters,
-                        );
-                        if arg_vars.is_empty()
-                            && condition_facts::assertion_rules_out_null(
-                                &resolved_type,
-                                should_exclude,
-                            )
-                        {
-                            arg_vars.extend(condition_facts::null_fallback_assertion_arg(
-                                argument_list,
-                                &assertion.param_name,
-                                &method.parameters,
-                            ));
-                        }
-                        for arg_var in arg_vars {
-                            per_entry.push((entry, resolved_type.clone(), should_exclude, arg_var));
-                        }
-                    }
-                }
-            }
-            // The entries of an intersection are one object that is every
-            // member at once, so each member's promise holds outright.
-            let intersection = receiver_types
-                .iter()
-                .all(|rt| matches!(rt.type_string.kind(), TypeKind::Intersection(_)));
-            if class_entries <= 1 || intersection {
-                to_apply.extend(
-                    per_entry
-                        .into_iter()
-                        .map(|(_, asserted, exclude, target)| (asserted, exclude, target)),
-                );
-            } else {
-                apply_per_class_assertions(
-                    per_entry,
-                    class_entries,
-                    (&receiver_var, &receiver_types),
-                    scope,
-                    ctx,
-                    &scope_resolver,
-                );
-            }
+            collect_receiver_member_assertions(
+                object,
+                ReceiverMember::Method {
+                    name: bytes_to_str(ident.value),
+                    argument_list,
+                },
+                function_returned_true,
+                scope,
+                ctx,
+                &scope_resolver,
+                &mut to_apply,
+            );
         }
     }
 
@@ -390,6 +270,17 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
     // then ruled out of the `array<int>` the inclusion left, which shares
     // only `[]` with it.  Ruled out of the wider `array<mixed>` first, it
     // would have left a non-empty array for `int[]` to narrow.
+    apply_collected_assertions(to_apply, scope, ctx, &scope_resolver);
+}
+
+/// Apply what a condition's tags concluded, each to the scope key it is
+/// about.
+fn apply_collected_assertions(
+    mut to_apply: Vec<(crate::php_type::PhpType, bool, String)>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
+) {
     to_apply.sort_by_key(|(_, should_exclude, _)| *should_exclude);
     for (asserted_type, should_exclude, target_var) in to_apply {
         apply_assertion_to_key(
@@ -398,7 +289,213 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             should_exclude,
             scope,
             ctx,
-            &scope_resolver,
+            scope_resolver,
+        );
+    }
+}
+
+/// The member of a receiver whose tags a condition reads: a method it calls,
+/// or a property whose `get` hook it runs by reading it.
+enum ReceiverMember<'b> {
+    Method {
+        name: &'b str,
+        argument_list: &'b ArgumentList<'b>,
+    },
+    Property {
+        name: &'b str,
+    },
+}
+
+/// What a condition that read `member` off `object` proves, by the
+/// `-if-true` / `-if-false` tags the member carries on the receiver's class:
+/// `$var->method()` with `@phpstan-assert-if-true Type $this`, or
+/// `$sponsor->sponsored` whose `get` hook carries `@phpstan-assert-if-true
+/// !null $this->sponsorName`.  A hook takes no arguments, so its tags can
+/// only name the receiver and what is read off it.
+///
+/// The caller rules out a `?->` read in the branch where it was not `true`:
+/// a `null` receiver makes it `null` too, which says nothing of the member.
+fn collect_receiver_member_assertions(
+    object: &Expression<'_>,
+    member: ReceiverMember<'_>,
+    function_returned_true: bool,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
+    to_apply: &mut Vec<(crate::php_type::PhpType, bool, String)>,
+) {
+    use crate::types::AssertionKind;
+
+    // The receiver is any subject the scope can key, not just a bare local:
+    // `$this->scope->isInClass()` is the same promise about the same value,
+    // and the guard is written that way wherever the scope is held in a
+    // property.
+    let Some(receiver_var) = condition_facts::expr_to_subject_key(object) else {
+        return;
+    };
+    // A compound receiver is not a tracked local, so its type has to be
+    // brought into the scope before it can be read.
+    seed_synthetic_key_if_needed(&receiver_var, scope, ctx);
+    let receiver_types = scope.get(&receiver_var).to_vec();
+    if receiver_types.is_empty() {
+        return;
+    }
+    // Collect assertions from all candidate classes.  What a class promises
+    // about a member or an argument is kept apart per receiver entry: a
+    // union receiver is only one of its classes, so the promise holds where
+    // it was that class.
+    let mut per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)> = Vec::new();
+    let mut class_entries = 0usize;
+    for (entry, rt) in receiver_types.iter().enumerate() {
+        // An intersection-typed receiver carries one entry per member, so
+        // the class each entry names is looked up rather than the joined
+        // `A&B` text, which is not a class.
+        let Some(receiver) = resolve_receiver_class(rt, ctx) else {
+            continue;
+        };
+        class_entries += 1;
+        // Search the trait/parent chain for the member's assertions using
+        // raw class loads only (a full merge would poison the shared
+        // resolved-class cache mid-walk).
+        let (method, hook_assertions) = match member {
+            ReceiverMember::Method { name, .. } => {
+                match condition_facts::find_assertion_method_in_chain(
+                    &receiver,
+                    name,
+                    ctx.file.class_loader,
+                    &mut Vec::new(),
+                    0,
+                ) {
+                    Some((method, _)) => (Some(method), None),
+                    None => continue,
+                }
+            }
+            ReceiverMember::Property { name } => {
+                match condition_facts::find_property_assertions_in_chain(
+                    &receiver,
+                    name,
+                    ctx.file.class_loader,
+                    &mut Vec::new(),
+                    0,
+                ) {
+                    Some(found) => (None, Some(found)),
+                    None => continue,
+                }
+            }
+        };
+        let tags: &[crate::types::TypeAssertion] = match (&method, &hook_assertions) {
+            (Some(method), _) => method.type_assertions(),
+            (None, Some(found)) => found,
+            (None, None) => continue,
+        };
+        // The assertions name the receiver class's own templates (`Ok<TOk>
+        // $this`), which a `Result<int, string>` receiver fills in.
+        let receiver_subs = match rt.type_string.kind() {
+            TypeKind::Generic(g) if !receiver.template_params.is_empty() => {
+                crate::inheritance::build_generic_subs(&receiver, &g.args)
+            }
+            _ => HashMap::new(),
+        };
+        let assertions = merge_negated_exclusions(tags, function_returned_true);
+        let skip_negations = negations_are_disjunctive(&assertions, function_returned_true);
+        for assertion in assertions.iter() {
+            let applies_positively = match assertion.kind {
+                AssertionKind::IfTrue => function_returned_true,
+                AssertionKind::IfFalse => !function_returned_true,
+                AssertionKind::Always => continue,
+            };
+            if !applies_positively && (assertion.is_equality || skip_negations) {
+                continue;
+            }
+            let should_exclude = assertion.negated ^ !applies_positively;
+            let asserted_type = match (&method, &member) {
+                (Some(method), ReceiverMember::Method { argument_list, .. }) => {
+                    condition_facts::bind_call_templates(
+                        &assertion.asserted_type,
+                        method.template_params(),
+                        &TemplateCallee::of_method(method),
+                        argument_list,
+                        &build_var_ctx("", ctx, scope_resolver),
+                    )
+                }
+                _ => assertion.asserted_type.clone(),
+            };
+            let asserted_type = if receiver_subs.is_empty() {
+                asserted_type
+            } else {
+                crate::type_engine::type_ops::conditional::drop_intersected_supertypes(
+                    &asserted_type.substitute(&receiver_subs),
+                    ctx.file.class_loader,
+                )
+            };
+            // Resolve `self`/`static`/`$this` in the asserted type against
+            // the *declaring* class (e.g. `Decimal`), not the enclosing class
+            // (e.g. `Monetary`).  Without this, `@phpstan-assert-if-false
+            // self<true> $this` on `Decimal::isZero()` would narrow
+            // $denominator to `Monetary` instead of `Decimal`.
+            let resolved_type = if asserted_type.contains_self_ref() {
+                asserted_type.replace_self(&receiver.fqn())
+            } else {
+                asserted_type
+            };
+            if assertion.param_name == "$this" {
+                // Narrows the receiver itself, as far as this entry goes: on
+                // `ManyToOne|Other` each class's own tag speaks for the path
+                // where the receiver was it.
+                per_entry.push((entry, resolved_type, should_exclude, receiver_var.clone()));
+            } else if let Some(path) = assertion.param_name.strip_prefix("$this->") {
+                // `@phpstan-assert-if-true !null $this->getTraitReflection()`
+                // on `isInTrait()` is a promise about a member read off the
+                // *receiver*, so at the call site the subject is that same
+                // read through the variable the call was written on.
+                per_entry.push((
+                    entry,
+                    resolved_type,
+                    should_exclude,
+                    format!("{receiver_var}->{path}"),
+                ));
+            } else if let (Some(method), ReceiverMember::Method { argument_list, .. }) =
+                (&method, &member)
+            {
+                let mut arg_vars = condition_facts::find_assertion_arg_variables(
+                    argument_list,
+                    &assertion.param_name,
+                    &method.parameters,
+                );
+                if arg_vars.is_empty()
+                    && condition_facts::assertion_rules_out_null(&resolved_type, should_exclude)
+                {
+                    arg_vars.extend(condition_facts::null_fallback_assertion_arg(
+                        argument_list,
+                        &assertion.param_name,
+                        &method.parameters,
+                    ));
+                }
+                for arg_var in arg_vars {
+                    per_entry.push((entry, resolved_type.clone(), should_exclude, arg_var));
+                }
+            }
+        }
+    }
+    // The entries of an intersection are one object that is every member at
+    // once, so each member's promise holds outright.
+    let intersection = receiver_types
+        .iter()
+        .all(|rt| matches!(rt.type_string.kind(), TypeKind::Intersection(_)));
+    if class_entries <= 1 || intersection {
+        to_apply.extend(
+            per_entry
+                .into_iter()
+                .map(|(_, asserted, exclude, target)| (asserted, exclude, target)),
+        );
+    } else {
+        apply_per_class_assertions(
+            per_entry,
+            class_entries,
+            (&receiver_var, &receiver_types),
+            scope,
+            ctx,
+            scope_resolver,
         );
     }
 }

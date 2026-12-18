@@ -511,6 +511,77 @@ pub(crate) fn find_method_in_chain_where(
     None
 }
 
+/// The `@phpstan-assert` tags of the `get` hook of `property_name`, found
+/// the way [`find_assertion_method_in_chain`] finds a method's: the class's
+/// own declaration, then its traits, parent chain and interfaces, so that a
+/// class implementing an interface's hooked property without tags of its own
+/// keeps the interface's.  Templates an ancestor's tags name are bound
+/// through `class`'s `@extends` / `@implements`.
+pub(in crate::type_engine) fn find_property_assertions_in_chain(
+    class: &ClassInfo,
+    property_name: &str,
+    class_loader: &ResolvedClassLoader<'_>,
+    visited: &mut Vec<Atom>,
+    depth: usize,
+) -> Option<Box<[TypeAssertion]>> {
+    if depth > 15 {
+        return None;
+    }
+    let fqn = class.fqn();
+    if visited.contains(&fqn) {
+        return None;
+    }
+    visited.push(fqn);
+
+    if let Some(property) = class.properties.iter().find(|p| p.name == property_name)
+        && !property.get_assertions.is_empty()
+    {
+        return Some(property.get_assertions.clone());
+    }
+    for trait_name in &class.used_traits {
+        if let Some(trait_class) = class_loader(Fqn::new(trait_name))
+            && let Some(found) = find_property_assertions_in_chain(
+                &trait_class,
+                property_name,
+                class_loader,
+                visited,
+                depth + 1,
+            )
+        {
+            return Some(found);
+        }
+    }
+    let ancestors = class
+        .parent_class
+        .iter()
+        .chain(class.interfaces.iter());
+    for ancestor_name in ancestors {
+        let Some(ancestor) = class_loader(Fqn::new(ancestor_name)) else {
+            continue;
+        };
+        let Some(mut found) = find_property_assertions_in_chain(
+            &ancestor,
+            property_name,
+            class_loader,
+            visited,
+            depth + 1,
+        ) else {
+            continue;
+        };
+        if !ancestor.template_params.is_empty() {
+            let subs =
+                crate::inheritance::build_substitution_map(class, &ancestor, &Default::default());
+            if !subs.is_empty() {
+                for assertion in found.iter_mut() {
+                    assertion.asserted_type = assertion.asserted_type.substitute(&subs);
+                }
+            }
+        }
+        return Some(found);
+    }
+    None
+}
+
 /// Map a bare scalar / pseudo-type to the type-guard kind that narrows it.
 ///
 /// So `@phpstan-assert string $x` (PHPUnit's `assertIsString`) narrows like

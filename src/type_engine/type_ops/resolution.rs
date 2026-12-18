@@ -252,6 +252,7 @@ fn type_hint_to_classes_typed_depth(
                             is_virtual: true,
                             is_write_only: false,
                             has_hooks: false,
+                            get_assertions: Box::default(),
                             source: None,
                         })
                     })

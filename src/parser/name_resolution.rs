@@ -924,6 +924,17 @@ impl Backend {
     ) {
         let not_a_class = |name: &str| skip_names.iter().any(|skipped| skipped == name);
         for prop in class.properties.make_mut() {
+            if !prop.get_assertions.is_empty() {
+                let mut assertions = prop.get_assertions.clone();
+                if qualify_in_place(
+                    assertions
+                        .iter_mut()
+                        .map(|assertion| &mut assertion.asserted_type),
+                    resolver,
+                ) {
+                    Arc::make_mut(prop).get_assertions = assertions;
+                }
+            }
             let Some(hint) = prop.type_hint.as_ref() else {
                 continue;
             };

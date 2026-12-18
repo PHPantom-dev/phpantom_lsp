@@ -1260,6 +1260,15 @@ class AssertNarrowingDemo
 
         return '';
     }
+
+    // A property hook's `get` carries the tags too, so reading the
+    // property in a condition narrows what they name.
+    public function hookAssert(Scaffolding\RockCrate $crate): void
+    {
+        if ($crate->filled) {                                 // @phpstan-assert-if-true !null $this->content
+            $crate->content->crush();                         // Scaffolding\Rock, not ?Scaffolding\Rock
+        }
+    }
 }
 
 

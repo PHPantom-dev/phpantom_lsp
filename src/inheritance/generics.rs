@@ -366,6 +366,11 @@ pub(crate) fn apply_substitution_to_property(
     if let Some(ref mut hint) = property.type_hint {
         *hint = hint.substitute(subs);
     }
+    if !property.get_assertions.is_empty() {
+        for assertion in property.get_assertions.iter_mut() {
+            assertion.asserted_type = assertion.asserted_type.substitute(subs);
+        }
+    }
 }
 
 /// Whether [`apply_substitution_to_method`] would rewrite anything in
@@ -416,7 +421,8 @@ pub(crate) fn method_references_params(method: &MethodInfo, template_params: &[S
 }
 
 /// Whether [`apply_substitution_to_property`] would rewrite `property`'s
-/// type hint given a substitution keyed by `template_params`.
+/// type hint or `get` hook assertions given a substitution keyed by
+/// `template_params`.
 pub(crate) fn property_references_params(
     property: &PropertyInfo,
     template_params: &[String],
@@ -428,6 +434,11 @@ pub(crate) fn property_references_params(
         .type_hint
         .as_ref()
         .is_some_and(|h| h.references_any_template_param(template_params))
+        || property.get_assertions.iter().any(|assertion| {
+            assertion
+                .asserted_type
+                .references_any_template_param(template_params)
+        })
 }
 
 /// Fill in every template parameter of `source` that `subs` leaves

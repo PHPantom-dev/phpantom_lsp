@@ -313,6 +313,7 @@ fn push_promoted_properties<'a>(
             is_virtual: false,
             is_write_only: false,
             has_hooks: param.hooks.is_some(),
+            get_assertions: Box::default(),
             source: Some(PropertySource::PromotedParameter),
         });
     }

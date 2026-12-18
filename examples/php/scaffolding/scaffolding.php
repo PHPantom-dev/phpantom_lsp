@@ -2478,6 +2478,17 @@ function pickRockOrBanana(): Rock|Banana
     return new Rock();
 }
 
+/** A crate that may still be empty; reading `$filled` says whether it is not. */
+class RockCrate
+{
+    public ?Rock $content = null;
+
+    /** @phpstan-assert-if-true !null $this->content */
+    public bool $filled {
+        get => $this->content !== null;
+    }
+}
+
 /** Its one method never returns, so calling it ends the code path. */
 class DemoAborter
 {

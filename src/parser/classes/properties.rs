@@ -51,6 +51,21 @@ pub(super) fn extract_property(
         }
     }
 
+    // The `get` hook's own `@phpstan-assert` tags, read before the
+    // property's docblock, which only stands in for a hook without any.
+    let mut get_assertions = match (property, doc_ctx) {
+        (Property::Hooked(hooked), Some(ctx)) => hooked
+            .hook_list
+            .hooks
+            .iter()
+            .find(|hook| hook.name.value.eq_ignore_ascii_case(b"get"))
+            .and_then(|hook| docblock::get_docblock_text_for_node(ctx.trivias, ctx.content, hook))
+            .and_then(docblock::parse_docblock_for_tags)
+            .map(|info| docblock::extract_type_assertions_from_info(&info))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+
     // Apply PHPDoc `@var` override, `@deprecated`, `@see`, and description
     // for each property.
     if let Some(ctx) = doc_ctx
@@ -58,6 +73,12 @@ pub(super) fn extract_property(
             docblock::get_docblock_text_for_node(ctx.trivias, ctx.content, member)
     {
         let info = docblock::parse_docblock_for_tags(doc_text);
+        if get_assertions.is_empty()
+            && matches!(property, Property::Hooked(_))
+            && let Some(info) = info.as_ref()
+        {
+            get_assertions = docblock::extract_type_assertions_from_info(info);
+        }
         let docblock_msg = info
             .as_ref()
             .and_then(docblock::extract_deprecation_message_from_info);
@@ -118,6 +139,13 @@ pub(super) fn extract_property(
             &mut prop_infos,
             merge_deprecation_info(None, prop_attr_lists, Some(ctx)),
         );
+    }
+
+    if !get_assertions.is_empty() {
+        let get_assertions: Box<[TypeAssertion]> = get_assertions.into();
+        for prop in &mut prop_infos {
+            prop.get_assertions = get_assertions.clone();
+        }
     }
 
     prop_infos
@@ -184,6 +212,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
             is_virtual: false,
             is_write_only: false,
             has_hooks,
+            get_assertions: Box::default(),
             source: default_value.map(|value| PropertySource::DeclaredDefault { value }),
         });
     };

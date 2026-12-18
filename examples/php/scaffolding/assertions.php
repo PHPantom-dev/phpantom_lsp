@@ -549,6 +549,11 @@ function runDemoAssertions(): void
     assert(Scaffolding\isNotRock(new Scaffolding\Rock()) === false, 'Scaffolding\isNotRock(Scaffolding\Rock) must return false');
     assert(Scaffolding\isNotRock(new Scaffolding\Banana()) === true, 'Scaffolding\isNotRock(Scaffolding\Banana) must return true');
 
+    $crate = new Scaffolding\RockCrate();
+    assert($crate->filled === false, 'An empty Scaffolding\RockCrate must not be filled');
+    $crate->content = new Scaffolding\Rock();
+    assert($crate->filled === true && $crate->content->crush() === 'smash!', 'A filled Scaffolding\RockCrate must hold a Scaffolding\Rock');
+
     // ── Static assert functions ─────────────────────────────────────────
     $unknown2 = new Scaffolding\Rock();
     Scaffolding\StaticAssert::assertRock($unknown2);
