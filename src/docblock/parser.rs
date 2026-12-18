@@ -172,6 +172,8 @@ pub struct AssertTagInfo {
 pub struct TypeAliasTagInfo {
     pub alias: String,
     pub definition: String,
+    /// The parameters of a generic alias (`@phpstan-type Pair<A, B = A>`).
+    pub params: Vec<TemplateTagValue>,
 }
 
 /// A `@phpstan-import-type Alias from Source as Local` declaration.
@@ -424,12 +426,21 @@ fn collect_tags(document: &Document<'_>, docblock: &str, base_offset: u32) -> Do
             Element::Tag(tag) => {
                 seen_tag = true;
                 let value_span = value_span(tag, docblock, base_offset);
+                let kind = tag_kind(tag);
+                let description = source_text(docblock, base_offset, value_span);
+                let mut value = tag_value_info(&tag.value, docblock, base_offset);
+                if kind == TagKind::TypeAlias
+                    && matches!(value, TagValueInfo::Unstructured)
+                    && let Some(alias) = generic_type_alias_info(&description)
+                {
+                    value = TagValueInfo::TypeAlias(alias);
+                }
                 tags.push(TagInfo {
                     name: crate::atom::bytes_to_str(tag.name.value).to_owned(),
-                    kind: tag_kind(tag),
+                    kind,
                     vendor: tag.vendor,
-                    description: source_text(docblock, base_offset, value_span),
-                    value: tag_value_info(&tag.value, docblock, base_offset),
+                    description,
+                    value,
                     span: tag.span(),
                     description_span: value_span,
                 });
@@ -451,6 +462,131 @@ fn collect_tags(document: &Document<'_>, docblock: &str, base_offset: u32) -> Do
     };
 
     DocblockInfo { description, tags }
+}
+
+/// Read a generic alias, `Name<T of Bound = Default, …> Definition`, whose
+/// parameter list the grammar does not know.
+///
+/// The definition after the list is handed back to the grammar, so it is
+/// split from any trailing prose the same way a plain alias's is.
+fn generic_type_alias_info(value: &str) -> Option<TypeAliasTagInfo> {
+    let value = collapse_newlines(value.trim());
+    let name_end = value
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()))
+        .unwrap_or(value.len());
+    let (alias, rest) = value.split_at(name_end);
+    if alias.is_empty() || alias.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let rest = rest.trim_start().strip_prefix('<')?;
+    let close = top_level_position(rest, |c| c == '>')?;
+    let params = split_top_level_commas(&rest[..close])
+        .into_iter()
+        .map(type_alias_param)
+        .collect::<Option<Vec<_>>>()?;
+    if params.is_empty() {
+        return None;
+    }
+    let definition = rest[close + 1..].trim_start();
+    let definition = definition
+        .strip_prefix('=')
+        .unwrap_or(definition)
+        .trim_start();
+    if definition.is_empty() {
+        return None;
+    }
+    let reparsed = parse_docblock_for_tags(&format!("/** @phpstan-type {alias} {definition} */"))?;
+    let TagValueInfo::TypeAlias(plain) = reparsed.tags.into_iter().next()?.value else {
+        return None;
+    };
+    Some(TypeAliasTagInfo {
+        alias: plain.alias,
+        definition: plain.definition,
+        params,
+    })
+}
+
+/// One `T of Bound = Default` entry of a generic alias's parameter list.
+fn type_alias_param(text: &str) -> Option<TemplateTagValue> {
+    let text = text.trim();
+    let text = ["covariant ", "contravariant "]
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix))
+        .unwrap_or(text)
+        .trim_start();
+    let name_end = text
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()))
+        .unwrap_or(text.len());
+    let (name, rest) = text.split_at(name_end);
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let (constraint, default) = match top_level_position(rest, |c| c == '=') {
+        Some(eq) => (rest[..eq].trim_end(), Some(rest[eq + 1..].trim())),
+        None => (rest, None),
+    };
+    let bound = if constraint.is_empty() {
+        None
+    } else {
+        let bound = constraint
+            .strip_prefix("of ")
+            .or_else(|| constraint.strip_prefix("as "))?
+            .trim();
+        Some(bound.to_owned())
+    };
+    if default.is_some_and(str::is_empty) || bound.as_deref().is_some_and(str::is_empty) {
+        return None;
+    }
+    Some(TemplateTagValue {
+        name: name.to_owned(),
+        bound,
+        default: default.map(str::to_owned),
+    })
+}
+
+/// The byte offset of the first character `is_target` accepts that is not
+/// nested inside brackets or a quoted string.  A `>` closes the list it is
+/// looked for in, so it only counts as a bracket once a `<` has opened one.
+fn top_level_position(text: &str, is_target: impl Fn(char) -> bool) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut prev = '\0';
+    for (i, c) in text.char_indices() {
+        if let Some(q) = quote {
+            if c == q && prev != '\\' {
+                quote = None;
+            }
+            prev = c;
+            continue;
+        }
+        if depth == 0 && is_target(c) && !(c == '>' && prev == '-') {
+            return Some(i);
+        }
+        match c {
+            '\'' | '"' => quote = Some(c),
+            '<' | '{' | '(' | '[' => depth += 1,
+            '>' if prev != '-' => depth = depth.saturating_sub(1),
+            '}' | ')' | ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        prev = c;
+    }
+    None
+}
+
+/// Split `text` at the commas that are not nested inside brackets.
+fn split_top_level_commas(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut rest = text;
+    while let Some(comma) = top_level_position(rest, |c| c == ',') {
+        parts.push(&rest[..comma]);
+        rest = &rest[comma + 1..];
+    }
+    if !rest.trim().is_empty() {
+        parts.push(rest);
+    }
+    parts
 }
 
 /// Intern the pieces the PHPDoc grammar identified in a tag value.
@@ -664,6 +800,7 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
         TagValue::TypeAlias(value) => TagValueInfo::TypeAlias(TypeAliasTagInfo {
             alias: crate::atom::bytes_to_str(value.alias.value).to_owned(),
             definition: type_text(docblock, base_offset, value.r#type.span()),
+            params: Vec::new(),
         }),
         TagValue::TypeAliasImport(value) => TagValueInfo::TypeAliasImport(TypeAliasImportTagInfo {
             imported: crate::atom::bytes_to_str(value.imported_alias.value).to_owned(),
@@ -1302,6 +1439,37 @@ mod tests {
         assert_eq!(import.imported, "Id");
         assert_eq!(import.from, "\\App\\Calc");
         assert_eq!(import.local.as_deref(), Some("Key"));
+    }
+
+    #[test]
+    fn generic_type_alias_reports_its_parameters() {
+        let doc = "/**\n * @phpstan-type Map<TKey of array-key, TValue = list<int>> = array<\n *     TKey,\n *     TValue\n * > the map\n * @psalm-type Pair<A, B = A> array{A, B}\n */";
+        let info = parse_docblock_for_tags(doc).expect("should parse");
+
+        let TagValueInfo::TypeAlias(map) = &info.tags[0].value else {
+            panic!("expected a structured type alias: {:?}", info.tags[0].value);
+        };
+        assert_eq!(map.alias, "Map");
+        assert_eq!(map.definition, "array<TKey, TValue>");
+        let params: Vec<_> = map
+            .params
+            .iter()
+            .map(|p| (p.name.as_str(), p.bound.as_deref(), p.default.as_deref()))
+            .collect();
+        assert_eq!(
+            params,
+            [
+                ("TKey", Some("array-key"), None),
+                ("TValue", None, Some("list<int>")),
+            ]
+        );
+
+        let TagValueInfo::TypeAlias(pair) = &info.tags[1].value else {
+            panic!("expected a structured type alias: {:?}", info.tags[1].value);
+        };
+        assert_eq!(pair.alias, "Pair");
+        assert_eq!(pair.definition, "array{A, B}");
+        assert_eq!(pair.params[1].default.as_deref(), Some("A"));
     }
 
     #[test]

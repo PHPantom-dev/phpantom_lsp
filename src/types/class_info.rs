@@ -33,10 +33,17 @@ pub struct ExtractedMembers {
 pub enum TypeAliasDef {
     /// A locally defined type alias (via `@phpstan-type` / `@psalm-type`).
     ///
-    /// The `PhpType` is the fully parsed definition. For example,
+    /// `body` is the fully parsed definition. For example,
     /// `@phpstan-type UserData array{name: string, email: string}` produces
-    /// `Local(PhpType::parse("array{name: string, email: string}"))`.
-    Local(PhpType),
+    /// a `body` of `array{name: string, email: string}` and no `params`.
+    ///
+    /// A generic alias (`@phpstan-type Pair<A, B> array{A, B}`) lists its
+    /// parameters, which the arguments of a use (`Pair<int, string>`)
+    /// replace in `body`.
+    Local {
+        body: PhpType,
+        params: Vec<TypeAliasParam>,
+    },
 
     /// An imported type alias (via `@phpstan-import-type` / `@psalm-import-type`).
     ///
@@ -51,6 +58,14 @@ pub enum TypeAliasDef {
         /// The alias name in the source class.
         original_name: String,
     },
+}
+
+/// A parameter of a generic type alias: `T of Bound = Default`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeAliasParam {
+    pub name: Atom,
+    pub bound: Option<PhpType>,
+    pub default: Option<PhpType>,
 }
 
 /// A trait `insteadof` adaptation.

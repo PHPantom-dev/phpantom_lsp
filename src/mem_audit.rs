@@ -878,7 +878,17 @@ impl Audit {
         self.cls_aliases += map_buckets::<Atom, TypeAliasDef>(c.type_aliases.capacity());
         for v in c.type_aliases.values() {
             match v {
-                TypeAliasDef::Local(t) => self.cls_aliases += ty(t),
+                TypeAliasDef::Local { body, params } => {
+                    self.cls_aliases += ty(body);
+                    let mut z = Sz::default();
+                    z.add(params.capacity() * size_of::<crate::types::TypeAliasParam>());
+                    self.cls_aliases += z;
+                    for param in params {
+                        for t in param.bound.iter().chain(param.default.iter()) {
+                            self.cls_aliases += ty(t);
+                        }
+                    }
+                }
                 TypeAliasDef::Import {
                     source_class,
                     original_name,

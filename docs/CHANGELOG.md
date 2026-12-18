@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`class_alias()` names.** A name that `class_alias()` gives a class now reads as that class: the name itself completes where a class name of that kind is expected, its members complete, hover and go-to-definition show the class, it and a class that extends or implements it are accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.
 - **Globals at the top level of a file.** A file's top level now reads a global the project's `@global` tags document, such as `$OUTPUT` after a Moodle script includes `config.php`, with the type the tags give it until the file assigns it. A `@var` above the read still wins.
 - **Globals typed from what they are assigned.** A global no `@global` tag documents now takes the type the project assigns it, at the top level of a file or in a function that imports it with `global`, such as Moodle's `$CFG` and `$DB`. A tag still wins where there is one.
+- **Generic type aliases.** A `@phpstan-type` or `@psalm-type` alias can take parameters, such as `@phpstan-type Pair<A, B = A> array{A, B}`, and `Pair<int, string>` stands for the alias with the arguments in their place, a missing one taking its default. This works for imported aliases too, and with a method's own template as an argument.
 
 #### Testing
 

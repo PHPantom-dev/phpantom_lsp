@@ -3052,6 +3052,7 @@ class CollectionForeachDemo
  * @phpstan-type UserData array{name: string, email: string, pen: Scaffolding\Pen}
  * @phpstan-type StatusInfo array{code: int, label: string, owner: Scaffolding\User}
  * @phpstan-type UserList array<int, Profile>
+ * @phpstan-type Pair<TFirst, TSecond = TFirst> array{first: TFirst, second: TSecond}
  */
 class TypeAliasDemo
 {
@@ -3069,6 +3070,23 @@ class TypeAliasDemo
         foreach ($this->getUsers() as $user) {
             $user->getDisplayName();      // UserList → array<int, Profile> → Profile
         }
+
+        // A generic alias takes arguments, and a missing one its default
+        $pair = $this->getPenAndOwner();
+        $pair['second']->getEmail();      // Pair<Pen, User> → array{first: Pen, second: User}
+        $this->getTwoPens()['second']->color(); // Pair<Pen> → second defaults to Pen
+    }
+
+    /** @return Pair<Scaffolding\Pen, Scaffolding\User> */
+    public function getPenAndOwner(): array
+    {
+        return ['first' => new Scaffolding\Pen(), 'second' => new Scaffolding\User('Alice', 'alice@example.com')];
+    }
+
+    /** @return Pair<Scaffolding\Pen> */
+    public function getTwoPens(): array
+    {
+        return ['first' => new Scaffolding\Pen(), 'second' => new Scaffolding\Pen()];
     }
 
     /** @return UserData */

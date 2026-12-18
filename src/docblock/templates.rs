@@ -13,7 +13,7 @@ use super::tag_kind::TagKind;
 use super::parser::{DocblockInfo, TagInfo, TagValueInfo, parse_docblock_for_tags};
 use crate::atom::atom;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{TemplateVariance, TypeAliasDef};
+use crate::types::{TemplateVariance, TypeAliasDef, TypeAliasParam};
 use crate::util::strip_fqn_prefix;
 
 // ─── Template Parameters ────────────────────────────────────────────────────
@@ -358,9 +358,21 @@ pub fn extract_type_aliases_from_info(info: &DocblockInfo) -> HashMap<String, Ty
         match &tag.value {
             // Local alias: `@phpstan-type AliasName = Definition`.
             TagValueInfo::TypeAlias(alias) => {
+                let params = alias
+                    .params
+                    .iter()
+                    .map(|param| TypeAliasParam {
+                        name: crate::atom::atom(&param.name),
+                        bound: param.bound.as_deref().map(PhpType::parse),
+                        default: param.default.as_deref().map(PhpType::parse),
+                    })
+                    .collect();
                 aliases.insert(
                     alias.alias.clone(),
-                    TypeAliasDef::Local(PhpType::parse(&alias.definition)),
+                    TypeAliasDef::Local {
+                        body: PhpType::parse(&alias.definition),
+                        params,
+                    },
                 );
             }
             // Imported alias: `@phpstan-import-type Name from Class as Local`.

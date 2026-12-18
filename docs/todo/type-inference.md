@@ -1208,35 +1208,6 @@ Larastan fixtures mark it with this item's title.
 
 ---
 
-## T88. Generic `@phpstan-type` aliases
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/**
- * @phpstan-type Pair<TFirst, TSecond> array{first: TFirst, second: TSecond}
- * @phpstan-type WithDefault<T = string> array{value: T}
- */
-class Holder
-{
-    /** @param Pair<string, int> $pair */
-    public function doFoo(array $pair): void {}   // should be array{first: string, second: int}
-}
-```
-
-An alias cannot take parameters: `TypeAliasDef::Local` holds a single
-`PhpType` (`src/types/class_info.rs:39`), so `Pair<string, int>` is not
-read as the alias applied to two arguments. PHPStan (575f03894) lets an
-alias declare parameters with bounds and defaults, and substitutes the
-arguments where it is used, including through a template of the method
-(`@param MyType<U> $case`). Store the parameter list with the local alias
-and substitute the arguments in the expansion
-(`src/type_engine/type_ops/aliases.rs`), filling omitted ones from their
-defaults as T85 does for class templates. PHPStan's
-`generic-type-aliases.php` (5 of 59 lines pass) is the fixture to port.
-
----
-
 ## T89. `@phpstan-type` and `@phpstan-import-type` above a function or method
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -1292,7 +1263,12 @@ type node of its own since 95f2662c0 (`src/php_type/recursive.rs`), so
 the expander can emit that at the point of recursion instead of `mixed`.
 The changelog entry "A recursive `@phpstan-type` alias is `mixed`" should
 be revised when this lands. PHPStan's `recursive-type-aliases.php` (0 of 14
-lines pass) is the fixture to port.
+lines pass) is the fixture to port. A generic alias that names itself
+(`@phpstan-type Tree<T> array{value: T, children: list<Tree<T>>}`) is
+`mixed` the same way, and the lines of the ported
+`generic-type-aliases.php` marked with this item's title cover it,
+including arguments that change from one level to the next
+(`Swapped<A, B> array{A, list<Swapped<B, A>>}`).
 
 ---
 

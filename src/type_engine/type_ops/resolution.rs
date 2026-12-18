@@ -401,12 +401,18 @@ fn resolve_named_type(
     }
 
     // ── Type alias resolution ──────────────────────────────────────
-    if let Some(alias_type) = resolve_type_alias_typed(
-        &PhpType::named(atom(name)),
-        owning_class_name,
-        all_classes,
-        class_loader,
-    ) {
+    // A generic alias takes the arguments (`Pair<int, string>`).  Copying
+    // them is left to the rare name that is one.
+    let alias_use = if generic_args.is_empty()
+        || !super::aliases::names_type_alias(name, owning_class_name, all_classes)
+    {
+        PhpType::named(atom(name))
+    } else {
+        PhpType::generic_atom(atom(name), generic_args.to_vec())
+    };
+    if let Some(alias_type) =
+        resolve_type_alias_typed(&alias_use, owning_class_name, all_classes, class_loader)
+    {
         return type_hint_to_classes_typed_depth(
             &alias_type,
             owning_class_name,

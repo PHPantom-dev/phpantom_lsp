@@ -1168,6 +1168,11 @@ function runDemoAssertions(): void
     assert(is_int($statusInfo['code']), 'StatusInfo["code"] must be int');
     assert($statusInfo['owner'] instanceof Scaffolding\User, 'StatusInfo["owner"] must be Scaffolding\User');
 
+    $pair = $aliasDemo->getPenAndOwner();
+    assert($pair['first'] instanceof Scaffolding\Pen, 'Pair<Pen, User>["first"] must be Scaffolding\Pen');
+    assert($pair['second'] instanceof Scaffolding\User, 'Pair<Pen, User>["second"] must be Scaffolding\User');
+    assert($aliasDemo->getTwoPens()['second'] instanceof Scaffolding\Pen, 'Pair<Pen>["second"] must default to Scaffolding\Pen');
+
     $importDemo = new TypeAliasImportDemo();
     $imported = $importDemo->fetchUser();
     assert($imported['pen'] instanceof Scaffolding\Pen, 'Imported UserData["pen"] must be Scaffolding\Pen');

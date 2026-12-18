@@ -469,9 +469,22 @@ impl Backend {
                             *source_class = resolved_class;
                         }
                     }
-                    TypeAliasDef::Local(php_type) => {
-                        // Local alias — resolve class names within the type.
-                        qualify_in_place([php_type], &resolver);
+                    TypeAliasDef::Local { body, params } if params.is_empty() => {
+                        qualify_in_place([body], &resolver);
+                    }
+                    // A generic alias's parameters are names of its own,
+                    // not classes.
+                    TypeAliasDef::Local { body, params } => {
+                        let mut alias_skip = skip_names.clone();
+                        alias_skip.extend(params.iter().map(|p| p.name.to_string()));
+                        let resolver = scope.type_resolver(&alias_skip);
+                        qualify_in_place([body], &resolver);
+                        for param in params.iter_mut() {
+                            qualify_in_place(
+                                param.bound.iter_mut().chain(param.default.iter_mut()),
+                                &resolver,
+                            );
+                        }
                     }
                 }
             }

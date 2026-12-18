@@ -1342,7 +1342,7 @@ mod docblock_parsing {
         expected: &str,
     ) {
         match aliases.get(name) {
-            Some(TypeAliasDef::Local(php_type)) => {
+            Some(TypeAliasDef::Local { body: php_type, .. }) => {
                 assert_eq!(
                     php_type.to_string(),
                     expected,
@@ -1377,7 +1377,7 @@ mod docblock_parsing {
                     "alias '{name}' original_name mismatch"
                 );
             }
-            Some(TypeAliasDef::Local(_)) => {
+            Some(TypeAliasDef::Local { .. }) => {
                 panic!("expected Import alias for '{name}', got Local");
             }
             None => panic!("alias '{name}' not found"),

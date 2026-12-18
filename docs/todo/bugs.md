@@ -77,7 +77,35 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B1160. An alias in a class template's bound does not reach a member call
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @template T */
+class Bar { /** @return T */ public function get() {} }
+
+/**
+ * @template U of BarInt
+ * @phpstan-type BarInt Bar<int>
+ */
+class Holder
+{
+    /** @param U $u */
+    public function doFoo($u): void
+    {
+        $u;          // `U of Bar<int>`, right
+        $u->get();   // no type, should be `int`
+    }
+}
+```
+
+With the bound written out (`@template U of Bar<int>`) the call is typed,
+and an alias in a method's `@template` bound works too, so only the class
+docblock's bound is read somewhere the alias is not expanded. A generic
+alias (`@template U of BarOf<T>`) fails the same way. The ported PHPStan
+fixture `tests/phpstan_nsrt/generic-type-aliases.php` marks it with this
+entry's title.
 
 ## Framework names in strings
 

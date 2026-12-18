@@ -17,7 +17,12 @@
 //!   linked when the class is loaded ([`link_imported_type_aliases`]), and
 //!   the linked copy is cached until the class or a class it read an import
 //!   from changes.
+//!
+//! A generic alias (`@phpstan-type Pair<A, B> array{A, B}`) is expanded the
+//! same way, with the arguments of each use (`Pair<int, string>`) put in
+//! place of its parameters ([`AliasExpansion::apply`]).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -50,7 +55,7 @@ pub(crate) fn expand_local_type_aliases(classes: &mut [ClassInfo]) {
         return;
     }
 
-    let per_class: Vec<HashMap<String, PhpType>> = {
+    let per_class: Vec<AliasSubs> = {
         let mut expander = LocalAliasExpander {
             classes,
             names: &names,
@@ -58,7 +63,7 @@ pub(crate) fn expand_local_type_aliases(classes: &mut [ClassInfo]) {
         };
         (0..classes.len())
             .map(|i| {
-                let mut subs = HashMap::new();
+                let mut subs = AliasSubs::default();
                 for name in &names {
                     if classes[i]
                         .template_params
@@ -87,17 +92,19 @@ struct LocalAliasExpander<'a> {
     classes: &'a [ClassInfo],
     names: &'a [String],
     /// Finished expansions, keyed by the declaring class's index.
-    memo: HashMap<(usize, Atom), PhpType>,
+    memo: HashMap<(usize, Atom), AliasExpansion>,
 }
 
 impl LocalAliasExpander<'_> {
     /// The expansion of `name` as seen from the class at `from`, or `None`
     /// when it is not a local alias in that scope.
-    fn lookup(&mut self, from: usize, name: &str) -> Option<PhpType> {
+    fn lookup(&mut self, from: usize, name: &str) -> Option<AliasExpansion> {
         let name = crate::atom::atom(name);
         let owner = from;
         // An import is linked during class resolution instead.
-        let Some(TypeAliasDef::Local(body)) = self.classes[owner].type_aliases.get(&name) else {
+        let Some(TypeAliasDef::Local { body, params }) =
+            self.classes[owner].type_aliases.get(&name)
+        else {
             return None;
         };
         let key = (owner, name);
@@ -107,17 +114,31 @@ impl LocalAliasExpander<'_> {
         // A cyclic alias never recurses, and an acyclic one can only reach
         // other acyclic aliases or cyclic ones, so the walk terminates.
         let expanded = if local_alias_is_cyclic(&self.classes[owner], &name) {
-            PhpType::mixed()
+            AliasExpansion::plain(PhpType::mixed())
         } else {
-            let mut subs = HashMap::new();
+            let mut subs = AliasSubs::default();
             for alias in self.names {
+                // A parameter of the alias hides another alias of its name.
+                if params.iter().any(|p| p.name == alias.as_str()) {
+                    continue;
+                }
                 if body.references_any_template_param(std::slice::from_ref(alias))
                     && let Some(expanded) = self.lookup(owner, alias)
                 {
                     subs.insert(alias.clone(), expanded);
                 }
             }
-            body.substitute(&subs)
+            AliasExpansion {
+                body: subs.apply(body),
+                params: params
+                    .iter()
+                    .map(|p| TypeAliasParam {
+                        name: p.name,
+                        bound: p.bound.as_ref().map(|b| subs.apply(b)),
+                        default: p.default.as_ref().map(|d| subs.apply(d)),
+                    })
+                    .collect(),
+            }
         };
         self.memo.insert(key, expanded.clone());
         Some(expanded)
@@ -130,13 +151,13 @@ fn local_alias_is_cyclic(class: &ClassInfo, name: &Atom) -> bool {
     let local: Vec<String> = class
         .type_aliases
         .iter()
-        .filter(|(n, d)| matches!(d, TypeAliasDef::Local(_)) && !is_builtin_non_class_type(n))
+        .filter(|(n, d)| matches!(d, TypeAliasDef::Local { .. }) && !is_builtin_non_class_type(n))
         .map(|(n, _)| n.to_string())
         .collect();
     let mut stack: Vec<&str> = vec![name.as_str()];
     let mut seen: Vec<&str> = Vec::new();
     while let Some(current) = stack.pop() {
-        let Some(TypeAliasDef::Local(body)) = class.type_aliases.get(&atom(current)) else {
+        let Some(TypeAliasDef::Local { body, .. }) = class.type_aliases.get(&atom(current)) else {
             continue;
         };
         for alias in &local {
@@ -168,7 +189,7 @@ pub(crate) fn link_imported_type_aliases(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> (Option<ClassInfo>, bool) {
-    let mut subs = HashMap::new();
+    let mut subs = AliasSubs::default();
     let mut complete = true;
     for (name, def) in class.type_aliases.iter() {
         let TypeAliasDef::Import {
@@ -205,17 +226,15 @@ pub(crate) fn has_imported_type_aliases(class: &ClassInfo) -> bool {
 }
 
 /// Substitute `aliases` into every signature `class` declares: methods,
-/// properties, constants, `@method` / `@property` tags, and the type
-/// arguments of `@extends` / `@implements` / `@use` / `@mixin`.  A method's
+/// properties, constants, `@method` / `@property` tags, the bounds and
+/// defaults of its templates, and the type arguments of `@extends` /
+/// `@implements` / `@use` / `@mixin`.  A method's
 /// own `@template` of the same name hides an alias inside that method.
 ///
 /// Returns whether anything changed.  Members that name no alias keep
 /// their shared `Arc`.
-pub(crate) fn substitute_member_aliases(
-    class: &mut ClassInfo,
-    aliases: &HashMap<String, PhpType>,
-) -> bool {
-    let keys: Vec<String> = aliases.keys().cloned().collect();
+pub(crate) fn substitute_member_aliases(class: &mut ClassInfo, aliases: &AliasSubs) -> bool {
+    let keys: Vec<String> = aliases.keys();
     let mut changed = false;
 
     if class.methods.iter().any(|m| method_names_alias(m, &keys)) {
@@ -235,7 +254,7 @@ pub(crate) fn substitute_member_aliases(
         for prop in class.properties.make_mut() {
             if property_names_alias(prop, &keys) {
                 let prop = Arc::make_mut(prop);
-                prop.type_hint = prop.type_hint.as_ref().map(|t| t.substitute(aliases));
+                prop.type_hint = prop.type_hint.as_ref().map(|t| aliases.apply(t));
                 changed = true;
             }
         }
@@ -249,8 +268,8 @@ pub(crate) fn substitute_member_aliases(
         for constant in class.constants.make_mut() {
             if constant_names_alias(constant, &keys) {
                 let constant = Arc::make_mut(constant);
-                constant.type_hint = constant.type_hint.as_ref().map(|t| t.substitute(aliases));
-                constant.doc_type = constant.doc_type.as_ref().map(|t| t.substitute(aliases));
+                constant.type_hint = constant.type_hint.as_ref().map(|t| aliases.apply(t));
+                constant.doc_type = constant.doc_type.as_ref().map(|t| aliases.apply(t));
                 changed = true;
             }
         }
@@ -272,11 +291,23 @@ pub(crate) fn substitute_member_aliases(
             for prop in &mut doc.properties {
                 let ty = &mut prop.type_hint;
                 if names_any(ty.as_ref(), &keys) {
-                    *ty = ty.as_ref().map(|t| t.substitute(aliases));
+                    *ty = ty.as_ref().map(|t| aliases.apply(t));
                 }
             }
             class.doc_members = Some(Arc::new(doc));
             changed = true;
+        }
+    }
+
+    for bounds in [
+        &mut class.template_param_bounds,
+        &mut class.template_param_defaults,
+    ] {
+        for ty in bounds.values_mut() {
+            if ty.references_any_template_param(&keys) {
+                *ty = aliases.apply(ty);
+                changed = true;
+            }
         }
     }
 
@@ -289,7 +320,7 @@ pub(crate) fn substitute_member_aliases(
         for (_, args) in generics.iter_mut() {
             for arg in args.iter_mut() {
                 if arg.references_any_template_param(&keys) {
-                    *arg = arg.substitute(aliases);
+                    *arg = aliases.apply(arg);
                     changed = true;
                 }
             }
@@ -348,25 +379,21 @@ fn method_names_alias(method: &MethodInfo, keys: &[String]) -> bool {
         })
 }
 
-fn substitute_in_method(method: &mut MethodInfo, aliases: &HashMap<String, PhpType>) {
-    let visible: HashMap<String, PhpType>;
+fn substitute_in_method(method: &mut MethodInfo, aliases: &AliasSubs) {
+    let visible: AliasSubs;
     let aliases = if method
         .template_params()
         .iter()
-        .any(|t| aliases.contains_key(t.as_str()))
+        .any(|t| aliases.contains(t.as_str()))
     {
-        visible = aliases
-            .iter()
-            .filter(|(k, _)| !method.template_params().iter().any(|t| t == k.as_str()))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        visible = aliases.without(method.template_params());
         &visible
     } else {
         aliases
     };
     let sub = |ty: &mut Option<PhpType>| {
         if let Some(t) = ty.as_mut() {
-            *t = t.substitute(aliases);
+            *t = aliases.apply(t);
         }
     };
     sub(&mut method.return_type);
@@ -375,16 +402,16 @@ fn substitute_in_method(method: &mut MethodInfo, aliases: &HashMap<String, PhpTy
         sub(&mut extras.if_this_is);
         sub(&mut extras.self_out);
         for assertion in &mut extras.type_assertions {
-            assertion.asserted_type = assertion.asserted_type.substitute(aliases);
+            assertion.asserted_type = aliases.apply(&assertion.asserted_type);
         }
         for bound in extras.template_param_bounds.values_mut() {
-            *bound = bound.substitute(aliases);
+            *bound = aliases.apply(bound);
         }
         for (_, default) in extras.template_param_defaults.iter_mut() {
-            *default = default.substitute(aliases);
+            *default = aliases.apply(default);
         }
     }
-    let keys: Vec<String> = aliases.keys().cloned().collect();
+    let keys: Vec<String> = aliases.keys();
     if method.parameters.iter().any(|p| {
         names_any(p.type_hint.as_ref(), &keys) || names_any(p.param_out_type.as_ref(), &keys)
     }) {
@@ -422,17 +449,19 @@ pub(crate) fn resolve_type_alias_typed(
     let mut last_resolved: Option<PhpType> = None;
 
     for _ in 0..10 {
-        // Only bare identifiers can be type aliases.  Skip anything that
-        // looks like a complex type expression to avoid false matches.
-        if !matches!(current.kind(), TypeKind::Named(_)) {
-            break;
-        }
+        // Only a name, bare or with arguments (`Pair<int, string>`), can be
+        // a type alias.
+        let (name, args): (&str, &[PhpType]) = match current.kind() {
+            TypeKind::Named(name) => (name, &[]),
+            TypeKind::Generic(g) => (g.name.as_str(), &g.args),
+            _ => break,
+        };
 
-        let expanded =
-            resolve_type_alias_once(&current, owning_class_name, all_classes, class_loader);
+        let expanded = resolve_type_alias_once(name, owning_class_name, all_classes, class_loader);
 
         match expanded {
-            Some(php_type) => {
+            Some(expansion) => {
+                let php_type = expansion.apply(args);
                 current = php_type.clone();
                 last_resolved = Some(php_type);
             }
@@ -471,18 +500,20 @@ pub(crate) fn expand_nested_type_aliases(
         if depth >= 10 {
             return ty.clone();
         }
+        if matches!(ty.kind(), TypeKind::Named(_) | TypeKind::Generic(_))
+            && let Some(expanded) =
+                resolve_type_alias_typed(ty, owning_class_name, all_classes, class_loader)
+        {
+            return walk(
+                &expanded,
+                depth + 1,
+                owning_class_name,
+                all_classes,
+                class_loader,
+            );
+        }
         if matches!(ty.kind(), TypeKind::Named(_)) {
-            return match resolve_type_alias_typed(ty, owning_class_name, all_classes, class_loader)
-            {
-                Some(expanded) => walk(
-                    &expanded,
-                    depth + 1,
-                    owning_class_name,
-                    all_classes,
-                    class_loader,
-                ),
-                None => ty.clone(),
-            };
+            return ty.clone();
         }
         ty.map_children(&|child| walk(child, depth, owning_class_name, all_classes, class_loader))
     }
@@ -508,8 +539,10 @@ pub(crate) fn expand_member_type_aliases(
     {
         return Some(expanded);
     }
-    let TypeKind::Named(name) = ty.kind() else {
-        return None;
+    let (name, args): (&str, &[PhpType]) = match ty.kind() {
+        TypeKind::Named(name) => (name, &[]),
+        TypeKind::Generic(g) => (g.name.as_str(), &g.args),
+        _ => return None,
     };
     if is_builtin_non_class_type(name) {
         return None;
@@ -522,7 +555,8 @@ pub(crate) fn expand_member_type_aliases(
     loop {
         let current: &ClassInfo = loaded_current.as_deref().unwrap_or(class);
         if let Some(def) = current.type_aliases.get(&name) {
-            let expanded = expand_type_alias_def(current, &name, def, all_classes, class_loader)?;
+            let expanded =
+                expand_type_alias_def(current, &name, def, all_classes, class_loader)?.apply(args);
             return Some(
                 expand_nested_type_aliases(&expanded, &current.fqn(), all_classes, class_loader)
                     .unwrap_or(expanded),
@@ -567,16 +601,11 @@ pub(crate) fn names_type_alias(
 
 /// Single-level alias lookup (no chaining).
 fn resolve_type_alias_once(
-    hint: &PhpType,
+    name: &str,
     owning_class_name: &str,
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
-) -> Option<PhpType> {
-    let name = match hint.kind() {
-        TypeKind::Named(n) => n.as_str(),
-        _ => return None,
-    };
-
+) -> Option<AliasExpansion> {
     if is_builtin_non_class_type(name) {
         return None;
     }
@@ -597,9 +626,9 @@ fn resolve_type_alias_once(
     })
 }
 
-/// Expand a [`TypeAliasDef`] into a resolved [`PhpType`].
+/// Expand a [`TypeAliasDef`] into what it stands for.
 ///
-/// For local aliases, returns the `PhpType` directly, or `mixed` when the
+/// For local aliases, returns the definition directly, or `mixed` when the
 /// alias `name` of `class` names itself.
 /// For imports, loads the source class and returns the original alias
 /// definition.
@@ -609,10 +638,15 @@ fn expand_type_alias_def(
     def: &TypeAliasDef,
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
-) -> Option<PhpType> {
+) -> Option<AliasExpansion> {
     match def {
-        TypeAliasDef::Local(_) if local_alias_is_cyclic(class, name) => Some(PhpType::mixed()),
-        TypeAliasDef::Local(php_type) => Some(php_type.clone()),
+        TypeAliasDef::Local { .. } if local_alias_is_cyclic(class, name) => {
+            Some(AliasExpansion::plain(PhpType::mixed()))
+        }
+        TypeAliasDef::Local { body, params } => Some(AliasExpansion {
+            body: body.clone(),
+            params: params.clone(),
+        }),
         TypeAliasDef::Import {
             source_class,
             original_name,
@@ -629,7 +663,7 @@ pub(crate) fn resolve_imported_type_alias(
     original_name: &str,
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
-) -> Option<PhpType> {
+) -> Option<AliasExpansion> {
     let visiting = std::cell::RefCell::new(Vec::new());
     resolve_imported_alias_in_source(
         source_class_name,
@@ -658,7 +692,7 @@ fn resolve_imported_alias_in_source(
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
     visiting: &std::cell::RefCell<Vec<(String, String)>>,
-) -> Option<PhpType> {
+) -> Option<AliasExpansion> {
     let source_class = find_class_by_fqn(all_classes, source_class_name)
         .cloned()
         .or_else(|| class_loader(Fqn::new(source_class_name)))?;
@@ -666,19 +700,43 @@ fn resolve_imported_alias_in_source(
 
     let key = (source_class_name.to_string(), original_name.to_string());
     if visiting.borrow().contains(&key) {
-        return Some(PhpType::mixed());
+        return Some(AliasExpansion::plain(PhpType::mixed()));
     }
     visiting.borrow_mut().push(key);
     let resolved = match def {
-        TypeAliasDef::Local(_) if local_alias_is_cyclic(&source_class, &atom(original_name)) => {
-            Some(PhpType::mixed())
+        TypeAliasDef::Local { .. }
+            if local_alias_is_cyclic(&source_class, &atom(original_name)) =>
+        {
+            Some(AliasExpansion::plain(PhpType::mixed()))
         }
-        TypeAliasDef::Local(php_type) => Some(expand_aliases_in_source(
-            php_type,
-            &source_class,
-            class_loader,
-            visiting,
-        )),
+        TypeAliasDef::Local { body, params } => {
+            // A template of the source class means nothing in the
+            // importer, so it stands for its bound there.
+            let foreign_templates: HashMap<String, PhpType> = source_class
+                .template_params
+                .iter()
+                .filter(|t| !params.iter().any(|p| p.name == **t))
+                .map(|t| {
+                    let bound = source_class.template_param_bounds.get(t).cloned();
+                    (t.to_string(), bound.unwrap_or_else(PhpType::mixed))
+                })
+                .collect();
+            let expand = |ty: &PhpType| {
+                expand_aliases_in_source(ty, &source_class, params, class_loader, visiting)
+                    .substitute(&foreign_templates)
+            };
+            Some(AliasExpansion {
+                body: expand(body),
+                params: params
+                    .iter()
+                    .map(|p| TypeAliasParam {
+                        name: p.name,
+                        bound: p.bound.as_ref().map(expand),
+                        default: p.default.as_ref().map(expand),
+                    })
+                    .collect(),
+            })
+        }
         TypeAliasDef::Import {
             source_class,
             original_name,
@@ -695,29 +753,49 @@ fn resolve_imported_alias_in_source(
 }
 
 /// Expand the aliases `source_class` declares or imports wherever they are
-/// named inside `ty`.
+/// named inside `ty`, except those hidden by a parameter in `shadowing` of
+/// the alias `ty` belongs to.
 fn expand_aliases_in_source(
     ty: &PhpType,
     source_class: &ClassInfo,
+    shadowing: &[TypeAliasParam],
     class_loader: &ResolvedClassLoader<'_>,
     visiting: &std::cell::RefCell<Vec<(String, String)>>,
 ) -> PhpType {
     if source_class.type_aliases.is_empty() {
         return ty.clone();
     }
-    if let TypeKind::Named(name) = ty.kind()
-        && let Some(def) = source_class.type_aliases.get(name)
+    let walk = |child: &PhpType| {
+        expand_aliases_in_source(child, source_class, shadowing, class_loader, visiting)
+    };
+    let (name, args): (Atom, &[PhpType]) = match ty.kind() {
+        TypeKind::Named(name) => (*name, &[]),
+        TypeKind::Generic(g) => (g.name, &g.args),
+        _ => return ty.map_children(&walk),
+    };
+    if let Some(def) = source_class.type_aliases.get(&name)
+        && !shadowing.iter().any(|p| p.name == name)
     {
+        let args: Vec<PhpType> = args.iter().map(walk).collect();
         let expanded = match def {
-            TypeAliasDef::Local(body) => {
+            TypeAliasDef::Local { body, params } => {
                 let key = (source_class.fqn().to_string(), name.to_string());
                 if visiting.borrow().contains(&key) {
                     return PhpType::mixed();
                 }
                 visiting.borrow_mut().push(key);
-                let expanded = expand_aliases_in_source(body, source_class, class_loader, visiting);
+                let expansion = AliasExpansion {
+                    body: expand_aliases_in_source(
+                        body,
+                        source_class,
+                        params,
+                        class_loader,
+                        visiting,
+                    ),
+                    params: params.clone(),
+                };
                 visiting.borrow_mut().pop();
-                Some(expanded)
+                Some(expansion)
             }
             TypeAliasDef::Import {
                 source_class,
@@ -730,7 +808,124 @@ fn expand_aliases_in_source(
                 visiting,
             ),
         };
-        return expanded.unwrap_or_else(|| ty.clone());
+        return match expanded {
+            Some(expansion) => expansion.apply(&args),
+            None => ty.clone(),
+        };
     }
-    ty.map_children(&|child| expand_aliases_in_source(child, source_class, class_loader, visiting))
+    ty.map_children(&walk)
+}
+
+/// What an alias stands for: its definition, and for a generic alias the
+/// parameters the arguments of a use replace in it.
+#[derive(Debug, Clone)]
+pub(crate) struct AliasExpansion {
+    body: PhpType,
+    params: Vec<TypeAliasParam>,
+}
+
+impl AliasExpansion {
+    fn plain(body: PhpType) -> Self {
+        Self {
+            body,
+            params: Vec::new(),
+        }
+    }
+
+    /// The alias applied to `args`.  A parameter without an argument takes
+    /// its default, which may name the parameters before it, or else its
+    /// bound, or else `mixed`.  Arguments to an alias without parameters
+    /// are ignored.
+    pub(crate) fn apply(&self, args: &[PhpType]) -> PhpType {
+        if self.params.is_empty() {
+            return self.body.clone();
+        }
+        let mut subs: HashMap<String, PhpType> = HashMap::with_capacity(self.params.len());
+        for (i, param) in self.params.iter().enumerate() {
+            let arg = match args.get(i) {
+                Some(arg) => arg.clone(),
+                None => param
+                    .default
+                    .as_ref()
+                    .or(param.bound.as_ref())
+                    .map_or_else(PhpType::mixed, |t| t.substitute(&subs)),
+            };
+            subs.insert(param.name.to_string(), arg);
+        }
+        self.body.substitute(&subs)
+    }
+}
+
+/// A set of aliases to expand in a type, by name.
+#[derive(Debug, Default)]
+pub(crate) struct AliasSubs {
+    /// Every alias, with a generic one applied to no arguments, for a bare
+    /// use of its name.
+    bare: HashMap<String, PhpType>,
+    /// The generic aliases, for a use with arguments.
+    generic: HashMap<String, AliasExpansion>,
+}
+
+impl AliasSubs {
+    fn insert(&mut self, name: String, expansion: AliasExpansion) {
+        self.bare.insert(name.clone(), expansion.apply(&[]));
+        if expansion.params.is_empty() {
+            self.generic.remove(&name);
+        } else {
+            self.generic.insert(name, expansion);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.bare.is_empty()
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.bare.contains_key(name)
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.bare.keys().cloned().collect()
+    }
+
+    /// The aliases not named in `hidden`.
+    fn without(&self, hidden: &[Atom]) -> Self {
+        let visible = |name: &String| !hidden.iter().any(|h| h == name.as_str());
+        Self {
+            bare: self
+                .bare
+                .iter()
+                .filter(|(k, _)| visible(k))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            generic: self
+                .generic
+                .iter()
+                .filter(|(k, _)| visible(k))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        }
+    }
+
+    /// `ty` with every alias of the set replaced by what it stands for.
+    fn apply(&self, ty: &PhpType) -> PhpType {
+        let applied = if self.generic.is_empty() {
+            Cow::Borrowed(ty)
+        } else {
+            Cow::Owned(self.apply_generic(ty))
+        };
+        applied.substitute(&self.bare)
+    }
+
+    /// Replace each use of a generic alias with arguments.  A bare name is
+    /// left for [`PhpType::substitute`].
+    fn apply_generic(&self, ty: &PhpType) -> PhpType {
+        if let TypeKind::Generic(g) = ty.kind()
+            && let Some(expansion) = self.generic.get(g.name.as_str())
+        {
+            let args: Vec<PhpType> = g.args.iter().map(|a| self.apply_generic(a)).collect();
+            return expansion.apply(&args);
+        }
+        ty.map_children(&|child| self.apply_generic(child))
+    }
 }
