@@ -975,12 +975,12 @@ function greet(?string $name, ?string $title): void {}
     assert!(needs_update(&info, php, &cl));
     let updated = updated_docblock(&info, php, &cl);
     assert!(
-        updated.contains("@param string|null      $name The name"),
+        updated.contains("@param string|null           $name The name"),
         "got: {updated}"
     );
-    // A refinement says more than the hint and is kept as written.
+    // A refinement keeps its spelling and gains the `null` too.
     assert!(
-        updated.contains("@param non-empty-string $title"),
+        updated.contains("@param non-empty-string|null $title"),
         "got: {updated}"
     );
 }
@@ -1005,12 +1005,14 @@ function id(): int|string|null { return lookup(); }
 }
 
 #[test]
-fn refined_param_on_nullable_hint_needs_no_update() {
+fn template_param_on_nullable_hint_needs_no_update() {
+    // `T` may already admit null, so the tag is not known to leave it out.
     let php = r#"<?php
 /**
- * @param non-empty-string $name
+ * @template T
+ * @param T $value
  */
-function greet(?string $name): void {}
+function keep(?object $value): void {}
 "#;
     let pos = php.find("@param").unwrap() as u32;
     let info = find_info(php, pos).unwrap();

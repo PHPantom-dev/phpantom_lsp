@@ -127,18 +127,32 @@ impl PhpType {
         }
     }
 
-    /// Whether this (documented) type is the `native` hint with nothing but
-    /// its spelled-out `null` left out: `string` against `?string`, or
-    /// `int|string` against `int|string|null`.
+    /// Whether this (documented) type describes the `native` hint, or a
+    /// refinement of it, but leaves out the `null` the hint spells:
+    /// `string` or `non-empty-string` against `?string`, `list<int>`
+    /// against `?array`.
     ///
-    /// A type that refines the hint (`non-empty-string` against `?string`)
-    /// says something the hint does not, so it does not count.
-    pub fn omits_only_null_of(&self, native: &PhpType) -> bool {
-        native.has_null_member()
-            && !self.accepts_null()
-            && native
-                .non_null_type()
-                .is_some_and(|core| self.equivalent(&core))
+    /// A class-like name the hint does not spell (`T` or `Foo` against
+    /// `?object`) does not count: it may be a `@template` parameter or a
+    /// type alias that already admits `null`.
+    pub fn omits_null_of(&self, native: &PhpType) -> bool {
+        if !native.has_null_member() || self.accepts_null() || self.is_never() {
+            return false;
+        }
+        let Some(core) = native.non_null_type() else {
+            return false;
+        };
+        if !self.is_subtype_of(&core) {
+            return false;
+        }
+        let core_members = core.union_members();
+        self.union_members().into_iter().all(|member| {
+            member.base_name().is_none_or(|name| {
+                core_members
+                    .iter()
+                    .any(|c| c.base_name().is_some_and(|c| c.eq_ignore_ascii_case(name)))
+            })
+        })
     }
 
     /// Whether a [`TypeKind::Conditional`] appears anywhere in this type tree.

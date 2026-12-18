@@ -148,7 +148,7 @@ pub(super) fn check_needs_update(
         if let Some(native_type) = &sig_param.type_hint
             && let Some(doc_param) = info.doc_param(&sig_param.name)
             && (is_type_contradiction(&doc_param.type_parsed, native_type)
-                || doc_param.type_parsed.omits_only_null_of(native_type))
+                || doc_param.type_parsed.omits_null_of(native_type))
         {
             return true;
         }
@@ -185,7 +185,7 @@ pub(super) fn check_needs_update(
             return true;
         }
         if is_type_contradiction(&doc_ret.type_parsed, sig_ret)
-            || doc_ret.type_parsed.omits_only_null_of(sig_ret)
+            || doc_ret.type_parsed.omits_null_of(sig_ret)
         {
             return true;
         }

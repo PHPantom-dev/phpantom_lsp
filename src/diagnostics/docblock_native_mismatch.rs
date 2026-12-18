@@ -15,19 +15,20 @@
 //!
 //! The opposite pairing is not a contradiction.  A nullable native hint
 //! carries its `null` over to the documented type on its own, exactly as
-//! PHPStan's `TypehintHelper::decideType` does, so leaving `|null` out of the
-//! docblock of a `?string` parameter is idiomatic rather than wrong:
+//! PHPStan's `TypehintHelper::decideType` does, so the engine reads the tag
+//! below as `non-empty-string|null`:
 //!
 //! ```php
 //! /** @param non-empty-string $name */
-//! function greet(?string $name): void {}   // reads as `non-empty-string|null`
+//! function greet(?string $name): void {}
 //! ```
 //!
-//! The one exception is a tag that repeats the hint and only drops its
-//! `null` (`@param string` on `?string`).  It says nothing the hint does not,
-//! so it reads as an incomplete copy of it, and PhpStorm users expect it
-//! pointed out.  That gets a `Hint` on the tag, which the "Update docblock"
-//! action completes.  The engine still reads the type as `string|null`.
+//! The tag is still incomplete: its reader has to look at the signature to
+//! learn that `null` is accepted.  So a tag that copies or refines the hint
+//! but drops its `null` gets a `Hint`, which the "Update docblock" action
+//! completes by appending `|null`.  A class-like name the hint does not spell
+//! is left alone, since a `@template` parameter or type alias may already
+//! admit `null`.
 
 use mago_span::HasSpan;
 use mago_syntax::cst::class_like::member::ClassLikeMember;
@@ -211,7 +212,7 @@ fn check_declaration(
             && let Some(written) = tag_type(tag)
         {
             let hint_type = extract_hint_type(hint);
-            if written.omits_only_null_of(&hint_type) {
+            if written.omits_null_of(&hint_type) {
                 out.push(missing_null_finding(
                     tag,
                     docblock_start,
@@ -294,7 +295,7 @@ fn check_return(
     let native = extract_hint_type(&hint.hint);
     if let Some(tag) = plain_tag(info, TagKind::Return, None)
         && let Some(written) = tag_type(tag)
-        && written.omits_only_null_of(&native)
+        && written.omits_null_of(&native)
     {
         out.push(missing_null_finding(
             tag,

@@ -62,9 +62,10 @@ function greet(string $name): void {}
     }
 
     #[test]
-    fn narrower_docblock_on_nullable_hint_is_clean() {
+    fn narrower_docblock_on_nullable_hint_is_not_a_mismatch() {
         // The native `?string` carries its null over to the documented type,
-        // so omitting `|null` from the docblock is not a contradiction.
+        // so omitting `|null` from the docblock is not a contradiction, only
+        // an incomplete tag.
         let php = r#"<?php
 /**
  * @param non-empty-string $name
@@ -73,18 +74,27 @@ function greet(string $name): void {}
  */
 function greet(?string $name, ?array $items, ?string $type = null): void {}
 "#;
-        assert!(collect(php).is_empty(), "got: {:?}", collect(php));
+        let diags = collect(php);
+        assert_eq!(diags.len(), 3, "got: {diags:?}");
+        assert!(
+            diags
+                .iter()
+                .all(|d| d.severity == Some(DiagnosticSeverity::Hint)),
+            "got: {diags:?}"
+        );
     }
 
     #[test]
-    fn union_spelling_of_native_null_is_clean_too() {
+    fn union_spelling_of_native_null_is_not_a_mismatch_either() {
         let php = r#"<?php
 /**
  * @param non-empty-string $name
  */
 function greet(string|null $name): void {}
 "#;
-        assert!(collect(php).is_empty());
+        let diags = collect(php);
+        assert_eq!(diags.len(), 1, "got: {diags:?}");
+        assert_eq!(diags[0].severity, Some(DiagnosticSeverity::Hint));
     }
 
     #[test]
@@ -196,7 +206,7 @@ class Entry {
     }
 
     #[test]
-    fn narrower_return_docblock_on_nullable_hint_is_clean() {
+    fn narrower_return_docblock_on_nullable_hint_is_hinted() {
         let php = r#"<?php
 class Entry {
     /**
@@ -208,7 +218,50 @@ class Entry {
     }
 }
 "#;
-        assert!(collect(php).is_empty());
+        let diags = collect(php);
+        assert_eq!(diags.len(), 1, "got: {diags:?}");
+        assert_eq!(
+            diags[0].code,
+            Some(Code::String("docblock_missing_null".to_string()))
+        );
+    }
+
+    #[test]
+    fn container_refinement_of_nullable_array_is_hinted() {
+        let php = r#"<?php
+/**
+ * @param list<int> $items
+ * @param array<string, int> $map
+ */
+function takesItems(?array $items, ?array $map): void {}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 2, "got: {diags:?}");
+        assert!(
+            diags
+                .iter()
+                .all(|d| d.code == Some(Code::String("docblock_missing_null".to_string())))
+        );
+        assert!(message_text(&diags[0].message).contains("list<int>"));
+    }
+
+    #[test]
+    fn possibly_nullable_names_on_nullable_hint_are_clean() {
+        // A template parameter or an imported alias may already admit
+        // null, and `mixed` does.  Only a refinement the type's structure
+        // proves counts.
+        let php = r#"<?php
+class Foo {}
+/**
+ * @template T
+ * @param T $value
+ * @param Foo $foo
+ * @param mixed $any
+ * @param string|null $name
+ */
+function keep(?object $value, ?object $foo, ?string $any, ?string $name): void {}
+"#;
+        assert!(collect(php).is_empty(), "got: {:?}", collect(php));
     }
 
     #[test]

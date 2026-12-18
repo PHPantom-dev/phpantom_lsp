@@ -75,7 +75,7 @@ pub(super) fn build_updated_docblock(
         set_return_type(&mut lines, info, &sig_ret.to_string());
     } else if let Some(sig_ret) = &info.sig_return
         && let Some(doc_ret) = &info.doc_return
-        && doc_ret.type_parsed.omits_only_null_of(sig_ret)
+        && doc_ret.type_parsed.omits_null_of(sig_ret)
     {
         let ty = with_null(&doc_ret.type_parsed.to_string(), &doc_ret.type_parsed);
         set_return_type(&mut lines, info, &ty);
@@ -196,7 +196,7 @@ fn param_doc_type(
                 .unwrap_or_else(|| native.to_string()),
         );
     }
-    if existing.type_parsed.omits_only_null_of(native) {
+    if existing.type_parsed.omits_null_of(native) {
         return Some(with_null(&existing.type_str_raw, &existing.type_parsed));
     }
     if existing.type_parsed.has_type_structure() {

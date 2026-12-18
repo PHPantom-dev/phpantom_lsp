@@ -140,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`analyze` checks the whole project.** Files Composer does not autoload, such as a WordPress plugin's main file and templates, a legacy application's own class tree, or a Laravel project's `config/`, `routes/` and `database/`, are now analysed too, the way the editor already reported them. `fix` and `format` cover the same files. Set `[indexing] strategy = "composer"` to keep to the PSR-4 directories.
 - **The WebAssembly module ships compressed with Brotli.** The release asset is now `phpantom_lsp-wasm32-wasip1.wasm.br` instead of a `.tar.gz`, about 30% smaller, and a web server can send it as it is with `Content-Encoding: br`. See [wasm.md](wasm.md#prebuilt-module).
 - **Static closures show as `static-Closure`.** Hover shows a closure that takes no `$this`, such as a `static` closure or the first-class callable of a static method, as `static-Closure(…)`, as PHPStan does. Docblocks PHPantom writes keep the plain `Closure(…)`, which PHPDoc reads.
+- **Narrower docblock types are asked for their `null` too.** The hint on a `@param` or `@return` tag that leaves out the `null` its nullable native type allows now also covers a tag that narrows the type, such as `@param list<int> $items` on `?array $items`, and "Update docblock" adds the `|null`.
 - **A refused file watcher is logged.** When the editor refuses PHPantom's request to watch files, after which changes made outside the editor can go unnoticed, the log now says so and why.
 
 #### Performance and memory

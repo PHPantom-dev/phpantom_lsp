@@ -1075,8 +1075,8 @@ class UnreachableCodeDemo
 // describe different sets of values: the runtime rejects the `null` the
 // docblock promises callers they may pass.  The other way round is not a
 // contradiction, since a nullable hint hands its `null` to the documented
-// type.  A tag that merely copies a nullable hint and drops the `null` gets a
-// Hint, though, and the "Update docblock" action adds it back.
+// type.  A tag that copies or narrows a nullable hint and drops the `null`
+// gets a Hint, though, and the "Update docblock" action adds it back.
 
 class DocblockNativeMismatchDemo
 {
@@ -1115,8 +1115,9 @@ class DocblockNativeMismatchDemo
      * @param list<int> $items
      * @return non-empty-string
      */
-    // No diagnostic — both tags refine their nullable hint, which keeps
-    // its null:
+    // Hint on both tags too — narrowing a nullable hint still keeps its
+    // null, so "Update docblock" makes them `list<int>|null` and
+    // `non-empty-string|null`:
     public function narrowed(?array $items): ?string
     {
         return $items === null ? null : 'ok';

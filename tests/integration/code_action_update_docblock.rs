@@ -249,6 +249,37 @@ class Foo {
     );
 }
 
+#[test]
+fn adds_null_to_refinement_of_nullable_hint() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Foo {
+    /**
+     * @param list<int> $items
+     * @return non-empty-string
+     */
+    public function bar(?array $items): ?string {}
+}
+"#;
+    backend.update_ast(uri, content);
+
+    let actions = get_code_actions_at(&backend, uri, content, 5, 20);
+    let action = find_action_containing(&actions, "Update docblock")
+        .expect("should offer to add the null the hints allow");
+    let new_text = extract_edit_text(action);
+    assert!(
+        new_text.contains("@param list<int>|null $items"),
+        "{}",
+        new_text
+    );
+    assert!(
+        new_text.contains("@return non-empty-string|null"),
+        "{}",
+        new_text
+    );
+}
+
 // ── @return tag handling ────────────────────────────────────────────────────
 
 #[test]
