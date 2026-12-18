@@ -1990,6 +1990,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t132-a-property-a-called-method-assigns-goes-back-to-its-declared-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T132. A property a called method assigns goes back to its declared type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2883,6 +2894,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T131. <code>@psalm-external-mutation-free</code> is not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t132-a-property-a-called-method-assigns-goes-back-to-its-declared-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T132. A property a called method assigns goes back to its declared type
       </span>
     </span>
   </a>
@@ -4227,22 +4249,17 @@ cases.</p>
 <hr />
 <h2 id="t106-writes-phpantom-does-not-see-leave-a-narrowed-value-in-place">T106. Writes PHPantom does not see leave a narrowed value in place<a class="headerlink" href="#t106-writes-phpantom-does-not-see-leave-a-narrowed-value-in-place" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="x">private int $foo = 0;</span>
-<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a>
-<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="x">public function run(): void</span>
-<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="x">{</span>
-<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="x">    $this-&gt;foo = 1;</span>
-<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="x">    $this-&gt;maybeWrite();   // returns int, sometimes sets $this-&gt;foo = 2</span>
-<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a><span class="x">    $this-&gt;foo;            // 1, should be int</span>
-<a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="x">$this-&gt;foo = new Foo();</span>
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="x">$self = $this;</span>
+<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="x">$reset = static function () use (&amp;$self): void {</span>
+<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="x">    $self-&gt;foo = null;</span>
+<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="x">};</span>
+<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="x">$reset();</span>
+<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a><span class="x">$this-&gt;foo;   // Foo, should be ?Foo</span>
 </code></pre></div>
 <p>A write happens and the narrowing survives it, so the type is wrong
 rather than loose, and diagnostics built on it can be false positives. The cases the ported suites found:</p>
 <ul>
-<li>a <code>$this</code> method call that returns a value is read as computing it
-  only (<code>CallEffect::None</code> in
-  <code>src/type_engine/variable/forward_walk/receiver_mutation.rs</code>), and so
-  is one in an <code>if</code> condition (<code>if (!$this-&gt;load()) return;</code>);</li>
 <li>a closure that writes a property of an object it is passed or
   captures by reference, called later (<code>$c($this)</code>), and a closure body
   that keeps the narrowing of a captured object's property, or of
@@ -4250,16 +4267,13 @@ rather than loose, and diagnostics built on it can be false positives. The cases
 <li>a by-reference closure called after its variable was rebound with
   <code>=&amp;</code>, a by-reference <code>foreach</code> or <code>[&amp;$x]</code>, after it escaped, or inside
   a <code>try</code> whose <code>catch</code> then sees only its last write;</li>
-<li>a variable bound by reference to a static property, when a call writes
-  the property;</li>
-<li>a narrowed <code>$a[$k]</code> after a write or <code>unset()</code> through another key
-  that may be the same one (<code>$g[$k]['lit'] = 6; $g['x']['lit'] = 's';</code>).</li>
+<li>a narrowed <code>$a[$k]</code> after a write through another key that may be the
+  same one (<code>$a["foo"] = null;</code> leaves <code>$a[$k]</code> non-null when <code>$k</code> is
+  <code>"foo"</code>).</li>
 </ul>
-<p>The SKIPs are in <code>tests/phpstan_nsrt/</code> (<code>method-call-preserved-properties.php</code>,
-<code>bug-13735b.php</code>, <code>bug-13563.php</code>, <code>specified-types-closure-use.php</code>,
-<code>closure-byref-uses-at-invocation.php</code>) and <code>tests/psalm_assertions/</code>
-(<code>type_reconciliation_conditional.php</code>, <code>reference_constraint.php</code>,
-<code>array_assignment.php</code>, <code>array_access.php</code>).</p>
+<p>The SKIPs are in <code>tests/phpstan_nsrt/</code> (<code>bug-13735b.php</code>, <code>bug-13563.php</code>,
+<code>specified-types-closure-use.php</code>, <code>closure-byref-uses-at-invocation.php</code>)
+and <code>tests/psalm_assertions/array_access.php</code>.</p>
 <hr />
 <h2 id="t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it">T108. A loop or jump leaves a variable narrower than what reaches the code after it<a class="headerlink" href="#t108-a-loop-or-jump-leaves-a-variable-narrower-than-what-reaches-the-code-after-it" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
@@ -4973,6 +4987,24 @@ method writes nothing outside its own object (the second not even that),
 which Psalm and mir read to keep the argument's narrowing. The SKIP in
 <code>tests/mir/property_narrowing_invalidation/impure_call_argument_invalidates_narrowing.php</code>
 naming this item is the case.</p>
+<hr />
+<h2 id="t132-a-property-a-called-method-assigns-goes-back-to-its-declared-type">T132. A property a called method assigns goes back to its declared type<a class="headerlink" href="#t132-a-property-a-called-method-assigns-goes-back-to-its-declared-type" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a><span class="x">private ?\stdClass $client = null;</span>
+<a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a>
+<a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a><span class="x">public function run(): void</span>
+<a id="__codelineno-68-4" name="__codelineno-68-4" href="#__codelineno-68-4"></a><span class="x">{</span>
+<a id="__codelineno-68-5" name="__codelineno-68-5" href="#__codelineno-68-5"></a><span class="x">    $this-&gt;connect();   // `$this-&gt;client ??= new \stdClass();`</span>
+<a id="__codelineno-68-6" name="__codelineno-68-6" href="#__codelineno-68-6"></a><span class="x">    $this-&gt;client;      // ?stdClass, should be stdClass</span>
+<a id="__codelineno-68-7" name="__codelineno-68-7" href="#__codelineno-68-7"></a><span class="x">}</span>
+</code></pre></div>
+<p>A call on <code>$this</code> forgets what the scope knew about each property its
+body assigns, and the property reads as its declared type from then on.
+What the body leaves in it is usually narrower: a <code>??=</code> leaves the
+assigned class, an <code>init()</code> assigning <code>1</code> leaves <code>1</code>. PHPStan walks the
+called method and keeps the type its walk ends with for a property only
+the class's own code writes.</p>
+<p>The SKIPs are in <code>tests/phpstan_nsrt/method-call-preserved-properties.php</code>.</p>
 
 
 
