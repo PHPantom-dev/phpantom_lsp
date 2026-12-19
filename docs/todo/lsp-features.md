@@ -1701,33 +1701,6 @@ a file created by a copy or a generator is left alone.
 
 ---
 
-## F99. Find References on a declaration in `vendor/` finds nothing
-
-**Impact: Medium · Complexity: Medium**
-
-Find References searches the project's own files only
-(`user_file_symbol_maps_matching` in `src/references/mod.rs` drops every
-file under a vendor directory). That is right when the request starts in
-the project, but a developer reading a package's code, a Sylius or Magento
-module opened from `vendor/`, gets no answer for a symbol the package
-declares and uses. In Magento and Sylius projects nearly all the code is
-under `vendor/`, and Tusk PHP's benchmark has five such cases that
-PHPantom fails (a Sylius command class, an attribute constant and an
-API context key; a Magento method's subclass calls and an enum).
-
-When the declaration is in a package, search that package's files too,
-the way go-to-implementation already does for a target in a package
-(`scan_vendor_target` in `src/definition/implementation.rs`). Vendor
-files are not kept parsed, so the candidates have to be filtered first:
-Tusk PHP reads each vendor file's words into a small filter and parses
-only the files that contain the name.
-
-A class only `di.xml` wires, such as a Magento plugin, is referenced
-from the module's `etc/di.xml` in `vendor/` too, so the package's XML
-has to be searched along with its PHP (Tusk PHP's `refs.plugin-di-xml`).
-
----
-
 ## F100. Translation keys from a bundle's catalogues
 
 **Impact: Medium · Complexity: Medium**

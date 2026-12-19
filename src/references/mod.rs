@@ -37,6 +37,7 @@ mod functions;
 mod labels;
 pub(crate) mod member_scope;
 pub(crate) mod members;
+pub(crate) mod packages;
 mod receivers;
 mod string_keys;
 mod variables;
@@ -209,19 +210,34 @@ impl Backend {
     /// scan runs on a worker pool, the way the reference-count lens batch
     /// does, since resolving a member access's receiver or a `new`
     /// expression's class walks the type engine over the file.
+    ///
+    /// When the target is declared in an installed package, `packages`
+    /// names it, and the package's files are searched along with the
+    /// project's (see [`packages`]).
     pub(super) fn scan_reference_candidates(
         &self,
         candidate_keys: &[ReferenceIndexKey],
+        packages: Option<packages::PackageScope>,
         progress_label: &str,
         scan: impl Fn(&CandidateFile<'_>, &Arc<SymbolMap>, &mut Vec<Location>) + Sync,
     ) -> Vec<Location> {
-        let snapshot = self.user_file_symbol_maps_for_reference_keys(candidate_keys);
+        let mut snapshot = self.user_file_symbol_maps_for_reference_keys(candidate_keys);
+        let mut parsed = Vec::new();
+        if let Some(scope) = packages {
+            let found = {
+                let known: HashSet<&str> = snapshot.iter().map(|(uri, _)| uri.as_str()).collect();
+                self.package_symbol_maps(&scope, &known)
+            };
+            snapshot.extend(found.maps);
+            parsed = found.parsed;
+        }
         let mut locations =
             self.scan_candidate_snapshot(snapshot, progress_label, |file, symbol_map| {
                 let mut found = Vec::new();
                 scan(file, symbol_map, &mut found);
                 found
             });
+        self.release_package_files(&parsed);
         sort_locations_for_references(&mut locations);
         locations
     }

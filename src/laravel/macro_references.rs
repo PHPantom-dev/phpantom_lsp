@@ -48,6 +48,7 @@ impl Backend {
         ];
         let mut locations = self.scan_reference_candidates(
             &candidate_keys,
+            None,
             "Scanning for macro references",
             |file, symbol_map, locations| {
                 if symbol_map.member_access_indices(name).is_empty() {

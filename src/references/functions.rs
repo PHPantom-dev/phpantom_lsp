@@ -25,6 +25,7 @@ impl Backend {
         let candidate_keys = function_candidate_keys(target, target_short);
         self.scan_reference_candidates(
             &candidate_keys,
+            self.function_package_scope(target, target_short),
             "Scanning for function references",
             |file, symbol_map, locations| {
                 let fqn_resolver = SpanFqnResolver::new(self, file.uri());
@@ -94,6 +95,7 @@ impl Backend {
         let candidate_keys = constant_candidate_keys(target, target_short);
         self.scan_reference_candidates(
             &candidate_keys,
+            self.constant_package_scope(target, target_short),
             "Scanning for constant references",
             |file, symbol_map, locations| {
                 // An import names the constant qualified and a use of it

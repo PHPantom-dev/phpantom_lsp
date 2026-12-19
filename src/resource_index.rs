@@ -290,7 +290,11 @@ impl Backend {
 
     /// The synthetic symbol map of the resource document `uri`, beside
     /// what it declares to the framework indexes, which the caller records.
-    fn resource_symbol_map(&self, uri: &str, content: &str) -> (SymbolMap, Option<FrameworkScan>) {
+    pub(crate) fn resource_symbol_map(
+        &self,
+        uri: &str,
+        content: &str,
+    ) -> (SymbolMap, Option<FrameworkScan>) {
         #[cfg(test)]
         if let Some(hook) = &self.resource_scan_hook {
             hook(uri, content);

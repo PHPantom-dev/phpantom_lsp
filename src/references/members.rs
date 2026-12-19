@@ -461,8 +461,15 @@ impl Backend {
         let candidate_keys = member_candidate_keys(target_member, target_is_static, hierarchy);
         let member = crate::atom::atom(target_member);
         let target_name = target_member.strip_prefix('$').unwrap_or(target_member);
+        // The packages of the classes that declare the member, or of the
+        // hierarchy when the declaring classes are not known.
+        let packages = declaration_scope.or(hierarchy).and_then(|scope| {
+            self.class_package_scope(scope.indexed().iter().map(String::as_str))
+                .map(|scope| scope.with_names([target_name]))
+        });
         self.scan_reference_candidates(
             &candidate_keys,
+            packages,
             "Scanning for member references",
             |file, symbol_map, locations| {
                 let file_uri = file.uri();

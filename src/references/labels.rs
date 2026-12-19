@@ -116,6 +116,7 @@ impl Backend {
         let member = crate::atom::atom(name);
         self.scan_reference_candidates(
             &member_candidate_keys(name, false, None),
+            None,
             "Scanning for named-argument references",
             |file, symbol_map, locations| {
                 self.for_each_label_match(

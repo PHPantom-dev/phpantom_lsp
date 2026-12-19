@@ -5200,6 +5200,159 @@ class Consumer
     );
 }
 
+// ─── Find References on a symbol an installed package declares ──────────────
+
+/// A package that declares a class, a function, and a method, uses them in
+/// its own files and names the class in its XML configuration; a second
+/// package and the project use the class too.
+fn package_reference_workspace() -> (Backend, tempfile::TempDir) {
+    let installed_json = r#"{"packages": [
+        {
+            "name": "acme/services",
+            "version": "1.0.0",
+            "install-path": "../acme/services",
+            "autoload": {"psr-4": {"Acme\\": "src/"}, "files": ["src/functions.php"]}
+        },
+        {
+            "name": "other/lib",
+            "version": "1.0.0",
+            "install-path": "../other/lib",
+            "autoload": {"psr-4": {"Other\\": "src/"}}
+        }
+    ]}"#;
+
+    crate::common::create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            (".gitignore", "/vendor/\n"),
+            ("vendor/composer/installed.json", installed_json),
+            (
+                "vendor/acme/services/src/Mailer.php",
+                "<?php\n\nnamespace Acme;\n\nclass Mailer\n{\n    public function send(): void {}\n}\n",
+            ),
+            (
+                "vendor/acme/services/src/functions.php",
+                "<?php\n\nnamespace Acme;\n\nfunction make_mailer(): Mailer\n{\n    return new Mailer();\n}\n",
+            ),
+            (
+                "vendor/acme/services/src/Queue.php",
+                "<?php\n\nnamespace Acme;\n\nclass Queue extends Mailer\n{\n    public function flush(): void\n    {\n        $this->send();\n        make_mailer()->send();\n    }\n}\n",
+            ),
+            (
+                "vendor/acme/services/src/Unrelated.php",
+                "<?php\n\nnamespace Acme;\n\nclass Unrelated\n{\n}\n",
+            ),
+            (
+                "vendor/acme/services/etc/di.xml",
+                "<?xml version=\"1.0\"?>\n<config>\n    <type name=\"Acme\\Mailer\"/>\n</config>\n",
+            ),
+            (
+                "vendor/other/lib/src/Uses.php",
+                "<?php\n\nnamespace Other;\n\nuse Acme\\Mailer;\n\nclass Uses\n{\n    public function run(Mailer $mailer): void\n    {\n        $mailer->send();\n    }\n}\n",
+            ),
+            (
+                "src/App.php",
+                "<?php\n\nnamespace App;\n\nuse Acme\\Mailer;\n\nclass App\n{\n    public function run(Mailer $mailer): void\n    {\n        $mailer->send();\n    }\n}\n",
+            ),
+        ],
+    )
+}
+
+fn workspace_file_uri(dir: &tempfile::TempDir, relative: &str) -> Uri {
+    Uri::from_file_path(dir.path().join(relative)).unwrap()
+}
+
+fn lines_in(locations: &[Location], uri: &Uri) -> Vec<u32> {
+    let mut lines: Vec<u32> = locations
+        .iter()
+        .filter(|location| location.uri == *uri)
+        .map(|location| location.range.start.line)
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+#[tokio::test]
+async fn class_references_from_a_package_declaration_reach_the_package() {
+    let (backend, dir) = package_reference_workspace();
+    backend
+        .initialized(tower_lsp_server::gen_lsp_types::InitializedParams {})
+        .await;
+
+    let mailer = workspace_file_uri(&dir, "vendor/acme/services/src/Mailer.php");
+    let content =
+        std::fs::read_to_string(dir.path().join("vendor/acme/services/src/Mailer.php")).unwrap();
+    open_php(&backend, &mailer, &content).await;
+
+    // `Mailer` in `class Mailer`.
+    let locations = references_at(&backend, &mailer, 4, 8, false).await;
+
+    let queue = workspace_file_uri(&dir, "vendor/acme/services/src/Queue.php");
+    let functions = workspace_file_uri(&dir, "vendor/acme/services/src/functions.php");
+    let di_xml = workspace_file_uri(&dir, "vendor/acme/services/etc/di.xml");
+    let app = workspace_file_uri(&dir, "src/App.php");
+    let other = workspace_file_uri(&dir, "vendor/other/lib/src/Uses.php");
+    let unrelated = workspace_file_uri(&dir, "vendor/acme/services/src/Unrelated.php");
+
+    assert_eq!(lines_in(&locations, &queue), vec![4], "{locations:?}");
+    assert_eq!(
+        lines_in(&locations, &functions),
+        vec![4, 6],
+        "{locations:?}"
+    );
+    assert_eq!(lines_in(&locations, &di_xml), vec![2], "{locations:?}");
+    assert_eq!(lines_in(&locations, &app), vec![4, 8], "{locations:?}");
+    // Another package that requires this one is not read.
+    assert!(lines_in(&locations, &other).is_empty(), "{locations:?}");
+    assert!(lines_in(&locations, &unrelated).is_empty(), "{locations:?}");
+}
+
+#[tokio::test]
+async fn member_references_from_a_package_declaration_reach_the_package() {
+    let (backend, dir) = package_reference_workspace();
+    backend
+        .initialized(tower_lsp_server::gen_lsp_types::InitializedParams {})
+        .await;
+
+    let mailer = workspace_file_uri(&dir, "vendor/acme/services/src/Mailer.php");
+    let content =
+        std::fs::read_to_string(dir.path().join("vendor/acme/services/src/Mailer.php")).unwrap();
+    open_php(&backend, &mailer, &content).await;
+
+    // `send` in `public function send(): void {}`.
+    let locations = references_at(&backend, &mailer, 6, 21, false).await;
+
+    let queue = workspace_file_uri(&dir, "vendor/acme/services/src/Queue.php");
+    let app = workspace_file_uri(&dir, "src/App.php");
+    assert_eq!(lines_in(&locations, &queue), vec![8, 9], "{locations:?}");
+    assert_eq!(lines_in(&locations, &app), vec![10], "{locations:?}");
+
+    // A second search reads the package again rather than whatever the
+    // first one left behind.
+    let again = references_at(&backend, &mailer, 6, 21, false).await;
+    assert_eq!(again, locations);
+}
+
+#[tokio::test]
+async fn function_references_from_a_package_declaration_reach_the_package() {
+    let (backend, dir) = package_reference_workspace();
+    backend
+        .initialized(tower_lsp_server::gen_lsp_types::InitializedParams {})
+        .await;
+
+    let functions = workspace_file_uri(&dir, "vendor/acme/services/src/functions.php");
+    let content =
+        std::fs::read_to_string(dir.path().join("vendor/acme/services/src/functions.php")).unwrap();
+    open_php(&backend, &functions, &content).await;
+
+    // `make_mailer` in `function make_mailer(): Mailer`.
+    let locations = references_at(&backend, &functions, 4, 12, false).await;
+
+    let queue = workspace_file_uri(&dir, "vendor/acme/services/src/Queue.php");
+    assert_eq!(lines_in(&locations, &queue), vec![9], "{locations:?}");
+}
+
 // ─── Find References from an enum case's own declaration ────────────────────
 
 #[test]

@@ -35,6 +35,7 @@ impl Backend {
         let candidate_keys = class_candidate_keys(target, target_short);
         self.scan_reference_candidates(
             &candidate_keys,
+            self.class_package_scope([target]),
             "Scanning for class references",
             |file, symbol_map, locations| {
                 // Prefer mago-names resolved_names for FQN resolution
@@ -158,8 +159,15 @@ impl Backend {
                 is_static: false,
             },
         ]);
+        // The inheriting descendants are instantiated by name, so their
+        // names are what a package file has to spell; the owners decide
+        // which packages are read.
+        let packages = self
+            .class_package_scope(owner_fqns.iter().map(String::as_str))
+            .map(|scope| scope.with_names(scoped.iter().map(|fqn| crate::util::short_name(fqn))));
         self.scan_reference_candidates(
             &candidate_keys,
+            packages,
             "Scanning for constructor references",
             |file, symbol_map, locations| {
                 let file_uri = file.uri();
