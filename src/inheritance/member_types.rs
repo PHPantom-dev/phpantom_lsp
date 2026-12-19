@@ -91,7 +91,7 @@ pub(crate) fn resolve_property_type_hint(
 ) -> Option<PhpType> {
     // Try the class directly first — it may already have the property
     // with generic substitutions applied.
-    if let Some(p) = class.properties.iter().find(|p| p.name == prop_name) {
+    if let Some(p) = read_declaration(class, prop_name) {
         if p.is_write_only {
             return Some(PhpType::never());
         }
@@ -105,6 +105,21 @@ pub(crate) fn resolve_property_type_hint(
     property_type_hint_in(class, &merged, prop_name)
 }
 
+/// The declaration a read of `prop_name` on `class` goes by: the first one
+/// of that name, unless that is a `@property-write` tag and a readable one
+/// stands beside it.
+fn read_declaration<'a>(
+    class: &'a ClassInfo,
+    prop_name: &str,
+) -> Option<&'a crate::types::PropertyInfo> {
+    let mut named = class.properties.iter().filter(|p| p.name == prop_name);
+    let first = named.next()?;
+    if !first.is_write_only {
+        return Some(first);
+    }
+    Some(named.find(|p| !p.is_write_only).unwrap_or(first))
+}
+
 /// The type a read of `prop_name` yields from `merged`, the assembled
 /// form of `class`, once `class`'s own declarations have had their say.
 fn property_type_hint_in(
@@ -112,7 +127,7 @@ fn property_type_hint_in(
     merged: &ClassInfo,
     prop_name: &str,
 ) -> Option<PhpType> {
-    if let Some(p) = merged.properties.iter().find(|p| p.name == prop_name) {
+    if let Some(p) = read_declaration(merged, prop_name) {
         if p.is_write_only {
             return Some(PhpType::never());
         }

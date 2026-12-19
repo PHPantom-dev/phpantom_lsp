@@ -1573,3 +1573,28 @@ class Draft extends Post {
         assert_eq!(offered(text, position).await, expected, "at {cursor}");
     }
 }
+
+#[tokio::test]
+async fn a_magic_property_written_and_read_as_different_types_is_offered_once() {
+    let class = r#"<?php
+/**
+ * @property-write array|string $foo
+ * @property-read string $foo
+ */
+final class M {
+    public function __get(string $n): mixed { return ''; }
+    public function __set(string $n, mixed $v): void {}
+}
+$m = new M();
+"#;
+    for (after, detail) in [("", "string"), (" = []", "array|string")] {
+        let text = format!("{class}$m->{after};\n");
+        let position = position_after(&text, "$m->");
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///magic.php").unwrap();
+        let items = complete_at(&backend, &uri, &text, position.line, position.character).await;
+        let foo: Vec<&CompletionItem> = items.iter().filter(|i| i.label == "foo").collect();
+        assert_eq!(foo.len(), 1, "before `{after}`: {foo:?}");
+        assert_eq!(foo[0].detail.as_deref(), Some(detail), "before `{after}`");
+    }
+}

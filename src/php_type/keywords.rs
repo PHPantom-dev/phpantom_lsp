@@ -229,6 +229,50 @@ pub(crate) fn is_unmodelled_pseudo_type(name: &str) -> bool {
     name.contains('-') && !name.bytes().any(|b| b.is_ascii_uppercase()) && !is_keyword_type(name)
 }
 
+/// Whether the type text `text` names a hyphenated pseudo-type that no
+/// analyzer vocabulary we know of has (`foo-bar`, `foo-bar<Test>`), which
+/// PHPStan reads as an error type rather than as anything a value could be.
+///
+/// Read from the text because parsing reads such a name as `mixed`.
+/// Quoted strings and array shape keys (`array{foo-bar: int}`) are not
+/// type names.
+pub(crate) fn names_unknown_pseudo_type(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\'' || b == b'"' {
+            i += 1;
+            while i < bytes.len() && bytes[i] != b {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if !(b.is_ascii_alphabetic() || b == b'_') {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len()
+            && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'_' | b'-' | b'\\'))
+        {
+            i += 1;
+        }
+        let name = &text[start..i];
+        let rest = text[i..].trim_start();
+        let is_shape_key =
+            rest.starts_with(':') && !rest.starts_with("::") || rest.starts_with("?:");
+        if !is_shape_key
+            && is_unmodelled_pseudo_type(name)
+            && unmodelled_refinement_base(name).is_none()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// The type a PHPDoc refinement we have no model for widens to.
 ///
 /// These spellings are recognized (the PHPDoc grammar has a keyword for each),

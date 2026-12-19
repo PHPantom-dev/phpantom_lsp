@@ -791,11 +791,21 @@ pub fn extract_param_raw_type_from_info(info: &DocblockInfo, var_name: &str) -> 
         if tag.variable().as_deref() == Some(var_name)
             && let Some(type_text) = tag.type_text()
         {
+            if vendor_type_is_unresolvable(tag, &type_text) {
+                continue;
+            }
             return sanitise_and_parse_docblock_type(&type_text);
         }
     }
 
     None
+}
+
+/// Whether `tag` is a vendor-prefixed tag (`@psalm-param`) whose type names
+/// nothing PHP or an analyzer knows, so the tag it refines speaks instead,
+/// as in PHPStan.
+fn vendor_type_is_unresolvable(tag: &TagInfo, type_text: &str) -> bool {
+    tag.vendor.is_some() && crate::php_type::names_unknown_pseudo_type(type_text)
 }
 
 /// Merge a function or method's `@param` docblock tags into its parsed
@@ -949,6 +959,7 @@ pub fn extract_all_param_tags_from_info(info: &DocblockInfo) -> Vec<(String, Php
     for tag in info.tags_by_kind_vendor_first(TagKind::Param) {
         if let Some(name) = tag.variable()
             && let Some(type_text) = tag.type_text()
+            && !vendor_type_is_unresolvable(tag, &type_text)
             && seen_params.insert(name.to_string())
             && let Some(parsed) = sanitise_and_parse_docblock_type(&type_text)
         {

@@ -115,6 +115,33 @@ fn record_property_write_at(
         scope.invalidate_dependent_keys(&key);
         return;
     }
+    // A `@property` the class answers through `__set` and `__get` reads as
+    // its declared type whatever was written, when what was written is not
+    // a value of that type (`@property-write array|string $foo` beside
+    // `@property-read string $foo`, written `[]`): the setter converted it.
+    let read_declaration = declaration
+        .as_ref()
+        .filter(|p| p.is_virtual && p.native_type_hint.is_none())
+        .and_then(|p| {
+            if p.is_write_only {
+                readable_virtual_property(target, &p.name, scope, ctx)
+            } else {
+                Some(Arc::clone(p))
+            }
+        });
+    if let Some(read) = read_declaration.as_ref().and_then(|p| p.type_hint.as_ref())
+        && types.iter().any(|written| {
+            crate::type_engine::type_ops::conditional::condition_holds_for_type(
+                &written.type_string,
+                read,
+                ctx.file.class_loader,
+            ) == Some(false)
+        })
+    {
+        scope.remove(&key);
+        scope.invalidate_dependent_keys(&key);
+        return;
+    }
     let types = match declaration.and_then(|p| p.native_type_hint.clone()) {
         Some(native) if !types.is_empty() && !native.contains_self_ref() => {
             match stored_property_types(types, &native, ctx) {
@@ -142,6 +169,37 @@ fn record_property_write_at(
         scope.invalidate_proofs(&key);
         scope.set(&key, types);
     }
+}
+
+/// The readable `@property` / `@property-read` declaration of `name` on
+/// the class `target` is written on, beside the `@property-write` one.
+fn readable_virtual_property(
+    target: &Expression<'_>,
+    name: &str,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Arc<crate::types::PropertyInfo>> {
+    let object = match target {
+        Expression::Access(Access::Property(PropertyAccess { object, .. }))
+        | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. })) => {
+            object
+        }
+        _ => return None,
+    };
+    ResolvedType::into_arced_classes(resolve_rhs_with_scope(object, scope, ctx))
+        .iter()
+        .find_map(|owner| {
+            let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                owner,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            merged
+                .properties
+                .iter()
+                .find(|p| p.name == name && p.is_virtual && !p.is_write_only)
+                .map(Arc::clone)
+        })
 }
 
 /// The declaration of the property `target` writes, when the class it is

@@ -179,7 +179,9 @@ namespace PsalmTest_docblock_inheritance_6 {
     $value = 1;
     $result = (new Q())->wrap($value);
 
-    assertType('list<1>', $value); // SKIP: PHPantom gives `1`
+    // Psalm says `list<1>`. PHPantom is more precise: it narrows the
+    // inherited `@param-out` to the one-element list the body writes.
+    assertType('array{1}', $value);
     assertType('1', $result);
 }
 
@@ -232,8 +234,8 @@ namespace PsalmTest_docblock_inheritance_7 {
     $other = (new OtherParam())->first("a", [1]);
 
     assertType('\'a\'|1', $all);
-    assertType('\'a\'|1', $one); // SKIP: PHPantom gives `'a'`
-    assertType('\'a\'', $other); // SKIP: PHPantom gives `'a'|list{1}`
+    assertType('\'a\'|1', $one);
+    assertType('\'a\'', $other);
 }
 
 // Test: aConditionalReturnTypeOnAParameterOfATemplateOfTheMethod

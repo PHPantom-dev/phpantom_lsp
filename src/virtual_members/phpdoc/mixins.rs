@@ -713,6 +713,113 @@ fn return_type_is_mixin_self(
     }
 }
 
+/// Merge into `target`, the specialisation of `original_class` that
+/// `template_subs` binds, the members of the `@mixin` tags naming one of
+/// its template parameters.
+///
+/// Of two mixins with a member of the same name the one declared first
+/// wins, so a templated mixin's member replaces the one `target` took from
+/// a named mixin declared after it.  Declared members, `@method` and
+/// `@property` tags, and the members of a named mixin declared first stay.
+///
+/// A templated mixin serves instance calls only, while a class's one
+/// member of a name serves static calls as well, so on a class that
+/// forwards static calls (`__callStatic`) to its mixins the named mixin's
+/// member is left in place for them.
+pub fn merge_template_param_mixins(
+    target: &mut ClassInfo,
+    original_class: &ClassInfo,
+    template_subs: &HashMap<String, PhpType>,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    let mut members = resolve_template_param_mixins(original_class, template_subs, class_loader);
+    if members.is_empty() {
+        return;
+    }
+    let is_template = |m: &Atom| {
+        original_class
+            .template_params
+            .iter()
+            .any(|t| t.as_str() == m.as_str())
+    };
+    let later_named: Vec<Atom> = original_class
+        .mixins
+        .iter()
+        .skip_while(|m| !is_template(m))
+        .filter(|m| !is_template(m))
+        .copied()
+        .collect();
+    let forwards_static_calls = original_class
+        .methods
+        .iter()
+        .any(|m| m.name.eq_ignore_ascii_case("__callStatic"));
+    if !later_named.is_empty() && !forwards_static_calls {
+        let mut named = MixinCollector {
+            methods: Vec::new(),
+            properties: Vec::new(),
+            dedup: MixinDedup {
+                methods: AtomSet::default(),
+                properties: AtomSet::default(),
+            },
+        };
+        collect_mixin_members(
+            &later_named,
+            &original_class.mixin_generics,
+            class_loader,
+            &mut named,
+            &MixinSubs {
+                subs: &HashMap::new(),
+                bounds: &original_class.template_param_bounds,
+                decorated_forward: uses_forwards_calls(original_class, class_loader),
+            },
+            0,
+            None,
+        );
+        // A member is recognised as the named mixin's by where it is
+        // declared and what it says, since a merged member does not record
+        // which mixin it came from.
+        let same_method = |a: &MethodInfo, b: &MethodInfo| {
+            a.name_offset == b.name_offset
+                && a.return_type == b.return_type
+                && a.parameters.len() == b.parameters.len()
+        };
+        members.methods.retain(|method| {
+            let Some(idx) = target.methods.iter().position(|existing| {
+                existing.is_static == method.is_static
+                    && existing.name.eq_ignore_ascii_case(&method.name)
+            }) else {
+                return true;
+            };
+            let existing = &target.methods[idx];
+            if existing.is_virtual && named.methods.iter().any(|n| same_method(n, existing)) {
+                target.methods.make_mut()[idx] = Arc::clone(method);
+            }
+            false
+        });
+        members.properties.retain(|property| {
+            let Some(idx) = target
+                .properties
+                .iter()
+                .position(|p| p.name == property.name)
+            else {
+                return true;
+            };
+            let existing = &target.properties[idx];
+            if existing.is_virtual
+                && named.properties.iter().any(|n| {
+                    n.name_offset == existing.name_offset && n.type_hint == existing.type_hint
+                })
+            {
+                target.properties.make_mut()[idx] = Arc::new(property.clone());
+            }
+            false
+        });
+    }
+    if !members.is_empty() {
+        super::super::merge_virtual_members(target, members);
+    }
+}
+
 /// Resolve `@mixin` tags that name a template parameter, using concrete
 /// generic arguments provided at a call site.
 ///
@@ -731,7 +838,7 @@ fn return_type_is_mixin_self(
 /// The returned [`VirtualMembers`](super::super::VirtualMembers) should be
 /// merged into the substituted class via
 /// [`merge_virtual_members`](super::merge_virtual_members).
-pub fn resolve_template_param_mixins(
+fn resolve_template_param_mixins(
     original_class: &ClassInfo,
     template_subs: &HashMap<String, PhpType>,
     class_loader: &ResolvedClassLoader<'_>,

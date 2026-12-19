@@ -448,6 +448,17 @@ pub(crate) fn build_completion_items(
         if !include {
             continue;
         }
+        // A magic property with both a `@property-write` and a readable
+        // declaration is offered once, with the one this access goes by.
+        if property.is_write_only != is_write
+            && target_class.properties.iter().any(|other| {
+                other.name == property.name
+                    && other.is_static == property.is_static
+                    && other.is_write_only == is_write
+            })
+        {
+            continue;
+        }
 
         // Static properties accessed via `::` need the `$` prefix
         // (e.g. `self::$path`, `ClassName::$path`), while instance

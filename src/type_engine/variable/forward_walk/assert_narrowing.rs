@@ -570,6 +570,11 @@ pub(crate) fn process_self_out_narrowing<'b>(
     for rt in &before {
         let mutated = owner_of(&parent_owner, rt).and_then(|owner| {
             let method = owner.get_method_ci(&method_name)?;
+            // `$obj->m()` on a static method runs on no object, so whatever
+            // its `@phpstan-self-out` says leaves `$obj` as it was.
+            if method.is_static && receiver.is_some() {
+                return None;
+            }
             method.self_out()?;
             let mut template_subs = crate::type_engine::call_resolution::build_call_template_subs(
                 owner,

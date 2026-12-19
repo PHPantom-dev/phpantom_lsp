@@ -61,5 +61,5 @@ function cloneOf(Cloner $c) {
 }
 
 $o = cloneOf(new Order());
-assertType('Order', $o); // SKIP `self` in an `@implements` argument is not resolved to the class (PHPantom gives `self`; mir says `self(Order)`)
+assertType('Order', $o);
 echo "ok";

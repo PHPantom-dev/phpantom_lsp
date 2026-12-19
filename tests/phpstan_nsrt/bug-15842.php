@@ -59,7 +59,7 @@ final class ArrayOrTraversableProvider implements IterableProvider
 
 function test(OutputProvider $p, FinalOutputProvider $f, ArrayOrTraversableProvider $a): void
 {
-	assertType('Bug15842\Output|iterable<object>', $p->provide(true)); // SKIP: PHPantom gives `object|iterable<object>|null|array`
-	assertType('Bug15842\FinalOutput|iterable<object>', $f->provide(true)); // SKIP: PHPantom gives `object|iterable<object>|null|array`
+	assertType('Bug15842\Output|iterable<object>', $p->provide(true));
+	assertType('Bug15842\FinalOutput|iterable<object>', $f->provide(true));
 	assertType('iterable<object>', $a->provide());
 }

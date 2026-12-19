@@ -126,7 +126,7 @@ namespace TypeAliasesDataset {
 		{
 			assertType('TypeAliasesDataset\ImportedAliasFromNonClass', $parameter1);
 			assertType('TypeAliasesDataset\ImportedAliasFromUnknownClass', $parameter2);
-			assertType('TypeAliasesDataset\ImportedUknownAlias', $parameter3);
+			assertType('mixed', $parameter3); // PHPStan says `TypeAliasesDataset\ImportedUknownAlias`, reading the name as a class; `SubScope\Bar` declares no such alias, so the import names nothing
 		}
 
 		/**

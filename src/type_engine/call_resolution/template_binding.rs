@@ -1286,17 +1286,12 @@ pub(crate) fn instantiate_class(
             .any(|m| cls.template_params.iter().any(|t| t == m.as_str()))
     {
         let generic_subs = crate::inheritance::build_generic_subs(cls, &type_args);
-        let mixin_members = crate::virtual_members::phpdoc::resolve_template_param_mixins(
+        crate::virtual_members::phpdoc::merge_template_param_mixins(
+            Arc::make_mut(&mut substituted),
             cls,
             &generic_subs,
             ctx.file.class_loader,
         );
-        if !mixin_members.is_empty() {
-            crate::virtual_members::merge_virtual_members(
-                Arc::make_mut(&mut substituted),
-                mixin_members,
-            );
-        }
     }
 
     (PhpType::generic_atom(cls.fqn(), type_args), substituted)

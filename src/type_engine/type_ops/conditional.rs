@@ -246,7 +246,7 @@ fn enum_case_condition_holds(
 
 /// Whether a value of `arg_ty` satisfies `condition`, for callers outside
 /// this module that need to walk a conditional's branches themselves.
-pub(in crate::type_engine) fn condition_holds_for_type(
+pub(crate) fn condition_holds_for_type(
     arg_ty: &PhpType,
     condition: &PhpType,
     class_loader: &ResolvedClassLoader<'_>,

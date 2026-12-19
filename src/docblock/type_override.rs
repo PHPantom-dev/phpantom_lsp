@@ -819,7 +819,9 @@ fn with_native_members_doc_omits(doc: &PhpType, native: &PhpType) -> PhpType {
         .filter(|member| {
             !member.is_null()
                 && !names_a_class(member)
-                && !doc_members.iter().any(|d| d.is_subtype_of(member))
+                && !doc_members
+                    .iter()
+                    .any(|d| d.is_subtype_of(member) || describes_arrays_of(d, member))
         })
         .cloned()
         .collect();
@@ -829,6 +831,16 @@ fn with_native_members_doc_omits(doc: &PhpType, native: &PhpType) -> PhpType {
     let mut members = doc_members.to_vec();
     members.extend(omitted);
     PhpType::union(members)
+}
+
+/// Whether `doc` says what the arrays of the native `member` hold: an
+/// `iterable<object>` documents the arrays a native `array` lets through.
+fn describes_arrays_of(doc: &PhpType, member: &PhpType) -> bool {
+    member.is_bare_array()
+        && match doc.kind() {
+            TypeKind::Generic(g) => g.name.eq_ignore_ascii_case("iterable"),
+            _ => doc.is_iterable(),
+        }
 }
 
 /// Whether `ty` is a keyword, array, or literal type whose relation to a

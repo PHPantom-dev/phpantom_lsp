@@ -304,23 +304,33 @@ class Holder {
     public function touch(): void {}
 }
 "#;
+    // `self` in the inherited `@phpstan-self-out` is the class that wrote
+    // it, as in PHPStan.
     for (statements, read, expected) in [
-        ("$h->slot->swap('x');", "$h->slot;", "Slot<string>"),
-        ("($h->slot)->swap('x');", "$h->slot;", "Slot<string>"),
+        ("$h->slot->swap('x');", "$h->slot;", "BaseSlot<string>"),
+        ("($h->slot)->swap('x');", "$h->slot;", "BaseSlot<string>"),
         (
             "$h->next->slot->swap('x');",
             "$h->next->slot;",
-            "Slot<string>",
+            "BaseSlot<string>",
         ),
         (
             "Holder::$shared->swap('x');",
             "Holder::$shared;",
-            "Slot<string>",
+            "BaseSlot<string>",
         ),
-        ("$h->maybe->swap('x');", "$h->maybe;", "Slot<string>"),
-        ("$h->maybe?->swap('x');", "$h->maybe;", "Slot<string>|null"),
-        ("$n?->slot->swap('x');", "$n?->slot;", "Slot<string>|null"),
-        ("$s?->swap('x');", "$s;", "Slot<string>|null"),
+        ("$h->maybe->swap('x');", "$h->maybe;", "BaseSlot<string>"),
+        (
+            "$h->maybe?->swap('x');",
+            "$h->maybe;",
+            "BaseSlot<string>|null",
+        ),
+        (
+            "$n?->slot->swap('x');",
+            "$n?->slot;",
+            "BaseSlot<string>|null",
+        ),
+        ("$s?->swap('x');", "$s;", "BaseSlot<string>|null"),
         // Another property, or the same one of another object, is another object.
         ("$h->slot->swap('x');", "$h->next->slot;", "Slot<int>"),
         // The property may hold something else by the time it is read.

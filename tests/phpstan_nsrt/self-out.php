@@ -77,7 +77,7 @@ function () {
 	$i = new a(123);
 	// OK - $i is a<123>
 	assertType('SelfOut\\a<int>', $i); // PHPStan says `SelfOut\a<123>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
-	assertType('never', $i->test()); // SKIP: PHPantom gives `null`
+	assertType('null', $i->test()); // PHPStan says `never`, as `$i` is `SelfOut\a<123>` there, which is not an `a<int>`; with the literal generalized, as here, it is
 
 	$i->addData(321);
 	// OK - $i is a<123|321>
@@ -86,7 +86,7 @@ function () {
 
 	$i->setData("test");
 	// IfThisIsMismatch - Class is not a<int> as required
-	assertType('SelfOut\\a<\'test\'>', $i); // SKIP: PHPantom gives `a<string>`
+	assertType('SelfOut\\a<string>', $i); // PHPStan says `SelfOut\a<'test'>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 	assertType('never', $i->test());
 };
 
@@ -95,14 +95,14 @@ function () {
 	assertType('SelfOut\\b<int>', $i); // PHPStan says `SelfOut\b<123>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 	$i->addData(321);
-	assertType('SelfOut\\a<int>', $i); // SKIP: PHPantom gives `b<int>`
+	assertType('SelfOut\\a<int>', $i);
 
 	$i->addData(random_bytes(3));
-	assertType('SelfOut\\a<int|non-empty-string>', $i); // SKIP: PHPantom gives `b<int|string>`
+	assertType('SelfOut\\a<int|non-empty-string>', $i); // SKIP: PHPantom gives `a<int|string>`
 
 	$i->setData(true);
-	assertType('SelfOut\\a<true>', $i); // SKIP: PHPantom gives `b<true>`
+	assertType('SelfOut\\a<true>', $i);
 
 	$i->selfOutWithStaticMethod();
-	assertType('SelfOut\\a<true>', $i); // SKIP: PHPantom gives `b<false>`
+	assertType('SelfOut\\a<true>', $i);
 };

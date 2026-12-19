@@ -696,11 +696,7 @@ pub(crate) fn resolve_class_for_field_type_hint(
     {
         let subs = crate::inheritance::build_generic_subs(class, generic_args);
         if !subs.is_empty() {
-            let mixin_members =
-                super::phpdoc::resolve_template_param_mixins(class, &subs, class_loader);
-            if !mixin_members.is_empty() {
-                super::merge_virtual_members(&mut result, mixin_members);
-            }
+            super::phpdoc::merge_template_param_mixins(&mut result, class, &subs, class_loader);
         }
     }
     laravel::try_inject_builder_scopes(&mut result, class, &fqn, generic_args, class_loader);

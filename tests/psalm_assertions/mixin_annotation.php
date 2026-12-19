@@ -1789,8 +1789,8 @@ namespace PsalmTest_mixin_annotation_42 {
 
     assertType('string', $a);
     assertType('string', $b);
-    assertType('int', $c); // SKIP: PHPantom gives `string`
-    assertType('int', $d); // SKIP: PHPantom gives `string`
+    assertType('int', $c);
+    assertType('int', $d);
 }
 
 // Test: inheritedPseudoMethodWinsOverTheOwnMixinOfTheClass

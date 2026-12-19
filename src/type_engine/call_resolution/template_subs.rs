@@ -56,15 +56,24 @@ impl Backend {
         ctx: &ResolutionCtx<'_>,
     ) -> HashMap<String, PhpType> {
         // Find the method — first on the class directly, then via inheritance.
-        // An override without a docblock of its own inherits the ancestor's
-        // `@template` tags in the merge, so a direct method that declares
-        // none is looked up again there.
+        // An override inherits in the merge the `@template` tags it does not
+        // declare and the `@param` types it does not document, so a direct
+        // method is looked up again there.  One that declares templates is
+        // looked up again only on a class with none of its own: a generic
+        // class may arrive here with its arguments already substituted,
+        // which the merge would forget.
         let own = class_info.get_method(method_name);
-        let may_inherit_templates = class_info.parent_class.is_some()
+        let may_inherit = class_info.parent_class.is_some()
             || !class_info.interfaces.is_empty()
             || !class_info.used_traits.is_empty();
         let method = match own {
-            Some(m) if !m.template_params().is_empty() || !may_inherit_templates => Some(m.clone()),
+            Some(m)
+                if !may_inherit
+                    || !m.template_params().is_empty()
+                        && !class_info.template_params.is_empty() =>
+            {
+                Some(m.clone())
+            }
             _ => {
                 let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
                     class_info,

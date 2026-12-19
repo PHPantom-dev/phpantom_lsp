@@ -32,7 +32,7 @@ use mixins::{
 };
 
 pub(crate) use mixins::class_mixin_generics;
-pub use mixins::resolve_template_param_mixins;
+pub use mixins::merge_template_param_mixins;
 #[cfg(feature = "laravel")]
 pub(crate) use mixins::uses_forwards_calls;
 

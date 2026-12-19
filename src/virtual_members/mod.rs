@@ -226,7 +226,7 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
         .map(|(i, p)| (p.name.to_string(), i))
         .collect();
     // Virtual properties kept beside a real non-public one of the same
-    // name, by name.
+    // name, or a readable one beside a write-only one, by name.
     let mut shadow_index: HashMap<String, usize> = HashMap::new();
 
     for property in virtual_members.properties {
@@ -277,6 +277,27 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
             // A `@property-write` tag only documents writes, so it does
             // not make a property some other source declares unreadable.
             if property.is_write_only && !existing.is_write_only {
+                continue;
+            }
+            // Nor does a readable declaration replace the write-only one:
+            // a write is checked against what `@property-write` accepts
+            // and a read gets what `@property-read` gives, so the readable
+            // one is kept as an entry of its own after it.
+            if existing.is_write_only && !property.is_write_only {
+                let name = property.name.to_string();
+                match shadow_index.get(&name) {
+                    Some(&readable) => {
+                        if property_type_specificity(&property)
+                            > property_type_specificity(&class.properties[readable])
+                        {
+                            class.properties.make_mut()[readable] = Arc::new(property);
+                        }
+                    }
+                    None => {
+                        shadow_index.insert(name, class.properties.len());
+                        class.properties.push(Arc::new(property));
+                    }
+                }
                 continue;
             }
             // Only the two schema-derived sources count as inferred. A

@@ -551,7 +551,7 @@ namespace PsalmTest_magic_property_22 {
     $m->bar = "y";
     $narrowed = $m->bar;
 
-    assertType('string', $converted); // SKIP: PHPantom gives `array{}`
+    assertType('string', $converted);
     assertType('\'x\'', $kept);
     assertType('\'y\'', $narrowed);
 }

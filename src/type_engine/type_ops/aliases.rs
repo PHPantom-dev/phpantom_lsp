@@ -206,6 +206,14 @@ pub(crate) fn link_imported_type_aliases(
             Some(resolved) => {
                 subs.insert(name.to_string(), resolved);
             }
+            // An import of an alias its source class does not declare names
+            // nothing, which PHPStan and Psalm type as `mixed` rather than
+            // reading the alias name as a class.
+            None if class_loader(Fqn::new(source_class))
+                .is_some_and(|source| !source.type_aliases.contains_key(&atom(original_name))) =>
+            {
+                subs.insert(name.to_string(), AliasExpansion::plain(PhpType::mixed()));
+            }
             None => complete = false,
         }
     }

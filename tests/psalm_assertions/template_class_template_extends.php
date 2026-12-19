@@ -1824,7 +1824,7 @@ namespace PsalmTest_template_class_template_extends_41 {
     $b = (new GrandChild())->get();
 
     assertType('Child', $a);
-    assertType('Child', $b); // SKIP: PHPantom gives `GrandChild`
+    assertType('Child', $b);
 }
 
 // Test: extendsLeavingOutTrailingTemplateWithDefault

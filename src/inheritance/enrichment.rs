@@ -94,7 +94,84 @@ fn inherited_return_type(
         return None;
     }
     let inherited = within_native_class(inherited, existing, ancestor, class_loader)?;
-    inherited.without_alternatives_the_native_type_forbids(native)
+    let inherited = inherited.without_alternatives_the_native_type_forbids(native)?;
+    narrowed_to_native(inherited, native, ancestor, class_loader)
+}
+
+/// `inherited` with each alternative the override's native hint holds only
+/// part of narrowed to the native alternatives inside it, and its `null`
+/// dropped when the native hint does not take one, or `None` when nothing
+/// is left.
+///
+/// An interface's `@return object|iterable<object>|null` under an override
+/// declaring `: iterable|Output` is `Output|iterable<object>`: the `object`
+/// it may return is an `Output`.  An alternative whose relation to the
+/// native hint cannot be decided (a template, `static`, a class that does
+/// not load) is kept as it is.
+fn narrowed_to_native(
+    inherited: PhpType,
+    native: &PhpType,
+    ancestor: &MethodInfo,
+    class_loader: ClassLoader<'_>,
+) -> Option<PhpType> {
+    if inherited.contains_conditional() {
+        return Some(inherited);
+    }
+    let holds = |value: &PhpType, within: &PhpType| {
+        crate::type_engine::type_ops::conditional::condition_holds_for_type(
+            value,
+            within,
+            class_loader,
+        )
+    };
+    let native_members = native.union_members();
+    let undecidable = |member: &PhpType| {
+        member.is_self_like()
+            || member.is_mixed()
+            || member.base_name().is_some_and(|name| {
+                ancestor
+                    .template_params()
+                    .iter()
+                    .any(|t| t.as_str() == name)
+            })
+    };
+    let mut narrowed = false;
+    let mut kept: Vec<PhpType> = Vec::new();
+    let drops_null = !native.accepts_null();
+    for member in inherited.union_members() {
+        if drops_null && member.is_null() {
+            narrowed = true;
+            continue;
+        }
+        let inside: Vec<&PhpType> = if undecidable(member)
+            || native_members
+                .iter()
+                .any(|n| holds(member, n) == Some(true))
+        {
+            Vec::new()
+        } else {
+            native_members
+                .iter()
+                .filter(|n| !n.is_null() && holds(n, member) == Some(true))
+                .copied()
+                .collect()
+        };
+        if inside.is_empty() {
+            kept.push(member.clone());
+            continue;
+        }
+        // No native alternative holds this one whole, but some lie inside
+        // it, and those are what the override can return of it.
+        narrowed = true;
+        kept.extend(inside.into_iter().cloned());
+    }
+    if !narrowed {
+        return Some(inherited);
+    }
+    if kept.iter().all(PhpType::is_null) {
+        return None;
+    }
+    Some(PhpType::union(kept))
 }
 
 /// The conditional return type `existing` should take from `ancestor`, or
@@ -402,12 +479,13 @@ pub(crate) fn enrich_method_from_ancestor(
     }
 
     // ── Template parameters ─────────────────────────────────────
-    if existing.template_params().is_empty() && !ancestor.template_params().is_empty() {
+    let templates_inherited =
+        existing.template_params().is_empty() && !ancestor.template_params().is_empty();
+    if templates_inherited {
         let extras = existing.extras_mut();
         extras.template_params = ancestor.template_params().to_vec();
         extras.template_param_bounds = ancestor.template_param_bounds().clone();
         extras.template_param_defaults = ancestor.template_param_defaults().into();
-        extras.template_bindings = ancestor.template_bindings().to_vec();
         // Template return types like `T` only make sense when the
         // template params are present — inherit the return type too
         // if we haven't already set it.
@@ -449,6 +527,10 @@ pub(crate) fn enrich_method_from_ancestor(
         }
     } else if positional_parameters_would_change(&existing.parameters, &ancestor.parameters) {
         enrich_parameters_from_ancestor(existing.parameters.make_mut(), &ancestor.parameters);
+    }
+    let bindings = merged_template_bindings(existing, ancestor, templates_inherited);
+    if let Some(bindings) = bindings {
+        existing.extras_mut().template_bindings = bindings;
     }
     // An inherited conditional `@param-closure-this` names the ancestor's
     // parameters, which the override may have renamed.
@@ -498,6 +580,87 @@ pub(crate) fn enrich_method_from_ancestor(
     if existing.return_description().is_none() && ancestor.return_description().is_some() {
         existing.extras_mut().return_description = ancestor.return_description().map(str::to_owned);
     }
+}
+
+/// The ancestor parameter `param` (at `idx` in `existing`) is matched
+/// with: by name for a constructor, by position otherwise.
+fn matching_ancestor_param<'a>(
+    existing: &MethodInfo,
+    ancestor: &'a MethodInfo,
+    idx: usize,
+    param: &ParameterInfo,
+) -> Option<&'a ParameterInfo> {
+    if existing.name == "__construct" {
+        ancestor.parameters.iter().find(|ap| ap.name == param.name)
+    } else {
+        ancestor.parameters.get(idx)
+    }
+}
+
+/// The template bindings `existing` should have once its parameters have
+/// been merged with `ancestor`'s, or `None` when its own stand.
+///
+/// A parameter whose `@param` type came from the ancestor binds the
+/// templates that type names, and one the override documents itself binds
+/// only what its own type names.  So an override documenting one of two
+/// parameters still infers its template from the other, and one that
+/// retypes a parameter no longer infers the ancestor's template from it.
+fn merged_template_bindings(
+    existing: &MethodInfo,
+    ancestor: &MethodInfo,
+    templates_inherited: bool,
+) -> Option<Vec<(crate::atom::Atom, crate::atom::Atom)>> {
+    if ancestor.template_params().is_empty() || existing.template_params().is_empty() {
+        return None;
+    }
+    // Which of `existing`'s parameters carry the ancestor's `@param` type,
+    // paired with the name the ancestor gives them.
+    let inherited: Vec<(crate::atom::Atom, crate::atom::Atom, &PhpType)> = existing
+        .parameters
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, param)| {
+            let ap = matching_ancestor_param(existing, ancestor, idx, param)?;
+            let ty = ap.type_hint.as_ref()?;
+            (param.type_hint.as_ref() == Some(ty)).then_some((param.name, ap.name, ty))
+        })
+        .collect();
+
+    if templates_inherited {
+        // The ancestor's own bindings, renamed to the override's
+        // parameters and kept only where the override did not retype the
+        // parameter.
+        let renamed: Vec<_> = ancestor
+            .template_bindings()
+            .iter()
+            .filter_map(|(template, ancestor_param)| {
+                let (name, ..) = inherited.iter().find(|(_, a, _)| a == ancestor_param)?;
+                Some((*template, *name))
+            })
+            .collect();
+        return (renamed.as_slice() != existing.template_bindings()).then_some(renamed);
+    }
+
+    // The override declares its own templates: a parameter it left to the
+    // ancestor binds those of them the inherited type names.
+    let templates: Vec<String> = existing
+        .template_params()
+        .iter()
+        .map(|t| t.to_string())
+        .collect();
+    let mut found = Vec::new();
+    for (name, _, ty) in &inherited {
+        crate::docblock::templates::collect_template_bindings(ty, &templates, name, &mut found);
+    }
+    let mut bindings = existing.template_bindings().to_vec();
+    let before = bindings.len();
+    for (template, param) in found {
+        let binding = (crate::atom::atom(&template), crate::atom::atom(&param));
+        if !bindings.contains(&binding) {
+            bindings.push(binding);
+        }
+    }
+    (bindings.len() != before).then_some(bindings)
 }
 
 /// Enrich child parameters from ancestor parameters, matched by position.

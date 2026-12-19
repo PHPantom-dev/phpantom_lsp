@@ -1717,41 +1717,6 @@ The SKIPs are in `tests/phpstan_nsrt/` (`conditional-type-for-parameter-template
 
 ---
 
-## T111. Inherited and merged docblocks give the wrong type
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @extends Base<self> */ class Child extends Base {}
-final class GrandChild extends Child {}
-
-(new GrandChild())->get();   // GrandChild, should be Child
-```
-
-- `self` in an `@extends` or `@implements` argument becomes the class
-  the member is called on, or stays `self`.
-- An override that documents only some of its parameters replaces the
-  inherited docblock instead of merging with it parameter by parameter,
-  and one with no docblock does not inherit `@param-out`.
-- An inherited `@return` replaces a narrower native return type on the
-  override, where the two should be combined.
-- An unresolvable `@psalm-param` overrides a valid `@param`, and an
-  imported type alias the source class does not declare is read as a
-  class name.
-- With several `@mixin` tags, a templated `@mixin T` loses to a named
-  mixin even when it comes first.
-- Reading a magic property after a write gives the `@property-write`
-  type instead of the `@property-read` one.
-- `@phpstan-self-out` on a static method is applied to the receiver.
-
-The SKIPs are in `tests/psalm_assertions/` (`template_class_template_extends.php`,
-`docblock_inheritance.php`, `mixin_annotation.php`, `magic_property.php`),
-`tests/phpstan_nsrt/` (`bug-15842.php`, `psalm-prefix-unresolvable.php`,
-`self-out.php`) and `tests/mir/generics/` (`template_implements_self_arg.php`,
-`import_type_cross_file_chain_and_unknown.php`).
-
----
-
 ## T112. A template's name leaks into a result
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -1996,7 +1961,7 @@ reflection's template as Psalm's stub does. Stub patches in
 `src/stub_patches/`. The SKIPs are in `tests/phpstan_nsrt/`
 (`side-effects-builtin-areas.php`, `side-effects-global-state.php`,
 `side-effects-reads-written-arguments.php`, `side-effects-filesystem-writes.php`,
-`bug-14428.php`, `bug-15256-shadowed-functions.php`) and
+`bug-14428.php`, `bug-15256-shadowed-functions.php`, `self-out.php`) and
 `tests/psalm_assertions/type_reconciliation_conditional.php`.
 
 ---

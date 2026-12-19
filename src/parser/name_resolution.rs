@@ -793,6 +793,32 @@ impl Backend {
             Self::resolve_generics_type_args(generics, scope, &generic_arg_skip);
         }
 
+        // `self` and `parent` in an `@extends Base<self>` argument name the
+        // declaring class and its parent, however far down the hierarchy
+        // the inherited member is later called.  In a trait they name the
+        // using class, which is not known here.
+        if class.kind != crate::types::ClassLikeKind::Trait {
+            let self_fqn = crate::util::build_fqn(&class.name, scope.namespace.as_deref());
+            let parent_fqn = class.parent_class;
+            for (_, args) in class
+                .extends_generics
+                .iter_mut()
+                .chain(&mut class.implements_generics)
+                .chain(&mut class.use_generics)
+            {
+                for arg in args.iter_mut() {
+                    if arg.contains_bare_self() {
+                        *arg = arg.replace_bare_self(&self_fqn);
+                    }
+                    if let Some(parent) = parent_fqn
+                        && arg.contains_bare_parent()
+                    {
+                        *arg = arg.replace_bare_parent(&parent);
+                    }
+                }
+            }
+        }
+
         // Resolve template parameter bounds (`@template T of Bound`)
         // so that short names like `PDependNode` become FQNs like
         // `PDepend\Source\AST\ASTNode`.  Without this, mixin

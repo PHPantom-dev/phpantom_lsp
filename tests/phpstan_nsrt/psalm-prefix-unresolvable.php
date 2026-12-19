@@ -29,8 +29,8 @@ class Foo
 	 */
 	public function doBaz($param, $param2)
 	{
-		assertType('PsalmPrefixedTagsWithUnresolvableTypes\Foo', $param); // SKIP: an unresolvable `@psalm-param` type overrides a valid `@param`
-		assertType('PsalmPrefixedTagsWithUnresolvableTypes\Foo', $param2); // SKIP: an unresolvable `@psalm-param` type overrides a valid `@param`
+		assertType('PsalmPrefixedTagsWithUnresolvableTypes\Foo', $param);
+		assertType('PsalmPrefixedTagsWithUnresolvableTypes\Foo', $param2);
 	}
 
 }

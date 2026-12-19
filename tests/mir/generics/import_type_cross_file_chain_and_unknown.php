@@ -39,7 +39,7 @@ class A {
 
     /** @param Missing $m */
     public function missing($m): void {
-        assertType('mixed', $m); // SKIP An imported type alias the source class lacks is read as a class name (PHPantom gives `Missing`)
+        assertType('mixed', $m);
         echo 1;
     }
 }

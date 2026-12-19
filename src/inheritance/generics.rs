@@ -171,14 +171,15 @@ pub(crate) fn late_bound_rebase_key(child: &ClassInfo, rebind: Option<&LateBound
 /// Whether [`replace_bare_self_in_method`] would rewrite anything in
 /// `method`.
 ///
-/// Checks the same fields the replacement touches (return type and
-/// parameter hints) so callers can keep the shared `Arc<MethodInfo>`
-/// when the rewrite would be a no-op.
+/// Checks the same fields the replacement touches (return type,
+/// `@phpstan-self-out` and parameter hints) so callers can keep the shared
+/// `Arc<MethodInfo>` when the rewrite would be a no-op.
 pub(crate) fn method_has_bare_self(method: &MethodInfo) -> bool {
     method
         .return_type
         .as_ref()
         .is_some_and(|r| r.contains_bare_self())
+        || method.self_out().is_some_and(PhpType::contains_bare_self)
         || method.parameters.iter().any(param_has_bare_self)
 }
 
@@ -336,6 +337,9 @@ pub(crate) fn replace_bare_self_in_method(method: &mut MethodInfo, self_type: &P
     };
     bind(&mut method.return_type);
     bind(&mut method.native_return_type);
+    if method.self_out().is_some_and(PhpType::contains_bare_self) {
+        bind(&mut method.extras_mut().self_out);
+    }
     if method.parameters.iter().any(param_has_bare_self) {
         for param in method.parameters.make_mut() {
             bind(&mut param.type_hint);
