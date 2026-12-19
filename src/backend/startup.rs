@@ -515,7 +515,9 @@ impl Backend {
         // Built by the same helper `reload_config` uses to keep this
         // registration current when the extension list changes mid-session
         // (see `indexing::watch::reregister_watched_files_if_changed`).
-        registrations.extend(self.initial_watched_file_registration());
+        let watcher_registration = self.initial_watched_file_registration();
+        let registers_watchers = watcher_registration.is_some();
+        registrations.extend(watcher_registration);
 
         // Sent from a task of its own rather than awaited here.  The
         // notifications that follow `initialized`, `didOpen` among them,
@@ -527,16 +529,23 @@ impl Backend {
         if !registrations.is_empty()
             && let Some(client) = self.client.clone()
         {
+            let backend = self.clone_for_blocking();
             tokio::spawn(async move {
-                if let Err(error) = client.register_capability(registrations).await {
-                    client
-                        .log_message(
-                            MessageType::Warning,
-                            format!(
-                                "PHPantom: the client refused a capability registration: {error}"
-                            ),
-                        )
-                        .await;
+                match client.register_capability(registrations).await {
+                    // From here on a file created on disk is reported, so a
+                    // finished index can stop walking the workspace for one.
+                    Ok(()) if registers_watchers => backend.workspace_index.watchers_accepted(),
+                    Ok(()) => {}
+                    Err(error) => {
+                        client
+                            .log_message(
+                                MessageType::Warning,
+                                format!(
+                                    "PHPantom: the client refused a capability registration: {error}"
+                                ),
+                            )
+                            .await;
+                    }
                 }
             });
         }

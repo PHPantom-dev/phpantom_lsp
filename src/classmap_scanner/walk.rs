@@ -56,29 +56,19 @@ pub(crate) fn collect_workspace_index_files_gitignore(
     followed: Option<&FollowedLinks>,
     threads: usize,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let builder = workspace_walk_builder(
-        root,
-        Arc::new(vendor_dir_paths.to_vec()),
-        Arc::clone(filters),
-        false,
-        LinkClaims::new([root.to_path_buf()], followed),
-    );
     // `false` sorts first, so the PHP files come out as one run.
-    let found = walk_on(threads, builder, |entry| {
-        if !is_file_entry(entry) {
-            return None;
-        }
-        let path = entry.path();
-        if filters.is_php_file(path) {
-            Some((false, path.to_path_buf()))
-        } else if crate::resource_navigation::is_resource_path(path)
-            || crate::twig::is_template_candidate_path(path)
-        {
-            Some((true, path.to_path_buf()))
-        } else {
-            None
-        }
-    });
+    let found =
+        walk_workspace_files_on(threads, root, vendor_dir_paths, filters, followed, |path| {
+            if filters.is_php_file(path) {
+                Some((false, path.to_path_buf()))
+            } else if crate::resource_navigation::is_resource_path(path)
+                || crate::twig::is_template_candidate_path(path)
+            {
+                Some((true, path.to_path_buf()))
+            } else {
+                None
+            }
+        });
     let split = found.partition_point(|(is_resource, _)| !is_resource);
     let mut php_files: Vec<PathBuf> = found.into_iter().map(|(_, path)| path).collect();
     let resource_files = php_files.split_off(split);
@@ -99,6 +89,25 @@ pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
     followed: Option<&FollowedLinks>,
     classify: impl Fn(&Path) -> Option<T> + Sync,
 ) -> Vec<T> {
+    walk_workspace_files_on(
+        crate::parallel::available_cores(),
+        root,
+        vendor_dir_paths,
+        filters,
+        followed,
+        classify,
+    )
+}
+
+/// [`collect_workspace_files_gitignore`] on `threads` workers.
+fn walk_workspace_files_on<T: Ord + Send>(
+    threads: usize,
+    root: &Path,
+    vendor_dir_paths: &[PathBuf],
+    filters: &Arc<IndexFilters>,
+    followed: Option<&FollowedLinks>,
+    classify: impl Fn(&Path) -> Option<T> + Sync,
+) -> Vec<T> {
     let builder = workspace_walk_builder(
         root,
         Arc::new(vendor_dir_paths.to_vec()),
@@ -106,7 +115,7 @@ pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
         false,
         LinkClaims::new([root.to_path_buf()], followed),
     );
-    walk_parallel(builder, |entry| {
+    walk_on(threads, builder, |entry| {
         is_file_entry(entry)
             .then(|| classify(entry.path()))
             .flatten()

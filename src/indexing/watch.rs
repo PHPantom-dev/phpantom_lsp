@@ -633,6 +633,7 @@ impl Backend {
             ("**/*.php".to_string(), watch_all),
             ("**/*.{yaml,yml,xml}".to_string(), watch_all),
             ("**/*.{yaml,yml,xml}.dist".to_string(), watch_all),
+            ("**/*.graphqls".to_string(), watch_all),
             ("**/composer.json".to_string(), WatchKind::Change),
             ("**/composer.lock".to_string(), WatchKind::Change),
             ("**/.phpantom.toml".to_string(), watch_all),
@@ -780,6 +781,10 @@ impl Backend {
             let Some(client) = &backend.client else {
                 return;
             };
+            // Between the two requests nothing is watched, so a refresh of
+            // the finished index walks again until the client accepts the
+            // new set.
+            backend.workspace_index.watchers_lost();
             if let Err(error) = client
                 .unregister_capability(vec![Unregistration {
                     id: WATCHED_FILES_REGISTRATION_ID.to_string(),
@@ -791,12 +796,15 @@ impl Backend {
                     format!("PHPantom: the client refused to replace its file watchers: {error}");
                 backend.log(MessageType::Warning, message).await;
             }
-            if let Err(error) = client.register_capability(vec![registration]).await {
-                let message = format!(
-                    "PHPantom: the client refused to watch files, so changes on disk may go \
-                     unnoticed: {error}"
-                );
-                backend.log(MessageType::Warning, message).await;
+            match client.register_capability(vec![registration]).await {
+                Ok(()) => backend.workspace_index.watchers_accepted(),
+                Err(error) => {
+                    let message = format!(
+                        "PHPantom: the client refused to watch files, so changes on disk may \
+                         go unnoticed: {error}"
+                    );
+                    backend.log(MessageType::Warning, message).await;
+                }
             }
         });
     }

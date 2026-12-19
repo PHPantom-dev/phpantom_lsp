@@ -14,12 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use crate::Backend;
+use crate::backend::RefreshWalk;
 
 /// How many workers walk the workspace when the index is already
 /// finished.
 ///
-/// Every request that needs a complete index repeats that walk to catch
-/// a file created without a watcher notification.  One worker per core
+/// A request that needs a complete index repeats that walk to catch a
+/// file created without a watcher notification, unless the client's
+/// watchers are known to report it.  One worker per core
 /// made each of those requests spend several times the CPU of two for
 /// about the same wait, because the workers contend on opening the same
 /// directories.
@@ -100,7 +102,8 @@ impl Backend {
     /// a watcher notification: files already indexed are left alone, and a
     /// refresh that finds nothing new does not re-infer every Blade
     /// template. That re-inference is what made a local rename cost as
-    /// much as the index itself, and the next rename cost the same.
+    /// much as the index itself, and the next rename cost the same. Once
+    /// the client's watchers are live, the workspace is not walked at all.
     ///
     /// Called before reading the file the request is about, because the
     /// initial pass can rewrite a Blade template's virtual PHP.
@@ -248,10 +251,15 @@ impl Backend {
         // template when the walk finds nothing new. Captured before the
         // pass publishes `workspace_indexed`, which it does either way.
         let already_indexed = self.workspace_index.indexed.load(Ordering::Acquire);
-        let walk_threads = if already_indexed {
-            REFRESH_WALK_THREADS
+        let refresh_walk = if already_indexed {
+            self.refresh_walk()
         } else {
-            crate::parallel::available_cores()
+            RefreshWalk::Walk
+        };
+        let walk_threads = match refresh_walk {
+            RefreshWalk::Skip => None,
+            _ if already_indexed => Some(REFRESH_WALK_THREADS),
+            _ => Some(crate::parallel::available_cores()),
         };
         self.report_workspace_index_progress(progress, 1, "Preparing workspace index");
         let workspace_root = self.workspace.workspace_root.read().clone();
@@ -260,6 +268,9 @@ impl Backend {
             phase2_work,
             resource_work,
         } = self.discover_workspace_index_work(workspace_root.as_deref(), progress, walk_threads);
+        if let RefreshWalk::WalkThenTrust(generation) = refresh_walk {
+            self.workspace_index.refresh_walked(generation);
+        }
 
         // Each file is weighed once, here, and the parse below reuses it.
         let phase1_uris: Vec<(String, u64)> = with_weights(phase1_uris, |uri| {
@@ -408,15 +419,36 @@ impl Backend {
         })
     }
 
+    /// What a refresh of the finished index should do about the walk that
+    /// finds files created behind the server's back.
+    ///
+    /// The client's file watchers report such a file once they are live,
+    /// but only for the folders they were registered on: a tree reached
+    /// through a symlink is watched only by a client that can base a
+    /// pattern on it.
+    fn refresh_walk(&self) -> RefreshWalk {
+        let refresh_walk = self.workspace_index.refresh_walk();
+        if refresh_walk == RefreshWalk::Skip
+            && !self.caps().relative_pattern_watchers
+            && !self.followed_links().is_empty()
+        {
+            return RefreshWalk::Walk;
+        }
+        refresh_walk
+    }
+
     /// Find the files the workspace index has yet to parse: the user files
     /// the class index knows (Phase 1), the PHP files a walk of the
     /// workspace finds (Phase 2), and the resource files that walk finds.
     /// A file indexed already, or listed by an earlier phase, is left out.
+    ///
+    /// `walk_threads` is how many workers walk the workspace, or `None` to
+    /// leave the walk out and parse only what the class index knows.
     fn discover_workspace_index_work(
         &self,
         workspace_root: Option<&Path>,
         progress: Option<&(dyn Fn(u32, String) + Sync)>,
-        walk_threads: usize,
+        walk_threads: Option<usize>,
     ) -> WorkspaceIndexWork {
         // A dormant file has been indexed too; it only let go of its parse.
         let existing_uris: HashSet<String> = self
@@ -460,10 +492,13 @@ impl Backend {
         //
         // The initial pass discovers every PHP and resource file. Watched-file
         // notifications apply later changes incrementally. A refresh of a
-        // finished index still walks, so a file created without a watcher
-        // event is parsed, but it does not re-read files already indexed.
+        // finished index walks too, unless the client's watchers report every
+        // file it would find, so a file created without a watcher event is
+        // parsed, but it does not re-read files already indexed.
         let phase1_uri_set: HashSet<&str> = phase1_uris.iter().map(|uri| uri.as_str()).collect();
-        let (phase2_work, resource_work) = if let Some(root) = workspace_root {
+        let (phase2_work, resource_work) = if let Some((root, walk_threads)) =
+            workspace_root.zip(walk_threads)
+        {
             let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
 
             self.report_workspace_index_progress(progress, 3, "Scanning workspace files");
@@ -534,13 +569,23 @@ impl Backend {
                 .collect();
             // A file that can be a Twig template is read for root discovery
             // even when it is indexed already (an open one), unless discovery
-            // has seen it.
+            // has seen it. A file that gets no symbol map, because the index
+            // does not read it in this project or it is no template, is left
+            // out once seen rather than counted as new on every refresh.
+            let is_symfony = self.is_symfony_project();
+            let is_twig = self.is_twig_project();
             let resource_work = resource_files
                 .into_iter()
                 .filter_map(|path| {
                     let uri = crate::util::path_to_uri(&path);
-                    (!existing_uris.contains(&uri) || !self.twig_has_seen(&path))
-                        .then_some((uri, path))
+                    if !crate::resource_index::reads_resource_file(&uri, is_symfony, is_twig) {
+                        return None;
+                    }
+                    let unseen = !self.twig_has_seen(&path);
+                    let unindexed = !existing_uris.contains(&uri)
+                        && (!crate::twig::is_template_candidate_path(&path)
+                            || self.is_resource_uri(&uri));
+                    (unseen || unindexed).then_some((uri, path))
                 })
                 .collect();
             (php_work, resource_work)
@@ -603,3 +648,7 @@ fn progress_weights<T: Sync>(items: &[T], weight_of: impl Fn(&T) -> u64 + Sync) 
 pub(super) fn index_progress_weight_for_path(path: &Path) -> u64 {
     path.metadata().map(|meta| meta.len()).unwrap_or(1).max(1)
 }
+
+#[cfg(test)]
+#[path = "preload_tests.rs"]
+mod tests;

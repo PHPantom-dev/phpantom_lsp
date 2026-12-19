@@ -175,7 +175,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster links in files with many includes.** An autoload file with thousands of `require` lines no longer makes its document links, or go-to-definition on one of its paths, take hundreds of milliseconds.
 - **Large renames stay responsive.** An edit that changes hundreds of places in a large open file at once, such as a rename or a multi-cursor edit, is taken in a millisecond or two instead of holding up other requests for up to a second.
 - **Laravel projects with many macros are ready sooner.** In a project whose packages add many macros to Eloquent's relations, such as `kirschbaum-development/eloquent-power-joins`, the views, components, config keys and routes that installed packages register became available long after startup, since working out those macros' return types took most of it. That step is now about 17 times faster.
-- **Find References and rename spend less CPU in large workspaces.** Once the index is finished, each request rechecks the workspace for new files on two workers instead of every core. The request waits about as long and uses less than half the CPU. Contributed by @whallysson
+- **Find References and rename use less CPU in large workspaces.** Once the workspace is indexed, Find References, rename and go-to-implementation answer as quickly as before while keeping far fewer cores busy, about a quarter of the CPU on a 14-core machine. Contributed by @whallysson
+- **Find References no longer re-reads Blade templates on every request.** In a project with HTML files, every Find References, rename and go-to-implementation re-read all Blade templates, even when nothing had changed since the last request. On a large Laravel project each request now answers in a fraction of the time.
+- **Find References skips the project scan in editors that watch files.** Once the editor has agreed to report files created on disk, Find References, rename and go-to-implementation stop scanning the project for new files before they answer.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed
@@ -735,6 +737,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Other frameworks
 
+- **Magento GraphQL schemas changed on disk are picked up.** A `schema.graphqls` changed outside the editor, such as by `git pull`, is now read again instead of keeping its old names until a restart.
 - **Variables in TwigStan's type assertions.** A variable read in `{% assert_type %}`, `{% print_assert_type %}` or `{% dump_type %}` now hovers with its type, navigates, and counts as a read of the variable, as it does anywhere else in the template.
 - **DBAL query builder strings are not treated as entity classes or fields.** With Doctrine ORM installed, the table and column names written in DBAL's query builder calls are no longer flagged by `unknown_class`, coloured as classes or fields, completed as entity fields, or reached by hover, go-to-definition, find references and rename of a class or property with the same name. Reported by @devnix.
 - **A Doctrine repository whose template is not the entity.** `getRepository()` binds the entity to a custom repository's template only when that template is the entity type it passes to `EntityRepository<T>`. A repository with an unrelated template, or with two, is returned as its plain class.
