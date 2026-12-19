@@ -626,16 +626,33 @@ impl SymbolIndex {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum GlobalWriteScope {
+    #[default]
+    All,
+    Functions,
+}
+
 /// The types a global variable is assigned where the global itself is
 /// written, each `None` when no assignment gives it one.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct AssignedGlobal {
+    pub scope: GlobalWriteScope,
     /// Joined over every assignment.
     pub everywhere: Option<PhpType>,
     /// Joined over the assignments in functions and methods, which may
     /// run before any code.  A file's top level runs only after the
     /// files it includes, never after another file's top level.
     pub in_functions: Option<PhpType>,
+    /// Whether too many places assign it for `everywhere` to be read, so
+    /// it may hold anything, not just what one of them assigns.
+    pub unread: bool,
+}
+
+impl AssignedGlobal {
+    pub(crate) fn covers(&self, scope: GlobalWriteScope) -> bool {
+        self.scope == GlobalWriteScope::All || self.scope == scope
+    }
 }
 
 /// The global variables library and project code documents with an
@@ -685,6 +702,23 @@ impl GlobalTags {
             return None;
         }
         self.writers.get(name)
+    }
+
+    pub(crate) fn for_each_writer(
+        &self,
+        name: &str,
+        scope: GlobalWriteScope,
+        visit: impl FnMut(&PathBuf),
+    ) {
+        let Some(writers) = self.writers(name) else {
+            return;
+        };
+        match scope {
+            GlobalWriteScope::All => writers.iter().for_each(visit),
+            GlobalWriteScope::Functions => {
+                writers.intersection(&self.importers[name]).for_each(visit)
+            }
+        }
     }
 
     /// Whether no file documents or imports any global.

@@ -6,6 +6,7 @@ use mago_span::HasSpan;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::PhpType;
+use crate::symbol_index::AssignedGlobal;
 use crate::types::ResolvedType;
 
 use super::*;
@@ -189,17 +190,28 @@ pub(crate) fn process_statement<'b>(
                         // The function may also run after any other place
                         // that assigns the global, unless a tag declares
                         // what it holds.
-                        if let Some(backend) = ctx.file.backend
-                            && backend.load_global_tag_type(var_name).is_none()
-                            && let Some(assigned) =
-                                backend.load_assigned_global(var_name).everywhere
-                        {
-                            ResolvedType::extend_unique(
-                                &mut types,
-                                ctx.resolved_types_for(assigned),
-                            );
+                        let assigned = ctx
+                            .file
+                            .backend
+                            .filter(|backend| backend.load_global_tag_type(var_name).is_none())
+                            .map(|backend| backend.load_assigned_global(var_name));
+                        match assigned {
+                            // Too many places assign it to know what it
+                            // holds, so this file's own assignment is not
+                            // all of it.
+                            Some(assigned) if assigned.unread => scope.set_unknown(var_name),
+                            Some(AssignedGlobal {
+                                everywhere: Some(assigned),
+                                ..
+                            }) => {
+                                ResolvedType::extend_unique(
+                                    &mut types,
+                                    ctx.resolved_types_for(assigned),
+                                );
+                                scope.set(var_name, types);
+                            }
+                            _ => scope.set(var_name, types),
                         }
-                        scope.set(var_name, types);
                     } else if let Some(php_type) = ctx
                         .file
                         .backend
