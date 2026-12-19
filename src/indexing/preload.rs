@@ -352,14 +352,16 @@ impl Backend {
             // inference to see. Running it anyway re-types every template,
             // which is most of what a rename used to wait on after the
             // index had already finished.
-            let discovered_new_files = !resource_work.is_empty()
-                || self.indexed_any(
-                    phase1_uris
-                        .iter()
-                        .map(|(uri, _)| uri)
-                        .chain(phase2_work.iter().map(|((uri, _), _)| uri)),
-                );
-            if !already_indexed || discovered_new_files {
+            let discovered_new_files = || {
+                !resource_work.is_empty()
+                    || self.indexed_any(
+                        phase1_uris
+                            .iter()
+                            .map(|(uri, _)| uri)
+                            .chain(phase2_work.iter().map(|((uri, _), _)| uri)),
+                    )
+            };
+            if !already_indexed || discovered_new_files() {
                 self.refresh_blade_injected_vars();
                 self.refresh_tempest_inference();
             } else {
