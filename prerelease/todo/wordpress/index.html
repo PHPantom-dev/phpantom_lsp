@@ -1393,17 +1393,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#wp18-woocommerce-template-variables-from-the-calls-that-render-them" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        WP18. WooCommerce template variables from the calls that render them
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1438,7 +1427,9 @@ type can spell (<code>src/type_engine/type_ops/call_site_returns/wordpress.rs</c
 Hook names navigate between the places that fire a hook and its listeners
 (<code>src/wordpress/hooks.rs</code>), core's and the installed plugins' read from
 their files, or core's from a list in the binary when only the stubs are
-installed (<code>src/wordpress/hook_sources.rs</code>). Core's functions
+installed (<code>src/wordpress/hook_sources.rs</code>). A WooCommerce template is
+handed the variables the project's calls to <code>wc_get_template()</code> pass it
+(<code>src/wordpress/templates.rs</code>). Core's functions
 and classes resolve only when the project indexes WordPress itself or a
 stub package for it. The stubs' own type tests run in
 <code>tests/wordpress_stubs/</code>, and what the engine reads wrongly in them is
@@ -1540,6 +1531,11 @@ tree or only what the workspace references.</p>
 <code>src/wordpress/hook_sources.rs</code> reads the hooks of the WordPress packages
 Composer installs, and falls back to its list of core's hook names, so a
 plugin opened on its own completes core's hooks but cannot go to them.</p>
+<p>The calls that render WooCommerce's templates belong with WooCommerce the
+same way. A theme's override of a template is handed the template's
+variables only when WooCommerce's own files are indexed with the project
+(<code>src/wordpress/templates.rs</code> reads the project's calls only, as the hooks
+do), so a theme opened beside an installed WooCommerce gets none.</p>
 <p>This follows the rule in <code>external-stubs.md</code>: Drupal's web root and
 sibling editor folders are detected, never typed by the user, and every
 new source of PHP maps onto an existing role.</p>
@@ -1593,9 +1589,7 @@ up in the child theme and then the parent theme. Navigate from the
 string to the file, complete it from the theme's PHP files, and report a
 literal name no file matches. The <code>$args</code> array passed to
 <code>get_template_part()</code> arrives in the part as <code>$args</code>, the same shape of
-problem as Blade and Twig template variables.</p>
-<p>WooCommerce's own template loader, which hands the template its
-variables, is WP18.</p>
+problem as WooCommerce's template variables (<code>src/wordpress/templates.rs</code>).</p>
 <p><strong>Where to look:</strong> Laravel's view names (<code>src/virtual_members/laravel/view_names.rs</code>)
 and the Twig template-name support.</p>
 <hr />
@@ -1727,25 +1721,6 @@ hover or completion. Recognise a function or method whose body passes its
 own parameters to <code>define()</code>, and index the calls to it with a literal
 name as declarations, landing on the call. Tusk PHP's WooCommerce
 benchmark has a case on it (<code>def.define-wrapper-constant</code>).</p>
-<hr />
-<h2 id="wp18-woocommerce-template-variables-from-the-calls-that-render-them">WP18. WooCommerce template variables from the calls that render them<a class="headerlink" href="#wp18-woocommerce-template-variables-from-the-calls-that-render-them" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">wc_get_template( 'emails/customer-completed-order.php', array( 'order' =&gt; $order, /* … */ ) );</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">// templates/emails/customer-completed-order.php</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">$order-&gt;get_billing_first_name();   // $order: untyped</span>
-</code></pre></div>
-<p><code>wc_get_template()</code> and <code>wc_get_template_html()</code> <code>extract()</code> their array
-into the template, so each key becomes one of its variables. Index the
-calls by the template they name (a literal path), and type each variable
-as the union of what the callers pass, with a docblock or assignment in
-the template winning. WooCommerce's templates are what themes override,
-so the variables are what a theme developer reads most. Tusk PHP does
-this in <code>internal/framework/wordpress/templates.go</code> (f5f91f5, tests in
-<code>templates_test.go</code>), and its WooCommerce benchmark has three cases on it
-(definition, hover and completion of a template variable).</p>
-<p><strong>Where to look:</strong> WP6 for the template paths, and the Blade and Twig
-template variables for the union over callers.</p>
 
 
 
