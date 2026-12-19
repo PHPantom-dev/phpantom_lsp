@@ -245,10 +245,9 @@ async fn a_resource_service_is_declared_at_the_resource() {
     let Some(DefinitionResponse::Definition(Definition::Location(location))) = response else {
         panic!("{response:?}");
     };
-    let packages = Uri::from_file_path(
-        dunce::canonicalize(dir.path().join("config/packages/shop.yaml")).unwrap(),
-    )
-    .unwrap();
+    // The configuration is open, so it is reported under the URI it was
+    // opened with.
+    let packages = uri_for(&dir, "config/packages/shop.yaml");
     assert_eq!((&location.uri, location.range.start.line), (&packages, 7));
 
     // An application service no file names is still declared, and one
