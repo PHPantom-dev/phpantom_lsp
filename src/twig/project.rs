@@ -76,6 +76,28 @@ impl Backend {
             .template_file(name, default_dir.as_deref())
     }
 
+    /// The bundle template names (`@Acme/…`) the project's
+    /// `templates/bundles/` overrides, sorted.
+    #[cfg(feature = "symfony")]
+    pub(crate) fn twig_bundle_overrides(&self) -> Vec<String> {
+        let roots = self.twig_roots();
+        let Some(dir) = roots.bundle_override_dir() else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = self
+            .twig
+            .files
+            .read()
+            .keys()
+            .filter(|path| path.starts_with(&dir))
+            .flat_map(|path| roots.template_names(path))
+            .filter(|name| name.starts_with('@'))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
     /// The path of `uri`, when it is a workspace file that can be a
     /// template and the project uses Twig.  Dependencies are not the
     /// project's templates.

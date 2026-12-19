@@ -1,5 +1,6 @@
 //! The service IDs and container parameters the installed bundles declare.
-//! Their translation catalogues are read by `super::translations`.
+//! Their translation catalogues are read by `super::translations`, and
+//! their templates by `super::bundle_templates`.
 //!
 //! A bundle declares its services where the application's configuration
 //! never sees them: in the files under its own `Resources/config/` (or the
@@ -62,7 +63,7 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
 }
 
 /// Every file under `dir` with one of `extensions`, leaving out tests.
-fn files_under(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) {
+pub(super) fn files_under(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) {
     let mut pending = vec![dir.to_path_buf()];
     while let Some(dir) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -388,6 +389,7 @@ impl Backend {
     pub(crate) fn forget_symfony_bundle_declarations(&self) {
         *self.symfony.bundle_declarations.lock() = None;
         self.forget_symfony_bundle_catalogues();
+        self.forget_symfony_bundle_templates();
         self.forget_sylius_resource_declarations();
     }
 
@@ -408,6 +410,7 @@ impl Backend {
             StringKeyKind::SymfonyTranslation => {
                 visit_declared(&self.symfony_bundle_catalogues(), kind, visit);
             }
+            StringKeyKind::TwigTemplate => self.visit_bundle_templates(visit),
             _ => {}
         }
     }

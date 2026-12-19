@@ -68,6 +68,11 @@ catalogues together, the way a real Symfony project does.
   `templates/demo/index.html.twig`, go to the definition of `title` or of
   `parent()` to reach `base.html.twig`'s block, and in `base.html.twig` go to
   the definition of `body` to reach the template that overrides it.
+- A bundle's own templates are named by its Twig namespace. In
+  `templates/bundles/DoctrineBundle/Collector/explain.html.twig`, which
+  overrides DoctrineBundle's template of that name, go to the definition of
+  `@!Doctrine/Collector/explain.html.twig` to reach the bundle's own, or
+  complete a name after `'@Doctrine/`.
 - Twig filters and functions lead to the PHP behind them. In
   `templates/demo/index.html.twig`, go to the definition of `initials` to
   reach `src/Twig/AppExtension.php`, of `badge` to reach the

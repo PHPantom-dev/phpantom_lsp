@@ -186,8 +186,9 @@ impl Backend {
 
     /// Visit every declaration of a `kind` key: the file and its symbol
     /// map, the span's byte range, and the key.  A route is visited under
-    /// each name the imports that load it give it, and a service ID or
-    /// parameter the installed bundles declare after the project's own.
+    /// each name the imports that load it give it, and a service ID,
+    /// parameter, translation key, or template the installed bundles
+    /// declare after the project's own.
     pub(crate) fn visit_declarations(
         &self,
         kind: StringKeyKind,

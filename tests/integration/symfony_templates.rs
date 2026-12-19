@@ -174,6 +174,140 @@ async fn a_bundle_override_is_named_by_the_bundle_namespace() {
     );
 }
 
+/// Two installed bundles: one laid out the modern way, with its templates
+/// beside its `src/`, and one that keeps them under `Resources/views/`.
+const BUNDLES: &[(&str, &str)] = &[
+    (
+        "vendor/composer/installed.json",
+        r#"{ "packages": [ {
+    "name": "acme/shop-bundle",
+    "install-path": "../acme/shop-bundle",
+    "autoload": { "psr-4": { "Acme\\ShopBundle\\": "src/" } }
+}, {
+    "name": "acme/legacy-bundle",
+    "install-path": "../acme/legacy-bundle",
+    "autoload": { "psr-4": { "Acme\\LegacyBundle\\": "" } }
+} ] }"#,
+    ),
+    (
+        "vendor/acme/shop-bundle/src/AcmeShopBundle.php",
+        "<?php\nnamespace Acme\\ShopBundle;\nfinal class AcmeShopBundle {}\n",
+    ),
+    (
+        "vendor/acme/shop-bundle/templates/layout.html.twig",
+        "<main>{% block body %}{% endblock %}</main>\n",
+    ),
+    (
+        "vendor/acme/shop-bundle/templates/cart/show.html.twig",
+        "<div>Cart</div>\n",
+    ),
+    (
+        "vendor/acme/legacy-bundle/LegacyBundle.php",
+        "<?php\nnamespace Acme\\LegacyBundle;\nfinal class LegacyBundle {}\n",
+    ),
+    (
+        "vendor/acme/legacy-bundle/Resources/views/panel.html.twig",
+        "<aside>Panel</aside>\n",
+    ),
+];
+
+#[tokio::test]
+async fn a_bundles_own_templates_are_named_by_its_namespace() {
+    let controller = r#"<?php
+namespace App\Controller;
+
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+
+final class ShopController extends AbstractController
+{
+    public function show(): object
+    {
+        $this->render('@AcmeShop/cart/show.html.twig');
+        $this->render('@AcmeShop/layout.html.twig');
+        $this->render('@Legacy/panel.html.twig');
+        return $this->render('@AcmeShop/');
+    }
+}
+"#;
+    let layout_override = "{% extends '@!AcmeShop/layout.html.twig' %}\n";
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<(&str, &str)> = STUBS
+        .iter()
+        .chain(BUNDLES)
+        .copied()
+        .chain([
+            ("composer.json", COMPOSER),
+            ("templates/base.html.twig", BASE_TWIG),
+            (
+                "templates/bundles/AcmeShopBundle/layout.html.twig",
+                layout_override,
+            ),
+            ("src/Controller/ShopController.php", controller),
+        ])
+        .collect();
+    for (path, content) in &files {
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, content).unwrap();
+    }
+    let backend = Backend::new_test();
+    crate::common::initialize_with_options(&backend, dir.path(), None).await;
+    let controller_uri = uri_for(&dir, "src/Controller/ShopController.php");
+    open_document(&backend, &controller_uri, "php", controller).await;
+    let override_uri = uri_for(&dir, "templates/bundles/AcmeShopBundle/layout.html.twig");
+    open_document(&backend, &override_uri, "twig", layout_override).await;
+    let installed = |path: &str| {
+        Uri::from_file_path(dunce::canonicalize(dir.path().join(path)).unwrap()).unwrap()
+    };
+
+    for (uri, content, needle, expected) in [
+        (
+            &controller_uri,
+            controller,
+            "render('@AcmeShop/cart",
+            installed("vendor/acme/shop-bundle/templates/cart/show.html.twig"),
+        ),
+        (
+            &controller_uri,
+            controller,
+            "render('@Legacy",
+            installed("vendor/acme/legacy-bundle/Resources/views/panel.html.twig"),
+        ),
+        // The application's override is what Twig loads by the name.
+        (
+            &controller_uri,
+            controller,
+            "render('@AcmeShop/layout",
+            override_uri.clone(),
+        ),
+        // `@!` names the bundle's own template, past the override.
+        (
+            &override_uri,
+            layout_override,
+            "extends '@!AcmeShop",
+            installed("vendor/acme/shop-bundle/templates/layout.html.twig"),
+        ),
+    ] {
+        let inside = needle.find('\'').unwrap() + 3;
+        let found = definition_lines(&backend, uri, position_in(content, needle, inside)).await;
+        assert_eq!(found, vec![(expected, 0)], "for {needle}");
+    }
+
+    let labels = completion_labels(
+        &backend,
+        &controller_uri,
+        position_in(controller, "render('@AcmeShop/')", 18),
+    )
+    .await;
+    assert_eq!(
+        labels,
+        vec![
+            "@AcmeShop/cart/show.html.twig".to_string(),
+            "@AcmeShop/layout.html.twig".to_string(),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn template_names_complete_in_php_and_twig() {
     let consumer = r#"<?php

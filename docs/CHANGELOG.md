@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sylius resource services.** The repository, factory, manager and controller Sylius registers for each resource, such as `sylius.repository.promotion` or an application's `app.repository.book`, now resolve, complete, and navigate to the resource's configuration. The repository and factory know the resource's model, so `find()` and `createNew()` return it, and an application's own resource services are no longer reported as unknown.
 - **Service arguments, bindings, listener methods and factories navigate.** In Symfony service configuration, go to definition on a named argument or a `_defaults` binding opens the constructor or factory parameter it fills, and on a listener tag's `method` or a factory's method opens that method. Find references on the PHP side lists them. Contributed by @shuvroroy. Reported by @emilmolner.
 - **Translation keys from installed bundles.** A key the catalogues of an installed bundle such as Sylius declare now completes, jumps to its entry, and shows its catalogue on hover. A key the project's own catalogues also declare goes to the project's entry.
+- **Templates from installed bundles.** A name such as `@SyliusAdmin/dashboard/index.html.twig` now completes and jumps to the template the bundle ships. The project's override under `templates/bundles/` wins, and `@!SyliusAdmin/…` reaches the bundle's own template past it.
 
 #### Doctrine
 

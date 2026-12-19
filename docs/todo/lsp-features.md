@@ -1698,23 +1698,3 @@ a file created by a copy or a generator is left alone.
 **Where to look:** `src/rename/file_operations.rs` (the
 `willRenameFiles` handler and its PSR-4 path helpers),
 `crate::composer::resolve_namespace_from_path`.
-
----
-
-## F101. A bundle's own Twig templates under its namespace
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-return $this->render('@SyliusAdmin/dashboard/index.html.twig');
-// vendor/sylius/sylius/src/Sylius/Bundle/AdminBundle/templates/dashboard/index.html.twig
-```
-
-`@Name/…` names resolve only through the app's `templates/bundles/NameBundle/`
-overrides (`TwigRoots::template_names` in `src/twig/roots.rs`). A bundle's
-own templates (`templates/` beside the bundle's class, or the older
-`Resources/views/`) are not a root, so a name naming one has no
-go-to-definition or completion. Register each installed bundle's template
-directory as a root under its namespace (the bundle class name without
-`Bundle`), behind the app's override.
-

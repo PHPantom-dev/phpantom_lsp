@@ -1,0 +1,8 @@
+{# This file overrides DoctrineBundle's own template, so
+   @Doctrine/Collector/explain.html.twig loads it instead.
+   Try: go-to-definition on the name below. @!Doctrine names the bundle's
+   own templates past the override, so it reaches the template in
+   vendor/doctrine/doctrine-bundle/templates/. #}
+<section class="explain">
+  {% include '@!Doctrine/Collector/explain.html.twig' %}
+</section>

@@ -31,6 +31,7 @@ use App\Service\Slugger;
 use App\Service\WelcomeMailer;
 use App\Twig\AppExtension;
 use App\Twig\Badges;
+use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
@@ -279,6 +280,21 @@ check("The template's |initials filter is AppExtension::initials()", str_contain
 check('demo/_card.html.twig is handed the sender demo/index.html.twig is rendered with', str_contains($html, 'Every string links back to its declaration, PHPantom'));
 check('config/packages/twig.yaml declares support_url as a global', str_contains($html, 'href="https://example.com/support"'));
 check("The template's user.displayName and user.email read User's getters", str_contains($html, '<p>Ada &lt;ada@example.com&gt;</p>'));
+
+// TwigBundle loads a bundle's templates under its name without the Bundle
+// suffix: the application's templates/bundles/ override first, then the
+// bundle's own Resources/views/ or templates/, which `!` names alone.
+$doctrineViews = (new DoctrineBundle())->getPath() . '/templates';
+$bundleLoader = new FilesystemLoader(__DIR__ . '/templates');
+$bundleLoader->addPath(__DIR__ . '/templates/bundles/DoctrineBundle', 'Doctrine');
+$bundleLoader->addPath($doctrineViews, 'Doctrine');
+$bundleLoader->addPath($doctrineViews, '!Doctrine');
+check('DoctrineBundle keeps its templates in templates/', !is_dir((new DoctrineBundle())->getPath() . '/Resources/views') && is_dir($doctrineViews));
+check('@Doctrine/Collector/explain.html.twig is the override in templates/bundles/DoctrineBundle/', realpath($bundleLoader->getSourceContext('@Doctrine/Collector/explain.html.twig')->getPath()) === realpath(__DIR__ . '/templates/bundles/DoctrineBundle/Collector/explain.html.twig'));
+check("@!Doctrine/Collector/explain.html.twig is DoctrineBundle's own", realpath($bundleLoader->getSourceContext('@!Doctrine/Collector/explain.html.twig')->getPath()) === realpath("$doctrineViews/Collector/explain.html.twig"));
+check("@Doctrine/Collector/db.html.twig, which nothing overrides, is DoctrineBundle's own", realpath($bundleLoader->getSourceContext('@Doctrine/Collector/db.html.twig')->getPath()) === realpath("$doctrineViews/Collector/db.html.twig"));
+$explained = (new Environment($bundleLoader))->render('@Doctrine/Collector/explain.html.twig', ['data' => [['QUERY PLAN' => 'Seq Scan on users']]]);
+check('The override includes the template it overrides', str_contains($explained, '<section class="explain">') && str_contains($explained, 'Seq Scan on users'));
 
 // ─── Forms ──────────────────────────────────────────────────────────────────
 

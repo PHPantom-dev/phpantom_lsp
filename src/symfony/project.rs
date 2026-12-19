@@ -7,7 +7,9 @@ use std::sync::atomic::Ordering;
 use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{Location, Range};
 
-use super::{bundles, container, form_options, kernel, route_world, sylius, translations};
+use super::{
+    bundle_templates, bundles, container, form_options, kernel, route_world, sylius, translations,
+};
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolMap};
 
@@ -29,6 +31,8 @@ pub(crate) struct SymfonyState {
     pub(super) sylius: sylius::SyliusState,
     /// The catalogues the installed bundles ship.
     pub(super) bundle_catalogues: translations::BundleCatalogues,
+    /// The templates the installed bundles ship.
+    pub(super) bundle_templates: bundle_templates::BundleTemplates,
     /// The translation domains an undeclared key is reported in.
     pub(super) judged_translation_domains: translations::JudgedDomains,
     /// The form types and type extensions the installed packages declare.

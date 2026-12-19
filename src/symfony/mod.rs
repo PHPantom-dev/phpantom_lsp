@@ -34,6 +34,8 @@
 //! the submodules.  See "Framework Features" in `docs/ARCHITECTURE.md`.
 
 #[cfg(feature = "symfony")]
+mod bundle_templates;
+#[cfg(feature = "symfony")]
 pub(crate) mod bundles;
 #[cfg(feature = "symfony")]
 pub(crate) mod completion;

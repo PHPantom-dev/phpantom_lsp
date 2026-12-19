@@ -209,6 +209,13 @@ impl TwigRoots {
         names
     }
 
+    /// The directory whose templates override a bundle's,
+    /// `templates/bundles/`, when the project has a `templates/`.
+    #[cfg(feature = "symfony")]
+    pub(crate) fn bundle_override_dir(&self) -> Option<PathBuf> {
+        self.templates_dir.as_ref().map(|dir| dir.join("bundles"))
+    }
+
     /// Where a template named `name` is created: under `templates/`, or the
     /// only root when there is just one, or else under `default_dir`, for a
     /// name with no Twig namespace and no way out of that directory.
