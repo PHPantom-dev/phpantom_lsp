@@ -2887,7 +2887,7 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 </tbody>
 </table>
 <p>Which of Mago's two diagnostic commands run follows the workspace <code>mago.toml</code>, since a project that uses Mago for one thing rarely wants the others. A <code>mago.toml</code> holding a <code>[formatter]</code> table and nothing else belongs to a project that formats with Mago and checks its code with something else, so neither <code>mago lint</code> nor <code>mago analyze</code> is proxied for it.</p>
-<p>On a Laravel project, <code>mago analyze</code> additionally needs the <code>mago.toml</code> to wire up an extension, either an enabled <code>[extension-hosts.*]</code> entry or a namespaced plugin such as <code>plugins = ["acme/laravel"]</code>. Mago's analyser has no built-in Laravel support, so without one it cannot see through Eloquent or the facades and reports correct code in bulk. Mago's own plugins (<code>stdlib</code>, <code>psl</code>, <code>flow-php</code>, <code>psr-container</code>) do not count, since none of them supplies that knowledge. <code>mago lint</code> is unaffected, as its linter does have a Laravel integration.</p>
+<p>On a Laravel project, <code>mago analyze</code> additionally needs the <code>mago.toml</code> to wire up an extension, either an enabled <code>[extension-hosts.*]</code> entry or a namespaced plugin such as <code>plugins = ["acme/laravel"]</code>. Mago's analyser has no built-in Laravel support, so without one it cannot see through Eloquent or the facades and reports correct code in bulk. Mago's own plugins (<code>stdlib</code>, <code>psl</code>, <code>flow-php</code>, <code>psr-container</code>) do not count, since none of them supplies that knowledge. <code>mago lint</code> is unaffected, as its linter does have a Laravel integration. With <a href="#trust"><code>[trust] mago-extensions = false</code></a> no extension can run, so none counts and <code>mago analyze</code> stays off on a Laravel project unless <code>analyze</code> is set to <code>true</code>.</p>
 <p>Set <code>lint</code> or <code>analyze</code> explicitly to override all of this in either direction.</p>
 <h3 id="laravel"><code>[laravel]</code><a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h3>
 <table>
@@ -2976,6 +2976,12 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <td><code>false</code></td>
 <td>Trust every workspace, so project tools run without asking. Only set this if you never open code you don't trust.</td>
 </tr>
+<tr>
+<td><code>mago-extensions</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Let Mago start the extension hosts a project's <code>mago.toml</code> declares, which are programs of the project's choosing. Set to <code>false</code> to pass <code>--no-extensions</code> to every Mago command PHPantom runs, so no extension starts. The option needs Mago 1.47 or later.</td>
+</tr>
 </tbody>
 </table>
 <p>The file is optional. Unknown keys are silently ignored, so the file is forward-compatible.</p>
@@ -3026,6 +3032,7 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>phpantom_lsp<span class="w"> </span>trust<span class="w"> </span>--deny<span class="w">     </span><span class="c1"># never run its tools, and don't ask again</span>
 <a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>phpantom_lsp<span class="w"> </span>trust<span class="w"> </span>--forget<span class="w">   </span><span class="c1"># forget the answer, so the editor asks again</span>
 </code></pre></div>
+<p>Trusting a workspace also lets Mago start the extension hosts its <code>mago.toml</code> declares, which are programs of the project's choosing. To keep Mago's own checks but never start those, set <a href="#trust"><code>[trust] mago-extensions = false</code></a> in the global config.</p>
 <p>Answers are kept in <code>trusted-workspaces.json</code> under the platform's data directory (<code>~/.local/share/phpantom_lsp/</code> on Linux and macOS, <code>%APPDATA%\phpantom_lsp\</code> on Windows). The <code>analyze</code>, <code>fix</code> and <code>format</code> commands are run on purpose and do not ask.</p>
 <h2 id="code-formatting">Code Formatting<a class="headerlink" href="#code-formatting" title="Permanent link">&para;</a></h2>
 <p>PHPantom ships a built-in PHP formatter (mago-formatter) that works out of the box, so <code>textDocument/formatting</code> requests are answered without any setup. The formatter is chosen per project in this order:</p>
