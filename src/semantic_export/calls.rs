@@ -69,8 +69,10 @@ fn resolve_call(
     member_targets: &mut MemberTargetMemo,
 ) -> (CallKind, Option<String>) {
     // `($this->handler)` invokes the value the property holds, which names
-    // no function or method, like `$handler` does.
-    if expression.starts_with('(') {
+    // no function or method, like `$handler` does.  A receiver written
+    // with `new` opens with a parenthesis too, `(new Foo)->run`, and is a
+    // method call.
+    if expression.starts_with('(') && expression.ends_with(')') {
         return (CallKind::Function, None);
     }
     if let Some(class_name) = expression.strip_prefix("new ") {
