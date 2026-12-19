@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797718868120,
+  "lastUpdate": 1797719373397,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -46587,6 +46587,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 108.9,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "whallyssonallain@gmail.com",
+            "name": "Whallysson",
+            "username": "whallysson"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "18ab2632c012c7ef4bba80221317099631bfe07f",
+          "message": "Resolve members in the file selected for their class\n\nA member's stored offset belongs to the class declaration selected by\nthe resolver. Scanning every file could pair it with the source of a\ndifferent class with the same fully qualified name.\n\nKeep a local declaration first and use the indexed declaration for\nother files. Cover both load orders and a call in the other file.\n\nCloses #643",
+          "timestamp": "2026-12-19T23:21:13+01:00",
+          "tree_id": "56bc781973ffcb8115facbd39967c0283e2d94e7",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/18ab2632c012c7ef4bba80221317099631bfe07f"
+        },
+        "date": 1797719359967,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 329.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 44,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 87.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 73.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 87.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 80.4,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 76.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 110.1,
             "unit": "MiB"
           }
         ]
