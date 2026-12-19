@@ -402,6 +402,11 @@
           "type": "boolean",
           "description": "Trust every workspace, so project tools run without asking. These tools execute code from the project, so only set this if you never open code you don't trust.",
           "default": false
+        },
+        "mago-extensions": {
+          "type": "boolean",
+          "description": "Let Mago start the extension hosts a project's mago.toml declares. These are programs of the project's choosing. Set to false to pass --no-extensions to every Mago command (Mago 1.47+).",
+          "default": true
         }
       }
     }

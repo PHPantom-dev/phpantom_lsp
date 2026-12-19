@@ -27,6 +27,7 @@ fn prepare_mago(
     let laravel = composer_pkg
         .as_ref()
         .is_some_and(crate::composer::is_laravel_project);
+    let extensions = config.trust.allows_mago_extensions();
 
     // Mago requires mago.toml to operate, and its tables decide whether
     // the project uses this command at all.
@@ -34,6 +35,7 @@ fn prepare_mago(
         workspace_root,
         &config.mago,
         laravel,
+        extensions,
     )) {
         return None;
     }
@@ -45,6 +47,7 @@ fn prepare_mago(
         &config.mago,
         bin_dir.as_deref(),
         composer_pkg.as_ref(),
+        extensions,
     )?;
 
     let mago_config = config.mago.clone();
