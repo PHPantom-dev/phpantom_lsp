@@ -3162,27 +3162,10 @@ a file created by a copy or a generator is left alone.</p>
 <code>willRenameFiles</code> handler and its PSR-4 path helpers),
 <code>crate::composer::resolve_namespace_from_path</code>.</p>
 <hr />
-<h2 id="f100-translation-keys-from-a-bundles-catalogues">F100. Translation keys from a bundle's catalogues<a class="headerlink" href="#f100-translation-keys-from-a-bundles-catalogues" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">$translator-&gt;trans('sylius.installer.settings.timezone_help');</span>
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">// vendor/sylius/sylius/src/Sylius/Bundle/CoreBundle/Resources/translations/messages.en.yml</span>
-</code></pre></div>
-<p>Keys complete, navigate and hover only from catalogues in the workspace's
-own files (<code>catalogue_spans</code> in <code>src/symfony/translations.rs</code>). For
-installed packages <code>shipped_domains</code> records which domains they ship, so
-that their keys are not reported as unknown, but the keys themselves are
-not read, so a bundle's messages have no completion or go-to-definition.</p>
-<p>Read the catalogues of installed bundles (<code>Resources/translations/</code> and
-<code>translations/</code> beside the bundle class) once after indexing, with the
-project's own entry winning over a bundle's. Sylius alone installs 2,614
-catalogue files; Tusk PHP keeps only one locale (English when present) of
-a domain shipped in many, which takes Sylius to 82 files (6727dda,
-<code>internal/framework/symfony/bundle_catalog_test.go</code>).</p>
-<hr />
 <h2 id="f101-a-bundles-own-twig-templates-under-its-namespace">F101. A bundle's own Twig templates under its namespace<a class="headerlink" href="#f101-a-bundles-own-twig-templates-under-its-namespace" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="x">return $this-&gt;render('@SyliusAdmin/dashboard/index.html.twig');</span>
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="x">// vendor/sylius/sylius/src/Sylius/Bundle/AdminBundle/templates/dashboard/index.html.twig</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">return $this-&gt;render('@SyliusAdmin/dashboard/index.html.twig');</span>
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">// vendor/sylius/sylius/src/Sylius/Bundle/AdminBundle/templates/dashboard/index.html.twig</span>
 </code></pre></div>
 <p><code>@Name/…</code> names resolve only through the app's <code>templates/bundles/NameBundle/</code>
 overrides (<code>TwigRoots::template_names</code> in <code>src/twig/roots.rs</code>). A bundle's
