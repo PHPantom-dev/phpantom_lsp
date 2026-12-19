@@ -1,0 +1,12 @@
+// test: a write to the array reaches the variable destructured by reference from its element
+// feature: hover
+// expect: $second = 'changed'
+---
+<?php
+
+/** @param array{bool, int} $pair */
+function test(array $pair): void {
+    [$first, &$second] = $pair;
+    $pair[1] = 'changed';
+    echo $<>second;
+}

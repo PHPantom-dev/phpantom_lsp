@@ -4,12 +4,15 @@ use super::*;
 
 use mago_span::HasSpan;
 
-use crate::atom::{atom, bytes_to_str};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{KeyOrder, PhpType, TypeKind};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::type_ops::condition_facts;
 use crate::types::ResolvedType;
+
+use super::super::array_shape_writes::ArrayWriteKey;
+use super::scope_state::RefTarget;
 
 /// Process array destructuring assignments.
 ///
@@ -36,8 +39,38 @@ pub(crate) fn process_destructuring_assignment<'b>(
     );
 
     match destructuring_rhs_type(assignment, &var_ctx) {
-        Some(ref rhs_type) => bind_destructured_pattern(assignment.lhs, rhs_type, scope, ctx),
+        Some(ref rhs_type) => {
+            let source = destructured_source(assignment.rhs, scope, ctx);
+            bind_destructured_pattern(assignment.lhs, rhs_type, source.as_ref(), scope, ctx);
+        }
         None => forget_destructured_vars(assignment.lhs, scope),
+    }
+}
+
+/// The array variable a destructuring takes apart, with the keys of the
+/// element of it the right-hand side reads (`$rows['first']`): where a
+/// by-reference target (`[&$x] = $rows['first']`) is bound.  `None` for a
+/// value no variable holds.
+fn destructured_source(
+    rhs: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<(Atom, Vec<ArrayWriteKey>)> {
+    match crate::parser::unwrap_parens(rhs) {
+        Expression::Variable(Variable::Direct(dv)) => {
+            let name = bytes_to_str(dv.name);
+            (name != "$this").then(|| (atom(name), Vec::new()))
+        }
+        Expression::ArrayAccess(access) => {
+            let (base, chain) =
+                super::super::array_shape_writes::extract_nested_array_access_chain(access)?;
+            if condition_facts::is_member_path_key(&base) {
+                return None;
+            }
+            let keys = array_write_keys(&chain, &[], scope, ctx, None);
+            Some((atom(&base), keys))
+        }
+        _ => None,
     }
 }
 
@@ -123,9 +156,14 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
 /// corresponding type from the RHS type (via shape key or positional
 /// index) and sets it in scope.  For nested array/list sub-patterns,
 /// recurses with the extracted element type.
+///
+/// `source` is the array variable the value is read from and the keys
+/// leading to it there, when a variable holds it: a target taken by
+/// reference (`[&$x]`) is bound to its element, as `$x = &$list[0]` would.
 pub(crate) fn bind_destructured_pattern<'b>(
     lhs: &'b Expression<'b>,
     rhs_type: &PhpType,
+    source: Option<&(Atom, Vec<ArrayWriteKey>)>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
@@ -138,15 +176,35 @@ pub(crate) fn bind_destructured_pattern<'b>(
     let mut bound: Vec<(&str, Option<String>)> = Vec::new();
     let mut positional_index: usize = 0;
     for elem in elements {
-        let (value_expr, shape_key) = match elem {
+        // The keys of the element in `source`, built the way an array
+        // literal taking `&$x` builds them.
+        let element_keys = |key: ArrayWriteKey| {
+            source.map(|(base, prefix)| {
+                let mut keys = prefix.clone();
+                keys.push(key);
+                (*base, keys)
+            })
+        };
+        let (value_expr, shape_key, element_source) = match elem {
             ArrayElement::KeyValue(kv) => {
                 let key = condition_facts::array_index_literal_key(kv.key);
-                (kv.value, key)
+                let element_source = source.and_then(|_| {
+                    array_write_keys(&[kv.key], &[], scope, ctx, None)
+                        .pop()
+                        .and_then(element_keys)
+                });
+                (kv.value, key, element_source)
             }
             ArrayElement::Value(val) => {
                 let key = Some(positional_index.to_string());
+                let element_source = element_keys(ArrayWriteKey::Keyed {
+                    key_type: PhpType::literal_int(positional_index.to_string()),
+                    slot: Some(positional_index),
+                    existing: true,
+                    built: false,
+                });
                 positional_index += 1;
-                (val.value, key)
+                (val.value, key, element_source)
             }
             // A hole (`[, $second]`) names nothing but still consumes the
             // position, so every later element shifts along with it.
@@ -161,6 +219,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
 
         // `[&$x] = $list` binds `$x` to the element by reference, which
         // takes it out of whatever it shared a value with before.
+        let mut by_reference = false;
         let value_expr = match value_expr {
             Expression::UnaryPrefix(prefix)
                 if matches!(prefix.operator, UnaryPrefixOperator::Reference(_)) =>
@@ -169,10 +228,26 @@ pub(crate) fn bind_destructured_pattern<'b>(
                     let name = bytes_to_str(dv.name);
                     scope.detach_reference_captures(name);
                     scope.unbind_reference(&atom(name));
+                    by_reference = true;
                 }
                 prefix.operand
             }
             _ => value_expr,
+        };
+        let bind_element = |name: &str, scope: &mut ScopeState| {
+            if let Some((base, keys)) = element_source.clone()
+                && by_reference
+                && base.as_str() != name
+            {
+                scope.bind_reference(
+                    name,
+                    RefTarget::Element {
+                        base,
+                        keys,
+                        subject: None,
+                    },
+                );
+            }
         };
 
         match (value_expr, elem_type) {
@@ -180,6 +255,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 let name = bytes_to_str(dv.name);
                 forget_what_variable_stood_for(name, scope);
                 scope.set(name, ctx.resolved_types_for(vt));
+                bind_element(name, scope);
                 bound.push((name, shape_key));
             }
             (target, elem_type) if super::property_writes::is_property_target(target) => {
@@ -187,12 +263,13 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 super::property_writes::record_property_write(target, types, scope, ctx);
             }
             (Expression::Array(_) | Expression::List(_), Some(vt)) => {
-                bind_destructured_pattern(value_expr, &vt, scope, ctx);
+                bind_destructured_pattern(value_expr, &vt, element_source.as_ref(), scope, ctx);
             }
             (Expression::Variable(Variable::Direct(dv)), None) => {
                 let name = bytes_to_str(dv.name);
                 forget_what_variable_stood_for(name, scope);
                 scope.set_unknown(name);
+                bind_element(name, scope);
             }
             (Expression::Array(_) | Expression::List(_), None) => {
                 forget_destructured_vars(value_expr, scope);

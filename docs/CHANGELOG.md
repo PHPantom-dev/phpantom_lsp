@@ -238,6 +238,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A static property read through an object is typed.** `$foo::$prop` has the type the property declares, as `Foo::$prop` already did.
 - **`::class` on a string literal is that string.** `'Foo'::class` is typed `'Foo'` rather than having no type.
 - **A reference to a property shares its value.** After `$r = &$obj->prop`, a write to the property changes what `$r` holds, and a write to `$r` changes the property.
+- **A by-reference destructuring shares its element's value.** After `[&$x] = $list`, a write to `$x` changes the element of `$list` it was taken from, and a write to that element changes `$x`.
 - **A variable variable with a computed name keeps the other locals.** After `$$name = 'x'`, the variables assigned before it keep their types instead of all becoming `mixed`. A literal name such as `${'total'} = 0` still replaces only that variable.
 - **Arithmetic on numeric-string literals keeps the number.** `$digit + $offset` with `$digit` typed `'1'|'2'|'3'` and `$offset` an `int<1, 14>` is `int<2, 17>`, and `'1e3' + $offset` is a `float`, instead of `int|float`.
 - **Shifts and division on known values give the result.** `true << 1` is `2`, `15.9 >> 1` is `7`, and `$x / $y` with `$x` typed `20|40` and `$y` typed `2|4` is `5|10|20`, instead of `int` or `int|float`.

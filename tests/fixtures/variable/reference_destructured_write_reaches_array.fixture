@@ -1,0 +1,12 @@
+// test: a write through a variable destructured by reference reaches the array
+// feature: hover
+// expect: $list = array{'a'}
+---
+<?php
+
+/** @param array{int} $list */
+function test(array $list): void {
+    [&$x] = $list;
+    $x = 'a';
+    echo $<>list;
+}

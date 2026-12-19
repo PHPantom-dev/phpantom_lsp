@@ -127,24 +127,21 @@ No outstanding items.
 
 ## Array types
 
-### B1161. `[&$x] = $list` does not bind `$x` to the element
+### B1164. `[&$x] = $list` does not create a missing element
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
-/** @param array{int} $list */
-function f(array $list): void {
-    [&$x] = $list;
-    $x = 'a';
-    $list;   // array{int}, should be array{'a'}
-}
+$list = [];
+[&$x] = $list;
+$list;   // array{}, should be array{null}
+$x;      // unknown, should be null
 ```
 
-A by-reference destructuring gives `$x` the element's type but does not
-record the binding, so a write through `$x` never reaches the array. `$e =
-&$list[0]` and `$a = [&$x]` both record it (`RefTarget::Element`); the
-destructuring path in `bind_destructured_pattern` needs the same, with the
-element keys built the way the array-literal path builds them.
+Taking a missing element by reference creates it holding `null`, as
+`$e = &$list[0]` already records through `element_missing` in
+`assignment.rs`. The destructuring path binds `$x` to the element but
+leaves the array without it and `$x` untyped.
 
 ## Enums
 
