@@ -187,6 +187,23 @@ fn keep_last_writes(vars: &mut Vec<PassedVar>) {
     vars.retain(|_| keep.next().unwrap_or(true));
 }
 
+impl SymbolMap {
+    pub(crate) fn renders_named_view(&self) -> bool {
+        self.typed_receiver_sites
+            .iter()
+            .any(|site| site.receiver.names_views())
+            || self.spans.iter().any(|span| {
+                matches!(
+                    &span.kind,
+                    SymbolKind::StringKey {
+                        kind: StringKeyKind::View,
+                        ..
+                    }
+                )
+            })
+    }
+}
+
 impl Backend {
     /// Compute the variables to inject into a Blade template's virtual
     /// PHP: the members of the class backing a component view (see
@@ -531,19 +548,7 @@ impl Backend {
             .filter(|(uri, map)| {
                 !crate::stubs::is_stub_uri(uri)
                     && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
-                    && (map
-                        .typed_receiver_sites
-                        .iter()
-                        .any(|site| site.receiver.names_views())
-                        || map.spans.iter().any(|span| {
-                            matches!(
-                                &span.kind,
-                                SymbolKind::StringKey {
-                                    kind: StringKeyKind::View,
-                                    ..
-                                }
-                            )
-                        }))
+                    && map.renders_named_view()
             })
             .map(|(uri, map)| (uri.clone(), Arc::clone(map)))
             .collect();

@@ -96,8 +96,8 @@ impl Backend {
     /// largest-first order so one oversized file cannot become the long
     /// tail of the batch.
     ///
-    /// The batch is published in a single merge, except for the files of
-    /// installed packages when `let_sleep` is set: those are published
+    /// The batch is published in a single merge, except for dormancy
+    /// candidates when `let_sleep` is set: those are published
     /// [`DORMANT_CHUNK`] at a time and put to sleep (see
     /// [`Self::put_to_sleep`]) after each, so their parses never all sit
     /// in memory at once.
@@ -125,8 +125,12 @@ impl Backend {
             total: items.len(),
             total_units: weights.iter().copied().sum::<u64>().max(1),
         };
-        let (dormant, resident): (Vec<usize>, Vec<usize>) = (0..items.len())
-            .partition(|&idx| let_sleep && self.is_installed_package_file(uri_of(&items[idx])));
+        let candidates = let_sleep.then(|| self.dormancy_candidates());
+        let (dormant, resident): (Vec<usize>, Vec<usize>) = (0..items.len()).partition(|&idx| {
+            candidates
+                .as_ref()
+                .is_some_and(|eligible| eligible(uri_of(&items[idx])))
+        });
 
         // Each chunk paired with whether it is put to sleep once published.
         let chunks: Vec<(&[usize], bool)> = std::iter::once((resident.as_slice(), false))

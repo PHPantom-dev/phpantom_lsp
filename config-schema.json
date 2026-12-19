@@ -136,6 +136,11 @@
           ],
           "default": "full"
         },
+        "sleep-workspace-files": {
+          "type": "boolean",
+          "description": "Allow the language server to release parse data for eligible closed workspace files after indexing. A search may parse them again.",
+          "default": false
+        },
         "exclude": {
           "type": "array",
           "items": {

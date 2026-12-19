@@ -179,6 +179,7 @@ impl Backend {
     fn inline_target(&self, decl_uri: &str, name_start: usize) -> Result<Target, String> {
         const STALE: &str = "the declaration changed since the action was offered";
         let content = self.get_file_content(decl_uri).ok_or(STALE)?;
+        self.wake_dormant_files([decl_uri]);
         let ctx = self.file_context_at(decl_uri, name_start as u32);
         let symbol_map = self.symbol_map_for(decl_uri).unwrap_or_default();
         let site = ByRefSite {

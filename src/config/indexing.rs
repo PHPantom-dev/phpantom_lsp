@@ -23,6 +23,11 @@ pub struct IndexingConfig {
     ///   if present, still resolves on demand, but never falls back to
     ///   self-scan.
     pub strategy: Option<IndexingStrategy>,
+    /// Let the workspace index release the parse data of closed project
+    /// files once they are indexed.  Declarations and reference candidates
+    /// stay indexed, and opening or searching a file parses it again.
+    #[serde(rename = "sleep-workspace-files")]
+    pub sleep_workspace_files: bool,
     /// Paths the workspace scanners must skip, in gitignore syntax
     /// relative to the workspace root: a bare name matches at any
     /// depth, a pattern containing `/` anchors to the root, a trailing
