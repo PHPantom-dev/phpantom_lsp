@@ -19,6 +19,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 
 use Acme\Shop\Admin\SettingsPage;
 use Acme\Shop\Product;
+use Acme\Shop\ProductCard;
 use Acme\Shop\ProductPostType;
 use Acme\Shop\ProductRepository;
 use Acme\Shop\ProductShortcode;
@@ -94,6 +95,9 @@ wp_set_current_user(1);
 
 require_once WP_CONTENT_DIR . '/plugins/acme-shop/acme-shop.php';
 require_once WP_CONTENT_DIR . '/themes/acme-theme/functions.php';
+// WooCommerce renders the plugin's product card. Only its template loader is
+// used, so it is loaded without being installed.
+require_once __DIR__ . '/vendor/wpackagist-plugin/woocommerce/woocommerce.php';
 
 // wp_die() exits by default; throw instead, so a call that never returns
 // can be observed.
@@ -177,6 +181,25 @@ check(
     !str_contains(do_shortcode('[acme_product id="' . $id . '" show_price="no"]'), '12.50'),
 );
 check('render() accepts the empty string WordPress passes', (new ProductShortcode($repository))->render('') === '');
+
+// ── Plugin: ProductCard ─────────────────────────────────────────────────────
+
+$card = new ProductCard();
+$anvil = new Product(1, 'Anvil', 'SKU-1', 12.5);
+$html = $card->render($anvil);
+check('render() hands the template $product', str_contains($html, 'Anvil'));
+check('render() hands the template $show_price', str_contains($html, '12.50'));
+check('the template reads $show_price as passed', !str_contains($card->render($anvil, false), '12.50'));
+check('the plugin\'s own template renders without the theme', !str_contains($html, 'acme-theme-card'));
+
+$stylesheet = get_stylesheet();
+switch_theme('acme-theme');
+// WooCommerce caches where it found each template.
+wp_cache_flush();
+$html = $card->render($anvil);
+check('the theme\'s acme-shop/product-card.php overrides it', str_contains($html, 'acme-theme-card'));
+check('the override is handed the same $product', str_contains($html, 'SKU-1') && str_contains($html, '12.50'));
+switch_theme($stylesheet);
 
 // ── Plugin: SettingsPage ────────────────────────────────────────────────────
 

@@ -14,9 +14,11 @@
         "php": ">=8.2"
     },
     "require-dev": {
+        "php-stubs/woocommerce-stubs": "^11.3",
         "php-stubs/wordpress-stubs": "^7.0",
         "roots/wordpress-no-content": "^7.0",
-        "wpackagist-plugin/sqlite-database-integration": "^2.2"
+        "wpackagist-plugin/sqlite-database-integration": "^2.2",
+        "wpackagist-plugin/woocommerce": "^11.4"
     },
     "autoload": {
         "classmap": [

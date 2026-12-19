@@ -4,7 +4,8 @@ A standalone editor playground for PHPantom's WordPress support: a small
 plugin (`wp-content/plugins/acme-shop/`) and a classic theme
 (`wp-content/themes/acme-theme/`). WordPress's functions and classes come
 from `php-stubs/wordpress-stubs`, installed with Composer, which is how
-most typed WordPress projects get core's declarations.
+most typed WordPress projects get core's declarations, and WooCommerce's
+from `php-stubs/woocommerce-stubs`.
 
 ## What to try
 
@@ -35,11 +36,17 @@ most typed WordPress projects get core's declarations.
   `$wpdb->` in `ProductRepository::countInStock()`. Without one, the global
   takes the type the stubs' own `@global` tags give it: complete after
   `$wp_query->` in the theme's `acme_theme_last_page()`.
+- A WooCommerce template is handed the keys of the array the calls that
+  render it pass. `src/ProductCard.php` renders
+  `templates/product-card.php` with `wc_get_template_html()`, which the
+  theme overrides with `acme-shop/product-card.php`. In either one, hover
+  `$product` or complete after `$product->`, and go to the definition of
+  `$show_price` to land on the key that passes it.
 
 ## Getting started
 
 1. Run `composer install` in this directory to install the stubs, and the
-   WordPress core and SQLite driver `assertions.php` uses.
+   WordPress core, WooCommerce and SQLite driver `assertions.php` uses.
 2. Open this directory as a project or workspace folder in your editor.
 
 `php assertions.php` installs WordPress into a throwaway SQLite database,

@@ -248,6 +248,7 @@ impl Backend {
         // Only PHP sources and the autoload roots can change view data.
         if !batch.php_changes.is_empty() || !batch.composer_changes.is_empty() {
             self.refresh_tempest_inference();
+            self.forget_wordpress_template_variables();
         }
 
         // Open files are diagnosed only when something queues them, and

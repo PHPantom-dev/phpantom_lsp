@@ -1661,7 +1661,7 @@ pub(crate) fn seed_superglobals(scope: &mut ScopeState) {
 
 /// Seed what a file's top level starts with: the globals the project's
 /// `@global` tags document, the superglobals, and the variables whatever
-/// runs the file hands it (see [`handed_variable_type`]).
+/// runs or renders the file hands it (see [`handed_variable_type`]).
 ///
 /// A file's top level is global scope, so a global it reads before
 /// assigning holds what the bootstrap it included left there.  A file
@@ -1698,6 +1698,11 @@ pub(crate) fn seed_top_level(
         // template has none.
         scope.rebound_this = true;
     }
+    if let Some((backend, uri)) = ctx.file.backend.zip(ctx.file.uri) {
+        for (name, ty) in backend.wordpress_template_variables_seed(uri) {
+            scope.set(&name, ctx.resolved_types_for(ty));
+        }
+    }
 }
 
 /// The variable `yiisoft/config` hands a Yii configuration file the merged
@@ -1706,8 +1711,9 @@ const YII_PARAMS: &str = "$params";
 
 /// The type of the variable `name` that whatever runs the file being walked
 /// hands its top level, when that is known: the `$params` `yiisoft/config`
-/// hands a Yii configuration file, and the variables Magento's template
-/// engine hands a template.
+/// hands a Yii configuration file, the variables Magento's template engine
+/// hands a template, and the ones the calls rendering a WooCommerce
+/// template pass it.
 pub(crate) fn handed_variable_type(name: &str, ctx: &ForwardWalkCtx<'_>) -> Option<PhpType> {
     if name == YII_PARAMS {
         memchr::memmem::find(ctx.file.content.as_bytes(), b"$params")?;
@@ -1715,7 +1721,9 @@ pub(crate) fn handed_variable_type(name: &str, ctx: &ForwardWalkCtx<'_>) -> Opti
         return backend.yii_params_type(ctx.file.uri?);
     }
     let (backend, uri) = ctx.file.backend.zip(ctx.file.uri)?;
-    backend.magento_template_variable_type(uri, name)
+    backend
+        .magento_template_variable_type(uri, name)
+        .or_else(|| backend.wordpress_template_variable_type(uri, name))
 }
 
 #[cfg(test)]

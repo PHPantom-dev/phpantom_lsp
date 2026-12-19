@@ -17,6 +17,9 @@
 //! - Hook names tie a listener to the places that fire it, and navigate as
 //!   string keys (see `hooks` and `hook_spans`), core's and the
 //!   installed plugins' too (see `hook_sources`).
+//! - WooCommerce's template loader hands a template the keys of its
+//!   arguments array as variables, typed by the calls that render it (see
+//!   `templates`).
 //! - Core declares some of its functions twice, and the copies its script
 //!   loader uses give way to the real ones (see `script_loader`).
 
@@ -32,6 +35,8 @@ mod hooks;
 mod script_loader;
 #[cfg(feature = "wordpress")]
 mod stubs;
+#[cfg(feature = "wordpress")]
+mod templates;
 
 #[cfg(feature = "wordpress")]
 pub(crate) use call_site_returns::{
@@ -46,6 +51,8 @@ pub(crate) use hooks::{HookFiles, is_pattern as is_hook_pattern, is_valid_hook_n
 pub(crate) use script_loader::{function_file_outranks, is_script_loader_noops_uri};
 #[cfg(feature = "wordpress")]
 pub(crate) use stubs::WordPressStubs;
+#[cfg(feature = "wordpress")]
+pub(crate) use templates::TemplateRenders;
 
 #[cfg(not(feature = "wordpress"))]
 mod disabled;

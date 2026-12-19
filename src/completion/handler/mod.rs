@@ -649,6 +649,7 @@ impl Backend {
                 self.resolve_closure_this_types(uri, content, offset)
                     .map(|bound| !bound.is_empty())
             },
+            || self.wordpress_template_variable_names(uri),
         );
 
         if var_items.is_empty() {

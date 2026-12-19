@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Find References and rename of a Magento virtual type.** Find References on a virtual type, in `di.xml`, on its `::class`, or in the string the object manager's `get()` or `create()` is given, lists every place that names it, core's declarations included, and one the project's own `di.xml` declares can be renamed from any of them. Such a string also goes to its class or virtual type, shows what it builds on hover, completes virtual types, and follows a rename or move of the class.
 - **Methods a Magento layout calls.** The method of a layout's `<action>` goes to the method of its block, the class a `<referenceBlock>` gets from the layout that declares the block, and a `helper` argument's method goes to the helper's. Both complete the class's public methods, show up in Find References, and follow a rename. A method Magento cannot call is reported, except where a block's data accessors answer it.
 
+#### WordPress
+
+- **WooCommerce templates know the variables they are given.** A template rendered with `wc_get_template()` or `wc_get_template_html()`, and a theme's override of it, has each key of the array the calls pass typed as what they pass, so `$order` completes and hovers without a `@var` tag. Go-to-definition on such a variable lands on the keys that pass it. A `@var` tag or an assignment in the template still wins.
+
 #### Configuration and indexing
 
 - **PHP version and include paths from the editor.** An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see [Editor-supplied PHP version](configuration.md#editor-supplied-php-version)). `.phpantom.toml` still decides the version when it sets one, and include paths from both apply.

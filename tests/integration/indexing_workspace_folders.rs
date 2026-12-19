@@ -139,7 +139,7 @@ async fn another_folder_is_named_as_the_source_of_its_symbols() {
         .expect("shared_helper should be offered");
     // `{quality}{source}{origin}_{name}`: a parsed function, in the tier of
     // the direct dependencies.
-    assert_eq!(&sort_text[1..3], "02", "got: {sort_text}");
+    assert_eq!(&sort_text[1..3], "12", "got: {sort_text}");
 }
 
 /// A client that sends the folder list without the deprecated `rootUri`

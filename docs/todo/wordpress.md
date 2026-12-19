@@ -8,7 +8,9 @@ type can spell (`src/type_engine/type_ops/call_site_returns/wordpress.rs`).
 Hook names navigate between the places that fire a hook and its listeners
 (`src/wordpress/hooks.rs`), core's and the installed plugins' read from
 their files, or core's from a list in the binary when only the stubs are
-installed (`src/wordpress/hook_sources.rs`). Core's functions
+installed (`src/wordpress/hook_sources.rs`). A WooCommerce template is
+handed the variables the project's calls to `wc_get_template()` pass it
+(`src/wordpress/templates.rs`). Core's functions
 and classes resolve only when the project indexes WordPress itself or a
 stub package for it. The stubs' own type tests run in
 `tests/wordpress_stubs/`, and what the engine reads wrongly in them is
@@ -115,6 +117,12 @@ The hooks core and the sibling plugins fire belong with them: today
 Composer installs, and falls back to its list of core's hook names, so a
 plugin opened on its own completes core's hooks but cannot go to them.
 
+The calls that render WooCommerce's templates belong with WooCommerce the
+same way. A theme's override of a template is handed the template's
+variables only when WooCommerce's own files are indexed with the project
+(`src/wordpress/templates.rs` reads the project's calls only, as the hooks
+do), so a theme opened beside an installed WooCommerce gets none.
+
 This follows the rule in `external-stubs.md`: Drupal's web root and
 sibling editor folders are detected, never typed by the user, and every
 new source of PHP maps onto an existing role.
@@ -185,10 +193,7 @@ up in the child theme and then the parent theme. Navigate from the
 string to the file, complete it from the theme's PHP files, and report a
 literal name no file matches. The `$args` array passed to
 `get_template_part()` arrives in the part as `$args`, the same shape of
-problem as Blade and Twig template variables.
-
-WooCommerce's own template loader, which hands the template its
-variables, is WP18.
+problem as WooCommerce's template variables (`src/wordpress/templates.rs`).
 
 **Where to look:** Laravel's view names (`src/virtual_members/laravel/view_names.rs`)
 and the Twig template-name support.
@@ -360,29 +365,3 @@ hover or completion. Recognise a function or method whose body passes its
 own parameters to `define()`, and index the calls to it with a literal
 name as declarations, landing on the call. Tusk PHP's WooCommerce
 benchmark has a case on it (`def.define-wrapper-constant`).
-
----
-
-## WP18. WooCommerce template variables from the calls that render them
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-wc_get_template( 'emails/customer-completed-order.php', array( 'order' => $order, /* … */ ) );
-
-// templates/emails/customer-completed-order.php
-$order->get_billing_first_name();   // $order: untyped
-```
-
-`wc_get_template()` and `wc_get_template_html()` `extract()` their array
-into the template, so each key becomes one of its variables. Index the
-calls by the template they name (a literal path), and type each variable
-as the union of what the callers pass, with a docblock or assignment in
-the template winning. WooCommerce's templates are what themes override,
-so the variables are what a theme developer reads most. Tusk PHP does
-this in `internal/framework/wordpress/templates.go` (f5f91f5, tests in
-`templates_test.go`), and its WooCommerce benchmark has three cases on it
-(definition, hover and completion of a template variable).
-
-**Where to look:** WP6 for the template paths, and the Blade and Twig
-template variables for the union over callers.

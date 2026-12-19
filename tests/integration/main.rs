@@ -622,6 +622,8 @@ mod type_hierarchy;
 mod watched_files;
 #[cfg(feature = "wordpress")]
 mod wordpress_hooks;
+#[cfg(feature = "wordpress")]
+mod wordpress_templates;
 mod workspace_diagnostics;
 mod workspace_symbols;
 #[cfg(feature = "yii")]

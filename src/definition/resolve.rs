@@ -332,6 +332,18 @@ impl Backend {
                     }]);
                 }
 
+                // A variable a template's top level never assigns may be
+                // one the calls rendering it hand it.
+                if self
+                    .symbol_map_for(uri)
+                    .is_some_and(|map| map.declaring_variable_scope(name, cursor_offset) == 0)
+                {
+                    let locations = self.wordpress_template_variable_definitions(uri, name);
+                    if !locations.is_empty() {
+                        return Some(locations);
+                    }
+                }
+
                 None
             }
 

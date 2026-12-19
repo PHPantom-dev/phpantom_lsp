@@ -113,7 +113,8 @@ impl Backend {
     ///   - Variables from unrelated classes/methods are excluded.
     ///
     /// Additionally, PHP superglobals (`$_GET`, `$_POST`, …) are always
-    /// offered.
+    /// offered, and at the top level the variables whatever renders the
+    /// file hands it (`handed`).
     ///
     /// The prefix must include the `$` (e.g. `"$us"`).
     /// Returns `(items, is_incomplete)`.
@@ -123,6 +124,7 @@ impl Backend {
         position: Position,
         symbol_map: Option<&SymbolMap>,
         closure_this: impl FnOnce(u32) -> Option<bool>,
+        handed: impl FnOnce() -> Vec<String>,
     ) -> (Vec<CompletionItem>, bool) {
         let prefix_lower = prefix.to_lowercase();
         let mut seen: HashSet<String> = HashSet::new();
@@ -159,6 +161,10 @@ impl Backend {
                 }
                 None => {}
             }
+        }
+
+        if symbol_map.is_some_and(|map| map.find_enclosing_scope(cursor_offset) == 0) {
+            scope_vars.extend(handed());
         }
 
         for var_name in &scope_vars {

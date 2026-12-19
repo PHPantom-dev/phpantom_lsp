@@ -677,6 +677,10 @@ pub struct BackendState {
     /// The files that fire or use a WordPress hook.
     #[cfg(feature = "wordpress")]
     pub(crate) wordpress_hooks: wordpress::HookFiles,
+    /// The files that render a WooCommerce template, and what each
+    /// template is handed.
+    #[cfg(feature = "wordpress")]
+    pub(crate) wordpress_templates: wordpress::TemplateRenders,
     /// The web roots of the workspace's Drupal projects.
     #[cfg(feature = "drupal")]
     pub(crate) drupal: drupal::DrupalState,

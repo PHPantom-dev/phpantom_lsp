@@ -84,6 +84,36 @@ impl Backend {
 
     pub(crate) fn forget_wordpress_dependency_hooks(&self) {}
 
+    pub(crate) fn note_wordpress_template_renders(&self, _uri: &str, _map: &SymbolMap) {}
+
+    pub(crate) fn forget_wordpress_template_renders(&self, _uri: &str) {}
+
+    pub(crate) fn forget_wordpress_template_variables(&self) {}
+
+    pub(crate) fn wordpress_template_variable_names(&self, _uri: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub(crate) fn wordpress_template_variables_seed(&self, _uri: &str) -> Vec<(String, PhpType)> {
+        Vec::new()
+    }
+
+    pub(crate) fn wordpress_template_variable_type(
+        &self,
+        _uri: &str,
+        _name: &str,
+    ) -> Option<PhpType> {
+        None
+    }
+
+    pub(crate) fn wordpress_template_variable_definitions(
+        &self,
+        _uri: &str,
+        _name: &str,
+    ) -> Vec<Location> {
+        Vec::new()
+    }
+
     pub(crate) fn wordpress_hook_is_external(&self, _key: &str) -> bool {
         false
     }

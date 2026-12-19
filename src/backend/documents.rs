@@ -348,6 +348,9 @@ impl Backend {
             self.invalidate_pest_config();
         }
         self.note_yii_config_change(&uri);
+        // What a saved file declares can change what the code rendering a
+        // WooCommerce template hands it.
+        self.forget_wordpress_template_variables();
 
         // A save is a reliable sync point: re-diagnose the saved file
         // and all other open files.  This catches cross-file changes

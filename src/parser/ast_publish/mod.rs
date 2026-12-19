@@ -396,6 +396,7 @@ impl Backend {
             };
             self.note_declarations(&update.uri, &update.symbol_map);
             self.note_wordpress_hooks(&update.uri, &update.symbol_map);
+            self.note_wordpress_template_renders(&update.uri, &update.symbol_map);
             let state = crate::file_state::FileState {
                 symbol_map: Some(Arc::clone(&update.symbol_map)),
                 parse_errors: std::mem::take(&mut update.parse_errors),
@@ -431,6 +432,7 @@ impl Backend {
         for (uri, map) in maps {
             self.note_declarations(&uri, &map);
             self.note_wordpress_hooks(&uri, &map);
+            self.note_wordpress_template_renders(&uri, &map);
             let state = match files.get(&uri) {
                 Some(state) => state.with_symbol_map(map),
                 None => crate::file_state::FileState {

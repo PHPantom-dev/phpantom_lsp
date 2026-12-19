@@ -552,6 +552,7 @@ impl Backend {
         self.remove_framework_uri(uri);
         self.forget_declarations(uri);
         self.forget_wordpress_hooks(uri);
+        self.forget_wordpress_template_renders(uri);
         // Likewise a template's injected variables, and the config keys a
         // file declares at runtime (`Config::set(...)`), which are otherwise
         // only refreshed when the file is re-parsed, which a deleted file

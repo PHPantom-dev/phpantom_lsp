@@ -552,15 +552,16 @@ async fn greet_reference_files(backend: &Backend, root: &Path) -> Vec<String> {
     files
 }
 
-/// Usages inside installed packages are not searched, which keeps
-/// find-references on project code and not on every dependency.
+/// Usages inside other installed packages are not searched, which keeps
+/// find-references on the project and the package declaring the symbol,
+/// not on every dependency.
 #[tokio::test]
-async fn vendor_usages_are_not_searched_without_include() {
+async fn other_packages_usages_are_not_searched_without_include() {
     let (backend, _dir, root) = vendor_workspace(&[]).await;
 
     assert_eq!(
         greet_reference_files(&backend, &root).await,
-        ["src/App.php"]
+        ["src/App.php", "vendor/acme/lib/src/Welcome.php"]
     );
 }
 

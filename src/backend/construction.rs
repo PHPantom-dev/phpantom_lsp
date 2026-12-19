@@ -167,6 +167,8 @@ impl BackendState {
             stylesheets: crate::stylesheets::StylesheetState::default(),
             #[cfg(feature = "wordpress")]
             wordpress_hooks: crate::wordpress::HookFiles::default(),
+            #[cfg(feature = "wordpress")]
+            wordpress_templates: crate::wordpress::TemplateRenders::default(),
             #[cfg(feature = "drupal")]
             drupal,
             #[cfg(feature = "magento")]
