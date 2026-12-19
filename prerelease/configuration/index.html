@@ -2429,6 +2429,12 @@ there too, leaving the rest, such as <code>unused_variable</code>, alone.</p>
 <td>Class discovery strategy: <code>"full"</code>, <code>"composer"</code>, <code>"self"</code>, or <code>"none"</code>. See <a href="#indexing-strategy">Indexing Strategy</a> below.</td>
 </tr>
 <tr>
+<td><code>sleep-workspace-files</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Release parse data for eligible closed project files after indexing. Declarations and reference candidates stay indexed. Opening or searching a file may parse it again. Templates and files that supply types to Blade views stay resident.</td>
+</tr>
+<tr>
 <td><code>exclude</code></td>
 <td>string[]</td>
 <td><code>[]</code></td>
