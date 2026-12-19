@@ -28,7 +28,7 @@ interface Map
 /** @param Map<string, int> $map */
 function test(Map $map): void
 {
-	assertType('array<string, int>', $map->toArray()); // SKIP: PHPantom gives `array<array-key, int>`
+	assertType('array<string, int>', $map->toArray());
 	assertType('array<string, int>', $map->toArrayPlain());
 	assertType('non-empty-array<string, int>', $map->toNonEmptyArray());
 }
@@ -120,7 +120,7 @@ abstract class MapWithTrait
  */
 function testInherited(SortedMap $sortedMap, MapWithTrait $mapWithTrait): void
 {
-	assertType('array<string, int>', $sortedMap->toArray()); // SKIP: PHPantom gives `array<array-key, int>`
+	assertType('array<string, int>', $sortedMap->toArray());
 	assertType('array<string, int>', $sortedMap->toArrayPlain());
 	assertType('array<string, int>', $sortedMap->toSortedArray());
 	assertType('array<string, int>', $mapWithTrait->traitToArray());

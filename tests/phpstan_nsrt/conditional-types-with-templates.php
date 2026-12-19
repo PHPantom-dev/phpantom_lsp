@@ -171,7 +171,7 @@ function (int $int, int|string $intOrString, ?int $nullableInt): void {
 	assertType('5', returnOnCallableTemplate(static fn () => 5));
 	assertType('\'N\'|int', returnOnCallableTemplate(static fn (): ?int => $nullableInt));
 
-	assertType('\'none\'', returnOnVariadic()); // SKIP: PHPantom gives `mixed`
+	assertType('\'none\'', returnOnVariadic());
 	assertType('1|2', returnOnVariadic(1, 2));
 
 	assertType('1|2', parameterOnParameter('list', [1, 2]));

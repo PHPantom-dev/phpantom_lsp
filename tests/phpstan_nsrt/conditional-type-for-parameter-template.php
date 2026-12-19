@@ -124,11 +124,11 @@ function test(A $a, $v, $as, mixed $m, Generic $g, ?stdClass $n): void
 	assertType("'str'|stdClass", $a->boundByTwoParameters($v, 'str'));
 	assertType('stdClass', $a->boundByAnotherParameter($v, []));
 	assertType('stdClass', $a->nullable($n));
-	assertType('array|null', $a->validateArray($as)); // SKIP: PHPantom gives `array{a: int}|string|null`
+	assertType('array{a: int}|null', $a->validateArray($as)); // PHPStan says `array|null`, dropping the shape the `array` branch keeps
 	assertType('stdClass|null', $g->classTemplate($n));
 
 	foreach ($a->validateArray($m) ?? [] as $x) {
 		assertType('mixed', $x);
-		assertType('array|null', $a->validateArray($x)); // SKIP: PHPantom gives `mixed|null`
+		assertType('array|null', $a->validateArray($x));
 	}
 }

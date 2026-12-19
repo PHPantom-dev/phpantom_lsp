@@ -643,6 +643,14 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
         // -- Conditional types ------------------------------------------------
         cst::Type::Conditional(c) => {
             let condition = convert(src, c.target);
+            // Psalm reads a bare `falsy` in a condition as the falsy values,
+            // which `empty` spells. `\falsy` stays a class.
+            let condition = if matches!(condition.raw_kind(), TypeKind::Named(n) if n.as_str() == "falsy")
+            {
+                PhpType::named(crate::atom::atom("empty"))
+            } else {
+                condition
+            };
             let then_type = convert(src, c.then);
             let else_type = convert(src, c.r#else);
             let subject = convert(src, c.subject);

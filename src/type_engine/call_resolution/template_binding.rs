@@ -978,7 +978,31 @@ fn bind_direct(
     if !left.is_empty() {
         return unified.filter(|u| !u.references_any_name(&left));
     }
-    Some(unified.or(literal_shape).unwrap_or(resolved_type))
+    if unified.is_some() {
+        return unified;
+    }
+    // A hint that only holds `T` somewhere inside it (`array{k?:
+    // class-string<T>}`) and does not match the argument says nothing of
+    // what `T` is, and the whole argument is not it.
+    if param_hint.is_some_and(|h| {
+        h.references_any_name(&[atom(tpl_name)]) && !exposes_bare_template(h, tpl_name)
+    }) {
+        return None;
+    }
+    Some(literal_shape.unwrap_or(resolved_type))
+}
+
+/// Whether `hint` is `T` itself, or names it as a member of a union, an
+/// intersection or a nullable type, where the argument may stand for it
+/// whole.
+fn exposes_bare_template(hint: &PhpType, tpl_name: &str) -> bool {
+    match hint.kind() {
+        TypeKind::Nullable(inner) => exposes_bare_template(inner, tpl_name),
+        TypeKind::Union(members) | TypeKind::Intersection(members) => members
+            .iter()
+            .any(|member| exposes_bare_template(member, tpl_name)),
+        _ => hint.is_named(tpl_name),
+    }
 }
 
 /// Whether `hint` is `T`, or a union with `T` as one of its alternatives.

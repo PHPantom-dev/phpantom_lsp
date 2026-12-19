@@ -1660,43 +1660,6 @@ The SKIPs are in `tests/phpstan_nsrt/` (`loop-widening-fixpoint.php`,
 
 ---
 
-## T110. Conditional return types take the wrong branch
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @template T @param T $val @return ($val is array ? T : null) */
-function validateArray(mixed $val): ?array {}
-
-/** @var array{a: int}|string $as */
-validateArray($as);   // array{a: int}|string|null, should be array{a: int}|null
-```
-
-- The branch a condition picks keeps the template unnarrowed, so the
-  `string` half of the argument comes back from the `array` branch.
-- `($id is class-string<T> ? T : 'other')` binds `T` from the argument
-  instead of testing it against the `T` the other arguments bound.
-- A condition on a class template is tested against the template's
-  bound, not the argument the class was given (`Map<string, int>` takes
-  the `K is array-key` else branch).
-- A template given `mixed` or a plain `iterable` takes only the true
-  branch of `(T is array ? 'Y' : 'N')`, and one tested against an enum
-  case takes both.
-- A condition testing an array-shape parameter returns the argument's
-  type instead of either branch.
-- In a namespace, `falsy` the type and `\falsy` a class of that name
-  are mixed up.
-- A conditional on a variadic parameter called with no arguments is
-  left undecided.
-
-The SKIPs are in `tests/phpstan_nsrt/` (`conditional-type-for-parameter-template.php`,
-`bug-8048.php`, `conditional-return-type-template-binding.php`,
-`bug-15321.php`, `bug-3853.php`, `conditional-types-with-templates.php`),
-`tests/psalm_assertions/template_conditional_return_type.php` and
-`tests/mir/generics/conditional_return_template_enum_case_resolves.php`.
-
----
-
 ## T114. Joining two branches merges shapes with different keys into one with optional keys
 
 **Impact: Medium · Complexity: Medium-High**

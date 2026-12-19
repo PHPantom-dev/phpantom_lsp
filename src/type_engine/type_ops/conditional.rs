@@ -271,6 +271,28 @@ fn type_condition_result(
     if arg_ty.is_mixed() || arg_ty.is_untyped() {
         return None;
     }
+    // `array-key` is `int|string`, and is judged as that union on either
+    // side: no category of its own names it.
+    let is_array_key =
+        |t: &PhpType| matches!(t.kind(), TypeKind::Named(n) if n.eq_ignore_ascii_case("array-key"));
+    if is_array_key(arg_ty) || is_array_key(condition) {
+        let array_key = PhpType::union(vec![PhpType::int(), PhpType::string()]);
+        let pick = |t: &PhpType| {
+            if is_array_key(t) {
+                array_key.clone()
+            } else {
+                t.clone()
+            }
+        };
+        return type_condition_result(&pick(arg_ty), &pick(condition), class_loader);
+    }
+    // An `iterable` is an array or a `Traversable`, which only a condition
+    // that is itself `iterable` holds for both.
+    if let Some(as_union) = iterable_as_union(arg_ty)
+        && iterable_as_union(condition).is_none()
+    {
+        return type_condition_result(&as_union, condition, class_loader);
+    }
     // A truthy value may be of any type, so only a condition every truthy
     // value meets (or none does) is settled by it.
     if arg_ty.is_named("non-empty-mixed") {
@@ -342,6 +364,20 @@ fn type_condition_result(
                 .map(|member| type_condition_result(arg_ty, member, class_loader)),
         );
     }
+    // An enum case is one value of its enum: another case of the same enum
+    // refutes it, as does anything that is no instance of the enum.
+    if let Some((cond_enum, cond_case)) = condition.as_enum_case() {
+        let same_enum = |name: &str| {
+            name.trim_start_matches('\\')
+                .eq_ignore_ascii_case(cond_enum.trim_start_matches('\\'))
+        };
+        if let Some((arg_enum, arg_case)) = arg_ty.as_enum_case() {
+            return Some(same_enum(arg_enum) && arg_case == cond_case);
+        }
+        if arg_ty.base_name().is_some_and(same_enum) {
+            return None;
+        }
+    }
     if condition.shape_parts().is_some() && type_category(arg_ty) == Some("array") {
         return shape_condition_result(arg_ty, condition, class_loader);
     }
@@ -373,6 +409,23 @@ fn type_condition_result(
         (Some(arg_cat), None) => class_condition_result(arg_ty, arg_cat, condition, class_loader),
         _ => None,
     }
+}
+
+/// `iterable<K, V>` spelled as the `array<K, V>|Traversable<K, V>` it
+/// stands for. `None` for any other type.
+fn iterable_as_union(ty: &PhpType) -> Option<PhpType> {
+    let is_iterable = |name: &str| name.eq_ignore_ascii_case("iterable");
+    let (array, traversable) = match ty.kind() {
+        TypeKind::Named(name) if is_iterable(name) => {
+            (PhpType::array(), PhpType::named(atom("Traversable")))
+        }
+        TypeKind::Generic(generic) if is_iterable(&generic.name) => (
+            PhpType::generic("array", generic.args.to_vec()),
+            PhpType::generic("Traversable", generic.args.to_vec()),
+        ),
+        _ => return None,
+    };
+    Some(PhpType::union(vec![array, traversable]))
 }
 
 /// Decide an `is array{…}` condition against an array argument, entry by

@@ -327,7 +327,7 @@ function wrapCase(string $code, string $namespaceName, array $asserts): string
         return $out . "\n";
     }
 
-    $code = qualifyGlobalClassNames($code);
+    $code = qualifyGlobalClassNames($code, $namespaceName);
     return sprintf("namespace %s {\n", $namespaceName) . indent($code) . "\n" . $assertLines . "}\n\n";
 }
 
@@ -340,9 +340,11 @@ function wrapCase(string $code, string $namespaceName, array $asserts): string
  * Psalm runs these cases in the global namespace, where an unqualified name
  * reaches a built-in class. Wrapped in a generated namespace, PHP would read
  * it as a class of that namespace instead, so the reference has to be made
- * explicit. A class the case declares itself stays relative.
+ * explicit. A class the case declares itself stays relative, and a
+ * fully qualified reference to one (`\Foo`, which Psalm reads as the global
+ * class the case declares) is moved into the generated namespace.
  */
-function qualifyGlobalClassNames(string $code): string
+function qualifyGlobalClassNames(string $code, string $namespaceName): string
 {
     $tokens = token_get_all("<?php " . $code);
     array_shift($tokens);
@@ -431,7 +433,9 @@ function qualifyGlobalClassNames(string $code): string
         }
         $text = $token[1];
         if ($token[0] === T_DOC_COMMENT) {
-            $text = qualifyDocblockClassNames($text, $isGlobalClass);
+            $text = qualifyDocblockClassNames($text, $isGlobalClass, $declared, $namespaceName);
+        } elseif ($token[0] === T_NAME_FULLY_QUALIFIED && isset($declared[strtolower(substr($text, 1))])) {
+            $text = '\\' . $namespaceName . $text;
         } elseif ($token[0] === T_STRING && $isGlobalClass($text)) {
             $before = $significant($i, -1);
             $after = $significant($i, 1);
@@ -458,9 +462,13 @@ function qualifyGlobalClassNames(string $code): string
  * is a member (`Foo::BAR`'s `BAR`), part of a longer name, or an array-shape
  * key is left alone. The summary above the first tag is prose and is skipped.
  *
+ * A fully qualified name of a class the case declares is moved into the
+ * generated namespace, as in code.
+ *
  * @param callable(string): bool $isGlobalClass
+ * @param array<string, true> $declared
  */
-function qualifyDocblockClassNames(string $doc, callable $isGlobalClass): string
+function qualifyDocblockClassNames(string $doc, callable $isGlobalClass, array $declared, string $namespaceName): string
 {
     $firstTag = strpos($doc, '@');
     if ($firstTag === false) {
@@ -470,6 +478,11 @@ function qualifyDocblockClassNames(string $doc, callable $isGlobalClass): string
         '/(?<![\w\\\\$@\'"-])(?<!::)(?<!->)[A-Za-z_]\w*(?![\w\\\\])(?!\??:(?!:))/',
         static fn(array $m): string => $isGlobalClass($m[0]) ? '\\' . $m[0] : $m[0],
         substr($doc, $firstTag),
+    );
+    $tags = preg_replace_callback(
+        '/(?<![\w\\\\])\\\\([A-Za-z_]\w*)(?![\w\\\\])/',
+        static fn(array $m): string => isset($declared[strtolower($m[1])]) ? '\\' . $namespaceName . $m[0] : $m[0],
+        $tags,
     );
     return substr($doc, 0, $firstTag) . $tags;
 }

@@ -295,6 +295,19 @@ impl TextArgs<'_> {
             return self.undecided(cond);
         }
 
+        // A variadic parameter passed nothing holds an empty array, which is
+        // the value the condition tests (`$xs is array{}`).
+        if is_variadic
+            && arg_text_owned.is_none()
+            && !condition.is_null()
+            && !matches!(condition.kind(), TypeKind::ClassString(_))
+        {
+            let takes_then =
+                type_condition_result(&PhpType::array_shape(Vec::new()), condition, class_loader)
+                    .map(|holds| holds ^ cond.negated);
+            return self.branch(cond, takes_then);
+        }
+
         if matches!(condition.kind(), TypeKind::ClassString(_)) {
             let variadic_args = is_variadic.then(|| args.get(param_idx..).unwrap_or_default());
             reader.class_string_condition(cond, condition, param_idx, variadic_args, arg_text)
@@ -438,7 +451,7 @@ impl TextArgs<'_> {
             }),
         };
         match (is_null, undecided_ty) {
-            (None, Some(arg_ty)) => self.split_branches(cond, param_idx, &arg_ty, judge),
+            (None, Some(arg_ty)) => self.split_branches(cond, condition, param_idx, &arg_ty, judge),
             (is_null, _) => self.branch(cond, is_null.map(|is_null| is_null ^ cond.negated)),
         }
     }
@@ -467,7 +480,7 @@ impl TextArgs<'_> {
         });
         match (decided, undecided_ty) {
             (Some(holds), _) => self.branch(cond, Some(holds ^ cond.negated)),
-            (None, Some(arg_ty)) => self.split_branches(cond, param_idx, &arg_ty, judge),
+            (None, Some(arg_ty)) => self.split_branches(cond, condition, param_idx, &arg_ty, judge),
             // The condition is genuinely undecidable: the argument is an
             // expression whose type we could not pin down. When a resolver
             // was available (i.e. a real resolution context, not a bare
@@ -491,38 +504,14 @@ impl TextArgs<'_> {
     fn split_branches(
         &self,
         cond: &ConditionalType,
+        condition: &PhpType,
         param_idx: usize,
         arg_ty: &PhpType,
         judge: impl Fn(&PhpType) -> Option<bool>,
     ) -> Option<PhpType> {
-        let members: Vec<PhpType> = match arg_ty.kind() {
-            TypeKind::Union(members) => members.to_vec(),
-            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
-            _ => Vec::new(),
-        };
-        if cond.undecided == UndecidedReading::ElseBranch || members.is_empty() {
+        if cond.undecided == UndecidedReading::ElseBranch {
             return self.undecided(cond);
         }
-        let verdicts: Vec<Option<bool>> = members
-            .iter()
-            .map(|m| judge(m).map(|holds| holds ^ cond.negated))
-            .collect();
-        if verdicts.iter().all(Option::is_none) {
-            return self.undecided(cond);
-        }
-        let reaching = |takes_then: bool| -> Option<PhpType> {
-            let reached: Vec<PhpType> = members
-                .iter()
-                .zip(&verdicts)
-                .filter(|(_, verdict)| **verdict != Some(!takes_then))
-                .map(|(member, _)| member.clone())
-                .collect();
-            match reached.len() {
-                0 => None,
-                1 => reached.into_iter().next(),
-                _ => Some(PhpType::union(reached)),
-            }
-        };
         // A parameter declared as a bare template (`@param T $result`)
         // makes the template stand for the argument, so inside each branch
         // it stands for the part of its binding that reaches that branch:
@@ -538,19 +527,57 @@ impl TextArgs<'_> {
                 .find(|(t, p)| *p == param.name && hint.is_named(t.as_str()))
                 .map(|(t, _)| t.as_str())
         });
-        let template_part = |takes_then: bool, narrowed: &PhpType| -> PhpType {
-            let Some(binding) = tested_template.and_then(|t| self.subs?.get(t)) else {
-                return narrowed.clone();
+        let binding = tested_template.and_then(|t| self.subs?.get(t));
+        let members: Vec<PhpType> = match arg_ty.kind() {
+            TypeKind::Union(members) => members.to_vec(),
+            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+            // A template bound to a single type the condition leaves open
+            // (`mixed` tested by `is array`) still reaches each branch only
+            // with the part of it that branch admits.
+            _ if binding.is_some() => vec![arg_ty.clone()],
+            _ => return self.undecided(cond),
+        };
+        let verdicts: Vec<Option<bool>> = members
+            .iter()
+            .map(|m| judge(m).map(|holds| holds ^ cond.negated))
+            .collect();
+        if binding.is_none() && verdicts.iter().all(Option::is_none) {
+            return self.undecided(cond);
+        }
+        let reaching = |takes_then: bool| -> Option<PhpType> {
+            let reached: Vec<PhpType> = members
+                .iter()
+                .zip(&verdicts)
+                .filter(|(_, verdict)| **verdict != Some(!takes_then))
+                .map(|(member, _)| member.clone())
+                .collect();
+            match reached.len() {
+                0 => None,
+                1 => reached.into_iter().next(),
+                _ => Some(PhpType::union(reached)),
+            }
+        };
+        // A member of the binding the condition leaves open reaches the
+        // then branch with the part of it the condition admits, and the
+        // else branch with what is left.
+        let template_part = |takes_then: bool, narrowed: &PhpType| -> Option<PhpType> {
+            let Some(binding) = binding else {
+                return Some(narrowed.clone());
             };
             let members: Vec<PhpType> = match binding.kind() {
                 TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
                 _ => binding.union_members().into_iter().cloned().collect(),
             };
+            let admits = takes_then != cond.negated;
             let reached: Vec<PhpType> = members
                 .into_iter()
-                .filter(|m| judge(m).map(|holds| holds ^ cond.negated) != Some(!takes_then))
+                .filter_map(|m| match judge(&m) {
+                    Some(holds) => (holds ^ cond.negated == takes_then).then_some(m),
+                    None if admits => meet_condition(&m, condition, self.class_loader),
+                    None => Some(exclude_condition(&m, condition, self.class_loader)),
+                })
                 .collect();
-            PhpType::union(reached).simplified()
+            (!reached.is_empty()).then(|| PhpType::union(reached).simplified())
         };
         let narrowed_branch = |takes_then: bool, branch: &PhpType| {
             let narrowed = reaching(takes_then)?;
@@ -561,7 +588,7 @@ impl TextArgs<'_> {
                 }
                 .resolve(branch);
             };
-            let part = template_part(takes_then, &narrowed);
+            let part = template_part(takes_then, &narrowed)?;
             let subs = self.subs.map(|subs| {
                 let mut subs = subs.clone();
                 subs.insert(template.to_string(), part.clone());
@@ -877,7 +904,23 @@ impl TextArgs<'_> {
         // C|null)`), so it is resolved in turn. A bare `class-string`
         // binds nothing, so any class the argument names just takes the
         // then branch.
+        // A template another argument binds (`@param T $default`) is
+        // already pinned down, so the condition asks whether the class
+        // named is that one rather than binding it afresh.
+        let bound_elsewhere = class_string_bound_name
+            .filter(|_| bound_is_template)
+            .filter(|name| {
+                tpl.bindings
+                    .iter()
+                    .any(|(t, p)| t.as_str() == *name && p.as_str() != cond.param.as_str())
+            })
+            .and_then(|name| self.subs?.get(name));
         let substitute_bound = |resolved_ty: PhpType| -> Option<PhpType> {
+            if let Some(bound_to) = bound_elsewhere
+                && !crate::class_lookup::is_subtype_of_typed(&resolved_ty, bound_to, class_loader)
+            {
+                return choose_branch(false);
+            }
             match class_string_bound_name {
                 Some(bound_name) if bound_is_template => {
                     let subs =
@@ -952,20 +995,23 @@ impl TextArgs<'_> {
         // type still says that a `class-string<T>` of the caller's own
         // template names `T` rather than the classes `T`'s bound allows.
         let arg_ty = arg_text.and_then(|arg| self.arg_type(param_idx, arg));
-        if let Some(inner) = arg_ty.as_ref().and_then(class_string_inner_classes) {
-            if concrete_class_string_bound.is_some() {
+        if let Some((inner, has_other)) = arg_ty.as_ref().and_then(class_string_inner_classes) {
+            let named = if concrete_class_string_bound.is_some() {
                 let all_satisfy = inner.iter().all(|ty| match ty.kind() {
                     TypeKind::Named(name) => satisfies_bound(name.as_str()),
                     _ => false,
                 });
-                return choose_branch(all_satisfy);
-            }
-            let bound = if inner.len() == 1 {
-                inner.into_iter().next().unwrap()
+                choose_branch(all_satisfy)
             } else {
-                PhpType::union(inner)
+                substitute_bound(PhpType::union(inner).simplified())
             };
-            return substitute_bound(bound);
+            // A value that names no class at all (the `null` of a
+            // `class-string<Foo>|null`) takes the other branch.
+            return if has_other {
+                union_branch_types(named, self.branch(cond, Some(cond.negated)))
+            } else {
+                named
+            };
         }
         // A variable whose value names classes some other way (a string
         // literal spelling the name) is read for the classes it names.
@@ -1027,8 +1073,13 @@ fn condition_constants_as_values(
     tpl: &TemplateContext<'_>,
 ) -> Option<PhpType> {
     let resolve = tpl.arg_type_resolver?;
-    let is_value =
-        |ty: &PhpType| ty.as_literal().is_some() || ty.is_true() || ty.is_false() || ty.is_null();
+    let is_value = |ty: &PhpType| {
+        ty.as_literal().is_some()
+            || ty.is_true()
+            || ty.is_false()
+            || ty.is_null()
+            || ty.as_enum_case().is_some()
+    };
     let members = condition.union_members();
     let mut changed = false;
     let values: Vec<PhpType> = members
@@ -1135,19 +1186,31 @@ fn named_or_union(names: Vec<String>) -> PhpType {
     }
 }
 
-/// The classes a resolved argument type names as `class-string<X>`, or
-/// `None` unless every member of it is such a class-string.
+/// The classes a resolved argument type names as `class-string<X>`, and
+/// whether it also holds a value that cannot be a string (the `null` of
+/// `class-string<X>|null`). `None` unless every other member is such a
+/// class-string.
 ///
 /// Stricter than the template-binding unwrap: a bare `class-string` names
 /// no class to decide a bound against, and an object or plain `string`
 /// argument is not a class-string at all.
-fn class_string_inner_classes(ty: &PhpType) -> Option<Vec<PhpType>> {
+fn class_string_inner_classes(ty: &PhpType) -> Option<(Vec<PhpType>, bool)> {
     let mut inner: Vec<PhpType> = Vec::new();
+    let mut has_other = false;
     let mut push = |member: &PhpType| match member.kind() {
         TypeKind::ClassString(Some(class)) => {
             if !inner.contains(class) {
                 inner.push(class.clone());
             }
+            Some(())
+        }
+        // A value that cannot be a string names no class.
+        _ if matches!(
+            type_category(member),
+            Some("null" | "int" | "float" | "bool" | "array")
+        ) =>
+        {
+            has_other = true;
             Some(())
         }
         _ => None,
@@ -1158,9 +1221,13 @@ fn class_string_inner_classes(ty: &PhpType) -> Option<Vec<PhpType>> {
                 push(member)?;
             }
         }
+        TypeKind::Nullable(member) => {
+            push(member)?;
+            push(&PhpType::null())?;
+        }
         _ => push(ty)?,
     }
-    (!inner.is_empty()).then_some(inner)
+    (!inner.is_empty()).then_some((inner, has_other))
 }
 
 /// Rewrite a leading `self::`/`static::`/`parent::` in a parameter default's

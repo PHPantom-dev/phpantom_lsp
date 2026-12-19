@@ -221,8 +221,17 @@ pub(super) fn try_resolve_with_template_default(
         return Some(branch.clone());
     }
 
+    // A value the condition settles either way picks its branch, whatever
+    // the condition's form: `string` is an `array-key`.
+    let settled = if default_value.is_mixed() || default_value.is_untyped() {
+        None
+    } else {
+        type_condition_result(default_value, condition, class_loader)
+    };
     // Determine whether the default value matches the condition.
-    let condition_matches = if condition.is_false() {
+    let condition_matches = if let Some(settled) = settled {
+        settled
+    } else if condition.is_false() {
         default_value.is_false()
     } else if condition.is_true() {
         default_value.is_true()

@@ -20,6 +20,6 @@ class DriverManager
 
 	public static function test(): void {
 		assertType('Bug3853\Connection', DriverManager::getConnection([]));
-		assertType('Bug3853\SubConnection', DriverManager::getConnection(['wrapperClass' => SubConnection::class])); // SKIP: a conditional return testing an array-shape parameter returns the argument's type instead of a branch
+		assertType('Bug3853\SubConnection', DriverManager::getConnection(['wrapperClass' => SubConnection::class]));
 	}
 }

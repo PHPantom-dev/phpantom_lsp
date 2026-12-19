@@ -405,6 +405,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`@param-out` with templates and `static`.** A variable passed by reference now gets its type when the `@param-out` names a template of the function, method or class, or `static`.
 - **A template nothing binds falls back to the native return type.** A method declared `@return T` and `: Config`, called on a receiver that names no type arguments, now returns `Config` rather than `mixed` or whatever its body happens to return.
 - **Templates no longer leak their names.** A template bounded by another (`@template U of T`) takes what `T` is bound to, and a subclass that extends a generic class without `@extends` reads its parent's templates as their bounds. A callback whose own template the call does not decide, or a bare `callable`, binds `mixed` rather than a name or the template's default.
+- **Conditional return types on templates take the branch the call takes.** A condition on a template is decided by what the call or the receiver bound it to, and each branch keeps only the part of the argument that reaches it, so `($val is array ? T : null)` handed `mixed` returns `array|null`. A template inside an array-shape parameter, such as `array{wrapperClass?: class-string<T>}`, binds from the class the argument names rather than from the whole array.
 
 #### Closures and callables
 

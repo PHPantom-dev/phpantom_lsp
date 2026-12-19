@@ -55,7 +55,7 @@ function (int $int): void {
 	assertType('\'diff\'', notSame(1, 'a'));
 	assertType('\'same\'', notSame(1, 1));
 
-	assertType('\'other\'', getOr(Foo::class, new stdClass())); // SKIP: PHPantom gives `Foo`
+	assertType('\'other\'', getOr(Foo::class, new stdClass()));
 	assertType('ConditionalReturnTypeTemplateBinding\Foo', getOr(Foo::class, new Foo()));
 
 	assertType('ConditionalReturnTypeTemplateBinding\Foo', get(Foo::class));

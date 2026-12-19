@@ -1455,6 +1455,23 @@ fn unify_template_shape(
             })
         }
         TypeKind::Nullable(inner) => unify_template(inner, arg_type.unwrap_nullable(), tpl_name),
+        // `class-string<T>` against the class a class-string names, or the
+        // one a literal spells (what `Foo::class` is once it sits in an
+        // array).
+        TypeKind::ClassString(Some(inner)) => {
+            let class = match arg_type.kind() {
+                TypeKind::ClassString(Some(class)) => class.clone(),
+                _ => {
+                    let name = arg_type.as_literal()?.string_content()?;
+                    let name = name.trim_start_matches('\\');
+                    if name.is_empty() {
+                        return None;
+                    }
+                    PhpType::named(crate::atom::atom(name))
+                }
+            };
+            unify_template(inner, &class, tpl_name)
+        }
         // `Closure(): T` against `Closure(): Foo`: what the argument returns,
         // else what it takes at the parameter the hint names `T` in.
         // A union of callables binds from each of them, below.

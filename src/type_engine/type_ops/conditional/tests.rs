@@ -1237,6 +1237,30 @@ fn int_range_condition_compares_ranges() {
     assert_eq!(shape_condition("int<0, max>", "0"), None);
 }
 
+/// `array-key` is `int|string` on either side of a condition.
+#[test]
+fn array_key_condition_is_int_or_string() {
+    assert_eq!(shape_condition("string", "array-key"), Some(true));
+    assert_eq!(shape_condition("int<0, max>", "array-key"), Some(true));
+    assert_eq!(shape_condition("float", "array-key"), Some(false));
+    assert_eq!(shape_condition("array-key", "string"), None);
+    assert_eq!(shape_condition("array-key", "int|string"), Some(true));
+}
+
+/// An `iterable` may be an array or a `Traversable`, so only `iterable`
+/// itself settles a condition on it.
+#[test]
+fn iterable_argument_is_an_array_or_a_traversable() {
+    assert_eq!(shape_condition("iterable", "array"), None);
+    assert_eq!(
+        shape_condition("iterable<int, string>", "array<array-key, mixed>"),
+        None
+    );
+    assert_eq!(shape_condition("iterable", "string"), Some(false));
+    assert_eq!(shape_condition("iterable", "iterable"), Some(true));
+    assert_eq!(shape_condition("array", "iterable"), Some(true));
+}
+
 /// A refined string condition is checked against a literal's value, and
 /// holds for a refined argument whose refinements imply it.
 #[test]

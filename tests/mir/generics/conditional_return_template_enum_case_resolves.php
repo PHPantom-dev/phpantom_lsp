@@ -20,6 +20,6 @@ function get(Key $k) { return null; }
 
 function test(): void {
     $v = get(Key::B);
-    assertType('string|null', $v); // SKIP A conditional return testing a template against an enum case takes both branches (PHPantom gives `int|string|null`)
+    assertType('string|null', $v);
     echo "x$v";
 }

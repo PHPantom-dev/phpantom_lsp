@@ -796,9 +796,9 @@ namespace PsalmTest_template_conditional_return_type_28 {
     function f($mixed, iterable $iterable): void {
         /** @psalm-suppress MixedArgument */
         $a = isArray($mixed);
-        assertType('"N"|"Y"', $a); // SKIP: PHPantom gives `"Y"`
+        assertType('"N"|"Y"', $a);
         $b = isArray($iterable);
-        assertType('"N"|"Y"', $b); // SKIP: PHPantom gives `"Y"`
+        assertType('"N"|"Y"', $b);
         $c = isArray([1]);
         assertType('"Y"', $c);
     }
@@ -937,7 +937,7 @@ namespace App {
     $zeroNegated = checkNegated(0);
     $oneNegated = checkNegated(1);
 
-    assertType('\'falsy\'', $zero); // SKIP: PHPantom gives `"truthy"`
+    assertType('\'falsy\'', $zero);
     assertType('\'truthy\'', $one);
     assertType('\'falsy\'', $zeroNegated);
     assertType('\'truthy\'', $oneNegated);
@@ -951,7 +951,7 @@ namespace PsalmTest_template_conditional_return_type_31 {
     /**
      * @template T
      * @param T $value
-     * @return (T is \falsy ? "class" : "other")
+     * @return (T is \PsalmTest_template_conditional_return_type_31\falsy ? "class" : "other")
      */
     function check(mixed $value): string {
         return $value instanceof falsy ? "class" : "other";
@@ -960,7 +960,7 @@ namespace PsalmTest_template_conditional_return_type_31 {
     $object = check(new falsy());
     $zero = check(0);
 
-    assertType('\'class\'', $object); // SKIP: PHPantom gives `"class"|"other"`
+    assertType('\'class\'', $object);
     assertType('\'other\'', $zero);
 }
 
