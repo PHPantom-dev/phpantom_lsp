@@ -823,6 +823,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Project tools run on files opened during startup.** PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.
 - **`fix` and `format` only rewrite the project's own files.** Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An `[indexing] include` entry such as `../shared` is treated as library code, as documented, rather than as part of the project.
 - **`phpantom_lsp init` asks again for an invalid PHP version.** Answering with quotes, such as `"8.3"`, wrote a config file that could not be loaded.
+- **Semantic export treats calling a returned value like calling any other value.** A call such as `$factory->make()()` is exported as a function call with no symbol, instead of as a call of a method named `make()`.
 
 #### Performance and stability
 
@@ -837,6 +838,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A Magento playground.** `examples/magento/` is a Magento 2.4 store with one module and one theme, for trying PHPantom on Magento code, with runtime checks of what the module declares and of the classes Magento generates for it. Benchmarks measure memory on a Magento store and completion on a store with many modules.
 - **Laravel name and Blade completion benchmarks.** CI measures completion of route, config, view, and translation names, and of variables and members in a Blade template typed by its signature. Contributed by @shuvroroy.
+- **The semantic export tests pass again.** A method called on a `new` expression, such as `(new Child())->shared()`, is exported with the method it reaches again. Contributed by @whallysson.
 
 ## [1.1.0] - 2026-11-24
 

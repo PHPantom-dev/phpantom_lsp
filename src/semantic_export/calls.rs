@@ -68,11 +68,6 @@ fn resolve_call(
     offset: u32,
     member_targets: &mut MemberTargetMemo,
 ) -> (CallKind, Option<String>) {
-    // `($this->handler)` invokes the value the property holds, which names
-    // no function or method, like `$handler` does.
-    if expression.starts_with('(') {
-        return (CallKind::Function, None);
-    }
     if let Some(class_name) = expression.strip_prefix("new ") {
         let loader = backend.class_loader_with(
             &context.classes,
@@ -83,6 +78,13 @@ fn resolve_call(
             CallKind::Constructor,
             loader(class_name).map(|class| class.fqn().to_string()),
         );
+    }
+    // `($this->handler)` invokes the value the property holds and
+    // `$this->make()` the value the call returns, which name no function or
+    // method, like `$handler` does.  A name never ends in a parenthesis,
+    // while a receiver can open with one: `(new Foo)->run` is a method call.
+    if expression.ends_with(')') {
+        return (CallKind::Function, None);
     }
     if let Some((subject, method)) = expression.rsplit_once("->") {
         return (

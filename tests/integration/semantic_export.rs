@@ -1,6 +1,6 @@
 use phpantom_lsp::semantic_export::{
-    ByteRange, DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument, OccurrenceKind,
-    SemanticExportError, SemanticExporter, SourceDocument,
+    ByteRange, CallKind, DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument,
+    OccurrenceKind, SemanticExportError, SemanticExporter, SourceDocument,
 };
 
 fn source(uri: &str, text: &str) -> SourceDocument {
@@ -547,4 +547,32 @@ fn a_pair_of_strings_naming_no_method_is_not_an_occurrence() {
         list_document.occurrences
     );
     assert!(list_document.diagnostics.is_empty());
+}
+
+#[test]
+fn invoking_a_returned_value_names_no_function_or_method() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/Base.php",
+                "<?php namespace App; class Base { public function make(): \\Closure { return fn() => 1; } }",
+            ),
+            source(
+                "file:///workspace/use.php",
+                "<?php namespace App; function f(Base $b) { $b->make()(); (new Base())->make()(); }",
+            ),
+        ])
+        .unwrap();
+
+    let calls = &document(&batch, "/use.php").calls;
+    for expression in ["$b->make()", "(new Base)->make()"] {
+        let call = calls
+            .iter()
+            .find(|call| call.expression == expression)
+            .unwrap_or_else(|| panic!("no call recorded for `{expression}`: {calls:?}"));
+        assert_eq!(call.kind, CallKind::Function, "{expression}");
+        assert_eq!(call.resolved_symbol, None, "{expression}");
+    }
+    assert!(calls.iter().any(|call| call.kind == CallKind::Method
+        && call.resolved_symbol.as_deref() == Some("App\\Base::make")));
 }
