@@ -1393,6 +1393,37 @@ fn trust_is_only_read_from_the_global_config() {
     assert!(loaded.config.trust.trusts_all_workspaces());
 }
 
+/// A repository cannot turn its own Mago extensions back on: the global
+/// config's `mago-extensions = false` holds whatever the project's
+/// `.phpantom.toml` says.
+#[test]
+fn mago_extensions_is_only_read_from_the_global_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let project_file = project.join(CONFIG_FILE_NAME);
+    std::fs::write(&project_file, "[trust]\nmago-extensions = true\n").unwrap();
+
+    let global = dir.path().join("global.toml");
+    std::fs::write(&global, "[trust]\nmago-extensions = false\n").unwrap();
+    let loaded = load_config_with_warnings(&project, Some(&global)).unwrap();
+    assert!(!loaded.config.trust.allows_mago_extensions());
+    assert_eq!(
+        loaded.warnings,
+        vec![ConfigWarning::GlobalOnlyKey {
+            file: project_file.clone(),
+            key: "trust".to_string(),
+        }]
+    );
+
+    std::fs::write(&project_file, "[trust]\nmago-extensions = false\n").unwrap();
+    let loaded = load_config_with_warnings(&project, None).unwrap();
+    assert!(
+        loaded.config.trust.allows_mago_extensions(),
+        "without the key in the global config, extensions stay on"
+    );
+}
+
 #[test]
 fn client_options_read_include_paths() {
     let settings = serde_json::json!({

@@ -436,7 +436,7 @@ Mago is only activated when `mago.toml` exists at the workspace root.
 
 Which of Mago's two diagnostic commands run follows the workspace `mago.toml`, since a project that uses Mago for one thing rarely wants the others. A `mago.toml` holding a `[formatter]` table and nothing else belongs to a project that formats with Mago and checks its code with something else, so neither `mago lint` nor `mago analyze` is proxied for it.
 
-On a Laravel project, `mago analyze` additionally needs the `mago.toml` to wire up an extension, either an enabled `[extension-hosts.*]` entry or a namespaced plugin such as `plugins = ["acme/laravel"]`. Mago's analyser has no built-in Laravel support, so without one it cannot see through Eloquent or the facades and reports correct code in bulk. Mago's own plugins (`stdlib`, `psl`, `flow-php`, `psr-container`) do not count, since none of them supplies that knowledge. `mago lint` is unaffected, as its linter does have a Laravel integration.
+On a Laravel project, `mago analyze` additionally needs the `mago.toml` to wire up an extension, either an enabled `[extension-hosts.*]` entry or a namespaced plugin such as `plugins = ["acme/laravel"]`. Mago's analyser has no built-in Laravel support, so without one it cannot see through Eloquent or the facades and reports correct code in bulk. Mago's own plugins (`stdlib`, `psl`, `flow-php`, `psr-container`) do not count, since none of them supplies that knowledge. `mago lint` is unaffected, as its linter does have a Laravel integration. With [`[trust] mago-extensions = false`](#trust) no extension can run, so none counts and `mago analyze` stays off on a Laravel project unless `analyze` is set to `true`.
 
 Set `lint` or `analyze` explicitly to override all of this in either direction.
 
@@ -464,9 +464,10 @@ Set `lint` or `analyze` explicitly to override all of this in either direction.
 
 Only read from the global config. A `[trust]` table in a project's `.phpantom.toml` is ignored with a warning, since a repository cannot vouch for itself. See [Project tools and workspace trust](#project-tools-and-workspace-trust).
 
-| Key              | Type | Default | Description |
-| ---------------- | ---- | ------- | ----------- |
-| `all-workspaces` | bool | `false` | Trust every workspace, so project tools run without asking. Only set this if you never open code you don't trust. |
+| Key               | Type | Default | Description |
+| ----------------- | ---- | ------- | ----------- |
+| `all-workspaces`  | bool | `false` | Trust every workspace, so project tools run without asking. Only set this if you never open code you don't trust. |
+| `mago-extensions` | bool | `true`  | Let Mago start the extension hosts a project's `mago.toml` declares, which are programs of the project's choosing. Set to `false` to pass `--no-extensions` to every Mago command PHPantom runs, so no extension starts. The option needs Mago 1.47 or later. |
 
 The file is optional. Unknown keys are silently ignored, so the file is forward-compatible.
 
@@ -549,6 +550,8 @@ phpantom_lsp trust            # trust the current directory
 phpantom_lsp trust --deny     # never run its tools, and don't ask again
 phpantom_lsp trust --forget   # forget the answer, so the editor asks again
 ```
+
+Trusting a workspace also lets Mago start the extension hosts its `mago.toml` declares, which are programs of the project's choosing. To keep Mago's own checks but never start those, set [`[trust] mago-extensions = false`](#trust) in the global config.
 
 Answers are kept in `trusted-workspaces.json` under the platform's data directory (`~/.local/share/phpantom_lsp/` on Linux and macOS, `%APPDATA%\phpantom_lsp\` on Windows). The `analyze`, `fix` and `format` commands are run on purpose and do not ask.
 

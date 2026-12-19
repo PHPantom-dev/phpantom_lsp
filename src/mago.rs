@@ -22,6 +22,11 @@
 //! [`enabled_services`], and [`analyzer_understands_laravel`] for the
 //! extra condition `mago analyze` carries on a Laravel project.
 //!
+//! The extension hosts a `mago.toml` declares are programs of the
+//! project's choosing.  `[trust] mago-extensions = false` in the global
+//! config passes `--no-extensions` to every Mago command, so none of them
+//! starts.
+//!
 //! ## Configuration (`.phpantom.toml`)
 //!
 //! ```toml
@@ -57,6 +62,7 @@
 //!
 //! Requires Mago 1.15+ for `--stdin-input` support.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -79,6 +85,26 @@ const MAGO_PACKAGE: &str = "carthage-software/mago";
 pub(crate) struct ResolvedMago {
     /// Absolute or relative path to the binary.
     pub path: PathBuf,
+    /// Whether Mago may start the extension hosts `mago.toml` declares.
+    /// See [`crate::config::TrustConfig::allows_mago_extensions`].
+    pub extensions: bool,
+}
+
+impl ResolvedMago {
+    /// The arguments of one Mago command: `--no-extensions` first when
+    /// extensions are off, then `subcommand` with JSON reporting, then
+    /// `--stdin-input <file>` when the buffer of `stdin_file` is piped in.
+    fn args<'a>(&self, subcommand: &'a str, stdin_file: Option<&'a Path>) -> Vec<&'a OsStr> {
+        let mut args = Vec::with_capacity(6);
+        if !self.extensions {
+            args.push(OsStr::new("--no-extensions"));
+        }
+        args.extend([subcommand, "--reporting-format", "json"].map(OsStr::new));
+        if let Some(file) = stdin_file {
+            args.extend([OsStr::new("--stdin-input"), file.as_os_str()]);
+        }
+        args
+    }
 }
 
 /// Check whether `mago.toml` exists at the workspace root.
@@ -91,6 +117,8 @@ pub(crate) fn has_mago_config(workspace_root: &Path) -> bool {
 
 /// Attempt to resolve the Mago binary from configuration and the
 /// workspace environment.
+///
+/// `extensions` is carried into [`ResolvedMago::extensions`].
 ///
 /// Resolution rules:
 /// - Config value `Some("")` (empty string) → disabled (`None`).
@@ -110,11 +138,13 @@ pub(crate) fn resolve_mago(
     config: &MagoConfig,
     bin_dir: Option<&str>,
     composer_json: Option<&ComposerPackage>,
+    extensions: bool,
 ) -> Option<ResolvedMago> {
     match config.command.as_deref() {
         Some("") => None,
         Some(cmd) => Some(ResolvedMago {
             path: PathBuf::from(cmd),
+            extensions,
         }),
         None => {
             // Only a project that depends on Mago has a vendored copy to
@@ -122,7 +152,7 @@ pub(crate) fn resolve_mago(
             let depends_on_mago =
                 composer_json.is_some_and(|pkg| crate::composer::has_dependency(pkg, MAGO_PACKAGE));
             auto_detect_binary(workspace_root.filter(|_| depends_on_mago), bin_dir, "mago")
-                .map(|path| ResolvedMago { path })
+                .map(|path| ResolvedMago { path, extensions })
         }
     }
 }
@@ -206,11 +236,13 @@ fn host_enabled_by_default() -> bool {
 /// nobody asked Mago about.
 ///
 /// On a Laravel project `analyze` carries the extra condition described
-/// in [`analyzer_understands_laravel`].
+/// in [`analyzer_understands_laravel`], which reads `extensions`: whether
+/// Mago may start the project's extensions at all.
 pub(crate) fn enabled_services(
     workspace_root: &Path,
     config: &MagoConfig,
     laravel: bool,
+    extensions: bool,
 ) -> MagoServices {
     if config.is_disabled() {
         return MagoServices::default();
@@ -220,9 +252,9 @@ pub(crate) fn enabled_services(
 
     MagoServices {
         lint: config.lint.unwrap_or(probe.linter),
-        analyze: config
-            .analyze
-            .unwrap_or(probe.analyzer && (!laravel || analyzer_understands_laravel(&probe))),
+        analyze: config.analyze.unwrap_or(
+            probe.analyzer && (!laravel || analyzer_understands_laravel(&probe, extensions)),
+        ),
     }
 }
 
@@ -246,8 +278,12 @@ pub(crate) fn enabled_services(
 /// `plugins = ["acme/laravel"]`).  Mago's own plugins are all bare names
 /// (`stdlib`, `psl`, `flow-php`, `psr-container`), so they do not count:
 /// none of them knows anything about Laravel.
-fn analyzer_understands_laravel(probe: &MagoTomlProbe) -> bool {
-    probe.extension
+///
+/// With `extensions` off nothing counts.  `--no-extensions` drops every
+/// extension host, and a namespaced plugin is registered by a host, so
+/// neither runs.
+fn analyzer_understands_laravel(probe: &MagoTomlProbe, extensions: bool) -> bool {
+    extensions && probe.extension
 }
 
 /// Read the workspace `mago.toml`.
@@ -349,11 +385,7 @@ fn run_mago_command(
     let timeout = Duration::from_millis(timeout_ms);
 
     let mut cmd = Command::new(&resolved.path);
-    cmd.arg(subcommand)
-        .arg("--reporting-format")
-        .arg("json")
-        .arg("--stdin-input")
-        .arg(file_path)
+    cmd.args(resolved.args(subcommand, Some(file_path)))
         .stdin(Stdio::piped())
         .current_dir(workspace_root);
 
@@ -496,9 +528,7 @@ fn run_mago_workspace(
     );
 
     let mut cmd = Command::new(&resolved.path);
-    cmd.arg(subcommand)
-        .arg("--reporting-format")
-        .arg("json")
+    cmd.args(resolved.args(subcommand, None))
         .current_dir(workspace_root);
 
     let tool_name = format!("Mago {} (workspace)", subcommand);
@@ -1068,7 +1098,7 @@ mod tests {
             command: Some(String::new()),
             ..MagoConfig::default()
         };
-        let result = resolve_mago(None, &config, None, None);
+        let result = resolve_mago(None, &config, None, None, true);
         assert!(result.is_none());
     }
 
@@ -1079,7 +1109,7 @@ mod tests {
             ..MagoConfig::default()
         };
         // An explicit command bypasses the composer.json check.
-        let result = resolve_mago(None, &config, None, None);
+        let result = resolve_mago(None, &config, None, None, true);
         assert!(result.is_some());
         assert_eq!(result.unwrap().path, PathBuf::from("/usr/local/bin/mago"));
     }
@@ -1092,7 +1122,7 @@ mod tests {
 
         let config = MagoConfig::default();
         let package = pkg_with_mago();
-        let result = resolve_mago(Some(dir.path()), &config, None, Some(&package));
+        let result = resolve_mago(Some(dir.path()), &config, None, Some(&package), true);
         assert!(result.is_some());
         assert_eq!(result.unwrap().path, mago);
     }
@@ -1105,7 +1135,13 @@ mod tests {
 
         let config = MagoConfig::default();
         let package = pkg_with_mago();
-        let result = resolve_mago(Some(dir.path()), &config, Some("tools"), Some(&package));
+        let result = resolve_mago(
+            Some(dir.path()),
+            &config,
+            Some("tools"),
+            Some(&package),
+            true,
+        );
         assert!(result.is_some());
         assert_eq!(result.unwrap().path, mago);
     }
@@ -1123,11 +1159,11 @@ mod tests {
         // so only assert the vendor/bin one is excluded.
         let config = MagoConfig::default();
         let package: ComposerPackage = r#"{"require": {}}"#.parse().unwrap();
-        let result = resolve_mago(Some(dir.path()), &config, None, Some(&package));
+        let result = resolve_mago(Some(dir.path()), &config, None, Some(&package), true);
         assert_ne!(result.map(|r| r.path), Some(mago.clone()));
 
         // No composer.json at all behaves the same way.
-        let result = resolve_mago(Some(dir.path()), &config, None, None);
+        let result = resolve_mago(Some(dir.path()), &config, None, None, true);
         assert_ne!(result.map(|r| r.path), Some(mago));
     }
 
@@ -1139,7 +1175,92 @@ mod tests {
         // No vendor/bin/mago, and PATH is unlikely to have it in test env.
         // This test may still find mago on PATH in some environments,
         // so we just verify it doesn't panic.
-        let _ = resolve_mago(Some(dir.path()), &config, None, Some(&package));
+        let _ = resolve_mago(Some(dir.path()), &config, None, Some(&package), true);
+    }
+
+    #[test]
+    fn resolve_carries_the_extensions_flag() {
+        let config = MagoConfig {
+            command: Some("mago".to_string()),
+            ..MagoConfig::default()
+        };
+        assert!(
+            resolve_mago(None, &config, None, None, true)
+                .unwrap()
+                .extensions
+        );
+        assert!(
+            !resolve_mago(None, &config, None, None, false)
+                .unwrap()
+                .extensions
+        );
+    }
+
+    // ── command arguments ───────────────────────────────────────────
+
+    /// A Mago binary resolved under the given `[trust]` section.
+    fn mago_trusted_with(trust: &crate::config::TrustConfig) -> ResolvedMago {
+        ResolvedMago {
+            path: PathBuf::from("mago"),
+            extensions: trust.allows_mago_extensions(),
+        }
+    }
+
+    #[test]
+    fn arguments_are_unchanged_while_extensions_are_allowed() {
+        let file = Path::new("src").join("A.php");
+        for mago_extensions in [None, Some(true)] {
+            let mago = mago_trusted_with(&crate::config::TrustConfig {
+                mago_extensions,
+                ..Default::default()
+            });
+            for subcommand in ["lint", "analyze"] {
+                assert_eq!(
+                    mago.args(subcommand, Some(&file)),
+                    [
+                        OsStr::new(subcommand),
+                        OsStr::new("--reporting-format"),
+                        OsStr::new("json"),
+                        OsStr::new("--stdin-input"),
+                        file.as_os_str(),
+                    ],
+                    "per-file `mago {subcommand}` with mago-extensions = {mago_extensions:?}"
+                );
+                assert_eq!(
+                    mago.args(subcommand, None),
+                    [subcommand, "--reporting-format", "json"].map(OsStr::new),
+                    "project-wide `mago {subcommand}` with mago-extensions = {mago_extensions:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_extensions_comes_before_the_subcommand_when_extensions_are_off() {
+        let file = Path::new("src").join("A.php");
+        let mago = mago_trusted_with(&crate::config::TrustConfig {
+            mago_extensions: Some(false),
+            ..Default::default()
+        });
+        for subcommand in ["lint", "analyze"] {
+            assert_eq!(
+                mago.args(subcommand, Some(&file)),
+                [
+                    OsStr::new("--no-extensions"),
+                    OsStr::new(subcommand),
+                    OsStr::new("--reporting-format"),
+                    OsStr::new("json"),
+                    OsStr::new("--stdin-input"),
+                    file.as_os_str(),
+                ],
+                "per-file `mago {subcommand}`"
+            );
+            assert_eq!(
+                mago.args(subcommand, None),
+                ["--no-extensions", subcommand, "--reporting-format", "json"].map(OsStr::new),
+                "project-wide `mago {subcommand}`"
+            );
+        }
     }
 
     // ── parse_mago_toml ─────────────────────────────────────────────
@@ -1274,7 +1395,7 @@ request-timeout-ms = 30000
     #[test]
     fn enabled_services_reads_workspace_config() {
         let dir = workspace_with("[analyzer]\n");
-        let services = enabled_services(dir.path(), &MagoConfig::default(), false);
+        let services = enabled_services(dir.path(), &MagoConfig::default(), false, true);
         assert!(!services.lint);
         assert!(services.analyze);
     }
@@ -1282,13 +1403,13 @@ request-timeout-ms = 30000
     #[test]
     fn enabled_services_none_without_mago_toml() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(enabled_services(dir.path(), &MagoConfig::default(), false).none_enabled());
+        assert!(enabled_services(dir.path(), &MagoConfig::default(), false, true).none_enabled());
     }
 
     #[test]
     fn analyze_is_off_on_laravel_without_an_extension() {
         let dir = workspace_with("[linter]\n\n[analyzer]\n");
-        let services = enabled_services(dir.path(), &MagoConfig::default(), true);
+        let services = enabled_services(dir.path(), &MagoConfig::default(), true, true);
         assert!(
             !services.analyze,
             "no extension can be teaching the analyser about Laravel"
@@ -1303,13 +1424,34 @@ request-timeout-ms = 30000
     fn analyze_is_on_on_laravel_with_an_extension() {
         let dir =
             workspace_with("[analyzer]\n\n[extension-hosts.framework]\ncommand = [\"php\"]\n");
-        assert!(enabled_services(dir.path(), &MagoConfig::default(), true).analyze);
+        assert!(enabled_services(dir.path(), &MagoConfig::default(), true, true).analyze);
+    }
+
+    #[test]
+    fn analyze_is_off_on_laravel_when_extensions_are_disabled() {
+        for mago_toml in [
+            "[analyzer]\n\n[extension-hosts.framework]\ncommand = [\"php\"]\n",
+            "[analyzer]\nplugins = [\"acme/laravel\"]\n",
+        ] {
+            let dir = workspace_with(mago_toml);
+            assert!(
+                !enabled_services(dir.path(), &MagoConfig::default(), true, false).analyze,
+                "`--no-extensions` keeps the extension from running: {mago_toml}"
+            );
+        }
+    }
+
+    #[test]
+    fn disabled_extensions_leave_analyze_alone_off_laravel() {
+        let dir =
+            workspace_with("[analyzer]\n\n[extension-hosts.framework]\ncommand = [\"php\"]\n");
+        assert!(enabled_services(dir.path(), &MagoConfig::default(), false, false).analyze);
     }
 
     #[test]
     fn analyze_is_on_off_laravel_without_an_extension() {
         let dir = workspace_with("[analyzer]\n");
-        assert!(enabled_services(dir.path(), &MagoConfig::default(), false).analyze);
+        assert!(enabled_services(dir.path(), &MagoConfig::default(), false, true).analyze);
     }
 
     #[test]
@@ -1319,7 +1461,7 @@ request-timeout-ms = 30000
             analyze: Some(true),
             ..MagoConfig::default()
         };
-        assert!(enabled_services(dir.path(), &on, true).analyze);
+        assert!(enabled_services(dir.path(), &on, true, true).analyze);
     }
 
     #[test]
@@ -1332,7 +1474,7 @@ request-timeout-ms = 30000
             analyze: Some(false),
             ..MagoConfig::default()
         };
-        assert!(enabled_services(dir.path(), &off, false).none_enabled());
+        assert!(enabled_services(dir.path(), &off, false, true).none_enabled());
 
         // And on for a formatter-only mago.toml.
         std::fs::write(dir.path().join("mago.toml"), "[formatter]\n").unwrap();
@@ -1341,7 +1483,7 @@ request-timeout-ms = 30000
             analyze: Some(true),
             ..MagoConfig::default()
         };
-        let services = enabled_services(dir.path(), &on, false);
+        let services = enabled_services(dir.path(), &on, false, true);
         assert!(services.lint);
         assert!(services.analyze);
     }
@@ -1357,7 +1499,7 @@ request-timeout-ms = 30000
             analyze: Some(true),
             ..MagoConfig::default()
         };
-        assert!(enabled_services(dir.path(), &config, false).none_enabled());
+        assert!(enabled_services(dir.path(), &config, false, true).none_enabled());
     }
 
     // ── timeout defaults ────────────────────────────────────────────

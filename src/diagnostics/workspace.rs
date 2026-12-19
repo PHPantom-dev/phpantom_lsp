@@ -669,13 +669,16 @@ impl Backend {
         let laravel = composer_pkg
             .as_ref()
             .is_some_and(crate::composer::is_laravel_project);
-        let mago_services = crate::mago::enabled_services(&root, &config.mago, laravel);
+        let mago_extensions = config.trust.allows_mago_extensions();
+        let mago_services =
+            crate::mago::enabled_services(&root, &config.mago, laravel, mago_extensions);
         if !mago_services.none_enabled()
             && let Some(resolved) = crate::mago::resolve_mago(
                 Some(&root),
                 &config.mago,
                 bin_dir.as_deref(),
                 composer_pkg.as_ref(),
+                mago_extensions,
             )
             && self.may_run_workspace_tool()
         {
