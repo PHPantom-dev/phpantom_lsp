@@ -4165,21 +4165,35 @@ cases.</p>
 <a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="x">while ($n-- &gt; 0) { $e = $d; $d = $c; $c = $b; $b = $a; $a = 'y'; }</span>
 <a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="x">$e;   // 'x', should be 'x'|'y'</span>
 </code></pre></div>
-<p>Values that need several iterations to propagate, or that leave a loop by
-an unusual route, are missing after it:</p>
+<p>The loop walker (<code>walk_loop_body_to_fixed_point</code> in <code>loops.rs</code>) walks a
+body at most three times (the clamp in <code>dependency_depth</code>), and widens a
+pass's entry after the loop condition has narrowed it:</p>
 <ul>
-<li>a loop stops re-walking before its types stop changing (the chain
-  above, a <code>for</code> whose step pushes onto an array, a counter written in a
-  nested <code>if</code> condition of <code>while (true)</code>, <code>$i--</code> in a <code>while</code>
-  condition);</li>
-<li><code>while (true)</code> left both by <code>break 2</code> from an inner loop and by its
-  own <code>break</code> keeps only the <code>break 2</code> state;</li>
-<li>a <code>break</code> out of a <code>try</code> ignores what the <code>finally</code> block assigns.</li>
+<li>a loop stops re-walking before its types stop changing: the chain
+  above, a <code>for</code> whose step pushes onto an array, and a pairing between
+  two variables that a later pass would break
+  (<code>implicationsFromNonConvergedLoop</code>). Raising the clamp alone is not
+  the fix: once an entry has been widened, the next one comes back
+  spelled differently (<code>10|int&lt;100, max&gt;</code> after <code>int&lt;10, max&gt;</code>), so the
+  walks never compare equal and every pass splits off another literal. A
+  covered-by test (settle when the previous entry already covers the new
+  one) fixes that, but settling there skips the pass that narrows a
+  widened counter back under the loop condition (<code>int&lt;0, max&gt;</code> to
+  <code>int&lt;0, 9&gt;</code>), so the widening and the narrowing need to be ordered
+  first;</li>
+<li>a widened counter loses the bound the condition gives it:
+  <code>while ($i-- &gt; 0)</code> leaves <code>int&lt;min, 9&gt;</code> inside the loop where
+  <code>int&lt;0, 9&gt;</code> is right, and a counter a <code>return</code> caps
+  (<code>if (++$c &gt;= 2) { return; }</code>) widens to <code>int&lt;0, max&gt;</code>;</li>
+<li>a counter in a <code>foreach</code> over an array of at most three entries widens
+  to <code>int&lt;0, max&gt;</code> where PHPStan bounds it by the array's size;</li>
+<li>an array written under a counter's key widens its keys to <code>int</code> rather
+  than <code>int&lt;0, max&gt;</code>.</li>
 </ul>
 <p>The SKIPs are in <code>tests/phpstan_nsrt/</code> (<code>loop-widening-fixpoint.php</code>,
 <code>loop-generalize-written-variables.php</code>, <code>by-ref-closure-list-widening.php</code>,
-<code>nested-loop-counter.php</code>, <code>loop-join-conditional-expressions.php</code>,
-<code>bug-15726.php</code>, <code>bug-15849.php</code>) and <code>tests/psalm_assertions/loop_while.php</code>.</p>
+<code>loop-join-conditional-expressions.php</code>, <code>bug-15726.php</code>, <code>bug-15849.php</code>,
+<code>foreach-loop-variables.php</code>).</p>
 <hr />
 <h2 id="t110-conditional-return-types-take-the-wrong-branch">T110. Conditional return types take the wrong branch<a class="headerlink" href="#t110-conditional-return-types-take-the-wrong-branch" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
