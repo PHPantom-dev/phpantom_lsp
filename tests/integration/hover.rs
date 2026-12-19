@@ -3578,6 +3578,74 @@ function demo(): void {
     );
 }
 
+/// An inherited static method whose docblock returns a generic of `static`
+/// names the class it is called on in its return type.  A call through
+/// `static::`, however it is spelled, keeps it late bound, and `$this`
+/// stays, as it says the result is the receiver itself.
+#[test]
+fn hover_inherited_static_method_binds_static_to_the_called_class() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+/**
+ * @template TItem
+ */
+class Shelf {}
+
+/**
+ * @template TOwner
+ */
+class Tag {}
+
+class Gadget {
+    /** @return Shelf<static> */
+    public static function shelf() {}
+
+    /** @return Tag<$this> */
+    public function tag() {}
+
+    public static function restock(): void {
+        STATIC::shelf();
+        static::shelf();
+    }
+}
+
+final class Lamp extends Gadget {}
+
+function stock(Lamp $lamp): void {
+    $lamp->tag();
+    $lamp::shelf();
+    Lamp::shelf();
+}
+"#;
+
+    let called = crate::common::hover_last(&backend, content, "shelf();\n}");
+    assert!(called.contains("**return** `Shelf<Lamp>`"), "got: {called}");
+
+    let on_instance = crate::common::hover_last(&backend, content, "shelf();\n    Lamp::");
+    assert!(
+        on_instance.contains("**return** `Shelf<Lamp>`"),
+        "got: {on_instance}"
+    );
+
+    let late_bound = crate::common::hover_last(&backend, content, "shelf();\n    }");
+    assert!(
+        late_bound.contains("**return** `Shelf<static>`"),
+        "got: {late_bound}"
+    );
+
+    let uppercase = crate::common::hover_last(&backend, content, "shelf();\n        static::");
+    assert!(
+        uppercase.contains("**return** `Shelf<static>`"),
+        "got: {uppercase}"
+    );
+
+    let receiver = crate::common::hover_last(&backend, content, "tag();");
+    assert!(
+        receiver.contains("**return** `Tag<$this>`"),
+        "got: {receiver}"
+    );
+}
+
 /// A parent's own method overrides the one its trait supplies, so the
 /// parent is the class that declares it.
 #[test]
@@ -8778,6 +8846,42 @@ class Brand extends Model {
         h_genre.is_some(),
         "hover should work on scope method ofGenre() after chained scope"
     );
+}
+
+/// The query a model's static methods start is a query for the model they
+/// are called on, which hover names in the builder's type.
+#[cfg(feature = "laravel")]
+#[test]
+fn hover_model_static_query_names_the_called_model() {
+    let ticket_php = "\
+<?php
+namespace App;
+use Illuminate\\Database\\Eloquent\\Model;
+class Ticket extends Model {}
+function open(): void {
+    Ticket::query();
+    Ticket::with('author');
+}
+";
+    let (backend, dir) = make_laravel_hover_workspace(&[("src/Ticket.php", ticket_php)]);
+    let uri = crate::common::file_uri(&dir.path().join("src/Ticket.php"));
+
+    for needle in ["query();", "with('author');"] {
+        let position = crate::common::position_of_last(ticket_php, needle);
+        let hover = hover_at(
+            &backend,
+            &uri,
+            ticket_php,
+            position.line,
+            position.character,
+        )
+        .expect("expected hover");
+        let text = hover_text(&hover);
+        assert!(
+            text.contains("**return** `Builder<Ticket>`"),
+            "{needle} got: {text}"
+        );
+    }
 }
 
 /// Hover on scope/Builder methods in a single-file with multiple namespace

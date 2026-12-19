@@ -198,6 +198,16 @@ pub(super) fn build_var_section(
     Some(format!("**var** `{}`", shorten_php_type(eff)))
 }
 
+/// Whether a member's `effective` type says more than the `native` one its
+/// declaration shows, so that hover spells it out.
+pub(super) fn adds_to_native(effective: Option<&PhpType>, native: Option<&PhpType>) -> bool {
+    match (effective, native) {
+        (Some(effective), Some(native)) => !effective.equivalent(native),
+        (Some(effective), None) => !effective.is_mixed(),
+        _ => false,
+    }
+}
+
 /// Build a readable markdown section showing parameter and return type
 /// information.
 ///
@@ -237,11 +247,7 @@ pub(super) fn build_param_return_section(
     let mut entries = Vec::new();
 
     for p in params {
-        let type_differs = match (&p.type_hint, p.native_type_hint.as_ref()) {
-            (Some(eff_type), Some(nat)) => !eff_type.equivalent(nat),
-            (Some(eff_type), None) => !eff_type.is_mixed(),
-            _ => false,
-        };
+        let type_differs = adds_to_native(p.type_hint.as_ref(), p.native_type_hint.as_ref());
         let desc = p.description.as_deref().filter(|d| !d.is_empty());
 
         if !type_differs && desc.is_none() {
@@ -269,11 +275,7 @@ pub(super) fn build_param_return_section(
     }
 
     // return entry
-    let ret_type_differs = match (effective_return, native_return) {
-        (Some(eff), Some(nat)) => !eff.equivalent(nat),
-        (Some(eff), None) => !eff.is_mixed(),
-        _ => false,
-    };
+    let ret_type_differs = adds_to_native(effective_return, native_return);
     let ret_desc = return_description.filter(|d| !d.is_empty());
 
     if ret_type_differs || ret_desc.is_some() || (is_inferred_return && effective_return.is_some())

@@ -4,12 +4,13 @@
 //! origin indicator line (override / implements / virtual / macro), the
 //! declaring-class lookup, and the Laravel property-source breakdown.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Contents, Hover};
 
 use crate::Backend;
-use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, is_class_keyword};
 use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
@@ -333,6 +334,33 @@ pub(crate) fn find_declaring_class(
         .unwrap_or_else(|| Arc::new(owner.clone()))
 }
 
+/// Whether a call to `method` on `subject` fixes the class a `static` in its
+/// return type stands for.
+///
+/// A class written out (`Invoice::query()`) or a value of one names that
+/// class, but `$this` and the class keywords forward late static binding to
+/// whichever class the code runs in, and so does a static call to an
+/// instance method.
+fn call_fixes_static(subject: &str, is_static: bool, method: &MethodInfo) -> bool {
+    !is_class_keyword(subject) && (method.is_static || !is_static)
+}
+
+/// Write `class`, the class a call fixes `static` to, in place of each
+/// `static` in the return type hover shows for `method`.
+///
+/// `$this` stays: it says the call returns the receiver itself, which the
+/// class name alone would not.  A return type that only repeats the native
+/// one is not shown, so a plain `: static` declaration keeps its hover.
+fn name_static_in_return(method: &mut MethodInfo, class: &ClassInfo) {
+    let Some(ret) = method.return_type.as_ref() else {
+        return;
+    };
+    if ret.contains_late_bound() && adds_to_native(Some(ret), method.native_return_type.as_ref()) {
+        let named = HashMap::from([("static".to_owned(), PhpType::named(class.fqn()))]);
+        method.return_type = Some(ret.substitute(&named));
+    }
+}
+
 /// Result of searching for a member on a [`ClassInfo`] for hover purposes.
 ///
 /// Returned by [`Backend::find_member_for_hover`] so the caller can
@@ -369,12 +397,10 @@ impl Backend {
         let access_kind = AccessKind::of_member_access(is_static);
 
         let source = self.symbol_map_source(uri, content)?;
-        let mut candidates =
-            ResolvedType::into_arced_classes(crate::type_engine::resolver::resolve_target_classes(
-                subject_text.as_str(source),
-                access_kind,
-                &rctx,
-            ));
+        let subject = subject_text.as_str(source);
+        let mut candidates = ResolvedType::into_arced_classes(
+            crate::type_engine::resolver::resolve_target_classes(subject, access_kind, &rctx),
+        );
         match docblock_ref {
             DocblockMemberRef::MockedMethod => {
                 candidates = crate::mock_methods::mocked_classes(
@@ -516,6 +542,12 @@ impl Backend {
                     {
                         method.return_type = Some(date_return_type);
                         method.is_inferred_return = true;
+                    }
+                    if candidates.len() == 1
+                        && target_class.template_params.is_empty()
+                        && call_fixes_static(subject, is_static, &method)
+                    {
+                        name_static_in_return(&mut method, target_class);
                     }
                     let declaring = find_declaring_class(
                         &owner,
