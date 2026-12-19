@@ -58,6 +58,35 @@ async fn member_navigation_keeps_global_and_namespaced_classes_distinct() {
 }
 
 #[tokio::test]
+async fn member_navigation_follows_the_indexed_declaration_of_a_duplicate_class() {
+    use crate::common::{definition_locations, position_of, position_of_last, workspace_uri};
+
+    let a = "<?php\nclass Formatter {\n    public static function make() {}\n}\n";
+    let b = "<?php\nclass Formatter { public static function other() {} }\nFormatter::other();\n";
+    let caller = "<?php\nFormatter::make();\n";
+    for order in [[("A.php", a), ("B.php", b)], [("B.php", b), ("A.php", a)]] {
+        let (backend, dir) = create_psr4_workspace("{}", &order);
+        for (path, text) in order {
+            open_php_at(&backend, &dir, path, text).await;
+        }
+        let external = open_php_at(&backend, &dir, "Caller.php", caller).await;
+        let local = workspace_uri(&backend, "B.php");
+        for (uri, source, member, expected, declaration) in [
+            (&external, caller, "make()", "A.php", a),
+            (&local, b, "other()", "B.php", b),
+        ] {
+            let at = position_of_last(source, member);
+            let locations = definition_locations(
+                goto_definition_at(&backend, uri, at.line, at.character).await,
+            );
+            assert_eq!(locations.len(), 1, "{locations:?}");
+            assert_eq!(locations[0].uri, workspace_uri(&backend, expected));
+            assert_eq!(locations[0].range.start, position_of(declaration, member));
+        }
+    }
+}
+
+#[tokio::test]
 async fn global_member_navigation_skips_same_named_class_in_calling_file() {
     use crate::common::{definition_locations, position_of, workspace_uri};
     let global = "<?php class Tag { public static function make(): void {} }\n";

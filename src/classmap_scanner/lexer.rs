@@ -223,6 +223,13 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
     // A class-like or function keyword was read outside every body, so
     // the next `{` opens one.
     let mut body_pending = false;
+    // Where the name of the latest function or method starts (just past
+    // `function`), and whether it was a method: the one a `define()` that
+    // names a variable in a body sits in.
+    let mut last_function: Option<(usize, bool)> = None;
+    // The functions and methods that pass a parameter to `define()` as the
+    // name (see `read_wrapper_defines`).
+    let mut define_wrappers: Vec<DefineWrapper> = Vec::new();
 
     let mut i = skip_inline_html(content, 0);
     while i < len {
@@ -347,6 +354,9 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
                 // A function outside every class-like and function body, or
                 // with `HEADERS` a method inside one.
                 Keyword::Function => {
+                    if SYMBOLS {
+                        last_function = Some((i, in_body));
+                    }
                     if !SYMBOLS || (in_body && !HEADERS) {
                         continue;
                     }
@@ -381,7 +391,17 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
                     if content.get(j) == Some(&b'(') {
                         i = j + 1;
                         skip_trivia(content, &mut i);
-                        if let Some(name) = read_define_name(content, &mut i) {
+                        if content.get(i) == Some(&b'$') {
+                            // A method named `define` is declared, not called.
+                            if in_body
+                                && !declares_function(before)
+                                && let Some((at, is_method)) = last_function
+                                && let Some(wrapper) =
+                                    read_define_wrapper(content, i, at, is_method)
+                            {
+                                define_wrappers.push(wrapper);
+                            }
+                        } else if let Some(name) = read_define_name(content, &mut i) {
                             result.constants.push(name);
                         }
                     }
@@ -500,6 +520,10 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
 
             _ => i += 1,
         }
+    }
+
+    if !define_wrappers.is_empty() {
+        read_wrapper_defines(content, &define_wrappers, &mut result.constants);
     }
 }
 
@@ -1057,7 +1081,8 @@ fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
 /// Expects `i` to point at the first character after `define(` (with
 /// whitespace already skipped), and steps past the string literal there,
 /// whether or not it is a name this reads.  An escaped backslash
-/// (`'App\\DEBUG'`) is the namespace separator it stands for.
+/// (`'App\\DEBUG'`) is the namespace separator it stands for.  A literal
+/// that is only part of the argument (`'APP_' . $name`) names nothing.
 fn read_define_name(content: &[u8], i: &mut usize) -> Option<String> {
     let quote = *content.get(*i)?;
     if quote != b'\'' && quote != b'"' {
@@ -1070,8 +1095,192 @@ fn read_define_name(content: &[u8], i: &mut usize) -> Option<String> {
     if interpolated || memchr(quote, literal).is_some() {
         return None;
     }
+    let mut end = *i;
+    skip_trivia(content, &mut end);
+    if !matches!(content.get(end), Some(b',' | b')')) {
+        return None;
+    }
     let name = std::str::from_utf8(literal).ok()?;
     Some(name.replace("\\\\", "\\"))
+}
+
+/// A function or method that passes its own parameter to `define()` as
+/// the constant's name, so that a call to it with a literal declares that
+/// constant, as WooCommerce's `$this->define('WC_ABSPATH', …)` does.
+struct DefineWrapper {
+    /// Where the name starts.
+    name: (usize, usize),
+    is_method: bool,
+    /// The position of the parameter that names the constant.
+    name_param: usize,
+}
+
+/// Whether the name that follows `before` is the one a declaration gives
+/// (`function define(`, `function &define(`).
+fn declares_function(before: &[u8]) -> bool {
+    let before = before.trim_ascii_end();
+    let before = before.strip_suffix(b"&").unwrap_or(before).trim_ascii_end();
+    before.len() >= 8
+        && before[before.len() - 8..].eq_ignore_ascii_case(b"function")
+        && !before[..before.len() - 8]
+            .last()
+            .is_some_and(|&c| is_name_byte(c))
+}
+
+/// The wrapper a `define()` call whose name is the variable at `i` makes of
+/// the function whose name starts at `function`, when that variable is one
+/// of its parameters and the whole of the argument.
+fn read_define_wrapper(
+    content: &[u8],
+    mut i: usize,
+    function: usize,
+    is_method: bool,
+) -> Option<DefineWrapper> {
+    let start = i + 1;
+    i = start;
+    while i < content.len() && is_name_byte(content[i]) {
+        i += 1;
+    }
+    let variable = &content[start..i];
+    skip_trivia(content, &mut i);
+    if variable.is_empty() || !matches!(content.get(i), Some(b',' | b')')) {
+        return None;
+    }
+
+    let mut j = function;
+    skip_trivia(content, &mut j);
+    if content.get(j) == Some(&b'&') {
+        j += 1;
+        skip_trivia(content, &mut j);
+    }
+    let name_start = j;
+    read_identifier(content, &mut j)?;
+    let name = (name_start, j);
+    skip_trivia(content, &mut j);
+    if content.get(j) != Some(&b'(') {
+        return None;
+    }
+    j += 1;
+    let mut position = 0;
+    let mut depth = 0u32;
+    while let Some(&b) = content.get(j) {
+        match b {
+            b'\'' | b'"' => {
+                skip_quoted(content, &mut j);
+                continue;
+            }
+            b'/' | b'#' if skip_comment(content, &mut j) => continue,
+            b'$' if depth == 0 => {
+                let param_start = j + 1;
+                j = param_start;
+                while j < content.len() && is_name_byte(content[j]) {
+                    j += 1;
+                }
+                if &content[param_start..j] == variable {
+                    return Some(DefineWrapper {
+                        name,
+                        is_method,
+                        name_param: position,
+                    });
+                }
+                continue;
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' if depth == 0 => return None,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => position += 1,
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Read the constants the calls to `wrappers` with a literal name declare:
+/// a method's through `$this->`, `self::` or `static::`, a function's by
+/// its name.
+fn read_wrapper_defines(content: &[u8], wrappers: &[DefineWrapper], constants: &mut Vec<String>) {
+    let len = content.len();
+    let mut i = skip_inline_html(content, 0);
+    while i < len {
+        let b = content[i];
+        if is_name_byte(b) {
+            let start = i;
+            while i < len && is_name_byte(content[i]) {
+                i += 1;
+            }
+            let word = &content[start..i];
+            let before = &content[..start];
+            let Some(wrapper) = wrappers.iter().find(|wrapper| {
+                let name = &content[wrapper.name.0..wrapper.name.1];
+                name.eq_ignore_ascii_case(word)
+                    && if wrapper.is_method {
+                        calls_own_method(before)
+                    } else {
+                        !before.ends_with(b"->") && !before.ends_with(b"::")
+                    }
+            }) else {
+                continue;
+            };
+            let mut j = i;
+            skip_trivia(content, &mut j);
+            if content.get(j) != Some(&b'(') {
+                continue;
+            }
+            j += 1;
+            let mut reached = true;
+            for _ in 0..wrapper.name_param {
+                skip_trivia(content, &mut j);
+                if !skip_to_comma(content, &mut j) {
+                    reached = false;
+                    break;
+                }
+            }
+            skip_trivia(content, &mut j);
+            if reached && let Some(name) = read_define_name(content, &mut j) {
+                constants.push(name);
+            }
+            continue;
+        }
+        match b {
+            b'/' | b'#' => {
+                if !skip_comment(content, &mut i) {
+                    i += 1;
+                }
+            }
+            b'\'' | b'"' => skip_quoted(content, &mut i),
+            b'<' if content[i..].starts_with(b"<<<") => skip_heredoc(content, &mut i),
+            b'?' if content.get(i + 1) == Some(&b'>') => i = skip_inline_html(content, i + 2),
+            // A variable's name is never a call's.
+            b'$' => {
+                i += 1;
+                while i < len && is_name_byte(content[i]) {
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+}
+
+/// Whether the name that follows `before` is a method the object or class
+/// calls on itself: `$this->`, `self::` or `static::`.
+fn calls_own_method(before: &[u8]) -> bool {
+    if let Some(object) = before.strip_suffix(b"->") {
+        return object.ends_with(b"$this");
+    }
+    let Some(class) = before.strip_suffix(b"::") else {
+        return false;
+    };
+    let start = class
+        .iter()
+        .rposition(|&c| !is_name_byte(c))
+        .map_or(0, |at| at + 1);
+    let word = &class[start..];
+    (word.eq_ignore_ascii_case(b"self") || word.eq_ignore_ascii_case(b"static"))
+        && !matches!(class[..start].last(), Some(b'$' | b'\\'))
+        && !class[..start].ends_with(b"->")
+        && !class[..start].ends_with(b"::")
 }
 
 /// Read the alias a `class_alias()` call declares, with `i` just past its

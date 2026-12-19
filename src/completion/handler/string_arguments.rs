@@ -3,8 +3,9 @@
 //! route and command parameters, request input), Symfony service IDs and
 //! container parameters, Yii views, asset bundle files, DI definition keys
 //! and CSS classes, WordPress hook names, Eloquent relation and column
-//! names, the strings a parameter's declared type asks for, and method
-//! names in mock expectations, route-controller groups and array callables.
+//! names, the strings a parameter's declared type asks for (a callable's
+//! function or static method among them), and method names in mock
+//! expectations, route-controller groups and array callables.
 
 use tower_lsp_server::gen_lsp_types::CompletionResponse;
 
@@ -473,6 +474,12 @@ impl Backend {
         {
             if let Some(param_type) = &param.type_hint {
                 if let Some(response) = self.model_property_completion(&call, param_type, ctx) {
+                    return Some(response);
+                }
+                if param_type.accepts_callable_string()
+                    && let Some(response) =
+                        self.callable_string_completion(uri, &call, content, position, ctx)
+                {
                     return Some(response);
                 }
                 if is_laravel

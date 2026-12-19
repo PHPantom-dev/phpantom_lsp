@@ -169,7 +169,7 @@ pub(super) fn span_spells_its_name(content: &str, span: &SymbolSpan) -> bool {
         || matches!(
             span.kind,
             SymbolKind::FunctionCall {
-                is_callback: true,
+                callback: Some(_),
                 ..
             }
         ) && unescaped_name(text).is_some_and(|text| text.eq_ignore_ascii_case(name))

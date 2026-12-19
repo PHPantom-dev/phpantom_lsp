@@ -19,7 +19,7 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::symbol_map::SymbolKind;
+use crate::symbol_map::{CallbackOrigin, SymbolKind};
 use crate::util::strip_fqn_prefix;
 
 use super::existence_guards::compute_existence_guards;
@@ -123,13 +123,13 @@ impl Backend {
             if !super::incremental::reports_site(span.start) {
                 continue;
             }
-            let (name, is_docblock_reference, is_callback) = match &span.kind {
+            let (name, is_docblock_reference, callback) = match &span.kind {
                 SymbolKind::FunctionCall {
                     name,
                     is_definition: false,
                     is_docblock_reference,
-                    is_callback,
-                } => (name, *is_docblock_reference, *is_callback),
+                    callback,
+                } => (name, *is_docblock_reference, *callback),
                 _ => continue,
             };
 
@@ -157,7 +157,7 @@ impl Backend {
             // Skip names that match a local function definition.  A
             // callback's name is fully qualified, so only an FQN matches it.
             if local_function_names.iter().any(|names| {
-                if is_callback {
+                if callback.is_some() {
                     names
                         .last()
                         .is_some_and(|fqn| fqn == name.trim_start_matches('\\'))
@@ -195,7 +195,9 @@ impl Backend {
 
             // A Drupal callback that names a class or a service rather than
             // a function names an invokable.
-            if is_callback && self.drupal_callback_names_invokable(name, &drupal_services) {
+            if callback == Some(CallbackOrigin::Drupal)
+                && self.drupal_callback_names_invokable(name, &drupal_services)
+            {
                 continue;
             }
 

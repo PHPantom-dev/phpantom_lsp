@@ -996,7 +996,11 @@ fn spread_int_key_count(ty: &PhpType) -> Option<i64> {
 ///
 /// An optional entry (`key?: T`) is not counted as missing, matching how
 /// a read of one is typed.
-fn element_missing(array: &[ResolvedType], declared: bool, keys: &[ArrayWriteKey]) -> bool {
+pub(super) fn element_missing(
+    array: &[ResolvedType],
+    declared: bool,
+    keys: &[ArrayWriteKey],
+) -> bool {
     fn missing(ty: &PhpType, keys: &[ArrayWriteKey]) -> bool {
         let Some((key, rest)) = keys.split_first() else {
             return false;

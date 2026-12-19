@@ -144,7 +144,17 @@ fn try_emit_constant_name_span(
     let Expression::Literal(Literal::String(literal)) = first.value() else {
         return;
     };
+    emit_constant_literal_span(literal, content, is_definition, spans);
+}
 
+/// [`try_emit_constant_name_span`] for the string literal that names the
+/// constant.
+fn emit_constant_literal_span(
+    literal: &LiteralString<'_>,
+    content: &str,
+    is_definition: bool,
+    spans: &mut Vec<SymbolSpan>,
+) {
     // `Literal::String` is only ever single- or double-quoted, so the name
     // starts one byte past the opening quote.
     let inner_start = literal.span.start.offset + 1;
@@ -243,6 +253,11 @@ fn extract_call<'a>(
 ) {
     if ctx.laravel {
         record_morph_column_call(call, ctx.content, &mut ctx.morph_column_sites);
+    }
+    if !ctx.define_wrappers.is_empty()
+        && let Some(define) = crate::parser::wrapper_define(call, &ctx.define_wrappers)
+    {
+        emit_constant_literal_span(define.literal, ctx.content, true, &mut ctx.spans);
     }
     match call {
         Call::Function(func_call) => extract_function_call(func_call, ctx, scope_start),
@@ -351,7 +366,7 @@ fn extract_function_call<'a>(
                     name: crate::atom::atom(name_clean),
                     is_definition: false,
                     is_docblock_reference: false,
-                    is_callback: false,
+                    callback: None,
                 },
             });
             emit_laravel_function_call_spans(
@@ -370,6 +385,12 @@ fn extract_function_call<'a>(
             {
                 ctx.spans.push(span);
             }
+            emit_callable_argument_spans(
+                raw,
+                &func_call.argument_list,
+                ctx.content,
+                &mut ctx.spans,
+            );
             emit_drupal_function_permission_spans(raw, &func_call.argument_list, ctx);
         }
         _ => {
@@ -552,6 +573,13 @@ fn extract_static_method_call<'a>(
             &static_call.argument_list,
             ctx,
         );
+        emit_from_callable_span(
+            semantic_subject,
+            &member_name,
+            &static_call.argument_list,
+            ctx.content,
+            &mut ctx.spans,
+        );
         if ctx.magento
             && member_name.eq_ignore_ascii_case("register")
             && semantic_subject.eq_ignore_ascii_case(MAGENTO_COMPONENT_REGISTRAR)
@@ -630,7 +658,7 @@ pub(super) fn extract_partial_application_expr<'a>(
                         name: crate::atom::atom(name_clean),
                         is_definition: false,
                         is_docblock_reference: false,
-                        is_callback: false,
+                        callback: None,
                     },
                 });
             }

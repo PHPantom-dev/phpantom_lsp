@@ -438,7 +438,10 @@ class CestHooksDemoCest
 // A callable can name a method by string: in an array beside the object or
 // class it is called on, or as one `'Class::method'` string.  Ctrl+Click the
 // method name to jump to it.  Find References on the method lists these
-// too, and renaming the method rewrites them.
+// too, and renaming the method rewrites them.  A function named in a string
+// a function calls, such as `usort()`'s callback, works the same way.
+// Try: inside the quotes of `usort()`'s callback, clear the name and invoke
+// completion to list the functions.
 
 class StringCallableDemo
 {
@@ -458,6 +461,16 @@ class StringCallableDemo
             ['Demo\Scaffolding\CoverageCalculator', 'zero'],    // Scaffolding\CoverageCalculator::zero()
             'Demo\Scaffolding\CoverageCalculator::zero',        // Scaffolding\CoverageCalculator::zero()
         ];
+    }
+
+    /**
+     * @param list<int> $values
+     * @return list<int>
+     */
+    public function sortedCoverage(array $values): array
+    {
+        usort($values, 'Demo\Scaffolding\compareCoverage'); // Scaffolding\compareCoverage()
+        return $values;
     }
 }
 

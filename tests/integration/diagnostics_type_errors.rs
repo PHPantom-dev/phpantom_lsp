@@ -2935,6 +2935,37 @@ function test(array $open, array $ints): void {
 }
 
 #[test]
+fn unloadable_fully_qualified_class_is_printed_without_leading_backslash() {
+    let php = r#"<?php
+namespace N {
+    final class H {}
+    final class Ops {
+        /** @param array<string, H> $a */
+        public static function f(array $a): void {}
+    }
+    function local(): void {
+        Ops::f(['a' => new Missing()]);
+    }
+}
+namespace {
+    function g(bool $c): void {
+        $o = $c ? new \N\H() : new \Missing\B();
+        \N\Ops::f(['a' => $o]);
+    }
+}
+"#;
+    let diags = collect(php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Argument 1 ($a) expects array<string, N\\H>, got array{a: N\\Missing}",
+            "Argument 1 ($a) expects array<string, N\\H>, got array{a: N\\H|Missing\\B}",
+        ],
+    );
+}
+
+#[test]
 fn type_error_for_class_without_to_string_to_stringable_param() {
     let php = r#"<?php
 class Plain {}
@@ -2949,6 +2980,34 @@ function test(): void {
     assert!(
         has_type_error(&diags),
         "Expected type error for a class without __toString() passed to Stringable, got: {diags:?}"
+    );
+}
+
+/// `Closure` is final and has no `__toString()`, so a closure never fits a
+/// `string` parameter, whether native, documented, or part of a union.
+#[test]
+fn type_error_for_closure_passed_to_string_param() {
+    let php = r#"<?php
+/** @param string $m */
+function documented($m): void {}
+function native(string $m): void {}
+function union(string|int $m): void {}
+
+function test(): void {
+    documented(fn() => 1);
+    native(function () { return 1; });
+    union(fn() => 1);
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Argument 1 ($m) expects string, got Closure(): 1",
+            "Argument 1 ($m) expects string, got Closure(): 1",
+            "Argument 1 ($m) expects string|int, got Closure(): 1",
+        ],
     );
 }
 

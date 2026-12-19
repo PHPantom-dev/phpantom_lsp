@@ -409,15 +409,45 @@ impl Backend {
     /// With a target PHP version in `doc_ctx`, a declaration whose
     /// docblock marks it `@removed` at or before that version is skipped.
     ///
+    /// A call to a function or method of the file that wraps `define()`
+    /// (see [`super::define_wrappers`]) declares a constant too, at the
+    /// name it passes.
+    ///
     /// Uses the parsed AST rather than regex, so it piggybacks on the
     /// parse pass that `update_ast` already performs.
     pub(crate) fn extract_defines_from_statements<'a>(
-        statements: impl Iterator<Item = &'a Statement<'a>>,
+        statements: &'a [Statement<'a>],
         defines: &mut Vec<(String, u32, Option<String>)>,
         content: &str,
         namespace: Option<&str>,
         doc_ctx: Option<&DocblockCtx<'_>>,
     ) {
+        let wrappers = super::find_define_wrappers(statements.iter());
+        let walk = DefineWalk {
+            content,
+            doc_ctx,
+            wrappers: &wrappers,
+        };
+        walk.statements(statements.iter(), defines, namespace);
+    }
+}
+
+/// What [`Backend::extract_defines_from_statements`] reads every statement
+/// with.
+struct DefineWalk<'w> {
+    content: &'w str,
+    doc_ctx: Option<&'w DocblockCtx<'w>>,
+    wrappers: &'w [super::DefineWrapper],
+}
+
+impl DefineWalk<'_> {
+    fn statements<'a>(
+        &self,
+        statements: impl Iterator<Item = &'a Statement<'a>>,
+        defines: &mut Vec<(String, u32, Option<String>)>,
+        namespace: Option<&str>,
+    ) {
+        let (content, doc_ctx) = (self.content, self.doc_ctx);
         for statement in statements {
             match statement {
                 Statement::Expression(_) | Statement::Constant(_)
@@ -426,8 +456,8 @@ impl Backend {
                             .is_some_and(|ver| is_removed_for_version(statement, ctx, ver))
                     }) => {}
                 Statement::Expression(expr_stmt) => {
-                    if let Some(entry) =
-                        Self::try_extract_define_info(expr_stmt.expression, content)
+                    if let Some(entry) = try_extract_define_info(expr_stmt.expression, content)
+                        .or_else(|| self.wrapper_define_info(expr_stmt.expression))
                     {
                         defines.push(entry);
                     }
@@ -452,107 +482,100 @@ impl Backend {
                         .as_ref()
                         .map(|ident| bytes_to_str(ident.value()))
                         .filter(|s| !s.is_empty());
-                    Self::extract_defines_from_statements(
-                        ns_stmt.statements().iter(),
-                        defines,
-                        content,
-                        inner.or(namespace),
-                        doc_ctx,
-                    );
+                    self.statements(ns_stmt.statements().iter(), defines, inner.or(namespace));
                 }
                 Statement::Block(block) => {
-                    Self::extract_defines_from_statements(
-                        block.statements.iter(),
-                        defines,
-                        content,
-                        namespace,
-                        doc_ctx,
-                    );
+                    self.statements(block.statements.iter(), defines, namespace);
                 }
                 Statement::If(_) => {
                     for_each_nested_statement_list(statement, |nested| {
-                        Self::extract_defines_from_statements(
-                            nested.iter(),
-                            defines,
-                            content,
-                            namespace,
-                            doc_ctx,
-                        );
+                        self.statements(nested.iter(), defines, namespace);
                     });
                 }
                 _ if let Some(body) = crate::parser::class_like_body(statement) => {
                     crate::parser::for_each_concrete_method(body.members, |_, block| {
-                        Self::extract_defines_from_statements(
-                            block.statements.iter(),
-                            defines,
-                            content,
-                            namespace,
-                            doc_ctx,
-                        );
+                        self.statements(block.statements.iter(), defines, namespace);
                     });
                 }
                 Statement::Function(func) => {
-                    Self::extract_defines_from_statements(
-                        func.body.statements.iter(),
-                        defines,
-                        content,
-                        namespace,
-                        doc_ctx,
-                    );
+                    self.statements(func.body.statements.iter(), defines, namespace);
                 }
                 _ => {}
             }
         }
     }
 
-    /// Try to extract the constant name, byte offset, and value from a
-    /// `define('NAME', value)` call expression.  Returns
-    /// `Some((name, name_offset, value_text))` if the expression is a
-    /// function call to `define` whose first argument is a string literal.
-    ///
-    /// The offset points at the name inside the quotes, the way a `const`
-    /// declaration's points at its identifier, so go-to-definition and the
-    /// symbol outlines land on the name rather than on `define`.
-    fn try_extract_define_info(
-        expr: &Expression<'_>,
-        content: &str,
-    ) -> Option<(String, u32, Option<String>)> {
-        if let Expression::Call(Call::Function(func_call)) = expr {
-            let ident = match func_call.function {
-                Expression::Identifier(ident) => ident,
-                _ => return None,
-            };
-            let called = ident.value();
-            let called = called.strip_prefix(b"\\").unwrap_or(called);
-            if !called.eq_ignore_ascii_case(b"define") {
-                return None;
-            }
-            let args: Vec<_> = func_call.argument_list.arguments.iter().collect();
-            if args.is_empty() {
-                return None;
-            }
-            let first_expr = match &args[0] {
-                Argument::Positional(pos) => pos.value,
-                Argument::Named(named) => named.value,
-            };
-            if let Expression::Literal(Literal::String(lit_str)) = first_expr
-                && let Some(name) = lit_str.value.and_then(literal_bytes_to_str)
-                && !name.is_empty()
-            {
-                let offset = lit_str.span.start.offset + 1;
-                // Extract the value from the second argument if present.
-                let value_text = args.get(1).and_then(|arg| {
-                    let val_expr = match arg {
-                        Argument::Positional(pos) => pos.value,
-                        Argument::Named(named) => named.value,
-                    };
-                    let start = val_expr.span().start.offset as usize;
-                    let end = val_expr.span().end.offset as usize;
-                    content.get(start..end).map(|s| s.to_string())
-                });
-                return Some((name.to_string(), offset, value_text));
-            }
+    /// The constant a call to one of the file's `define()` wrappers
+    /// declares, as [`try_extract_define_info`] reads a `define()` call.
+    fn wrapper_define_info(&self, expr: &Expression<'_>) -> Option<(String, u32, Option<String>)> {
+        if self.wrappers.is_empty() {
+            return None;
         }
-        None
+        let Expression::Call(call) = expr else {
+            return None;
+        };
+        let define = super::wrapper_define(call, self.wrappers)?;
+        let value = define.value.and_then(|value| {
+            let span = value.span();
+            self.content
+                .get(span.start.offset as usize..span.end.offset as usize)
+                .map(str::to_string)
+        });
+        Some((
+            define.name.to_string(),
+            define.literal.span.start.offset + 1,
+            value,
+        ))
     }
+}
+
+/// Try to extract the constant name, byte offset, and value from a
+/// `define('NAME', value)` call expression.  Returns
+/// `Some((name, name_offset, value_text))` if the expression is a
+/// function call to `define` whose first argument is a string literal.
+///
+/// The offset points at the name inside the quotes, the way a `const`
+/// declaration's points at its identifier, so go-to-definition and the
+/// symbol outlines land on the name rather than on `define`.
+fn try_extract_define_info(
+    expr: &Expression<'_>,
+    content: &str,
+) -> Option<(String, u32, Option<String>)> {
+    if let Expression::Call(Call::Function(func_call)) = expr {
+        let ident = match func_call.function {
+            Expression::Identifier(ident) => ident,
+            _ => return None,
+        };
+        let called = ident.value();
+        let called = called.strip_prefix(b"\\").unwrap_or(called);
+        if !called.eq_ignore_ascii_case(b"define") {
+            return None;
+        }
+        let args: Vec<_> = func_call.argument_list.arguments.iter().collect();
+        if args.is_empty() {
+            return None;
+        }
+        let first_expr = match &args[0] {
+            Argument::Positional(pos) => pos.value,
+            Argument::Named(named) => named.value,
+        };
+        if let Expression::Literal(Literal::String(lit_str)) = first_expr
+            && let Some(name) = lit_str.value.and_then(literal_bytes_to_str)
+            && !name.is_empty()
+        {
+            let offset = lit_str.span.start.offset + 1;
+            // Extract the value from the second argument if present.
+            let value_text = args.get(1).and_then(|arg| {
+                let val_expr = match arg {
+                    Argument::Positional(pos) => pos.value,
+                    Argument::Named(named) => named.value,
+                };
+                let start = val_expr.span().start.offset as usize;
+                let end = val_expr.span().end.offset as usize;
+                content.get(start..end).map(|s| s.to_string())
+            });
+            return Some((name.to_string(), offset, value_text));
+        }
+    }
+    None
 }

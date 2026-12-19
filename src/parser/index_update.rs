@@ -406,7 +406,7 @@ fn file_defines(
 ) -> Vec<(String, DefineInfo)> {
     let mut define_entries = Vec::new();
     Backend::extract_defines_from_statements(
-        program.statements.iter(),
+        program.statements.as_slice(),
         &mut define_entries,
         content,
         None,

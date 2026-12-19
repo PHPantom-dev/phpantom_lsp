@@ -412,11 +412,11 @@ impl Backend {
                 SymbolKind::FunctionCall {
                     name,
                     is_definition,
-                    is_callback,
+                    callback,
                     ..
                 } => {
                     if mode == SemanticTokensMode::Contextual
-                        || (*is_callback && !self.callback_names_function(name))
+                        || (callback.is_some() && !self.callback_names_function(name))
                     {
                         continue;
                     }

@@ -356,3 +356,25 @@ fn a_named_argument_finds_its_parameter_in_a_sleeping_file() {
         tower_lsp_server::gen_lsp_types::Position::new(3, 28)
     );
 }
+
+#[test]
+fn a_file_the_class_index_names_but_cannot_read_is_not_a_discovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_file(&root.join("src/Kept.php"), "<?php class Kept {}");
+    let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
+    let kept = crate::util::path_to_uri(&root.join("src/Kept.php"));
+    let gone = crate::util::path_to_uri(&root.join("src/Gone.php"));
+    backend
+        .symbols
+        .fqn_uri_index
+        .write()
+        .insert("Gone", gone.clone());
+
+    backend.ensure_workspace_indexed();
+    assert!(backend.indexed_any([&kept]));
+    assert!(!backend.indexed_any([&gone]));
+
+    backend.ensure_workspace_indexed();
+    assert!(!backend.indexed_any([&gone]));
+}

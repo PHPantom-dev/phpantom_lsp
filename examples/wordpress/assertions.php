@@ -119,6 +119,13 @@ check(
     has_action('init', [ProductPostType::class, 'register']) !== false && did_action('init') > 0,
 );
 
+check(
+    'the plugin defines ACME_SHOP_TEMPLATES through its define() method',
+    defined('ACME_SHOP_TEMPLATES')
+        && str_ends_with(ACME_SHOP_TEMPLATES, '/acme-shop/templates/')
+        && is_file(ACME_SHOP_TEMPLATES . 'product-card.php'),
+);
+
 // ── Plugin: ProductPostType ─────────────────────────────────────────────────
 
 check('register_post_type() returns a WP_Post_Type', ProductPostType::register() instanceof WP_Post_Type);
@@ -222,6 +229,10 @@ wp_set_current_user(1);
 // ── Theme ───────────────────────────────────────────────────────────────────
 
 check('acme_theme_price() formats the price meta', acme_theme_price($id) === '12.50');
+check(
+    "add_action()'s 'acme_theme_setup' string names the theme's function",
+    has_action('after_setup_theme', 'acme_theme_setup') !== false && function_exists('acme_theme_setup'),
+);
 check(
     'the theme listens to the hook create() fires',
     has_action('acme_shop_product_created', 'acme_theme_forget_products') !== false

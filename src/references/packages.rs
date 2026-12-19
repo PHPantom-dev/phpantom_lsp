@@ -193,6 +193,7 @@ impl Backend {
                 &vendor_paths,
                 &filters,
                 None,
+                crate::parallel::available_cores(),
             );
             let resources = resources
                 .into_iter()

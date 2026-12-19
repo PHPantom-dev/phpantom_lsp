@@ -49,6 +49,7 @@ function runDemoAssertions(): void
     assert(call_user_func($subtractCallable, 3, 2) === 1, '[new CoverageCalculator(), \'subtract\'] really calls CoverageCalculator::subtract()');
     assert(call_user_func($zeroArray) === 0, "['Demo\\Scaffolding\\CoverageCalculator', 'zero'] really calls CoverageCalculator::zero()");
     assert(call_user_func($zeroString) === 0, "'Demo\\Scaffolding\\CoverageCalculator::zero' really calls CoverageCalculator::zero()");
+    assert((new StringCallableDemo())->sortedCoverage([3, 1, 2]) === [1, 2, 3], "usort(\$values, 'Demo\\Scaffolding\\compareCoverage') really calls compareCoverage()");
 
     // ── Leading-backslash (absolute) function call ─────────────────────
     assert(\Demo\Scaffolding\makePen() instanceof Scaffolding\Pen, 'absolute \\Demo\\Scaffolding\\makePen() resolves the same as Scaffolding\makePen()');

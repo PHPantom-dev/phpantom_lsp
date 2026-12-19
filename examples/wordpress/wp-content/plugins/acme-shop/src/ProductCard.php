@@ -17,11 +17,15 @@ final class ProductCard
         // $product->. The loader hands the template each key of this array
         // as a variable, typed by what is passed here. Go to the definition
         // of $show_price there to land on its key below.
+        //
+        // Try: go to the definition of ACME_SHOP_TEMPLATES, or hover it.
+        // Plugin defines it through its own define() method, the way
+        // WooCommerce defines its constants.
         return wc_get_template_html(
             'product-card.php',
             ['product' => $product, 'show_price' => $showPrice],
             'acme-shop/',
-            plugin_dir_path(__DIR__) . 'templates/',
+            ACME_SHOP_TEMPLATES,
         );
     }
 }

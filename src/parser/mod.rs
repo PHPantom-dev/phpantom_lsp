@@ -42,6 +42,7 @@ mod ast_update;
 mod attributes;
 mod bracket_recovery;
 mod classes;
+mod define_wrappers;
 pub(crate) mod error_format;
 mod file_declarations;
 mod functions;
@@ -62,6 +63,7 @@ mod use_statements;
 
 pub(crate) use ast_helpers::*;
 pub(crate) use ast_update::TemplateLowering;
+pub(crate) use define_wrappers::{DefineWrapper, find_define_wrappers, wrapper_define};
 pub(crate) use functions::scope_body_reads_func_args;
 pub(crate) use index_update::{AstIndexParseResult, AstIndexUpdate};
 pub(crate) use params::*;
@@ -502,7 +504,7 @@ impl Backend {
         with_parsed_program(content, "parse_defines", |program, content| {
             let mut defines = Vec::new();
             Self::extract_defines_from_statements(
-                program.statements.iter(),
+                program.statements.as_slice(),
                 &mut defines,
                 content,
                 None,

@@ -32,6 +32,9 @@ from `php-stubs/woocommerce-stubs`.
   name it builds at runtime. Core's hooks navigate and complete too: in
   `src/Plugin.php`, `'init'` goes to the `do_action()` in the core
   Composer installed.
+- A callback named by string is a reference to its function. In the
+  theme's `functions.php`, go to the definition of `'acme_theme_setup'` in
+  the `add_action()` call, find the function's references, or rename it.
 - A `@global` tag types the global a function imports. Complete after
   `$wpdb->` in `ProductRepository::countInStock()`. Without one, the global
   takes the type the stubs' own `@global` tags give it: complete after
@@ -42,6 +45,10 @@ from `php-stubs/woocommerce-stubs`.
   theme overrides with `acme-shop/product-card.php`. In either one, hover
   `$product` or complete after `$product->`, and go to the definition of
   `$show_price` to land on the key that passes it.
+- A constant defined through a method that passes its parameters to
+  `define()`, as WooCommerce defines its own, is declared by each call. In
+  `src/ProductCard.php`, go to the definition of `ACME_SHOP_TEMPLATES` or
+  hover it.
 
 ## Getting started
 

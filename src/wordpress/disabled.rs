@@ -42,6 +42,18 @@ pub(crate) fn hook_span(
     None
 }
 
+pub(crate) fn callable_parameters(_name: &str) -> &'static [(usize, &'static str)] {
+    &[]
+}
+
+pub(crate) fn emit_callback_entry_spans(
+    _name: &str,
+    _argument_list: &ArgumentList<'_>,
+    _content: &str,
+    _spans: &mut Vec<SymbolSpan>,
+) {
+}
+
 pub(crate) fn is_hook_pattern(_key: &str) -> bool {
     false
 }

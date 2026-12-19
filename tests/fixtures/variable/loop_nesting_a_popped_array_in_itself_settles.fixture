@@ -1,0 +1,40 @@
+// test: a loop that nests an array popped off a stack in itself settles on a type that contains itself
+// feature: hover
+// Each `]` nests the array built since the matching `[` in the one popped
+// back off the stack, one level deeper per pass. The walk used to keep the
+// deeper shape on every pass and overflowed the stack.
+// expect: __recursive<
+---
+<?php
+
+function parse(string $s, int $length) {
+    $start = null;
+    $current = [];
+    $stack = [];
+    $parent = [];
+    $currentElement = null;
+    for ($position = 0; $position < $length; $position++) {
+        if ($start !== null) {
+            $currentElement = substr($s, $start, $position - $start);
+            $current[$currentElement] = 1;
+        }
+        $start = null;
+        switch ($s[$position]) {
+            case '[':
+                $parent[] = $currentElement;
+                $stack[] = $current;
+                $current = [];
+                break;
+            case ']':
+                $temp = $current;
+                $current = array_pop($stack);
+                $current[array_pop($parent)] = $temp;
+                break;
+            default:
+                if ($start === null) {
+                    $start = $position;
+                }
+        }
+    }
+    return $<>current;
+}

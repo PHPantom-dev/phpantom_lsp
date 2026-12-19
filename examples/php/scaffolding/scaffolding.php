@@ -35,6 +35,8 @@ class CoverageLedger
 
 function coverageTaxRate(): float { return 0.25; }
 
+function compareCoverage(int $a, int $b): int { return $a <=> $b; }
+
 // ── ReflectionClass<T> instantiation scaffolding ────────────────────────────
 
 class ReflectedWidget

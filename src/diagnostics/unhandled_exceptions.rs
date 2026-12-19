@@ -145,14 +145,13 @@ impl Backend {
                     .unwrap_or_default()
                     .into_iter()
                     .map(|name| {
-                        let resolved = crate::names::resolve_code_class_name(
+                        crate::names::resolve_code_class_name(
                             &name,
                             ctx.file.namespace_at(offset).as_deref(),
                             Some(use_map),
                             &ctx.file.classes,
                             class_loader,
-                        );
-                        resolved.trim_start_matches('\\').to_string()
+                        )
                     })
                     .collect();
 

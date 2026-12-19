@@ -1077,9 +1077,15 @@ impl Compat<'_> {
         // `string` parameter is expected is a TypeError. We only accept
         // objects whose class is \Stringable, which PHP makes every class
         // declaring __toString(). For bare `object` types (no class name) we
-        // stay permissive since we can't check.
+        // stay permissive since we can't check. A closure signature names
+        // no class either, but it is always a `Closure`, which is final and
+        // not Stringable.
         if !strict_types && param_type.is_string_type() && arg_type.is_object_like() {
-            let Some(class_name) = arg_type.base_name() else {
+            let class_name = match arg_type.kind() {
+                TypeKind::Callable(_) => Some("Closure"),
+                _ => arg_type.base_name(),
+            };
+            let Some(class_name) = class_name else {
                 // Bare `object` type — stay permissive
                 return Some(true);
             };

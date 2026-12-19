@@ -234,6 +234,9 @@ pub(crate) struct ExtractionCtx<'a> {
     /// wins over the guess.  Each is the span with the extent of the
     /// strings it was read from.
     pub(crate) string_callables: Vec<(SymbolSpan, (u32, u32))>,
+    /// The file's functions and methods that wrap `define()`, whose calls
+    /// declare a constant the way a `define()` call does.
+    pub(crate) define_wrappers: Vec<crate::parser::DefineWrapper>,
 }
 
 /// A variable token's name without its `$`.
@@ -470,6 +473,8 @@ pub(crate) mod prelude {
 mod class_like;
 mod codeception;
 mod expressions;
+#[cfg(feature = "wordpress")]
+pub(crate) use expressions::{callable_function_span, callable_parameters_in};
 mod keywords;
 mod mock_methods;
 mod phpunit;
@@ -776,6 +781,7 @@ fn extract_symbol_map_inner(
         doctrine_state: crate::doctrine::ExtractionState::new(doctrine),
         spine_texts: SpineTexts::default(),
         string_callables: Vec::new(),
+        define_wrappers: crate::parser::find_define_wrappers(program.statements.iter()),
     };
 
     note_dql_body(0, program.statements.as_slice(), &mut ctx);

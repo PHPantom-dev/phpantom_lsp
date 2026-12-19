@@ -100,7 +100,7 @@ fn symbol_name_and_kind(span: &SymbolSpan) -> Option<(&str, ImportKind)> {
             name,
             is_definition: false,
             is_docblock_reference: false,
-            is_callback: false,
+            callback: None,
         } => Some((name, ImportKind::Function)),
         // A `\`-prefixed name was spelled in a string, which no import
         // shortens.

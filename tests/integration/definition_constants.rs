@@ -884,3 +884,97 @@ async fn test_defined_string_in_namespace_finds_the_global_constant() {
         "hover should show the global DEBUG, got: {markdown}"
     );
 }
+
+// ─── Constants defined through a define() wrapper ──────────────────────────
+
+const WRAPPER_CLASS: &str = concat!(
+    "<?php\n",                                                             // 0
+    "final class WooCommerce {\n",                                         // 1
+    "    private function define_constants() {\n",                         // 2
+    "        $this->define( 'WC_ABSPATH', dirname( __FILE__ ) . '/' );\n", // 3
+    "    }\n",                                                             // 4
+    "    private function define( $name, $value ) {\n",                    // 5
+    "        if ( ! defined( $name ) ) {\n",                               // 6
+    "            define( $name, $value );\n",                              // 7
+    "        }\n",                                                         // 8
+    "    }\n",                                                             // 9
+    "}\n",                                                                 // 10
+);
+
+const WRAPPER_USE: &str = concat!(
+    "<?php\n",                                                      // 0
+    "include_once WC_ABSPATH . 'includes/class-autoloader.php';\n", // 1
+);
+
+/// A call to a method that hands its parameters to `define()` declares
+/// the constant it names: definition lands on the name in the call, and
+/// hover shows the value it passes.
+#[tokio::test]
+async fn test_constant_defined_through_a_wrapper_method() {
+    let backend = create_test_backend();
+    let class_uri = Uri::parse("file:///woocommerce.php").unwrap();
+    let use_uri = Uri::parse("file:///loader.php").unwrap();
+    open_php(&backend, &class_uri, WRAPPER_CLASS).await;
+    open_php(&backend, &use_uri, WRAPPER_USE).await;
+
+    match goto_definition_at(&backend, &use_uri, 1, 15).await {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+            assert_eq!(location.uri, class_uri);
+            assert_eq!(location.range.start, Position::new(3, 24));
+        }
+        other => panic!("expected the wrapper call, got: {other:?}"),
+    }
+
+    let hover = crate::common::markup_hover_at(&backend, &use_uri, 1, 15).await;
+    assert!(
+        hover.contains("const WC_ABSPATH = dirname( '/woocommerce.php' ) . '/';"),
+        "hover should show the value the call passes, got: {hover}"
+    );
+}
+
+/// The workspace scan finds the constant in a file nothing has opened.
+#[tokio::test]
+async fn test_constant_defined_through_a_wrapper_in_an_unopened_file() {
+    let dir = tempfile::tempdir().unwrap();
+    crate::common::write_file_at(dir.path(), "woocommerce.php", WRAPPER_CLASS);
+    let use_path = crate::common::write_file_at(dir.path(), "loader.php", WRAPPER_USE);
+    let backend = phpantom_lsp::Backend::new_test();
+    crate::common::initialize_with_options(&backend, dir.path(), None).await;
+    let use_uri = Uri::from_file_path(&use_path).unwrap();
+    open_php(&backend, &use_uri, WRAPPER_USE).await;
+
+    match goto_definition_at(&backend, &use_uri, 1, 15).await {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+            assert!(
+                location.uri.as_str().ends_with("/woocommerce.php"),
+                "expected woocommerce.php, got {:?}",
+                location.uri
+            );
+            assert_eq!(location.range.start, Position::new(3, 24));
+        }
+        other => panic!("expected the wrapper call, got: {other:?}"),
+    }
+}
+
+/// A call to a method of the same name that does not hand its parameter
+/// to `define()` declares nothing.
+#[tokio::test]
+async fn test_a_method_that_does_not_wrap_define_declares_nothing() {
+    let backend = create_test_backend();
+    let uri = "file:///config.php";
+    let content = concat!(
+        "<?php\n",
+        "class Config {\n",
+        "    public function define($name, $value) { $this->values[$name] = $value; }\n",
+        "    public function load() { $this->define('NOT_A_CONSTANT', 1); }\n",
+        "}\n",
+    );
+    backend.update_ast(uri, content);
+    assert!(
+        backend
+            .global_defines()
+            .read()
+            .get("NOT_A_CONSTANT")
+            .is_none()
+    );
+}

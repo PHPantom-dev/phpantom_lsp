@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Copy Reference.** The `phpantom.symbolReference` command, given a document URI and a cursor position, returns the fully qualified reference of the symbol there the way PhpStorm's Copy Reference writes it, such as `\App\User::save()` or `\App\User::$name`. On a usage it names the declaration the usage resolves to, so `$admin->save()` gives the class that declares `save()`. In VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
 - **Moving a file moves its class.** Renaming or moving a PHP file in the editor's file tree updates the class it declares to the namespace and name its new path gives it, and every reference to it. Renaming or moving a directory does the same for its namespace. This needs an editor that sends file renames to the language server, such as VS Code.
 - **Remove members PHPStan reports unused.** A private property, method or constant PHPStan reports as unused can be removed with a quick fix, docblock and attributes included.
+- **Function names in callable strings.** A function named in a string that PHP calls, such as `array_map('App\format_price', $prices)`, `usort($rows, 'by_name')` or WordPress's `add_action('init', 'my_boot')` and `'permission_callback' => 'my_boot'`, now goes to the function, is listed among its references, follows a rename, and is reported when no such function exists. A string passed where a parameter takes a callable completes the function names, and after `Class::` the class's static methods. An array callable whose object is a `new` expression completes its methods too.
 - **Find References on code a package declares.** A class, function, constant or member declared in a Composer package now finds its uses inside that package too, including the package's own XML and YAML configuration, not only the project's. This makes reading a Sylius or Magento module from `vendor/` work as it does for project code.
 
 #### Type inference
@@ -127,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### WordPress
 
 - **WooCommerce templates know the variables they are given.** A template rendered with `wc_get_template()` or `wc_get_template_html()`, and a theme's override of it, has each key of the array the calls pass typed as what they pass, so `$order` completes and hovers without a `@var` tag. Go-to-definition on such a variable lands on the keys that pass it. A `@var` tag or an assignment in the template still wins.
+- **Constants defined through a wrapper.** A function or method that passes its parameters to `define()`, as WooCommerce's `$this->define('WC_ABSPATH', …)` does, declares a constant at each call that names one. The constant goes to that call, hovers with its value, completes, and renames there.
 
 #### Configuration and indexing
 
@@ -174,6 +176,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Large renames stay responsive.** An edit that changes hundreds of places in a large open file at once, such as a rename or a multi-cursor edit, is taken in a millisecond or two instead of holding up other requests for up to a second.
 - **Laravel projects with many macros are ready sooner.** In a project whose packages add many macros to Eloquent's relations, such as `kirschbaum-development/eloquent-power-joins`, the views, components, config keys and routes that installed packages register became available long after startup, since working out those macros' return types took most of it. That step is now about 17 times faster.
 - **Globals assigned all over a project no longer stall the server.** Opening or saving a file, or the first Find References, in a project whose scripts all set up the same globals no longer waits on reading every one of those scripts. A global takes the type it is assigned only when two dozen files or fewer assign it; one assigned in more places keeps the type its `@global` tags give it, if any. Contributed by @whallysson.
+- **Find References and rename use less CPU in large workspaces.** Once the workspace is indexed, Find References, rename and go-to-implementation answer as quickly as before while keeping far fewer cores busy, about a quarter of the CPU on a 14-core machine. Contributed by @whallysson
+- **Find References no longer re-reads Blade templates on every request.** In a project with HTML files, every Find References, rename and go-to-implementation re-read all Blade templates, even when nothing had changed since the last request. On a large Laravel project each request now answers in a fraction of the time.
+- **Find References skips the project scan in editors that watch files.** Once the editor has agreed to report files created on disk, Find References, rename and go-to-implementation stop scanning the project for new files before they answer.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed
@@ -237,6 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A static property read through an object is typed.** `$foo::$prop` has the type the property declares, as `Foo::$prop` already did.
 - **`::class` on a string literal is that string.** `'Foo'::class` is typed `'Foo'` rather than having no type.
 - **A reference to a property shares its value.** After `$r = &$obj->prop`, a write to the property changes what `$r` holds, and a write to `$r` changes the property.
+- **A by-reference destructuring shares its element's value.** After `[&$x] = $list`, a write to `$x` changes the element of `$list` it was taken from, and a write to that element changes `$x`. Taking an element the array lacks adds it, holding `null`.
 - **A variable variable with a computed name keeps the other locals.** After `$$name = 'x'`, the variables assigned before it keep their types instead of all becoming `mixed`. A literal name such as `${'total'} = 0` still replaces only that variable.
 - **Arithmetic on numeric-string literals keeps the number.** `$digit + $offset` with `$digit` typed `'1'|'2'|'3'` and `$offset` an `int<1, 14>` is `int<2, 17>`, and `'1e3' + $offset` is a `float`, instead of `int|float`.
 - **Shifts and division on known values give the result.** `true << 1` is `2`, `15.9 >> 1` is `7`, and `$x / $y` with `$x` typed `20|40` and `$y` typed `2|4` is `5|10|20`, instead of `int` or `int|float`.
@@ -622,10 +628,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A function declared in more than one file resolves to the one PHP calls.** A function that Composer's autoload files declare wins over a copy another package ships, such as Rector's shim of `trigger_deprecation()`, and an unguarded declaration wins over one behind `if (! function_exists(…))`. Which one hover and go-to-definition show no longer depends on which file was read first.
 - **A class declared in more than one file reads its own members.** Inside each declaration of a class that several files declare, such as a polyfill's variants, `$this`, `self` and `static` see the members declared there, not another file's.
 - **Declarations are found however they are written.** A class, function or constant is no longer unknown, or listed under a cut-off name, because its name or namespace has accented letters, its keyword is in upper case, a comment follows the keyword, the function returns by reference (`function &getRef()`), or it is a later name in `const A = 1, B = 2;`. A namespaced `define('App\\DEBUG', true)` no longer hides the code below it, and text outside the PHP tags is no longer read as code.
+- **A class that cannot be loaded is named like any other.** `new \Missing\Foo()` for a class no loader finds, such as one a C extension provides, is now shown as `Missing\Foo` in diagnostics and hover, the same as a class that loads, rather than keeping its leading backslash.
 - **`PhpStormStubsMap` resolves.** In a project that installs `jetbrains/phpstorm-stubs`, `JetBrains\PHPStormStub\PhpStormStubsMap` and its constants are no longer reported as not found.
 
 #### Type checking
 
+- **A closure passed where a string is expected is reported.** A closure handed to a `string` parameter, native or documented, or to a union holding `string`, is now reported, since PHP cannot convert it.
 - **An unknown property on an object shape names the shape.** The diagnostic now reads `object{id: string}::$emial` instead of naming an internal class.
 - **Classes declared inside an `if`.** The methods of a class declared under a guard such as `if (!class_exists('Foo'))` are now checked like any other class's, and no longer see the variables of the file's top level.
 - **Writes to `private(set)` and `protected(set)` properties are checked.** Writing a property from a scope its set-visibility excludes is reported, hover shows the modifier, completion leaves the property out where it is being assigned, and the code actions that promote a property to a constructor parameter keep it.
@@ -732,6 +740,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Other frameworks
 
+- **Magento GraphQL schemas changed on disk are picked up.** A `schema.graphqls` changed outside the editor, such as by `git pull`, is now read again instead of keeping its old names until a restart.
 - **Variables in TwigStan's type assertions.** A variable read in `{% assert_type %}`, `{% print_assert_type %}` or `{% dump_type %}` now hovers with its type, navigates, and counts as a read of the variable, as it does anywhere else in the template.
 - **DBAL query builder strings are not treated as entity classes or fields.** With Doctrine ORM installed, the table and column names written in DBAL's query builder calls are no longer flagged by `unknown_class`, coloured as classes or fields, completed as entity fields, or reached by hover, go-to-definition, find references and rename of a class or property with the same name. Reported by @devnix.
 - **A Doctrine repository whose template is not the entity.** `getRepository()` binds the entity to a custom repository's template only when that template is the entity type it passes to `EntityRepository<T>`. A repository with an unrelated template, or with two, is returned as its plain class.
@@ -746,6 +755,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Completion, hover, and editor features
 
 - **Hover on a by-reference argument shows the value passed in.** Hovering `$arr` in `array_pop($arr)` now shows the array before the call, not after it, so the call's own type is right too. A variable the call creates, such as `$matches` in `preg_match()`, still shows what the call leaves in it.
+- **Go to definition follows the right copy of a class.** When several files declare the same class, jumping to one of its methods now opens the same file as jumping to the class, instead of sometimes landing in another copy. A declaration in the current file still takes precedence. Contributed by @whallysson.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
 - **Go to definition prefers a real property over a `@property` tag.** When one trait of a class declares a property and another documents it with a `@property` or `@method` tag, go to definition now opens the declaration, which is what PHP uses, rather than the tag.
 - **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out. Reported by @gjm.
@@ -787,6 +797,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Extract function works on statements inside a block.** Statements in a loop body, an `if` branch, a `switch` case, a `try`, `catch` or `finally` block, or a closure can now be extracted, not only whole statements of the function body. It is not offered for a selection with a `break` or `continue` that leaves a loop outside it, or one that shares a line with code it leaves out.
 - **Inline variable keeps the code's behaviour.** It is no longer offered when a read has to stay a variable (in `isset()`, `empty()`, a closure's `use`, a by-reference argument or `new $class`), when a variable, property, static property or array element the value reads may change before a read (including through a call), when `extract()`, `compact()` or `$$name` can reach the variable, or when a read is not always reached by the assignment, such as after an `if` that assigns it. A value that becomes an operand gets parentheses where precedence needs them, and one a string cannot hold is not inlined into it.
 - **Generated return types for `new static()` are valid.** Adding a missing return type to a method that returns `new static()` writes the class, and a docblock generated on `/**` documents `@return static`, instead of the `static(Foo)` or `static()` no docblock can spell.
+- **Return type fixes in a namespace name the right class.** Adding or updating a return type from a PHPStan diagnostic writes a class through the file's imports and namespace, or fully qualified. It used to write `App\Foo` inside `namespace App`, which names `App\App\Foo`.
 
 #### Imports
 
@@ -831,6 +842,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and stability
 
+- **A deleted class no longer slows every search down.** Until `composer dump-autoload` ran again after a class file was deleted, every Find References, rename and go-to-implementation re-checked every Blade view. Contributed by @whallysson.
 - **Many conditional changes to a Doctrine query builder no longer stall analysis.** A builder changed in a long run of `if` blocks, such as fifteen optional `addSelect()` calls, could take over a minute to analyse, even from another file. It is now quick, and the builder is still typed as the builder, though its results are no longer typed by the DQL once the branches build too many different queries. Contributed by @Beehtrix. Reported by @francma.
 - **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second. Reported by @itsmewes and @fapdash.
 - **Very long expressions no longer crash the server.** A generated file holding an expression of tens of thousands of `.`, `+`, `&&` or `||` operators, or a fluent chain of thousands of calls, is indexed and analysed instead of overflowing the stack, in the editor and in `analyze`. A chain of 4,000 calls is checked in under a second instead of 49.

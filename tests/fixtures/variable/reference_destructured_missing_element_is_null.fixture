@@ -1,0 +1,11 @@
+// test: a variable destructured by reference from a missing element holds null
+// feature: hover
+// expect: $x = null
+---
+<?php
+
+function test(): void {
+    $list = [];
+    [&$x] = $list;
+    echo $<>x;
+}

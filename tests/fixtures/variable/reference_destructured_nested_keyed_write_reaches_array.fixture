@@ -1,0 +1,12 @@
+// test: a write through a keyed, nested by-reference destructuring reaches that element
+// feature: hover
+// expect: $rows = array{first: array{name: true, id: int}}
+---
+<?php
+
+/** @param array{first: array{name: string, id: int}} $rows */
+function test(array $rows): void {
+    ['first' => ['name' => &$name]] = $rows;
+    $name = true;
+    echo $<>rows;
+}

@@ -235,7 +235,8 @@ fn find_source_class_name(
 /// result cannot land on the global class.
 ///
 /// `imports` is `None` where the caller has no file context to read them
-/// from; a miss then comes back as written.
+/// from; a miss then comes back as written, less the leading `\` of a fully
+/// qualified name.
 pub(crate) fn resolve_code_class_name(
     name: &str,
     namespace: Option<&str>,
@@ -245,7 +246,7 @@ pub(crate) fn resolve_code_class_name(
 ) -> String {
     find_source_class_name(name, namespace, local_classes, class_loader)
         .or_else(|| qualify_unknown_code_name(name, namespace, imports))
-        .unwrap_or_else(|| name.to_string())
+        .unwrap_or_else(|| name.trim_start_matches('\\').to_string())
 }
 
 /// `ty` with every class name qualified the way PHP reads a name written

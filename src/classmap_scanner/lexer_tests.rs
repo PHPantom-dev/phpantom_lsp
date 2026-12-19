@@ -1053,3 +1053,68 @@ fn a_defined_name_may_hold_an_escape() {
         ["Real"]
     );
 }
+
+#[test]
+fn a_call_to_a_method_that_wraps_define_declares_its_constant() {
+    assert_declares(
+        r#"<?php
+final class WooCommerce {
+    private function define_constants() {
+        $this->define( 'WC_ABSPATH', dirname( __FILE__ ) . '/' );
+        $this->define( "WC_VERSION", '9.0.0' );
+        self::define('WC_SELF', 1);
+        static::Define('WC_STATIC', 1);
+        // $this->define('WC_COMMENTED', 1);
+        $other->define('WC_OTHER', 1);
+        $this->define($dynamic, 1);
+    }
+    private function define( $name, $value ) {
+        if ( ! defined( $name ) ) {
+            define( $name, $value );
+        }
+    }
+}"#,
+        &["WooCommerce"],
+        &[],
+        &["WC_ABSPATH", "WC_VERSION", "WC_SELF", "WC_STATIC"],
+    );
+}
+
+#[test]
+fn a_call_to_a_function_that_wraps_define_declares_its_constant() {
+    assert_declares(
+        r#"<?php
+namespace Plugin;
+function maybe_define($value, string $name) {
+    defined($name) || define($name, $value);
+}
+maybe_define(__DIR__, 'PLUGIN_DIR');
+\Plugin\maybe_define([1, 2], 'PLUGIN_LIST');
+$x->maybe_define(1, 'NOT_THE_FUNCTION');"#,
+        &[],
+        &["Plugin\\maybe_define"],
+        &["PLUGIN_DIR", "PLUGIN_LIST"],
+    );
+}
+
+#[test]
+fn a_method_that_does_not_pass_its_parameter_as_the_name_wraps_nothing() {
+    assert_declares(
+        r#"<?php
+class Config {
+    public function define($name, $value) {
+        $this->values[$name] = $value;
+    }
+    public function prefixed($name) {
+        define('APP_' . $name, 1);
+    }
+    public function load() {
+        $this->define('NOT_A_CONSTANT', 1);
+        $this->prefixed('NEITHER');
+    }
+}"#,
+        &["Config"],
+        &[],
+        &[],
+    );
+}

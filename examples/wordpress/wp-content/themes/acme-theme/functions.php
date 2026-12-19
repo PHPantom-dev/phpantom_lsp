@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+// Try: go to the definition of 'acme_theme_setup', or rename the function
+// below. A callback named by string is a reference to the function.
 add_action('after_setup_theme', 'acme_theme_setup');
 
 function acme_theme_setup(): void

@@ -125,6 +125,19 @@ pub(crate) enum ClassRefContext {
     Annotation,
 }
 
+/// What reads the string a [`SymbolKind::FunctionCall`] callback span
+/// names a function in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallbackOrigin {
+    /// PHP itself, which calls the string as a callable: an argument where
+    /// a function takes a callable, or an entry a framework calls.  Only a
+    /// function name is callable this way.
+    Callable,
+    /// A Drupal form or render callback key, which also takes the name of
+    /// an invokable class or a service.
+    Drupal,
+}
+
 /// How a [`SymbolKind::MemberAccess`] span names its member.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DocblockMemberRef {
@@ -593,10 +606,10 @@ pub(crate) enum SymbolKind {
         /// reading applies to it, so `retag_as_covers_target` clears this;
         /// see [`DocblockMemberRef`] for the member equivalent.
         is_docblock_reference: bool,
-        /// `true` when this span is a function name a Drupal form or render
-        /// callback key holds as a string, which PHP reads as a global name
-        /// (the span's `name` carries a leading `\`) rather than a call.
-        is_callback: bool,
+        /// Set when this span is a function name a string holds where a
+        /// callable is expected, which PHP reads as a global name (the
+        /// span's `name` carries a leading `\`) rather than a call.
+        callback: Option<CallbackOrigin>,
     },
 
     /// `self`, `static`, `parent`, or `$this` in a navigable context.

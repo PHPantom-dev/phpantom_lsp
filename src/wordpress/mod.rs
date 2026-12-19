@@ -20,11 +20,15 @@
 //! - WooCommerce's template loader hands a template the keys of its
 //!   arguments array as variables, typed by the calls that render it (see
 //!   `templates`).
+//! - The callbacks its functions take as a function's name navigate to
+//!   the function (see `callbacks`).
 //! - Core declares some of its functions twice, and the copies its script
 //!   loader uses give way to the real ones (see `script_loader`).
 
 #[cfg(feature = "wordpress")]
 mod call_site_returns;
+#[cfg(feature = "wordpress")]
+mod callbacks;
 #[cfg(feature = "wordpress")]
 mod hook_sources;
 #[cfg(feature = "wordpress")]
@@ -43,6 +47,8 @@ pub(crate) use call_site_returns::{
     WordPressFunction, classify as classify_call_site_function,
     return_type as call_site_return_type,
 };
+#[cfg(feature = "wordpress")]
+pub(crate) use callbacks::{callable_parameters, emit_callback_entry_spans};
 #[cfg(feature = "wordpress")]
 pub(crate) use hook_spans::hook_span;
 #[cfg(feature = "wordpress")]

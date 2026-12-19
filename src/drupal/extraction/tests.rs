@@ -1906,7 +1906,7 @@ fn callbacks(php: &str, drupal: bool) -> Vec<(String, String)> {
                 } => format!("{}::{member_name}", subject_text.as_str(source)),
                 SymbolKind::FunctionCall {
                     name,
-                    is_callback: true,
+                    callback: Some(crate::symbol_map::CallbackOrigin::Drupal),
                     ..
                 } => format!("function {name}"),
                 _ => return None,
