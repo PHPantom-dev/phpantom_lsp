@@ -12,7 +12,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::argument::Argument;
 use mago_syntax::walker::Walker;
 
-use crate::atom::{atom, bytes_to_str};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::call_resolution::{OutParamCallee, named_callees};
 use crate::types::{CallableInvocation, ClassInfo, ParameterInfo, ResolvedType};
@@ -115,8 +115,10 @@ pub(crate) fn held_closure_of(closure: &Closure<'_>, scope: &ScopeState) -> Opti
         return None;
     }
     let mut by_value = Vec::new();
+    let mut by_ref = Vec::new();
     for use_var in use_clause.variables.iter() {
         if use_var.ampersand.is_some() {
+            by_ref.push(atom(bytes_to_str(use_var.variable.name)));
             continue;
         }
         let name = bytes_to_str(use_var.variable.name);
@@ -135,6 +137,8 @@ pub(crate) fn held_closure_of(closure: &Closure<'_>, scope: &ScopeState) -> Opti
     Some(HeldClosure {
         offset: closure.span().start.offset,
         by_value,
+        by_ref,
+        detached: Vec::new(),
     })
 }
 
@@ -181,7 +185,27 @@ fn invoke_closure_literal_held_by(
         for (key, types) in &held.by_value {
             closure_scope.locals.insert(*key, types.clone());
         }
-        run_by_ref_closure(closure, captured, closure_scope, scope, ctx, true);
+        // A capture whose name was bound to another value since reads and
+        // writes the slot it was detached from.
+        for (key, types) in &held.detached {
+            closure_scope.invalidate_dependent_keys(key);
+            closure_scope.locals.insert(*key, types.clone());
+        }
+        let slots = run_by_ref_closure(
+            closure,
+            captured,
+            closure_scope,
+            scope,
+            ctx,
+            true,
+            &held.detached,
+        );
+        if !slots.is_empty()
+            && let Some(mut held) = scope.held_closure(var_name)
+        {
+            std::sync::Arc::make_mut(&mut held).detached = slots;
+            scope.closure_literals.insert(atom(var_name), held);
+        }
     });
 }
 
@@ -589,11 +613,15 @@ pub(crate) fn process_by_ref_closure_capture<'b>(
     }
     let mut closure_scope = ScopeState::new();
     seed_closure_captures(&mut closure_scope, scope, closure);
-    run_by_ref_closure(closure, captured, closure_scope, scope, ctx, runs_once);
+    run_by_ref_closure(closure, captured, closure_scope, scope, ctx, runs_once, &[]);
 }
 
 /// [`process_by_ref_closure_capture`] once the closure's scope has been
 /// entered with its captures.
+///
+/// The `detached` captures no longer share a value with the variable of
+/// their name, so what the body leaves in them is returned, for the next
+/// run, instead of written back.
 fn run_by_ref_closure<'b>(
     closure: &'b Closure<'b>,
     captured: Vec<String>,
@@ -601,7 +629,8 @@ fn run_by_ref_closure<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     runs_once: bool,
-) {
+    detached: &[(Atom, Vec<ResolvedType>)],
+) -> Vec<(Atom, Vec<ResolvedType>)> {
     // A callback that may run any number of times is walked as a loop body,
     // settled over its captures below.
     let cursorless = ctx.with_cursor_offset(u32::MAX);
@@ -621,12 +650,20 @@ fn run_by_ref_closure<'b>(
 
     seed_by_ref_capture_fixed_point(closure, &mut closure_scope, &full_ctx, &captured);
 
+    // Inside a `try`, an exception the body throws partway leaves the
+    // captures holding what they held at that point, not what the body
+    // finishes with, so the states before its throw points are collected.
+    // The frame goes above the barrier the return frame puts up, which
+    // keeps the body's throws from reaching the `try` directly.
+    let in_try = throw_edges_collecting(ctx.flow);
     let return_frame = push_return_frame(full_ctx.flow);
+    let throw_frame = in_try.then(|| push_throw_frame(full_ctx.flow));
     walk_body_forward(
         closure.body.statements.iter(),
         &mut closure_scope,
         &full_ctx,
     );
+    let thrown = throw_frame.and_then(|frame| frame.finish());
     // Every `return` in the body is an exit of the closure just as much as
     // falling off its end is, and a capture written on a returning path is
     // still written.  `walk_body_forward` leaves only the fall-through
@@ -635,7 +672,51 @@ fn run_by_ref_closure<'b>(
         closure_scope.merge_branch(&returned);
     }
 
-    for var_name in captured {
+    let slots = detached
+        .iter()
+        .map(|(key, types)| {
+            let left = closure_scope.get(key);
+            (
+                *key,
+                if left.is_empty() {
+                    types.clone()
+                } else {
+                    left.to_vec()
+                },
+            )
+        })
+        .collect();
+    // A capture the body only reads through still holds the object it
+    // held, and whatever else names that object still does too.  What the
+    // body writes to its properties is a call effect, applied like a
+    // by-value capture's.
+    let written: Vec<String> = captured
+        .into_iter()
+        .filter(|name| !detached.iter().any(|(key, _)| key.as_str() == name))
+        .filter(|name| !only_reached_through(closure, name))
+        .collect();
+
+    if let Some(thrown) = thrown {
+        let mut at_throw = scope.clone();
+        for var_name in &written {
+            let types = thrown.get(var_name);
+            if types.is_empty() {
+                continue;
+            }
+            let mut held = if runs_once {
+                Vec::new()
+            } else {
+                scope.get(var_name).to_vec()
+            };
+            ResolvedType::extend_unique(&mut held, types.to_vec());
+            at_throw.invalidate_dependent_keys(var_name);
+            at_throw.invalidate_proofs(var_name);
+            at_throw.set(var_name, held);
+        }
+        record_throw_edge(ctx.flow, &at_throw);
+    }
+
+    for var_name in written {
         scope.invalidate_dependent_keys(&var_name);
         scope.invalidate_proofs(&var_name);
         let types = closure_scope.get(&var_name).to_vec();
@@ -658,6 +739,63 @@ fn run_by_ref_closure<'b>(
                 &var_name,
                 vec![ResolvedType::from_type_string(PhpType::mixed())],
             );
+        }
+    }
+    slots
+}
+
+/// Whether every use of `var_name` in the body of `closure` reads through
+/// it, as the object of a property access or a method call
+/// (`$self->foo = null`, `$self->reset()`), so running the body cannot
+/// put another value in the variable.  Any other use (an assignment, an
+/// argument that may be taken by reference, a nested capture) may.
+fn only_reached_through(closure: &Closure<'_>, var_name: &str) -> bool {
+    let mut uses = ReceiverUses {
+        name: var_name.as_bytes(),
+        all: 0,
+        through: 0,
+    };
+    for stmt in closure.body.statements.iter() {
+        ReceiverUseCounter.walk_statement(stmt, &mut uses);
+    }
+    uses.all == uses.through
+}
+
+struct ReceiverUses<'n> {
+    name: &'n [u8],
+    /// Every occurrence of the variable.
+    all: u32,
+    /// The occurrences that are the object of an access or a call.
+    through: u32,
+}
+
+struct ReceiverUseCounter;
+
+impl<'ast, 'arena, 'n> Walker<'ast, 'arena, ReceiverUses<'n>> for ReceiverUseCounter {
+    crate::ast_walk::iterative_binary_walk!(ReceiverUses<'n>);
+
+    fn walk_in_direct_variable(
+        &self,
+        var: &'ast DirectVariable<'arena>,
+        uses: &mut ReceiverUses<'n>,
+    ) {
+        if var.name == uses.name {
+            uses.all += 1;
+        }
+    }
+
+    fn walk_in_expression(&self, expr: &'ast Expression<'arena>, uses: &mut ReceiverUses<'n>) {
+        let object = match expr {
+            Expression::Access(Access::Property(access)) => access.object,
+            Expression::Access(Access::NullSafeProperty(access)) => access.object,
+            Expression::Call(Call::Method(call)) => call.object,
+            Expression::Call(Call::NullSafeMethod(call)) => call.object,
+            _ => return,
+        };
+        if let Expression::Variable(Variable::Direct(var)) = object
+            && var.name == uses.name
+        {
+            uses.through += 1;
         }
     }
 }
@@ -690,14 +828,44 @@ pub(crate) fn process_pass_by_ref<'b>(
 
     // A callee taking the closure variable by reference may put something
     // else in it without the passes below noticing (an untyped `&$cb`
-    // leaves a typed variable alone), so passing it on is enough to stop
-    // trusting that a later call runs the closure it was assigned.
+    // leaves a typed variable alone), so passing it on to one, or to a
+    // callee that cannot be found, is enough to stop trusting that a later
+    // call runs the closure it was assigned.  One that takes it by value
+    // cannot change what the variable holds.
     if !scope.closure_literals.is_empty()
         && let Some(arg_list) = call_argument_list(expr)
     {
-        for arg in arg_list.arguments.iter() {
-            if let Expression::Variable(Variable::Direct(dv)) = arg.value() {
-                scope.forget_held_closure(bytes_to_str(dv.name));
+        let holders: Vec<&str> = arg_list
+            .arguments
+            .iter()
+            .filter_map(|arg| match arg.value() {
+                Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name)),
+                _ => None,
+            })
+            .filter(|name| scope.held_closure(name).is_some())
+            .collect();
+        if !holders.is_empty() {
+            let passed_by_value: Vec<&str> = by_ref_call(expr, scope, ctx)
+                .map(|call| {
+                    let bound =
+                        crate::call_args::bind_args_to_params(&call.parameters, call.arguments);
+                    call.parameters
+                        .iter()
+                        .zip(bound)
+                        .filter(|(param, _)| !param.is_reference && !param.is_variadic)
+                        .filter_map(|(_, arg)| match arg {
+                            Some(Expression::Variable(Variable::Direct(dv))) => {
+                                Some(bytes_to_str(dv.name))
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            for holder in holders {
+                if !passed_by_value.contains(&holder) {
+                    scope.forget_held_closure(holder);
+                }
             }
         }
     }

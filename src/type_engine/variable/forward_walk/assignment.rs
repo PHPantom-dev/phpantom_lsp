@@ -674,6 +674,7 @@ fn process_reference_assignment<'b>(
     if ctx.cursor_offset >= span.start.offset && ctx.cursor_offset <= span.end.offset {
         return true;
     }
+    scope.detach_reference_captures(lhs);
     scope.unbind_reference(&atom(lhs));
     let (types, bound) = match target {
         Expression::Variable(Variable::Direct(dv)) => {

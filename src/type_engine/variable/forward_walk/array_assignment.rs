@@ -159,6 +159,22 @@ pub(crate) fn bind_destructured_pattern<'b>(
 
         let elem_type = destructured_value_type(rhs_type, shape_key.as_deref(), ctx);
 
+        // `[&$x] = $list` binds `$x` to the element by reference, which
+        // takes it out of whatever it shared a value with before.
+        let value_expr = match value_expr {
+            Expression::UnaryPrefix(prefix)
+                if matches!(prefix.operator, UnaryPrefixOperator::Reference(_)) =>
+            {
+                if let Expression::Variable(Variable::Direct(dv)) = prefix.operand {
+                    let name = bytes_to_str(dv.name);
+                    scope.detach_reference_captures(name);
+                    scope.unbind_reference(&atom(name));
+                }
+                prefix.operand
+            }
+            _ => value_expr,
+        };
+
         match (value_expr, elem_type) {
             (Expression::Variable(Variable::Direct(dv)), Some(vt)) => {
                 let name = bytes_to_str(dv.name);

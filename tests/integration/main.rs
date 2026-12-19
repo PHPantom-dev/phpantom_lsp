@@ -518,6 +518,7 @@ mod narrowing_condition_proofs;
 mod narrowing_enum_cases;
 mod narrowing_flow_tracking;
 mod narrowing_nested_short_circuit;
+mod narrowing_unseen_writes;
 #[cfg(any(feature = "drupal", feature = "magento"))]
 mod navigation_helpers;
 mod override_stubs;

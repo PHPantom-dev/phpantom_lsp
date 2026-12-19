@@ -1698,6 +1698,7 @@ pub(crate) fn bind_foreach_value<'b>(
         && matches!(up.operator, UnaryPrefixOperator::Reference(_))
     {
         if let Expression::Variable(Variable::Direct(dv)) = up.operand {
+            scope.detach_reference_captures(bytes_to_str(dv.name));
             scope.unbind_reference(&crate::atom::atom(bytes_to_str(dv.name)));
         }
         up.operand

@@ -94,6 +94,8 @@ impl PhpType {
                         .all(|(x, y)| x.equivalent(y))
             }
             (TypeKind::Array(a), TypeKind::Array(b)) => a.equivalent(b),
+            // `"foo"` and `'foo'` are one value spelled two ways.
+            (TypeKind::Literal(a), TypeKind::Literal(b)) => literals_equal(a, b),
             _ => false,
         }
     }

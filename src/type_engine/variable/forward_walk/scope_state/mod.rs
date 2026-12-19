@@ -122,11 +122,24 @@ pub(crate) struct HeldClosure {
     /// by-value capture is copied at the definition, so a call made after
     /// the variable was reassigned still sees the old value.
     pub by_value: Vec<(Atom, Vec<ResolvedType>)>,
+    /// The by-reference captures, which follow from `offset`.
+    pub by_ref: Vec<Atom>,
+    /// The by-reference captures whose name has since been bound to
+    /// another value by reference (`$x = &$y`, `foreach ($a as &$x)`),
+    /// each with what the closure's own slot held at that point.  Running
+    /// the closure writes that slot, which the name no longer reads.
+    pub detached: Vec<(Atom, Vec<ResolvedType>)>,
 }
 
 impl PartialEq for HeldClosure {
     fn eq(&self, other: &Self) -> bool {
         self.offset == other.offset
+            && self.detached.len() == other.detached.len()
+            && self
+                .detached
+                .iter()
+                .zip(&other.detached)
+                .all(|((a, at), (b, bt))| a == b && merge::same_types(at, bt))
             && self.by_value.len() == other.by_value.len()
             && self
                 .by_value
@@ -505,6 +518,26 @@ impl ScopeState {
     /// reference).
     pub fn forget_held_closure(&mut self, var_name: &str) {
         self.forget_closure_literal(&atom(var_name));
+    }
+
+    /// Record that `var_name` is about to be bound to another value by
+    /// reference, so the closures it was captured into by reference keep
+    /// writing the value it holds now, not the one it will read.
+    pub fn detach_reference_captures(&mut self, var_name: &str) {
+        if self.closure_literals.is_empty() {
+            return;
+        }
+        let Some(key) = existing_atom(var_name) else {
+            return;
+        };
+        let slot = self.get(var_name).to_vec();
+        for held in self.closure_literals.values_mut() {
+            if held.by_ref.contains(&key) && !held.detached.iter().any(|(name, _)| *name == key) {
+                std::sync::Arc::make_mut(held)
+                    .detached
+                    .push((key, slot.clone()));
+            }
+        }
     }
 
     fn forget_closure_literal(&mut self, key: &Atom) {

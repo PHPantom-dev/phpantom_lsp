@@ -360,6 +360,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A loop body that always returns no longer feeds the next iteration.** Inside `while`, `for` and `foreach`, a value assigned just before a `return` or `throw` at the end of the body no longer shows up at the top of the loop, and after a loop over a non-empty array whose body always breaks out, a variable holds what the body assigned before breaking.
 - **Comparing with `null` by order narrows.** `$x <= null` narrows the way `$x == null` does, and `$x > null` rules out `null`.
 - **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
+- **Writes made out of view no longer leave a checked value in place.** What a closure writes through a by-reference capture, including before it throws, and what `$a['foo'] = null` does to `$a[$k]`, now reaches the code that reads it afterwards. A closure that runs later reads a captured object's properties as declared, and a variable bound to something else by reference no longer takes the writes of a closure that captured it earlier.
 
 #### Generics and templates
 

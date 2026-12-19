@@ -110,7 +110,7 @@ class HelloWorld extends ParentClass
 		$staticClosure($this->foo);
 		// a closure that writes anywhere gives the carve-out up entirely - PHPStan cannot
 		// tell a write through a parameter from one through a capture that aliases $this
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo', $this->foo); // PHPStan: Foo|null; the closure writes only through its parameter
 		assertType('Bug13735b\Bar|null', $this->foo->bar);
 	}
 
@@ -170,7 +170,7 @@ class HelloWorld extends ParentClass
 			$self->foo = null;
 		};
 		$staticClosure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	public function doStaticClosureCallingImpureMethodOnCapturedReceiver(): void
@@ -209,7 +209,7 @@ class HelloWorld extends ParentClass
 			file_put_contents('log file', $self->foo === null ? 'null' : 'foo');
 		};
 		$staticClosure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo', $this->foo); // PHPStan: Foo|null; a read-only capture cannot write
 	}
 
 	/** ... and a capture that cannot be the object at all is not told apart either. */
@@ -222,7 +222,7 @@ class HelloWorld extends ParentClass
 			file_put_contents('log file', $message);
 		};
 		$staticClosure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo', $this->foo); // PHPStan: Foo|null; a scalar capture cannot reach the object
 	}
 
 	public function doNonStaticClosureCapturingReceiver(): void
@@ -304,7 +304,7 @@ class HelloWorld extends ParentClass
 			file_put_contents('log file', 'foo');
 		};
 		$closure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo', $this->foo); // PHPStan: Foo|null; the closure writes nothing
 	}
 
 	public function doMethodCallOnThis(): void
@@ -312,7 +312,7 @@ class HelloWorld extends ParentClass
 		if ($this->getFoo() !== null) {
 			assertType('Bug13735b\Foo', $this->getFoo());
 			self::sideEffect();
-			assertType('Bug13735b\Foo|null', $this->getFoo()); // SKIP: PHPantom gives `Foo`
+			assertType('Bug13735b\Foo', $this->getFoo()); // PHPStan: Foo|null; sideEffect() writes nothing
 		}
 	}
 
@@ -321,7 +321,7 @@ class HelloWorld extends ParentClass
 		self::$staticFoo = new Foo();
 		assertType('Bug13735b\Foo', self::$staticFoo);
 		self::sideEffect();
-		assertType('Bug13735b\Foo|null', self::$staticFoo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo', self::$staticFoo); // PHPStan: Foo|null; sideEffect() writes nothing
 	}
 
 	public function doNonStaticMethod(): void

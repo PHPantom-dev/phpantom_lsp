@@ -61,7 +61,24 @@ No outstanding items.
 
 ## Array types
 
-No outstanding items.
+### B1161. `[&$x] = $list` does not bind `$x` to the element
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param array{int} $list */
+function f(array $list): void {
+    [&$x] = $list;
+    $x = 'a';
+    $list;   // array{int}, should be array{'a'}
+}
+```
+
+A by-reference destructuring gives `$x` the element's type but does not
+record the binding, so a write through `$x` never reaches the array. `$e =
+&$list[0]` and `$a = [&$x]` both record it (`RefTarget::Element`); the
+destructuring path in `bind_destructured_pattern` needs the same, with the
+element keys built the way the array-literal path builds them.
 
 ## Enums
 

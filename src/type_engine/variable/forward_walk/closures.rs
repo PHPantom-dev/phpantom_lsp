@@ -554,9 +554,16 @@ fn forget_writable_property_reads(
             stale.push(key);
         }
     }
+    // A path goes back to what its declaration promises rather than out of
+    // the scope: with no entry at all, a read of `$this->prop` in the body
+    // would find the assignment above the closure by scanning back.
     for key in &stale {
         scope.remove(key);
         scope.invalidate_dependent_keys(key);
+        let declared = super::cond_narrowing::declared_key_type(key, scope, ctx);
+        if !declared.is_empty() {
+            scope.set(key, declared);
+        }
     }
 }
 

@@ -90,7 +90,7 @@ namespace PsalmTest_array_access_3 {
         }
 
         assertType('null|string', $reassigned);
-        assertType('\'\'|null', $written); // SKIP: PHPantom gives `string|int`
+        assertType('\'\'|null', $written); // SKIP: PHPantom gives `string|int|null`
         assertType('null|string', $reassigned_in_another_conjunct);
         assertType('null|string', $by_ref_in_another_conjunct);
         assertType('null|string', $by_ref_in_a_nested_condition);

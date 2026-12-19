@@ -173,7 +173,7 @@ class Foo
 		try {
 			$c();
 		} catch (\Exception $e) {
-			assertType("1|'a'", $x); // SKIP: PHPantom gives `1|'b'`
+			assertType("1|'a'", $x); // SKIP: PHPantom gives `1|'b'|'a'`
 		}
 		assertType('Closure(): void', $c);
 	}
@@ -228,7 +228,7 @@ class Foo
 		takesCallable($c);
 		$x = 2;
 		$c();
-		assertType("2|'a'", $x); // SKIP: PHPantom gives `2`
+		assertType("'a'", $x); // PHPStan: 2|'a'; the call runs the body, which always writes 'a'
 		assertType('Closure(): void', $c);
 	}
 
@@ -469,8 +469,8 @@ class Foo
 		};
 		$x = &$y;
 		$c();
-		assertType('2', $x); // SKIP: PHPantom gives `'a'`
-		assertType('2', $y); // SKIP: PHPantom gives `'a'`
+		assertType('2', $x);
+		assertType('2', $y);
 	}
 
 	/**
@@ -486,7 +486,7 @@ class Foo
 		foreach ($list as &$x) {
 		}
 		$c();
-		assertType('int', $x); // SKIP: PHPantom gives `'a'`
+		assertType('int', $x);
 	}
 
 	/**
@@ -501,7 +501,7 @@ class Foo
 		};
 		[&$x] = $list;
 		$c();
-		assertType('int', $x); // SKIP: PHPantom gives `'a'`
+		assertType('int', $x);
 	}
 
 	/**

@@ -1618,40 +1618,6 @@ cases.
 
 ---
 
-## T106. Writes PHPantom does not see leave a narrowed value in place
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$this->foo = new Foo();
-$self = $this;
-$reset = static function () use (&$self): void {
-    $self->foo = null;
-};
-$reset();
-$this->foo;   // Foo, should be ?Foo
-```
-
-A write happens and the narrowing survives it, so the type is wrong
-rather than loose, and diagnostics built on it can be false positives. The cases the ported suites found:
-
-- a closure that writes a property of an object it is passed or
-  captures by reference, called later (`$c($this)`), and a closure body
-  that keeps the narrowing of a captured object's property, or of
-  `$this`'s, from where it was created;
-- a by-reference closure called after its variable was rebound with
-  `=&`, a by-reference `foreach` or `[&$x]`, after it escaped, or inside
-  a `try` whose `catch` then sees only its last write;
-- a narrowed `$a[$k]` after a write through another key that may be the
-  same one (`$a["foo"] = null;` leaves `$a[$k]` non-null when `$k` is
-  `"foo"`).
-
-The SKIPs are in `tests/phpstan_nsrt/` (`bug-13735b.php`, `bug-13563.php`,
-`specified-types-closure-use.php`, `closure-byref-uses-at-invocation.php`)
-and `tests/psalm_assertions/array_access.php`.
-
----
-
 ## T108. A loop or jump leaves a variable narrower than what reaches the code after it
 
 **Impact: Medium · Complexity: Medium-High**

@@ -175,6 +175,7 @@ pub(crate) fn process_statement<'b>(
                     let var_name = bytes_to_str(dv.name);
                     imported.push(var_name);
                     // `global` binds the name to the global by reference.
+                    scope.detach_reference_captures(var_name);
                     scope.unbind_reference(&atom(var_name));
                     if let Some((_, php_type)) = declared.iter().find(|(name, _)| name == var_name)
                     {

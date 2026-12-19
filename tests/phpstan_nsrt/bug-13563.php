@@ -43,9 +43,9 @@ class MyTest
 		$invoker = new Invoker();
 		$this->dates = [];
 		assertType('array{}', $this->dates);
-		$invoker->willReturnCallback('get', fn (int $id) => assertType('array<int, DateTime>', $this->dates)); // SKIP: PHPantom gives `array{}`
+		$invoker->willReturnCallback('get', fn (int $id) => assertType('array<int, DateTime>', $this->dates));
 		$invoker->willReturnCallback('get', function (int $id) {
-			assertType('array<int, DateTime>', $this->dates); // SKIP: PHPantom gives `array{}`
+			assertType('array<int, DateTime>', $this->dates);
 		});
 		assertType('array<int, DateTime>', $this->propNotCleared);
 		$invoker->willReturnCallback('get', fn (int $id) => assertType('array<int, DateTime>', $this->propNotCleared));

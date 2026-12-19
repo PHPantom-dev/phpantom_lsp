@@ -164,6 +164,7 @@ fn seed_scope(scope: &mut ScopeState, seeds: &[Seed<'_>]) {
     for seed in seeds {
         // `static` binds the name to the function's static slot by
         // reference.
+        scope.detach_reference_captures(seed.name);
         scope.unbind_reference(&atom(seed.name));
         if seed.is_known() {
             scope.set(seed.name, seed.types.clone());
