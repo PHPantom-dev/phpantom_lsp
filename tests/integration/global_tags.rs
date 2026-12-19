@@ -569,3 +569,41 @@ function anywhere(): void
         "{hover}"
     );
 }
+
+/// A global assigned in more files than are worth reading takes no type
+/// from what they assign, at a file's top level or where a function
+/// imports it, while a tag still types it.
+#[tokio::test]
+async fn a_global_assigned_in_a_hundred_files_takes_no_type_from_them() {
+    let main =
+        "<?php\n$config;\nfunction report(): void\n{\n    global $config;\n    $config;\n}\n";
+    let boots: Vec<(String, String)> = (0..100)
+        .map(|i| {
+            (
+                format!("boot/boot{i}.php"),
+                format!(
+                    "<?php\nfunction boot{i}(): void\n{{\n    global $config;\n    $config = new Config();\n}}\n"
+                ),
+            )
+        })
+        .collect();
+    let tags =
+        "<?php\nclass Tagged {}\n\n/** @global Tagged $config */\nfunction documented() {}\n";
+    for tag in [None, Some(tags)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut files: Vec<(&str, &str)> = boots
+            .iter()
+            .map(|(name, content)| (name.as_str(), content.as_str()))
+            .collect();
+        files.extend(tag.map(|tags| ("tags.php", tags)));
+        let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+        for needle in ["$config;", "    $config;"] {
+            let hover = hover_on(&backend, &uri, main, needle).await;
+            if tag.is_some() {
+                assert!(hover.contains("$config = Tagged\n"), "{hover}");
+            } else {
+                assert!(!hover.contains("Config"), "{hover}");
+            }
+        }
+    }
+}

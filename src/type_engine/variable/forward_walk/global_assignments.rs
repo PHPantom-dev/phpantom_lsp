@@ -5,7 +5,7 @@
 //! Feeds [`Backend::load_assigned_global`], which joins the readings
 //! of every file the discovery scan found assigning the global.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use mago_syntax::walker::Walker;
@@ -27,22 +27,65 @@ pub(crate) struct AssignedTypes {
     pub in_functions: Vec<ResolvedType>,
 }
 
-/// The types the file at `path` assigns the global `name` (with its `$`),
-/// read just after each assignment of its top level and of each function
-/// or method that imports it.
+/// The types the files at `paths` assign the global `name` (with its `$`),
+/// read just after each assignment of their top level and of each function
+/// or method that imports it, or `None` when they hold more than
+/// `max_assignments` assignments of it.  The files are read in turn, and
+/// the reading stops at the first one whose assignments no longer fit, so
+/// no more than that many are walked to.
 pub(crate) fn assigned_global_types(
+    backend: &Backend,
+    paths: &[PathBuf],
+    name: &str,
+    scope: GlobalWriteScope,
+    max_assignments: usize,
+) -> Option<AssignedTypes> {
+    let mut left = max_assignments;
+    let mut types = AssignedTypes::default();
+    for path in paths {
+        let found = types_assigned_in(backend, path, name, scope, &mut left)?;
+        types.top_level.extend(found.top_level);
+        types.in_functions.extend(found.in_functions);
+    }
+    Some(types)
+}
+
+/// The types the file at `path` assigns the global `name`, its assignments
+/// counted off the `left` that may still be read; `None` when there are
+/// more of them than that.
+fn types_assigned_in(
     backend: &Backend,
     path: &Path,
     name: &str,
     scope: GlobalWriteScope,
-) -> AssignedTypes {
+    left: &mut usize,
+) -> Option<AssignedTypes> {
     let uri = crate::util::path_to_uri(path);
     let Some(content) = backend.get_file_content_arc(&uri) else {
-        return AssignedTypes::default();
+        return Some(AssignedTypes::default());
     };
     backend.ensure_parsed(path, &uri);
+    // One parse serves the count and the walks.
     let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
-    let file_ctx = backend.file_context_in(&uri, &content);
+    let assignments =
+        crate::parser::with_parsed_program(&content, "global_assignments", |program, _| {
+            sites_of(program, name, scope).count()
+        });
+    *left = left.checked_sub(assignments)?;
+    Some(walk_to_assignments(backend, &uri, &content, name, scope))
+}
+
+/// The types `content`, the text of the file at `uri`, assigns the global
+/// `name`, read just after each assignment of its top level and of each
+/// function or method that imports it.
+fn walk_to_assignments(
+    backend: &Backend,
+    uri: &str,
+    content: &str,
+    name: &str,
+    scope: GlobalWriteScope,
+) -> AssignedTypes {
+    let file_ctx = backend.file_context_in(uri, content);
     let loaders = backend.file_loaders(&file_ctx);
 
     // The scope cache and the chain cache both key on offsets alone, and
@@ -53,11 +96,8 @@ pub(crate) fn assigned_global_types(
         crate::type_engine::resolver::with_isolated_chain_cache(),
     );
 
-    crate::parser::with_parsed_program(&content, "global_assignments", |program, content| {
-        let mut sites = Sites::default();
-        for statement in program.statements.iter() {
-            Finder { name, scope }.walk_statement(statement, &mut sites);
-        }
+    crate::parser::with_parsed_program(content, "global_assignments", |program, content| {
+        let sites = sites_of(program, name, scope);
         // Each read sits on the assignment's variable, where the walk has
         // run the assignment.
         let mut types = AssignedTypes::default();
@@ -134,7 +174,27 @@ struct Frame<'a> {
     assignments: Vec<u32>,
 }
 
+/// Where `program` writes the global `name`, its top level included for
+/// [`GlobalWriteScope::All`].
+fn sites_of<'ast>(program: &'ast Program<'_>, name: &str, scope: GlobalWriteScope) -> Sites<'ast> {
+    let mut sites = Sites::default();
+    for statement in program.statements.iter() {
+        Finder { name, scope }.walk_statement(statement, &mut sites);
+    }
+    sites
+}
+
 impl<'a> Sites<'a> {
+    /// How many assignments were found.
+    fn count(&self) -> usize {
+        self.top_level.len()
+            + self
+                .bodies
+                .iter()
+                .map(|(_, offsets)| offsets.len())
+                .sum::<usize>()
+    }
+
     fn enter(&mut self, body: Option<FunctionLikeBody<'a>>) {
         self.frames.push(Frame {
             body,
