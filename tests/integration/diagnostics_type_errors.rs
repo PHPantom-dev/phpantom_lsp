@@ -2935,6 +2935,37 @@ function test(array $open, array $ints): void {
 }
 
 #[test]
+fn unloadable_fully_qualified_class_is_printed_without_leading_backslash() {
+    let php = r#"<?php
+namespace N {
+    final class H {}
+    final class Ops {
+        /** @param array<string, H> $a */
+        public static function f(array $a): void {}
+    }
+    function local(): void {
+        Ops::f(['a' => new Missing()]);
+    }
+}
+namespace {
+    function g(bool $c): void {
+        $o = $c ? new \N\H() : new \Missing\B();
+        \N\Ops::f(['a' => $o]);
+    }
+}
+"#;
+    let diags = collect(php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Argument 1 ($a) expects array<string, N\\H>, got array{a: N\\Missing}",
+            "Argument 1 ($a) expects array<string, N\\H>, got array{a: N\\H|Missing\\B}",
+        ],
+    );
+}
+
+#[test]
 fn type_error_for_class_without_to_string_to_stringable_param() {
     let php = r#"<?php
 class Plain {}

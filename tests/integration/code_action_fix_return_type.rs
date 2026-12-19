@@ -610,7 +610,7 @@ class Foo {
     let result = apply_edits(content, &edits);
 
     assert!(
-        result.contains("returnsObject(): \\stdClass"),
+        result.contains("returnsObject(): stdClass"),
         "should insert class name as return type:\n{}",
         result
     );
@@ -750,6 +750,50 @@ function myFunc() {
         "should insert `: float`:\n{}",
         result
     );
+}
+
+/// The inferred type is written the way the file has to spell it: a class
+/// in the file's namespace by its short name, and one from elsewhere fully
+/// qualified, whether or not it can be loaded.
+#[test]
+fn missing_return_type_spells_classes_for_the_namespace() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+namespace App;
+class Foo {}
+class Cart {
+    public function make() {
+        return new Foo();
+    }
+    public function missing() {
+        return new \Missing\B();
+    }
+}
+"#;
+    backend.update_ast(uri, content);
+
+    for (line, method, expected) in [
+        (4, "make", "make(): Foo"),
+        (7, "missing", "missing(): \\Missing\\B"),
+    ] {
+        inject_phpstan_diag(
+            &backend,
+            uri,
+            line,
+            &format!("Method App\\Cart::{method}() has no return type specified."),
+            "missingType.return",
+        );
+        let actions = get_code_actions_on_line(&backend, uri, content, line);
+        let action =
+            find_action(&actions, "Add return type").expect("should offer 'Add return type'");
+        let resolved = resolve_action(&backend, uri, content, action);
+        let result = apply_edits(content, &extract_edits(&resolved));
+        assert!(
+            result.contains(expected),
+            "expected `{expected}`:\n{result}"
+        );
+    }
 }
 
 #[test]
@@ -1122,7 +1166,7 @@ class Foo {
 
     // The type must be inserted right after the closing paren, before the comment.
     assert!(
-        result.contains("returnsObject(): \\stdClass // this must have a type"),
+        result.contains("returnsObject(): stdClass // this must have a type"),
         "type should be inserted after ) not after the comment:\n{}",
         result
     );

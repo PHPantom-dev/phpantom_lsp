@@ -316,6 +316,7 @@ impl Backend {
         let target = target_function(content, diag_line, anchor, diag_msg)?;
 
         let doc_uri: Uri = data.uri.parse().ok()?;
+        let written = |ty: &PhpType| self.written_at(&data.uri, content, target.start, ty);
 
         match data.action_kind.as_str() {
             ACTION_KIND_STRIP_EXPR => {
@@ -324,7 +325,7 @@ impl Backend {
             }
             ACTION_KIND_CHANGE_TYPE_TO_ACTUAL => {
                 let actual_type_str = extra.get("actual_type")?.as_str()?;
-                let actual_type = PhpType::parse(actual_type_str);
+                let actual_type = written(&PhpType::parse(actual_type_str));
                 let edits = build_change_return_type_edits_to(content, &target, &actual_type)?;
                 Some(crate::code_actions::single_file_edit(doc_uri, edits))
             }
@@ -345,12 +346,12 @@ impl Backend {
                     build_update_return_type_edits_split(
                         content,
                         &target,
-                        &inferred.native,
-                        inferred.effective.as_ref(),
+                        &written(&inferred.native),
+                        inferred.effective.as_ref().map(&written).as_ref(),
                     )?
                 } else {
                     // Trust the PHPStan tip.
-                    build_update_return_type_edits(content, &target, &tip_type)?
+                    build_update_return_type_edits(content, &target, &written(&tip_type))?
                 };
 
                 Some(crate::code_actions::single_file_edit(doc_uri, edits))
@@ -366,8 +367,9 @@ impl Backend {
                     self.infer_return_type_at(&data.uri, content, target.start, false)?;
 
                 // Insert `: native_type` after the closing paren.
-                let mut edits =
-                    vec![target.add_return_type_edit(content, &inferred.native.to_string())];
+                let mut edits = vec![
+                    target.add_return_type_edit(content, &written(&inferred.native).to_string()),
+                ];
 
                 // When the effective type is richer than the native hint,
                 // add a `@return` docblock tag.  An existing `@return` tag
@@ -378,7 +380,7 @@ impl Backend {
                     edits.push(
                         target
                             .docblock
-                            .add_return_tag_edit(content, &eff_type.to_string()),
+                            .add_return_tag_edit(content, &written(eff_type).to_string()),
                     );
                 }
 
@@ -386,6 +388,22 @@ impl Backend {
             }
             _ => None,
         }
+    }
+
+    /// `ty`, whose class names are resolved, spelled the way the code at
+    /// `offset` has to write it: through the namespace block's imports and
+    /// namespace, else fully qualified.
+    fn written_at(&self, uri: &str, content: &str, offset: u32, ty: &PhpType) -> PhpType {
+        let local_classes = self
+            .symbols
+            .uri_classes_index
+            .read()
+            .get(uri)
+            .cloned()
+            .unwrap_or_default();
+        let block = self.import_block_in(uri, content, offset as usize);
+        let class_loader = self.resolved_class_loader_with(&local_classes);
+        crate::names::shorten_type_for_file(ty, &block.use_map, &block.namespace, &class_loader)
     }
 }
 

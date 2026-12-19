@@ -168,29 +168,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1113. A class that cannot be loaded is shown with a leading backslash
-
-**Impact: Low · Complexity: Low**
-
-```php
-namespace N { final class H {}
-  final class Ops { /** @param array<string, H> $a */ public static function f(array $a): void {} } }
-namespace {
-    function g(bool $c): void {
-        $o = $c ? new \N\H() : new \Missing\B();
-        \N\Ops::f(['a' => $o]);
-        // got array{a: N\H|\Missing\B}
-    }
-}
-```
-
-A class written fully qualified in `new` that no loader finds keeps the
-backslash it was written with, so the diagnostic prints `N\H` and
-`\Missing\B` side by side. A loaded class is printed without one.
-The name is already resolved by then, so it should be stored as the bare
-FQN whether or not the class loads. Seen on phpstan-src's
-`turbo-ext/tests/smoke.php`, whose `\PHPStanTurbo\…` classes come from a
-C extension.
+No outstanding items.
 
 ## Code actions
 
