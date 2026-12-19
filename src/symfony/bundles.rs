@@ -1,4 +1,5 @@
 //! The service IDs and container parameters the installed bundles declare.
+//! Their translation catalogues are read by `super::translations`.
 //!
 //! A bundle declares its services where the application's configuration
 //! never sees them: in the files under its own `Resources/config/` (or the
@@ -328,12 +329,9 @@ fn is_bundle_class(fqn: &str, uri: &str) -> bool {
 }
 
 impl Backend {
-    /// What the installed bundles declare.
-    pub(crate) fn symfony_bundle_declarations(&self) -> Arc<BundleDeclarations> {
-        let mut known = self.symfony.bundle_declarations.lock();
-        if let Some(known) = known.as_ref() {
-            return Arc::clone(known);
-        }
+    /// The files the classes of the installed bundles are declared in,
+    /// sorted.
+    pub(super) fn vendor_bundle_class_files(&self) -> Vec<PathBuf> {
         let prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let mut class_files: Vec<PathBuf> = self
             .symbols
@@ -350,7 +348,16 @@ impl Backend {
             .collect();
         class_files.sort_unstable();
         class_files.dedup();
+        class_files
+    }
 
+    /// What the installed bundles declare.
+    pub(crate) fn symfony_bundle_declarations(&self) -> Arc<BundleDeclarations> {
+        let mut known = self.symfony.bundle_declarations.lock();
+        if let Some(known) = known.as_ref() {
+            return Arc::clone(known);
+        }
+        let class_files = self.vendor_bundle_class_files();
         let mut paths: Vec<PathBuf> = class_files
             .iter()
             .flat_map(|class_file| bundle_files(class_file))
@@ -380,6 +387,7 @@ impl Backend {
     /// Forget what the installed bundles declare, once they changed.
     pub(crate) fn forget_symfony_bundle_declarations(&self) {
         *self.symfony.bundle_declarations.lock() = None;
+        self.forget_symfony_bundle_catalogues();
         self.forget_sylius_resource_declarations();
     }
 
@@ -388,27 +396,39 @@ impl Backend {
     pub(crate) fn visit_bundle_declarations(
         &self,
         kind: StringKeyKind,
-        mut visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
+        visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
     ) {
-        if !matches!(
-            kind,
-            StringKeyKind::ServiceId | StringKeyKind::ContainerParameter
-        ) || !self.is_symfony_project()
-        {
+        if !self.is_symfony_project() {
             return;
         }
-        let bundles = self.symfony_bundle_declarations();
-        for (uri, map) in &bundles.files {
-            for span in &map.spans {
-                if let SymbolKind::StringKey {
-                    kind: span_kind,
-                    key,
-                    ..
-                } = &span.kind
-                    && *span_kind == kind
-                {
-                    visit(uri, map, span.start, span.end, key);
-                }
+        match kind {
+            StringKeyKind::ServiceId | StringKeyKind::ContainerParameter => {
+                visit_declared(&self.symfony_bundle_declarations().files, kind, visit);
+            }
+            StringKeyKind::SymfonyTranslation => {
+                visit_declared(&self.symfony_bundle_catalogues(), kind, visit);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Visit every `kind` name the maps of `files` declare.
+fn visit_declared(
+    files: &[(String, Arc<SymbolMap>)],
+    kind: StringKeyKind,
+    mut visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
+) {
+    for (uri, map) in files {
+        for span in &map.spans {
+            if let SymbolKind::StringKey {
+                kind: span_kind,
+                key,
+                ..
+            } = &span.kind
+                && *span_kind == kind
+            {
+                visit(uri, map, span.start, span.end, key);
             }
         }
     }

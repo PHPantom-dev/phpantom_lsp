@@ -27,6 +27,8 @@ pub(crate) struct SymfonyState {
     pub(super) container_index: container::ContainerIndexState,
     /// The Sylius resources the bundles and the application configure.
     pub(super) sylius: sylius::SyliusState,
+    /// The catalogues the installed bundles ship.
+    pub(super) bundle_catalogues: translations::BundleCatalogues,
     /// The translation domains an undeclared key is reported in.
     pub(super) judged_translation_domains: translations::JudgedDomains,
     /// The form types and type extensions the installed packages declare.
@@ -251,7 +253,8 @@ impl Backend {
     }
 
     /// The catalogues that declare the translation domain `domain`, each
-    /// located at its start.
+    /// located at its start: the project's own, or else the ones the
+    /// installed bundles ship.
     pub(crate) fn symfony_domain_locations(&self, domain: &str) -> Vec<Location> {
         let mut uris: Vec<String> = self
             .declarations
@@ -261,6 +264,15 @@ impl Backend {
             .filter(|uri| translations::catalogue_domain(uri) == Some(domain))
             .cloned()
             .collect();
+        if uris.is_empty() && self.is_symfony_project() {
+            uris.extend(
+                self.symfony_bundle_catalogues()
+                    .iter()
+                    .map(|(uri, _)| uri)
+                    .filter(|uri| translations::catalogue_domain(uri) == Some(domain))
+                    .cloned(),
+            );
+        }
         uris.sort_unstable();
         uris.iter()
             .filter_map(|uri| crate::util::parse_url(uri))

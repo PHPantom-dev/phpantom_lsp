@@ -14,15 +14,20 @@
 //! `resname` (`name` in XLIFF 2) or else its source text.  A template reads
 //! a key through the `trans` filter, in the domain the filter names or
 //! else the template's `trans_default_domain`.
+//!
+//! The project's catalogues are in the workspace index.  The ones the
+//! installed bundles ship are not, so they are read from disk once (see
+//! [`Backend::symfony_bundle_catalogues`]), and a key the project declares
+//! too is the project's: its catalogue overrides the bundle's.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 use super::resources::yaml_mapping_key;
 use crate::Backend;
-use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolMap, SymbolSpan};
 use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
 
 /// The domain a message is looked up in when the call names none.
@@ -109,13 +114,19 @@ pub(crate) fn catalogue_domain(uri: &str) -> Option<&str> {
 /// any format.  An ICU catalogue (`messages+intl-icu`) belongs to the domain
 /// it is named after.
 fn catalogue_file_domain(name: &str) -> Option<&str> {
+    catalogue_file_parts(name).map(|(domain, _)| domain)
+}
+
+/// The domain and the locale of a catalogue file named
+/// `<domain>.<locale>.<format>` (see [`catalogue_file_domain`]).
+fn catalogue_file_parts(name: &str) -> Option<(&str, &str)> {
     let (rest, _format) = name.rsplit_once('.')?;
-    let (domain, _locale) = rest.rsplit_once('.')?;
+    let (domain, locale) = rest.rsplit_once('.')?;
     let domain = ["+intl-icu", "%2Bintl-icu", "%2bintl-icu"]
         .iter()
         .find_map(|suffix| domain.strip_suffix(suffix))
         .unwrap_or(domain);
-    is_domain_name(domain).then_some(domain)
+    is_domain_name(domain).then_some((domain, locale))
 }
 
 /// The translation-key spans of one catalogue, sorted by offset.
@@ -200,9 +211,9 @@ pub(crate) fn is_translation_setup_uri(uri: &str) -> bool {
         || matches!(name, "composer.json" | "composer.lock" | "installed.json")
 }
 
-/// Visit every catalogue file under `dir`, at any depth, with its domain
-/// and whether it is in a format this reads.
-fn visit_catalogue_files(dir: &Path, visit: &mut impl FnMut(&str, bool)) {
+/// Visit every catalogue file under `dir`, at any depth, with its path, its
+/// domain and locale, and whether it is in a format this reads.
+fn visit_catalogue_files(dir: &Path, visit: &mut impl FnMut(&Path, &str, &str, bool)) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -218,11 +229,11 @@ fn visit_catalogue_files(dir: &Path, visit: &mut impl FnMut(&str, bool)) {
         let Some(name) = name.to_str() else {
             continue;
         };
-        if let Some(domain) = catalogue_file_domain(name) {
+        if let Some((domain, locale)) = catalogue_file_parts(name) {
             let read = name
                 .rsplit_once('.')
                 .is_some_and(|(_, format)| is_read_format(format));
-            visit(domain, read);
+            visit(&entry.path(), domain, locale, read);
         }
     }
 }
@@ -238,7 +249,7 @@ fn shipped_domains(vendor: &Path, domains: &mut Vec<String>) -> bool {
             continue;
         };
         for dir in PACKAGE_CATALOGUE_DIRS {
-            visit_catalogue_files(&root.join(dir), &mut |domain, _| {
+            visit_catalogue_files(&root.join(dir), &mut |_, domain, _, _| {
                 domains.push(domain.to_string());
             });
         }
@@ -404,7 +415,7 @@ impl Backend {
                 return Vec::new();
             }
             for dir in dirs {
-                visit_catalogue_files(&dir, &mut |domain, is_read| {
+                visit_catalogue_files(&dir, &mut |_, domain, _, is_read| {
                     let into = if is_read { &mut read } else { &mut unread };
                     into.push(domain.to_string());
                 });
@@ -414,6 +425,109 @@ impl Backend {
         read.dedup();
         read.retain(|domain| !unread.contains(domain) && !shipped.contains(domain));
         read
+    }
+}
+
+// ─── The installed bundles' catalogues ──────────────────────────────────────
+
+/// Catalogue files, each by its URI, with the translation-key spans it
+/// declares.
+pub(crate) type CatalogueMaps = Arc<[(String, Arc<SymbolMap>)]>;
+
+/// The catalogues of the installed bundles, each with its translation-key
+/// spans, once read (see [`Backend::symfony_bundle_catalogues`]).
+#[derive(Default)]
+pub(crate) struct BundleCatalogues {
+    /// Held while they are read, so the workers that ask at once read them
+    /// once.
+    cached: Mutex<Option<CatalogueMaps>>,
+}
+
+/// The catalogue files the bundle whose class is at `class_file` ships, in
+/// one locale of each domain: English when it ships one, else the first by
+/// name.  A bundle that translates its messages into dozens of languages
+/// declares the same keys in each, so one locale names them all.
+fn bundle_catalogue_files(class_file: &Path) -> Vec<PathBuf> {
+    let Some(dir) = class_file.parent() else {
+        return Vec::new();
+    };
+    let mut dirs = vec![dir.join("Resources/translations"), dir.join("translations")];
+    // A bundle laid out the modern way keeps its class under `src/` and its
+    // catalogues at the package's root.
+    if dir.file_name().is_some_and(|name| name == "src")
+        && let Some(root) = dir.parent()
+    {
+        dirs.push(root.join("translations"));
+    }
+    let mut found: Vec<(String, String, PathBuf)> = Vec::new();
+    for dir in &dirs {
+        visit_catalogue_files(dir, &mut |path, domain, locale, is_read| {
+            if is_read {
+                found.push((domain.to_string(), locale.to_string(), path.to_path_buf()));
+            }
+        });
+    }
+    found.sort_unstable();
+    let mut files = Vec::new();
+    for domain in found.chunk_by(|a, b| a.0 == b.0) {
+        let locale = domain
+            .iter()
+            .find(|(_, locale, _)| locale == "en")
+            .unwrap_or(&domain[0])
+            .1
+            .as_str();
+        files.extend(
+            domain
+                .iter()
+                .filter(|(_, other, _)| other == locale)
+                .map(|(_, _, path)| path.clone()),
+        );
+    }
+    files
+}
+
+impl Backend {
+    /// The catalogues the installed bundles ship beside their classes,
+    /// each with the keys it declares, sorted by URI.  Read from disk the
+    /// first time they are asked for, and kept until the dependencies
+    /// change.
+    pub(crate) fn symfony_bundle_catalogues(&self) -> CatalogueMaps {
+        let mut cached = self.symfony.bundle_catalogues.cached.lock();
+        if let Some(catalogues) = cached.as_ref() {
+            return Arc::clone(catalogues);
+        }
+        let mut paths: Vec<PathBuf> = self
+            .vendor_bundle_class_files()
+            .iter()
+            .flat_map(|class_file| bundle_catalogue_files(class_file))
+            .collect();
+        paths.sort_unstable();
+        paths.dedup();
+        let catalogues: CatalogueMaps = paths
+            .iter()
+            .filter_map(|path| {
+                let content = crate::util::read_file_to_string(path).ok()?;
+                let uri = crate::util::path_to_uri(path);
+                let spans = catalogue_spans(&uri, &content);
+                if spans.is_empty() {
+                    return None;
+                }
+                let map = SymbolMap {
+                    spans,
+                    source_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
+                    ..SymbolMap::default()
+                };
+                Some((uri, Arc::new(map)))
+            })
+            .collect();
+        *cached = Some(Arc::clone(&catalogues));
+        catalogues
+    }
+
+    /// Forget the installed bundles' catalogues, once the dependencies
+    /// changed.
+    pub(crate) fn forget_symfony_bundle_catalogues(&self) {
+        *self.symfony.bundle_catalogues.cached.lock() = None;
     }
 }
 

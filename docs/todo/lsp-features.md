@@ -1701,30 +1701,6 @@ a file created by a copy or a generator is left alone.
 
 ---
 
-## F100. Translation keys from a bundle's catalogues
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$translator->trans('sylius.installer.settings.timezone_help');
-// vendor/sylius/sylius/src/Sylius/Bundle/CoreBundle/Resources/translations/messages.en.yml
-```
-
-Keys complete, navigate and hover only from catalogues in the workspace's
-own files (`catalogue_spans` in `src/symfony/translations.rs`). For
-installed packages `shipped_domains` records which domains they ship, so
-that their keys are not reported as unknown, but the keys themselves are
-not read, so a bundle's messages have no completion or go-to-definition.
-
-Read the catalogues of installed bundles (`Resources/translations/` and
-`translations/` beside the bundle class) once after indexing, with the
-project's own entry winning over a bundle's. Sylius alone installs 2,614
-catalogue files; Tusk PHP keeps only one locale (English when present) of
-a domain shipped in many, which takes Sylius to 82 files (6727dda,
-`internal/framework/symfony/bundle_catalog_test.go`).
-
----
-
 ## F101. A bundle's own Twig templates under its namespace
 
 **Impact: Medium · Complexity: Low-Medium**

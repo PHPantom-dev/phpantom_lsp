@@ -381,11 +381,24 @@ impl Backend {
             return self.symfony_domain_locations(key);
         }
         let mut found: Vec<(String, u32, u32)> = Vec::new();
-        self.visit_declarations(kind, |uri, _, start, end, declared| {
+        let mut collect = |uri: &str, _: &SymbolMap, start, end, declared: &str| {
             if declared == key {
                 found.push((uri.to_string(), start, end));
             }
-        });
+        };
+        if kind == StringKeyKind::SymfonyTranslation {
+            // The project's own catalogues override a bundle's message.
+            let mut declared_by_project = false;
+            self.visit_project_declarations(kind, |uri, map, start, end, declared| {
+                declared_by_project |= declared == key;
+                collect(uri, map, start, end, declared);
+            });
+            if !declared_by_project {
+                self.visit_bundle_declarations(kind, collect);
+            }
+        } else {
+            self.visit_declarations(kind, collect);
+        }
 
         // Visited file by file, so each file's text is read once.
         let mut locations = Vec::with_capacity(found.len());

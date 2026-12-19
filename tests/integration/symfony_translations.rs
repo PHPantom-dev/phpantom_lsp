@@ -516,3 +516,127 @@ async fn only_the_directories_the_translator_loads_tell_which_domains_are_judged
         vec!["Unknown translation key 'demo.card' in domain 'admin'".to_string()]
     );
 }
+
+/// An installed bundle that ships its catalogues in two places and in
+/// several locales.
+const BUNDLE: &[(&str, &str)] = &[
+    (
+        "vendor/composer/installed.json",
+        r#"{ "packages": [ {
+    "name": "acme/shop-bundle",
+    "install-path": "../acme/shop-bundle",
+    "autoload": { "psr-4": { "Acme\\ShopBundle\\": "src/" } }
+} ] }"#,
+    ),
+    (
+        "vendor/acme/shop-bundle/src/AcmeShopBundle.php",
+        "<?php\nnamespace Acme\\ShopBundle;\nfinal class AcmeShopBundle {}\n",
+    ),
+    (
+        "vendor/acme/shop-bundle/translations/messages.en.yaml",
+        "shop:\n    cart: Cart\n    checkout: Checkout\ndemo:\n    title: Shop demo\n",
+    ),
+    (
+        "vendor/acme/shop-bundle/translations/messages.fr.yaml",
+        "shop:\n    panier: Panier\n",
+    ),
+    (
+        "vendor/acme/shop-bundle/src/Resources/translations/flashes.de.yaml",
+        "shop:\n    saved: Gespeichert\n",
+    ),
+];
+
+#[cfg(feature = "twig")]
+#[tokio::test]
+async fn a_bundles_catalogues_declare_keys_the_project_does_not() {
+    let consumer = r#"<?php
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+function label(TranslatorInterface $translator): void {
+    $translator->trans('shop.');
+    $translator->trans('shop.cart');
+    $translator->trans('demo.title');
+    $translator->trans('shop.saved', [], 'flashes');
+}
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<(&str, &str)> = STUBS
+        .iter()
+        .chain(BUNDLE)
+        .copied()
+        .chain([
+            ("composer.json", COMPOSER),
+            ("translations/messages.en.yaml", MESSAGES_YAML),
+            ("src/consumer.php", consumer),
+        ])
+        .collect();
+    for (path, content) in &files {
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, content).unwrap();
+    }
+    let backend = Backend::new_test();
+    crate::common::initialize_with_options(&backend, dir.path(), None).await;
+    let consumer_uri = uri_for(&dir, "src/consumer.php");
+    open_document(&backend, &consumer_uri, "php", consumer).await;
+    let project_messages = uri_for(&dir, "translations/messages.en.yaml");
+    open_document(&backend, &project_messages, "yaml", MESSAGES_YAML).await;
+    let installed = |path: &str| {
+        Uri::from_file_path(dunce::canonicalize(dir.path().join(path)).unwrap()).unwrap()
+    };
+    let bundle_messages = installed("vendor/acme/shop-bundle/translations/messages.en.yaml");
+    let bundle_flashes =
+        installed("vendor/acme/shop-bundle/src/Resources/translations/flashes.de.yaml");
+
+    // Only the English catalogue of a domain shipped in several locales is
+    // read, so the French one's key is not offered.
+    let labels = completion_labels(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "trans('shop.')", 12),
+    )
+    .await;
+    assert_eq!(
+        labels,
+        vec!["shop.cart".to_string(), "shop.checkout".to_string()]
+    );
+
+    let found = definitions(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "trans('shop.cart')", 8),
+    )
+    .await;
+    assert_eq!(found, vec![(bundle_messages.clone(), 1)]);
+
+    // A domain shipped in one locale is read in that one.
+    let found = definitions(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "trans('shop.saved'", 8),
+    )
+    .await;
+    assert_eq!(found, vec![(bundle_flashes.clone(), 1)]);
+    let found = definitions(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "'flashes'", 2),
+    )
+    .await;
+    assert_eq!(found, vec![(bundle_flashes, 0)]);
+
+    // The project's own entry overrides the bundle's.
+    let found = definitions(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "trans('demo.title')", 8),
+    )
+    .await;
+    assert_eq!(found, vec![(project_messages, 1)]);
+
+    let hover = hover_on(&backend, &consumer_uri, consumer, "shop.cart").await;
+    assert!(
+        hover.contains("vendor/acme/shop-bundle/translations/messages.en.yaml"),
+        "{hover}"
+    );
+}
