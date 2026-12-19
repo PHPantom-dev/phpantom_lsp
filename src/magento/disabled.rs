@@ -1170,3 +1170,19 @@ pub(crate) fn block_lookup_type(
 ) -> Option<PhpType> {
     None
 }
+
+pub(crate) fn try_resolve_extension_attributes_type(
+    _method_name: &str,
+    _owners: &[Arc<ClassInfo>],
+    _ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    None
+}
+
+pub(crate) fn extension_attributes_call_type(
+    _method_name: &str,
+    _receiver: &[ResolvedType],
+    _ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    None
+}

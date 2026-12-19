@@ -303,6 +303,14 @@ pub(super) fn resolve_named_member_call<'b>(
         return result;
     }
 
+    // `$this->_getExtensionAttributes()` on a Magento extensible model:
+    // typed by the extension interface of the class it is called on.
+    if let Some(result) =
+        crate::magento::try_resolve_extension_attributes_type(method_name, &owner_classes, ctx)
+    {
+        return result;
+    }
+
     // A load on an entity storage `getStorage()` tagged with its entity
     // class.  The entity type rides on the receiver's type argument, not on
     // any owner class.

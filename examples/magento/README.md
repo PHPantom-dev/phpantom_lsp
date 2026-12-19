@@ -32,6 +32,12 @@ the module, the theme, and the files beside this README is git-ignored.
   `AbstractDb`. In `Model/Config.php`, complete after
   `$this->scopeConfig->`. In `Plugin/CartLimit.php`, go to the definition
   of `getItemsCount()`, which lands in core's `Quote`.
+- Core's docblocks that are looser than the call are corrected. In
+  `app/code/Acme/Shop/Model/ResourceModel/Cart.php`, hover `$select`: the
+  chain keeps Magento's `Select`, though core declares `from()` and
+  `where()` to return the `Zend_Db_Select` it extends. In
+  `Controller/Cart/Checkout.php`, the message manager takes the `Phrase`
+  that `__()` returns, where core's docblock says `string`.
 - The classes Magento generates are known before `generated/` holds
   them. In `app/code/Acme/Shop/Model/CartRepository.php`, hover `create()`
   on the `CartFactory`, which returns a `Cart`, or go to the definition of
@@ -306,17 +312,12 @@ the module, the theme, and the files beside this README is git-ignored.
 
 ## Not yet supported
 
-Magento support is tracked in `docs/todo/magento.md`. Until those items
-ship, `phpantom_lsp analyze --project-root examples/magento --no-colour
-examples/magento/app examples/magento/assertions.php` reports these 5
-diagnostics, all of them in the module's PHP, and nothing else: the
-templates are analysed too, and report nothing. (Analysing
-the whole folder also checks `setup/`, Magento's installer, which Composer
-deploys beside the module.)
-
-- The resource model passes a `Zend_Db_Select` to `fetchCol()`, since
-  `Select`'s fluent methods return their parent class.
-- The controllers pass a `Phrase` where core's docblocks say `string`.
+Magento support is tracked in `docs/todo/magento.md`. None of the gaps
+left there shows in this module: `phpantom_lsp analyze --project-root
+examples/magento --no-colour examples/magento/app
+examples/magento/assertions.php` reports nothing, the templates included.
+(Analysing the whole folder also checks `setup/`, Magento's installer,
+which Composer deploys beside the module.)
 
 ## Runtime assertions
 

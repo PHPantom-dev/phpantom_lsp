@@ -35,6 +35,9 @@ class Cart extends AbstractDb
     public function getOpenCartIds(int $customerId): array
     {
         $connection = $this->getConnection();
+        // Try: hover $select, or complete after the last where(): the chain
+        // keeps Magento's Select, though core declares from() and where() to
+        // return Zend_Db_Select, the class it extends.
         $select = $connection->select()
             ->from($this->getMainTable(), ['cart_id'])
             ->where('customer_id = ?', $customerId)

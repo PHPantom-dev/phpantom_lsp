@@ -20,14 +20,27 @@
 //! made generic over its two result factories, and the backend's binds them
 //! to what the admin area hands it.
 //!
+//! The rest port the corrected copies of core classes PHPStan's Magento
+//! extension ships, and the `@template`s core's development branch has
+//! added since the releases. `Zend_Db_Select`'s fluent methods declare
+//! `Zend_Db_Select` and return `$this`, so a chain on Magento's `Select`
+//! keeps its class. The escaper returns an array of strings for an array
+//! and a string otherwise, and it, the message manager, and a message take
+//! a `Phrase` (what `__()` returns) where they declare `string`, since each
+//! casts it, as do a page title and the admin area's breadcrumbs.
+//! `StoreInterface` gains the `getBaseUrl()` its one implementation has,
+//! and `ButtonList::update()` takes any value. A layout's `createBlock()`,
+//! `addBlock()`, and `getBlockSingleton()` and a template's `helper()`
+//! return the class they are named.
+//!
 //! Each correction is keyed on the exact FQN, and leaves alone a
 //! declaration that no longer looks the way it is corrected for.
 
 use std::sync::Arc;
 
 use crate::atom::atom;
-use crate::php_type::{PhpType, UndecidedReading};
-use crate::types::ClassInfo;
+use crate::php_type::{PhpType, TypeKind, UndecidedReading};
+use crate::types::{ClassInfo, MethodInfo, ParameterInfo};
 
 use super::classes::{method_index, update_method_at};
 
@@ -104,10 +117,370 @@ pub(super) fn patch(class: &mut ClassInfo) -> bool {
         RESULT_FACTORY => patch_result_factory(class),
         FRAMEWORK_ABSTRACT_ACTION => patch_framework_action(class),
         FRAMEWORK_ACTION => patch_framework_action_subclass(class),
-        "Magento\\Backend\\App\\AbstractAction" => patch_backend_action(class),
+        "Magento\\Backend\\App\\AbstractAction" => {
+            patch_backend_action(class);
+            accept_stringable(class, "_addBreadcrumb", "$label");
+            accept_stringable(class, "_addBreadcrumb", "$title");
+        }
+        ZEND_DB_SELECT => patch_fluent_select(class),
+        "Magento\\Framework\\Escaper" => patch_escaper(class),
+        "Magento\\Framework\\Message\\ManagerInterface"
+        | "Magento\\Framework\\Message\\Manager" => {
+            for method in MESSAGE_ADDERS {
+                accept_stringable(class, method, "$message");
+            }
+            accept_stringable(class, "addException", "$alternativeText");
+            accept_stringable(class, "addExceptionMessage", "$alternativeText");
+        }
+        "Magento\\Framework\\Message\\MessageInterface"
+        | "Magento\\Framework\\Message\\AbstractMessage" => {
+            accept_stringable(class, "setText", "$text");
+        }
+        "Magento\\Framework\\View\\Page\\Title" => {
+            accept_stringable(class, "set", "$title");
+            accept_stringable(class, "append", "$suffix");
+            accept_stringable(class, "prepend", "$prefix");
+        }
+        "Magento\\Backend\\Block\\Widget" => {
+            accept_stringable(class, "_addBreadcrumb", "$label");
+            accept_stringable(class, "_addBreadcrumb", "$title");
+        }
+        "Magento\\Backend\\Model\\View\\Result\\Page" => {
+            accept_stringable(class, "addBreadcrumb", "$label");
+            accept_stringable(class, "addBreadcrumb", "$title");
+        }
+        "Magento\\Store\\Api\\Data\\StoreInterface" => add_method(
+            class,
+            "getBaseUrl",
+            &[
+                (
+                    "$type",
+                    "string",
+                    "\\Magento\\Framework\\UrlInterface::URL_TYPE_LINK",
+                ),
+                ("$secure", "bool|null", "null"),
+            ],
+            "string",
+        ),
+        "Magento\\Backend\\Block\\Widget\\Button\\ButtonList" => patch_button_update(class),
+        "Magento\\Framework\\View\\LayoutInterface" => {
+            patch_block_factories(class, BLOCK_INTERFACE);
+        }
+        "Magento\\Framework\\View\\Layout" => patch_block_factories(class, ABSTRACT_BLOCK),
+        "Magento\\Framework\\View\\TemplateEngine\\Php" => {
+            make_named_generic(
+                class,
+                "helper",
+                "$className",
+                ABSTRACT_HELPER,
+                &[ABSTRACT_HELPER],
+            );
+        }
         _ => return false,
     }
     true
+}
+
+const ZEND_DB_SELECT: &str = "Zend_Db_Select";
+
+/// `Zend_Db_Select`'s fluent methods declare the class and return `$this`,
+/// so Magento's `Select` loses its own methods after the first call.
+///
+/// Every method that declares exactly `Zend_Db_Select` returns `$this`
+/// (directly or through `_join()`), so each becomes `static`.
+fn patch_fluent_select(class: &mut ClassInfo) {
+    for idx in 0..class.methods.len() {
+        let declares_class = class.methods[idx]
+            .return_type
+            .as_ref()
+            .is_some_and(|ty| ty.is_named(ZEND_DB_SELECT));
+        if declares_class && class.methods[idx].native_return_type.is_none() {
+            update_method_at(class, idx, |method| {
+                method.return_type = Some(PhpType::parse("static"));
+            });
+        }
+    }
+}
+
+/// What the escaper casts to a string: what the development branch's
+/// `escapeHtml()` declares, `Phrase` included.
+const CASTABLE_TO_STRING: &str = "string|int|float|Stringable";
+
+/// The escaper's methods that cast the one value they escape.
+const ESCAPER_CASTS: &[(&str, &str)] = &[
+    ("escapeHtmlAttr", "$string"),
+    ("escapeUrl", "$string"),
+    ("encodeUrlParam", "$string"),
+    ("escapeJs", "$string"),
+    ("escapeCss", "$string"),
+    ("escapeXssInUrl", "$data"),
+];
+
+/// `escapeHtml()` and `escapeJsQuote()` return an array of strings for an
+/// array and a string otherwise, and the escaper's methods escape anything
+/// they can cast to a string.
+///
+/// A method is left alone when its value is no longer declared as the
+/// release does, or when it already declares a conditional return.
+fn patch_escaper(class: &mut ClassInfo) {
+    let per_value = PhpType::parse("($data is array ? string[] : string)");
+    for method in ["escapeHtml", "escapeJsQuote"] {
+        let Some(idx) = method_index(class, method) else {
+            continue;
+        };
+        let declared = &class.methods[idx];
+        if declared.conditional_return().is_some()
+            || declared
+                .parameters
+                .first()
+                .is_none_or(|p| p.name != "$data")
+            || !declared
+                .return_type
+                .as_ref()
+                .is_some_and(is_string_or_array)
+        {
+            continue;
+        }
+        let html = method == "escapeHtml";
+        let per_value = per_value.clone();
+        update_method_at(class, idx, |method| {
+            method.extras_mut().conditional_return = Some(per_value);
+            if html && let Some(data) = method.parameters.make_mut().first_mut() {
+                data.type_hint = Some(PhpType::parse(&format!(
+                    "{CASTABLE_TO_STRING}|array<{CASTABLE_TO_STRING}>"
+                )));
+            }
+        });
+    }
+    for (method, param) in ESCAPER_CASTS {
+        widen_string_param(class, method, param, CASTABLE_TO_STRING);
+    }
+}
+
+/// Whether `ty` is the `string|array` a release's escaper declares.
+fn is_string_or_array(ty: &PhpType) -> bool {
+    let TypeKind::Union(members) = ty.kind() else {
+        return false;
+    };
+    members.len() == 2
+        && members.iter().any(|m| m.is_string_type())
+        && members.iter().any(PhpType::is_array_like)
+}
+
+/// The message manager's methods that add a message from its text.
+const MESSAGE_ADDERS: &[&str] = &[
+    "addError",
+    "addWarning",
+    "addNotice",
+    "addSuccess",
+    "addErrorMessage",
+    "addWarningMessage",
+    "addNoticeMessage",
+    "addSuccessMessage",
+];
+
+/// `$param` of `method` takes a `Stringable` (a `Phrase`) as well as the
+/// `string` it declares, as the development branch declares it.
+fn accept_stringable(class: &mut ClassInfo, method: &str, param: &str) {
+    widen_string_param(class, method, param, "string|Stringable");
+}
+
+/// Retype `$param` of `method` as `wider` when it is declared `string` (or
+/// `string|null`, which stays nullable) in a docblock only.
+fn widen_string_param(class: &mut ClassInfo, method: &str, param: &str, wider: &str) {
+    let Some(idx) = method_index(class, method) else {
+        return;
+    };
+    let Some(at) = class.methods[idx]
+        .parameters
+        .iter()
+        .position(|p| p.name == param)
+    else {
+        return;
+    };
+    let declared = &class.methods[idx].parameters[at];
+    if declared.native_type_hint.is_some()
+        || !declared.type_hint.as_ref().is_some_and(is_docblock_string)
+    {
+        return;
+    }
+    let nullable = declared.type_hint.as_ref().is_some_and(|ty| {
+        matches!(ty.kind(), TypeKind::Nullable(_)) || ty.union_members().iter().any(|m| m.is_null())
+    });
+    let wider = if nullable {
+        PhpType::parse(&format!("{wider}|null"))
+    } else {
+        PhpType::parse(wider)
+    };
+    update_method_at(class, idx, |method| {
+        method.parameters.make_mut()[at].type_hint = Some(wider);
+    });
+}
+
+/// Whether `ty` is `string`, `?string`, or `string|null`.
+fn is_docblock_string(ty: &PhpType) -> bool {
+    if ty.is_string_type() {
+        return true;
+    }
+    let TypeKind::Union(members) = ty.kind() else {
+        return false;
+    };
+    members.len() == 2
+        && members.iter().any(PhpType::is_string_type)
+        && members.iter().any(PhpType::is_null)
+}
+
+/// Declare `name(params): returns` on an interface that leaves out a member
+/// every implementation has.
+///
+/// Each parameter is its name, type, and default value. The method is
+/// virtual, as an `@method` tag declares it, but a class implementing the
+/// interface is still reported when it leaves it out, so only a member
+/// every implementation really has belongs here. Left alone when the
+/// interface already declares it.
+fn add_method(class: &mut ClassInfo, name: &str, params: &[(&str, &str, &str)], returns: &str) {
+    if class.get_method_ci(name).is_some() {
+        return;
+    }
+    let mut method = MethodInfo::virtual_method(name, Some(returns));
+    method.parameters = params
+        .iter()
+        .map(|(param, ty, default)| ParameterInfo {
+            name: atom(param),
+            is_required: false,
+            type_hint: Some(PhpType::parse(ty)),
+            native_type_hint: None,
+            description: None,
+            default_value: Some((*default).to_string()),
+            is_variadic: false,
+            is_reference: false,
+            closure_this_type: None,
+            param_out_type: None,
+            callable_invocation: None,
+            expected_values: None,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    class.methods.make_mut().push(Arc::new(method));
+}
+
+/// `ButtonList::update()` sets any property of a button, a release's
+/// docblock says only to a `string`.
+fn patch_button_update(class: &mut ClassInfo) {
+    let Some(idx) = method_index(class, "update") else {
+        return;
+    };
+    let Some(at) = class.methods[idx]
+        .parameters
+        .iter()
+        .position(|p| p.name == "$data")
+    else {
+        return;
+    };
+    let declared = &class.methods[idx].parameters[at];
+    if declared.native_type_hint.is_some()
+        || !declared
+            .type_hint
+            .as_ref()
+            .is_some_and(PhpType::is_string_type)
+    {
+        return;
+    }
+    update_method_at(class, idx, |method| {
+        method.parameters.make_mut()[at].type_hint = Some(PhpType::mixed());
+    });
+}
+
+const BLOCK_INTERFACE: &str = "Magento\\Framework\\View\\Element\\BlockInterface";
+const ABSTRACT_BLOCK: &str = "Magento\\Framework\\View\\Element\\AbstractBlock";
+const ABSTRACT_HELPER: &str = "Magento\\Framework\\App\\Helper\\AbstractHelper";
+
+/// A layout's `createBlock()`, `addBlock()`, and `getBlockSingleton()`
+/// return the block class they are named, bounded by `bound`.
+///
+/// `addBlock()` also takes the block itself, which it returns.
+/// `Layout::getBlockSingleton()` declares an `AbstractHelper` in the
+/// releases, which is a slip: it returns the block.
+fn patch_block_factories(class: &mut ClassInfo, bound: &str) {
+    let declared: &[&str] = &[BLOCK_INTERFACE, ABSTRACT_BLOCK];
+    make_named_generic(class, "createBlock", "$type", bound, declared);
+    make_named_generic(class, "addBlock", "$block", bound, declared);
+    make_named_generic(
+        class,
+        "getBlockSingleton",
+        "$type",
+        bound,
+        &[BLOCK_INTERFACE, ABSTRACT_BLOCK, ABSTRACT_HELPER],
+    );
+}
+
+/// The template a block or helper factory binds from the name it is given.
+const NAMED_TEMPLATE: &str = "T";
+
+/// `$method(Foo::class)` returns a `Foo`, which is a `bound`.
+///
+/// `$param` takes a `class-string<T>` or any other string (a virtual type,
+/// a name built at runtime), which binds nothing and leaves the call
+/// returning the `bound`. A parameter the release declares to take an
+/// object as well (`addBlock()`'s) takes a `T` as well.
+///
+/// Left alone when the method no longer takes `$param` first, types it
+/// natively, already declares templates, or declares a return type other
+/// than one of `declared`.
+fn make_named_generic(
+    class: &mut ClassInfo,
+    method: &str,
+    param: &str,
+    bound: &str,
+    declared: &[&str],
+) {
+    let Some(idx) = method_index(class, method) else {
+        return;
+    };
+    let method = &class.methods[idx];
+    let Some(first) = method.parameters.first() else {
+        return;
+    };
+    let takes_object = first.type_hint.as_ref().is_some_and(|ty| {
+        ty.union_members()
+            .iter()
+            .any(|member| declared.iter().any(|name| member.is_named(name)))
+    });
+    if first.name != param
+        || first.native_type_hint.is_some()
+        || !first
+            .type_hint
+            .as_ref()
+            .is_none_or(|ty| ty.is_string_type() || takes_object)
+        || !method.template_params().is_empty()
+        || !method
+            .return_type
+            .as_ref()
+            .is_some_and(|ty| declared.iter().any(|name| ty.is_named(name)))
+    {
+        return;
+    }
+    let param = first.name;
+    let template = atom(NAMED_TEMPLATE);
+    let mut accepted = vec![
+        PhpType::class_string(Some(PhpType::named(template))),
+        PhpType::string(),
+    ];
+    if takes_object {
+        accepted.push(PhpType::named(template));
+    }
+    update_method_at(class, idx, |method| {
+        if let Some(first) = method.parameters.make_mut().first_mut() {
+            first.type_hint = Some(PhpType::union(accepted));
+        }
+        method.return_type = Some(PhpType::named(template));
+        let extras = method.extras_mut();
+        extras.template_params.push(template);
+        extras
+            .template_param_bounds
+            .insert(template, PhpType::named(atom(bound)));
+        extras.template_bindings.push((template, param));
+    });
 }
 
 /// `$method(Foo::class)` returns a `Foo`.

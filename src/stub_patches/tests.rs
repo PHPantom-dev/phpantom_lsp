@@ -842,3 +842,188 @@ fn query_builder_closures_that_get_no_query_are_left_alone() {
         }
     }
 }
+
+/// A Magento class `fqn` declaring one method `name` with `params`, each a
+/// name and the docblock type it is given, returning `return_type`.
+fn magento_class(
+    fqn: &str,
+    name: &str,
+    params: &[(&str, &str)],
+    return_type: Option<&str>,
+) -> ClassInfo {
+    let mut class = empty_class(fqn);
+    let mut method = crate::types::MethodInfo::virtual_method(name, return_type);
+    method.is_virtual = false;
+    method.parameters = params
+        .iter()
+        .map(|(name, ty)| crate::types::ParameterInfo {
+            native_type_hint: None,
+            ..param(name, ty)
+        })
+        .collect::<Vec<_>>()
+        .into();
+    class.methods.make_mut().push(std::sync::Arc::new(method));
+    class
+}
+
+#[test]
+fn magento_zend_db_select_fluent_methods_return_static() {
+    let mut class = magento_class("Zend_Db_Select", "where", &[], Some("Zend_Db_Select"));
+    let assemble = crate::types::MethodInfo::virtual_method("assemble", Some("string|null"));
+    class.methods.make_mut().push(std::sync::Arc::new(assemble));
+
+    apply_third_party_class_patches(&mut class);
+
+    assert_eq!(class.methods[0].return_type, Some(PhpType::parse("static")));
+    assert_eq!(
+        class.methods[1].return_type,
+        Some(PhpType::parse("string|null"))
+    );
+}
+
+#[test]
+fn magento_messages_take_a_phrase() {
+    let mut class = magento_class(
+        "Magento\\Framework\\Message\\ManagerInterface",
+        "addErrorMessage",
+        &[("$message", "string"), ("$group", "string|null")],
+        Some("Magento\\Framework\\Message\\ManagerInterface"),
+    );
+    let mut exception = magento_class(
+        "Magento\\Framework\\Message\\ManagerInterface",
+        "addExceptionMessage",
+        &[
+            ("$exception", "Exception"),
+            ("$alternativeText", "string|null"),
+        ],
+        None,
+    );
+    class
+        .methods
+        .make_mut()
+        .push(exception.methods.make_mut().remove(0));
+
+    apply_third_party_class_patches(&mut class);
+
+    let params = &class.methods[0].parameters;
+    assert_eq!(
+        params[0].type_hint,
+        Some(PhpType::parse("string|Stringable"))
+    );
+    assert_eq!(params[1].type_hint, Some(PhpType::parse("string|null")));
+    assert_eq!(
+        class.methods[1].parameters[1].type_hint,
+        Some(PhpType::parse("string|Stringable|null"))
+    );
+}
+
+#[test]
+fn magento_messages_declared_otherwise_are_left_alone() {
+    for (declared, native) in [("string|\\Stringable", false), ("string", true)] {
+        let mut class = magento_class(
+            "Magento\\Framework\\Message\\MessageInterface",
+            "setText",
+            &[("$text", declared)],
+            Some("$this"),
+        );
+        if native {
+            class.methods.make_mut()[0] = std::sync::Arc::new({
+                let mut method = (*class.methods[0]).clone();
+                method.parameters.make_mut()[0].native_type_hint = Some(PhpType::parse("string"));
+                method
+            });
+        }
+
+        apply_third_party_class_patches(&mut class);
+
+        assert_eq!(
+            class.methods[0].parameters[0].type_hint,
+            Some(PhpType::parse(declared)),
+            "{declared} {native}"
+        );
+    }
+}
+
+#[test]
+fn magento_escaper_returns_strings_for_an_array_and_a_string_otherwise() {
+    let mut class = magento_class(
+        "Magento\\Framework\\Escaper",
+        "escapeHtml",
+        &[("$data", "string|array"), ("$allowedTags", "array|null")],
+        Some("string|array"),
+    );
+
+    apply_third_party_class_patches(&mut class);
+
+    let method = &class.methods[0];
+    assert_eq!(
+        method.conditional_return().map(|c| c.to_string()),
+        Some("$data is array ? array<string> : string".to_string())
+    );
+    assert_eq!(
+        method.parameters[0].type_hint,
+        Some(PhpType::parse(
+            "string|int|float|Stringable|array<string|int|float|Stringable>"
+        ))
+    );
+}
+
+#[test]
+fn magento_escaper_that_core_already_narrowed_is_left_alone() {
+    let declared = "($data is array ? string[] : string)";
+    let mut class = magento_class(
+        "Magento\\Framework\\Escaper",
+        "escapeHtml",
+        &[("$data", "string|int|float|\\Stringable|array")],
+        Some(declared),
+    );
+
+    apply_third_party_class_patches(&mut class);
+
+    let method = &class.methods[0];
+    assert!(method.conditional_return().is_none());
+    assert_eq!(method.return_type, Some(PhpType::parse(declared)));
+    assert_eq!(
+        method.parameters[0].type_hint,
+        Some(PhpType::parse("string|int|float|\\Stringable|array"))
+    );
+}
+
+#[test]
+fn magento_store_interface_gains_its_base_url() {
+    let mut store = empty_class("Magento\\Store\\Api\\Data\\StoreInterface");
+    apply_third_party_class_patches(&mut store);
+    let added = store.get_method("getBaseUrl").expect("getBaseUrl added");
+    assert!(added.is_virtual);
+    assert_eq!(added.return_type, Some(PhpType::parse("string")));
+    assert_eq!(added.parameters.len(), 2);
+    assert!(added.parameters.iter().all(|p| !p.is_required));
+}
+
+#[test]
+fn magento_layout_creates_the_block_it_is_named() {
+    let mut class = magento_class(
+        "Magento\\Framework\\View\\LayoutInterface",
+        "addBlock",
+        &[(
+            "$block",
+            "string|Magento\\Framework\\View\\Element\\AbstractBlock",
+        )],
+        Some("Magento\\Framework\\View\\Element\\BlockInterface"),
+    );
+
+    apply_third_party_class_patches(&mut class);
+
+    let method = &class.methods[0];
+    assert_eq!(method.return_type, Some(PhpType::parse("T")));
+    assert_eq!(
+        method.parameters[0].type_hint,
+        Some(PhpType::parse("class-string<T>|string|T"))
+    );
+    assert_eq!(
+        method.template_param_bounds().get(&atom("T")),
+        Some(&PhpType::parse(
+            "Magento\\Framework\\View\\Element\\BlockInterface"
+        ))
+    );
+}

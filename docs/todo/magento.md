@@ -7,7 +7,9 @@ module's folder, each theme's parent chain, and the area a file belongs
 to), and builds the classes Magento generates (`ProductFactory`,
 `Product\Proxy`) from the classes they are generated for
 (`src/magento/generated.rs`). The object manager returns the class it is
-asked for, and the result factory the class its `TYPE_*` constant names.
+asked for, and the result factory the class its `TYPE_*` constant names,
+and core's docblocks that are looser than the call are corrected as they
+load (`src/stub_patches/magento.rs`).
 The `di.xml` files are read for their preferences, virtual types,
 constructor arguments, and plugins (`src/magento/di.rs`,
 `src/magento/di_document.rs`, `src/magento/plugins.rs`), the
@@ -124,67 +126,35 @@ within the same impact tier.
 
 ---
 
-## MG10. Magento core's docblocks that are too loose
+## MG33. Members an interface lacks, looked up on its preference
 
-**Impact: Medium-High · Complexity: Low**
+**Impact: Medium-High · Complexity: Medium-High**
 
 ```php
-$select = $connection->select()->from('sales_order')->where('state = ?', $state);
+public function execute()
+{
+    $data = $this->getRequest()->getPostValue();   // RequestInterface
+}
 ```
 
-`Magento\Framework\DB\Select` inherits `from()`, `join*()`, `where()`,
-`group()`, `order()`, and the rest from `Zend_Db_Select`, whose docblocks
-return `Zend_Db_Select`, so a chain loses Magento's own methods after the
-first call. PHPStan's extension ships corrected copies of a few core
-classes for this (its `src/Magento/` folder): `Select`'s fluent methods,
-`Escaper::escapeHtml()` returning `string[]` for an array and `string`
-otherwise, and members missing from `RequestInterface`, the message
-manager's interfaces, `StoreInterface`, and `ButtonList`. Port each
-correction to `src/stub_patches/` as Drupal's are, keyed on the exact FQN
-and left alone when core's declaration has changed. In core's baseline
-these are 316 `Zend_Db_Select`s passed where a `Select` is expected and
-511 members missing on `RequestInterface` (`getPost()`, `getPostValue()`,
-`isPost()`, `isAjax()`, …). `Http` declares those, so they are reported
-only with `subtype-members` on, but they still complete nothing and end
-the chain they start.
+`RequestInterface` declares only what every request has, the console's
+included, so `getPost()`, `getPostValue()`, `isPost()`, `isAjax()`, and
+the rest of the HTTP request's members are missing on it: 511 times in
+core's baseline. `Http` declares them, so they are reported only with
+`subtype-members` on, but they still complete nothing and end the chain
+they start. A stub patch cannot fix this soundly: PHPStan's extension adds
+`setDispatched()` to the interface, which `App\Console\Request` does not
+implement, and the HTTP members are the same.
 
-Core also passes a `Phrase` (what `__()` returns) wherever its docblocks
-say `string`: page titles (`Title::set()`, `prepend()`), breadcrumbs,
-exception and message helpers, 204 times in its baseline. PHP takes it,
-since those parameters have no native type and `Phrase` is `Stringable`,
-and PHPStan without the extension reports them too. Decide whether to
-correct each such method or to accept a `Stringable` object for a
-`string` that only a docblock declares.
-
-`AbstractExtensibleModel::_getExtensionAttributes()` returns an
-`ExtensionAttributesInterface`, which every extensible model's
-`getExtensionAttributes()` returns as its own `FooExtensionInterface`, so
-each such getter is reported as returning a wider type than it declares:
-91 in core's baseline, and the same in any module whose models follow the
-pattern. Type the call by the extension interface of the class it is made
-on, as Magento's extension attributes factory creates it.
-
-A template's `$this->helper(Foo::class)` returns the helper it names.
-Core's development branch declares that with a `@template` on
-`TemplateEngine\Php::helper()`, but the release ElasticSuite installs
-(2.4.8-p5) returns only `AbstractHelper`, so each member of the helper is
-reported as unknown: 3 in its baseline. The same branch gives
-`LayoutInterface::createBlock()`, `addBlock()`, and `getBlockSingleton()`
-a `@template` too, where the release returns a `BlockInterface`, so
-`$this->getLayout()->createBlock(Renderer::class)->setTemplate(…)` knows
-nothing of the block it made (14 such calls in ElasticSuite). Port the
-`@template`s to the releases that lack them.
-
-For `RequestInterface` and the other interfaces `di.xml` gives a
-preference, Tusk PHP has a broader answer than a patch per interface
-(24efa08, `resolve.go` `preferredMember`): a member the interface lacks
-is looked up on the classes preferred for it, most likely first, and
-only when the receiver is an interface. PHPantom already reads the
-preferences for hover and go-to-implementation, so the data is there.
-Weigh it against the patches: it covers every interface with a
-preference, but it also reaches subtype-only members (in core it found a
-`getForceApplyDiscountToParentItem` that only the concrete product types
-declare).
+Tusk PHP's answer (24efa08, `resolve.go` `preferredMember`) is broader: a
+member the interface lacks is looked up on the classes `di.xml` prefers
+for it, most likely first, and only when the receiver is an interface.
+PHPantom already reads the preferences for hover and
+go-to-implementation, so the data is there. It covers every interface
+with a preference, but it also reaches subtype-only members (in core it
+found a `getForceApplyDiscountToParentItem` that only the concrete product
+types declare), so decide whether such a member completes and types the
+chain while staying reported under `subtype-members`, or is accepted.
 
 ---
 

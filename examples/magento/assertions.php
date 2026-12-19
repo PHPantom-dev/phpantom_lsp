@@ -50,6 +50,7 @@ use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Data\Argument\InterpreterInterface;
+use Magento\Framework\DB\Select;
 use Magento\Framework\Escaper;
 use Magento\Framework\Event\Config\Converter as EventsConverter;
 use Magento\Cron\Model\Config\Converter\Xml as CrontabConverter;
@@ -202,6 +203,9 @@ check('The foreign key references customer_entity.entity_id', $foreignKey?->getA
 check("Magento_Customer's etc/db_schema.xml declares customer_entity.entity_id", xpathNode(__DIR__ . '/vendor/magento/module-customer/etc/db_schema.xml', "/schema/table[@name='customer_entity']/column[@name='entity_id']") !== null);
 check("Magento_Quote's etc/db_schema.xml declares quote", xpathNode(__DIR__ . '/vendor/magento/module-quote/etc/db_schema.xml', "/schema/table[@name='quote']") !== null);
 check('The resource model reads the quote table', str_contains((string) file_get_contents("$module/Model/ResourceModel/Cart.php"), "getTable('quote')"));
+$select = (new ReflectionClass(Select::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty(Zend_Db_Select::class, '_parts'))->setValue($select, (new ReflectionClass(Zend_Db_Select::class))->getStaticPropertyValue('_partsInit'));
+check("Zend_Db_Select's fluent methods return the Select they are called on", $select->from('acme_cart', ['cart_id'])->group('customer_id')->order('cart_id') === $select);
 check('CartInterface names its columns', CartInterface::CART_ID === 'cart_id' && CartInterface::CUSTOMER_ID === 'customer_id' && CartInterface::STATUS === 'status');
 
 $collection = (new ReflectionClass(CartCollection::class))->newInstanceWithoutConstructor();

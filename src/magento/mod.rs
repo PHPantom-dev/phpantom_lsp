@@ -91,7 +91,9 @@ pub(crate) mod xml_names;
 
 #[cfg(feature = "magento")]
 pub(crate) use calls::{
-    block_data_type, block_lookup_type, try_resolve_block_data_type, try_resolve_block_lookup_type,
+    block_data_type, block_lookup_type, extension_attributes_call_type,
+    try_resolve_block_data_type, try_resolve_block_lookup_type,
+    try_resolve_extension_attributes_type,
 };
 #[cfg(feature = "magento")]
 pub(crate) use extraction::{

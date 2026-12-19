@@ -447,6 +447,8 @@ mod magento_acl_resources;
 #[cfg(feature = "magento")]
 mod magento_config_paths;
 #[cfg(feature = "magento")]
+mod magento_core_docblocks;
+#[cfg(feature = "magento")]
 mod magento_data_fixtures;
 #[cfg(feature = "magento")]
 mod magento_data_objects;
