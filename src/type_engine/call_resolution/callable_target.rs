@@ -166,7 +166,26 @@ impl Backend {
 
         let mut target = resolved_types
             .iter()
-            .find_map(|rt| Self::method_target_on_receiver(rt, method_name, rctx, args_text))?;
+            .find_map(|rt| Self::method_target_on_receiver(rt, method_name, rctx, args_text))
+            .or_else(|| {
+                // A method a Magento interface lacks is the one of the class
+                // `di.xml` prefers for it.
+                let backend = rctx.file.backend?;
+                resolved_types.iter().find_map(|rt| {
+                    let preferred = backend.magento_preferred_method_owner(
+                        rt.class_info.as_ref()?,
+                        method_name,
+                        rctx.file.class_loader,
+                        rctx.resolved_class_cache,
+                    )?;
+                    Self::method_target_on_receiver(
+                        &ResolvedType::from_arc(preferred),
+                        method_name,
+                        rctx,
+                        args_text,
+                    )
+                })
+            })?;
 
         // The call returns nothing only if every receiver that answers it,
         // through the method itself or `__call`, returns nothing.

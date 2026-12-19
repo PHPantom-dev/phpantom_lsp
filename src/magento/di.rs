@@ -800,7 +800,11 @@ impl Backend {
             }
         } else if uri.ends_with("/module.xml") {
             self.magento.di.forget_order();
+        } else {
+            return;
         }
+        // An interface's preferences add their methods to its completions.
+        self.member_completion_cache.lock().clear();
     }
 
     /// Whether `name` is a virtual type some `di.xml` declares.

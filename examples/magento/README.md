@@ -69,7 +69,11 @@ the module, the theme, and the files beside this README is git-ignored.
   reported.
 - `di.xml` says which class runs. In `app/code/Acme/Shop/Model/Checkout.php`,
   hover `CartRepositoryInterface`, which names the class its preference
-  gives, or go to its implementation. In `etc/di.xml`, go to the definition
+  gives, or go to its implementation. In `Controller/Cart/Checkout.php`,
+  hover `getPostValue()`, which `RequestInterface` lacks: it is the method
+  of core's `Request\Http`, the class `app/etc/di.xml` prefers for the
+  interface, and its definition is where `Http` inherits it from. In
+  `etc/di.xml`, go to the definition
   of an argument's name (`logger`), which lands on the constructor
   parameter it fills, complete inside `name=""`, or rename the parameter in
   PHP and see the argument follow. An argument the constructor does not

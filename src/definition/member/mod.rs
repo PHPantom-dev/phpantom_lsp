@@ -261,6 +261,18 @@ impl Backend {
             }
             _ => {}
         }
+        if matches!(
+            mctx.access_hint,
+            MemberAccessHint::MethodCall | MemberAccessHint::Unknown
+        ) && mctx.access_kind == AccessKind::Arrow
+        {
+            candidates = self.with_magento_preferred_method_owners(
+                candidates,
+                mctx.member_name,
+                class_loader,
+                Some(&self.resolved_class_cache),
+            );
+        }
         let first = candidates.first()?;
 
         let lookup = MemberLookup {

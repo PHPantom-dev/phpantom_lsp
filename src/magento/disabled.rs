@@ -91,6 +91,34 @@ impl Backend {
         Vec::new()
     }
 
+    pub(crate) fn magento_preferred_method_owner(
+        &self,
+        _class: &ClassInfo,
+        _name: &str,
+        _class_loader: &ResolvedClassLoader<'_>,
+        _cache: Option<&crate::virtual_members::ResolvedClassCache>,
+    ) -> Option<Arc<ClassInfo>> {
+        None
+    }
+
+    pub(crate) fn with_magento_preferred_method_owners(
+        &self,
+        candidates: Vec<Arc<ClassInfo>>,
+        _name: &str,
+        _class_loader: &ResolvedClassLoader<'_>,
+        _cache: Option<&crate::virtual_members::ResolvedClassCache>,
+    ) -> Vec<Arc<ClassInfo>> {
+        candidates
+    }
+
+    pub(crate) fn with_magento_preferred_classes(
+        &self,
+        candidates: Vec<Arc<ClassInfo>>,
+        _class_loader: &ResolvedClassLoader<'_>,
+    ) -> Vec<Arc<ClassInfo>> {
+        candidates
+    }
+
     pub(crate) fn magento_name_definitions(
         &self,
         _kind: StringKeyKind,

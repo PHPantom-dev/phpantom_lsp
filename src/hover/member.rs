@@ -410,6 +410,14 @@ impl Backend {
             }
             _ => {}
         }
+        if kind == MemberRefKind::Method && !is_static {
+            candidates = self.with_magento_preferred_method_owners(
+                candidates,
+                member_name,
+                &resolved_class_loader,
+                Some(&self.resolved_class_cache),
+            );
+        }
 
         // Collect hover results from all union candidates,
         // deduplicating by declaring class so that a member

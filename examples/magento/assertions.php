@@ -435,6 +435,10 @@ $frontendRoutes = (new RoutesConverter())->convert(dom("$module/etc/frontend/rou
 check('etc/frontend/routes.xml maps the front name acme to Acme_Shop', ($frontendRoutes['standard']['routes']['acme']['frontName'] ?? null) === 'acme' && in_array('Acme_Shop', $frontendRoutes['standard']['routes']['acme']['modules'] ?? [], true));
 check('acme/cart/index is Acme\Shop\Controller\Cart\Index, a GET action', is_subclass_of(CartIndex::class, HttpGetActionInterface::class));
 check('acme/cart/checkout is Acme\Shop\Controller\Cart\Checkout, a POST action', is_subclass_of(CheckoutAction::class, HttpPostActionInterface::class));
+$appDi = (new DiMapper($rawArguments))->convert(dom(__DIR__ . '/app/etc/di.xml'));
+check('app/etc/di.xml prefers Request\Http for RequestInterface', ($appDi['preferences'][\Magento\Framework\App\RequestInterface::class] ?? null) === \Magento\Framework\App\Request\Http::class);
+check('Request\Http has getPostValue(), which RequestInterface lacks', method_exists(\Magento\Framework\App\Request\Http::class, 'getPostValue') && !method_exists(\Magento\Framework\App\RequestInterface::class, 'getPostValue'));
+check('The checkout action reads the cart ID with getPostValue()', str_contains((string) file_get_contents("$module/Controller/Cart/Checkout.php"), "\$this->request->getPostValue('id')"));
 
 $adminRoutes = (new RoutesConverter())->convert(dom("$module/etc/adminhtml/routes.xml"));
 check('etc/adminhtml/routes.xml maps the front name acme_shop to Acme_Shop', ($adminRoutes['admin']['routes']['acme_shop']['frontName'] ?? null) === 'acme_shop' && in_array('Acme_Shop', $adminRoutes['admin']['routes']['acme_shop']['modules'] ?? [], true));

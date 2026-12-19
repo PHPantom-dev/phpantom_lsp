@@ -723,6 +723,14 @@ fn patch_reflection_is_subclass_of(class: &mut ClassInfo) {
 fn patch_reflection_class(class: &mut ClassInfo) {
     patch_reflection_is_subclass_of(class);
 
+    // Optional in PHP, where leaving it out throws for a missing property;
+    // the stubs give it no default, which makes it look required.
+    with_method_mut(class, "getStaticPropertyValue", |method| {
+        if let Some(default) = method.parameters.make_mut().get_mut(1) {
+            default.is_required = false;
+        }
+    });
+
     with_method_mut(class, "getInterfaceNames", |method| {
         method.return_type = Some(PhpType::parse("list<class-string>"));
     });

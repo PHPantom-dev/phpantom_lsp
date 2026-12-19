@@ -31,7 +31,10 @@ class Checkout implements HttpPostActionInterface
     {
         $redirect = $this->redirectFactory->create();
         try {
-            $this->checkout->checkout((int) $this->request->getParam('id'));
+            // Try: hover getPostValue(), or go to its definition.
+            // RequestInterface lacks it, but app/etc/di.xml prefers core's
+            // Request\Http for the interface, and that class has it.
+            $this->checkout->checkout((int) $this->request->getPostValue('id'));
             $this->messageManager->addSuccessMessage(__('Thank you for your order.'));
             // Try: go to the definition of the path, which lands on core's
             // Magento\Checkout\Controller\Onepage\Success.

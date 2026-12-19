@@ -28,6 +28,8 @@
 //! and a string otherwise, and it, the message manager, and a message take
 //! a `Phrase` (what `__()` returns) where they declare `string`, since each
 //! casts it, as do a page title and the admin area's breadcrumbs.
+//! A GraphQL resolver's `$context` is the GraphQL module's context, which
+//! is what Magento passes it.
 //! `StoreInterface` gains the `getBaseUrl()` its one implementation has,
 //! and `ButtonList::update()` takes any value. A layout's `createBlock()`,
 //! `addBlock()`, and `getBlockSingleton()` and a template's `helper()`
@@ -163,6 +165,7 @@ pub(super) fn patch(class: &mut ClassInfo) -> bool {
             "string",
         ),
         "Magento\\Backend\\Block\\Widget\\Button\\ButtonList" => patch_button_update(class),
+        "Magento\\Framework\\GraphQl\\Query\\ResolverInterface" => patch_resolver_context(class),
         "Magento\\Framework\\View\\LayoutInterface" => {
             patch_block_factories(class, BLOCK_INTERFACE);
         }
@@ -314,6 +317,39 @@ fn widen_string_param(class: &mut ClassInfo, method: &str, param: &str, wider: &
     };
     update_method_at(class, idx, |method| {
         method.parameters.make_mut()[at].type_hint = Some(wider);
+    });
+}
+
+const RESOLVER_CONTEXT: &str = "Magento\\Framework\\GraphQl\\Query\\Resolver\\ContextInterface";
+
+/// The context Magento's GraphQL endpoint hands every resolver.
+const QUERY_CONTEXT: &str = "Magento\\GraphQl\\Model\\Query\\ContextInterface";
+
+/// A resolver's `$context` is declared as the framework's context, whose
+/// `di.xml` preference is a deprecated class, but what Magento passes it is
+/// the GraphQL module's context, which declares the extension attributes
+/// the modules add (the store, the customer).
+fn patch_resolver_context(class: &mut ClassInfo) {
+    let Some(idx) = method_index(class, "resolve") else {
+        return;
+    };
+    let Some(at) = class.methods[idx]
+        .parameters
+        .iter()
+        .position(|p| p.name == "$context")
+    else {
+        return;
+    };
+    let declared = &class.methods[idx].parameters[at];
+    if !declared
+        .type_hint
+        .as_ref()
+        .is_none_or(|ty| ty.is_named(RESOLVER_CONTEXT))
+    {
+        return;
+    }
+    update_method_at(class, idx, |method| {
+        method.parameters.make_mut()[at].type_hint = Some(PhpType::named(atom(QUERY_CONTEXT)));
     });
 }
 

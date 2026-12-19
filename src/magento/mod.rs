@@ -59,6 +59,8 @@ pub(crate) mod object_types;
 #[cfg(feature = "magento")]
 pub(crate) mod plugins;
 #[cfg(feature = "magento")]
+mod preferred_members;
+#[cfg(feature = "magento")]
 pub(crate) mod project;
 #[cfg(feature = "magento")]
 pub(crate) mod references;

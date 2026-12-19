@@ -481,6 +481,37 @@ impl UnknownMemberPass<'_> {
             return (MemberCheckResult::Break, diagnostics);
         }
 
+        // ── The class `di.xml` prefers for an interface declares it ─
+        // That class is what Magento injects for the interface, so the
+        // method types the chain, but it is not one the interface promises.
+        if access.is_method_call
+            && !access.is_static
+            && let Some((owner, preferred)) = resolved_classes.iter().find_map(|class| {
+                let preferred = self.backend.magento_preferred_method_owner(
+                    class,
+                    access.member_name,
+                    self.class_loader(),
+                    Some(&self.backend.resolved_class_cache),
+                )?;
+                Some((class.fqn(), preferred.fqn()))
+            })
+        {
+            if self.report_subtype_members {
+                diagnostics.push(make_diagnostic(
+                    range,
+                    DiagnosticSeverity::Hint,
+                    SUBTYPE_MEMBER_CODE,
+                    format!(
+                        "{} {} not found, but {}, which di.xml prefers for it, declares it",
+                        access.kind_title(),
+                        access.spelled(Some(&owner)),
+                        preferred,
+                    ),
+                ));
+            }
+            return (MemberCheckResult::Ok, diagnostics);
+        }
+
         // ── A subtype declares it ───────────────────────────────────
         // The object may well be that subtype, so the access is not known
         // to fail.  It stays a broken chain: the subject's type is right,

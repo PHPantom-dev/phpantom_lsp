@@ -578,9 +578,25 @@ pub(super) fn resolve_named_member_call<'b>(
         .map(|lookup| lookup as super::ArgWalkerTypes<'_>);
 
     for (idx, owner) in owner_classes.iter().enumerate() {
+        // A method a Magento interface lacks is the one of the class
+        // `di.xml` prefers for it, whose type the receiver's says nothing of.
+        let preferred = if is_static {
+            None
+        } else {
+            ctx.file.backend.and_then(|backend| {
+                backend.magento_preferred_method_owner(
+                    owner,
+                    method_name,
+                    ctx.file.class_loader,
+                    ctx.resolved_class_cache,
+                )
+            })
+        };
+        let owner = preferred.as_ref().unwrap_or(owner);
         let receiver_type = receiver_resolved
             .get(idx)
             .or_else(|| receiver_resolved.first())
+            .filter(|_| preferred.is_none())
             .map(|rt| &rt.type_string);
         let projected = projection.and_then(|method| {
             collection_property_return(owner, receiver_type, method, &arg_refs, &rctx)

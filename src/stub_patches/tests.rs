@@ -419,6 +419,21 @@ fn reflection_class_leaves_an_already_non_null_return_alone() {
 }
 
 #[test]
+fn reflection_static_property_value_default_is_optional() {
+    let mut class = empty_class("ReflectionClass");
+    let mut method =
+        crate::types::MethodInfo::virtual_method("getStaticPropertyValue", Some("mixed"));
+    method.parameters = vec![param("$name", "string"), param("$default", "mixed")].into();
+    class.methods.make_mut().push(std::sync::Arc::new(method));
+
+    apply_class_stub_patches(&mut class);
+
+    let params = &class.methods[0].parameters;
+    assert!(params[0].is_required);
+    assert!(!params[1].is_required);
+}
+
+#[test]
 fn phar_set_stub_length_is_optional() {
     for name in ["Phar", "PharData"] {
         let mut class = empty_class(name);
@@ -879,6 +894,46 @@ fn magento_zend_db_select_fluent_methods_return_static() {
         class.methods[1].return_type,
         Some(PhpType::parse("string|null"))
     );
+}
+
+#[test]
+fn magento_resolvers_are_handed_the_graphql_modules_context() {
+    {
+        let fqn = "Magento\\Framework\\GraphQl\\Query\\ResolverInterface";
+        let mut class = magento_class(
+            fqn,
+            "resolve",
+            &[
+                (
+                    "$field",
+                    "Magento\\Framework\\GraphQl\\Config\\Element\\Field",
+                ),
+                (
+                    "$context",
+                    "Magento\\Framework\\GraphQl\\Query\\Resolver\\ContextInterface",
+                ),
+            ],
+            None,
+        );
+
+        apply_third_party_class_patches(&mut class);
+
+        let params = &class.methods[0].parameters;
+        assert_eq!(
+            params[1].type_hint,
+            Some(PhpType::parse(
+                "Magento\\GraphQl\\Model\\Query\\ContextInterface"
+            )),
+            "{fqn}"
+        );
+        assert_eq!(
+            params[0].type_hint,
+            Some(PhpType::parse(
+                "Magento\\Framework\\GraphQl\\Config\\Element\\Field"
+            )),
+            "{fqn}"
+        );
+    }
 }
 
 #[test]

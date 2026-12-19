@@ -820,6 +820,32 @@ impl Backend {
             }
         }
 
+        // A method a Magento interface lacks is the one of the class
+        // `di.xml` prefers for it, which the interface's template values
+        // say nothing of.
+        if !mr_ctx.is_static
+            && merged.get_method(method_name).is_none()
+            && let Some(backend) = mr_ctx.backend
+            && let Some(preferred) = backend.magento_preferred_method_owner(
+                class_info,
+                method_name,
+                class_loader,
+                mr_ctx.cache,
+            )
+        {
+            let no_template_values = HashMap::new();
+            let preferred_ctx = MethodReturnCtx {
+                template_subs: &no_template_values,
+                ..*mr_ctx
+            };
+            return Self::resolve_method_return_types_with_args(
+                &preferred,
+                method_name,
+                text_args,
+                &preferred_ctx,
+            );
+        }
+
         // ── Magic-method fallback ───────────────────────────────
         // Either the method was not found at all, or it was a virtual
         // method whose return type was absent or rejected by the

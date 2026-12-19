@@ -12,7 +12,9 @@ and core's docblocks that are looser than the call are corrected as they
 load (`src/stub_patches/magento.rs`).
 The `di.xml` files are read for their preferences, virtual types,
 constructor arguments, and plugins (`src/magento/di.rs`,
-`src/magento/di_document.rs`, `src/magento/plugins.rs`), the
+`src/magento/di_document.rs`, `src/magento/plugins.rs`), a method an
+interface lacks is looked up on the class its preference names
+(`src/magento/preferred_members.rs`), the
 `events.xml` files for the event names they attach observers to
 (`src/magento/events.rs`), and both for the names of plugins and observers,
 which lead to the declarations they replace
@@ -123,38 +125,6 @@ within the same impact tier.
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Impact** | **Critical**, **High**, **Medium-High**, **Medium**, **Low-Medium**, **Low**                                           |
 | **Complexity** | **Low** (mechanical/boilerplate, no design decisions), **Medium** (self-contained, follows an existing pattern), **Medium-High** (spans modules, some new design), **High** (shared/core subsystem, correctness or performance tradeoffs), **Very High** (cross-cutting architecture, wide blast radius) |
-
----
-
-## MG33. Members an interface lacks, looked up on its preference
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-```php
-public function execute()
-{
-    $data = $this->getRequest()->getPostValue();   // RequestInterface
-}
-```
-
-`RequestInterface` declares only what every request has, the console's
-included, so `getPost()`, `getPostValue()`, `isPost()`, `isAjax()`, and
-the rest of the HTTP request's members are missing on it: 511 times in
-core's baseline. `Http` declares them, so they are reported only with
-`subtype-members` on, but they still complete nothing and end the chain
-they start. A stub patch cannot fix this soundly: PHPStan's extension adds
-`setDispatched()` to the interface, which `App\Console\Request` does not
-implement, and the HTTP members are the same.
-
-Tusk PHP's answer (24efa08, `resolve.go` `preferredMember`) is broader: a
-member the interface lacks is looked up on the classes `di.xml` prefers
-for it, most likely first, and only when the receiver is an interface.
-PHPantom already reads the preferences for hover and
-go-to-implementation, so the data is there. It covers every interface
-with a preference, but it also reaches subtype-only members (in core it
-found a `getForceApplyDiscountToParentItem` that only the concrete product
-types declare), so decide whether such a member completes and types the
-chain while staying reported under `subtype-members`, or is accepted.
 
 ---
 

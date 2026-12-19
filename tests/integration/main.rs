@@ -487,6 +487,8 @@ mod magento_plugins;
 #[cfg(feature = "magento")]
 mod magento_preference_actions;
 #[cfg(feature = "magento")]
+mod magento_preferred_members;
+#[cfg(feature = "magento")]
 mod magento_return_types;
 #[cfg(feature = "magento")]
 mod magento_routes;

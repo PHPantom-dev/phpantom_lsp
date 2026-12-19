@@ -125,9 +125,16 @@ impl Backend {
                 uri,
                 Some(position),
                 || {
-                    let candidates = ResolvedType::into_arced_classes(resolved);
+                    let mut candidates = ResolvedType::into_arced_classes(resolved);
                     if candidates.is_empty() {
                         return vec![];
+                    }
+                    // What Magento injects for an interface is the class
+                    // `di.xml` prefers for it, whose methods come after the
+                    // interface's own.
+                    if target.access_kind == crate::AccessKind::Arrow {
+                        candidates =
+                            self.with_magento_preferred_classes(candidates, &resolved_class_loader);
                     }
 
                     // `parent::`, `self::`, and `static::` are syntactically
