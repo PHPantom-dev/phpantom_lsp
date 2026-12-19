@@ -368,6 +368,7 @@ impl Backend {
         // The declaring file's own map holds the parameter's token. A file the
         // engine keeps no map for (an embedded stub) leaves the label naming
         // no token, so it navigates to nothing rather than to a guess.
+        self.wake_dormant_files([&*uri]);
         let name_token = self.symbol_map_for(&uri).and_then(|map| {
             map.function_parameter_definition(name_offset, name.as_str())
                 .map(|def| def.token_range())

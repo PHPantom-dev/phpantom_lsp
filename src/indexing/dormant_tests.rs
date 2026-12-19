@@ -322,3 +322,37 @@ fn an_index_refresh_keeps_the_callers_of_an_already_open_view() {
             .contains("Item $item")
     );
 }
+
+#[test]
+fn a_named_argument_finds_its_parameter_in_a_sleeping_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = sleeping_workspace(dir.path());
+    let callee = dir.path().join("Service.php");
+    write_file(
+        &callee,
+        "<?php\nclass Service\n{\n    public function run(int $limit): void {}\n}\n",
+    );
+    let callee_uri = crate::util::path_to_uri(&callee);
+    backend.parse_paths_parallel_with_progress(&[(callee_uri.clone(), callee)], None);
+    assert!(backend.dormant_files.read().contains(&callee_uri));
+
+    let caller = uri(dir.path(), "Caller.php");
+    let source = "<?php\nfunction f(Service $s): void { $s->run(limit: 1); }\n";
+    backend
+        .open_files
+        .write()
+        .insert(caller.clone(), std::sync::Arc::new(source.to_string()));
+    backend.update_ast(&caller, source);
+    let column = source.lines().nth(1).unwrap().find("limit:").unwrap() as u32 + 1;
+    let locations = backend.resolve_definition(
+        &caller,
+        source,
+        tower_lsp_server::gen_lsp_types::Position::new(1, column),
+    );
+    assert_eq!(locations.len(), 1);
+    assert_eq!(locations[0].uri.as_str(), callee_uri);
+    assert_eq!(
+        locations[0].range.start,
+        tower_lsp_server::gen_lsp_types::Position::new(3, 28)
+    );
+}

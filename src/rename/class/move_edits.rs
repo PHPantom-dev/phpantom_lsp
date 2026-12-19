@@ -57,6 +57,7 @@ impl Backend {
         let content = self
             .get_file_content(&definition_uri)
             .ok_or_else(|| format!("Could not read the definition of `{old_fqn}`."))?;
+        self.wake_dormant_files([definition_uri.as_str()]);
         let symbol_map = self
             .symbol_map_for(&definition_uri)
             .ok_or_else(|| format!("Could not index the definition of `{old_fqn}`."))?;

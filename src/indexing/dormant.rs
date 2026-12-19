@@ -1,4 +1,4 @@
-//! Parse data the workspace index can release while retaining declarations and reference candidates.
+//! Files the workspace index reads and lets go of again.
 //!
 //! A package Composer installed outside the vendor directory (Drupal core
 //! and contributed extensions under the web root, say) is project code to
@@ -9,10 +9,20 @@
 //! leaves it costing little more than a vendor file.  A search that selects it
 //! parses it again ([`Backend::wake_dormant_files`]), and so does opening
 //! it in the editor.
+//!
+//! With `[indexing] sleep-workspace-files` the project's own closed files
+//! are treated the same way.
 
 use crate::Backend;
 
 impl Backend {
+    /// A test for whether a file may be put to sleep, judged by where it
+    /// lies: in a package Composer installed outside every vendor
+    /// directory, or, with `sleep-workspace-files`, anywhere in the
+    /// project's own code that is not a template.  The prefixes are read
+    /// once, so a batch asks it of every file without taking the locks
+    /// again.  [`Self::put_to_sleep`] adds the checks that depend on the
+    /// file's state.
     pub(super) fn dormancy_candidates(&self) -> impl Fn(&str) -> bool + '_ {
         let installed = self.workspace.installed_package_uri_prefixes.lock().clone();
         let enabled = !self.skip_reference_index
@@ -38,8 +48,21 @@ impl Backend {
         }
     }
 
-    /// Recheck eligibility after publication or a document close. A buffer
-    /// opened in the meantime takes precedence over the on-disk parse.
+    /// Drop what the index keeps resident for each of `uris` that may go
+    /// without it: a [dormancy candidate](Self::dormancy_candidates) that
+    /// is not open, declares nothing a framework index reads its symbol
+    /// map for, holds no WordPress hook, and neither is a template nor
+    /// renders a named view (Blade reads such a file's symbol map to type
+    /// the variables it hands the template).
+    ///
+    /// Its declarations stay in the class, function, and constant indexes,
+    /// and its entries in the reference index, so lookups and searches
+    /// still find it.  The eager pass leaves its classes unresolved until
+    /// something asks for them (see `eager_populate_resolved_classes`).
+    ///
+    /// The open-file check holds the open-file lock across the removal, so
+    /// a buffer the editor opens meanwhile keeps the state its own parse
+    /// publishes.
     pub(crate) fn put_to_sleep<'a>(&self, uris: impl IntoIterator<Item = &'a str>) {
         let eligible = self.dormancy_candidates();
         let candidates: Vec<_> = uris.into_iter().filter(|uri| eligible(uri)).collect();
