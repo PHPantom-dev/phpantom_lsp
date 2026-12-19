@@ -8256,6 +8256,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Project tools run on files opened during startup.</strong> PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.</li>
 <li><strong><code>fix</code> and <code>format</code> only rewrite the project's own files.</strong> Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An <code>[indexing] include</code> entry such as <code>../shared</code> is treated as library code, as documented, rather than as part of the project.</li>
 <li><strong><code>phpantom_lsp init</code> asks again for an invalid PHP version.</strong> Answering with quotes, such as <code>"8.3"</code>, wrote a config file that could not be loaded.</li>
+<li><strong>Semantic export treats calling a returned value like calling any other value.</strong> A call such as <code>$factory-&gt;make()()</code> is exported as a function call with no symbol, instead of as a call of a method named <code>make()</code>.</li>
 </ul>
 <h4 id="performance-and-stability">Performance and stability<a class="headerlink" href="#performance-and-stability" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8270,6 +8271,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <ul>
 <li><strong>A Magento playground.</strong> <code>examples/magento/</code> is a Magento 2.4 store with one module and one theme, for trying PHPantom on Magento code, with runtime checks of what the module declares and of the classes Magento generates for it. Benchmarks measure memory on a Magento store and completion on a store with many modules.</li>
 <li><strong>Laravel name and Blade completion benchmarks.</strong> CI measures completion of route, config, view, and translation names, and of variables and members in a Blade template typed by its signature. Contributed by @shuvroroy.</li>
+<li><strong>The semantic export tests pass again.</strong> A method called on a <code>new</code> expression, such as <code>(new Child())-&gt;shared()</code>, is exported with the method it reaches again. Contributed by @whallysson.</li>
 </ul>
 <h2 id="110-2026-11-24"><a href="https://github.com/PHPantom-dev/phpantom_lsp/compare/1.0.0...1.1.0">1.1.0</a> - 2026-11-24<a class="headerlink" href="#110-2026-11-24" title="Permanent link">&para;</a></h2>
 <h3 id="added_1">Added<a class="headerlink" href="#added_1" title="Permanent link">&para;</a></h3>
