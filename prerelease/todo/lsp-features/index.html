@@ -3212,21 +3212,6 @@ own templates (<code>templates/</code> beside the bundle's class, or the older
 go-to-definition or completion. Register each installed bundle's template
 directory as a root under its namespace (the bundle class name without
 <code>Bundle</code>), behind the app's override.</p>
-<hr />
-<h2 id="f102-sylius-resource-services">F102. Sylius resource services<a class="headerlink" href="#f102-sylius-resource-services" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="x">$promotion = $this-&gt;container-&gt;get('sylius.repository.promotion')-&gt;find($id);   // Promotion</span>
-</code></pre></div>
-<p>Sylius' ResourceBundle registers <code>sylius.repository.&lt;name&gt;</code>, <code>.factory</code>,
-<code>.manager</code> and <code>.controller</code> for each resource at compile time, from the
-<code>sylius_resource</code> configuration of the app and of the enabled bundles, so
-no service file declares them. Read the resources (the bundles'
-<code>DependencyInjection/Configuration.php</code> defaults, their
-<code>Resources/config</code> YAML, and the app's <code>config/packages</code>) and register
-the ids, the repository and factory carrying the model as a type
-argument so <code>find()</code> and <code>createNew()</code> are typed. Tusk PHP does this in
-<code>internal/framework/symfony/sylius_resources.go</code> (86be0eb). Sylius only,
-but its whole controller layer goes through these ids.</p>
 
 
 
