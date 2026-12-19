@@ -73,25 +73,7 @@ key write, or the `switch`, makes it converge.
 
 ## Type comparison
 
-### B1163. A closure is accepted where a string is expected
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param string $m */
-function s($m) {}
-function n(string $m) {}
-
-s(fn() => 1);   // not reported
-n(fn() => 1);   // not reported, and a TypeError at runtime
-```
-
-A `Closure` passed to a `string` parameter, native or documented, or to a
-union with `string` in it, is not reported, though `Closure` is final and
-has no `__toString()`. The same closure passed to a `Stringable` or
-`Countable` parameter is reported, so the gap is in how a closure compares
-with `string`, most likely the callable-string rule letting a string stand
-for a callable read the wrong way round.
+No outstanding items.
 
 ## Conditional return types
 

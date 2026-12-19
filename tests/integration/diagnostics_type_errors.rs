@@ -2983,6 +2983,34 @@ function test(): void {
     );
 }
 
+/// `Closure` is final and has no `__toString()`, so a closure never fits a
+/// `string` parameter, whether native, documented, or part of a union.
+#[test]
+fn type_error_for_closure_passed_to_string_param() {
+    let php = r#"<?php
+/** @param string $m */
+function documented($m): void {}
+function native(string $m): void {}
+function union(string|int $m): void {}
+
+function test(): void {
+    documented(fn() => 1);
+    native(function () { return 1; });
+    union(fn() => 1);
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Argument 1 ($m) expects string, got Closure(): 1",
+            "Argument 1 ($m) expects string, got Closure(): 1",
+            "Argument 1 ($m) expects string|int, got Closure(): 1",
+        ],
+    );
+}
+
 /// `array_reduce()`'s `TCarry` is bound by the initial value and by what
 /// the callback returns, so a `true` seed does not make the callback's own
 /// `bool` return too wide for the callable it is checked against.

@@ -632,6 +632,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type checking
 
+- **A closure passed where a string is expected is reported.** A closure handed to a `string` parameter, native or documented, or to a union holding `string`, is now reported, since PHP cannot convert it.
 - **An unknown property on an object shape names the shape.** The diagnostic now reads `object{id: string}::$emial` instead of naming an internal class.
 - **Classes declared inside an `if`.** The methods of a class declared under a guard such as `if (!class_exists('Foo'))` are now checked like any other class's, and no longer see the variables of the file's top level.
 - **Writes to `private(set)` and `protected(set)` properties are checked.** Writing a property from a scope its set-visibility excludes is reported, hover shows the modifier, completion leaves the property out where it is being assigned, and the code actions that promote a property to a constructor parameter keep it.
