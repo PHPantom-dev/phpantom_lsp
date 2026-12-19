@@ -31,5 +31,5 @@ function (): void {
 	$foo = new Foo(1);
 	//assertType('NestedGenericIncompleteConstructor\Foo<int, int>', $foo);
 	assertType('int', $foo->t);
-	assertType('int', $foo->u); // SKIP: a template bound that names another template leaks that template's name
+	assertType('int', $foo->u);
 };

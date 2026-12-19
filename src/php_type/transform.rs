@@ -1409,21 +1409,103 @@ impl PhpType {
                 PhpType::object_shape(entries)
             }
 
-            // A callable's own templates shadow the same names outside it.
-            TypeKind::Callable(c)
-                if c.templates
+            // A callable's own templates shadow the same names outside it,
+            // and are renamed where a value substituted in names one, so
+            // the value is not captured by them.
+            TypeKind::Callable(c) if !c.templates.is_empty() => {
+                let outer = if c
+                    .templates
                     .iter()
-                    .any(|t| subs.contains_key(t.name.as_str())) =>
-            {
-                let mut outer = subs.clone();
-                for t in &c.templates {
-                    outer.remove(t.name.as_str());
+                    .any(|t| subs.contains_key(t.name.as_str()))
+                {
+                    let mut outer = subs.clone();
+                    for t in &c.templates {
+                        outer.remove(t.name.as_str());
+                    }
+                    std::borrow::Cow::Owned(outer)
+                } else {
+                    std::borrow::Cow::Borrowed(subs)
+                };
+                match self.rename_captured_templates(c, &outer) {
+                    Some(renamed) => renamed.map_children(&|t| t.substitute(&outer)),
+                    None => self.map_children(&|t| t.substitute(&outer)),
                 }
-                self.map_children(&|t| t.substitute(&outer))
             }
 
             _ => self.map_children(&|t| t.substitute(subs)),
         }
+    }
+
+    /// This callable (`callable`) with each of its own templates that a value
+    /// in `subs` names renamed to a name nothing else uses: `T` becomes `T2`
+    /// in `Closure<T>(T): array{A, T}` when `A` is to be replaced by an
+    /// outer `T`, so the two stay apart. `None` when no value names one.
+    fn rename_captured_templates(
+        &self,
+        callable: &CallableType,
+        subs: &std::collections::HashMap<String, PhpType>,
+    ) -> Option<PhpType> {
+        let values: Vec<&PhpType> = subs
+            .iter()
+            .filter(|(key, _)| self.contains_name_matching(&|name| name == key.as_str()))
+            .map(|(_, value)| value)
+            .collect();
+        if values.is_empty() {
+            return None;
+        }
+        let named_by_value = |name: &str| {
+            values
+                .iter()
+                .any(|v| v.contains_name_matching(&|n| n == name))
+        };
+        let mut renames: std::collections::HashMap<String, PhpType> =
+            std::collections::HashMap::new();
+        let mut templates = callable.templates.clone();
+        for template in &mut templates {
+            if !named_by_value(&template.name) {
+                continue;
+            }
+            let fresh = (2..)
+                .map(|i| format!("{}{i}", template.name))
+                .find(|candidate| {
+                    !named_by_value(candidate)
+                        && !self.contains_name_matching(&|n| n == candidate.as_str())
+                        && !callable
+                            .templates
+                            .iter()
+                            .any(|t| t.name == candidate.as_str())
+                })?;
+            let fresh = crate::atom::atom(&fresh);
+            renames.insert(
+                template.name.to_string(),
+                PhpType::template_param(
+                    fresh,
+                    template.bound.clone().unwrap_or_else(PhpType::mixed),
+                ),
+            );
+            template.name = fresh;
+        }
+        if renames.is_empty() {
+            return None;
+        }
+        Some(PhpType::callable_type(CallableType {
+            kind: callable.kind,
+            params: callable
+                .params
+                .iter()
+                .map(|p| CallableParam {
+                    type_hint: p.type_hint.substitute(&renames),
+                    out_type: p.out_type.as_ref().map(|out| out.substitute(&renames)),
+                    ..p.clone()
+                })
+                .collect(),
+            return_type: callable
+                .return_type
+                .as_ref()
+                .map(|r| r.substitute(&renames)),
+            templates,
+            binding: callable.binding,
+        }))
     }
 
     /// Extract all class-like names from this type, recursively.

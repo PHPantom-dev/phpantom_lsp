@@ -312,8 +312,8 @@ namespace PsalmTest_template_star_projection_7 {
     $boxed = $relation->boxed();
 
     assertType('Model', $first);
-    assertType('Builder<*>', $self); // SKIP: PHPantom gives `Builder<mixed>`
-    assertType('Box<covariant Model>', $boxed); // SKIP: PHPantom gives `Box<mixed>`
+    assertType('Builder<*>', $self); // SKIP: PHPantom gives `Builder<Model>`
+    assertType('Box<covariant Model>', $boxed); // SKIP: PHPantom gives `Box<Model>`
 }
 
 // Test: starProjectionReadThroughACovariantMixinReadsTheBoundOfTheReceiver
@@ -348,7 +348,7 @@ namespace PsalmTest_template_star_projection_8 {
     $self = $many->self();
 
     assertType('Post', $first);
-    assertType('Box<Post>', $self); // SKIP: PHPantom gives `Box<mixed>`
+    assertType('Box<Post>', $self);
 }
 
 // Test: starProjectionInheritedThroughAWrappedImplementsKeepsTheStar
@@ -376,7 +376,7 @@ namespace PsalmTest_template_star_projection_9 {
      */
     function f(Box $any, Box $concrete): void {
         $inherited = $any->get();
-        assertType('Box<*>', $inherited); // SKIP: PHPantom gives `Box<mixed>`
+        assertType('Box<*>', $inherited); // SKIP: PHPantom gives `Box<object>`
         $known = $concrete->get();
         assertType('Box<stdClass>', $known);
     }

@@ -118,8 +118,11 @@ fn ancestor_generic_args(
         let Some(ancestor) = class_loader(Fqn::new(ancestor_name)) else {
             continue;
         };
-        let next_subs =
+        let mut next_subs =
             super::build_substitution_map(&super::ClassRef::Borrowed(cls), &ancestor, subs);
+        // A parent extended without saying what its templates are leaves
+        // them at their bounds, not at names only the parent declares.
+        super::fill_template_bounds(&ancestor, &mut next_subs);
         if let Some(args) =
             ancestor_generic_args(&ancestor, target, &next_subs, visited, class_loader)
         {

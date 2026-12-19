@@ -992,8 +992,8 @@ namespace PsalmTest_template_function_template_38 {
     $bare_then_null = two($callable, null);
 
     assertType('int', $nulls);
-    assertType('mixed', $null_then_bare); // SKIP: PHPantom gives `int`
-    assertType('mixed', $bare_then_null); // SKIP: PHPantom gives `int`
+    assertType('mixed', $null_then_bare);
+    assertType('mixed', $bare_then_null);
 }
 
 // Test: templateDefaultIgnoresWhatAnArgumentSaysAboutOtherTemplates

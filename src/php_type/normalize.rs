@@ -896,8 +896,11 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
                         && equivalent_for_dedup(&a.value_type, &b.value_type)
                 })
         }
+        // A callable's own template reads as its bound, so the template
+        // lists tell `Closure<T>(T): T` from `Closure(mixed): mixed`.
         (TypeKind::Callable(a), TypeKind::Callable(b)) => {
             identifiers_equivalent(&a.kind, &b.kind)
+                && a.templates == b.templates
                 && a.params.len() == b.params.len()
                 && a.params.iter().zip(b.params.iter()).all(|(a, b)| {
                     a.optional == b.optional

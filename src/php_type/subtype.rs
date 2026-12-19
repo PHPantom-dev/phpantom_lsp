@@ -655,8 +655,24 @@ impl PhpType {
     fn subtype_of_callable(&self, supertype: &PhpType) -> Option<bool> {
         match (self.kind(), supertype.kind()) {
             (TypeKind::Callable(sub), TypeKind::Callable(sup)) => {
-                // Return type is covariant.
+                // Return type is covariant. A template of the supertype's
+                // own can be bound to anything, `never` included, so a
+                // return that does not name it has to fit every binding:
+                // `Closure(mixed): mixed` is no `Closure<T>(T): T`.
                 let ret_ok = match (&sub.return_type, &sup.return_type) {
+                    (Some(rs), Some(rp)) if !sup.templates.is_empty() => {
+                        let own: Vec<crate::atom::Atom> =
+                            sup.templates.iter().map(|t| t.name).collect();
+                        if rp.references_any_name(&own) && !rs.references_any_name(&own) {
+                            let narrowest: std::collections::HashMap<String, PhpType> = own
+                                .iter()
+                                .map(|name| (name.to_string(), PhpType::never()))
+                                .collect();
+                            rs.is_subtype_of(&rp.substitute(&narrowest))
+                        } else {
+                            rs.is_subtype_of(rp)
+                        }
+                    }
                     (Some(rs), Some(rp)) => rs.is_subtype_of(rp),
                     (_, None) => true,        // supertype has no return constraint
                     (None, Some(_)) => false, // sub has no return but super requires one

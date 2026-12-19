@@ -538,13 +538,17 @@ pub(super) fn resolve_owner_method_call(
         .and_then(|m| Some((m, m.return_type.as_ref()?)))
         .map(|(m, ret)| {
             let substituted = if !template_subs.is_empty() {
-                crate::type_engine::call_resolution::substitute_call_return(
+                crate::inheritance::substituted_return_or_native(
                     ret,
-                    template_subs,
-                    m.template_params(),
-                    m.template_param_bounds(),
+                    crate::type_engine::call_resolution::substitute_call_return(
+                        ret,
+                        template_subs,
+                        m.template_params(),
+                        m.template_param_bounds(),
+                    )
+                    .simplified(),
+                    m.native_return_type.as_ref(),
                 )
-                .simplified()
             } else {
                 ret.clone()
             };

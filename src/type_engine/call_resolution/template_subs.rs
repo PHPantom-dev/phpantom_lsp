@@ -825,10 +825,24 @@ pub(crate) fn bind_callable_param_template(
     position: usize,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let param_type = crate::completion::source::helpers::extract_closure_param_type_from_text(
-        arg_text, position,
-    )?;
-    Some(ctx.written_names().resolve_type(&param_type))
+    if let Some(param_type) =
+        crate::completion::source::helpers::extract_closure_param_type_from_text(arg_text, position)
+    {
+        return Some(ctx.written_names().resolve_type(&param_type));
+    }
+    if crate::completion::source::helpers::is_closure_like_text(arg_text.trim()) {
+        return None;
+    }
+    // A callable held in a variable says what it takes in its own type. A
+    // parameter typed by one of its own templates (`Closure<T>(T): T`)
+    // takes whatever it is handed, which says nothing about the callee's.
+    let arg_type = Backend::resolve_arg_text_to_type(arg_text, ctx)?;
+    let TypeKind::Callable(callable) = arg_type.kind() else {
+        return None;
+    };
+    let param_type = &callable.params.get(position)?.type_hint;
+    let own: Vec<Atom> = callable.templates.iter().map(|t| t.name).collect();
+    (!param_type.references_any_name(&own)).then(|| param_type.clone())
 }
 
 /// Bind the template a `@param callable(...): …` hint names in its return
@@ -881,7 +895,11 @@ pub(crate) fn bind_callable_return_template(
         // it to `string`, which no longer names anything.
         let arg_type = super::return_types::literal_arg_type(arg_text.trim())
             .or_else(|| Backend::resolve_arg_text_to_type(arg_text, ctx))?;
-        if let Some(ret) = arg_type.callable_return_type() {
+        if let TypeKind::Callable(callable) = arg_type.kind()
+            && !callable.templates.is_empty()
+        {
+            generic_callable_arg_return(callable, param_hint, bound, bindings)?
+        } else if let Some(ret) = arg_type.callable_return_type() {
             ret.clone()
         } else {
             let current_class_fqn = ctx.current_class.map(|c| c.fqn());
@@ -898,6 +916,13 @@ pub(crate) fn bind_callable_return_template(
                     ctx.function_loader,
                     ctx.resolved_class_cache,
                 )
+            })
+            // A bare `callable` or `Closure` may return anything.
+            .or_else(|| {
+                matches!(arg_type.kind(), TypeKind::Named(name)
+                    if name.eq_ignore_ascii_case("callable")
+                        || name.trim_start_matches('\\').eq_ignore_ascii_case("Closure"))
+                .then(PhpType::mixed)
             })?
         }
     };
@@ -926,6 +951,28 @@ pub(crate) fn bind_callable_return_template(
         .iter()
         .any(|m| m.is_named(tpl_name))
         .then_some(ret_type)
+}
+
+/// What a callable argument with templates of its own (`Closure<U>(U):
+/// list<U>`) returns when the callee calls it: each of them is decided by
+/// what `param_hint` promises to hand it, with the callee's bound templates
+/// substituted in.
+///
+/// `None` when the return still names one of the argument's templates
+/// because the callee promises nothing concrete for it (only a template of
+/// its own signature, as `Closure<T>(T): R` does): what the argument
+/// returns then is not known, and the name only means something inside the
+/// argument's signature.
+fn generic_callable_arg_return(
+    callable: &CallableType,
+    param_hint: Option<&PhpType>,
+    bound: &HashMap<String, PhpType>,
+    bindings: &[(Atom, Atom)],
+) -> Option<PhpType> {
+    let instantiated = instantiate_callable_arg(callable, param_hint, bound, bindings);
+    let ret = instantiated.return_type?;
+    let left: Vec<Atom> = instantiated.templates.iter().map(|t| t.name).collect();
+    (!ret.references_any_name(&left)).then_some(ret)
 }
 
 /// What the function or method a callable argument names (`array_values(...)`,
@@ -1115,6 +1162,116 @@ pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[Ph
     if callable.templates.is_empty() {
         return PhpType::callable_type(callable.clone());
     }
+    let args: Vec<Option<&PhpType>> = args.iter().map(Some).collect();
+    let mut subs = bind_callable_templates(callable, &args);
+    for template in &callable.templates {
+        subs.entry(template.name.to_string())
+            .or_insert_with(|| template.bound.clone().unwrap_or_else(PhpType::mixed));
+    }
+    substituted_callable(callable, &subs, Vec::new())
+}
+
+/// A function's or method's `@template` parameters as a callable's own.
+pub(crate) fn callable_templates(
+    params: &[Atom],
+    bounds: &AtomMap<PhpType>,
+) -> Vec<crate::php_type::CallableTemplate> {
+    params
+        .iter()
+        .map(|name| crate::php_type::CallableTemplate {
+            name: *name,
+            bound: bounds.get(name).cloned(),
+        })
+        .collect()
+}
+
+/// What each of `templates` reads as inside the signature that declares
+/// it: the template marker, carrying its bound.
+pub(crate) fn callable_template_markers(
+    templates: &[crate::php_type::CallableTemplate],
+) -> HashMap<String, PhpType> {
+    templates
+        .iter()
+        .map(|t| {
+            (
+                t.name.to_string(),
+                PhpType::template_param(t.name, t.bound.clone().unwrap_or_else(PhpType::mixed)),
+            )
+        })
+        .collect()
+}
+
+/// The closure `f(...)` makes of `func`, a function that declares
+/// templates: its signature, with those templates as the closure's own
+/// (`Closure<V>(V): V` for an identity function).
+pub(crate) fn generic_function_closure(func: &FunctionInfo) -> PhpType {
+    let templates = callable_templates(&func.template_params, &func.template_param_bounds);
+    let markers = callable_template_markers(&templates);
+    PhpType::callable_type(CallableType {
+        kind: crate::atom::atom("Closure"),
+        params: func
+            .parameters
+            .iter()
+            .map(|p| {
+                let param = CallableParam::from(p);
+                CallableParam {
+                    type_hint: param.type_hint.substitute(&markers),
+                    ..param
+                }
+            })
+            .collect(),
+        return_type: func.return_type.as_ref().map(|r| r.substitute(&markers)),
+        templates,
+        binding: Default::default(),
+    })
+}
+
+/// A callable argument with templates of its own, instantiated for the
+/// parameter `param_hint` it is handed to: each of its templates is bound
+/// from what the hint promises the parameter naming it, with the callee's
+/// bound templates (`bound`) substituted in.
+///
+/// A template the hint promises nothing concrete for (a position naming
+/// a template of the callee's no argument has bound yet, or one of the
+/// hint's own, as `Closure<T>(T): R` does) is still the argument's, so it
+/// stays declared on the result; its name means nothing outside it.
+pub(crate) fn instantiate_callable_arg(
+    callable: &CallableType,
+    param_hint: Option<&PhpType>,
+    bound: &HashMap<String, PhpType>,
+    bindings: &[(Atom, Atom)],
+) -> CallableType {
+    let hint_own: Vec<Atom> = match param_hint.map(PhpType::kind) {
+        Some(TypeKind::Callable(hint)) => hint.templates.iter().map(|t| t.name).collect(),
+        _ => Vec::new(),
+    };
+    let seeds: Vec<Option<PhpType>> = callable_param_seeds(param_hint, bound, bindings)
+        .into_iter()
+        .map(|seed| seed.filter(|seed| !seed.references_any_name(&hint_own)))
+        .collect();
+    let seeds: Vec<Option<&PhpType>> = seeds.iter().map(Option::as_ref).collect();
+    let subs = bind_callable_templates(callable, &seeds);
+    if subs.is_empty() {
+        return callable.clone();
+    }
+    let left = callable
+        .templates
+        .iter()
+        .filter(|t| !subs.contains_key(t.name.as_str()))
+        .cloned()
+        .collect();
+    match substituted_callable(callable, &subs, left).kind() {
+        TypeKind::Callable(instantiated) => (**instantiated).clone(),
+        _ => callable.clone(),
+    }
+}
+
+/// What `args` (by position, `None` where nothing is known) bind each of
+/// `callable`'s own templates to, for those any of them binds.
+fn bind_callable_templates(
+    callable: &CallableType,
+    args: &[Option<&PhpType>],
+) -> HashMap<String, PhpType> {
     // Inside the signature each template is a marker that reads as its
     // bound, so the hints are unified against the bare names instead.
     let bare: HashMap<String, PhpType> = callable
@@ -1138,31 +1295,38 @@ pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[Ph
                 None if variadic_tail => &hints[hints.len() - 1],
                 None => break,
             };
-            if let Some(value) = unify_template(hint, arg, &template.name) {
+            if let Some(arg) = arg
+                && let Some(value) = unify_template(hint, arg, &template.name)
+            {
                 bound.push(value);
             }
         }
-        let value = if bound.is_empty() {
-            template.bound.clone().unwrap_or_else(PhpType::mixed)
-        } else {
-            PhpType::union(bound)
-        };
-        subs.insert(template.name.to_string(), value);
+        if !bound.is_empty() {
+            subs.insert(template.name.to_string(), PhpType::union(bound));
+        }
     }
+    subs
+}
 
+/// `callable` with `subs` applied to its signature, declaring `templates`.
+fn substituted_callable(
+    callable: &CallableType,
+    subs: &HashMap<String, PhpType>,
+    templates: Vec<crate::php_type::CallableTemplate>,
+) -> PhpType {
     PhpType::callable_type(CallableType {
         kind: callable.kind,
         params: callable
             .params
             .iter()
             .map(|p| CallableParam {
-                type_hint: p.type_hint.substitute(&subs),
-                out_type: p.out_type.as_ref().map(|out| out.substitute(&subs)),
+                type_hint: p.type_hint.substitute(subs),
+                out_type: p.out_type.as_ref().map(|out| out.substitute(subs)),
                 ..p.clone()
             })
             .collect(),
-        return_type: callable.return_type.as_ref().map(|r| r.substitute(&subs)),
-        templates: Vec::new(),
+        return_type: callable.return_type.as_ref().map(|r| r.substitute(subs)),
+        templates,
         binding: callable.binding,
     })
 }

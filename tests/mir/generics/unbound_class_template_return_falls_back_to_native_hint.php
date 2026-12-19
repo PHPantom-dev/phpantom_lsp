@@ -59,13 +59,13 @@ final class Holder {
 
     public function bare(Configurator $c): Config {
         $r = $c->resolve('x');
-        assertType('Config', $r); // SKIP An unbound class template in a return type does not fall back to the native return type (PHPantom gives `SpanConfig`)
+        assertType('Config', $r);
         return $r;
     }
 
     public function bareNullable(Configurator $c): Config {
         $r = $c->maybe('x');
-        assertType('Config|null', $r); // SKIP An unbound class template in a return type does not fall back to the native return type (PHPantom gives `mixed`)
+        assertType('Config|null', $r);
         return $r;
     }
 }

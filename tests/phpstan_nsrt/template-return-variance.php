@@ -111,5 +111,5 @@ function test(callable $intOrStringHandler, Consumer $intOrStringConsumer): void
 	assertType('callable(callable(1): void): void', nested(1, $intOrStringHandler));
 
 	// no lower bound: the upper bound, as before
-	assertType('callable(int|string): void', onlyHandler($intOrStringHandler)); // SKIP: PHPantom gives `callable(mixed): void`
+	assertType('callable(int|string): void', onlyHandler($intOrStringHandler));
 }

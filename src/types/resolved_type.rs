@@ -191,14 +191,21 @@ impl ResolvedType {
     /// Two different cases of one enum share its class but are different
     /// values, so both are kept; a case beside its whole enum is one of it,
     /// and the entry that stays reads as the enum.
+    ///
+    /// Two closure signatures share the `Closure` class but are different
+    /// closures, so they are kept apart by their signatures.
     pub(crate) fn push_unique(results: &mut Vec<ResolvedType>, rt: ResolvedType) {
         let rt_case = enum_case_value(&rt.type_string);
+        let is_signature = |ty: &PhpType| matches!(ty.kind(), TypeKind::Callable(_));
         let dominating =
             results
                 .iter_mut()
                 .find(|existing| match (&existing.class_info, &rt.class_info) {
                     (Some(a), Some(b)) => {
                         a.fqn() == b.fqn()
+                            && (existing.type_string == rt.type_string
+                                || !is_signature(&existing.type_string)
+                                    && !is_signature(&rt.type_string))
                             && match (&rt_case, enum_case_value(&existing.type_string)) {
                                 (Some(new), Some(old)) => *new == old,
                                 _ => true,

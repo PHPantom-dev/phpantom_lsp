@@ -20,8 +20,13 @@ pub(crate) fn apply_substitution_to_method(
     method: &mut MethodInfo,
     subs: &HashMap<String, PhpType>,
 ) {
-    if let Some(ref mut ret) = method.return_type {
-        *ret = ret.substitute(subs);
+    if let Some(ret) = &method.return_type {
+        let substituted = ret.substitute(subs);
+        method.return_type = Some(substituted_return_or_native(
+            ret,
+            substituted,
+            method.native_return_type.as_ref(),
+        ));
     }
     if let Some(extras) = method.extras.as_deref_mut() {
         if let Some(ref mut cond) = extras.conditional_return {
@@ -66,6 +71,21 @@ pub(crate) fn apply_substitution_to_method(
                 *hint = hint.substitute(subs);
             }
         }
+    }
+}
+
+/// What a method declared to return `declared` returns once its templates
+/// are `substituted` in. A template that falls back to `mixed` says less
+/// than the native hint does, as a `mixed` docblock does where the parser
+/// first weighs the two, so `@return T` on `: Config` stays a `Config`.
+pub(crate) fn substituted_return_or_native(
+    declared: &PhpType,
+    substituted: PhpType,
+    native: Option<&PhpType>,
+) -> PhpType {
+    match native {
+        Some(native) if substituted.is_mixed() && !declared.is_mixed() => native.clone(),
+        _ => substituted,
     }
 }
 
@@ -689,26 +709,31 @@ pub(crate) fn build_generic_subs(
     let offset = generic_arg_offset(class, type_args.len());
 
     let mut subs = HashMap::new();
-    let mut omitted: Vec<&Atom> = Vec::new();
+    let mut omitted: Vec<(&Atom, PhpType)> = Vec::new();
     for (i, param_name) in class.template_params.iter().enumerate() {
         // Skipped (right-aligned) params, and params left over once the
         // arguments run out, fall back to their declared default, upper
         // bound, or `mixed` so the raw template name never leaks into
         // downstream consumers.
         match i.checked_sub(offset).and_then(|index| type_args.get(index)) {
+            // `mixed` (which is also what a `*` projection parses to) is
+            // outside any bound, so it reads as the bound, the way a call
+            // treats an argument its template's bound rules out.
+            Some(arg) if arg.is_mixed() && class.template_param_bounds.contains_key(param_name) => {
+                omitted.push((param_name, class.template_param_bounds[param_name].clone()));
+            }
             Some(arg) => {
                 subs.insert(param_name.to_string(), arg.clone());
             }
-            None => omitted.push(param_name),
+            None => omitted.push((param_name, default_type_arg(class, param_name))),
         }
     }
-    // A default can name another parameter (`@template EO of DI = DI`), which
-    // stands for whatever that parameter received here.
-    let fallbacks: Vec<PhpType> = omitted
-        .iter()
-        .map(|param_name| default_type_arg(class, param_name).substitute(&subs))
-        .collect();
-    for (param_name, fallback) in omitted.into_iter().zip(fallbacks) {
+    // A default or bound can name another parameter (`@template EO of DI =
+    // DI`), which stands for whatever that parameter received here.
+    for (_, fallback) in &mut omitted {
+        *fallback = fallback.substitute(&subs);
+    }
+    for (param_name, fallback) in omitted {
         subs.insert(param_name.to_string(), fallback);
     }
 
@@ -727,11 +752,26 @@ pub(crate) fn build_generic_subs(
 /// A declared default is the concrete argument an omitted generic parameter
 /// receives. Parameters without one follow PHPStan's `resolveToBounds()`
 /// semantics so downstream consumers never see raw names like `TValue`.
+/// A bound or default naming an earlier parameter (`@template U of T`)
+/// reads what that one falls back to.
 pub(crate) fn default_type_args(class: &ClassInfo) -> Vec<PhpType> {
-    class
+    let args: Vec<PhpType> = class
         .template_params
         .iter()
         .map(|p| default_type_arg(class, p))
+        .collect();
+    if !args
+        .iter()
+        .any(|arg| arg.references_any_name(&class.template_params))
+    {
+        return args;
+    }
+    let mut subs = HashMap::new();
+    fill_template_bounds(class, &mut subs);
+    class
+        .template_params
+        .iter()
+        .map(|p| subs.remove(p.as_str()).unwrap_or_else(PhpType::mixed))
         .collect()
 }
 

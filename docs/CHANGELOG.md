@@ -402,6 +402,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Templates that share a name are kept apart.** A subclass whose `@template T` is named like its parent's no longer takes over the parent's: a `foreach` over `Wrapper<string>` declared `@extends Box<int>` gives `int`. A native type hint naming a class that is spelled like a template is now that class.
 - **Static factories bind their class's templates.** `Box::make('x')`, with `@param T $value` naming the class's `@template T`, now returns a `Box<string>`, whether the method returns `static`, `static<T>` or `self<T>`.
 - **`@param-out` with templates and `static`.** A variable passed by reference now gets its type when the `@param-out` names a template of the function, method or class, or `static`.
+- **A template nothing binds falls back to the native return type.** A method declared `@return T` and `: Config`, called on a receiver that names no type arguments, now returns `Config` rather than `mixed` or whatever its body happens to return.
+- **Templates no longer leak their names.** A template bounded by another (`@template U of T`) takes what `T` is bound to, and a subclass that extends a generic class without `@extends` reads its parent's templates as their bounds. A callback whose own template the call does not decide, or a bare `callable`, binds `mixed` rather than a name or the template's default.
 
 #### Closures and callables
 
@@ -436,6 +438,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Calling what a call returned.** In `make('a')()`, the second pair of parentheses is no longer checked against the parameters of `make()` when what it returns has no known signature.
 - **By-reference arguments of a callable value.** After `$fill = $loader->fill(...); $fill($row);`, or a call of an object with `__invoke()`, a callable string or a callable array, `$row` has the type the call leaves in it, `@param-out` included, and is no longer reported as undefined.
 - **Closure parameters with a `null` default are nullable.** In `function (string $x = null)`, `$x` is `?string` in the closure's signature and in what calling it returns.
+- **First-class callables of generic functions and methods stay generic.** `identity(...)` is a `Closure<V>(V): V`, so each call binds `V` from its own arguments, including when the callable is handed to another generic function. A ternary between two closures with different signatures keeps both.
 
 #### Arrays
 

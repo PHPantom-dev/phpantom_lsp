@@ -32,9 +32,9 @@ namespace PsalmTest_template_callable_template_1 {
     $r = onlyGen($g);
 
     assertType('int', $fromInt);
-    assertType('mixed', $fromOwn); // SKIP: PHPantom gives `list<U>`
+    assertType('mixed', $fromOwn);
     assertType('string', $fromMore);
-    assertType('string', $r); // SKIP: PHPantom gives `mixed`
+    assertType('string', $r);
 }
 
 // Test: unionOfGenericCallables
@@ -279,7 +279,7 @@ namespace PsalmTest_template_callable_template_8 {
      */
     function h($t): array {
         $w = wrap($t);
-        assertType('Closure<T2>(T2): list{T, T2}', $w); // SKIP: PHPantom gives `Closure<T>(T): array{T, T}`
+        assertType('Closure<T2>(T2): list{T, T2}', $w);
         return $w(1);
     }
     $paired = pairWith(1);
@@ -296,6 +296,6 @@ namespace PsalmTest_template_callable_template_8 {
     assertType('Closure<A>(A):Closure<B>(B):(A|B)', $f); // SKIP: PHPantom gives `Closure<A>(A): (Closure<B>(B): (A|B))`
     assertType('Closure<B>(B):(1|B)', $g);
     assertType('\'x\'|1', $r);
-    assertType('Closure<B2>(B2):(B2|Closure<B>(B):B)', $captured); // SKIP: PHPantom gives `Closure<B>(B): ((Closure<B>(B): B)|B)`
+    assertType('Closure<B2>(B2):(B2|Closure<B>(B):B)', $captured); // SKIP: PHPantom gives `Closure<B2>(B2): ((Closure<B>(B): B)|B2)`
     assertType('5|Closure<B>(B):B', $s);
 }

@@ -566,8 +566,8 @@ namespace PsalmTest_callable_14 {
     $id_nested_simple = pipe(getObjectNums(), id(...));
 
     assertType('list<int>', $id);
-    assertType('list<int>', $wrapped_id); // SKIP: a template of a returned closure leaks unbound through a pipeline
-    assertType('list<ObjectNum<int>>', $id_nested); // SKIP: a template of a returned closure leaks unbound through a pipeline
+    assertType('list<int>', $wrapped_id); // SKIP: a generic callable handed to a generic function that wraps it does not make the closure it returns generic (PHPantom gives `list<mixed>`)
+    assertType('list<ObjectNum<int>>', $id_nested); // SKIP: a generic callable handed to a generic function that wraps it does not make the closure it returns generic (PHPantom gives `list<mixed>`)
     assertType('list<ObjectNum<int>>', $id_nested_simple);
 }
 
@@ -730,7 +730,7 @@ namespace PsalmTest_callable_17 {
 
     $test = $processor->process(tripleId(...));
 
-    assertType('list{int, int, int}', $test); // SKIP: a first-class callable's templates leak by name into the result
+    assertType('list{int, int, int}', $test);
 }
 
 // Test: inferFirstClassCallableOnMethodCallWithTemplatedAndNonTemplatedParams
@@ -1202,7 +1202,7 @@ namespace PsalmTest_callable_35 {
     $text = $copy("hello");
     $number = $identity(42);
 
-    assertType('\'hello\'', $text); // SKIP: PHPantom gives `mixed`
+    assertType('\'hello\'', $text);
     assertType('42', $number);
 }
 
@@ -1287,7 +1287,7 @@ namespace PsalmTest_callable_39 {
     $b = $second(1);
     $c = $third(1);
 
-    assertType('mixed', $a); // SKIP: PHPantom gives `T`
+    assertType('mixed', $a);
     assertType('mixed', $b);
     assertType('mixed', $c);
 }
@@ -1372,7 +1372,7 @@ namespace PsalmTest_callable_41 {
     function viaIdentity(mixed $t): mixed {
         $id = identity(...);
         $result = $id($t);
-        assertType('T', $result); // SKIP: PHPantom gives `V`
+        assertType('T', $result);
         return $result;
     }
 
@@ -1406,8 +1406,8 @@ namespace PsalmTest_callable_42 {
     $wrapped = $wrap(5);
     $direct = $box->wrap(5);
 
-    assertType('Closure(int):list<int>', $wrap); // SKIP: PHPantom gives `Closure(U): list<int>`
-    assertType('list<5>', $wrapped); // SKIP: PHPantom gives `list<int>`
+    assertType('Closure(int):list<int>', $wrap); // SKIP: PHPantom gives `Closure<U of int>(U): list<U>`
+    assertType('list<5>', $wrapped);
     assertType('list<5>', $direct);
 }
 
@@ -1428,7 +1428,7 @@ namespace PsalmTest_callable_43 {
     $p = $box->pair(...);
     $pair = $p(1, "x");
 
-    assertType('Closure(int|string, mixed):list{int|string, mixed}', $p); // SKIP: PHPantom gives `Closure(int|string, U): array{int|string, mixed}`
+    assertType('Closure(int|string, mixed):list{int|string, mixed}', $p); // SKIP: PHPantom gives `Closure<U>(int|string, U): array{int|string, U}`
     assertType('list{int|string, \'x\'}', $pair);
 }
 
@@ -1493,7 +1493,7 @@ namespace PsalmTest_callable_46 {
     $result = $second(1, "x");
     $direct = $box->second(1, "x");
 
-    assertType('Closure(int, mixed):mixed', $second); // SKIP: PHPantom gives `Closure(int, U): mixed`
+    assertType('Closure(int, mixed):mixed', $second); // SKIP: PHPantom gives `Closure<U>(int, U): U`
     assertType('\'x\'', $result);
     assertType('\'x\'', $direct);
 }
@@ -1515,7 +1515,7 @@ namespace PsalmTest_callable_47 {
     $pair = $p("x");
     $direct = $box->pair("x");
 
-    assertType('list{int|null|string, mixed}', $pair); // SKIP: PHPantom gives `array{int|string|null, 'x'}`
+    assertType('list{int|null|string, mixed}', $pair); // SKIP: Psalm erases a first-class callable's own templates; PHPantom binds them at each call, as the direct call does (PHPantom gives `array{int|string|null, 'x'}`)
     assertType('list{int|null|string, \'x\'}', $direct);
 }
 
@@ -1536,8 +1536,8 @@ namespace PsalmTest_callable_48 {
     $result = $p("x");
     $direct = $box->listUnion("x");
 
-    assertType('Closure(mixed):mixed', $p); // SKIP: PHPantom gives `Closure(U): mixed`
-    assertType('mixed', $result);
+    assertType('Closure(mixed):mixed', $p); // SKIP: PHPantom gives `Closure<U>(U): (list<int|string>|U)`
+    assertType('mixed', $result); // SKIP: Psalm erases a first-class callable's own templates; PHPantom binds them at each call, as the direct call does (PHPantom gives `list<int|string>|'x'`)
     assertType('\'x\'|list<int|string>', $direct);
 }
 

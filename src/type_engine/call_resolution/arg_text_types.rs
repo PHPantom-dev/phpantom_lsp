@@ -104,6 +104,16 @@ impl Backend {
         // A pipe into a first-class callable (`$x |> f(...)`) also ends in
         // `(...)`, but its value is what the callable returns.
         if trimmed.ends_with("(...)") && !super::return_types::contains_top_level_pipe(trimmed) {
+            // A generic function's closure keeps its templates, so each
+            // call to it binds them rather than their names leaking out.
+            if let crate::type_engine::subject_expr::SubjectExpr::FunctionCall(ref name) =
+                crate::type_engine::subject_expr::SubjectExpr::parse_callee(trimmed)
+                && let Some(load) = ctx.function_loader
+                && let Some(func) = load(name, 0)
+                && !func.template_params.is_empty()
+            {
+                return Some(super::template_subs::generic_function_closure(&func));
+            }
             let ret = crate::completion::source::helpers::resolve_first_class_callable_return_type(
                 trimmed, ctx,
             );

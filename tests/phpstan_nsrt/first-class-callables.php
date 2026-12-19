@@ -175,10 +175,10 @@ class SecondLevelCallables
 	{
 		$f = $this->identity(...);
 		$g = $f(...);
-		assertType('Closure<T of mixed>(T): T', $g); // SKIP: PHPantom gives `Closure(T): mixed`
-		assertType('1', $g(1)); // SKIP: PHPantom gives `mixed`
+		assertType('Closure<T of mixed>(T): T', $g); // SKIP: PHPantom gives `Closure<T>(T): T`
+		assertType('1', $g(1));
 		$h = $g(...);
-		assertType("'x'", $h('x')); // SKIP: PHPantom gives `mixed`
+		assertType("'x'", $h('x'));
 	}
 
 }

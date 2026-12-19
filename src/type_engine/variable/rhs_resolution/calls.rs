@@ -981,16 +981,131 @@ pub(crate) fn infer_closure_literal_type_seeded(
         Expression::PartialApplication(pa) => partial_application_params(pa, ctx),
         _ => declared_closure_params(expr, ctx),
     };
+    let (params, inferred_return, templates) = match expr {
+        Expression::PartialApplication(pa) if pa.is_first_class_callable() => {
+            first_class_generics(pa, params, inferred_return, ctx)
+        }
+        _ => (params, inferred_return, Vec::new()),
+    };
     if inferred_return.is_some() || !params.is_empty() {
         PhpType::callable_type(crate::php_type::CallableType {
             kind: atom("Closure"),
             params,
             return_type: inferred_return,
-            templates: Vec::new(),
+            templates,
             binding: super::method_calls::closure_binding(expr, ctx),
         })
     } else {
         PhpType::closure()
+    }
+}
+
+/// The closure a first-class callable of a generic function or method
+/// makes has the callee's own templates as its own (`identity(...)` is
+/// `Closure<V>(V): V`), so each call to it binds them afresh instead of a
+/// name only the callee declares leaking into the signature.
+///
+/// `params` and `ret` are the closure as read without them. The return is
+/// the callee's declared one where that names a template, since reading it
+/// through a call with no arguments erased them to their bounds.
+fn first_class_generics(
+    pa: &PartialApplication<'_>,
+    params: Vec<CallableParam>,
+    ret: Option<PhpType>,
+    ctx: &VarResolutionCtx<'_>,
+) -> (
+    Vec<CallableParam>,
+    Option<PhpType>,
+    Vec<crate::php_type::CallableTemplate>,
+) {
+    let Some((templates, declared_ret)) = first_class_callee_templates(pa, ctx) else {
+        return (params, ret, Vec::new());
+    };
+    let names: Vec<crate::atom::Atom> = templates.iter().map(|t| t.name).collect();
+    let declared_ret =
+        declared_ret.filter(|r| r.references_any_name(&names) && !r.contains_self_ref());
+    if declared_ret.is_none()
+        && !params
+            .iter()
+            .any(|p| p.type_hint.references_any_name(&names))
+    {
+        return (params, ret, Vec::new());
+    }
+    let markers = crate::type_engine::call_resolution::callable_template_markers(&templates);
+    let params = params
+        .into_iter()
+        .map(|p| CallableParam {
+            type_hint: p.type_hint.substitute(&markers),
+            out_type: p.out_type.map(|out| out.substitute(&markers)),
+            ..p
+        })
+        .collect();
+    let ret = declared_ret.or(ret).map(|r| r.substitute(&markers));
+    (params, ret, templates)
+}
+
+/// The own templates of the function or method the first-class callable
+/// `pa` names, and its declared return type with the receiver's type
+/// arguments in. `None` when it declares none or cannot be found.
+fn first_class_callee_templates(
+    pa: &PartialApplication<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<(Vec<crate::php_type::CallableTemplate>, Option<PhpType>)> {
+    use crate::type_engine::call_resolution::callable_templates as templates_of;
+    let rctx = ctx.as_resolution_ctx();
+    match pa {
+        PartialApplication::Function(fa) => {
+            let Expression::Identifier(ident) = fa.function else {
+                return None;
+            };
+            let func =
+                ctx.function_loader()?(bytes_to_str(ident.value()), ident.span().start.offset)?;
+            (!func.template_params.is_empty()).then(|| {
+                (
+                    templates_of(&func.template_params, &func.template_param_bounds),
+                    func.return_type.clone(),
+                )
+            })
+        }
+        PartialApplication::Method(ma) => {
+            let name = selected_member_name(&ma.method, ctx)?;
+            let (classes, resolved) = resolve_method_receiver(ma.object, ctx);
+            let receivers: Vec<ResolvedType> = if resolved.is_empty() {
+                classes.into_iter().map(ResolvedType::from_arc).collect()
+            } else {
+                resolved
+            };
+            receivers.iter().find_map(|rt| {
+                let method = rt.class_info.as_ref()?.get_method_ci(&name)?;
+                if method.template_params().is_empty() {
+                    return None;
+                }
+                let templates =
+                    templates_of(method.template_params(), method.template_param_bounds());
+                let target = Backend::method_target_on_receiver(rt, &name, &rctx, None)?;
+                Some((templates, target.return_type))
+            })
+        }
+        PartialApplication::StaticMethod(sma) => {
+            let name = selected_member_name(&sma.method, ctx)?;
+            let templates = resolve_static_receiver_classes(sma.class, &rctx)
+                .into_iter()
+                .find_map(|class| {
+                    let method = class.get_method_ci(&name)?;
+                    Some(templates_of(
+                        method.template_params(),
+                        method.template_param_bounds(),
+                    ))
+                })
+                .filter(|templates| !templates.is_empty())?;
+            let span = sma.class.span();
+            let class = ctx
+                .file
+                .content
+                .get(span.start.offset as usize..span.end.offset as usize)?;
+            let target = Backend::resolve_static_method_callable(class, &name, &rctx, None)?;
+            Some((templates, target.return_type))
+        }
     }
 }
 

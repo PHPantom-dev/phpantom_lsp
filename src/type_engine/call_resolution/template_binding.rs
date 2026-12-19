@@ -786,9 +786,15 @@ fn apply_binding_mode(
     // on the arguments that would otherwise bind nothing.
     let from_walker = || walker_types.and_then(|lookup| lookup(arg_text));
     let bound = match *binding_mode {
-        TemplateBindingMode::Direct => {
-            bind_direct(tpl_name, arg_text, param_hint, ctx, from_walker)
-        }
+        TemplateBindingMode::Direct => bind_direct(
+            tpl_name,
+            arg_text,
+            param_hint,
+            subs,
+            bindings,
+            ctx,
+            from_walker,
+        ),
         TemplateBindingMode::GenericWrapper(ref wrapper_name, tpl_position) => {
             bind_generic_wrapper(
                 tpl_name,
@@ -886,6 +892,8 @@ fn bind_direct(
     tpl_name: &str,
     arg_text: &str,
     param_hint: Option<&PhpType>,
+    subs: &HashMap<String, PhpType>,
+    bindings: &[(Atom, Atom)],
     ctx: &ResolutionCtx<'_>,
     from_walker: impl FnOnce() -> Option<PhpType>,
 ) -> Option<PhpType> {
@@ -903,6 +911,25 @@ fn bind_direct(
         }
         Some(literal) => literal,
         None => Backend::resolve_arg_text_to_type(arg_text, ctx).or_else(from_walker)?,
+    };
+
+    // A callable argument with templates of its own (`f(...)` of a generic
+    // function) is the callable the hint calls it as, and a part of it
+    // still naming one of them, with nothing to say what it is, binds
+    // nothing.
+    let mut left: Vec<Atom> = Vec::new();
+    let resolved_type = match resolved_type.kind() {
+        TypeKind::Callable(callable)
+            if !callable.templates.is_empty()
+                && param_hint.is_some_and(|h| !h.is_named(tpl_name)) =>
+        {
+            let instantiated = super::template_subs::instantiate_callable_arg(
+                callable, param_hint, subs, bindings,
+            );
+            left = instantiated.templates.iter().map(|t| t.name).collect();
+            PhpType::callable_type(instantiated)
+        }
+        _ => resolved_type,
     };
 
     // `resolve_arg_text_to_type` leaves a `[...]` literal with an element
@@ -948,6 +975,9 @@ fn bind_direct(
         }
         unify_template(h, &resolved_type, tpl_name)
     });
+    if !left.is_empty() {
+        return unified.filter(|u| !u.references_any_name(&left));
+    }
     Some(unified.or(literal_shape).unwrap_or(resolved_type))
 }
 
@@ -1264,12 +1294,16 @@ pub(crate) fn instantiate_class(
     ctx: &ResolutionCtx<'_>,
 ) -> (PhpType, Arc<ClassInfo>) {
     let subs = constructor_class_subs(cls, arg_texts, ctx);
-    let mut type_args = crate::inheritance::default_type_args(cls);
-    for (param, arg) in cls.template_params.iter().zip(type_args.iter_mut()) {
-        if let Some(bound) = subs.get(param.as_str()) {
-            *arg = bound.clone();
-        }
-    }
+    // A fallback is read against what the arguments bound, so `@template U
+    // of T` stands for whatever `T` received rather than the name `T`.
+    let bound_any = !subs.is_empty();
+    let mut filled = subs;
+    crate::inheritance::fill_template_bounds(cls, &mut filled);
+    let type_args: Vec<PhpType> = cls
+        .template_params
+        .iter()
+        .map(|param| filled.remove(param.as_str()).unwrap_or_else(PhpType::mixed))
+        .collect();
     let mut substituted = crate::virtual_members::resolve_class_fully_with_type_args(
         cls,
         ctx.file.class_loader,
@@ -1279,7 +1313,7 @@ pub(crate) fn instantiate_class(
 
     // A `@mixin TParam` naming a template cannot be resolved while the class
     // is, because the mixin is not known until the template is bound.
-    if !subs.is_empty()
+    if bound_any
         && cls
             .mixins
             .iter()

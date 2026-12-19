@@ -35,6 +35,6 @@ function test(): void {
     /** @var IntBox<int> $box */
     $box = new IntBox();
     $x = firstOf($box);
-    assertType('mixed', $x); // SKIP A template of a parent leaks through a subclass that declares none (PHPantom gives `T`; mir says `int`, reading `IntBox<int>` although `IntBox` declares no template)
+    assertType('mixed', $x);
     $_ = $x;
 }

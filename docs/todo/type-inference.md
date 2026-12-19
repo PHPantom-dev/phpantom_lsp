@@ -1683,40 +1683,6 @@ The SKIPs are in `tests/phpstan_nsrt/` (`conditional-type-for-parameter-template
 
 ---
 
-## T112. A template's name leaks into a result
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @template R @param Closure<T>(T): R $cb @return R */
-function m(Closure $cb) {}
-
-/** @var Closure<U>(U): list<U> $own */
-m($own);   // list<U>, should be mixed
-```
-
-A template that nothing binds should resolve to its bound (or `mixed`)
-before it reaches the caller, but several paths hand its name on:
-
-- a callable's own template, through a callee or a pipeline of
-  callables, and a first-class callable's templates;
-- substituting into a generic closure type captures the closure's own
-  template of the same name;
-- a parent's template through a subclass that declares none;
-- a template bound that names another template;
-- an unbound class template in a return type, which should fall back to
-  the native return type;
-- a template bound from a bare `callable` falls back to its default
-  instead of `mixed`.
-
-The SKIPs are in `tests/psalm_assertions/` (`template_callable_template.php`,
-`template_function_template.php`, `callable.php`),
-`tests/phpstan_nsrt/nested-generic-incomplete-constructor.php` and
-`tests/mir/generics/` (`bare_subclass_infers_template_through_ancestor.php`,
-`unbound_class_template_return_falls_back_to_native_hint.php`).
-
----
-
 ## T114. Joining two branches merges shapes with different keys into one with optional keys
 
 **Impact: Medium · Complexity: Medium-High**
@@ -2121,8 +2087,11 @@ function call(callable $c) {}
 call(fn (): string => 'x');   // string, should be 'x'
 ```
 
-- A first-class callable of a generic function or method is not itself
-  generic, and one of a built-in with several signatures has only one.
+- A first-class callable of a built-in with several signatures has only
+  one.
+- A generic callable handed to a function that wraps it in a closure
+  (`map(id(...))`) does not make the closure it returns generic, so a
+  pipeline through it binds `mixed`.
 - A closure's declared return type, not the narrower type its body
   returns, binds the template; a body wider than the declared type binds
   the body's.
@@ -2144,7 +2113,7 @@ The SKIPs are in `tests/phpstan_nsrt/` (`first-class-callables.php`,
 `bug-15415.php`, `closure-byref-uses-at-invocation.php`),
 `tests/psalm_assertions/` (`template_callable_template.php`,
 `template_class_template.php`, `template_function_template.php`,
-`template_conditional_return_type.php`) and
+`template_conditional_return_type.php`, `callable.php`) and
 `tests/mir/generics/override_without_docblock_interface_return.php`.
 
 ---
