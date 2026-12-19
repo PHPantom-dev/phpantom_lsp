@@ -45,6 +45,10 @@ from `php-stubs/woocommerce-stubs`.
   theme overrides with `acme-shop/product-card.php`. In either one, hover
   `$product` or complete after `$product->`, and go to the definition of
   `$show_price` to land on the key that passes it.
+- A constant defined through a method that passes its parameters to
+  `define()`, as WooCommerce defines its own, is declared by each call. In
+  `src/ProductCard.php`, go to the definition of `ACME_SHOP_TEMPLATES` or
+  hover it.
 
 ## Getting started
 

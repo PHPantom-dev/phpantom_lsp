@@ -33,7 +33,6 @@ contributor even though it's short.
 | #    | Item                                                                                                                                                                                       | Impact      | Complexity  |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------- |
 |      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                                 | —           | —           |
-| WP17 | [Constants defined through a wrapper method](todo/wordpress.md#wp17-constants-defined-through-a-wrapper-method)                                                                            | Low-Medium  | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                          |             |             |
 
 ## Sprint 10 — Refactorings

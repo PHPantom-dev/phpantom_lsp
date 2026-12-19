@@ -128,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### WordPress
 
 - **WooCommerce templates know the variables they are given.** A template rendered with `wc_get_template()` or `wc_get_template_html()`, and a theme's override of it, has each key of the array the calls pass typed as what they pass, so `$order` completes and hovers without a `@var` tag. Go-to-definition on such a variable lands on the keys that pass it. A `@var` tag or an assignment in the template still wins.
+- **Constants defined through a wrapper.** A function or method that passes its parameters to `define()`, as WooCommerce's `$this->define('WC_ABSPATH', …)` does, declares a constant at each call that names one. The constant goes to that call, hovers with its value, completes, and renames there.
 
 #### Configuration and indexing
 

@@ -335,31 +335,3 @@ ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
   or `block.json`) and AJAX actions (`wp_ajax_*`) are not indexed.
 
 Found by Phoxite's `navigate/tests/wordpress.rs`.
-
----
-
-## WP17. Constants defined through a wrapper method
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-private function define( $name, $value ) {
-    if ( ! defined( $name ) ) {
-        define( $name, $value );
-    }
-}
-
-$this->define( 'WC_ABSPATH', dirname( WC_PLUGIN_FILE ) . '/' );
-
-include_once WC_ABSPATH . 'includes/class-wc-autoloader.php';   // WC_ABSPATH: unknown
-```
-
-WooCommerce defines most of its constants (`WC_ABSPATH`, `WC_VERSION`,
-`WC_ROUNDING_PRECISION`, …) through a private `define()` method that passes
-its parameters straight to PHP's `define()`, and plugins copy the pattern.
-The constant index reads only literal `define('NAME', …)` calls
-(`src/classmap_scanner/lexer.rs` and `src/parser/functions.rs`), so these constants have no definition,
-hover or completion. Recognise a function or method whose body passes its
-own parameters to `define()`, and index the calls to it with a literal
-name as declarations, landing on the call. Tusk PHP's WooCommerce
-benchmark has a case on it (`def.define-wrapper-constant`).

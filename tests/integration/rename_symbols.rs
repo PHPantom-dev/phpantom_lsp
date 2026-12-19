@@ -1187,3 +1187,40 @@ class Consumer
         );
     }
 }
+
+#[tokio::test]
+async fn rename_from_a_use_rewrites_the_wrapper_call_that_declares_the_constant() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test/define_wrapper.php").unwrap();
+    let text = "<?php
+function my_define($name, $value) {
+    if (!defined($name)) {
+        define($name, $value);
+    }
+}
+my_define('FOO', 1);
+
+echo FOO;
+";
+
+    open_php(&backend, &uri, text).await;
+
+    let (line, character) = line_char_of(text, "echo FOO;");
+    let edit = rename(&backend, &uri, line, character + 5, "BAR")
+        .await
+        .expect("a use of a constant a wrapper declares should rename");
+    let result = apply_edits(text, &edits_for_uri(&edit, &uri));
+
+    assert!(
+        result.contains("my_define('BAR', 1);"),
+        "the wrapper call must take the new name, got: {result}"
+    );
+    assert!(
+        result.contains("define($name, $value);"),
+        "the wrapper's own define() is left alone, got: {result}"
+    );
+    assert!(
+        result.contains("echo BAR;"),
+        "the use takes the new name, got: {result}"
+    );
+}

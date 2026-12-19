@@ -119,6 +119,13 @@ check(
     has_action('init', [ProductPostType::class, 'register']) !== false && did_action('init') > 0,
 );
 
+check(
+    'the plugin defines ACME_SHOP_TEMPLATES through its define() method',
+    defined('ACME_SHOP_TEMPLATES')
+        && str_ends_with(ACME_SHOP_TEMPLATES, '/acme-shop/templates/')
+        && is_file(ACME_SHOP_TEMPLATES . 'product-card.php'),
+);
+
 // ── Plugin: ProductPostType ─────────────────────────────────────────────────
 
 check('register_post_type() returns a WP_Post_Type', ProductPostType::register() instanceof WP_Post_Type);
