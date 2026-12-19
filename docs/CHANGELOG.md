@@ -731,6 +731,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Completion, hover, and editor features
 
 - **Hover on a by-reference argument shows the value passed in.** Hovering `$arr` in `array_pop($arr)` now shows the array before the call, not after it, so the call's own type is right too. A variable the call creates, such as `$matches` in `preg_match()`, still shows what the call leaves in it.
+- **Go to definition follows the right copy of a class.** When several files declare the same class, jumping to a method now opens the file selected for that class. A declaration in the current file still takes precedence. Contributed by @whallysson.
 - **Class constants are no longer offered through `@mixin`.** A mixin forwards only methods and properties, so `Foo::` no longer completes the constants of a `@mixin` class, and hover and go-to-definition no longer follow them.
 - **Go to definition prefers a real property over a `@property` tag.** When one trait of a class declares a property and another documents it with a `@property` or `@method` tag, go to definition now opens the declaration, which is what PHP uses, rather than the tag.
 - **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out. Reported by @gjm.

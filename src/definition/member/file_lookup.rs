@@ -76,50 +76,32 @@ impl Backend {
     ) -> Option<String> {
         let class_name = class_name.trim_start_matches('\\');
 
+        if self
+            .symbols
+            .uri_classes_index
+            .read()
+            .get(current_uri)
+            .and_then(|classes| crate::class_lookup::find_class_by_fqn(classes, class_name))
+            .is_some()
         {
-            let map = self.symbols.uri_classes_index.read();
-            let class_in_file = |classes: &[Arc<ClassInfo>]| {
-                classes
-                    .iter()
-                    .any(|class| class.fqn().eq_ignore_ascii_case(class_name))
-            };
-
-            // Check the current file first (common case: $this->method).
-            if let Some(classes) = map.get(current_uri) {
-                if class_in_file(classes) {
-                    Some(current_uri.to_string())
-                } else {
-                    // Search other files.
-                    map.iter()
-                        .find(|(_, classes)| class_in_file(classes))
-                        .map(|(u, _)| u.clone())
-                }
-            } else {
-                map.iter()
-                    .find(|(_, classes)| class_in_file(classes))
-                    .map(|(u, _)| u.clone())
-            }
+            return Some(current_uri.to_owned());
         }
-        .or_else(|| {
-            // Fallback: the target file may have been closed (didClose
-            // clears uri_classes_index) or was never opened.  Check fqn_uri_index
-            // which survives close.
-            self.symbols.fqn_uri_index.read().get(class_name).cloned()
-        })
-        .or_else(|| {
-            // Last resort: resolve the class via PSR-4 mappings to get
-            // the file URI.  This handles classes that were loaded into
-            // fqn_index (via parse_and_cache_file) but whose uri_classes_index
-            // entry was later cleared by didClose, and whose fqn_uri_index
-            // entry was never created (parse_and_cache_content does not
-            // populate fqn_uri_index).
-            let workspace_root = self.workspace.workspace_root.read().clone()?;
-            let mappings = self.workspace.psr4_mappings.read();
-            let file_path =
-                crate::composer::resolve_class_path(&mappings, &workspace_root, class_name)?;
-            Some(crate::util::path_to_uri(&file_path))
-        })
-        .or_else(|| self.multi_file_class_uri(class_name))
+
+        self.class_declaration_uri(class_name)
+            .or_else(|| {
+                // Last resort: resolve the class via PSR-4 mappings to get
+                // the file URI.  This handles classes that were loaded into
+                // fqn_index (via parse_and_cache_file) but whose uri_classes_index
+                // entry was later cleared by didClose, and whose fqn_uri_index
+                // entry was never created (parse_and_cache_content does not
+                // populate fqn_uri_index).
+                let workspace_root = self.workspace.workspace_root.read().clone()?;
+                let mappings = self.workspace.psr4_mappings.read();
+                let file_path =
+                    crate::composer::resolve_class_path(&mappings, &workspace_root, class_name)?;
+                Some(crate::util::path_to_uri(&file_path))
+            })
+            .or_else(|| self.multi_file_class_uri(class_name))
     }
 
     /// Find the position of `class`'s member declaration (method,
