@@ -270,10 +270,10 @@ async fn test_function_completion_prioritizes_project_core_explicit_then_transit
     // sort_text format: {quality}{source}{origin}_name
     // source_tier sorts before origin_tier.
     assert!(
-        sorts.iter().any(|s| s.starts_with("b00_"))
-            && sorts.iter().any(|s| s.starts_with("b01_"))
-            && sorts.iter().any(|s| s.starts_with("b12_"))
-            && sorts.iter().any(|s| s.starts_with("b13_")),
+        sorts.iter().any(|s| s.starts_with("b10_"))
+            && sorts.iter().any(|s| s.starts_with("b11_"))
+            && sorts.iter().any(|s| s.starts_with("b22_"))
+            && sorts.iter().any(|s| s.starts_with("b23_")),
         "expected project/core/explicit/transitive sort tiers in function completions, got: {sorts:?}"
     );
 }

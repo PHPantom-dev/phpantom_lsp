@@ -236,6 +236,48 @@ impl Backend {
     /// Maximum number of standalone function completions returned before truncating.
     const MAX_FUNCTION_COMPLETIONS: usize = 100;
 
+    /// The lowercase FQNs the function calls in `uri` can reach, keeping
+    /// only those containing `prefix_lower`.
+    ///
+    /// An unqualified call inside a namespace contributes both the
+    /// namespaced name and the global one PHP falls back to, since either
+    /// may be the function it calls.
+    fn called_function_names(
+        &self,
+        uri: &str,
+        file: &FileContext,
+        prefix_lower: &str,
+    ) -> HashSet<String> {
+        let mut called = HashSet::new();
+        let Some(symbol_map) = self.published_symbol_map(uri) else {
+            return called;
+        };
+        for span in &symbol_map.spans {
+            let crate::symbol_map::SymbolKind::FunctionCall {
+                name,
+                is_definition: false,
+                is_docblock_reference: false,
+                ..
+            } = &span.kind
+            else {
+                continue;
+            };
+            let (resolved, fallback) = crate::names::function_lookup_names(
+                name,
+                file.use_map_at(span.start),
+                &file.symbol_imports_at(span.start).functions,
+                file.namespace_at(span.start),
+            );
+            for lookup in std::iter::once(resolved.as_str()).chain(fallback) {
+                let folded = lookup.to_ascii_lowercase();
+                if folded.contains(prefix_lower) {
+                    called.insert(folded);
+                }
+            }
+        }
+        called
+    }
+
     /// Build completion items for standalone functions matching `prefix`, from
     /// all known sources.
     ///
@@ -306,6 +348,23 @@ impl Backend {
                 None => folded.contains(&prefix_lower).then_some(None),
             }
         };
+        // A function the file already calls is the likeliest next one, so
+        // it outranks the rest of its match tier.  Otherwise a parsed or
+        // built-in function ranks above one only the autoload index knows.
+        let called = if for_use_import {
+            HashSet::new()
+        } else {
+            self.called_function_names(uri, file, &prefix_lower)
+        };
+        let source_tier = |folded: &str, parsed: bool| -> char {
+            if called.contains(folded) {
+                '0'
+            } else if parsed {
+                '1'
+            } else {
+                '2'
+            }
+        };
         let mut seen: HashSet<String> = HashSet::new();
         let mut items: Vec<CompletionItem> = Vec::new();
 
@@ -359,7 +418,12 @@ impl Backend {
                             build_callable_label(&info.name, &info.parameters),
                             build_callable_snippet(&written, &info.parameters),
                             written,
-                            flat_symbol_sort_text(&info.name, &prefix_lower, origin_tier, '0'),
+                            flat_symbol_sort_text(
+                                &info.name,
+                                &prefix_lower,
+                                origin_tier,
+                                source_tier(folded, true),
+                            ),
                             fqn,
                             uri.to_string(),
                         )
@@ -414,7 +478,12 @@ impl Backend {
                             label,
                             insert_text,
                             filter_text,
-                            flat_symbol_sort_text(&info.name, &prefix_lower, origin_tier, '0'),
+                            flat_symbol_sort_text(
+                                &info.name,
+                                &prefix_lower,
+                                origin_tier,
+                                source_tier(folded, true),
+                            ),
                             fqn.clone(),
                             uri.to_string(),
                         )
@@ -468,7 +537,12 @@ impl Backend {
                             sn.to_string(),
                             format!("{written}()$0"),
                             written,
-                            flat_symbol_sort_text(sn, &prefix_lower, origin_tier(), '1'),
+                            flat_symbol_sort_text(
+                                sn,
+                                &prefix_lower,
+                                origin_tier(),
+                                source_tier(folded, false),
+                            ),
                             fqn.to_owned(),
                             uri.to_string(),
                         )
@@ -501,7 +575,12 @@ impl Backend {
                             sn.to_string(),
                             insert_text,
                             filter_text,
-                            flat_symbol_sort_text(sn, &prefix_lower, origin_tier(), '1'),
+                            flat_symbol_sort_text(
+                                sn,
+                                &prefix_lower,
+                                origin_tier(),
+                                source_tier(folded, false),
+                            ),
                             fqn.to_owned(),
                             uri.to_string(),
                         )
@@ -556,7 +635,7 @@ impl Backend {
                             sn,
                             &prefix_lower,
                             origin_sort_tier(crate::ClassCompletionOrigin::CoreStub),
-                            '0',
+                            source_tier(folded, true),
                         ),
                         name.to_string(),
                         uri.to_string(),
@@ -583,7 +662,7 @@ impl Backend {
                             sn,
                             &prefix_lower,
                             origin_sort_tier(crate::ClassCompletionOrigin::CoreStub),
-                            '0',
+                            source_tier(folded, true),
                         ),
                         name.to_string(),
                         uri.to_string(),

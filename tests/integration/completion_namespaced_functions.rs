@@ -1151,3 +1151,69 @@ async fn test_fully_qualified_prefix_adds_no_use_function() {
     assert_eq!(new_text, "\\Psl\\Vec\\map()$0");
     assert_eq!(range.start, Position::new(3, 5));
 }
+
+/// The sort text of the function completion whose label starts with `name(`.
+fn function_sort_text<'a>(items: &'a [CompletionItem], name: &str) -> Option<&'a str> {
+    let prefix = format!("{name}(");
+    items
+        .iter()
+        .find(|i| i.kind == Some(CompletionItemKind::Function) && i.label.starts_with(&prefix))
+        .and_then(|i| i.sort_text.as_deref())
+}
+
+#[tokio::test]
+async fn test_function_the_file_calls_survives_truncation() {
+    let backend = create_test_backend();
+    let lib = "file:///lib.php";
+    // More matches than the list holds, all sorting alphabetically before
+    // the one the file calls.
+    for i in 0..150 {
+        register_global_function(&backend, &format!("wc_get_a{i:03}"), lib);
+    }
+    register_global_function(&backend, "wc_get_template", lib);
+
+    let uri = Uri::parse("file:///order.php").unwrap();
+    let text = "<?php\nwc_get_template('a.php');\nwc_get_template('b.php');\nwc_get_\n";
+    let items = complete_at(&backend, &uri, text, 3, 7).await;
+
+    let called = function_sort_text(&items, "wc_get_template")
+        .expect("the function the file calls should survive truncation");
+    let other = function_sort_text(&items, "wc_get_a000").expect("wc_get_a000 should be offered");
+    assert!(
+        called < other,
+        "called function should sort first: {called} vs {other}"
+    );
+}
+
+#[tokio::test]
+async fn test_called_function_ranking_follows_php_name_resolution() {
+    let backend = create_test_backend();
+    let lib = "file:///lib.php";
+    register_namespaced_function(&backend, "App\\fmt_row", "fmt_row", "App", lib);
+    register_namespaced_function(&backend, "Other\\fmt_row", "fmt_row", "Other", lib);
+    register_namespaced_function(&backend, "Lib\\fmt_cell", "fmt_cell", "Lib", lib);
+    register_namespaced_function(&backend, "Other\\fmt_cell", "fmt_cell", "Other", lib);
+
+    let uri = Uri::parse("file:///app.php").unwrap();
+    let text =
+        "<?php\nnamespace App;\nuse function Lib\\fmt_cell;\nfmt_row();\nfmt_cell();\nfmt_\n";
+    let items = complete_at(&backend, &uri, text, 5, 4).await;
+
+    let sort_of = |fqn: &str| {
+        items
+            .iter()
+            .find(|i| {
+                i.kind == Some(CompletionItemKind::Function)
+                    && i.data
+                        .as_ref()
+                        .is_some_and(|d| d.to_string().contains(&fqn.replace('\\', "\\\\")))
+            })
+            .and_then(|i| i.sort_text.clone())
+            .unwrap_or_else(|| panic!("{fqn} should be offered"))
+    };
+    // `fmt_row()` in `App` reaches `App\fmt_row`; the imported
+    // `fmt_cell()` reaches `Lib\fmt_cell`.  The `Other` namesakes are
+    // never called.
+    assert!(sort_of("App\\fmt_row") < sort_of("Other\\fmt_row"));
+    assert!(sort_of("Lib\\fmt_cell") < sort_of("Other\\fmt_cell"));
+}
