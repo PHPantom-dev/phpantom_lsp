@@ -1382,17 +1382,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#wp17-constants-defined-through-a-wrapper-method" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        WP17. Constants defined through a wrapper method
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1697,28 +1686,6 @@ ported in <code>tests/wordpress_stubs/data/phpstan-wordpress/</code>, marked
   or <code>block.json</code>) and AJAX actions (<code>wp_ajax_*</code>) are not indexed.</li>
 </ul>
 <p>Found by Phoxite's <code>navigate/tests/wordpress.rs</code>.</p>
-<hr />
-<h2 id="wp17-constants-defined-through-a-wrapper-method">WP17. Constants defined through a wrapper method<a class="headerlink" href="#wp17-constants-defined-through-a-wrapper-method" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">private function define( $name, $value ) {</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    if ( ! defined( $name ) ) {</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">        define( $name, $value );</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    }</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">}</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">$this-&gt;define( 'WC_ABSPATH', dirname( WC_PLUGIN_FILE ) . '/' );</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">include_once WC_ABSPATH . 'includes/class-wc-autoloader.php';   // WC_ABSPATH: unknown</span>
-</code></pre></div>
-<p>WooCommerce defines most of its constants (<code>WC_ABSPATH</code>, <code>WC_VERSION</code>,
-<code>WC_ROUNDING_PRECISION</code>, …) through a private <code>define()</code> method that passes
-its parameters straight to PHP's <code>define()</code>, and plugins copy the pattern.
-The constant index reads only literal <code>define('NAME', …)</code> calls
-(<code>src/classmap_scanner/lexer.rs</code> and <code>src/parser/functions.rs</code>), so these constants have no definition,
-hover or completion. Recognise a function or method whose body passes its
-own parameters to <code>define()</code>, and index the calls to it with a literal
-name as declarations, landing on the call. Tusk PHP's WooCommerce
-benchmark has a case on it (<code>def.define-wrapper-constant</code>).</p>
 
 
 
