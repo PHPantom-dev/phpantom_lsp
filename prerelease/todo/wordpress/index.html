@@ -1696,9 +1696,7 @@ ported in <code>tests/wordpress_stubs/data/phpstan-wordpress/</code>, marked
   paths that name them), blocks (<code>register_block_type()</code> with a folder
   or <code>block.json</code>) and AJAX actions (<code>wp_ajax_*</code>) are not indexed.</li>
 </ul>
-<p>String callbacks (<code>add_action('init', 'my_boot')</code>,
-<code>'permission_callback' =&gt; 'my_boot'</code>) are F88. Found by Phoxite's
-<code>navigate/tests/wordpress.rs</code>.</p>
+<p>Found by Phoxite's <code>navigate/tests/wordpress.rs</code>.</p>
 <hr />
 <h2 id="wp17-constants-defined-through-a-wrapper-method">WP17. Constants defined through a wrapper method<a class="headerlink" href="#wp17-constants-defined-through-a-wrapper-method" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>

@@ -3024,45 +3024,47 @@ moved from the project, and a name some reference builds at runtime
 <code>src/rename/prepare.rs</code> (<code>handle_framework_rename</code>), and
 <code>src/rename/class/layout.rs</code> for the file move.</p>
 <hr />
-<h2 id="f88-string-callables-are-not-navigated-renamed-or-completed">F88. String callables are not navigated, renamed or completed<a class="headerlink" href="#f88-string-callables-are-not-navigated-renamed-or-completed" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>A function or static method named in a string where a callable is
-expected is code, but only the array form <code>[$obj, 'method']</code> is read:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="x">add_action('init', 'my_boot');</span>
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
+<h2 id="f99-function-names-a-project-functions-callable-parameter-takes">F99. Function names a project function's callable parameter takes<a class="headerlink" href="#f99-function-names-a-project-functions-callable-parameter-takes" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">/** @param callable(int): string $format */</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">function render(array $rows, callable $format): array { … }</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="x">render($rows, 'App\format_price');</span>
 </code></pre></div>
-<p>None of these go to the function, show in its references, follow a
-rename, or complete (<code>usort($rows, 'by_|')</code>, <code>'App\Sorter::cr|'</code>). Read
-a string as a callable where the parameter is typed <code>callable</code> (or
-<code>callable-string</code>), and in the known framework keys (<code>'callback'</code>,
-<code>'permission_callback'</code>, hook callbacks). <code>[new Sorter(), 'c|']</code> should
-complete too; the array form only accepts a variable or <code>X::class</code>
-receiver today. DR36 covers Drupal's <code>'Class::method'</code> array form.
-Found by Phoxite's <code>navigate/tests/rename.rs</code>, <code>wordpress.rs</code> and
-<code>complete/tests.rs</code>.</p>
+<p>A function name in a string goes to the function, lists among its
+references and follows a rename where a built-in function or a WordPress
+function takes a callable (<code>array_map()</code>, <code>usort()</code>, <code>add_action()</code>, the
+callback keys of <code>register_rest_route()</code>), from a table the extraction
+reads (<code>src/symbol_map/extraction/expressions/callable_strings.rs</code>,
+<code>src/wordpress/callbacks.rs</code>). A function or method the project declares
+with a <code>callable</code> parameter is not in the table, so the string it is
+given names nothing. Completion already reads the parameter's type and
+offers the functions there. The table is read by the name the call is
+written with, so a namespace that declares its own <code>array_map()</code> (as
+phpstan-src's <code>tests/PHPStan/Analyser/data/bug-13714.php</code> does) still
+has the strings passed to it read as callables, and an unknown name
+reported.</p>
+<p>The symbol map is extracted from the file alone, before the callee's
+signature is known, so reading the parameter's type needs the string
+recorded as a candidate and confirmed once the call resolves, without
+making references scan every string argument in the project.</p>
 <hr />
 <h2 id="f89-function-names-in-strings">F89. Function names in strings<a class="headerlink" href="#f89-function-names-in-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
 <a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x">    function info(): array { … }</span>
 <a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="x">}</span>
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x">array_map('my_helper', $rows);</span>
 </code></pre></div>
 <p>A string that names a function is not a reference to it: find references
 on <code>info()</code> leaves the <code>function_exists()</code> guard out, a rename leaves the
 string naming a function that no longer exists, and Ctrl+Click on the
 string goes nowhere. <code>'Class::method'</code> strings already carry a span for
-the method (<code>src/symbol_map/extraction/expressions/string_names.rs</code>); a
-plain function name needs one too, for a string passed where PHP reads a
-function name: <code>function_exists()</code>, <code>is_callable()</code>, <code>call_user_func()</code>
-and <code>call_user_func_array()</code>, and a <code>callable</code> parameter of a built-in
-(<code>array_map()</code>, <code>usort()</code>, <code>set_error_handler()</code>). PHP reads the name as
-fully qualified, so the span names the function exactly, and rename
-writes the new name back in the string's own spelling, as F82 describes
-for class names. <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
+the method (<code>src/symbol_map/extraction/expressions/string_names.rs</code>), and
+a name a callable parameter takes (<code>array_map('my_helper', $rows)</code>) has
+one (<code>callable_strings.rs</code> beside it). A name <code>function_exists()</code> or
+<code>is_callable()</code> asks about needs one too: neither takes a callable, so
+the name is not checked as one, and a guard naming a function that does
+not exist yet is not an error. <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
 is ignored for this.</p>
 <hr />
 <h2 id="f94-hover-prints-a-long-constant-initializer-in-full">F94. Hover prints a long constant initializer in full<a class="headerlink" href="#f94-hover-prints-a-long-constant-initializer-in-full" title="Permanent link">&para;</a></h2>
