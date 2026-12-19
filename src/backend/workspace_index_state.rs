@@ -40,6 +40,42 @@ pub(crate) struct WorkspaceIndexState {
     /// Requests wait on this instead. It starts `true`, so a backend that
     /// never runs the handshake (the CLI, tests) never waits.
     pub(crate) discovered: tokio::sync::watch::Sender<bool>,
+    /// Whether the client's file watchers report what a refresh walk of
+    /// the finished index would find. See [`WatcherCoverage`].
+    watchers: Mutex<WatcherCoverage>,
+}
+
+/// How far the client's file watchers can stand in for the walk a refresh
+/// of the finished index makes to find files created behind the server's
+/// back.
+#[derive(Default)]
+struct WatcherCoverage {
+    /// The registration the client accepted that is in force, if any.
+    accepted: Option<AcceptedWatchers>,
+    /// How many registrations the client has accepted.
+    registrations: u64,
+}
+
+#[derive(Clone, Copy)]
+struct AcceptedWatchers {
+    /// Which accepted registration this is.
+    generation: u64,
+    /// Whether a refresh walk has run since it was accepted. A file created
+    /// before the client began watching is reported by no event, so the
+    /// first refresh after a registration still walks.
+    walked: bool,
+}
+
+/// What a refresh of the finished index should do about the walk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefreshWalk {
+    /// Walk the workspace, as without watchers.
+    Walk,
+    /// Walk once more, then let the watchers of registration `generation`
+    /// take over.
+    WalkThenTrust(u64),
+    /// The watchers report every file the walk would find.
+    Skip,
 }
 
 impl Default for WorkspaceIndexState {
@@ -50,6 +86,44 @@ impl Default for WorkspaceIndexState {
             full_in_progress: AtomicBool::default(),
             status: Mutex::default(),
             discovered: tokio::sync::watch::Sender::new(true),
+            watchers: Mutex::default(),
+        }
+    }
+}
+
+impl WorkspaceIndexState {
+    /// The client accepted a watcher registration.
+    pub(crate) fn watchers_accepted(&self) {
+        let mut watchers = self.watchers.lock();
+        watchers.registrations += 1;
+        watchers.accepted = Some(AcceptedWatchers {
+            generation: watchers.registrations,
+            walked: false,
+        });
+    }
+
+    /// The watchers in force are being replaced, or the client refused
+    /// them: until it accepts new ones, events may be missed.
+    pub(crate) fn watchers_lost(&self) {
+        self.watchers.lock().accepted = None;
+    }
+
+    /// What a refresh of the finished index should do about the walk.
+    pub(crate) fn refresh_walk(&self) -> RefreshWalk {
+        match self.watchers.lock().accepted {
+            None => RefreshWalk::Walk,
+            Some(AcceptedWatchers { walked: true, .. }) => RefreshWalk::Skip,
+            Some(AcceptedWatchers { generation, .. }) => RefreshWalk::WalkThenTrust(generation),
+        }
+    }
+
+    /// A refresh walk asked for by [`RefreshWalk::WalkThenTrust`] has
+    /// finished. A registration replaced while it ran still needs its own.
+    pub(crate) fn refresh_walked(&self, generation: u64) {
+        if let Some(accepted) = &mut self.watchers.lock().accepted
+            && accepted.generation == generation
+        {
+            accepted.walked = true;
         }
     }
 }

@@ -21,6 +21,15 @@ use crate::symbol_map::{ClassRefContext, SubjectText, SymbolKind, SymbolMap, Sym
 /// few enough that the workers share out a tail of large templates.
 const RESOURCE_BLOCK: usize = 16;
 
+/// Whether the workspace index reads the resource file `uri` at all. An
+/// XLIFF catalogue holds nothing but Symfony names, and a file that can be
+/// a template nothing but Twig's, so neither is even read in another
+/// project.
+pub(crate) fn reads_resource_file(uri: &str, is_symfony: bool, is_twig: bool) -> bool {
+    (is_symfony || !crate::symfony::is_xliff_uri(uri))
+        && (is_twig || !crate::twig::is_template_candidate_uri(uri))
+}
+
 /// Where a resource file's content comes from.
 enum ResourceSource<'a> {
     /// Read already, for Twig root discovery.
@@ -212,16 +221,11 @@ impl Backend {
 
     /// Read, scan and publish the files of a batch.
     fn publish_resource_paths_batch(&self, files: &[(String, PathBuf)]) {
-        // An XLIFF catalogue holds nothing but Symfony names, and a template
-        // nothing but Twig's, so neither is even read in another project.
         let is_symfony = self.is_symfony_project();
         let is_twig = self.is_twig_project();
         let (candidates, others): (Vec<_>, Vec<_>) = files
             .iter()
-            .filter(|(uri, _)| {
-                (is_symfony || !crate::symfony::is_xliff_uri(uri))
-                    && (is_twig || !crate::twig::is_twig_uri(uri))
-            })
+            .filter(|(uri, _)| reads_resource_file(uri, is_symfony, is_twig))
             .partition(|(uri, _)| crate::twig::is_template_candidate_uri(uri));
         // An open file is read from its buffer.
         let read = |uri: &str, path: &std::path::Path| {
@@ -231,16 +235,12 @@ impl Backend {
                 None => Some(Arc::new(crate::util::read_file_to_string(path).ok()?)),
             }
         };
-        let candidates: Vec<(&String, Arc<String>)> = if is_twig {
-            crate::parallel::map_in_blocks(
-                "resource-read",
-                &candidates,
-                RESOURCE_BLOCK,
-                |(uri, path)| Some((uri, read(uri, path)?)),
-            )
-        } else {
-            Vec::new()
-        };
+        let candidates: Vec<(&String, Arc<String>)> = crate::parallel::map_in_blocks(
+            "resource-read",
+            &candidates,
+            RESOURCE_BLOCK,
+            |(uri, path)| Some((uri, read(uri, path)?)),
+        );
         self.note_twig_sources(
             candidates
                 .iter()

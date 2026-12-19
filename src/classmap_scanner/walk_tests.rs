@@ -320,3 +320,35 @@ fn walk_roots_prunes_a_link_into_a_skipped_tree_by_its_target() {
         "a link into a skipped tree must not walk it: {files:?}"
     );
 }
+
+#[test]
+fn the_index_walk_lists_the_same_files_on_any_number_of_workers() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for module in 0..40 {
+        let folder = root.join(format!("src/Module{module}/Nested"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Service.php"), "<?php\nclass Service {}").unwrap();
+        std::fs::write(folder.join("notes.txt"), "").unwrap();
+    }
+    std::fs::create_dir_all(root.join("vendor/acme")).unwrap();
+    std::fs::write(root.join("vendor/acme/Lib.php"), "<?php\nclass Lib {}").unwrap();
+    let vendor = vec![root.join("vendor")];
+    let filters = IndexFilters::empty();
+
+    let wide = collect_workspace_index_files_gitignore(
+        root,
+        &vendor,
+        &filters,
+        None,
+        crate::parallel::available_cores(),
+    );
+    assert_eq!(wide.0.len(), 40, "{:?}", wide.0);
+    assert!(wide.0.is_sorted());
+    for threads in [1, 2] {
+        assert_eq!(
+            collect_workspace_index_files_gitignore(root, &vendor, &filters, None, threads),
+            wide
+        );
+    }
+}

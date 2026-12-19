@@ -44,15 +44,21 @@ pub(crate) fn collect_php_files_gitignore(
 /// Collect the PHP and schema-free YAML/XML inputs used by the full workspace
 /// index in one `.gitignore`-aware walk, with every file that can be a Twig
 /// template.  Both lists are sorted by path.
+///
+/// The walk runs on `threads` workers.  The first index of a workspace
+/// wants every core; a refresh of a finished index repeats the walk on
+/// each request and passes a small number (see
+/// [`REFRESH_WALK_THREADS`](crate::indexing::preload::REFRESH_WALK_THREADS)).
 pub(crate) fn collect_workspace_index_files_gitignore(
     root: &Path,
     vendor_dir_paths: &[PathBuf],
     filters: &Arc<IndexFilters>,
     followed: Option<&FollowedLinks>,
+    threads: usize,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     // `false` sorts first, so the PHP files come out as one run.
     let found =
-        collect_workspace_files_gitignore(root, vendor_dir_paths, filters, followed, |path| {
+        walk_workspace_files_on(threads, root, vendor_dir_paths, filters, followed, |path| {
             if filters.is_php_file(path) {
                 Some((false, path.to_path_buf()))
             } else if crate::resource_navigation::is_resource_path(path)
@@ -83,6 +89,25 @@ pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
     followed: Option<&FollowedLinks>,
     classify: impl Fn(&Path) -> Option<T> + Sync,
 ) -> Vec<T> {
+    walk_workspace_files_on(
+        crate::parallel::available_cores(),
+        root,
+        vendor_dir_paths,
+        filters,
+        followed,
+        classify,
+    )
+}
+
+/// [`collect_workspace_files_gitignore`] on `threads` workers.
+fn walk_workspace_files_on<T: Ord + Send>(
+    threads: usize,
+    root: &Path,
+    vendor_dir_paths: &[PathBuf],
+    filters: &Arc<IndexFilters>,
+    followed: Option<&FollowedLinks>,
+    classify: impl Fn(&Path) -> Option<T> + Sync,
+) -> Vec<T> {
     let builder = workspace_walk_builder(
         root,
         Arc::new(vendor_dir_paths.to_vec()),
@@ -90,7 +115,7 @@ pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
         false,
         LinkClaims::new([root.to_path_buf()], followed),
     );
-    walk_parallel(builder, |entry| {
+    walk_on(threads, builder, |entry| {
         is_file_entry(entry)
             .then(|| classify(entry.path()))
             .flatten()
@@ -251,12 +276,26 @@ pub(super) fn walk_roots(roots: &[PathBuf], opts: &WalkOptions) -> Vec<Vec<PathB
 /// [`ignore::DirEntry::file_type`] instead of stating the path again.
 /// Entries the walk fails to read are skipped.
 pub(crate) fn walk_parallel<T: Ord + Send>(
+    builder: ignore::WalkBuilder,
+    classify: impl Fn(&ignore::DirEntry) -> Option<T> + Sync,
+) -> Vec<T> {
+    walk_on(crate::parallel::available_cores(), builder, classify)
+}
+
+/// [`walk_parallel`] on `threads` workers instead of one per core.
+///
+/// The workers of a walk mostly wait on the kernel to open directories,
+/// and past a few of them they contend for the same ones: the walk
+/// finishes no sooner and spends more CPU.  A walk that repeats often
+/// asks for fewer.
+fn walk_on<T: Ord + Send>(
+    threads: usize,
     mut builder: ignore::WalkBuilder,
     classify: impl Fn(&ignore::DirEntry) -> Option<T> + Sync,
 ) -> Vec<T> {
     use ignore::WalkState;
 
-    builder.threads(crate::parallel::available_cores());
+    builder.threads(threads);
 
     let (tx, rx) = std::sync::mpsc::channel::<T>();
     let classify = &classify;
