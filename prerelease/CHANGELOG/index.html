@@ -8065,6 +8065,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h4 id="type-checking">Type checking<a class="headerlink" href="#type-checking" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong>A closure passed where a string is expected is reported.</strong> A closure handed to a <code>string</code> parameter, native or documented, or to a union holding <code>string</code>, is now reported, since PHP cannot convert it.</li>
 <li><strong>An unknown property on an object shape names the shape.</strong> The diagnostic now reads <code>object{id: string}::$emial</code> instead of naming an internal class.</li>
 <li><strong>Classes declared inside an <code>if</code>.</strong> The methods of a class declared under a guard such as <code>if (!class_exists('Foo'))</code> are now checked like any other class's, and no longer see the variables of the file's top level.</li>
 <li><strong>Writes to <code>private(set)</code> and <code>protected(set)</code> properties are checked.</strong> Writing a property from a scope its set-visibility excludes is reported, hover shows the modifier, completion leaves the property out where it is being assigned, and the code actions that promote a property to a constructor parameter keep it.</li>

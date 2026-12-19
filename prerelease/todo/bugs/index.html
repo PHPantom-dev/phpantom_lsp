@@ -895,23 +895,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Type comparison">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1163-a-closure-is-accepted-where-a-string-is-expected" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1163. A closure is accepted where a string is expected
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1586,23 +1569,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Type comparison">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1163-a-closure-is-accepted-where-a-string-is-expected" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1163. A closure is accepted where a string is expected
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1860,28 +1826,14 @@ merge), which recurses through every level, and again in
 <code>substitute_recursion</code>. Dropping the nullable <code>$start</code> guard around the
 key write, or the <code>switch</code>, makes it converge.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
-<h3 id="b1163-a-closure-is-accepted-where-a-string-is-expected">B1163. A closure is accepted where a string is expected<a class="headerlink" href="#b1163-a-closure-is-accepted-where-a-string-is-expected" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param string $m */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function s($m) {}</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">function n(string $m) {}</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">s(fn() =&gt; 1);   // not reported</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">n(fn() =&gt; 1);   // not reported, and a TypeError at runtime</span>
-</code></pre></div>
-<p>A <code>Closure</code> passed to a <code>string</code> parameter, native or documented, or to a
-union with <code>string</code> in it, is not reported, though <code>Closure</code> is final and
-has no <code>__toString()</code>. The same closure passed to a <code>Stringable</code> or
-<code>Countable</code> parameter is reported, so the gap is in how a closure compares
-with <code>string</code>, most likely the callable-string rule letting a string stand
-for a callable read the wrong way round.</p>
+<p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1112-a-conditional-type-as-a-callables-parameter-type-does-not-parse">B1112. A conditional type as a callable's parameter type does not parse<a class="headerlink" href="#b1112-a-conditional-type-as-a-callables-parameter-type-does-not-parse" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low (upstream in mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @return \Closure($value is null ? int : string): void */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function makeConditional(?string $value): \Closure {}</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @return \Closure($value is null ? int : string): void */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function makeConditional(?string $value): \Closure {}</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`</span>
 </code></pre></div>
 <p><code>mago-phpdoc-syntax</code> 1.66 reads a callable parameter that starts
 with a variable as an untyped named parameter (<code>callable($x)</code>), so the
@@ -1899,10 +1851,10 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1164-x-list-does-not-create-a-missing-element">B1164. <code>[&amp;$x] = $list</code> does not create a missing element<a class="headerlink" href="#b1164-x-list-does-not-create-a-missing-element" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$list = [];</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">[&amp;$x] = $list;</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">$list;   // array{}, should be array{null}</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">$x;      // unknown, should be null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$list = [];</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">[&amp;$x] = $list;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">$list;   // array{}, should be array{null}</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$x;      // unknown, should be null</span>
 </code></pre></div>
 <p>Taking a missing element by reference creates it holding <code>null</code>, as
 <code>$e = &amp;$list[0]</code> already records through <code>element_missing</code> in
