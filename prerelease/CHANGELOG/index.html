@@ -7813,6 +7813,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Templates that share a name are kept apart.</strong> A subclass whose <code>@template T</code> is named like its parent's no longer takes over the parent's: a <code>foreach</code> over <code>Wrapper&lt;string&gt;</code> declared <code>@extends Box&lt;int&gt;</code> gives <code>int</code>. A native type hint naming a class that is spelled like a template is now that class.</li>
 <li><strong>Static factories bind their class's templates.</strong> <code>Box::make('x')</code>, with <code>@param T $value</code> naming the class's <code>@template T</code>, now returns a <code>Box&lt;string&gt;</code>, whether the method returns <code>static</code>, <code>static&lt;T&gt;</code> or <code>self&lt;T&gt;</code>.</li>
 <li><strong><code>@param-out</code> with templates and <code>static</code>.</strong> A variable passed by reference now gets its type when the <code>@param-out</code> names a template of the function, method or class, or <code>static</code>.</li>
+<li><strong>A template nothing binds falls back to the native return type.</strong> A method declared <code>@return T</code> and <code>: Config</code>, called on a receiver that names no type arguments, now returns <code>Config</code> rather than <code>mixed</code> or whatever its body happens to return.</li>
+<li><strong>Templates no longer leak their names.</strong> A template bounded by another (<code>@template U of T</code>) takes what <code>T</code> is bound to, and a subclass that extends a generic class without <code>@extends</code> reads its parent's templates as their bounds. A callback whose own template the call does not decide, or a bare <code>callable</code>, binds <code>mixed</code> rather than a name or the template's default.</li>
 </ul>
 <h4 id="closures-and-callables">Closures and callables<a class="headerlink" href="#closures-and-callables" title="Permanent link">&para;</a></h4>
 <ul>
@@ -7847,6 +7849,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Calling what a call returned.</strong> In <code>make('a')()</code>, the second pair of parentheses is no longer checked against the parameters of <code>make()</code> when what it returns has no known signature.</li>
 <li><strong>By-reference arguments of a callable value.</strong> After <code>$fill = $loader-&gt;fill(...); $fill($row);</code>, or a call of an object with <code>__invoke()</code>, a callable string or a callable array, <code>$row</code> has the type the call leaves in it, <code>@param-out</code> included, and is no longer reported as undefined.</li>
 <li><strong>Closure parameters with a <code>null</code> default are nullable.</strong> In <code>function (string $x = null)</code>, <code>$x</code> is <code>?string</code> in the closure's signature and in what calling it returns.</li>
+<li><strong>First-class callables of generic functions and methods stay generic.</strong> <code>identity(...)</code> is a <code>Closure&lt;V&gt;(V): V</code>, so each call binds <code>V</code> from its own arguments, including when the callable is handed to another generic function. A ternary between two closures with different signatures keeps both.</li>
 </ul>
 <h4 id="arrays">Arrays<a class="headerlink" href="#arrays" title="Permanent link">&para;</a></h4>
 <ul>
