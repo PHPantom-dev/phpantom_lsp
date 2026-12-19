@@ -607,3 +607,27 @@ async fn a_global_assigned_in_a_hundred_files_takes_no_type_from_them() {
         }
     }
 }
+
+/// A function in a file whose own top level assigns a global that too many
+/// other files assign does not take the file's own assignment as all the
+/// global holds, since the function may run after any of the others.
+#[tokio::test]
+async fn a_global_assigned_in_too_many_files_is_not_narrowed_to_the_local_assignment() {
+    let main = "<?php\nclass Local {}\n$config = new Local();\nfunction report(): void\n{\n    global $config;\n    $config;\n}\n";
+    let scripts: Vec<(String, String)> = (0..100)
+        .map(|i| {
+            (
+                format!("scripts/script{i}.php"),
+                "<?php\nclass Config {}\n$config = new Config();\n".to_owned(),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = scripts
+        .iter()
+        .map(|(name, content)| (name.as_str(), content.as_str()))
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "    $config;").await;
+    assert!(!hover.contains("$config = Local\n"), "{hover}");
+}

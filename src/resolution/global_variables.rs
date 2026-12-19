@@ -2,7 +2,7 @@
 //! its own takes: what the `@global` tags of library and project code
 //! declare, or else what the global is assigned.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -39,17 +39,6 @@ const MAX_GLOBAL_WRITERS: usize = 24;
 /// assignments no longer fit, so no read walks to more than this many.
 const MAX_GLOBAL_ASSIGNMENTS: usize = 64;
 
-/// How deep reads of globals nest, the outermost one included.
-///
-/// The code a read walks imports other globals, each read in turn, and the
-/// code that assigns those imports more.  [`READING`] stops a chain that
-/// comes back to a global being read; this stops one that does not, each
-/// link of which reads up to [`MAX_GLOBAL_WRITERS`] files.  A read nested
-/// deeper gets no type, and every read it shaped is read again from the
-/// top (see [`READ`]), so the cap is meant to stay out of reach of
-/// ordinary code.  It is the depth `include`s are followed to.
-const MAX_GLOBAL_READ_DEPTH: usize = 8;
-
 thread_local! {
     /// The globals whose assignments are being read on this thread,
     /// outermost first.  Reading one walks code that may import another,
@@ -60,19 +49,7 @@ thread_local! {
     /// found assigned.  They are cached together once the outermost is
     /// done, so a global that cycles back to one being read is read once,
     /// not once per path that reaches it.
-    ///
-    /// A read that [`MAX_GLOBAL_READ_DEPTH`] cut short somewhere below it
-    /// carries how deep it was nested, and answers only the reads nested at
-    /// least as deep: one with more depth left would have read further.  It
-    /// is not cached, so a later read of that global from the top reads it
-    /// whole.
-    static READ: RefCell<Vec<(String, AssignedGlobal, Option<usize>)>> =
-        const { RefCell::new(Vec::new()) };
-
-    /// Bumped whenever [`MAX_GLOBAL_READ_DEPTH`] refuses a read, or a read
-    /// is answered with what such a refusal shaped.  A read that sees it
-    /// move while its files are walked knows that a refusal shaped it.
-    static DEPTH_CUTS: Cell<u64> = const { Cell::new(0) };
+    static READ: RefCell<Vec<(String, AssignedGlobal)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Pops a global off [`READING`] when its read ends, even by a panic.
@@ -92,26 +69,15 @@ impl Drop for Reading {
 }
 
 /// What a read inside the outermost one on this thread found the global
-/// `name` assigned, when that answer covers `scope` and holds for a read
-/// nested `depth` deep (see [`READ`]).
-fn already_read(name: &str, scope: GlobalWriteScope, depth: usize) -> Option<AssignedGlobal> {
-    let (assigned, cut) = READ.with(|read| {
+/// `name` assigned, when that answer covers `scope` (see [`READ`]).
+fn already_read(name: &str, scope: GlobalWriteScope) -> Option<AssignedGlobal> {
+    READ.with(|read| {
         read.borrow()
             .iter()
             .rev()
-            .find(|(read_name, assigned, cut_at)| {
-                read_name == name && assigned.covers(scope) && cut_at.is_none_or(|at| depth >= at)
-            })
-            .map(|(_, assigned, cut_at)| (assigned.clone(), cut_at.is_some()))
-    })?;
-    if cut {
-        note_depth_cut();
-    }
-    Some(assigned)
-}
-
-fn note_depth_cut() {
-    DEPTH_CUTS.with(|cuts| cuts.set(cuts.get().wrapping_add(1)));
+            .find(|(read_name, assigned)| read_name == name && assigned.covers(scope))
+            .map(|(_, assigned)| assigned.clone())
+    })
 }
 
 impl Backend {
@@ -167,17 +133,15 @@ impl Backend {
         if let Some(found) = self.cached_assigned_global(name, scope) {
             return found;
         }
-        let depth = READING.with(|reading| reading.borrow().len());
-        if let Some(read) = already_read(name, scope, depth) {
+        if let Some(read) = already_read(name, scope) {
             return read;
         }
-        if depth >= MAX_GLOBAL_READ_DEPTH {
-            note_depth_cut();
-            return AssignedGlobal::default();
-        }
-        READING.with(|reading| reading.borrow_mut().push(name.to_owned()));
+        let outermost = READING.with(|reading| {
+            let mut reading = reading.borrow_mut();
+            reading.push(name.to_owned());
+            reading.len() == 1
+        });
         let _reading = Reading;
-        let cuts = DEPTH_CUTS.with(Cell::get);
 
         let (paths, generation) = {
             let globals = self.symbols.global_tags.read();
@@ -185,13 +149,16 @@ impl Backend {
             globals.for_each_writer(name, scope, |path| paths.push(path.clone()));
             (paths, globals.generation())
         };
-        let assigned = match crate::type_engine::variable::forward_walk::assigned_global_types(
-            self,
-            &paths,
-            name,
-            scope,
-            MAX_GLOBAL_ASSIGNMENTS,
-        ) {
+        let read = |scope, paths: &[PathBuf]| {
+            crate::type_engine::variable::forward_walk::assigned_global_types(
+                self,
+                paths,
+                name,
+                scope,
+                MAX_GLOBAL_ASSIGNMENTS,
+            )
+        };
+        let assigned = match read(scope, &paths) {
             Some(found) => {
                 let (mut top_level, in_functions) = (found.top_level, found.in_functions);
                 AssignedGlobal {
@@ -203,32 +170,43 @@ impl Backend {
                         None
                     },
                     in_functions: joined(in_functions),
+                    unread: false,
+                }
+            }
+            // The answer covers the top of a file too, which reads only the
+            // writes in functions, so too many top-level writes must not
+            // hide those.
+            None if scope == GlobalWriteScope::All => {
+                let mut importing = Vec::new();
+                self.symbols.global_tags.read().for_each_writer(
+                    name,
+                    GlobalWriteScope::Functions,
+                    |path| importing.push(path.clone()),
+                );
+                AssignedGlobal {
+                    scope,
+                    everywhere: None,
+                    in_functions: read(GlobalWriteScope::Functions, &importing)
+                        .and_then(|found| joined(found.in_functions)),
+                    unread: true,
                 }
             }
             None => AssignedGlobal {
                 scope,
+                unread: true,
                 ..AssignedGlobal::default()
             },
         };
 
-        if depth == 0 {
+        if outermost {
             let read = READ.with(|read| std::mem::take(&mut *read.borrow_mut()));
             let mut globals = self.symbols.global_tags.write();
-            for (read_name, read_assigned, cut_at) in read {
-                if cut_at.is_none() {
-                    globals.cache_assigned_type(read_name, read_assigned, generation);
-                }
+            for (read_name, read_assigned) in read {
+                globals.cache_assigned_type(read_name, read_assigned, generation);
             }
-            // A read from the top has the whole depth to nest in, as every
-            // other read from the top would, so what a refusal below shaped
-            // is still the global's answer.
             globals.cache_assigned_type(name.to_owned(), assigned.clone(), generation);
         } else {
-            let cut_at = (DEPTH_CUTS.with(Cell::get) != cuts).then_some(depth);
-            READ.with(|read| {
-                read.borrow_mut()
-                    .push((name.to_owned(), assigned.clone(), cut_at));
-            });
+            READ.with(|read| read.borrow_mut().push((name.to_owned(), assigned.clone())));
         }
         assigned
     }
@@ -256,7 +234,10 @@ impl Backend {
         };
         // None of them is read, so no diagnostic depends on what they hold.
         if writer_count > MAX_GLOBAL_WRITERS {
-            return Some(AssignedGlobal::default());
+            return Some(AssignedGlobal {
+                unread: true,
+                ..AssignedGlobal::default()
+            });
         }
         // Diagnostics that use the type depend on every file it came from,
         // whether it is read now or was read before.
@@ -680,30 +661,60 @@ mod tests {
     }
 
     #[test]
-    fn a_read_the_depth_cap_cut_short_is_not_kept_for_a_read_from_the_top() {
+    fn top_level_assignments_past_the_cap_leave_the_function_writes_to_the_top_of_a_file() {
         let dir = tempfile::tempdir().unwrap();
-        // Each global is assigned the next one, and the last one a class,
-        // a chain one link longer than reads may nest.
+        let boot = write_file_at(
+            dir.path(),
+            "boot.php",
+            "<?php function boot() { global $db; $db = new AppDb(); }",
+        );
+        let script = write_file_at(
+            dir.path(),
+            "script.php",
+            &format!(
+                "<?php\n{}",
+                "$db = new ScriptDb();\n".repeat(MAX_GLOBAL_ASSIGNMENTS)
+            ),
+        );
+        for imported_first in [true, false] {
+            let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+            backend
+                .symbols
+                .rescan_global_tags(&[boot.clone(), script.clone()]);
+            if imported_first {
+                assert!(backend.load_global_type("$db").is_none());
+            }
+            let ty = backend.load_top_level_global_type("$db").unwrap();
+            assert_eq!(ty.to_string(), "AppDb", "{imported_first}");
+            assert!(backend.load_global_type("$db").is_none());
+        }
+    }
+
+    #[test]
+    fn a_chain_of_globals_each_assigned_the_next_types_every_link_in_either_order() {
+        const LINKS: usize = 12;
+        let dir = tempfile::tempdir().unwrap();
         let mut code = String::from("<?php\n");
-        for link in 0..MAX_GLOBAL_READ_DEPTH {
+        for link in 0..LINKS {
             let next = link + 1;
             code.push_str(&format!(
                 "function set{link}() {{ global $g{link}, $g{next}; $g{link} = $g{next}; }}\n"
             ));
         }
-        let last = MAX_GLOBAL_READ_DEPTH;
         code.push_str(&format!(
-            "function set{last}() {{ global $g{last}; $g{last} = new Deepest(); }}\n"
+            "function set{LINKS}() {{ global $g{LINKS}; $g{LINKS} = new Deepest(); }}\n"
         ));
         let chain = write_file_at(dir.path(), "chain.php", &code);
-        let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
-        backend
-            .symbols
-            .rescan_global_tags(std::slice::from_ref(&chain));
-
-        assert!(backend.load_global_type("$g0").is_none());
-        let ty = backend.load_global_type("$g1").unwrap().to_string();
-        assert_eq!(ty, "Deepest");
+        for first in ["$g0", "$g3"] {
+            let backend = Backend::new_test_with_workspace(dir.path().to_owned(), Vec::new());
+            backend
+                .symbols
+                .rescan_global_tags(std::slice::from_ref(&chain));
+            for name in [first, "$g0", "$g3"] {
+                let ty = backend.load_global_type(name).unwrap().to_string();
+                assert_eq!(ty, "Deepest", "{first} then {name}");
+            }
+        }
     }
 
     #[test]

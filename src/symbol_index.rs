@@ -644,6 +644,9 @@ pub(crate) struct AssignedGlobal {
     /// run before any code.  A file's top level runs only after the
     /// files it includes, never after another file's top level.
     pub in_functions: Option<PhpType>,
+    /// Whether too many places assign it for `everywhere` to be read, so
+    /// it may hold anything, not just what one of them assigns.
+    pub unread: bool,
 }
 
 impl AssignedGlobal {
