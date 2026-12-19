@@ -33,7 +33,6 @@ contributor even though it's short.
 | #    | Item                                                                                                                                                                                       | Impact      | Complexity  |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------- |
 |      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                                 | —           | —           |
-| F88  | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed)                                               | Medium      | Medium      |
 | WP17 | [Constants defined through a wrapper method](todo/wordpress.md#wp17-constants-defined-through-a-wrapper-method)                                                                            | Low-Medium  | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                          |             |             |
 
@@ -45,6 +44,7 @@ contributor even though it's short.
 | D55  | [Implicitly nullable parameters are not reported](todo/diagnostics.md#d55-implicitly-nullable-parameters-are-not-reported)                                                                           | Medium     | Low         |
 | F98  | [Stub a new PHP file from its PSR-4 path](todo/lsp-features.md#f98-stub-a-new-php-file-from-its-psr-4-path)                                                                                          | Medium     | Low-Medium  |
 | F82  | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings)                                                                                                          | Medium     | Medium      |
+| F99  | [Function names a project function's callable parameter takes](todo/lsp-features.md#f99-function-names-a-project-functions-callable-parameter-takes)                                                 | Low-Medium | Medium-High |
 | T99  | [`instanceof` a subclass drops the generic parent's type arguments](todo/type-inference.md#t99-instanceof-a-subclass-drops-the-generic-parents-type-arguments)                                       | Medium     | Low-Medium  |
 | D56  | [A default value of the wrong type is not reported](todo/diagnostics.md#d56-a-default-value-of-the-wrong-type-is-not-reported)                                                                       | Medium     | Medium      |
 | D58  | [A member access on a nullable receiver is not reported](todo/diagnostics.md#d58-a-member-access-on-a-nullable-receiver-is-not-reported)                                                             | Medium     | Medium      |
@@ -370,6 +370,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | H16 | `match.unhandled` — add missing match arms                                                                                                                                  | Medium      | Medium-High |
 | F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings)                                                                                 | Medium      | Medium      |
 | F89 | [Function names in strings](todo/lsp-features.md#f89-function-names-in-strings)                                                                                             | Low-Medium  | Low-Medium  |
+| F99 | [Function names a project function's callable parameter takes](todo/lsp-features.md#f99-function-names-a-project-functions-callable-parameter-takes)                        | Low-Medium  | Medium-High |
 | F22 | [Merge a namespace onto one that shares a class name](todo/lsp-features.md#f22-merge-a-namespace-onto-one-that-shares-a-class-name)                                         | Low-Medium  | Medium-High |
 
 ## Cleanup & Modernize

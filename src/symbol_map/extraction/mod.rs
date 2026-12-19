@@ -470,6 +470,8 @@ pub(crate) mod prelude {
 mod class_like;
 mod codeception;
 mod expressions;
+#[cfg(feature = "wordpress")]
+pub(crate) use expressions::{callable_function_span, callable_parameters_in};
 mod keywords;
 mod mock_methods;
 mod phpunit;

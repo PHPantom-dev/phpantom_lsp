@@ -1,8 +1,9 @@
 //! Array callable method completion.
 //!
 //! Detects when the cursor is inside the method-name string of a PHP
-//! array callable — `[Class::class, '|']` or `[$object, '|']` — and
-//! offers method name completions from the resolved class.
+//! array callable — `[Class::class, '|']`, `[new Class(), '|']` or
+//! `[$object, '|']` — and offers method name completions from the
+//! resolved class.
 //!
 //! This fires before the `InStringLiteral` suppression in the completion
 //! pipeline, alongside array shape and Eloquent string completions.
@@ -23,10 +24,12 @@ use crate::types::{AccessKind, ClassInfo, FileContext};
 #[derive(Debug)]
 pub(crate) struct ArrayCallableContext {
     /// The subject from the first array element.
-    /// For `Class::class` this is the class name (e.g. `"SortableController"`).
+    /// For `Class::class` and `new Class()` this is the class name (e.g.
+    /// `"SortableController"`).
     /// For `$var` this is the variable (e.g. `"$this"`).
     pub subject: String,
-    /// Whether the first element is a `::class` constant (static access).
+    /// Whether the first element names its class (a `::class` constant or
+    /// a `new` expression) rather than holding a value in a variable.
     pub is_static: bool,
     /// The partial method name the user has typed so far.
     pub prefix: String,
@@ -42,6 +45,7 @@ pub(crate) struct ArrayCallableContext {
 ///   - `[Controller::class, 'ind|']`      — class constant, partial prefix
 ///   - `[$this, '|']`                     — variable, empty prefix
 ///   - `[$obj, 'han|']`                   — variable, partial prefix
+///   - `[new Sorter(), 'c|']`             — instantiation, partial prefix
 ///
 /// Also works without a closing quote (user is still typing):
 ///   - `[Controller::class, '|`
@@ -81,7 +85,7 @@ pub(crate) fn detect_array_callable_context(
     let before_comma = before_quote[..before_quote.len() - 1].trim_end();
 
     // ── Step 3: Identify the first element ──────────────────────────
-    // Either `Something::class` or `$variable`.
+    // `Something::class`, `new Something()` or `$variable`.
     let (subject, is_static, before_first_elem) =
         if let Some(stripped) = strip_class_const_suffix(before_comma) {
             // Found `::class` — extract the class name before it.
@@ -89,6 +93,8 @@ pub(crate) fn detect_array_callable_context(
             let class_name = extract_class_name_backwards(trimmed)?;
             let before_class = trimmed[..trimmed.len() - class_name.len()].trim_end();
             (class_name, true, before_class)
+        } else if let Some((class_name, before_new)) = instantiated_class_backwards(before_comma) {
+            (class_name, true, before_new)
         } else {
             // Try matching a variable like `$this` or `$obj`.
             let var_name = extract_variable_backwards(before_comma)?;
@@ -117,6 +123,49 @@ fn strip_class_const_suffix(text: &str) -> Option<&str> {
     } else {
         None
     }
+}
+
+/// The class a `new Class(…)` or `new Class` expression at the end of
+/// `text` instantiates, and the text before its `new`.
+fn instantiated_class_backwards(text: &str) -> Option<(String, &str)> {
+    let mut before_class = text.trim_end();
+    if before_class.ends_with(')') {
+        // Step back over the argument list to its opening parenthesis.
+        let mut depth = 0usize;
+        let open = before_class.char_indices().rev().find_map(|(at, c)| {
+            match c {
+                ')' => depth += 1,
+                '(' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(at);
+                    }
+                }
+                _ => {}
+            }
+            None
+        })?;
+        before_class = before_class[..open].trim_end();
+    }
+    let class_name = extract_class_name_backwards(before_class)?;
+    let before_name = before_class[..before_class.len() - class_name.len()].trim_end();
+    let keyword_at = before_name.len().checked_sub(3)?;
+    if !before_name
+        .get(keyword_at..)
+        .is_some_and(|keyword| keyword.eq_ignore_ascii_case("new"))
+    {
+        return None;
+    }
+    let before_new = &before_name[..keyword_at];
+    // `new` is a keyword of its own, not the end of a longer word.
+    if before_new
+        .bytes()
+        .last()
+        .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$')
+    {
+        return None;
+    }
+    Some((class_name, before_new.trim_end()))
 }
 
 /// Extract a class name (possibly namespaced) scanning backwards from
@@ -240,9 +289,43 @@ impl Backend {
         classes: &[Arc<ClassInfo>],
         prefix: &str,
     ) -> Option<CompletionResponse> {
+        self.string_method_completions(uri, ctx, cursor_offset, classes, prefix, AccessKind::Arrow)
+    }
+
+    /// The static methods of `class` offered for the method a
+    /// `'Class::method'` callable string names, which PHP calls statically.
+    pub(crate) fn string_static_method_name_completions(
+        &self,
+        uri: &str,
+        ctx: &FileContext,
+        cursor_offset: u32,
+        class: Arc<ClassInfo>,
+        prefix: &str,
+    ) -> Option<CompletionResponse> {
+        self.string_method_completions(
+            uri,
+            ctx,
+            cursor_offset,
+            &[class],
+            prefix,
+            AccessKind::DoubleColon,
+        )
+    }
+
+    /// The methods of `classes` reached through `access`, as
+    /// [`Self::string_method_name_completions`] offers them.
+    fn string_method_completions(
+        &self,
+        uri: &str,
+        ctx: &FileContext,
+        cursor_offset: u32,
+        classes: &[Arc<ClassInfo>],
+        prefix: &str,
+        access: AccessKind,
+    ) -> Option<CompletionResponse> {
         let mut items = super::builder::build_union_completion_items(
             classes,
-            AccessKind::Arrow,
+            access,
             false,
             crate::class_lookup::find_class_at_offset(&ctx.classes, cursor_offset),
             &self.resolved_class_loader(ctx),
@@ -353,6 +436,30 @@ mod tests {
         assert_eq!(ctx.subject, "App\\Http\\Controllers\\IndexController");
         assert!(ctx.is_static);
         assert_eq!(ctx.prefix, "");
+    }
+
+    #[test]
+    fn detects_instantiation() {
+        for content in [
+            "<?php\n[new Sorter(), 'c'];\n",
+            "<?php\n[new Sorter($a, f($b)), 'c'];\n",
+            "<?php\n[new \\App\\Sorter, 'c'];\n",
+        ] {
+            let line = content.lines().nth(1).unwrap();
+            let col = line.find("c']").unwrap() as u32 + 1;
+            let ctx = detect_array_callable_context(content, Position::new(1, col));
+            let ctx = ctx.expect("should detect instantiation");
+            assert!(ctx.subject.ends_with("Sorter"), "{content}");
+            assert!(ctx.is_static);
+            assert_eq!(ctx.prefix, "c");
+        }
+    }
+
+    #[test]
+    fn rejects_a_call_that_is_not_an_instantiation() {
+        let content = "<?php\n[renew(), 'c'];\n";
+        let col = content.lines().nth(1).unwrap().find("c']").unwrap() as u32;
+        assert!(detect_array_callable_context(content, Position::new(1, col)).is_none());
     }
 
     #[test]

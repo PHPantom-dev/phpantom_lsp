@@ -4,7 +4,8 @@ use std::collections::HashSet;
 
 use crate::Backend;
 use crate::symbol_map::{
-    ClassRefContext, DocblockMemberRef, MappedSource, SelfStaticParentKind, SymbolKind, SymbolMap,
+    CallbackOrigin, ClassRefContext, DocblockMemberRef, MappedSource, SelfStaticParentKind,
+    SymbolKind, SymbolMap,
 };
 use crate::types::FileContext;
 
@@ -135,7 +136,7 @@ pub(super) fn export_span(
             name,
             is_definition,
             is_docblock_reference,
-            is_callback,
+            callback,
         } => {
             let loader = backend.function_loader_with(
                 context.resolved_names.as_deref(),
@@ -153,7 +154,12 @@ pub(super) fn export_span(
                 candidate_symbols: Vec::new(),
                 is_definition: *is_definition,
             });
-            if !is_definition && function.is_none() && !is_docblock_reference && !is_callback {
+            // A Drupal callback may name an invokable class or a service.
+            if !is_definition
+                && function.is_none()
+                && !is_docblock_reference
+                && *callback != Some(CallbackOrigin::Drupal)
+            {
                 output.diagnostics.push(ExportDiagnostic {
                     kind: ExportDiagnosticKind::UnresolvedFunction,
                     range,

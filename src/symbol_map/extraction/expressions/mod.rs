@@ -6,6 +6,7 @@ use super::*;
 mod anonymous_class;
 mod assignment;
 mod call_sites;
+mod callable_strings;
 mod calls;
 mod closures;
 mod constructs;
@@ -14,6 +15,7 @@ mod string_names;
 
 use anonymous_class::*;
 use assignment::*;
+use callable_strings::*;
 use calls::*;
 use closures::*;
 use constructs::*;
@@ -22,6 +24,8 @@ use string_names::*;
 
 use call_sites::emit_call_site;
 pub(crate) use call_sites::emit_partial_call_site;
+#[cfg(feature = "wordpress")]
+pub(crate) use callable_strings::{callable_function_span, callable_parameters_in};
 pub(crate) use string_names::merge_string_callable_spans;
 
 // ─── Expression extractor ───────────────────────────────────────────────────

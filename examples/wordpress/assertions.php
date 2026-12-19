@@ -223,6 +223,10 @@ wp_set_current_user(1);
 
 check('acme_theme_price() formats the price meta', acme_theme_price($id) === '12.50');
 check(
+    "add_action()'s 'acme_theme_setup' string names the theme's function",
+    has_action('after_setup_theme', 'acme_theme_setup') !== false && function_exists('acme_theme_setup'),
+);
+check(
     'the theme listens to the hook create() fires',
     has_action('acme_shop_product_created', 'acme_theme_forget_products') !== false
         && did_action('acme_shop_product_created') > 0,

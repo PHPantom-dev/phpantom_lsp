@@ -15,7 +15,6 @@ use crate::type_engine::subject_extraction::detect_access_operator;
 #[derive(Debug)]
 pub(crate) struct StringCallContext {
     pub partial: String,
-    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub quote_char: char,
     pub method_name: String,
     pub subject: Option<String>,

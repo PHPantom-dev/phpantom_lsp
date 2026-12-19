@@ -334,9 +334,7 @@ ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
   paths that name them), blocks (`register_block_type()` with a folder
   or `block.json`) and AJAX actions (`wp_ajax_*`) are not indexed.
 
-String callbacks (`add_action('init', 'my_boot')`,
-`'permission_callback' => 'my_boot'`) are F88. Found by Phoxite's
-`navigate/tests/wordpress.rs`.
+Found by Phoxite's `navigate/tests/wordpress.rs`.
 
 ---
 

@@ -909,14 +909,15 @@ impl Backend {
         })
     }
 
-    /// Whether `kind` is a Drupal callback string that names no function,
-    /// but an invokable class or service.
+    /// Whether `kind` is a callback string that names no function: a
+    /// Drupal callback naming an invokable class or service, or a name
+    /// nothing declares.
     fn is_callback_naming_no_function(&self, kind: &SymbolKind) -> bool {
         matches!(
             kind,
             SymbolKind::FunctionCall {
                 name,
-                is_callback: true,
+                callback: Some(_),
                 ..
             } if !self.callback_names_function(name)
         )

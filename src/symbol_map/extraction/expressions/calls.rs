@@ -351,7 +351,7 @@ fn extract_function_call<'a>(
                     name: crate::atom::atom(name_clean),
                     is_definition: false,
                     is_docblock_reference: false,
-                    is_callback: false,
+                    callback: None,
                 },
             });
             emit_laravel_function_call_spans(
@@ -370,6 +370,12 @@ fn extract_function_call<'a>(
             {
                 ctx.spans.push(span);
             }
+            emit_callable_argument_spans(
+                raw,
+                &func_call.argument_list,
+                ctx.content,
+                &mut ctx.spans,
+            );
             emit_drupal_function_permission_spans(raw, &func_call.argument_list, ctx);
         }
         _ => {
@@ -552,6 +558,13 @@ fn extract_static_method_call<'a>(
             &static_call.argument_list,
             ctx,
         );
+        emit_from_callable_span(
+            semantic_subject,
+            &member_name,
+            &static_call.argument_list,
+            ctx.content,
+            &mut ctx.spans,
+        );
         if ctx.magento
             && member_name.eq_ignore_ascii_case("register")
             && semantic_subject.eq_ignore_ascii_case(MAGENTO_COMPONENT_REGISTRAR)
@@ -630,7 +643,7 @@ pub(super) fn extract_partial_application_expr<'a>(
                         name: crate::atom::atom(name_clean),
                         is_definition: false,
                         is_docblock_reference: false,
-                        is_callback: false,
+                        callback: None,
                     },
                 });
             }

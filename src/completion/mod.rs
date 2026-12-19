@@ -79,6 +79,7 @@
 pub(crate) mod array_callable;
 pub mod array_shape;
 pub(crate) mod builder;
+mod callable_string;
 #[cfg(any(feature = "laravel", feature = "yii"))]
 pub(crate) mod directory_entries;
 pub(crate) mod expected_values;

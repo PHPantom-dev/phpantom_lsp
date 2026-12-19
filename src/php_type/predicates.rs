@@ -592,6 +592,23 @@ impl PhpType {
         }
     }
 
+    /// Whether a string naming a function or a static method is a value of
+    /// this type: `callable`, a `callable(…)` signature that is not a
+    /// `Closure`'s, `callable-string`, or a union or nullable holding one.
+    pub fn accepts_callable_string(&self) -> bool {
+        match self.kind() {
+            TypeKind::Named(s) => {
+                let trimmed = s.strip_prefix('\\').unwrap_or(s);
+                trimmed.eq_ignore_ascii_case("callable")
+                    || trimmed.eq_ignore_ascii_case("callable-string")
+            }
+            TypeKind::Callable(c) => !c.is_closure(),
+            TypeKind::Nullable(inner) => inner.accepts_callable_string(),
+            TypeKind::Union(members) => members.iter().any(PhpType::accepts_callable_string),
+            _ => false,
+        }
+    }
+
     /// Whether this type is `iterable` (case-insensitive).
     ///
     /// Also returns `true` when the type is `?iterable` (nullable wrapper).

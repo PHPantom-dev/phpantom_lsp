@@ -1514,30 +1514,35 @@ moved from the project, and a name some reference builds at runtime
 
 ---
 
-## F88. String callables are not navigated, renamed or completed
+## F99. Function names a project function's callable parameter takes
 
-**Impact: Medium · Complexity: Medium**
-
-A function or static method named in a string where a callable is
-expected is code, but only the array form `[$obj, 'method']` is read:
+**Impact: Low-Medium · Complexity: Medium-High**
 
 ```php
-call_user_func('App\format_price', 3);
-array_map('\App\format_price', $prices);
-usort($rows, 'App\Sorter::compare');
-add_action('init', 'my_boot');
-register_rest_route('x', '/y', ['permission_callback' => 'my_boot']);
+/** @param callable(int): string $format */
+function render(array $rows, callable $format): array { … }
+
+render($rows, 'App\format_price');
 ```
 
-None of these go to the function, show in its references, follow a
-rename, or complete (`usort($rows, 'by_|')`, `'App\Sorter::cr|'`). Read
-a string as a callable where the parameter is typed `callable` (or
-`callable-string`), and in the known framework keys (`'callback'`,
-`'permission_callback'`, hook callbacks). `[new Sorter(), 'c|']` should
-complete too; the array form only accepts a variable or `X::class`
-receiver today. DR36 covers Drupal's `'Class::method'` array form.
-Found by Phoxite's `navigate/tests/rename.rs`, `wordpress.rs` and
-`complete/tests.rs`.
+A function name in a string goes to the function, lists among its
+references and follows a rename where a built-in function or a WordPress
+function takes a callable (`array_map()`, `usort()`, `add_action()`, the
+callback keys of `register_rest_route()`), from a table the extraction
+reads (`src/symbol_map/extraction/expressions/callable_strings.rs`,
+`src/wordpress/callbacks.rs`). A function or method the project declares
+with a `callable` parameter is not in the table, so the string it is
+given names nothing. Completion already reads the parameter's type and
+offers the functions there. The table is read by the name the call is
+written with, so a namespace that declares its own `array_map()` (as
+phpstan-src's `tests/PHPStan/Analyser/data/bug-13714.php` does) still
+has the strings passed to it read as callables, and an unknown name
+reported.
+
+The symbol map is extracted from the file alone, before the callee's
+signature is known, so reading the parameter's type needs the string
+recorded as a candidate and confirmed once the call resolves, without
+making references scan every string argument in the project.
 
 ---
 
@@ -1549,21 +1554,18 @@ Found by Phoxite's `navigate/tests/rename.rs`, `wordpress.rs` and
 if (!\function_exists('Psy\\info')) {
     function info(): array { … }
 }
-array_map('my_helper', $rows);
 ```
 
 A string that names a function is not a reference to it: find references
 on `info()` leaves the `function_exists()` guard out, a rename leaves the
 string naming a function that no longer exists, and Ctrl+Click on the
 string goes nowhere. `'Class::method'` strings already carry a span for
-the method (`src/symbol_map/extraction/expressions/string_names.rs`); a
-plain function name needs one too, for a string passed where PHP reads a
-function name: `function_exists()`, `is_callable()`, `call_user_func()`
-and `call_user_func_array()`, and a `callable` parameter of a built-in
-(`array_map()`, `usort()`, `set_error_handler()`). PHP reads the name as
-fully qualified, so the span names the function exactly, and rename
-writes the new name back in the string's own spelling, as F82 describes
-for class names. `tests/fixtures/references/function_name_in_string_literal.fixture`
+the method (`src/symbol_map/extraction/expressions/string_names.rs`), and
+a name a callable parameter takes (`array_map('my_helper', $rows)`) has
+one (`callable_strings.rs` beside it). A name `function_exists()` or
+`is_callable()` asks about needs one too: neither takes a callable, so
+the name is not checked as one, and a guard naming a function that does
+not exist yet is not an error. `tests/fixtures/references/function_name_in_string_literal.fixture`
 is ignored for this.
 
 ---

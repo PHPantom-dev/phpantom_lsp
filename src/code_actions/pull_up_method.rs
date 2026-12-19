@@ -844,7 +844,7 @@ fn method_uses(
             SymbolKind::FunctionCall {
                 is_definition: false,
                 is_docblock_reference: false,
-                is_callback: false,
+                callback: None,
                 ..
             } => push_name(&mut names, content, (s, e), NameKind::Function),
             SymbolKind::ConstantReference {

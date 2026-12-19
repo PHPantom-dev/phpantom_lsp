@@ -210,7 +210,7 @@ fn push_callback(callback: &Expression<'_>, key: CallbackKey, ctx: &mut Extracti
                     name: crate::atom::atom(&format!("\\{name}")),
                     is_definition: false,
                     is_docblock_reference: false,
-                    is_callback: true,
+                    callback: Some(crate::symbol_map::CallbackOrigin::Drupal),
                 },
             });
         }
