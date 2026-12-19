@@ -21,55 +21,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1162. A loop that nests an array in itself overflows the stack
-
-**Impact: High · Complexity: Medium**
-
-```php
-function parse(string $s, int $length) {
-    $start = null;
-    $current = [];
-    $stack = [];
-    $parent = [];
-    $currentElement = null;
-    for ($position = 0; $position < $length; $position++) {
-        if ($start !== null) {
-            $currentElement = substr($s, $start, $position - $start);
-            $current[$currentElement] = 1;
-        }
-        $start = null;
-        switch ($s[$position]) {
-            case '[':
-                $parent[] = $currentElement;
-                $stack[] = $current;
-                $current = [];
-                break;
-            case ']':
-                $temp = $current;
-                $current = array_pop($stack);
-                $current[array_pop($parent)] = $temp;
-                break;
-            default:
-                if ($start === null) {
-                    $start = $position;
-                }
-        }
-    }
-    return $current;
-}
-```
-
-`analyze` aborts with a stack overflow in a `diag-worker` thread, which
-takes the whole run down: Magento core's
-`Webapi/Rest/Response/FieldsFilter.php` is shaped like this, so core
-cannot be analysed at all. Each pass of the loop nests `$current` one level
-deeper inside itself, and the loop's merge keeps the deeper shape rather
-than folding it into a recursive array type, so the shape grows to
-thousands of levels. The overflow happens in `entries_read_int_as_float`
-(from `ResolvedType::drop_subsumed_entries`, called by the loop's branch
-merge), which recurses through every level, and again in
-`substitute_recursion`. Dropping the nullable `$start` guard around the
-key write, or the `switch`, makes it converge.
+No outstanding items.
 
 ## Type comparison
 
@@ -109,21 +61,7 @@ No outstanding items.
 
 ## Array types
 
-### B1164. `[&$x] = $list` does not create a missing element
-
-**Impact: Low · Complexity: Low**
-
-```php
-$list = [];
-[&$x] = $list;
-$list;   // array{}, should be array{null}
-$x;      // unknown, should be null
-```
-
-Taking a missing element by reference creates it holding `null`, as
-`$e = &$list[0]` already records through `element_missing` in
-`assignment.rs`. The destructuring path binds `$x` to the element but
-leaves the array without it and `$x` untyped.
+No outstanding items.
 
 ## Enums
 

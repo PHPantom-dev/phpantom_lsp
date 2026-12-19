@@ -1,0 +1,11 @@
+// test: destructuring a missing nested element by reference creates every level
+// feature: hover
+// expect: $list = array{array{null}}
+---
+<?php
+
+function test(): void {
+    $list = [];
+    [[&$x]] = $list;
+    echo $<>list;
+}

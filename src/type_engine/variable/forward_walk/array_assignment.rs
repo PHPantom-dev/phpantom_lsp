@@ -43,7 +43,27 @@ pub(crate) fn process_destructuring_assignment<'b>(
             let source = destructured_source(assignment.rhs, scope, ctx);
             bind_destructured_pattern(assignment.lhs, rhs_type, source.as_ref(), scope, ctx);
         }
-        None => forget_destructured_vars(assignment.lhs, scope),
+        None => {
+            // Taking an element of a variable that does not exist by
+            // reference makes it an array holding that element.
+            let source = destructured_source(assignment.rhs, scope, ctx);
+            match source {
+                Some((base, ref keys))
+                    if keys.is_empty()
+                        && !scope.contains(&base)
+                        && pattern_takes_reference(assignment.lhs) =>
+                {
+                    bind_destructured_pattern(
+                        assignment.lhs,
+                        &PhpType::array_shape(Vec::new()),
+                        source.as_ref(),
+                        scope,
+                        ctx,
+                    );
+                }
+                _ => forget_destructured_vars(assignment.lhs, scope),
+            }
+        }
     }
 }
 
@@ -249,8 +269,48 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 );
             }
         };
+        // Taking a missing element by reference creates it, holding `null`,
+        // as `$x = &$list[0]` does.  Only a literal key says which entry
+        // that is.
+        let creates_element = |scope: &ScopeState| {
+            element_source.as_ref().is_some_and(|(base, keys)| {
+                keys.iter().all(|key| key.literal().is_some())
+                    && super::assignment::element_missing(
+                        scope.get(base),
+                        scope.contains(base),
+                        keys,
+                    )
+            })
+        };
 
         match (value_expr, elem_type) {
+            (Expression::Variable(Variable::Direct(dv)), elem_type)
+                if by_reference && creates_element(scope) =>
+            {
+                let name = bytes_to_str(dv.name);
+                forget_what_variable_stood_for(name, scope);
+                let mut types = elem_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+                ResolvedType::extend_unique(
+                    &mut types,
+                    vec![ResolvedType::from_type_string(PhpType::null())],
+                );
+                // Bound first, so the write carries the new entry into the
+                // array.
+                bind_element(name, scope);
+                scope.set(name, types);
+                bound.push((name, shape_key));
+            }
+            (Expression::Array(_) | Expression::List(_), None)
+                if pattern_takes_reference(value_expr) && creates_element(scope) =>
+            {
+                bind_destructured_pattern(
+                    value_expr,
+                    &PhpType::array_shape(Vec::new()),
+                    element_source.as_ref(),
+                    scope,
+                    ctx,
+                );
+            }
             (Expression::Variable(Variable::Direct(dv)), Some(vt)) => {
                 let name = bytes_to_str(dv.name);
                 forget_what_variable_stood_for(name, scope);
@@ -278,6 +338,26 @@ pub(crate) fn bind_destructured_pattern<'b>(
         }
     }
     record_destructured_pairings(&bound, rhs_type, scope, ctx);
+}
+
+/// Whether the destructuring pattern `pattern` takes a variable by
+/// reference (`[&$x]`, `[[&$x]]`) anywhere in it.
+fn pattern_takes_reference(pattern: &Expression<'_>) -> bool {
+    let elements = match pattern {
+        Expression::Array(arr) => arr.elements.as_slice(),
+        Expression::List(list) => list.elements.as_slice(),
+        _ => return false,
+    };
+    elements.iter().any(|element| {
+        let value = match element {
+            ArrayElement::KeyValue(kv) => kv.value,
+            ArrayElement::Value(v) => v.value,
+            _ => return false,
+        };
+        matches!(value, Expression::UnaryPrefix(prefix)
+            if matches!(prefix.operator, UnaryPrefixOperator::Reference(_)))
+            || pattern_takes_reference(value)
+    })
 }
 
 /// Tie together the variables one destructuring took out of a union of

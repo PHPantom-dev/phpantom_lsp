@@ -1,0 +1,10 @@
+// test: destructuring an undefined variable by reference makes it an array holding null
+// feature: hover
+// expect: $list = array{null}
+---
+<?php
+
+function test(): void {
+    [&$x] = $list;
+    echo $<>list;
+}
