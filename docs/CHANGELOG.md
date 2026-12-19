@@ -187,6 +187,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster go-to-implementation on a package's interfaces.** Go-to-implementation on an interface or class a Composer package declares no longer reads the installed packages from disk on every request. On a Magento module, finding the 916 implementations of Magento's `ActionInterface` is about ten times faster, and the first request after startup takes under a second instead of half a minute.
 - **Faster Find References on a package's symbols.** Find References on a class, method, function or constant a Composer package declares no longer walks the installed packages on every request. On a Magento module a search that took about a second answers in under 50 ms, and the first one after startup is several times faster.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
+- **Faster startup in large projects.** Each class file is read once while the project is indexed, instead of a second time right after to learn which classes extend which. Contributed by @whallysson
 
 ### Fixed
 

@@ -494,10 +494,14 @@ impl Backend {
                 // Lightweight byte-level scan: extract symbol names
                 // without building a full AST.  The classes go into
                 // `fqn_uri_index` so find_or_load_class can lazily parse
-                // them later.
+                // them later, and their headers to the subtype index.
                 let scan = classmap_scanner::find_symbols_and_global_tags(&content);
-                self.symbols
-                    .merge_scan(WorkspaceScanResult::from_file(scan, &canonical));
+                let mut found = WorkspaceScanResult::from_file(scan, &canonical);
+                if !found.classmap.is_empty() {
+                    let headers = crate::subtype_index::HeaderRecord::read(&content);
+                    found.headers.push((canonical.clone(), headers));
+                }
+                self.symbols.merge_scan(found);
 
                 let content_str = String::from_utf8_lossy(&content);
 
@@ -645,6 +649,7 @@ impl Backend {
         let mut result = WorkspaceScanResult {
             classmap: project_scan.classmap,
             class_aliases: project_scan.class_aliases,
+            headers: project_scan.headers,
             package_roots: std::mem::take(&mut vendor_scan.package_roots),
             ..Default::default()
         };

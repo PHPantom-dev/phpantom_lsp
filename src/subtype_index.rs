@@ -12,11 +12,14 @@
 //! The two are combined per class.  A class something has parsed is
 //! described by `gti_index`, which follows its edits; one nothing has
 //! parsed is described by its header as the file stood when the headers
-//! were read.  The headers are read once, in the background as soon as the
-//! class index is complete (or by the first question that needs them, if
-//! that comes first), and dropped when the class index is rebuilt.  The
-//! scan also lists every method name the files declare, which rules out a
-//! method no class has without loading any subtype.
+//! were read.  The discovery scans read the headers of the class files they
+//! read while they have the content at hand, and gather the edges as those
+//! classes join the class index.  The edges are completed in the background
+//! as soon as the class index is complete (or by the first question that
+//! needs them, if that comes first) from the files no scan read and the
+//! stubs.  They are dropped when the class index is rebuilt, and read from
+//! the files then.  The scan also lists every method name the files declare,
+//! which rules out a method no class has without loading any subtype.
 //!
 //! The answers are cached in [`SubtypeCache`] until the inheritance graph
 //! or a class signature changes.  Parsing a file the headers already
@@ -24,7 +27,7 @@
 //! lazy loading of a vendor tree.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
@@ -45,7 +48,7 @@ const HEADER_SCAN_BLOCK_FILES: usize = 64;
 /// Built once and never changed, so it is held as three flat tables
 /// rather than as maps of owned strings: a vendor tree has thousands of
 /// edges and tens of thousands of method names.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct HeaderSubtypes {
     /// The names the edges point into.
     names: Box<str>,
@@ -57,7 +60,7 @@ pub(crate) struct HeaderSubtypes {
 }
 
 /// A name inside the string its table keeps all of them in.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct NameSpan {
     start: u32,
     len: u32,
@@ -81,7 +84,7 @@ impl NameSpan {
 
 /// A class or interface naming another in its `extends` or `implements`
 /// clause.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct HeaderEdge {
     /// The folded FQN of the class named.
     parent: NameSpan,
@@ -102,6 +105,48 @@ struct HeaderBlock {
     methods: Vec<u64>,
 }
 
+/// What [`HeaderSubtypes`] keeps of one file's headers: each class-like
+/// that names a parent, with those parents, and the [`method_name_hash`]
+/// of every method name the file declares.
+///
+/// A discovery scan reads one from each class file while it has the
+/// content at hand, so building the edges need not open the file again.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HeaderRecord {
+    classes: Vec<crate::classmap_scanner::ClassHeader>,
+    methods: Vec<u64>,
+}
+
+impl HeaderRecord {
+    /// Read the headers of a file's content.
+    pub(crate) fn read(content: &[u8]) -> Self {
+        let found = crate::classmap_scanner::find_class_headers(content);
+        let mut classes = found.classes;
+        classes.retain(|class| !class.parents.is_empty());
+        classes.shrink_to_fit();
+        Self {
+            classes,
+            methods: found
+                .methods
+                .iter()
+                .map(|name| method_name_hash(name))
+                .collect(),
+        }
+    }
+}
+
+/// What the discovery scans read for the first build of the header edges,
+/// gathered as their classes join the class index.
+#[derive(Debug, Default)]
+pub(crate) struct DiscoveredHeaders {
+    /// The headers of the files whose classes joined from a scan that read
+    /// them.
+    headers: HeaderBlock,
+    /// Those files.  Any other file the class index names, such as one
+    /// taken from Composer's classmap without a read, is read for the build.
+    read: HashSet<PathBuf>,
+}
+
 /// A hash of a method name, folded the way PHP compares method names.
 /// The method name sets hold these rather than the names: a collision
 /// only sends a lookup down the slow path.
@@ -113,12 +158,11 @@ fn method_name_hash(name: &str) -> u64 {
 }
 
 impl HeaderBlock {
-    fn record_file(&mut self, file: &crate::classmap_scanner::FileHeaders) {
+    fn record_file(&mut self, file: HeaderRecord) {
         for header in &file.classes {
             self.record(&header.fqn, header.parents.iter().map(String::as_str));
         }
-        self.methods
-            .extend(file.methods.iter().map(|name| method_name_hash(name)));
+        self.methods.extend(file.methods);
     }
 
     /// Record the headers `build.rs` read from an embedded stub file.
@@ -311,6 +355,36 @@ impl SymbolIndex {
     /// has, may have changed, retiring every cached answer.
     pub(crate) fn note_subtype_change(&self) {
         self.subtype_generation.fetch_add(1, Ordering::Release);
+    }
+
+    /// Gather, for the first build of the header edges, what a discovery
+    /// scan read from the files of `classmap` as its classes join the class
+    /// index: the headers of each file with a class `joins` accepts.  A file
+    /// none of whose classes join is left out, as the files the class index
+    /// does not keep are.  Once the first build has taken what was gathered,
+    /// or the edges were cleared, nothing more is: the next build reads the
+    /// files.
+    pub(crate) fn note_discovered_headers(
+        &self,
+        classmap: &HashMap<String, PathBuf>,
+        headers: Vec<(PathBuf, HeaderRecord)>,
+        joins: impl Fn(&str) -> bool,
+    ) {
+        let mut discovered = self.discovered_headers.lock();
+        let Some(discovered) = discovered.as_mut() else {
+            return;
+        };
+        let mut joining: HashSet<&Path> = classmap
+            .iter()
+            .filter(|(fqn, _)| joins(fqn))
+            .map(|(_, path)| path.as_path())
+            .collect();
+        for (path, file) in headers {
+            if joining.remove(path.as_path()) {
+                discovered.headers.record_file(file);
+                discovered.read.insert(path);
+            }
+        }
     }
 
     /// Note what parsing `classes` says about subtypes.  An inheritance
@@ -520,8 +594,8 @@ impl Backend {
         next
     }
 
-    /// Read the headers now, so the first diagnostic that needs them does
-    /// not wait for a scan of the whole class index.
+    /// Build the header edges now, so the first diagnostic that needs them
+    /// does not wait for them.
     pub(crate) fn warm_header_subtypes(&self) {
         self.header_subtypes();
     }
@@ -536,12 +610,15 @@ impl Backend {
     /// Drop the header edges, to be read again from the files as they
     /// now are.
     pub(crate) fn clear_header_subtypes(&self) {
+        *self.symbols.discovered_headers.lock() = None;
         self.symbols.header_subtypes.clear();
         self.symbols.note_subtype_change();
     }
 
-    /// Read the headers of every file the class index names and of every
-    /// embedded stub.
+    /// The headers of every file the class index names and of every
+    /// embedded stub.  The first build takes what the discovery scans
+    /// gathered and reads only the files they did not read; a build after
+    /// the edges were cleared reads them all.
     fn scan_header_subtypes(&self) -> HeaderSubtypes {
         let paths: Vec<PathBuf> = {
             let uris = self.symbols.fqn_uri_index.read();
@@ -553,17 +630,29 @@ impl Backend {
             paths.dedup();
             paths
         };
-        let file_blocks: Vec<&[PathBuf]> = paths.chunks(HEADER_SCAN_BLOCK_FILES).collect();
+        let discovered = self.symbols.discovered_headers.lock().take();
+        let (gathered, to_read) = match discovered {
+            Some(discovered) => {
+                let unread = paths
+                    .into_iter()
+                    .filter(|path| !discovered.read.contains(path))
+                    .collect();
+                (discovered.headers, unread)
+            }
+            None => (HeaderBlock::default(), paths),
+        };
+        let file_blocks: Vec<&[PathBuf]> = to_read.chunks(HEADER_SCAN_BLOCK_FILES).collect();
         let mut blocks: Vec<HeaderBlock> =
             crate::parallel::map_in_blocks("header_subtypes", &file_blocks, 1, |files| {
                 let mut block = HeaderBlock::default();
                 for path in *files {
                     if let Ok(content) = crate::classmap_scanner::read_for_scan(path) {
-                        block.record_file(&crate::classmap_scanner::find_class_headers(&content));
+                        block.record_file(HeaderRecord::read(&content));
                     }
                 }
                 Some(block.finish())
             });
+        blocks.push(gathered);
 
         // `stub_index` maps every stub class to the whole stub file that
         // declares it, so each file is read once.  An embedded file's
@@ -582,9 +671,7 @@ impl Backend {
         for source in sources {
             match crate::stubs::embedded_stub_headers(source) {
                 Some(file) => stub_block.record_stub_file(file),
-                None => stub_block.record_file(&crate::classmap_scanner::find_class_headers(
-                    source.as_bytes(),
-                )),
+                None => stub_block.record_file(HeaderRecord::read(source.as_bytes())),
             }
         }
         blocks.push(stub_block);
@@ -594,13 +681,14 @@ impl Backend {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::test_fixtures::write_file;
 
     fn block(source: &str) -> HeaderBlock {
         let mut block = HeaderBlock::default();
-        block.record_file(&crate::classmap_scanner::find_class_headers(
-            source.as_bytes(),
-        ));
+        block.record_file(HeaderRecord::read(source.as_bytes()));
         block.finish()
     }
 
@@ -633,5 +721,185 @@ mod tests {
         assert!(headers.has_method(method_name_hash("dig")));
         assert!(!headers.has_method(method_name_hash("fly")));
         assert_eq!(headers.methods.len(), 2);
+    }
+
+    /// Each class's parents, as the files below declare them.
+    const EDGES: [(&str, &str); 4] = [
+        ("Acme\\Shapes\\Shape", "App\\Circle"),
+        ("App\\Round", "App\\Circle"),
+        ("Acme\\Shapes\\Shape", "App\\Legacy\\Square"),
+        ("Acme\\Shapes\\Shape", "Polygon"),
+    ];
+
+    /// A Composer project with a class reaching the class index through
+    /// each source discovery reads: an installed package, the project's
+    /// PSR-4 directory, Composer's classmap and an autoload file.  The
+    /// package also declares a copy of `App\Circle` with another parent,
+    /// which the project's own declaration wins.  Returns the class files.
+    fn write_project(root: &Path) -> Vec<PathBuf> {
+        write_file(
+            &root.join("composer.json"),
+            r#"{
+                "require": { "acme/shapes": "*" },
+                "autoload": { "psr-4": { "App\\": "src/" } }
+            }"#,
+        );
+        write_file(
+            &root.join("vendor/composer/installed.json"),
+            r#"{ "packages": [ {
+                "name": "acme/shapes",
+                "install-path": "../acme/shapes",
+                "autoload": { "psr-4": { "Acme\\Shapes\\": "src/" } }
+            } ] }"#,
+        );
+        let composer_map = |entry: &str| {
+            format!(
+                "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array(\n    {entry},\n);\n"
+            )
+        };
+        write_file(
+            &root.join("vendor/composer/autoload_classmap.php"),
+            &composer_map("'App\\\\Legacy\\\\Square' => $baseDir . '/lib/Square.php'"),
+        );
+        write_file(
+            &root.join("vendor/composer/autoload_files.php"),
+            &composer_map("'0a1b2c' => $baseDir . '/helpers.php'"),
+        );
+        [
+            (
+                "vendor/acme/shapes/src/Shape.php",
+                "<?php\nnamespace Acme\\Shapes;\nabstract class Shape {\n    abstract public function area(): float;\n}\n",
+            ),
+            (
+                "vendor/acme/shapes/src/Circle.php",
+                "<?php\nnamespace App;\nclass Circle extends \\Acme\\Shapes\\Oval {\n    public function ovalOnly(): void {}\n}\n",
+            ),
+            (
+                "src/Round.php",
+                "<?php\nnamespace App;\ninterface Round {\n    public function radius(): float;\n}\n",
+            ),
+            (
+                "src/Circle.php",
+                "<?php\nnamespace App;\nuse Acme\\Shapes\\Shape;\nclass Circle extends Shape implements Round {\n    public function area(): float { return 3.14; }\n    public function radius(): float { return 1.0; }\n}\n",
+            ),
+            (
+                "lib/Square.php",
+                "<?php\nnamespace App\\Legacy;\nclass Square extends \\Acme\\Shapes\\Shape {\n    public function area(): float { return 1.0; }\n}\nclass_alias(Square::class, 'LegacySquare');\n",
+            ),
+            (
+                "helpers.php",
+                "<?php\nfunction polygon(): Polygon { return new Polygon(); }\nclass Polygon extends Acme\\Shapes\\Shape {\n    public function area(): float { return 2.0; }\n    public function polygonCorners(): int { return 3; }\n}\n",
+            ),
+        ]
+        .into_iter()
+        .map(|(relative, source)| {
+            let path = root.join(relative);
+            write_file(&path, source);
+            path
+        })
+        .collect()
+    }
+
+    /// A backend that discovered the project at `root` with the indexing
+    /// `strategy` given.
+    async fn discover(root: &Path, strategy: &str) -> Backend {
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(root.to_path_buf());
+        let config = format!("[indexing]\nstrategy = \"{strategy}\"\n");
+        backend.set_config(toml::from_str(&config).unwrap());
+        let package = crate::composer::read_composer_package(root);
+        backend
+            .discover_workspace_symbols(root, Default::default(), package, None)
+            .await;
+        backend
+    }
+
+    /// Whichever pipeline discovered the classes, the edges built from what
+    /// it read are the ones the files give when read again, and a build
+    /// after the edges are cleared reads the files.
+    #[tokio::test]
+    async fn the_edges_discovery_read_are_the_edges_the_files_give() {
+        for strategy in ["full", "self", "composer"] {
+            let dir = tempfile::tempdir().unwrap();
+            // The index stores canonical paths, and on Windows the temp dir
+            // can come back as an 8.3 short name that spells them differently.
+            let root = dunce::canonicalize(dir.path()).unwrap();
+            write_project(&root);
+            let backend = discover(&root, strategy).await;
+
+            backend.warm_header_subtypes();
+            let built = backend.symbols.header_subtypes.get().unwrap();
+            let from_disk = backend.scan_header_subtypes();
+            assert!(*built == from_disk, "{strategy}: not the edges on disk");
+            for (parent, child) in EDGES {
+                assert!(built.has_edge(parent, child), "{strategy}: {child}");
+            }
+            assert!(!built.has_edge("Acme\\Shapes\\Oval", "App\\Circle"));
+            assert!(!built.has_method(method_name_hash("ovalOnly")));
+
+            backend.clear_header_subtypes();
+            assert!(backend.symbols.header_subtypes.get().is_none());
+            assert!(
+                *backend.header_subtypes() == from_disk,
+                "{strategy}: rebuilt"
+            );
+        }
+    }
+
+    /// The first build takes the headers discovery read instead of opening
+    /// the class files again: emptied once discovery is done, they still
+    /// give their edges, until the edges are cleared and the files read.
+    #[tokio::test]
+    async fn the_first_build_does_not_read_the_class_files_again() {
+        for strategy in ["full", "self", "composer"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dunce::canonicalize(dir.path()).unwrap();
+            let files = write_project(&root);
+            let backend = discover(&root, strategy).await;
+            for file in &files {
+                std::fs::write(file, "<?php\n").unwrap();
+            }
+
+            backend.warm_header_subtypes();
+            let built = backend.symbols.header_subtypes.get().unwrap();
+            for (parent, child) in EDGES {
+                assert!(built.has_edge(parent, child), "{strategy}: {child}");
+            }
+            assert!(built.has_method(method_name_hash("polygonCorners")));
+
+            backend.clear_header_subtypes();
+            let read_again = backend.header_subtypes();
+            for (parent, child) in EDGES {
+                assert!(!read_again.has_edge(parent, child), "{strategy}: {child}");
+            }
+            assert!(
+                !read_again.has_method(method_name_hash("polygonCorners"))
+            );
+        }
+    }
+
+    /// A class file no discovery scan read, such as one the `none` strategy
+    /// takes from Composer's classmap, is read for its edges.
+    #[tokio::test]
+    async fn a_class_file_no_scan_read_is_read_for_its_edges() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        write_project(&root);
+        let backend = discover(&root, "none").await;
+        let square = root.join("lib/Square.php");
+        assert!(
+            !backend
+                .symbols
+                .discovered_headers
+                .lock()
+                .as_ref()
+                .unwrap()
+                .read
+                .contains(&square)
+        );
+
+        let built = backend.header_subtypes();
+        assert!(built.has_edge("Acme\\Shapes\\Shape", "App\\Legacy\\Square"));
+        assert!(*built == backend.scan_header_subtypes());
     }
 }

@@ -85,7 +85,7 @@ mod vendor;
 mod walk;
 
 pub(crate) use discovery::{
-    collect_include_files, is_phpstorm_stubs_checkout, scan_class_aliases, scan_roots_full,
+    collect_include_files, is_phpstorm_stubs_checkout, scan_classmap_files, scan_roots_full,
     scan_stub_paths,
 };
 #[cfg(feature = "drupal")]
@@ -195,6 +195,10 @@ pub struct WorkspaceScanResult {
     /// longest-path-first for prefix-match origin lookups. Empty for
     /// scans that never touch a vendor tree.
     pub(crate) package_roots: Vec<(PathBuf, crate::ClassCompletionOrigin, String)>,
+    /// Each scanned file that declares a class, with its headers, in scan
+    /// order.  Read from the content the scan had at hand, so the subtype
+    /// index need not open the file again.
+    pub(crate) headers: Vec<(PathBuf, crate::subtype_index::HeaderRecord)>,
     /// Each scanned file that documents, imports or assigns a global
     /// variable, with the names, in scan order.
     pub(crate) globals: Vec<(PathBuf, GlobalNames)>,
@@ -236,8 +240,8 @@ impl WorkspaceScanResult {
     /// Fold `other`'s classes, functions and constants into `self`,
     /// keeping `self`'s entry when both define the same name, unless
     /// `other`'s function file [outranks](crate::wordpress::function_file_outranks)
-    /// `self`'s, and add its `@global` tags.  A class file that loses is
-    /// kept among the [`class_alternates`](Self::class_alternates).
+    /// `self`'s, and add its headers and `@global` tags.  A class file that
+    /// loses is kept among the [`class_alternates`](Self::class_alternates).
     ///
     /// Origins ride alongside the winning path: one is only recorded for
     /// an entry of `other` that actually wins, so a symbol's recorded
@@ -303,6 +307,7 @@ impl WorkspaceScanResult {
         for (alias, path) in other.class_aliases {
             self.class_aliases.entry(alias).or_insert(path);
         }
+        self.headers.extend(other.headers);
         self.globals.extend(other.globals);
     }
 }
