@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{Location, Range};
 
-use super::{bundles, container, form_options, kernel, route_world, translations};
+use super::{bundles, container, form_options, kernel, route_world, sylius, translations};
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolMap};
 
@@ -25,6 +25,8 @@ pub(crate) struct SymfonyState {
         parking_lot::Mutex<Option<std::sync::Arc<bundles::BundleDeclarations>>>,
     /// Each service ID's and parameter's declarations, by name.
     pub(super) container_index: container::ContainerIndexState,
+    /// The Sylius resources the bundles and the application configure.
+    pub(super) sylius: sylius::SyliusState,
     /// The translation domains an undeclared key is reported in.
     pub(super) judged_translation_domains: translations::JudgedDomains,
     /// The form types and type extensions the installed packages declare.

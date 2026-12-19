@@ -809,7 +809,7 @@ mod tests {
                     ContainerValue::Class(class) => format!("class {class}"),
                     ContainerValue::Alias(id) => format!("alias {id}"),
                     ContainerValue::Parent(id) => format!("parent {id}"),
-                    ContainerValue::Type(ty) => ty.to_string(),
+                    ContainerValue::Type(ty) | ContainerValue::Specialised(ty) => ty.to_string(),
                 };
                 (name, value)
             })

@@ -574,6 +574,8 @@ mod symfony_serializer_groups;
 #[cfg(feature = "symfony")]
 mod symfony_service_calls;
 #[cfg(feature = "symfony")]
+mod symfony_sylius;
+#[cfg(feature = "symfony")]
 mod symfony_templates;
 #[cfg(feature = "symfony")]
 mod symfony_translations;

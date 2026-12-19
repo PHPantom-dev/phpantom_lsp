@@ -47,7 +47,6 @@ contributor even though it's short.
 | BL33 | [A Filament page's `$view` property does not make it the view's backing class](todo/blade.md#bl33-a-filament-pages-view-property-does-not-make-it-the-views-backing-class)                 | Medium      | Medium      |
 | F88  | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed)                                               | Medium      | Medium      |
 | WP17 | [Constants defined through a wrapper method](todo/wordpress.md#wp17-constants-defined-through-a-wrapper-method)                                                                            | Low-Medium  | Medium      |
-| F102 | [Sylius resource services](todo/lsp-features.md#f102-sylius-resource-services)                                                                                                             | Low-Medium  | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                          |             |             |
 
 ## Sprint 10 — Refactorings

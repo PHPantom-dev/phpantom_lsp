@@ -887,6 +887,7 @@ async fn a_nested_yii_application_keeps_its_aliases() {
 
 /// A project whose `composer.json` requires only `required`, with
 /// `installed` written to its `installed.json` in Composer 2's format.
+#[cfg(feature = "symfony")]
 fn write_distribution_project(dir: &Path, required: &str, installed: &[&str]) {
     write_file(
         &dir.join("composer.json"),

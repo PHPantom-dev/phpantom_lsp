@@ -1,0 +1,23 @@
+// test: a class with no templates of its own takes the arguments of the one generic interface it implements
+// feature: hover
+// expect: $made = Book
+---
+<?php
+
+/** @template T of object */
+interface FactoryInterface {
+    /** @return T */
+    public function createNew();
+}
+
+final class Factory implements FactoryInterface {
+    public function createNew() { return new \stdClass(); }
+}
+
+class Book {}
+
+/** @param Factory<Book> $factory */
+function test(Factory $factory): void {
+    $made = $factory->createNew();
+    $ma<>de;
+}

@@ -572,6 +572,21 @@ impl Backend {
                 push(map, start, declared);
             });
         }
+        // What Sylius' ResourceBundle registers for a resource is never
+        // over a service or parameter a file defines.
+        if is_symfony {
+            for kind in [StringKeyKind::ServiceId, StringKeyKind::ContainerParameter] {
+                let values = match kind {
+                    StringKeyKind::ServiceId => &mut index.services,
+                    _ => &mut index.parameters,
+                };
+                self.visit_sylius_resource_values(kind, |key, generated| {
+                    values
+                        .entry(crate::atom::atom(key))
+                        .or_insert_with(|| generated.iter().cloned().map(Some).collect());
+                });
+            }
+        }
         index
     }
 
@@ -584,14 +599,25 @@ impl Backend {
     /// class is that class when no declaration says otherwise.  Empty when
     /// nothing the project declares says.
     pub(crate) fn symfony_service_classes(&self, id: &str) -> Vec<Atom> {
-        let mut classes = Vec::new();
-        self.collect_service_classes(id, &mut HashSet::new(), &mut classes);
+        let mut types = Vec::new();
+        let index = self.container_index();
+        self.collect_indexed_service_classes(&index, id, &mut HashSet::new(), &mut types);
+        let mut classes = Vec::with_capacity(types.len());
+        for ty in &types {
+            if let Some(class) = ty.base_name() {
+                push_unique(&mut classes, crate::atom::atom(class));
+            }
+        }
         classes
     }
 
-    fn collect_service_classes(&self, id: &str, seen: &mut HashSet<String>, out: &mut Vec<Atom>) {
+    /// The types of the service `id`, as [`Self::symfony_service_classes`]
+    /// finds its classes, a generic class with its type arguments.
+    fn symfony_service_types(&self, id: &str) -> Vec<PhpType> {
+        let mut types = Vec::new();
         let index = self.container_index();
-        self.collect_indexed_service_classes(&index, id, seen, out);
+        self.collect_indexed_service_classes(&index, id, &mut HashSet::new(), &mut types);
+        types
     }
 
     fn collect_indexed_service_classes(
@@ -599,7 +625,7 @@ impl Backend {
         index: &ContainerIndex,
         id: &str,
         seen: &mut HashSet<String>,
-        out: &mut Vec<Atom>,
+        out: &mut Vec<PhpType>,
     ) {
         if !seen.insert(id.to_string()) {
             return;
@@ -615,15 +641,19 @@ impl Backend {
                                 && placeholder_name(class).is_none()
                             {
                                 found = true;
-                                push_unique(out, *class);
+                                push_unique_type(out, PhpType::named(*class));
                             }
                         }
                     }
                     None => {
                         found = true;
-                        push_unique(out, *class);
+                        push_unique_type(out, PhpType::named(*class));
                     }
                 },
+                Some(ContainerValue::Specialised(ty)) => {
+                    found = true;
+                    push_unique_type(out, ty.clone());
+                }
                 Some(ContainerValue::Alias(target)) => {
                     found = true;
                     self.collect_indexed_service_classes(index, target, seen, out);
@@ -642,13 +672,13 @@ impl Backend {
         if self.is_drupal_project() {
             for class in self.drupal_service_replacements(id) {
                 found = true;
-                push_unique(out, class);
+                push_unique_type(out, PhpType::named(class));
             }
         }
         if !found && id.contains('\\') {
             let class = id.strip_prefix('\\').unwrap_or(id);
             if is_class_name(class) {
-                push_unique(out, crate::atom::atom(class));
+                push_unique_type(out, PhpType::named(crate::atom::atom(class)));
             }
         }
         // The services the project and its bundles declare to decorate it.
@@ -674,9 +704,10 @@ impl Backend {
         for value in values {
             types.push(match value.as_ref()? {
                 ContainerValue::Type(ty) => ty.clone(),
-                ContainerValue::Class(_) | ContainerValue::Alias(_) | ContainerValue::Parent(_) => {
-                    PhpType::string()
-                }
+                ContainerValue::Class(_)
+                | ContainerValue::Alias(_)
+                | ContainerValue::Parent(_)
+                | ContainerValue::Specialised(_) => PhpType::string(),
             });
         }
         Some(PhpType::union(types))
@@ -710,10 +741,18 @@ impl Backend {
             .find(|(fqn, _)| crate::class_lookup::is_subtype_of(owner, fqn, class_loader))?;
         match kind {
             StringKeyKind::ServiceId => {
-                let classes: Vec<Arc<ClassInfo>> = self
-                    .symfony_service_classes(key)
+                let types = self.symfony_service_types(key);
+                if types.iter().any(|ty| type_arg_count(ty) > 0) {
+                    let types: Vec<PhpType> = types
+                        .into_iter()
+                        .filter_map(|ty| specialised_service_type(ty, class_loader))
+                        .collect();
+                    return (!types.is_empty())
+                        .then(|| ContainerLookup::Service(PhpType::union(types)));
+                }
+                let classes: Vec<Arc<ClassInfo>> = types
                     .iter()
-                    .filter_map(|class| class_loader(Fqn::new(class)))
+                    .filter_map(|ty| class_loader(Fqn::new(ty.base_name()?)))
                     .collect();
                 (!classes.is_empty()).then_some(ContainerLookup::Classes(classes))
             }
@@ -725,10 +764,64 @@ impl Backend {
     }
 }
 
+/// A service's type with each class that does not load left out, and the
+/// type arguments of one that cannot take them dropped.
+fn specialised_service_type(
+    ty: PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let class = class_loader(Fqn::new(ty.base_name()?))?;
+    let count = type_arg_count(&ty);
+    if count == 0 || takes_type_args(&class, count, class_loader) {
+        Some(ty)
+    } else {
+        Some(PhpType::named(class.fqn()))
+    }
+}
+
+/// How many type arguments `ty` gives its class.
+fn type_arg_count(ty: &PhpType) -> usize {
+    match ty.kind() {
+        crate::php_type::TypeKind::Generic(generic) => generic.args.len(),
+        _ => 0,
+    }
+}
+
+/// Whether `class` takes `count` type arguments as the ones its ancestors
+/// are typed by: its own templates, handed on to an ancestor (a
+/// repository's `@template T` with `@extends EntityRepository<T>`), or no
+/// templates of its own in place of a generic ancestor's.  A class whose
+/// templates mean something else keeps its plain type.
+fn takes_type_args(
+    class: &ClassInfo,
+    count: usize,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    if class.template_params.is_empty() {
+        return crate::inheritance::is_extends_only_generic_rebindable(class, count, class_loader);
+    }
+    class.template_params.len() == count
+        && class
+            .extends_generics
+            .iter()
+            .chain(&class.implements_generics)
+            .any(|(_, args)| {
+                args.iter().any(|arg| {
+                    class
+                        .template_params
+                        .iter()
+                        .any(|param| arg.is_named(param))
+                })
+            })
+}
+
 /// What a container lookup gives (see [`Backend::container_lookup`]).
 pub(crate) enum ContainerLookup {
     /// The classes of the service an ID names.
     Classes(Vec<Arc<ClassInfo>>),
+    /// The type of a service an ID names, when it is a generic class with
+    /// its type arguments.
+    Service(PhpType),
     /// The type of a parameter's value.
     Type(PhpType),
 }
@@ -759,6 +852,12 @@ fn parameter_values<'a>(index: &'a ContainerIndex, name: &str) -> Vec<&'a Option
 fn push_unique(out: &mut Vec<Atom>, class: Atom) {
     if !out.contains(&class) {
         out.push(class);
+    }
+}
+
+fn push_unique_type(out: &mut Vec<PhpType>, ty: PhpType) {
+    if !out.contains(&ty) {
+        out.push(ty);
     }
 }
 
@@ -830,6 +929,7 @@ mod tests {
             Some(ContainerValue::Class(class)) => format!("class {class}"),
             Some(ContainerValue::Alias(id)) => format!("alias {id}"),
             Some(ContainerValue::Parent(id)) => format!("parent {id}"),
+            Some(ContainerValue::Specialised(ty)) => format!("class {ty}"),
             None => "none".to_string(),
         }
     }

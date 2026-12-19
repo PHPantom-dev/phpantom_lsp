@@ -93,6 +93,10 @@ pub(crate) struct FrameworkScan {
     mapped_classes: Vec<crate::doctrine::mapping_files::MappedClass>,
     #[cfg(feature = "doctrine")]
     connections: Vec<crate::doctrine::connection::Connection>,
+    /// The Sylius resources an application's `config/packages` file
+    /// configures.
+    #[cfg(feature = "symfony")]
+    sylius_resources: Option<Vec<crate::symfony::sylius::ResourceConfig>>,
 }
 
 impl Backend {
@@ -125,6 +129,8 @@ impl Backend {
             mapped_classes: crate::doctrine::mapping_files::scan_mapping_file(uri, content, spans),
             #[cfg(feature = "doctrine")]
             connections: self.yaml_doctrine_connections(uri, content),
+            #[cfg(feature = "symfony")]
+            sylius_resources: self.scan_sylius_package_config(uri, content),
         })
     }
 
@@ -156,6 +162,10 @@ impl Backend {
             }
         }
         drop(repositories);
+        #[cfg(feature = "symfony")]
+        for scan in &mut scans {
+            self.record_sylius_package_config(&scan.uri, scan.sylius_resources.take());
+        }
         #[cfg(feature = "doctrine")]
         self.record_doctrine_scans(scans);
     }
@@ -217,6 +227,8 @@ impl Backend {
     }
 
     pub(crate) fn remove_framework_uri(&self, uri: &str) {
+        #[cfg(feature = "symfony")]
+        self.record_sylius_package_config(uri, None);
         self.framework_references.write().remove(uri);
         self.framework_doctrine_repositories.write().remove(uri);
         #[cfg(feature = "doctrine")]

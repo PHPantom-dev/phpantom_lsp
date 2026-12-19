@@ -1,0 +1,27 @@
+// test: a class with no templates that implements two generic interfaces cannot tell which one arguments are for
+// feature: hover
+// expect: $made = object
+// expect_absent: Book
+---
+<?php
+
+/** @template T of object */
+interface FactoryInterface {
+    /** @return T */
+    public function createNew();
+}
+
+/** @template T of object */
+interface Holder {}
+
+final class Factory implements FactoryInterface, Holder {
+    public function createNew() { return new \stdClass(); }
+}
+
+class Book {}
+
+/** @param Factory<Book> $factory */
+function test(Factory $factory): void {
+    $made = $factory->createNew();
+    $ma<>de;
+}

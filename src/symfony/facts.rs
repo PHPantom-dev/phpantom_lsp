@@ -151,6 +151,9 @@ pub(crate) enum ContainerValue {
     Parent(Atom),
     /// The type of a parameter's value, generalized (`'en'` is a `string`).
     Type(crate::php_type::PhpType),
+    /// A generic class with its type arguments, which a service is built
+    /// from: a Sylius resource's repository with the resource's model.
+    Specialised(crate::php_type::PhpType),
 }
 
 /// A service that decorates another: the container returns the decorator

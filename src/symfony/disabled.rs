@@ -58,6 +58,7 @@ impl ExtractionState {
 pub(crate) enum ContainerLookup {
     Classes(Vec<std::sync::Arc<ClassInfo>>),
     Type(PhpType),
+    Service(PhpType),
 }
 
 /// The routes the project has: none, and no name can be judged.
@@ -332,6 +333,13 @@ impl Backend {
         _class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<ContainerLookup> {
         None
+    }
+
+    pub(crate) fn visit_sylius_resource_declarations(
+        &self,
+        _kind: StringKeyKind,
+        _visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
+    ) {
     }
 
     pub(crate) fn symfony_service_classes(&self, _id: &str) -> Vec<Atom> {

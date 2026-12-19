@@ -91,7 +91,8 @@ impl Backend {
         {
             match lookup {
                 crate::symfony::ContainerLookup::Classes(classes) => return classes,
-                crate::symfony::ContainerLookup::Type(ty) => {
+                crate::symfony::ContainerLookup::Type(ty)
+                | crate::symfony::ContainerLookup::Service(ty) => {
                     let classes =
                         crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                             &ty,

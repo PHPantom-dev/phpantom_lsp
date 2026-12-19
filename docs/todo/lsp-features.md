@@ -1769,23 +1769,3 @@ go-to-definition or completion. Register each installed bundle's template
 directory as a root under its namespace (the bundle class name without
 `Bundle`), behind the app's override.
 
----
-
-## F102. Sylius resource services
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-$promotion = $this->container->get('sylius.repository.promotion')->find($id);   // Promotion
-```
-
-Sylius' ResourceBundle registers `sylius.repository.<name>`, `.factory`,
-`.manager` and `.controller` for each resource at compile time, from the
-`sylius_resource` configuration of the app and of the enabled bundles, so
-no service file declares them. Read the resources (the bundles'
-`DependencyInjection/Configuration.php` defaults, their
-`Resources/config` YAML, and the app's `config/packages`) and register
-the ids, the repository and factory carrying the model as a type
-argument so `find()` and `createNew()` are typed. Tusk PHP does this in
-`internal/framework/symfony/sylius_resources.go` (86be0eb). Sylius only,
-but its whole controller layer goes through these ids.

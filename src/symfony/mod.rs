@@ -19,6 +19,8 @@
 //! listener methods an event subscription names, and the methods a service
 //! definition's `calls:` names name a class's members, so they are member
 //! accesses instead (see `forms`, `validation`, and `service_calls`).  The
+//! services Sylius' ResourceBundle registers for each resource are worked
+//! out from the resources' configuration (see `sylius`).  The
 //! Messenger handlers a project registers, and what a service or parameter
 //! declaration gives its name, a class or a value, are recorded beside the
 //! spans of the file that declares them, in its [`FileFacts`].
@@ -75,6 +77,8 @@ pub(crate) mod service_arguments;
 pub(crate) mod service_calls;
 #[cfg(feature = "symfony")]
 mod slots;
+#[cfg(feature = "symfony")]
+pub(crate) mod sylius;
 #[cfg(feature = "symfony")]
 pub(crate) mod tags;
 #[cfg(feature = "symfony")]

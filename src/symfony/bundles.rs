@@ -37,6 +37,9 @@ use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolKind, SymbolMap};
 #[derive(Default)]
 pub(crate) struct BundleDeclarations {
     pub(super) files: Vec<(String, Arc<SymbolMap>)>,
+    /// What the bundles' `DependencyInjection` and YAML say about Sylius
+    /// resources (see `super::sylius`), by file, sorted by URI.
+    pub(super) resources: Vec<(String, super::sylius::ResourceSource)>,
 }
 
 /// Text one of a PHP file's declaring calls has to contain, so the files
@@ -228,19 +231,17 @@ fn read_php_file(uri: &str, content: &str) -> SymbolMap {
     }
 }
 
-/// What the configuration file at `path` declares, or `None` when it
-/// declares no service or parameter.
-fn read_bundle_file(path: &Path) -> Option<(String, SymbolMap)> {
-    let content = crate::util::read_file_to_string(path).ok()?;
-    let uri = crate::util::path_to_uri(path);
+/// What the configuration file at `path`, at `uri`, declares, or `None`
+/// when it declares no service or parameter.
+fn read_bundle_file(path: &Path, uri: String, content: &str) -> Option<(String, SymbolMap)> {
     let mut map = if has_extension(path, &["php"]) {
         let finder = |needle: &[u8]| memchr::memmem::find(content.as_bytes(), needle).is_some();
         if !DECLARING_CALLS.iter().any(|needle| finder(needle)) {
             return None;
         }
-        read_php_file(&uri, &content)
+        read_php_file(&uri, content)
     } else {
-        let declared = super::resources::container_declarations(&uri, &content);
+        let declared = super::resources::container_declarations(&uri, content);
         SymbolMap {
             spans: declared.spans,
             symfony: super::FileFacts {
@@ -272,6 +273,43 @@ fn read_bundle_file(path: &Path) -> Option<(String, SymbolMap)> {
     map.symfony.container_values.sort_by_key(|site| site.start);
     map.source_len = u32::try_from(content.len()).unwrap_or(u32::MAX);
     Some((uri, map))
+}
+
+/// What the bundle file at `path` says about Sylius resources: a
+/// `DependencyInjection/Configuration.php` beside an extension that
+/// registers them, or YAML that configures them.
+fn resource_source(path: &Path, content: &str) -> Option<super::sylius::ResourceSource> {
+    if has_extension(path, &["yaml", "yml"]) {
+        if !super::sylius::may_configure_resources(content) {
+            return None;
+        }
+        let configs = super::sylius::parse_resource_yaml(content, None);
+        return (!configs.is_empty()).then_some(super::sylius::ResourceSource::Config(configs));
+    }
+    let dir = path.parent()?;
+    if path.file_name()? != "Configuration.php"
+        || dir.file_name()? != "DependencyInjection"
+        || memchr::memmem::find(content.as_bytes(), b"TreeBuilder").is_none()
+    {
+        return None;
+    }
+    let uri = crate::util::path_to_uri(path);
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|extension| {
+            extension
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with("Extension.php"))
+        })
+        .filter_map(|extension| crate::util::read_file_to_string(&extension).ok())
+        .filter(|extension| {
+            memchr::memmem::find(extension.as_bytes(), b"registerResources").is_some()
+        })
+        .find_map(|extension| super::sylius::parse_resource_bundle(&uri, content, &extension))
+        .map(super::sylius::ResourceSource::Bundle)
 }
 
 /// Whether the class `fqn`, declared at `uri`, is named like a bundle and
@@ -319,13 +357,22 @@ impl Backend {
             .collect();
         paths.sort_unstable();
         paths.dedup();
-        let files = paths
-            .iter()
-            .filter_map(|path| read_bundle_file(path))
-            .map(|(uri, map)| (uri, Arc::new(map)))
-            .collect();
+        let mut files = Vec::new();
+        let mut resources = Vec::new();
+        for path in &paths {
+            let Ok(content) = crate::util::read_file_to_string(path) else {
+                continue;
+            };
+            let uri = crate::util::path_to_uri(path);
+            if let Some(source) = resource_source(path, &content) {
+                resources.push((uri.clone(), source));
+            }
+            if let Some((uri, map)) = read_bundle_file(path, uri, &content) {
+                files.push((uri, Arc::new(map)));
+            }
+        }
 
-        let found = Arc::new(BundleDeclarations { files });
+        let found = Arc::new(BundleDeclarations { files, resources });
         *known = Some(Arc::clone(&found));
         found
     }
@@ -333,7 +380,7 @@ impl Backend {
     /// Forget what the installed bundles declare, once they changed.
     pub(crate) fn forget_symfony_bundle_declarations(&self) {
         *self.symfony.bundle_declarations.lock() = None;
-        self.invalidate_container_index(false);
+        self.forget_sylius_resource_declarations();
     }
 
     /// Visit every declaration of a `kind` name an installed bundle makes:
@@ -376,7 +423,8 @@ mod tests {
         let path = dir.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, content).unwrap();
-        let Some((_, map)) = read_bundle_file(&path) else {
+        let uri = crate::util::path_to_uri(&path);
+        let Some((_, map)) = read_bundle_file(&path, uri, content) else {
             return Vec::new();
         };
         map.spans

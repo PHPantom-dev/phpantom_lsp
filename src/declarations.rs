@@ -195,6 +195,7 @@ impl Backend {
     ) {
         self.visit_project_declarations(kind, &mut visit);
         self.visit_bundle_declarations(kind, &mut visit);
+        self.visit_sylius_resource_declarations(kind, &mut visit);
         self.visit_magento_event_declarations(kind, &mut visit);
         self.visit_magento_config_path_declarations(kind, visit);
     }
@@ -283,6 +284,11 @@ impl Backend {
     pub(crate) fn project_declared_names(&self, kind: StringKeyKind) -> Vec<String> {
         let mut names = Vec::new();
         self.visit_project_declarations(kind, |_, _, _, _, key| {
+            names.push(key.to_string());
+        });
+        // The application's own Sylius resources give it services
+        // (`app.repository.book`) that no file names.
+        self.visit_sylius_resource_declarations(kind, |_, _, _, _, key| {
             names.push(key.to_string());
         });
         names.sort_unstable();

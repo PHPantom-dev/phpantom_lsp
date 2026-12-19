@@ -1,9 +1,10 @@
 //! Rebinding the generics a class fixes only through its parent.
 //!
 //! A class with no `@template` of its own can still stand in for a generic
-//! ancestor (`class UserBuilder extends Builder {}`, or a collection whose
-//! `@extends Collection<int, Item>` fixes the types), and a caller that
-//! knows better type arguments has to be able to bind them.
+//! ancestor (`class UserBuilder extends Builder {}`, a collection whose
+//! `@extends Collection<int, Item>` fixes the types, or a factory that
+//! implements a generic `FactoryInterface`), and a caller that knows better
+//! type arguments has to be able to bind them.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,7 +18,8 @@ use super::generics::{bind_template_args, fill_template_bounds};
 use super::resolve_class_with_inheritance;
 
 /// Whether `class` declares no `@template` of its own but still takes
-/// `new_arg_count` type arguments through its parent — the shape
+/// `new_arg_count` type arguments through its parent, or the one generic
+/// interface it implements — the shape
 /// [`rebind_extends_only_generics`] needs.
 pub(crate) fn is_extends_only_generic_rebindable(
     class: &ClassInfo,
@@ -36,6 +38,9 @@ struct RebindTarget {
     /// The ancestors between the class and `ancestor`, nearest first.
     /// Empty when `ancestor` is the direct parent.
     intermediates: Vec<Atom>,
+    /// Whether `ancestor` is an interface the class implements, rather
+    /// than a class it extends.
+    implemented: bool,
 }
 
 /// The ancestor whose `@extends` binding [`rebind_extends_only_generics`]
@@ -56,6 +61,12 @@ struct RebindTarget {
 /// ancestors that declare neither templates nor a binding of their own.
 /// One that does declare a binding has already fixed the generics, and
 /// overriding it is not this function's business.
+///
+/// With no generic ancestor class, one generic interface the class
+/// implements with no binding stands in the same way: a factory that
+/// `implements FactoryInterface` creates whatever `FactoryInterface<T>`
+/// it is used as.  With more than one, which one the arguments are for
+/// cannot be told.
 fn rebindable_parent(
     class: &ClassInfo,
     new_arg_count: usize,
@@ -75,17 +86,45 @@ fn rebindable_parent(
             Some(RebindTarget {
                 ancestor: *parent,
                 intermediates: Vec::new(),
+                implemented: false,
             })
         }
-        [] => {
-            let (parent, ancestor, intermediates) = unbound_generic_ancestor(class, class_loader)?;
-            (parent.template_params.len() == new_arg_count).then_some(RebindTarget {
-                ancestor,
-                intermediates,
-            })
-        }
+        [] => match unbound_generic_ancestor(class, class_loader) {
+            Some((parent, ancestor, intermediates)) => {
+                (parent.template_params.len() == new_arg_count).then_some(RebindTarget {
+                    ancestor,
+                    intermediates,
+                    implemented: false,
+                })
+            }
+            None => unbound_generic_interface(class, new_arg_count, class_loader),
+        },
         _ => None,
     }
+}
+
+/// The one generic interface a class with no generic ancestor class
+/// implements with no binding, when it takes `new_arg_count` arguments.
+fn unbound_generic_interface(
+    class: &ClassInfo,
+    new_arg_count: usize,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<RebindTarget> {
+    if !class.implements_generics.is_empty() || class.parent_class.is_some() {
+        return None;
+    }
+    let mut generic = class.interfaces.iter().filter_map(|name| {
+        let name = name.strip_prefix('\\').unwrap_or(name);
+        class_loader(Fqn::new(name))
+            .filter(|iface| !iface.template_params.is_empty())
+            .map(|iface| (iface.fqn(), iface.template_params.len()))
+    });
+    let (ancestor, count) = generic.next()?;
+    (generic.next().is_none() && count == new_arg_count).then_some(RebindTarget {
+        ancestor,
+        intermediates: Vec::new(),
+        implemented: true,
+    })
 }
 
 /// The nearest generic ancestor of a class that binds none through
@@ -359,11 +398,17 @@ pub(crate) fn rebind_extends_only_generics(
     let RebindTarget {
         ancestor,
         intermediates,
+        implemented,
     } = rebindable_parent(class, new_args.len(), class_loader)?;
     let fqn = class.fqn();
     let raw = class_loader(Fqn::new(fqn.as_str()))
         .filter(|raw| raw.fqn().eq_ignore_ascii_case(fqn.as_str()));
     let mut overridden = raw.as_deref().unwrap_or(class).clone();
+    if implemented {
+        overridden.implements_generics = vec![(ancestor, new_args.to_vec())];
+        let merged = resolve_class_with_inheritance(&overridden, class_loader);
+        return Some((overridden, merged));
+    }
     overridden.extends_generics = vec![(ancestor, new_args.to_vec())];
 
     let merged = if intermediates.is_empty() {

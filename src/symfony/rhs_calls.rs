@@ -49,6 +49,14 @@ pub(crate) fn try_resolve_container_lookup_type(
     Some(match found? {
         ContainerLookup::Classes(classes) => ResolvedType::from_classes(classes),
         ContainerLookup::Type(ty) => vec![ResolvedType::from_type_string(ty)],
+        ContainerLookup::Service(ty) => {
+            crate::type_engine::type_ops::resolution::resolved_types_for_hint(
+                ty,
+                "",
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            )
+        }
     })
 }
 
