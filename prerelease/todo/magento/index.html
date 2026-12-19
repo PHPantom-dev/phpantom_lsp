@@ -1273,10 +1273,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#mg10-magento-cores-docblocks-that-are-too-loose" class="md-nav__link">
+  <a href="#mg33-members-an-interface-lacks-looked-up-on-its-preference" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        MG10. Magento core's docblocks that are too loose
+        MG33. Members an interface lacks, looked up on its preference
       </span>
     </span>
   </a>
@@ -1426,7 +1426,9 @@ module's folder, each theme's parent chain, and the area a file belongs
 to), and builds the classes Magento generates (<code>ProductFactory</code>,
 <code>Product\Proxy</code>) from the classes they are generated for
 (<code>src/magento/generated.rs</code>). The object manager returns the class it is
-asked for, and the result factory the class its <code>TYPE_*</code> constant names.
+asked for, and the result factory the class its <code>TYPE_*</code> constant names,
+and core's docblocks that are looser than the call are corrected as they
+load (<code>src/stub_patches/magento.rs</code>).
 The <code>di.xml</code> files are read for their preferences, virtual types,
 constructor arguments, and plugins (<code>src/magento/di.rs</code>,
 <code>src/magento/di_document.rs</code>, <code>src/magento/plugins.rs</code>), the
@@ -1550,59 +1552,30 @@ within the same impact tier.</p>
 </tbody>
 </table>
 <hr />
-<h2 id="mg10-magento-cores-docblocks-that-are-too-loose">MG10. Magento core's docblocks that are too loose<a class="headerlink" href="#mg10-magento-cores-docblocks-that-are-too-loose" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">$select = $connection-&gt;select()-&gt;from('sales_order')-&gt;where('state = ?', $state);</span>
+<h2 id="mg33-members-an-interface-lacks-looked-up-on-its-preference">MG33. Members an interface lacks, looked up on its preference<a class="headerlink" href="#mg33-members-an-interface-lacks-looked-up-on-its-preference" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">public function execute()</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">{</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $data = $this-&gt;getRequest()-&gt;getPostValue();   // RequestInterface</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">}</span>
 </code></pre></div>
-<p><code>Magento\Framework\DB\Select</code> inherits <code>from()</code>, <code>join*()</code>, <code>where()</code>,
-<code>group()</code>, <code>order()</code>, and the rest from <code>Zend_Db_Select</code>, whose docblocks
-return <code>Zend_Db_Select</code>, so a chain loses Magento's own methods after the
-first call. PHPStan's extension ships corrected copies of a few core
-classes for this (its <code>src/Magento/</code> folder): <code>Select</code>'s fluent methods,
-<code>Escaper::escapeHtml()</code> returning <code>string[]</code> for an array and <code>string</code>
-otherwise, and members missing from <code>RequestInterface</code>, the message
-manager's interfaces, <code>StoreInterface</code>, and <code>ButtonList</code>. Port each
-correction to <code>src/stub_patches/</code> as Drupal's are, keyed on the exact FQN
-and left alone when core's declaration has changed. In core's baseline
-these are 316 <code>Zend_Db_Select</code>s passed where a <code>Select</code> is expected and
-511 members missing on <code>RequestInterface</code> (<code>getPost()</code>, <code>getPostValue()</code>,
-<code>isPost()</code>, <code>isAjax()</code>, …). <code>Http</code> declares those, so they are reported
-only with <code>subtype-members</code> on, but they still complete nothing and end
-the chain they start.</p>
-<p>Core also passes a <code>Phrase</code> (what <code>__()</code> returns) wherever its docblocks
-say <code>string</code>: page titles (<code>Title::set()</code>, <code>prepend()</code>), breadcrumbs,
-exception and message helpers, 204 times in its baseline. PHP takes it,
-since those parameters have no native type and <code>Phrase</code> is <code>Stringable</code>,
-and PHPStan without the extension reports them too. Decide whether to
-correct each such method or to accept a <code>Stringable</code> object for a
-<code>string</code> that only a docblock declares.</p>
-<p><code>AbstractExtensibleModel::_getExtensionAttributes()</code> returns an
-<code>ExtensionAttributesInterface</code>, which every extensible model's
-<code>getExtensionAttributes()</code> returns as its own <code>FooExtensionInterface</code>, so
-each such getter is reported as returning a wider type than it declares:
-91 in core's baseline, and the same in any module whose models follow the
-pattern. Type the call by the extension interface of the class it is made
-on, as Magento's extension attributes factory creates it.</p>
-<p>A template's <code>$this-&gt;helper(Foo::class)</code> returns the helper it names.
-Core's development branch declares that with a <code>@template</code> on
-<code>TemplateEngine\Php::helper()</code>, but the release ElasticSuite installs
-(2.4.8-p5) returns only <code>AbstractHelper</code>, so each member of the helper is
-reported as unknown: 3 in its baseline. The same branch gives
-<code>LayoutInterface::createBlock()</code>, <code>addBlock()</code>, and <code>getBlockSingleton()</code>
-a <code>@template</code> too, where the release returns a <code>BlockInterface</code>, so
-<code>$this-&gt;getLayout()-&gt;createBlock(Renderer::class)-&gt;setTemplate(…)</code> knows
-nothing of the block it made (14 such calls in ElasticSuite). Port the
-<code>@template</code>s to the releases that lack them.</p>
-<p>For <code>RequestInterface</code> and the other interfaces <code>di.xml</code> gives a
-preference, Tusk PHP has a broader answer than a patch per interface
-(24efa08, <code>resolve.go</code> <code>preferredMember</code>): a member the interface lacks
-is looked up on the classes preferred for it, most likely first, and
-only when the receiver is an interface. PHPantom already reads the
-preferences for hover and go-to-implementation, so the data is there.
-Weigh it against the patches: it covers every interface with a
-preference, but it also reaches subtype-only members (in core it found a
-<code>getForceApplyDiscountToParentItem</code> that only the concrete product types
-declare).</p>
+<p><code>RequestInterface</code> declares only what every request has, the console's
+included, so <code>getPost()</code>, <code>getPostValue()</code>, <code>isPost()</code>, <code>isAjax()</code>, and
+the rest of the HTTP request's members are missing on it: 511 times in
+core's baseline. <code>Http</code> declares them, so they are reported only with
+<code>subtype-members</code> on, but they still complete nothing and end the chain
+they start. A stub patch cannot fix this soundly: PHPStan's extension adds
+<code>setDispatched()</code> to the interface, which <code>App\Console\Request</code> does not
+implement, and the HTTP members are the same.</p>
+<p>Tusk PHP's answer (24efa08, <code>resolve.go</code> <code>preferredMember</code>) is broader: a
+member the interface lacks is looked up on the classes <code>di.xml</code> prefers
+for it, most likely first, and only when the receiver is an interface.
+PHPantom already reads the preferences for hover and
+go-to-implementation, so the data is there. It covers every interface
+with a preference, but it also reaches subtype-only members (in core it
+found a <code>getForceApplyDiscountToParentItem</code> that only the concrete product
+types declare), so decide whether such a member completes and types the
+chain while staying reported under <code>subtype-members</code>, or is accepted.</p>
 <hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>

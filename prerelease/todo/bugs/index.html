@@ -867,6 +867,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Crashes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1162-a-loop-that-nests-an-array-in-itself-overflows-the-stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1162. A loop that nests an array in itself overflows the stack
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -877,6 +894,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Type comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1163-a-closure-is-accepted-where-a-string-is-expected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1163. A closure is accepted where a string is expected
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1541,6 +1575,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Crashes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1162-a-loop-that-nests-an-array-in-itself-overflows-the-stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1162. A loop that nests an array in itself overflows the stack
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1551,6 +1602,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Type comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1163-a-closure-is-accepted-where-a-string-is-expected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1163. A closure is accepted where a string is expected
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1780,16 +1848,74 @@ task, or sweeps of the sample projects under <code>projects/</code>. Entries are
 grouped by the mechanism that has to change, not by the symptom that
 surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1162-a-loop-that-nests-an-array-in-itself-overflows-the-stack">B1162. A loop that nests an array in itself overflows the stack<a class="headerlink" href="#b1162-a-loop-that-nests-an-array-in-itself-overflows-the-stack" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: High · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function parse(string $s, int $length) {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    $start = null;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $current = [];</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    $stack = [];</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    $parent = [];</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    $currentElement = null;</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    for ($position = 0; $position &lt; $length; $position++) {</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">        if ($start !== null) {</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">            $currentElement = substr($s, $start, $position - $start);</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">            $current[$currentElement] = 1;</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">        }</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">        $start = null;</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">        switch ($s[$position]) {</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">            case '[':</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">                $parent[] = $currentElement;</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="x">                $stack[] = $current;</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="x">                $current = [];</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="x">                break;</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="x">            case ']':</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="x">                $temp = $current;</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="x">                $current = array_pop($stack);</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="x">                $current[array_pop($parent)] = $temp;</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="x">                break;</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="x">            default:</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="x">                if ($start === null) {</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="x">                    $start = $position;</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="x">                }</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="x">        }</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="x">    }</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="x">    return $current;</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>analyze</code> aborts with a stack overflow in a <code>diag-worker</code> thread, which
+takes the whole run down: Magento core's
+<code>Webapi/Rest/Response/FieldsFilter.php</code> is shaped like this, so core
+cannot be analysed at all. Each pass of the loop nests <code>$current</code> one level
+deeper inside itself, and the loop's merge keeps the deeper shape rather
+than folding it into a recursive array type, so the shape grows to
+thousands of levels. The overflow happens in <code>entries_read_int_as_float</code>
+(from <code>ResolvedType::drop_subsumed_entries</code>, called by the loop's branch
+merge), which recurses through every level, and again in
+<code>substitute_recursion</code>. Dropping the nullable <code>$start</code> guard around the
+key write, or the <code>switch</code>, makes it converge.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1163-a-closure-is-accepted-where-a-string-is-expected">B1163. A closure is accepted where a string is expected<a class="headerlink" href="#b1163-a-closure-is-accepted-where-a-string-is-expected" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param string $m */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function s($m) {}</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">function n(string $m) {}</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">s(fn() =&gt; 1);   // not reported</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">n(fn() =&gt; 1);   // not reported, and a TypeError at runtime</span>
+</code></pre></div>
+<p>A <code>Closure</code> passed to a <code>string</code> parameter, native or documented, or to a
+union with <code>string</code> in it, is not reported, though <code>Closure</code> is final and
+has no <code>__toString()</code>. The same closure passed to a <code>Stringable</code> or
+<code>Countable</code> parameter is reported, so the gap is in how a closure compares
+with <code>string</code>, most likely the callable-string rule letting a string stand
+for a callable read the wrong way round.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1112-a-conditional-type-as-a-callables-parameter-type-does-not-parse">B1112. A conditional type as a callable's parameter type does not parse<a class="headerlink" href="#b1112-a-conditional-type-as-a-callables-parameter-type-does-not-parse" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low (upstream in mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @return \Closure($value is null ? int : string): void */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function makeConditional(?string $value): \Closure {}</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @return \Closure($value is null ? int : string): void */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function makeConditional(?string $value): \Closure {}</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`</span>
 </code></pre></div>
 <p><code>mago-phpdoc-syntax</code> 1.66 reads a callable parameter that starts
 with a variable as an untyped named parameter (<code>callable($x)</code>), so the
@@ -1807,12 +1933,12 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1161-x-list-does-not-bind-x-to-the-element">B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element<a class="headerlink" href="#b1161-x-list-does-not-bind-x-to-the-element" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param array{int} $list */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(array $list): void {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    [&amp;$x] = $list;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $x = 'a';</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    $list;   // array{int}, should be array{'a'}</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{int} $list */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $list): void {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    [&amp;$x] = $list;</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    $x = 'a';</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    $list;   // array{int}, should be array{'a'}</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>A by-reference destructuring gives <code>$x</code> the element's type but does not
 record the binding, so a write through <code>$x</code> never reaches the array. <code>$e =
@@ -1832,15 +1958,15 @@ element keys built the way the array-literal path builds them.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <h3 id="b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash">B1113. A class that cannot be loaded is shown with a leading backslash<a class="headerlink" href="#b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">namespace N { final class H {}</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">  final class Ops { /** @param array&lt;string, H&gt; $a */ public static function f(array $a): void {} } }</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">namespace {</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    function g(bool $c): void {</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">        $o = $c ? new \N\H() : new \Missing\B();</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">        \N\Ops::f(['a' =&gt; $o]);</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">        // got array{a: N\H|\Missing\B}</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    }</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">namespace N { final class H {}</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">  final class Ops { /** @param array&lt;string, H&gt; $a */ public static function f(array $a): void {} } }</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">namespace {</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    function g(bool $c): void {</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">        $o = $c ? new \N\H() : new \Missing\B();</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">        \N\Ops::f(['a' =&gt; $o]);</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">        // got array{a: N\H|\Missing\B}</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">    }</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">}</span>
 </code></pre></div>
 <p>A class written fully qualified in <code>new</code> that no loader finds keeps the
 backslash it was written with, so the diagnostic prints <code>N\H</code> and
