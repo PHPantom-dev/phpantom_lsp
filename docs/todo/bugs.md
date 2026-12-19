@@ -29,27 +29,7 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1112. A conditional type as a callable's parameter type does not parse
-
-**Impact: Low · Complexity: Low (upstream in mago)**
-
-```php
-/** @return \Closure($value is null ? int : string): void */
-function makeConditional(?string $value): \Closure {}
-
-$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`
-```
-
-`mago-phpdoc-syntax` 1.66 reads a callable parameter that starts
-with a variable as an untyped named parameter (`callable($x)`), so the
-conditional's `is` comes where it expects `,` or `)` and the whole type
-fails to parse. 1.64 parsed it as a conditional type.
-
-**Fix:** submitted upstream as
-[carthage-software/mago#3112](https://github.com/carthage-software/mago/pull/3112).
-Once a release includes it, bump the mago pins and drop the SKIP on the
-ported Psalm fixture `tests/psalm_assertions/callable.php`, which marks it
-with this entry's title and passes against the patched parser.
+No outstanding items.
 
 ## Standard-library return types
 
