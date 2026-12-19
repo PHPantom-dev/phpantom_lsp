@@ -939,6 +939,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Array types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1161-x-list-does-not-bind-x-to-the-element" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1579,6 +1596,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Array types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1161-x-list-does-not-bind-x-to-the-element" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1737,7 +1771,20 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1161-x-list-does-not-bind-x-to-the-element">B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element<a class="headerlink" href="#b1161-x-list-does-not-bind-x-to-the-element" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param array{int} $list */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(array $list): void {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    [&amp;$x] = $list;</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $x = 'a';</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    $list;   // array{int}, should be array{'a'}</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
+</code></pre></div>
+<p>A by-reference destructuring gives <code>$x</code> the element's type but does not
+record the binding, so a write through <code>$x</code> never reaches the array. <code>$e =
+&amp;$list[0]</code> and <code>$a = [&amp;$x]</code> both record it (<code>RefTarget::Element</code>); the
+destructuring path in <code>bind_destructured_pattern</code> needs the same, with the
+element keys built the way the array-literal path builds them.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
