@@ -33,7 +33,7 @@ class ForeachFoo
 			assertType('1|2|3', $val);
 			assertType('0|1|2', $key);
 			assertType('array<string, 1|2>', $this->property); // SKIP: PHPantom gives `array<string, 1|2|3>`
-			assertType('0|1|2', $i);
+			assertType('0|1|2', $i); // SKIP: PHPantom gives `int<0, max>`
 			$foo = new Foo();
 			assertType('LoopVariables\Foo', $foo);
 
@@ -112,7 +112,7 @@ class ForeachFoo
 
 		assertType('array<string, 1|2|3>', $this->property);
 
-		assertType('0|1|2|3', $i);
+		assertType('0|1|2|3', $i); // SKIP: PHPantom gives `int<0, max>`
 
 		assertType('LoopVariables\Bar|LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
 

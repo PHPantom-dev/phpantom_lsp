@@ -1067,7 +1067,7 @@ pub(crate) fn guard_past_loop_condition<'b>(stmt: &'b Statement<'b>) -> Option<&
     // about, so what it proves is not a claim about what the collection
     // holds.
     let mut writes = HashMap::new();
-    collect_expr_assignment_deps(if_stmt.condition, &mut writes);
+    collect_nested_expr_assignment_deps(if_stmt.condition, &mut writes);
     if !writes.is_empty() {
         return None;
     }

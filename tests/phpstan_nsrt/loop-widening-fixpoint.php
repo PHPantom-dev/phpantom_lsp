@@ -74,5 +74,5 @@ function growingKeySet(array $keys, bool $opt): void
 			return;
 		}
 	}
-	assertType('non-empty-array<int<0, max>, true>', $validLengths); // SKIP: PHPantom gives `non-empty-array{0?: true, 1?: true, 2?: true, 3?: true}`
+	assertType('non-empty-array<int<0, max>, true>', $validLengths); // SKIP: PHPantom gives `non-empty-array<int, true>`
 }

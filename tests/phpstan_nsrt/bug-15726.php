@@ -33,9 +33,9 @@ function postDecrement(): void
 {
 	$i = 10;
 	while ($i-- > 0) {
-		assertType('int<0, 9>', $i); // SKIP: PHPantom gives `9|8|7`
+		assertType('int<0, 9>', $i); // SKIP: PHPantom gives `int<min, 9>`
 	}
-	assertType('-1', $i); // SKIP: PHPantom gives `9|8|7|6`
+	assertType('-1', $i); // SKIP: PHPantom gives `int<min, 9>`
 }
 
 // https://github.com/phpstan/phpstan/issues/15722 Problem B

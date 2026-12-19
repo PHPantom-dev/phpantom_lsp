@@ -1628,21 +1628,35 @@ while ($n-- > 0) { $e = $d; $d = $c; $c = $b; $b = $a; $a = 'y'; }
 $e;   // 'x', should be 'x'|'y'
 ```
 
-Values that need several iterations to propagate, or that leave a loop by
-an unusual route, are missing after it:
+The loop walker (`walk_loop_body_to_fixed_point` in `loops.rs`) walks a
+body at most three times (the clamp in `dependency_depth`), and widens a
+pass's entry after the loop condition has narrowed it:
 
-- a loop stops re-walking before its types stop changing (the chain
-  above, a `for` whose step pushes onto an array, a counter written in a
-  nested `if` condition of `while (true)`, `$i--` in a `while`
-  condition);
-- `while (true)` left both by `break 2` from an inner loop and by its
-  own `break` keeps only the `break 2` state;
-- a `break` out of a `try` ignores what the `finally` block assigns.
+- a loop stops re-walking before its types stop changing: the chain
+  above, a `for` whose step pushes onto an array, and a pairing between
+  two variables that a later pass would break
+  (`implicationsFromNonConvergedLoop`). Raising the clamp alone is not
+  the fix: once an entry has been widened, the next one comes back
+  spelled differently (`10|int<100, max>` after `int<10, max>`), so the
+  walks never compare equal and every pass splits off another literal. A
+  covered-by test (settle when the previous entry already covers the new
+  one) fixes that, but settling there skips the pass that narrows a
+  widened counter back under the loop condition (`int<0, max>` to
+  `int<0, 9>`), so the widening and the narrowing need to be ordered
+  first;
+- a widened counter loses the bound the condition gives it:
+  `while ($i-- > 0)` leaves `int<min, 9>` inside the loop where
+  `int<0, 9>` is right, and a counter a `return` caps
+  (`if (++$c >= 2) { return; }`) widens to `int<0, max>`;
+- a counter in a `foreach` over an array of at most three entries widens
+  to `int<0, max>` where PHPStan bounds it by the array's size;
+- an array written under a counter's key widens its keys to `int` rather
+  than `int<0, max>`.
 
 The SKIPs are in `tests/phpstan_nsrt/` (`loop-widening-fixpoint.php`,
 `loop-generalize-written-variables.php`, `by-ref-closure-list-widening.php`,
-`nested-loop-counter.php`, `loop-join-conditional-expressions.php`,
-`bug-15726.php`, `bug-15849.php`) and `tests/psalm_assertions/loop_while.php`.
+`loop-join-conditional-expressions.php`, `bug-15726.php`, `bug-15849.php`,
+`foreach-loop-variables.php`).
 
 ---
 

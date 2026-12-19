@@ -41,6 +41,6 @@ function runPool(array $jobs, int $concurrency, callable $jobRunner): void
 
 	$runNext();
 	assertType('false', $rejected);
-	assertType('array<int<0, max>, \'x\'>', $results); // SKIP: PHPantom gives `array{0?: 'x', 1?: 'x', 2?: 'x', 3?: 'x', 4?: 'x'}`
-	assertType('int<0, max>', $index); // SKIP: PHPantom gives `0|1|2|3|4|5`
+	assertType('array<int<0, max>, \'x\'>', $results); // SKIP: PHPantom gives `array<int, 'x'>`
+	assertType('int<0, max>', $index);
 }

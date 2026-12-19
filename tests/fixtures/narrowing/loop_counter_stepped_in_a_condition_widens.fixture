@@ -1,0 +1,15 @@
+// test: a counter stepped inside a condition in a loop body keeps counting past the passes the walks make
+// feature: hover
+// expect: int<
+---
+<?php
+
+function test(): void {
+    $n = 0;
+    while (rand(0, 1)) {
+        if (++$n > 100) {
+            echo 'many';
+        }
+    }
+    $<>n;
+}

@@ -260,6 +260,11 @@ pub(crate) fn process_try<'b>(
         .then(|| push_try_return_frame(ctx.flow));
     // A `try` this one is nested in collects what leaves this one.
     let outer_collecting = throw_edges_collecting(ctx.flow);
+    // So does a `break` or `continue` out of the try body or a catch.
+    let jump_marks = try_stmt
+        .finally_clause
+        .is_some()
+        .then(|| exit_frame_marks(ctx.flow));
     let pre_try = scope.clone();
     let thrown = walk_try_body(try_stmt, scope, ctx, collect);
     let has_finally = try_stmt.finally_clause.is_some();
@@ -317,6 +322,20 @@ pub(crate) fn process_try<'b>(
     *scope = merged;
 
     if let Some(ref finally) = try_stmt.finally_clause {
+        if let Some(marks) = jump_marks {
+            // The block's own statements are read with the jumps by the
+            // walk below; these walks only carry each jump through it.
+            pass_exit_edges_since(ctx.flow, &marks, |jumped| {
+                let _quiet = suspend_snapshot_recording();
+                let _barrier = suspend_return_edges(ctx.flow);
+                walk_body_forward(finally.block.statements.iter(), jumped, ctx);
+                if !jumped.unreachable
+                    && branch_exits_stmts(finally.block.statements.iter(), jumped, ctx)
+                {
+                    jumped.unreachable = true;
+                }
+            });
+        }
         walk_finally_block(
             finally,
             scope,

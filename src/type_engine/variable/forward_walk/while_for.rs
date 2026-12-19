@@ -28,7 +28,9 @@ pub(crate) fn process_while<'b>(
         WhileBody::Statement(inner) => vec![*inner],
         WhileBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
-    let assignments = loop_assignments(&body_stmts, std::iter::empty(), scope);
+    // The condition runs between two walks of the body, so what it writes
+    // (`while ($i-- > 0)`) is loop-carried like the body's own writes.
+    let assignments = loop_assignments(&body_stmts, std::iter::once(while_stmt.condition), scope);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -158,7 +160,15 @@ pub(crate) fn process_for<'b>(
     // hand-walked iterator (`for (…; …; $node = $node->next)`) carries its
     // type from one iteration to the next through the increment alone, so a
     // body with no assignments of its own still needs a re-walk.
-    let assignments = loop_assignments(&body_stmts, for_stmt.increments.iter().copied(), scope);
+    let assignments = loop_assignments(
+        &body_stmts,
+        for_stmt
+            .increments
+            .iter()
+            .chain(for_stmt.conditions.iter())
+            .copied(),
+        scope,
+    );
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -329,7 +339,7 @@ pub(crate) fn process_do_while<'b>(
 
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = vec![dw.statement];
-    let assignments = loop_assignments(&body_stmts, std::iter::empty(), scope);
+    let assignments = loop_assignments(&body_stmts, std::iter::once(dw.condition), scope);
     let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
@@ -337,23 +347,16 @@ pub(crate) fn process_do_while<'b>(
         &body_stmts,
         scope,
         loop_ctxs.walk(&pre_loop_scope, &assignments),
-        |next_scope, point| match point {
+        |next_scope, point| {
             // The condition is tested after the body and the loop only
             // re-enters when it held, so every iteration past the first
-            // starts from a body-exit state the condition has narrowed:
-            // `do { … $c = $c->getParent(); } while ($c !== null);` reads
-            // a non-null `$c` at the top of iteration two onwards. This
-            // narrows the body-exit state alone, before it is merged with
-            // the pre-loop state the first iteration ran on.
-            LoopSeedPoint::AfterBody => {
-                apply_condition_narrowing(dw.condition, next_scope, ctx);
-            }
-            LoopSeedPoint::Entry => {
-                // Re-evaluating the condition re-runs `$c = $c->getParent()`
-                // on the merged scope, which puts the declared `?Category`
-                // back over the narrowing `AfterBody` applied. The loop
-                // only re-enters when the condition held, so the entry is
-                // where it held.
+            // starts from a body-exit state the condition has run on and
+            // narrowed: `do { … $c = $c->getParent(); } while ($c !== null);`
+            // reads a non-null `$c` at the top of iteration two onwards.
+            // This runs on the body-exit state alone, before it is merged
+            // with the pre-loop state the first iteration ran on, which no
+            // test has narrowed.
+            if point == LoopSeedPoint::AfterBody {
                 let entry = process_condition(dw.condition, next_scope, ctx);
                 *next_scope = entry.truthy(ctx).clone();
             }

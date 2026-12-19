@@ -8,6 +8,7 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
+use mago_syntax::cst::Node;
 use mago_syntax::cst::string::StringPart;
 
 use crate::atom::bytes_to_str;
@@ -47,7 +48,7 @@ pub(crate) fn loop_assignments<'a>(
         collect_assignment_deps(stmt, &mut deps);
     }
     for update in updates {
-        collect_expr_assignment_deps(update, &mut deps);
+        collect_nested_expr_assignment_deps(update, &mut deps);
     }
 
     let groups = reference_groups(entry);
@@ -195,18 +196,54 @@ pub(crate) fn collect_assignment_deps(
     stmt: &Statement<'_>,
     deps: &mut HashMap<String, HashSet<String>>,
 ) {
-    match stmt {
-        Statement::Expression(expr_stmt) => {
-            collect_expr_assignment_deps(expr_stmt.expression, deps);
-        }
+    if let Statement::Foreach(f) = stmt {
         // Nested loops: their headers assign too.
-        Statement::Foreach(f) => collect_foreach_header_deps(f, deps),
-        _ => {}
+        collect_foreach_header_deps(f, deps);
     }
+    collect_own_expression_deps(Node::Statement(stmt), deps);
     crate::parser::for_each_nested_statement_list(stmt, |nested| {
         for s in nested {
             collect_assignment_deps(s, deps);
         }
+    });
+}
+
+/// Collect the assignment dependencies of every assignment and increment
+/// anywhere in `expr`, not only at its top: `while ($i++ < 10)` and
+/// `if (++$c >= 2)` step a counter as surely as `$i++;` does.
+pub(crate) fn collect_nested_expr_assignment_deps(
+    expr: &Expression<'_>,
+    deps: &mut HashMap<String, HashSet<String>>,
+) {
+    collect_own_expression_deps(Node::Expression(expr), deps);
+}
+
+/// [`collect_expr_assignment_deps`] for every assignment and increment in
+/// the expressions under `root`, leaving out the statements nested in it,
+/// which [`collect_assignment_deps`] reaches on its own, and the closures,
+/// functions and classes, whose writes are to variables of their own.
+fn collect_own_expression_deps(root: Node<'_, '_>, deps: &mut HashMap<String, HashSet<String>>) {
+    let mut at_root = true;
+    crate::parser::walk_nodes(root, |node| match node {
+        Node::Statement(_) => std::mem::take(&mut at_root),
+        Node::Closure(_)
+        | Node::ArrowFunction(_)
+        | Node::Function(_)
+        | Node::Class(_)
+        | Node::AnonymousClass(_)
+        | Node::Interface(_)
+        | Node::Trait(_)
+        | Node::Enum(_) => false,
+        Node::Expression(expr) => {
+            at_root = false;
+            if matches!(expr, Expression::Assignment(_))
+                || increment_decrement_operand(expr).is_some()
+            {
+                collect_expr_assignment_deps(expr, deps);
+            }
+            true
+        }
+        _ => true,
     });
 }
 

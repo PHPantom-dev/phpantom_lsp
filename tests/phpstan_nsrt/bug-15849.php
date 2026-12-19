@@ -19,7 +19,7 @@ function waitStable(): void
 				return;
 			}
 		} else {
-			assertType('0|1', $c); // 0|1 at runtime: true, then false // SKIP: PHPantom gives `0`
+			assertType('0|1', $c); // 0|1 at runtime: true, then false // SKIP: PHPantom gives `int<0, max>`
 			$c = 0;
 		}
 	}

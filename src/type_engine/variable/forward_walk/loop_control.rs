@@ -131,6 +131,60 @@ pub(crate) fn rewind_exit_frames(flow: &WalkFlow, marks: &[ExitFrameMark]) {
     }
 }
 
+/// Pass every `break` and `continue` state recorded into the open frames
+/// since `marks` was taken through `through`, which may leave it
+/// unreachable to drop it.
+///
+/// A jump out of a `try` body runs its `finally` block on the way, so the
+/// state that reaches the loop is the one the block leaves. The states are
+/// taken out of the frames before `through` runs, since a jump the block
+/// makes itself records into the same frames.
+pub(crate) fn pass_exit_edges_since(
+    flow: &WalkFlow,
+    marks: &[ExitFrameMark],
+    mut through: impl FnMut(&mut ScopeState),
+) {
+    let mut taken: Vec<(usize, Vec<ScopeState>, Vec<ScopeState>)> = {
+        let mut frames = flow.exit_edges.borrow_mut();
+        frames
+            .iter_mut()
+            .zip(marks)
+            .enumerate()
+            .filter(|(_, (frame, mark))| {
+                frame.breaks.len() > mark.breaks || frame.continues.len() > mark.continues
+            })
+            .map(|(index, (frame, mark))| {
+                (
+                    index,
+                    frame.breaks.split_off(mark.breaks.min(frame.breaks.len())),
+                    frame
+                        .continues
+                        .split_off(mark.continues.min(frame.continues.len())),
+                )
+            })
+            .collect()
+    };
+    if taken.is_empty() {
+        return;
+    }
+    for (_, breaks, continues) in &mut taken {
+        for state in breaks.iter_mut().chain(continues.iter_mut()) {
+            through(state);
+        }
+    }
+    let mut frames = flow.exit_edges.borrow_mut();
+    for (index, breaks, continues) in taken {
+        if let Some(frame) = frames.get_mut(index) {
+            frame
+                .breaks
+                .extend(breaks.into_iter().filter(|state| !state.unreachable));
+            frame
+                .continues
+                .extend(continues.into_iter().filter(|state| !state.unreachable));
+        }
+    }
+}
+
 /// Fold the innermost frame's `continue` states into `scope` and remove
 /// them.
 ///

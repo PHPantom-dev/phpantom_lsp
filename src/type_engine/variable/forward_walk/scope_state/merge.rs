@@ -296,7 +296,14 @@ impl ScopeState {
             .collect();
         self.merge_branch(other);
         for key in &one_sided {
-            self.locals.remove(key);
+            // A call is made again on the next pass, so what a branch
+            // paired with its last result (`$c` is 1 where `isFinished()`
+            // was true) says nothing about the next one.
+            if crate::type_engine::type_ops::condition_facts::is_call_key(key) {
+                self.remove(key.as_str());
+            } else {
+                self.locals.remove(key);
+            }
         }
     }
 

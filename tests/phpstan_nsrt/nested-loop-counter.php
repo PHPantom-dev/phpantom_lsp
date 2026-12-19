@@ -18,7 +18,7 @@ function forInWhile(int $max): void
 	$d = 0;
 	while ($d < $max) {
 		for ($k = 0; $k <= $d; $k += 2) {
-			assertType('0|int<2, max>', $k); // SKIP: PHPantom gives `0|2`
+			assertType('0|int<2, max>', $k);
 		}
 		$d++;
 	}

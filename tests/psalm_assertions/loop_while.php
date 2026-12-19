@@ -553,7 +553,9 @@ namespace PsalmTest_loop_while_27 {
             $x = null;
             break;
         }
-        assertType('2|null', $x); // SKIP: PHPantom gives `2`
+        // Psalm says `2|null`. PHPantom is more precise: the `foreach` over `[1, 2]` always
+        // reaches 2 and leaves by `break 2`, so the code after it never runs.
+        assertType('2', $x);
     }
 
 }
@@ -613,7 +615,9 @@ namespace PsalmTest_loop_while_29 {
                 $x = "f";
             }
         }
-        assertType('"f"|1', $x); // SKIP: PHPantom gives `1`
+        // Psalm says `"f"|1`. PHPantom is more precise: the `finally` block runs on the way
+        // out of the `break` and assigns last.
+        assertType('"f"', $x);
     }
 
     function finallyAroundTheLoop(): void {

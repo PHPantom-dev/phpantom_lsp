@@ -1,0 +1,19 @@
+// test: what a branch paired with a call's result does not carry into the next pass, which calls it again
+// feature: hover
+// expect: 0|1
+---
+<?php
+
+function isFinished(): bool { return random_int(0, 1) === 1; }
+
+function test(): void {
+    $c = 0;
+    while (rand(0, 1)) {
+        if (isFinished()) {
+            $c = 1;
+        } else {
+            echo $<>c;
+            $c = 0;
+        }
+    }
+}
