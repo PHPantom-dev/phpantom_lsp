@@ -1056,23 +1056,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1113. A class that cannot be loaded is shown with a leading backslash
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1764,23 +1747,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1113. A class that cannot be loaded is shown with a leading backslash
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1956,25 +1922,7 @@ element keys built the way the array-literal path builds them.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash">B1113. A class that cannot be loaded is shown with a leading backslash<a class="headerlink" href="#b1113-a-class-that-cannot-be-loaded-is-shown-with-a-leading-backslash" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">namespace N { final class H {}</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">  final class Ops { /** @param array&lt;string, H&gt; $a */ public static function f(array $a): void {} } }</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">namespace {</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    function g(bool $c): void {</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">        $o = $c ? new \N\H() : new \Missing\B();</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">        \N\Ops::f(['a' =&gt; $o]);</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">        // got array{a: N\H|\Missing\B}</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">    }</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">}</span>
-</code></pre></div>
-<p>A class written fully qualified in <code>new</code> that no loader finds keeps the
-backslash it was written with, so the diagnostic prints <code>N\H</code> and
-<code>\Missing\B</code> side by side. A loaded class is printed without one.
-The name is already resolved by then, so it should be stored as the bare
-FQN whether or not the class loads. Seen on phpstan-src's
-<code>turbo-ext/tests/smoke.php</code>, whose <code>\PHPStanTurbo\…</code> classes come from a
-C extension.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
