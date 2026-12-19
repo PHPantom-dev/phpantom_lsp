@@ -3,7 +3,8 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use super::proofs::{
-    join_implied_narrowings, join_non_null_implications, join_ruled_out, same_implied_narrowings,
+    implied_narrowings_within, join_implied_narrowings, join_non_null_implications, join_ruled_out,
+    same_implied_narrowings,
 };
 use super::*;
 use crate::type_engine::variable::forward_walk::is_synthetic_key;
@@ -15,17 +16,26 @@ impl ScopeState {
     /// the check that matters are clones of one another, so a shared
     /// `class_info` compares by pointer and never walks a class.
     fn describes_same_state_as(&self, other: &ScopeState) -> bool {
-        self.agrees_with(other, same_types)
+        self.agrees_with(other, same_types, false)
     }
 
     /// [`Self::describes_same_state_as`], with `same` deciding whether two
-    /// entries of [`Self::locals`] agree.
+    /// entries of [`Self::locals`] agree.  With `within`, `self` may also
+    /// hold proofs `other` does not (see [`implied_narrowings_within`]),
+    /// and `same` decides whether the types of its proofs agree too.
     fn agrees_with(
         &self,
         other: &ScopeState,
         same: fn(&[ResolvedType], &[ResolvedType]) -> bool,
+        within: bool,
     ) -> bool {
-        if self.locals.len() != other.locals.len()
+        let proofs_agree = if within {
+            implied_narrowings_within(&self.implied_narrowings, &other.implied_narrowings, same)
+        } else {
+            same_implied_narrowings(&self.implied_narrowings, &other.implied_narrowings)
+        };
+        if !proofs_agree
+            || self.locals.len() != other.locals.len()
             || self.locals.maybe_undefined() != other.locals.maybe_undefined()
             || self.unresolved != other.unresolved
             || self.native_bounds != other.native_bounds
@@ -37,7 +47,6 @@ impl ScopeState {
             || self.key_facts != other.key_facts
             || self.ref_links != other.ref_links
             || self.object_aliases != other.object_aliases
-            || !same_implied_narrowings(&self.implied_narrowings, &other.implied_narrowings)
         {
             return false;
         }
@@ -62,7 +71,22 @@ impl ScopeState {
             && self.rebound_this == other.rebound_this
             && self.without_this == other.without_this
             && self.ruled_out == other.ruled_out
-            && self.agrees_with(other, same_resolved_types)
+            && self.agrees_with(other, same_resolved_types, false)
+    }
+
+    /// Whether a walk starting from `self` can find nothing a walk starting
+    /// from `other` did not: [`Self::walks_the_same_as`], except that a
+    /// local may hold fewer integers or strings than it held in `other`.
+    ///
+    /// A loop entry widened on one pass comes back from the next spelled
+    /// differently (`10|int<100, max>` after `int<10, max>`) without holding
+    /// anything new, and the walks would never compare equal.
+    pub(crate) fn walks_within(&self, other: &ScopeState) -> bool {
+        self.unreachable == other.unreachable
+            && self.rebound_this == other.rebound_this
+            && self.without_this == other.without_this
+            && self.ruled_out == other.ruled_out
+            && self.agrees_with(other, covered_resolved_types, true)
     }
 
     /// The keys whose entries the two scopes do not share: written on
@@ -567,6 +591,38 @@ fn same_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
                     _ => false,
                 }
         })
+}
+
+/// Whether every value `a` holds is one `b` holds: [`same_resolved_types`],
+/// or `a` differs from `b` only in integers and strings that `b` already
+/// covers.
+fn covered_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
+    if same_resolved_types(a, b) {
+        return true;
+    }
+    let scalar = |ty: &PhpType| ty.is_int_subtype() || ty.is_string_subtype();
+    let held: Vec<&PhpType> = b
+        .iter()
+        .filter(|rt| rt.class_info.is_none())
+        .flat_map(|rt| rt.type_string.union_members())
+        .collect();
+    a.iter().all(|rt| {
+        if b.iter()
+            .any(|other| same_resolved_types(std::slice::from_ref(rt), std::slice::from_ref(other)))
+        {
+            return true;
+        }
+        rt.class_info.is_none()
+            && rt.type_string.union_members().iter().all(|member| {
+                held.contains(member)
+                    || (scalar(member)
+                        && held.iter().any(|other| {
+                            scalar(other)
+                                && member.is_int_subtype() == other.is_int_subtype()
+                                && member.is_subtype_of(other)
+                        }))
+            })
+    })
 }
 
 /// Whether two type lists spell out the same alternatives, in order.

@@ -61,5 +61,5 @@ function (array $data) {
 	}
 
 	$values = array_values($cData);
-	assertType('list', $values); // SKIP: PHPantom gives `list{0?: array{1}|array{4}, 1?: array{1}|array{4}}|list{0?: array<int<0, max>, 1|4>, 1?: array<int<0, max>, 1|4>}`
+	assertType('list', $values); // SKIP: PHPantom gives `array{}|list{0?: array<int<0, max>, 1|4>, 1?: array<int<0, max>, 1|4>}`
 };

@@ -515,16 +515,60 @@ pub(crate) fn widen_grown_ints(
     let before = int_alternatives_hull(previous)?;
     let after = int_alternatives_hull(current)?;
     let (below, above) = before.is_exceeded_by(after);
-    let widened = IntInterval {
+    let hull = IntInterval {
         min: if below { None } else { after.min },
         max: if above { None } else { after.max },
     };
-    if widened == after {
-        let current_ints = int_alternatives(current);
-        if current_ints.len() < 2 || ints_covered(&int_alternatives(previous), &current_ints) {
-            return None;
-        }
+    let current_ints = int_alternatives(current);
+    if hull == after
+        && (current_ints.len() < 2 || ints_covered(&int_alternatives(previous), &current_ints))
+    {
+        return None;
     }
+    // Growth on one side opens a range from the first value past what the
+    // local held, and keeps what it held apart from it: `$i += 2` enters
+    // as `1`, then as `1|3`, which widens to `1|int<3, max>`.
+    let widened = match (below, above) {
+        (false, true) => {
+            let edge = before.max;
+            let first = current_ints.iter().position(|interval| {
+                interval
+                    .max
+                    .is_none_or(|max| edge.is_some_and(|edge| max > edge))
+            });
+            match first {
+                Some(first) => {
+                    let mut kept = current_ints[..first].to_vec();
+                    kept.push(IntInterval {
+                        min: current_ints[first].min,
+                        max: None,
+                    });
+                    kept
+                }
+                None => vec![hull],
+            }
+        }
+        (true, false) => {
+            let edge = before.min;
+            let last = current_ints.iter().rposition(|interval| {
+                interval
+                    .min
+                    .is_none_or(|min| edge.is_some_and(|edge| min < edge))
+            });
+            match last {
+                Some(last) => {
+                    let mut kept = vec![IntInterval {
+                        min: None,
+                        max: current_ints[last].max,
+                    }];
+                    kept.extend_from_slice(&current_ints[last + 1..]);
+                    kept
+                }
+                None => vec![hull],
+            }
+        }
+        _ => vec![hull],
+    };
 
     let mut types = Vec::with_capacity(current.len());
     for rt in current {
@@ -542,7 +586,8 @@ pub(crate) fn widen_grown_ints(
             types.push(ResolvedType::from_type_string(PhpType::union(rest)));
         }
     }
-    types.insert(0, ResolvedType::from_type_string(widened.into_type()));
+    let widened = PhpType::union(widened.into_iter().map(IntInterval::into_type).collect());
+    types.insert(0, ResolvedType::from_type_string(widened));
     Some(types)
 }
 

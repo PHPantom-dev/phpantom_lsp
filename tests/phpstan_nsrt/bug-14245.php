@@ -99,7 +99,7 @@ function overwriteKeyFirstMaybeEmptyArray(): void {
 	assertType('list<int>', $list);
 	// empty list might return NULL for array_key_first()
 	$list[array_key_first($list)] = 37;
-	assertType('non-empty-array<int|string, int>', $list); // PHPStan keeps the list, but `array_key_first([])` is null, which writes the key ''
+	assertType('non-empty-array<int<0, max>|string, int>', $list); // PHPStan keeps the list, but `array_key_first([])` is null, which writes the key ''; a list's other keys are `int<0, max>`
 }
 
 function keyDifferentArray(array $arr): void {

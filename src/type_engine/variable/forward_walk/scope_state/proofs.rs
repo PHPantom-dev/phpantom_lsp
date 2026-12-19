@@ -281,6 +281,35 @@ fn types_within(narrow: &[ResolvedType], wide: &[ResolvedType]) -> bool {
         })
 }
 
+/// Whether `a` records every proof `b` does, each about types `covered`
+/// by the ones `b` records: a proof only rules values out, so a scope
+/// holding more of them, or narrower ones, admits no value `b`'s does not.
+pub(super) fn implied_narrowings_within(
+    a: &AtomTrie<Vec<ImpliedNarrowing>>,
+    b: &AtomTrie<Vec<ImpliedNarrowing>>,
+    covered: fn(&[ResolvedType], &[ResolvedType]) -> bool,
+) -> bool {
+    b.diff(a, |_, theirs, mine| {
+        let held = match (theirs, mine) {
+            (None, _) => true,
+            (Some(theirs), Some(mine)) => theirs.iter().all(|q| {
+                mine.iter().any(|p| {
+                    p.key == q.key
+                        && same_trigger(&p.trigger, &q.trigger)
+                        && covered(&p.types, &q.types)
+                })
+            }),
+            (Some(theirs), None) => theirs.is_empty(),
+        };
+        if held {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    })
+    .is_continue()
+}
+
 /// Whether two implied-narrowing maps record the same proofs.
 pub(super) fn same_implied_narrowings(
     a: &AtomTrie<Vec<ImpliedNarrowing>>,

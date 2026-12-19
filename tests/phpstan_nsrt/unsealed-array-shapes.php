@@ -168,7 +168,7 @@ class Foo
 		for ($i = 0; $i < 5; $i++) {
 			$arr[$i] = $i;
 		}
-		assertType("non-empty-array<'x'|int<0, 4>, int<0, 4>>", $arr); // SKIP: PHPantom gives `non-empty-array<string|int, int<0, max>>`
+		assertType("non-empty-array<'x'|int<0, 4>, int<0, 4>>", $arr); // SKIP: PHPantom gives `non-empty-array<string|int<0, 4>, int<0, max>>`
 	}
 
 	/**
@@ -185,7 +185,7 @@ class Foo
 			$arr[$i] = 'sealed';
 			$arr[$s . '_' . $i] = 'unsealed';
 		}
-		assertType("non-empty-array<int<0, 2>|non-falsy-string, 'sealed'|'unsealed'>", $arr); // SKIP: PHPantom gives `non-empty-array<int|non-falsy-string, 'sealed'|'unsealed'>|array{'sealed'|'unsealed', ...<non-falsy-string|int, 'unsealed'|'sealed'>}`
+		assertType("non-empty-array<int<0, 2>|non-falsy-string, 'sealed'|'unsealed'>", $arr); // SKIP: PHPantom gives `non-empty-array<int<0, 2>|non-falsy-string, 'sealed'|'unsealed'>|array{'sealed'|'unsealed', ...<non-falsy-string|int<0, 2>, 'unsealed'|'sealed'>}`
 	}
 
 	/**

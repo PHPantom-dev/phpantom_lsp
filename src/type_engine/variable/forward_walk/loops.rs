@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
 use crate::php_type::{Folding, PhpType, ShapeEntry, TypeKind};
-use crate::type_engine::type_ops::int_interval::widen_grown_ints;
+use crate::type_engine::type_ops::int_interval::{IntInterval, widen_grown_ints};
 use crate::type_engine::variable::rhs_resolution::widen_grown_strings;
 
 /// Where in a loop iteration `walk_loop_body_to_fixed_point` is invoking
@@ -25,6 +25,12 @@ pub(crate) enum LoopSeedPoint {
     /// for the first iteration.
     Entry,
 }
+
+/// What keeps, of the pairings an entry holds about some locals, the ones
+/// another pass records again; `confirm_pairings` in
+/// [`walk_loop_body_to_fixed_point`].
+type ConfirmPairings<'a> =
+    dyn Fn(&mut ScopeState, &[Atom], &mut dyn FnMut(&mut ScopeState, LoopSeedPoint)) + 'a;
 
 /// Walk a loop body until its loop-carried types stop changing.
 ///
@@ -72,6 +78,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     let LoopWalk {
         pre_loop_scope,
         assignment_depth,
+        max_passes,
         self_dependent,
         fold_exit_edges,
         back_edges,
@@ -183,10 +190,25 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         return;
     }
 
+    // A loop that runs a known few times is walked once for each pass it
+    // can make, and no more: the last walk then starts from every entry the
+    // body can have, with nothing widened, and a walk past it would start
+    // from a pass the loop never makes.
+    let no_widening = HashSet::new();
+    let bounded = max_passes.is_some_and(|passes| (1..=MAX_LOOP_WALKS).contains(&passes));
+    let (assignment_depth, self_dependent) = match max_passes {
+        Some(passes) if bounded => (passes, &no_widening),
+        _ => (assignment_depth, self_dependent),
+    };
     let re_walks = assignment_depth.saturating_sub(1);
 
     // ── Initial walk (always performed) ─────────────────────────
     let mut previous_entry = (re_walks > 0).then(|| scope.clone());
+    // `previous_entry` before the loop narrowed it, which is what the next
+    // entry is widened against: the narrowing can write (`$i++ < 10`), and
+    // compared with an entry it has not run on yet, the value it wrote
+    // would look like growth, or hide it.
+    let mut previous_joined = pre_loop_scope.clone();
     // Whether `previous_entry` is the scope the loop was entered with, which
     // no pass has run before; see [`widen_grown_locals`].
     let mut previous_is_first = true;
@@ -210,9 +232,16 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     let mut full_entry: Option<ScopeState> = None;
 
     // ── Re-walk iterations (only if types changed) ──────────────
+    // Whether the walks stopped because the entry of the next one held
+    // nothing the entry of the last one (`previous_entry`) did not.
+    let mut settled_on_previous = false;
+    // Whether a walk has started from an entry within the one before it,
+    // to take back the bounds widening opened up; see below.
+    let mut descended = false;
     let mut iteration = 0;
     while iteration < re_walks {
         let mut walked = back_edge_state(scope, &held_continues);
+        settled_on_previous = false;
 
         // Check for changes BEFORE re-walking: compare the scope the
         // next iteration starts from (after a `for` loop's update clause)
@@ -226,35 +255,63 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         seed(&mut walked, LoopSeedPoint::AfterBody);
         let mut next = None;
         if scope_has_changes(pre_loop_scope, &walked) {
-            let mut entry = merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed);
             let mut widened = Vec::new();
-            let settled = previous_entry.as_ref().is_some_and(|previous| {
-                if entry.walks_the_same_as(previous) {
-                    return true;
-                }
+            let mut joined = joined_loop_entry_scope(pre_loop_scope, &walked);
+            // An entry that holds nothing the last walk's did not can find
+            // nothing that walk did not.  Widening a value that grew may
+            // fold the entry back into that one too, once the loop's own
+            // narrowing cuts it back down: `int<0, max>` is `int<0, 9>`
+            // again under `$i < 10`.
+            let mut entry = joined.clone();
+            seed(&mut entry, LoopSeedPoint::Entry);
+            let mut settled = previous_entry
+                .as_ref()
+                .is_some_and(|previous| entry.walks_within(previous));
+            if !settled && let Some(previous) = previous_entry.as_ref() {
                 widened = widen_grown_locals(
                     pre_loop_scope,
-                    previous,
-                    &mut entry,
+                    &previous_joined,
+                    &mut joined,
                     self_dependent,
                     !previous_is_first,
                 );
-                // Widening may have folded the entry back into the one the
-                // last walk started from, which a walk would only repeat.
-                entry.walks_the_same_as(previous)
-            });
+                if !widened.is_empty() {
+                    entry = joined.clone();
+                    seed(&mut entry, LoopSeedPoint::Entry);
+                    settled = entry.walks_within(previous);
+                }
+            }
+            // An entry the last walk's holds can still bound a counter
+            // that one widened: walk once more from it, which finds no
+            // value the last walk did not, to take the bound back.
+            if settled
+                && !descended
+                && let Some(previous) = previous_entry.as_ref()
+                && tightens_int_bounds(&entry, previous)
+            {
+                descended = true;
+                settled = false;
+            }
+            settled_on_previous = settled;
             if !settled {
                 // The last walk the cap allows starts from an entry the
-                // walks have not settled on.
-                if iteration + 1 >= re_walks {
+                // walks have not settled on, unless the loop cannot make
+                // more passes than were walked.
+                if iteration + 1 >= re_walks && !bounded {
                     widened = rewritten_locals(pre_loop_scope, &entry);
                 }
                 confirm_pairings(&mut entry, &widened, &mut seed);
-                next = Some(entry);
+                next = Some((joined, entry));
             }
         }
         let Some(entry) = next else {
             if !unsettled {
+                if settled_on_previous
+                    && !self_dependent.is_empty()
+                    && let Some(previous) = previous_entry.as_ref()
+                {
+                    fold_exit_locals(pre_loop_scope, previous, scope, self_dependent);
+                }
                 break;
             }
             // The walk walked a nested loop once, and what one pass of it
@@ -266,17 +323,17 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             // the `re_walks`: the one it repeats found nothing.
             *scope = back_edge_state(scope, &held_continues);
             seed(scope, LoopSeedPoint::AfterBody);
-            *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
-            if let Some(previous) = previous_entry.as_ref() {
-                let widened = widen_grown_locals(
-                    pre_loop_scope,
-                    previous,
-                    scope,
-                    self_dependent,
-                    !previous_is_first,
-                );
-                confirm_pairings(scope, &widened, &mut seed);
-            }
+            *scope = widened_loop_entry_scope(
+                pre_loop_scope,
+                scope,
+                previous_entry
+                    .is_some()
+                    .then_some((&previous_joined, !previous_is_first)),
+                self_dependent,
+                &mut seed,
+                &confirm_pairings,
+            );
+            settled_on_previous = false;
             unsettled = false;
             let full_ctx =
                 full_ctx.get_or_insert_with(|| ctx.with_cursor_offset(discovery_ctx.cursor_offset));
@@ -286,9 +343,11 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             finish_walk(scope, &mut held_continues);
             continue;
         };
+        let (joined, entry) = entry;
         *scope = entry;
         if iteration + 1 < re_walks {
             previous_entry = Some(scope.clone());
+            previous_joined = joined;
             previous_is_first = false;
         }
 
@@ -326,18 +385,24 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     }
 
     if !walked_final && (unsettled || discovery_ctx.cursor_offset != ctx.cursor_offset) {
-        *scope = back_edge_state(scope, &held_continues);
-        seed(scope, LoopSeedPoint::AfterBody);
-        *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
-        if let Some(previous) = previous_entry.as_ref() {
-            let widened = widen_grown_locals(
-                pre_loop_scope,
-                previous,
-                scope,
-                self_dependent,
-                !previous_is_first,
-            );
-            confirm_pairings(scope, &widened, &mut seed);
+        // The walks settled on the entry of the last one, which holds every
+        // entry after it: walk the body from there again.
+        match previous_entry.as_ref() {
+            Some(previous) if settled_on_previous && !unsettled => *scope = previous.clone(),
+            _ => {
+                *scope = back_edge_state(scope, &held_continues);
+                seed(scope, LoopSeedPoint::AfterBody);
+                *scope = widened_loop_entry_scope(
+                    pre_loop_scope,
+                    scope,
+                    previous_entry
+                        .is_some()
+                        .then_some((&previous_joined, !previous_is_first)),
+                    self_dependent,
+                    &mut seed,
+                    &confirm_pairings,
+                );
+            }
         }
         let final_entry = (!self_dependent.is_empty()).then(|| scope.clone());
         start_walk();
@@ -398,6 +463,10 @@ pub(crate) struct LoopWalk<'a> {
     pub(crate) pre_loop_scope: &'a ScopeState,
     /// How many walks it takes for the body's assignment chain to settle.
     pub(crate) assignment_depth: u32,
+    /// How many times the body can run at the most, when the loop says
+    /// (a `foreach` over a shape).  A walk for each pass covers them all,
+    /// so nothing is widened.
+    pub(crate) max_passes: Option<u32>,
     /// The variables the body computes from their own previous value; see
     /// [`LoopAssignments::self_dependent`].
     pub(crate) self_dependent: &'a HashSet<String>,
@@ -464,6 +533,7 @@ impl<'a> LoopBodyCtxs<'a> {
         LoopWalk {
             pre_loop_scope,
             assignment_depth: assignments.depth,
+            max_passes: None,
             self_dependent: &assignments.self_dependent,
             fold_exit_edges: !self.cursor_in_body,
             back_edges: BackEdges::Continues,
@@ -509,6 +579,18 @@ fn widen_grown_locals(
     if self_dependent.is_empty() {
         return Vec::new();
     }
+    // A literal string some local held at the entry before was not built by
+    // the loop: `$a ??= $b` copies what `$b` held a pass earlier.
+    let mut held_elsewhere: Vec<PhpType> = Vec::new();
+    for (_, types) in previous.locals.variables() {
+        for rt in types {
+            for member in rt.type_string.union_members() {
+                if member.is_string_literal() && !held_elsewhere.contains(member) {
+                    held_elsewhere.push(member.clone());
+                }
+            }
+        }
+    }
     let mut widened = Vec::new();
     let _ = entry
         .locals
@@ -521,7 +603,12 @@ fn widen_grown_locals(
                     .get(name)
                     .map_or(&[][..], Vec::as_slice);
                 let folded = fold_recursion(entered, before, now, Folding::Entry);
-                match widen_grown(before, folded.as_deref().unwrap_or(now), arrays) {
+                match widen_grown_holding(
+                    before,
+                    folded.as_deref().unwrap_or(now),
+                    arrays,
+                    &held_elsewhere,
+                ) {
                     Some(types) => widened.push((*name, types)),
                     None => {
                         if let Some(folded) = folded {
@@ -538,6 +625,48 @@ fn widen_grown_locals(
         names.push(name);
     }
     names
+}
+
+/// Whether some local holds integers in narrower bounds at `entry` than at
+/// `previous`, an entry that holds every value `entry` does.
+///
+/// Widening opens a counter up (`int<0, max>`), and the entry after it,
+/// narrowed by the loop, bounds it again (`int<0, 9>`): only a walk from
+/// that entry says so.  An entry that only spells the same bounds out in
+/// more pieces (`1|int<10, max>` within `int<1, max>`) has nothing to add.
+fn tightens_int_bounds(entry: &ScopeState, previous: &ScopeState) -> bool {
+    let hull = |types: &[ResolvedType]| -> Option<IntInterval> {
+        let ints: Vec<IntInterval> = types
+            .iter()
+            .flat_map(|rt| rt.type_string.union_members())
+            .filter(|member| member.is_int_subtype())
+            .filter_map(IntInterval::of_int)
+            .collect();
+        (!ints.is_empty()).then(|| IntInterval::hull_of(&ints))
+    };
+    entry
+        .locals
+        .diff(&previous.locals, |_, now, before| {
+            if let (Some(now), Some(before)) = (now, before)
+                && let (Some(now), Some(before)) = (hull(now), hull(before))
+            {
+                let raised = match (before.min, now.min) {
+                    (None, Some(_)) => true,
+                    (Some(before), Some(now)) => now > before,
+                    _ => false,
+                };
+                let lowered = match (before.max, now.max) {
+                    (None, Some(_)) => true,
+                    (Some(before), Some(now)) => now < before,
+                    _ => false,
+                };
+                if raised || lowered {
+                    return ControlFlow::Break(());
+                }
+            }
+            ControlFlow::Continue(())
+        })
+        .is_break()
 }
 
 /// The locals whose types at `entry` differ from what they held before
@@ -735,7 +864,18 @@ pub(super) fn widen_grown(
     now: &[ResolvedType],
     arrays: bool,
 ) -> Option<Vec<ResolvedType>> {
-    let mut known = Vec::new();
+    widen_grown_holding(before, now, arrays, &[])
+}
+
+/// [`widen_grown`], with the literal strings in `held` counted as ones
+/// `before` held.
+fn widen_grown_holding(
+    before: &[ResolvedType],
+    now: &[ResolvedType],
+    arrays: bool,
+    held: &[PhpType],
+) -> Option<Vec<ResolvedType>> {
+    let mut known = held.to_vec();
     if arrays {
         for rt in before {
             collect_nested_string_literals(&rt.type_string, false, &mut known);
@@ -1043,10 +1183,44 @@ fn merged_loop_entry_scope(
     walked: &ScopeState,
     seed: &mut impl FnMut(&mut ScopeState, LoopSeedPoint),
 ) -> ScopeState {
-    let mut next_scope = pre_loop_scope.clone();
-    next_scope.merge_branch_rereading_one_sided_keys(walked);
+    let mut next_scope = joined_loop_entry_scope(pre_loop_scope, walked);
     seed(&mut next_scope, LoopSeedPoint::Entry);
     next_scope
+}
+
+/// [`merged_loop_entry_scope`] before the loop narrows it.
+fn joined_loop_entry_scope(pre_loop_scope: &ScopeState, walked: &ScopeState) -> ScopeState {
+    let mut next_scope = pre_loop_scope.clone();
+    next_scope.merge_branch_rereading_one_sided_keys(walked);
+    next_scope
+}
+
+/// [`merged_loop_entry_scope`], with the locals that grew since the
+/// `previous` entry, as it was before the loop narrowed it, widened (see
+/// [`widen_grown_locals`]; the flag says whether to compare arrays) and the pairings the widened values hold
+/// confirmed by `confirm`.
+///
+/// The values are widened before the loop narrows the entry, so that the
+/// narrowing bounds what the widening opened up: a counter the loop steps
+/// past its last value widens to `int<0, max>`, which `$i < 10` brings back
+/// to `int<0, 9>`.
+fn widened_loop_entry_scope(
+    pre_loop_scope: &ScopeState,
+    walked: &ScopeState,
+    previous: Option<(&ScopeState, bool)>,
+    self_dependent: &HashSet<String>,
+    seed: &mut dyn FnMut(&mut ScopeState, LoopSeedPoint),
+    confirm: &ConfirmPairings<'_>,
+) -> ScopeState {
+    let mut entry = joined_loop_entry_scope(pre_loop_scope, walked);
+    let widened = previous.map(|(previous, arrays)| {
+        widen_grown_locals(pre_loop_scope, previous, &mut entry, self_dependent, arrays)
+    });
+    seed(&mut entry, LoopSeedPoint::Entry);
+    if let Some(widened) = widened {
+        confirm(&mut entry, &widened, seed);
+    }
+    entry
 }
 
 /// The condition of a leading `if (…) { <jump past the loop> }` guard.

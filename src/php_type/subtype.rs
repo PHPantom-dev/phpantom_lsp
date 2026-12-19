@@ -597,17 +597,26 @@ impl PhpType {
                         Some(entries.iter().all(|e| e.value_type.is_subtype_of(val_type)))
                     }
                     // array<K, V> — check both keys and values.
-                    [key_type, val_type] => Some(entries.iter().all(|e| {
-                        // Determine the key's type: named string keys are
-                        // literal-string, positional keys are int.
-                        let entry_key_type = match &e.key {
-                            Some(k) if super::is_canonical_int_key(k) => PhpType::int(),
-                            Some(_) => PhpType::string(),
-                            None => PhpType::int(),
-                        };
-                        entry_key_type.is_subtype_of(key_type)
-                            && e.value_type.is_subtype_of(val_type)
-                    })),
+                    [key_type, val_type] => {
+                        // An integer key is the one integer it is
+                        // (`array{'x'}` holds key `0`, which `int<0, max>`
+                        // takes in); a string key counts as a `string`.
+                        let runtime_keys = super::runtime_shape_keys(entries);
+                        Some(entries.iter().enumerate().all(|(index, e)| {
+                            let int_key = runtime_keys
+                                .as_ref()
+                                .and_then(|keys| keys.get(index))
+                                .filter(|key| super::is_canonical_int_key(key));
+                            let entry_key_type = match (int_key, &e.key) {
+                                (Some(key), _) => PhpType::literal_int(key.as_str()),
+                                (None, Some(k)) if super::is_canonical_int_key(k) => PhpType::int(),
+                                (None, Some(_)) => PhpType::string(),
+                                (None, None) => PhpType::int(),
+                            };
+                            entry_key_type.is_subtype_of(key_type)
+                                && e.value_type.is_subtype_of(val_type)
+                        }))
+                    }
                     _ => None,
                 }
             }

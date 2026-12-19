@@ -170,7 +170,7 @@ function implicationsFromNonConvergedLoop(array $tokens): array
 			if ($openParenthesisCount === 0) {
 				$key = array_key_last($identifiers);
 				if ($key !== null) {
-					assertType('string|null', $comment); // SKIP: PHPantom gives `null`
+					assertType('string|null', $comment);
 					$identifiers[$key]['comment'] = $comment;
 					$comment = null;
 				}

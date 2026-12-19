@@ -499,6 +499,8 @@ fn mutable_collection_merges_normalize_complete_existing_domains() {
             &PhpType::literal_string_raw("'named-key'"),
             &PhpType::literal_string_raw("'new-value'"),
         ),
-        PhpType::parse("array<int|string, string>")
+        // A list's keys count up from zero, and stay that way beside the
+        // new string key.
+        PhpType::parse("array<int<0, max>|string, string>")
     );
 }

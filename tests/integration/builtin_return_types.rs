@@ -267,8 +267,8 @@ function probe(array $names, array $weights, int $count, mixed $anything): void 
 ///    result nor degrade `filemtime()`'s `false` arm to `bool` — a
 ///    `?:`/`!==` check downstream depends on the exact `false`.
 /// 2. A `max()` call whose argument is an arithmetic expression must still
-///    resolve to `int` so a write key built from it (`$result[$line]`)
-///    keeps `int` rather than widening to `int|string`, in both a
+///    resolve to an `int` so a write key built from it (`$result[$line]`)
+///    keeps `int<0, max>` rather than widening to `int|string`, in both a
 ///    top-level function and a class method.
 #[test]
 fn min_and_max_preserve_false_and_do_not_poison_array_keys() {
@@ -313,7 +313,10 @@ final class Excerpt {
             .lines()
             .find_map(|l| l.split_once(" = ").map(|(_, ty)| ty.trim().to_string()))
             .unwrap_or_else(|| panic!("no assignment in hover on line {line}: {}", markup.value));
-        assert_eq!(&got, "non-empty-array<int, 'x'>", "$result on line {line}");
+        assert_eq!(
+            &got, "non-empty-array<int<0, max>, 'x'>",
+            "$result on line {line}"
+        );
         checked += 1;
     }
     assert_eq!(

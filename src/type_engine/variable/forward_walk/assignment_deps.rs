@@ -141,6 +141,10 @@ fn reaches_itself(var: &str, deps: &HashMap<String, HashSet<String>>) -> bool {
     false
 }
 
+/// The most walks of one loop body: enough for a value to pass down a chain
+/// of five assignments (`$e = $d; $d = $c; …`) one link per pass.
+pub(crate) const MAX_LOOP_WALKS: u32 = 6;
+
 /// The number of walks the longest chain in `deps` takes to settle.
 fn dependency_depth(deps: &HashMap<String, HashSet<String>>) -> u32 {
     if deps.is_empty() {
@@ -158,9 +162,11 @@ fn dependency_depth(deps: &HashMap<String, HashSet<String>>) -> u32 {
     // The chain depth tells us how many levels of variable-to-variable
     // propagation exist.  But even a single assignment needs 2 iterations:
     // one to discover the assignment, one to re-walk with the discovered
-    // type visible from the start.  So: iterations = depth + 1.
-    // Clamp to a reasonable maximum to avoid pathological cases.
-    (max_depth + 1).min(3)
+    // type visible from the start.  So: iterations = depth + 1.  The walks
+    // stop as soon as an entry holds nothing the one before it did, so the
+    // bound only stops a value that keeps changing without growing past
+    // what widening catches.
+    (max_depth + 1).min(MAX_LOOP_WALKS)
 }
 
 /// Recursively compute the dependency chain depth for a variable.
@@ -240,11 +246,58 @@ fn collect_own_expression_deps(root: Node<'_, '_>, deps: &mut HashMap<String, Ha
                 || increment_decrement_operand(expr).is_some()
             {
                 collect_expr_assignment_deps(expr, deps);
+            } else {
+                collect_array_call_deps(expr, deps);
             }
             true
         }
         _ => true,
     });
+}
+
+/// The dependencies of a call that adds entries to or removes them from
+/// the array its first argument names (`array_push($arr, $i)`): the array
+/// is rewritten from its own previous value and from the other arguments.
+fn collect_array_call_deps(expr: &Expression<'_>, deps: &mut HashMap<String, HashSet<String>>) {
+    let Expression::Call(Call::Function(call)) = expr else {
+        return;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return;
+    };
+    let name = crate::util::strip_fqn_prefix(bytes_to_str(ident.value()));
+    if ![
+        "array_push",
+        "array_unshift",
+        "array_splice",
+        "array_pop",
+        "array_shift",
+    ]
+    .iter()
+    .any(|known| name.eq_ignore_ascii_case(known))
+    {
+        return;
+    }
+    let mut args = call.argument_list.arguments.iter();
+    let Some(Argument::Positional(first)) = args.next() else {
+        return;
+    };
+    let Expression::Variable(mago_syntax::cst::variable::Variable::Direct(target)) = first.value
+    else {
+        return;
+    };
+    let target = bytes_to_str(target.name).to_string();
+    let mut reads = HashSet::new();
+    for arg in args {
+        let value = match arg {
+            Argument::Positional(pos) => pos.value,
+            Argument::Named(named) => named.value,
+        };
+        collect_rhs_variables(value, &mut reads);
+    }
+    let entry = deps.entry(target.clone()).or_default();
+    entry.extend(reads);
+    entry.insert(target);
 }
 
 /// Extract assignment dependencies from an expression.

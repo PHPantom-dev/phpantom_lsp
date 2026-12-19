@@ -634,6 +634,7 @@ fn apply_computed_order_narrowing(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    let (subject, step) = stepped_subject(subject);
     let Some(var_name) = expr_to_subject(subject) else {
         return;
     };
@@ -662,6 +663,9 @@ fn apply_computed_order_narrowing(
         return;
     };
     let Some(bound) = (if less { interval.max } else { interval.min }) else {
+        return;
+    };
+    let Some(bound) = step_bound(bound, step, &var_name, scope, ctx) else {
         return;
     };
     let Some(admitted) = IntInterval::ordered_against(bound, less, or_equal) else {
@@ -726,11 +730,26 @@ pub(super) fn apply_literal_order_narrowing(
             return;
         }
     };
+    let (subject, step) = stepped_subject(subject);
     let Some(var_name) = expr_to_subject(subject) else {
         return;
     };
     let Some(bound) = bound.as_literal() else {
         return;
+    };
+    let stepped;
+    let bound = if step == 0 {
+        bound
+    } else {
+        let Some(shifted) = bound
+            .parse_i64()
+            .filter(|_| matches!(bound, LiteralValue::Int(_)))
+            .and_then(|bound| step_bound(bound, step, &var_name, scope, ctx))
+        else {
+            return;
+        };
+        stepped = LiteralValue::Int(shifted.to_string().into());
+        &stepped
     };
     let holds = truthy != negated;
     let keep = |member: &LiteralValue| {
@@ -756,6 +775,59 @@ pub(super) fn apply_literal_order_narrowing(
     };
     seed_synthetic_key_if_needed(&var_name, scope, ctx);
     retain_literals_in_scope(&var_name, scope, &keep, admitted, ctx);
+}
+
+/// The variable an ordering comparison reads through an increment or a
+/// decrement, and how far the variable has moved past the value compared.
+///
+/// The condition has already run when it narrows, so `--$i > 0` compared
+/// the value `$i` now holds, while `$i-- > 0` compared the one before the
+/// step: `$i` itself is now one less, and above `-1`.
+fn stepped_subject<'e>(expr: &'e Expression<'e>) -> (&'e Expression<'e>, i64) {
+    match unwrap_parens(expr) {
+        Expression::UnaryPrefix(prefix)
+            if matches!(
+                prefix.operator,
+                UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_)
+            ) =>
+        {
+            (prefix.operand, 0)
+        }
+        Expression::UnaryPostfix(postfix) => match postfix.operator {
+            UnaryPostfixOperator::PostIncrement(_) => (postfix.operand, 1),
+            UnaryPostfixOperator::PostDecrement(_) => (postfix.operand, -1),
+        },
+        _ => (expr, 0),
+    }
+}
+
+/// `bound` moved by `step`, the distance a post-increment or decrement put
+/// between the value compared and what `var_name` holds now (see
+/// [`stepped_subject`]), or `None` when the step is not one integer's
+/// distance: only an integer steps by exactly one (`null--` stays `null`).
+fn step_bound(
+    bound: i64,
+    step: i64,
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<i64> {
+    if step == 0 {
+        return Some(bound);
+    }
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    let types = scope.get(var_name);
+    let all_ints = !types.is_empty()
+        && types.iter().all(|rt| {
+            rt.type_string
+                .union_members()
+                .iter()
+                .all(|member| member.is_int_subtype())
+        });
+    if !all_ints {
+        return None;
+    }
+    bound.checked_add(step)
 }
 
 /// Exhaust a subject ordered against a value at an end of PHP's ordering

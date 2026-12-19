@@ -128,5 +128,5 @@ function variablePassedByReferenceInForUpdateIsWidened(): void
 	$arr = [];
 	for ($i = 0; $i < 5; $i++, array_push($arr, $i)) {
 	}
-	assertType('non-empty-list<int<1, 5>>', $arr); // SKIP: PHPantom gives `array{int<1, max>, 1?: int<1, max>, 2?: int<1, 5>}`
+	assertType('non-empty-list<int<1, 5>>', $arr);
 }

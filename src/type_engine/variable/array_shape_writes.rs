@@ -1536,11 +1536,15 @@ fn remove_end_unordered(base: &PhpType, from_front: bool) -> Option<PhpType> {
 ///
 /// A shape becomes the container it describes, and a `non-empty-`
 /// refinement goes, since the entry removed may have been the only one.
+/// An empty array has no entry to remove and stays empty.
 pub(super) fn after_unknown_removal(base: &PhpType) -> PhpType {
     let members = base
         .union_members()
         .into_iter()
         .map(|member| {
+            if member.is_empty_array_shape() {
+                return member.clone();
+            }
             member
                 .generalized_array()
                 .widen_scalar_literals()
@@ -1716,9 +1720,22 @@ fn merge_keyed_type_inner(
             .union_members()
             .iter()
             .all(|member| is_non_numeric_string_domain(member));
+    // So does a write through a range of integers (a counter), which the
+    // positions of a list shape, widened to `int`, would swallow whole:
+    // `$a[$i] = …` over `array{'x'}` writes keys `int<0, max>`.
+    let int_range_write = !key_type.is_empty()
+        && key_type
+            .union_members()
+            .iter()
+            .all(|member| member.is_int_subtype() && member.as_literal().is_none());
     let existing_key = non_numeric_write
         .then(|| shape_literal_key_type(base))
         .flatten()
+        .or_else(|| {
+            int_range_write
+                .then(|| member_literal_key_type(base))
+                .flatten()
+        })
         .or_else(|| {
             base.iterable_key_type().map(|key| {
                 if base.has_open_key_domain() {
@@ -2086,6 +2103,24 @@ fn shape_literal_key_type(base: &PhpType) -> Option<PhpType> {
     ))
 }
 
+/// The keys of `base`, each shape among its alternatives contributing the
+/// literal keys it lists (see [`shape_literal_key_type`]), or `None` when an
+/// alternative is not an array with keys to read.
+fn member_literal_key_type(base: &PhpType) -> Option<PhpType> {
+    let mut keys = Vec::new();
+    for member in base.union_members() {
+        let key = if matches!(member.kind(), TypeKind::ArrayShape(..)) {
+            shape_literal_key_type(member)?
+        } else if member.has_open_key_domain() {
+            return None;
+        } else {
+            member.iterable_key_type()?
+        };
+        keys.push(key);
+    }
+    (!keys.is_empty()).then(|| PhpType::union(keys))
+}
+
 /// Normalize every possible runtime array-key branch to `int` or `string`.
 ///
 /// PHP truncates float keys and coerces bool keys to int, while null becomes
@@ -2204,6 +2239,12 @@ fn normalize_key_type(ty: &PhpType, keep_literals: bool) -> Option<PhpType> {
             _ if ty.is_array_key() => {
                 push_unique(normalized, PhpType::int());
                 push_unique(normalized, PhpType::string());
+                true
+            }
+            // An integer is stored as the key it is, so a range of them
+            // (`int<0, max>`, a counter) bounds the keys as well.
+            _ if ty.is_int_subtype() && ty.as_literal().is_none() => {
+                push_unique(normalized, ty.clone());
                 true
             }
             _ if ty.is_int_coercible_key() => {

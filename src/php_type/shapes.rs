@@ -60,6 +60,22 @@ impl PhpType {
         }
         let entries = self.shape_entries()?;
         if !self.is_list_shape() && entries.iter().any(|entry| entry.key.is_some()) {
+            // Integer keys that reach higher on every pass keep reaching
+            // higher, from the lowest one listed: `$a[$n + 1] = …` over
+            // `[0 => …]` writes `int<0, max>`, not any `int`.
+            if let Some(keys) = runtime_shape_keys(entries)
+                && let Some(lowest) = keys
+                    .iter()
+                    .map(|key| canonical_int_key(key))
+                    .collect::<Option<Vec<i64>>>()
+                    .and_then(|keys| keys.into_iter().min())
+                && let Some(value) = self.iterable_element_type()
+            {
+                return Some(PhpType::generic_array(
+                    PhpType::int_range(lowest.to_string(), "max"),
+                    value,
+                ));
+            }
             return Some(self.generalized_array());
         }
         let value = self.iterable_element_type()?;

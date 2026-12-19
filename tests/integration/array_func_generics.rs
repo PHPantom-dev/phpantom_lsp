@@ -823,7 +823,7 @@ function probe(string $contents, int $start): void {
     assert_assigned_types(
         content,
         &[
-            ("$offsets", "non-empty-array<int, string>"),
+            ("$offsets", "non-empty-array<int<1, max>, string>"),
             ("$doubled", "non-empty-array<int, 'a'|'b'>"),
             ("$counted", "non-empty-array<int, 'c'>"),
         ],

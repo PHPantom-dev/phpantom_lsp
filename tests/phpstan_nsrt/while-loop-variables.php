@@ -11,7 +11,7 @@ function () {
 	$falseOrObject = false;
 	while (($val = fetch()) && $i++ < 10) {
 		assertType('LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
-		assertType('int<1, max>|null', $nullableVal);
+		assertType('1|int<10, max>|null', $nullableVal); // PHPStan says `int<1, max>|null`; PHPantom is more precise: it starts at 1 and the next step is ten times that, so it is never 2 to 9
 		assertType('LoopVariables\Foo|false', $falseOrObject);
 		$foo = new Foo();
 		assertType('LoopVariables\Foo', $foo);
@@ -21,7 +21,7 @@ function () {
 			$nullableVal = 1;
 		} else {
 			$nullableVal *= 10;
-			assertType('int<10, max>', $nullableVal);
+			assertType('10|int<100, max>', $nullableVal); // PHPStan says `int<10, max>`; PHPantom is more precise: ten times 1 or at least 10 is never 11 to 99
 		}
 
 		if ($falseOrObject === false) {
@@ -50,7 +50,7 @@ function () {
 
 	assertType('LoopVariables\Bar|LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
 
-	assertType('1|int<10, max>|null', $nullableVal);
+	assertType('null|10|int<100, max>|1', $nullableVal); // PHPStan says `1|int<10, max>|null`; PHPantom is more precise: the loop leaves 1, 10, or at least 100
 
 	assertType('LoopVariables\Foo|false', $falseOrObject);
 };

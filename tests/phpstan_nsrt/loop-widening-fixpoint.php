@@ -33,7 +33,7 @@ function shiftChain(int $n): void
 		$b = $a;
 		$a = 'y';
 	}
-	assertType('literal-string&lowercase-string&non-falsy-string', $e); // SKIP: PHPantom gives `'x'`
+	assertType("'x'|'y'", $e); // PHPStan says `literal-string&lowercase-string&non-falsy-string`; PHPantom is more precise: each variable only ever holds what the one before it held
 }
 
 function resetCounter(int $n): void
@@ -74,5 +74,5 @@ function growingKeySet(array $keys, bool $opt): void
 			return;
 		}
 	}
-	assertType('non-empty-array<int<0, max>, true>', $validLengths); // SKIP: PHPantom gives `non-empty-array<int, true>`
+	assertType('non-empty-array<int<0, max>, true>', $validLengths);
 }

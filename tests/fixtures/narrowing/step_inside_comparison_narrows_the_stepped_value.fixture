@@ -1,0 +1,12 @@
+// test: a comparison on a post-decremented counter bounds the value the variable holds after the step
+// feature: hover
+// expect: int<0, 9>
+---
+<?php
+
+/** @param int<0, 10> $i */
+function test(int $i): void {
+    if ($i-- > 0) {
+        $<>i;
+    }
+}

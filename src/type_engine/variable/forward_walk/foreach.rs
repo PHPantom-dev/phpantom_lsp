@@ -589,7 +589,10 @@ pub(crate) fn process_foreach<'b>(
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
-        loop_ctxs.walk(loop_entry_scope, &assignments),
+        LoopWalk {
+            max_passes: max_passes(foreach, iter_type.as_ref()),
+            ..loop_ctxs.walk(loop_entry_scope, &assignments)
+        },
         |next_scope, point| match point {
             LoopSeedPoint::AfterBody => {
                 carried = carried_key_writes
@@ -1510,6 +1513,31 @@ fn own_key_write_array_var(
 ///
 /// Returns `None` when the loop does not iterate a plain variable by
 /// reference, or when the body leaves the entries as they were.
+/// How many times a `foreach` over `iter_type` runs its body at the most:
+/// the most entries a sealed shape of it holds.  `None` when an alternative
+/// is not a sealed array shape, or when the loop binds its value by
+/// reference, which visits the entries the body appends too.
+fn max_passes(foreach: &Foreach<'_>, iter_type: Option<&PhpType>) -> Option<u32> {
+    let value_expr = match &foreach.target {
+        ForeachTarget::Value(val) => val.value,
+        ForeachTarget::KeyValue(kv) => kv.value,
+    };
+    if matches!(
+        value_expr,
+        Expression::UnaryPrefix(up) if matches!(up.operator, UnaryPrefixOperator::Reference(_))
+    ) {
+        return None;
+    }
+    let mut most = 0;
+    for member in iter_type?.union_members() {
+        if !member.is_array_like() || member.as_unsealed_shape().is_some() {
+            return None;
+        }
+        most = most.max(member.shape_entries()?.len());
+    }
+    u32::try_from(most).ok()
+}
+
 fn by_ref_written_element(
     foreach: &Foreach<'_>,
     entry_value_types: Option<&[ResolvedType]>,

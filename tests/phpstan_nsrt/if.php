@@ -387,9 +387,9 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $i);
 							assertType('int<0, 4>', $i);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $f);
-							assertType('int<1, max>', $f);
+							assertType('int<1, 5>', $f); // PHPStan says `int<1, max>`; PHPantom is more precise: the update clause copies `$i` right after stepping it from at most 4
 							assertVariableCertainty(TrinaryLogic::createYes(), $anotherF);
-							assertType('int<1, max>', $anotherF);
+							assertType('int<1, 5>', $anotherF); // PHPStan says `int<1, max>`; PHPantom is more precise: the update clause copies `$i` right after stepping it from at most 4
 							assertVariableCertainty(TrinaryLogic::createYes(), $matches);
 							assertType('array{}|array{string}', $matches);
 							assertVariableCertainty(TrinaryLogic::createYes(), $anotherArray);

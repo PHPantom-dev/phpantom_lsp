@@ -28,12 +28,12 @@ class ForeachFoo
 		$falseOrObject = false;
 		foreach ($iterableArray as $key => $val) {
 			assertType('LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
-			assertType('1|10|null', $nullableVal); // SKIP: PHPantom gives `int<1, max>|null`
+			assertType('1|10|null', $nullableVal);
 			assertType('LoopVariables\Foo|false', $falseOrObject);
 			assertType('1|2|3', $val);
 			assertType('0|1|2', $key);
 			assertType('array<string, 1|2>', $this->property); // SKIP: PHPantom gives `array<string, 1|2|3>`
-			assertType('0|1|2', $i); // SKIP: PHPantom gives `int<0, max>`
+			assertType('0|1|2', $i);
 			$foo = new Foo();
 			assertType('LoopVariables\Foo', $foo);
 
@@ -42,7 +42,7 @@ class ForeachFoo
 				$nullableVal = 1;
 			} else {
 				$nullableVal *= 10;
-				assertType('10|100', $nullableVal); // SKIP: PHPantom gives `int<10, max>`
+				assertType('10|100', $nullableVal);
 			}
 
 			if ($falseOrObject === false) {
@@ -91,7 +91,7 @@ class ForeachFoo
 
 			assertType('non-empty-array<string, 1|2|3>', $this->property);
 
-			assertType('1|2|3', $i); // SKIP: PHPantom gives `0|1|2|3`
+			assertType('1|2|3', $i);
 		}
 
 		$emptyForeachKey = null;
@@ -112,11 +112,11 @@ class ForeachFoo
 
 		assertType('array<string, 1|2|3>', $this->property);
 
-		assertType('0|1|2|3', $i); // SKIP: PHPantom gives `int<0, max>`
+		assertType('0|1|2|3', $i);
 
 		assertType('LoopVariables\Bar|LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
 
-		assertType('1|10|100|null', $nullableVal); // SKIP: PHPantom gives `null|1|int<10, max>`
+		assertType('1|10|100|null', $nullableVal);
 
 		assertType('LoopVariables\Foo|false', $falseOrObject);
 	}
@@ -146,7 +146,7 @@ class ForeachFoo2
 		$falseOrObject = false;
 		foreach ($iterableArray as $key => $val) {
 			assertType('LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
-			assertType('int<1, max>|null', $nullableVal);
+			assertType('1|int<10, max>|null', $nullableVal); // PHPStan says `int<1, max>|null`; PHPantom is more precise: it starts at 1 and the next step is ten times that, so it is never 2 to 9
 			assertType('LoopVariables\Foo|false', $falseOrObject);
 			assertType('1|2|3', $val);
 			assertType('0|1|2', $key);
@@ -159,7 +159,7 @@ class ForeachFoo2
 				$nullableVal = 1;
 			} else {
 				$nullableVal *= 10;
-				assertType('int<10, max>', $nullableVal);
+				assertType('10|int<100, max>', $nullableVal); // PHPStan says `int<10, max>`; PHPantom is more precise: ten times 1 or at least 10 is never 11 to 99
 			}
 
 			if ($falseOrObject === false) {
@@ -231,7 +231,7 @@ class ForeachFoo2
 
 		assertType('LoopVariables\Bar|LoopVariables\Foo|LoopVariables\Lorem|null', $foo);
 
-		assertType('1|int<10, max>|null', $nullableVal);
+		assertType('null|10|int<100, max>|1', $nullableVal); // PHPStan says `1|int<10, max>|null`; PHPantom is more precise: the loop leaves 1, 10, or at least 100
 
 		assertType('LoopVariables\Foo|false', $falseOrObject);
 	}

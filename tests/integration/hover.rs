@@ -1322,7 +1322,7 @@ function test(array $words): void {
 
     let grouped = hover_at(&backend, uri, content, 9, 10).expect("hover on $grouped");
     assert!(
-        hover_text(&grouped).contains("$grouped = array<int, non-empty-list<string>>"),
+        hover_text(&grouped).contains("$grouped = array<int<0, max>, non-empty-list<string>>"),
         "an append below a dynamic key should refine the inner element type: {}",
         hover_text(&grouped)
     );

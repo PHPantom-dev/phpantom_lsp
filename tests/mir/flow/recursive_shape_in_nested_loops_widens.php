@@ -141,7 +141,7 @@ function forContinue(): void {
                                     for ($i8 = 0; $i8 < 10; $i8++) { $s = [$s];
                                         for ($i9 = 0; $i9 < 10; $i9++) { if (rand(0, 1)) { continue; } $s = [$s];
     }}}}}}}}}}
-    assertType('__recursive<array{0|__recursion}>', $s); // mir says `non-empty-list<non-empty-list>`.
+    assertType('array{array{array{0|__recursive<array{0|__recursion}>}}}', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }
 
@@ -156,7 +156,7 @@ function forBreak(): void {
                             for ($i6 = 0; $i6 < 10; $i6++) { $s = [$s];
                                 for ($i7 = 0; $i7 < 10; $i7++) { if (rand(0, 1)) { break; } $s = [$s];
     }}}}}}}}
-    assertType('__recursive<array{0|__recursion}>', $s); // mir says `non-empty-list<non-empty-list>`.
+    assertType('array{array{0|__recursive<array{0|__recursion}>}}', $s); // mir says `non-empty-list<non-empty-list>`.
     $s;
 }
 
