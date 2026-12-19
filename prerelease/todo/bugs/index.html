@@ -977,10 +977,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1161-x-list-does-not-bind-x-to-the-element" class="md-nav__link">
+  <a href="#b1164-x-list-does-not-create-a-missing-element" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element
+        B1164. <code>[&amp;$x] = $list</code> does not create a missing element
       </span>
     </span>
   </a>
@@ -1668,10 +1668,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1161-x-list-does-not-bind-x-to-the-element" class="md-nav__link">
+  <a href="#b1164-x-list-does-not-create-a-missing-element" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element
+        B1164. <code>[&amp;$x] = $list</code> does not create a missing element
       </span>
     </span>
   </a>
@@ -1897,20 +1897,17 @@ with this entry's title and passes against the patched parser.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1161-x-list-does-not-bind-x-to-the-element">B1161. <code>[&amp;$x] = $list</code> does not bind <code>$x</code> to the element<a class="headerlink" href="#b1161-x-list-does-not-bind-x-to-the-element" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{int} $list */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(array $list): void {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    [&amp;$x] = $list;</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    $x = 'a';</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    $list;   // array{int}, should be array{'a'}</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
+<h3 id="b1164-x-list-does-not-create-a-missing-element">B1164. <code>[&amp;$x] = $list</code> does not create a missing element<a class="headerlink" href="#b1164-x-list-does-not-create-a-missing-element" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$list = [];</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">[&amp;$x] = $list;</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">$list;   // array{}, should be array{null}</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">$x;      // unknown, should be null</span>
 </code></pre></div>
-<p>A by-reference destructuring gives <code>$x</code> the element's type but does not
-record the binding, so a write through <code>$x</code> never reaches the array. <code>$e =
-&amp;$list[0]</code> and <code>$a = [&amp;$x]</code> both record it (<code>RefTarget::Element</code>); the
-destructuring path in <code>bind_destructured_pattern</code> needs the same, with the
-element keys built the way the array-literal path builds them.</p>
+<p>Taking a missing element by reference creates it holding <code>null</code>, as
+<code>$e = &amp;$list[0]</code> already records through <code>element_missing</code> in
+<code>assignment.rs</code>. The destructuring path binds <code>$x</code> to the element but
+leaves the array without it and <code>$x</code> untyped.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
