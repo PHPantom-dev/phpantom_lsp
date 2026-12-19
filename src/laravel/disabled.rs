@@ -572,6 +572,8 @@ pub(crate) fn emit_laravel_assignment_spans<'a>(
 
 pub(crate) fn record_connection_property(_property: &Property<'_>, _ctx: &mut ExtractionCtx<'_>) {}
 
+pub(crate) fn record_view_property(_property: &Property<'_>, _ctx: &mut ExtractionCtx<'_>) {}
+
 pub(crate) fn connection_assignment_receiver<'ast, 'arena>(
     _assign: &'ast Assignment<'arena>,
 ) -> Option<&'ast Expression<'arena>> {

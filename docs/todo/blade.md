@@ -85,35 +85,6 @@ variable. A tag naming a class that is neither kind of component is an
 error. `tests/fixtures/bladestan/` marks the cases this covers with
 `// SKIP: @bladestan-component is not read`.
 
-## BL33. A Filament page's `$view` property does not make it the view's backing class
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class Settings extends \Filament\Pages\Page
-{
-    protected string $view = 'filament.pages.settings';
-    public string $siteName = '';
-}
-```
-
-A Filament page is a Livewire component, but it does not write its own
-`render()`: `BasePage::render()` renders `view($this->getView(),
-$this->getViewData())`, and `getView()` returns the `$view` property.
-Filament widgets do the same with `Widget::$view`. `src/blade/backing_class.rs`
-finds a backing class by the component naming conventions or by the
-class whose own `render()` returns the view, so neither matches: in
-`filament/pages/settings.blade.php` `$this` is untyped and `$siteName` is
-an undefined variable. The `'filament.pages.settings'` literal in the
-property default is not a view-name site either, so it has no
-completion, go-to-definition or unknown-view check.
-
-Treat a string default of a `$view` property on a subclass of a class
-whose `render()` reads it as a view-name site and as a `render()` site
-for the backing-class lookup, with the Livewire scope for a Livewire
-component. Variables an overridden `getViewData()` returns are a
-follow-up. zed-laravel added this in `8e7d7b6c`.
-
 ## BL30. Mailable `Content` renders
 
 **Impact: Low-Medium · Complexity: Low**
@@ -145,6 +116,31 @@ the `<livewire:cart.preview>` tag, but the view `livewire.cart.preview`
 does not get `AliasedWidget`'s scope: `$this` is untyped and the public
 properties are undefined variables. A view found by the class-namespace
 convention gets its scope already.
+
+## BL37. Variables a Filament page's `getViewData()` returns
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+class Settings extends \Filament\Pages\Page
+{
+    protected string $view = 'filament.pages.settings';
+
+    /** @return array{plans: list<Plan>} */
+    protected function getViewData(): array
+    {
+        return ['plans' => Plan::all()->all()];
+    }
+}
+```
+
+A Filament page or widget renders its `$view` with `getViewData()` as the
+data, on top of the Livewire scope. The view is already backed by the
+class, so `$this` and the public properties resolve, but `$plans` is an
+undefined variable in `filament/pages/settings.blade.php`. The keys of the
+array shape `getViewData()` returns (its declared type, else what the type
+engine infers from its `return`) should be declared in the view's
+prologue with their types.
 
 ## BL34. `wire:show`, `wire:text`, `wire:target`, dotted `wire:model` paths and functional Volt state are not read
 

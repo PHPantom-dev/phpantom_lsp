@@ -1,4 +1,5 @@
-//! Typed Laravel connection completion, sharing the indexed receiver checks.
+//! Typed Laravel connection completion, and the template a `$view` property
+//! default names, sharing the indexed receiver checks.
 
 use super::*;
 use crate::completion::source::string_call::{
@@ -9,7 +10,8 @@ use crate::symbol_map::ReceiverClass;
 use crate::types::AccessKind;
 
 impl Backend {
-    /// Complete a queue name or connection selected by a typed call or property value.
+    /// Complete a queue name or connection selected by a typed call or
+    /// property value, or the template a `$view` property default names.
     pub(super) fn try_laravel_selection_completion(
         &self,
         content: &str,
@@ -34,13 +36,18 @@ impl Backend {
         } else {
             let lhs = code.code_before.strip_suffix('=')?.trim_end();
             let (property, before) = extract_identifier_backwards(lhs)?;
-            if property != "connection" {
-                return None;
-            }
+            // Filament 3 declares `$view` static, while a static
+            // `$connection` selects nothing.
+            let (receiver, allows_static) = match property {
+                "connection" => (ReceiverClass::LaravelConnectionProperty, false),
+                "view" => (ReceiverClass::ViewProperty, true),
+                _ => return None,
+            };
             if before.ends_with('$') {
                 let name_offset = before.len() as u32 - 1;
                 let loaders = self.file_loaders(ctx);
-                let class = self.connection_property_class(content, code, ctx, name_offset)?;
+                let class =
+                    self.declared_property_class(content, code, ctx, name_offset, allows_static)?;
                 let class_loader = |name: crate::Fqn<'_>| {
                     if name.as_str().eq_ignore_ascii_case(&class.fqn()) {
                         Some(Arc::clone(&class))
@@ -52,9 +59,11 @@ impl Backend {
                     &crate::php_type::PhpType::named(class.fqn()),
                     "",
                     0,
-                    ReceiverClass::LaravelConnectionProperty,
+                    receiver,
                     &class_loader,
                 )?
+            } else if receiver != ReceiverClass::LaravelConnectionProperty {
+                return None;
             } else {
                 let chars: Vec<char> = lhs.chars().collect();
                 let (subject, access) =
@@ -176,18 +185,18 @@ impl Backend {
 
     /// Recover the declaration when an unfinished string prevents the
     /// normal parse from recording the property being edited.
-    fn connection_property_class(
+    fn declared_property_class(
         &self,
         content: &str,
         code: &CodeContext<'_>,
         ctx: &FileContext,
         offset: u32,
+        allows_static: bool,
     ) -> Option<Arc<crate::types::ClassInfo>> {
         let declares = |class: &crate::types::ClassInfo| {
-            class
-                .properties
-                .iter()
-                .any(|property| property.name_offset == offset && !property.is_static)
+            class.properties.iter().any(|property| {
+                property.name_offset == offset && (allows_static || !property.is_static)
+            })
         };
         if let Some(class) = crate::class_lookup::find_shared_class_at_offset(&ctx.classes, offset)
             && declares(class)
@@ -219,7 +228,7 @@ impl Backend {
 /// followed by a type, as in `protected ?string `.  A property declaration
 /// always carries one, while a local assignment follows `;`, `{` or an
 /// expression, so this keeps a local `$connection = '` from paying for the
-/// reparse in `Backend::connection_property_class`.
+/// reparse in `Backend::declared_property_class`.
 fn follows_property_modifier(before: &str) -> bool {
     let is_type_char = |c: char| {
         c.is_ascii_alphanumeric() || matches!(c, '_' | '\\' | '?' | '|' | '&' | '(' | ')')

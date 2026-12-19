@@ -25,6 +25,8 @@ mod blade_custom_directives;
 pub mod blade_debug;
 pub mod blade_error;
 #[cfg(feature = "laravel")]
+mod blade_filament_views;
+#[cfg(feature = "laravel")]
 mod blade_imports;
 #[cfg(feature = "laravel")]
 mod blade_installed_directives;

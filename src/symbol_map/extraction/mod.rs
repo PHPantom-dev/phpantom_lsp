@@ -505,6 +505,7 @@ use crate::laravel::{
     emit_laravel_assignment_spans, emit_laravel_attribute_spans, emit_laravel_function_call_spans,
     emit_laravel_instantiation_spans, emit_laravel_method_call_spans,
     emit_laravel_route_group_spans, emit_laravel_static_call_spans, record_connection_property,
+    record_view_property,
 };
 use crate::symfony::{
     emit_symfony_attribute_spans, emit_symfony_class_spans, emit_symfony_function_call_span,

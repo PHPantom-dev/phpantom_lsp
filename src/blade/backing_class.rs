@@ -15,7 +15,9 @@
 //! `App\View\Components\Alert`), and, for Livewire, the configured
 //! `livewire.class_namespace` (`livewire.create-refund` →
 //! `App\Livewire\CreateRefund`).  When no convention names a class, the
-//! component whose `render()` returns the view is the one it belongs to.
+//! component whose `render()` returns the view is the one it belongs to,
+//! and a Filament page or widget, whose inherited `render()` renders its
+//! `$view` property, is the one that property names.
 //!
 //! What counts as view data is narrower than the class's public surface,
 //! and each framework draws the line differently: see [`Exposure`] for the
@@ -28,6 +30,7 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::Fqn;
 use crate::php_type::PhpType;
+use crate::symbol_map::{FILAMENT_BASE_PAGE, FILAMENT_WIDGET, ReceiverClass};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
 
 use super::call_site_inference::InjectedVars;
@@ -175,7 +178,8 @@ impl Backend {
     ///
     /// Read from the render sites the symbol maps already record, so this
     /// resolves no types: a site counts when it sits in the `render()`
-    /// method of a class extending one of the component bases.  When more
+    /// method of a class extending one of the component bases, or is the
+    /// `$view` property default of a Filament page or widget.  When more
     /// than one class renders the template, the first by name wins, so the
     /// answer does not depend on the order the files were parsed in.
     fn render_backing_class(&self, view_names: &[String]) -> Option<Arc<ClassInfo>> {
@@ -195,26 +199,34 @@ impl Backend {
             if self.is_blade_file(&uri) {
                 continue;
             }
-            let mut offsets = map.spans.iter().filter_map(|span| match &span.kind {
+            // A render site counts inside the class's own `render()`, and a
+            // `$view` property default anywhere in the class, since the
+            // `render()` it inherits renders the property.
+            let render_sites = map.spans.iter().filter_map(|span| match &span.kind {
                 SymbolKind::StringKey {
                     kind: StringKeyKind::View,
                     key,
                     ..
-                } if view_names.contains(key) => Some(span.start),
+                } if view_names.contains(key) => Some((span.start, false)),
                 _ => None,
             });
-            let Some(first) = offsets.next() else {
+            let property_sites = map.typed_receiver_sites.iter().filter_map(|site| {
+                (site.receiver == ReceiverClass::ViewProperty && view_names.contains(&site.key))
+                    .then_some((site.start, true))
+            });
+            let mut sites = render_sites.chain(property_sites).peekable();
+            if sites.peek().is_none() {
                 continue;
-            };
+            }
             let Some(classes) = self.shared_classes_for_uri(&uri) else {
                 continue;
             };
-            for offset in std::iter::once(first).chain(offsets) {
+            for (offset, is_property) in sites {
                 let Some(class) = crate::class_lookup::find_class_at_offset(&classes, offset)
                 else {
                     continue;
                 };
-                if !is_in_render_method(class, offset) {
+                if !is_property && !is_in_render_method(class, offset) {
                     continue;
                 }
                 if found
@@ -224,15 +236,33 @@ impl Backend {
                     continue;
                 }
                 let fqn = class.fqn();
-                let component = self
-                    .component_class_named(&fqn, COMPONENT_BASE)
-                    .or_else(|| self.component_class_named(&fqn, LIVEWIRE_BASE));
+                let component = if is_property {
+                    self.view_property_component(&fqn)
+                } else {
+                    self.component_class_named(&fqn, COMPONENT_BASE)
+                        .or_else(|| self.component_class_named(&fqn, LIVEWIRE_BASE))
+                };
                 if component.is_some() {
                     found = component;
                 }
             }
         }
         found
+    }
+
+    /// Load `fqn` when it is a Livewire component whose inherited `render()`
+    /// renders its `$view` property: a Filament page or widget.
+    ///
+    /// A Filament view component renders its `$view` too, but it is no
+    /// Livewire component and hands its view none of its members, so it
+    /// backs nothing.
+    fn view_property_component(&self, fqn: &str) -> Option<Arc<ClassInfo>> {
+        let class = self.component_class_named(fqn, LIVEWIRE_BASE)?;
+        let loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        [FILAMENT_BASE_PAGE, FILAMENT_WIDGET]
+            .iter()
+            .any(|base| crate::class_lookup::is_subclass_of(fqn, base, &loader))
+            .then_some(class)
     }
 
     /// Whether `class` extends the framework base `base`.

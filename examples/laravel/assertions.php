@@ -2768,6 +2768,31 @@ check(
         && $checklist->getProperty('draft')->isPublic()
 );
 
+// ─── Filament pages ────────────────────────────────────────────────────────
+
+// app/Filament/Pages/BakerySettings.php names its template through `$view`,
+// which the `render()` it inherits renders, and the template reads the
+// page's public properties and calls its `getTitle()`.
+$bakerySettings = (new ReflectionClass(\App\Filament\Pages\BakerySettings::class))->newInstanceWithoutConstructor();
+check(
+    'A Filament page renders the view its $view property names',
+    $bakerySettings->getView() === 'filament.pages.bakery-settings'
+        && is_file(__DIR__ . '/resources/views/filament/pages/bakery-settings.blade.php')
+);
+check(
+    'BakerySettings writes no render() of its own',
+    (new ReflectionMethod(\App\Filament\Pages\BakerySettings::class, 'render'))->getDeclaringClass()->getName()
+        === \Filament\Pages\BasePage::class
+);
+$bakerySettingsClass = new ReflectionClass(\App\Filament\Pages\BakerySettings::class);
+check(
+    'BakerySettings declares the members its view uses',
+    $bakerySettingsClass->getProperty('bakeryName')->isPublic()
+        && $bakerySettingsClass->getProperty('openingHour')->isPublic()
+        && $bakerySettingsClass->getMethod('save')->isPublic()
+        && $bakerySettingsClass->getMethod('getTitle')->isPublic()
+);
+
 // ─── Summary ────────────────────────────────────────────────────────────────
 
 echo "\n";

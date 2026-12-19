@@ -297,6 +297,50 @@ pub(crate) fn record_view_receiver_sites(
     }
 }
 
+/// Record the template a `$view` property default names, for the lazy pass
+/// that settles whether the declaring class renders it (see
+/// [`ReceiverClass::ViewProperty`]).
+///
+/// Filament 3 declares the property static and later versions do not, so
+/// both are read.
+pub(crate) fn record_view_property(property: &Property<'_>, ctx: &mut ExtractionCtx<'_>) {
+    let items = match property {
+        Property::Plain(plain) => plain.items.as_slice(),
+        Property::Hooked(hooked) => std::slice::from_ref(&hooked.item),
+    };
+    for item in items {
+        let PropertyItem::Concrete(item) = item else {
+            continue;
+        };
+        if item.variable.name != b"$view" {
+            continue;
+        }
+        let mut spans = Vec::new();
+        push_string_key_span(
+            crate::symbol_map::StringKeyKind::View,
+            false,
+            false,
+            item.value,
+            ctx.content,
+            &mut spans,
+        );
+        for span in spans {
+            let SymbolKind::StringKey { key, .. } = span.kind else {
+                continue;
+            };
+            ctx.typed_receiver_sites.push(TypedReceiverSite {
+                start: span.start,
+                end: span.end,
+                key,
+                is_write: false,
+                is_optional: false,
+                guards: 0,
+                receiver: ReceiverClass::ViewProperty,
+            });
+        }
+    }
+}
+
 /// Whether `object` is a bare `view()` (or `\view()`) helper call, which
 /// returns the view factory itself rather than a rendered view.
 pub(crate) fn is_laravel_view_factory_call(object: &Expression<'_>) -> bool {

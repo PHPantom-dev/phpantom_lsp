@@ -942,6 +942,9 @@ pub(crate) struct RoutePlaceholder {
 
 // ─── String keys behind a typed receiver ────────────────────────────────────
 
+pub(crate) const FILAMENT_BASE_PAGE: &str = "Filament\\Pages\\BasePage";
+pub(crate) const FILAMENT_WIDGET: &str = "Filament\\Widgets\\Widget";
+const FILAMENT_VIEW_COMPONENT: &str = "Filament\\Support\\Components\\ViewComponent";
 const PSR_CONTAINER: &str = "Psr\\Container\\ContainerInterface";
 const SYMFONY_CONTAINER: &str = "Symfony\\Component\\DependencyInjection\\ContainerInterface";
 const SYMFONY_CONTAINER_BAG: &str =
@@ -1093,6 +1096,10 @@ pub(crate) enum ReceiverClass {
     LaravelQueueName,
     /// The connection selected by an Eloquent model or a queueable job property.
     LaravelConnectionProperty,
+    /// The template a `$view` property default names on a class whose
+    /// `render()` renders that property: a Filament page, widget, or view
+    /// component.
+    ViewProperty,
     /// A Laravel URL generator whose asset methods name files under public/.
     LaravelUrlGenerator,
     /// Laravel's view factory, whose `make()` / `first()` / `exists()` /
@@ -1471,6 +1478,11 @@ impl ReceiverClass {
                     ConfigResource(QueueConnection),
                 ),
             ],
+            Self::ViewProperty => &[
+                (FILAMENT_BASE_PAGE, View),
+                (FILAMENT_WIDGET, View),
+                (FILAMENT_VIEW_COMPONENT, View),
+            ],
             Self::LaravelUrlGenerator => &[(
                 "Illuminate\\Contracts\\Routing\\UrlGenerator",
                 StringKeyKind::Asset,
@@ -1735,8 +1747,14 @@ impl ReceiverClass {
     pub(crate) fn names_views(self) -> bool {
         matches!(
             self,
-            Self::ViewFactory | Self::Mailable | Self::MailTemplate
+            Self::ViewFactory | Self::Mailable | Self::MailTemplate | Self::ViewProperty
         )
+    }
+
+    /// Whether the site is a property default, whose receiver is the class
+    /// that declares the property.
+    pub(crate) fn is_property_default(self) -> bool {
+        matches!(self, Self::LaravelConnectionProperty | Self::ViewProperty)
     }
 
     /// Whether the call names a Magento URL path, which is read with its

@@ -930,7 +930,7 @@ impl<'ast, 'arena, 'w, 'sites>
             if let PropertyItem::Concrete(item) = item {
                 let mut sites = Vec::new();
                 self.matching_sites(item.value, 0, &mut sites);
-                sites.retain(|(site, _)| site.receiver == ReceiverClass::LaravelConnectionProperty);
+                sites.retain(|(site, _)| site.receiver.is_property_default());
                 if !sites.is_empty() {
                     ctx.calls.push(ReceiverCall {
                         receiver: None,
