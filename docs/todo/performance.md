@@ -48,8 +48,7 @@ filter matches and never walks the directory again.
 file list per package root, and a per-file word filter or name-to-files
 candidate index built the first time a package is searched, invalidated
 when `vendor/` changes. Weigh keeping the parsed symbol maps of matched
-files against their memory (see P111) rather than dropping them after every
-search.
+files against their memory rather than dropping them after every search.
 
 **Where to look:** `package_symbol_maps`, `dependent_package_roots` and
 `release_package_files` in `src/references/packages.rs`.
@@ -104,45 +103,40 @@ walk unless an argument's type changed, which a walk could remember.
 
 ---
 
-## P111. A workspace that is mostly project code settles at four times Tusk's memory
+## P112. Short-lived worker threads leave partly used pages behind
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low-Medium · Complexity: Medium**
 
-On WooCommerce (5,200 files, about 3,700 of them the plugin itself rather
-than `vendor/`), the server settles at about 535 MB once the background
-parse finishes and peaks around 700 MB. Tusk PHP settles at 131 MB and
-peaks at 218 MB. With `sleep-workspace-files = true` PHPantom still
-settles at about 455 MB. Measured 2026-12-20 with release builds, in
-Tusk's harness and with `VmRSS` sampled 40 s after startup.
+The parse and resolution pools (`parallel::map_indexed`,
+`run_workers`, the parse-ahead thread in `parse_batch_parallel`) spawn a
+fresh thread per pool, one per core. Each builds long-lived data (symbol
+maps, class info) in its own allocator pages, mixed with the parse
+temporaries it frees, and exits. mimalloc abandons the exited thread's
+pages that still hold a live block, and nothing reclaims them: no later
+thread allocates enough of those size classes, and a page with one live
+block cannot be purged.
 
-The memory audit of `analyze` on the same tree (`PHPANTOM_MEM_AUDIT`, see
-the appendix) reports 306 MB live, of which `symbol_maps` is 129 MB (1.9M
-spans over 5,116 files), `uri_classes_index` 39 MB and `resolved_names`
-20 MB. It also reports 412 MB of RSS (57%) as allocator and page overhead
-beyond the live data. How much of that overhead the editor session carries
-is not known: the audit only runs in `analyze`, and freed pages are already
-handed back per thread (`PurgeThreadHeapOnDrop`, the purge delay in
-`configure_allocator`).
+On WooCommerce in an editor session (Tusk's `testdata/woocommerce`,
+traced with `PHPANTOM_MEM_TRACE` as the appendix describes), the pages
+exited threads abandoned hold 240 MB committed for 130 MB of live blocks,
+while the pages of running threads are close to full. Live data does not change
+with the core count but settled `VmRSS` does: about 540 MB on 32 cores,
+490 MB on 16, 460 MB on 8 or 4, 450 MB on 2 (`taskset`, release
+build). Settling is no slower with 8 cores. `analyze` on the same tree
+takes 9.0 s with a 1.36 GB peak on 32 cores and 10.7 s with a 0.71 GB
+peak on 8. mimalloc's own options (`page_reclaim_on_free`,
+`page_full_retain`, `arena_purge_mult`) change nothing, and glibc malloc
+does no better (556 MB with two arenas, 724 MB with the default).
 
-Tusk keeps, per project file, its declarations and its text, and per
-vendor file a digest and a word filter. It parses bodies only when a
-request needs them. PHPantom's `full` strategy keeps a symbol map of every
-project file, which is what lets references, rename and the framework
-string-key indexes answer from unopened files without parsing.
+**Fix:** only if it costs no time. Run the pools on long-lived workers
+instead of fresh threads, so the next pool's allocations fill the holes
+the last one left. Capping the pool width is not an option: it saves the
+memory but makes `analyze` slower. Check `analyze` wall time first (it
+must not regress), then its peak and the editor's settled `VmRSS` on
+WooCommerce and a large Laravel app at 4 and 32 cores.
 
-**Fix:** measure first. Count live bytes against `VmRSS` in an editor
-session after the background parse (the counting allocator from
-`mem-audit`, read from a debug command or a log line), to split the gap
-into live data and allocator overhead. If overhead dominates, look at what
-the background parse allocates and frees (parse arenas, per-file
-temporaries) and whether a final collect after the pass returns it. If
-live data dominates, shrink what a sleeping file keeps (the symbol map is
-the largest part) so `sleep-workspace-files` saves more, and consider
-making it the default for large projects.
-
-**Where to look:** `src/mem_audit.rs`, `configure_allocator` and
-`PurgeThreadHeapOnDrop` in `src/lib.rs`, `put_to_sleep` in
-`src/indexing/dormant.rs`, `SymbolMap` in `src/symbol_map/map.rs`.
+**Where to look:** `run_workers` and `available_cores` in
+`src/parallel.rs`, `parse_batch_parallel` in `src/indexing/parse_batch.rs`.
 
 ---
 
@@ -321,6 +315,15 @@ an editor session, `LspClient` in `benches/memory_usage.py` can drive the
 server (initialize, wait for indexing, open, hover) while you sample
 `VmRSS`. The two differ: a large Laravel app settled at 842 MB in the LSP
 against a 1,016 MB peak for `analyze`.
+
+For an editor session, build with `mem-audit` and set
+`PHPANTOM_MEM_TRACE=<seconds>` in the server's environment: it prints
+the bytes live allocations asked for, the bytes the allocator reserves for
+them, and `VmRSS` at that interval. `PHPANTOM_MEM_TRACE_PAGES=<seconds>`
+adds, once at that time, the live bytes per request size and mimalloc's
+pages per block size (committed against used); with
+`MIMALLOC_VISIT_ABANDONED=1` it also lists the pages exited threads left
+behind. `taskset -c 0-3` on the server reproduces a smaller machine.
 
 Use heaptrack only on small projects (around 100 MB peak), and run it
 inside `systemd-run --user --scope -p MemoryMax=8G`. Its bookkeeping

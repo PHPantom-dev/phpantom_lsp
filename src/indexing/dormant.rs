@@ -51,8 +51,7 @@ impl Backend {
     /// Drop what the index keeps resident for each of `uris` that may go
     /// without it: a [dormancy candidate](Self::dormancy_candidates) that
     /// is not open, declares nothing a framework index reads its symbol
-    /// map for, holds no WordPress hook, and neither is a template nor
-    /// renders a named view (Blade reads such a file's symbol map to type
+    /// map for, and neither is a template nor renders a named view (Blade reads such a file's symbol map to type
     /// the variables it hands the template).
     ///
     /// Its declarations stay in the class, function, and constant indexes,
@@ -75,7 +74,6 @@ impl Backend {
         for uri in candidates {
             if open.contains_key(uri)
                 || self.is_declaring_uri(uri)
-                || self.holds_wordpress_hooks(uri)
                 || files.get(uri).is_some_and(|state| {
                     state.template.is_some()
                         || state

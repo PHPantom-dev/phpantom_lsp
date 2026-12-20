@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::hooks::HookSite;
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolKind};
 
@@ -44,20 +45,13 @@ pub(crate) fn listed_core_hooks() -> impl Iterator<Item = &'static str> {
     CORE_HOOKS.lines().filter(|line| !line.is_empty())
 }
 
-/// One place a dependency fires a hook: its byte range and its name.
-pub(crate) struct Firing {
-    pub(crate) start: u32,
-    pub(crate) end: u32,
-    pub(crate) key: String,
-}
-
 /// The hooks the installed WordPress packages fire, file by file.
 #[derive(Default)]
 pub(crate) struct DependencyHooks {
     /// Each package's root, as a URI prefix ending in `/`.
     pub(crate) roots: Vec<String>,
     /// The files that fire a hook, sorted by URI.
-    pub(crate) files: Vec<(String, Vec<Firing>)>,
+    pub(crate) files: Vec<(String, Vec<HookSite>)>,
     /// Whether one of the packages is core.
     pub(crate) has_core: bool,
 }
@@ -96,7 +90,7 @@ fn php_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The places the PHP source `content` fires a hook, in source order.
-pub(crate) fn hook_firings(content: &str) -> Vec<Firing> {
+pub(crate) fn hook_firings(content: &str) -> Vec<HookSite> {
     let bytes = content.as_bytes();
     if !FIRING_CALLS
         .iter()
@@ -134,10 +128,11 @@ pub(crate) fn hook_firings(content: &str) -> Vec<Firing> {
                 key,
                 is_write: true,
                 ..
-            } => Some(Firing {
+            } => Some(HookSite {
                 start: span.start,
                 end: span.end,
-                key,
+                key: key.into_boxed_str(),
+                fires: true,
             }),
             _ => None,
         })
@@ -241,7 +236,7 @@ mod tests {
             .filter(|path| !path.starts_with(core.join("wp-content")))
             .filter_map(|path| crate::util::read_php_source(path))
             .flat_map(|content| hook_firings(&content))
-            .map(|firing| firing.key)
+            .map(|firing| String::from(firing.key))
             .collect();
         names.sort_unstable();
         names.dedup();

@@ -94,10 +94,6 @@ impl Backend {
 
     pub(crate) fn forget_wordpress_hooks(&self, _uri: &str) {}
 
-    pub(crate) fn holds_wordpress_hooks(&self, _uri: &str) -> bool {
-        false
-    }
-
     pub(crate) fn forget_wordpress_dependency_hooks(&self) {}
 
     pub(crate) fn note_wordpress_template_renders(&self, _uri: &str, _map: &SymbolMap) {}

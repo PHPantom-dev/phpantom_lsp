@@ -334,6 +334,8 @@ pub mod magento;
 mod mago;
 #[cfg(feature = "mem-audit")]
 mod mem_audit;
+#[cfg(feature = "mem-audit")]
+pub use mem_audit::spawn_live_trace as spawn_mem_trace;
 mod mock_methods;
 pub mod move_cli;
 pub(crate) mod names;

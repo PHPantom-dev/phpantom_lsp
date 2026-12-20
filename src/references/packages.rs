@@ -354,10 +354,7 @@ impl Backend {
     pub(super) fn release_package_files(&self, uris: &[String]) {
         for uri in uris {
             self.with_parse_lock(uri, || {
-                if self.open_files.read().contains_key(uri.as_str())
-                    || self.is_declaring_uri(uri)
-                    || self.holds_wordpress_hooks(uri)
-                {
+                if self.open_files.read().contains_key(uri.as_str()) || self.is_declaring_uri(uri) {
                     return;
                 }
                 self.files.write().remove(uri.as_str());

@@ -17,13 +17,15 @@
 //! span covers its first literal part with a word in it only, since the
 //! computed parts carry spans of their own.
 //!
-//! The files that hold a hook span are tracked here, so completion and
-//! navigation read those symbol maps rather than every file's. The hooks a
+//! Each project file's hook spans are copied here when its symbol map is
+//! published, so completion and navigation read them without reading every
+//! file's symbol map, and a file that holds one can still let go of its
+//! parse (see `put_to_sleep`). The hooks a
 //! dependency fires (see [`super::hook_sources`]) complete and navigate
 //! too, but are not the project's own: a rename does not reach them, and
 //! refuses a name one of them fires.
 
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
@@ -204,16 +206,25 @@ pub(crate) fn is_valid_hook_name(name: &str) -> bool {
             .any(|c| matches!(c, '\'' | '"' | '\\' | '$' | '{' | '}') || c.is_control())
 }
 
-/// The files whose symbol maps hold a hook span, and the hooks the
-/// installed WordPress packages fire.
+/// The hook spans of each project file that holds one, by URI, and the
+/// hooks the installed WordPress packages fire.
 #[derive(Default)]
 pub(crate) struct HookFiles {
-    uris: RwLock<HashSet<String>>,
+    files: RwLock<BTreeMap<String, Arc<[HookSite]>>>,
     pub(super) dependencies: Mutex<Option<Arc<DependencyHooks>>>,
 }
 
-/// One hook span of some file: its byte range, its name, and whether it
+/// One place a file names a hook: its byte range, its name, and whether it
 /// fires the hook.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HookSite {
+    pub(crate) start: u32,
+    pub(crate) end: u32,
+    pub(crate) key: Box<str>,
+    pub(crate) fires: bool,
+}
+
+/// One hook span of a symbol map, borrowed from it.
 struct HookSpan<'a> {
     start: u32,
     end: u32,
@@ -240,71 +251,76 @@ fn hook_spans(map: &SymbolMap) -> impl Iterator<Item = HookSpan<'_>> {
 }
 
 impl Backend {
-    /// Keep the set of files holding a hook span in step with a published
+    /// Keep the hook spans recorded for `uri` in step with its published
     /// symbol map.
     ///
     /// A dependency's hooks are left out, the way every other string key's
-    /// are: only the files the project indexes as its own have a symbol map
-    /// for each of them.
+    /// are: they are read from disk instead (see [`DependencyHooks`]).
     pub(crate) fn note_wordpress_hooks(&self, uri: &str, map: &SymbolMap) {
-        let holds = hook_spans(map).next().is_some()
-            && !self
+        let mut sites: Vec<HookSite> = hook_spans(map)
+            .map(|span| HookSite {
+                start: span.start,
+                end: span.end,
+                key: span.key.into(),
+                fires: span.fires,
+            })
+            .collect();
+        if !sites.is_empty()
+            && self
                 .workspace
                 .vendor_uri_prefixes
                 .lock()
                 .iter()
-                .any(|prefix| uri.starts_with(prefix.as_str()));
-        // Only take the write lock when the answer changes.
-        if self.wordpress_hooks.uris.read().contains(uri) == holds {
-            return;
+                .any(|prefix| uri.starts_with(prefix.as_str()))
+        {
+            sites.clear();
         }
-        let mut uris = self.wordpress_hooks.uris.write();
-        if holds {
-            uris.insert(uri.to_string());
+        // Only take the write lock when the spans change.
+        match self.wordpress_hooks.files.read().get(uri) {
+            Some(known) if **known == *sites => return,
+            None if sites.is_empty() => return,
+            _ => {}
+        }
+        let mut files = self.wordpress_hooks.files.write();
+        if sites.is_empty() {
+            files.remove(uri);
         } else {
-            uris.remove(uri);
+            files.insert(uri.to_string(), sites.into());
         }
     }
 
     /// Forget a file that no longer exists.
     pub(crate) fn forget_wordpress_hooks(&self, uri: &str) {
-        if self.wordpress_hooks.uris.read().contains(uri) {
-            self.wordpress_hooks.uris.write().remove(uri);
+        if self.wordpress_hooks.files.read().contains_key(uri) {
+            self.wordpress_hooks.files.write().remove(uri);
         }
-    }
-
-    /// Whether the project file at `uri` holds a hook span.
-    pub(crate) fn holds_wordpress_hooks(&self, uri: &str) -> bool {
-        self.wordpress_hooks.uris.read().contains(uri)
     }
 
     /// Visit the hook spans of every file that holds one, file by file in a
     /// stable order: the project's own files, then the places the installed
     /// WordPress packages fire a hook. `external` is set for a file of one
     /// of the packages, which the project may index as its own too.
-    fn visit_hook_files(&self, mut visit: impl FnMut(&str, bool, &[HookSpan<'_>])) {
+    fn visit_hook_files(&self, mut visit: impl FnMut(&str, bool, &[HookSite])) {
         let dependencies = self.wordpress_dependency_hooks();
-        let mut uris: Vec<String> = self.wordpress_hooks.uris.read().iter().cloned().collect();
-        uris.sort_unstable();
-        for uri in &uris {
-            if let Some(map) = self.symbol_map_for(uri) {
-                let spans: Vec<HookSpan<'_>> = hook_spans(&map).collect();
-                visit(uri, dependencies.holds(uri), &spans);
-            }
+        // A snapshot, so the visitor may read files (and publish their
+        // parse) without holding the lock.
+        let files: Vec<(String, Arc<[HookSite]>)> = self
+            .wordpress_hooks
+            .files
+            .read()
+            .iter()
+            .map(|(uri, sites)| (uri.clone(), Arc::clone(sites)))
+            .collect();
+        for (uri, sites) in &files {
+            visit(uri, dependencies.holds(uri), sites);
         }
-        let mut spans = Vec::new();
         for (uri, firings) in &dependencies.files {
-            if uris.binary_search(uri).is_ok() {
-                continue;
+            if files
+                .binary_search_by(|(known, _)| known.as_str().cmp(uri))
+                .is_err()
+            {
+                visit(uri, true, firings);
             }
-            spans.clear();
-            spans.extend(firings.iter().map(|firing| HookSpan {
-                start: firing.start,
-                end: firing.end,
-                key: firing.key.as_str(),
-                fires: true,
-            }));
-            visit(uri, true, &spans);
         }
     }
 
@@ -315,9 +331,9 @@ impl Backend {
         dependencies.has_core
             || self
                 .wordpress_hooks
-                .uris
+                .files
                 .read()
-                .iter()
+                .keys()
                 .any(|uri| uri.contains("/wp-includes/"))
     }
 
@@ -331,7 +347,7 @@ impl Backend {
                 || is_external
                     && spans
                         .iter()
-                        .any(|span| span.fires && hook_names_match(key, span.key));
+                        .any(|span| span.fires && hook_names_match(key, &span.key));
         });
         external || self.wordpress_hook_is_listed(key)
     }
@@ -381,8 +397,8 @@ impl Backend {
                 .iter()
                 .filter(|span| {
                     (if span.fires { fires } else { uses })
-                        && (!literal_only || span.key == key)
-                        && hook_names_match(key, span.key)
+                        && (!literal_only || &*span.key == key)
+                        && hook_names_match(key, &span.key)
                 })
                 .map(|span| (span.start, span.end))
                 .collect();

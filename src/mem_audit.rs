@@ -35,6 +35,44 @@ use crate::types::{
 static LIVE_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// Allocations currently live.
 static LIVE_ALLOCS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Bytes the allocator reserves for the live blocks, size class rounding
+/// and in-place shrinks included; and per power-of-two bucket of the
+/// requested size, the bytes requested and reserved.
+static LIVE_USABLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static BUCKET_REQ: [std::sync::atomic::AtomicUsize; 40] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 40];
+static BUCKET_USABLE: [std::sync::atomic::AtomicUsize; 40] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 40];
+
+/// The bytes the allocator reserves for the block at `p`.
+fn usable(p: *const u8, requested: usize) -> usize {
+    #[cfg(all(feature = "mimalloc", target_os = "linux"))]
+    {
+        let _ = requested;
+        unsafe { libmimalloc_sys::mi_usable_size(p as *const std::ffi::c_void) }
+    }
+    #[cfg(not(all(feature = "mimalloc", target_os = "linux")))]
+    {
+        let _ = p;
+        requested
+    }
+}
+
+/// Add or remove the block at `p` from the reserved-byte counts.
+fn track(p: *const u8, requested: usize, add: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let u = usable(p, requested);
+    let b = (usize::BITS - requested.leading_zeros()) as usize;
+    if add {
+        LIVE_USABLE.fetch_add(u, Relaxed);
+        BUCKET_REQ[b].fetch_add(requested, Relaxed);
+        BUCKET_USABLE[b].fetch_add(u, Relaxed);
+    } else {
+        LIVE_USABLE.fetch_sub(u, Relaxed);
+        BUCKET_REQ[b].fetch_sub(requested, Relaxed);
+        BUCKET_USABLE[b].fetch_sub(u, Relaxed);
+    }
+}
 
 /// The allocator this build would use if the audit were not enabled, so
 /// the numbers describe the allocator that actually ships.
@@ -59,6 +97,7 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
         let p = unsafe { INNER.alloc(layout) };
         if !p.is_null() {
+            track(p, layout.size(), true);
             LIVE_BYTES.fetch_add(layout.size(), std::sync::atomic::Ordering::Relaxed);
             LIVE_ALLOCS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -66,14 +105,19 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        track(ptr, layout.size(), false);
         unsafe { INNER.dealloc(ptr, layout) };
         LIVE_BYTES.fetch_sub(layout.size(), std::sync::atomic::Ordering::Relaxed);
         LIVE_ALLOCS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        track(ptr, layout.size(), false);
         let p = unsafe { INNER.realloc(ptr, layout, new_size) };
-        if !p.is_null() {
+        if p.is_null() {
+            track(ptr, layout.size(), true);
+        } else {
+            track(p, new_size, true);
             LIVE_BYTES.fetch_add(new_size, std::sync::atomic::Ordering::Relaxed);
             LIVE_BYTES.fetch_sub(layout.size(), std::sync::atomic::Ordering::Relaxed);
         }
@@ -83,10 +127,147 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
         let p = unsafe { INNER.alloc_zeroed(layout) };
         if !p.is_null() {
+            track(p, layout.size(), true);
             LIVE_BYTES.fetch_add(layout.size(), std::sync::atomic::Ordering::Relaxed);
             LIVE_ALLOCS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         p
+    }
+}
+
+/// When `PHPANTOM_MEM_TRACE=<seconds>` is set, print the bytes live
+/// allocations requested, the bytes the allocator reserves for them, and
+/// `VmRSS` to stderr at that interval, so an editor session (which never
+/// reaches [`report`]) can be split into live data and allocator overhead.
+/// `PHPANTOM_MEM_TRACE_PAGES=<seconds>` adds, once at that time, the live
+/// bytes per request size and the allocator's pages per block size.
+pub fn spawn_live_trace() {
+    let seconds = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
+    let Some(interval) = seconds("PHPANTOM_MEM_TRACE") else {
+        return;
+    };
+    let mut pages_at = seconds("PHPANTOM_MEM_TRACE_PAGES");
+    let _ = std::thread::Builder::new()
+        .name("mem-trace".into())
+        .spawn(move || {
+            let start = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs_f64(interval));
+                let elapsed = start.elapsed().as_secs_f64();
+                if pages_at.is_some_and(|at| elapsed >= at) {
+                    pages_at = None;
+                    print_size_buckets();
+                    #[cfg(all(feature = "mimalloc", target_os = "linux"))]
+                    print_page_occupancy();
+                }
+                let (live, allocs) = live_heap();
+                let (rss, hwm) = read_proc_status();
+                eprintln!(
+                    "MEMTRACE t={elapsed:.1} live={:.1} usable={:.1} allocs={allocs} rss={:.1} hwm={:.1}",
+                    mb(live),
+                    mb(LIVE_USABLE.load(std::sync::atomic::Ordering::Relaxed)),
+                    mb(rss),
+                    mb(hwm),
+                );
+            }
+        });
+}
+
+/// Requested and reserved bytes of the live allocations, by the
+/// power-of-two size bucket of the request.
+fn print_size_buckets() {
+    use std::sync::atomic::Ordering::Relaxed;
+    for (b, (req, usable)) in BUCKET_REQ.iter().zip(&BUCKET_USABLE).enumerate() {
+        let (req, usable) = (req.load(Relaxed), usable.load(Relaxed));
+        if usable > 512 * 1024 {
+            eprintln!(
+                "BUCKET < {:>10} B: requested {:>7.1} MB usable {:>7.1} MB",
+                1usize << b,
+                mb(req),
+                mb(usable)
+            );
+        }
+    }
+}
+
+/// Per block size: committed bytes of the pages holding that size, bytes
+/// in live blocks, and page count. Prints every page of the main heap,
+/// then, when `MIMALLOC_VISIT_ABANDONED=1`, the subset that exited
+/// threads abandoned.
+#[cfg(all(feature = "mimalloc", target_os = "linux"))]
+fn print_page_occupancy() {
+    use libmimalloc_sys::{mi_heap_area_t, mi_heap_t};
+    type Visitor = unsafe extern "C" fn(
+        *const mi_heap_t,
+        *const mi_heap_area_t,
+        *mut std::ffi::c_void,
+        usize,
+        *mut std::ffi::c_void,
+    ) -> bool;
+    unsafe extern "C" {
+        fn mi_heap_main() -> *mut mi_heap_t;
+        fn mi_heap_visit_blocks(
+            heap: *mut mi_heap_t,
+            visit_blocks: bool,
+            visitor: Visitor,
+            arg: *mut std::ffi::c_void,
+        ) -> bool;
+        fn mi_heap_visit_abandoned_blocks(
+            heap: *mut mi_heap_t,
+            visit_blocks: bool,
+            visitor: Visitor,
+            arg: *mut std::ffi::c_void,
+        ) -> bool;
+    }
+    type Hist = std::collections::BTreeMap<usize, (usize, usize, usize, usize)>;
+    unsafe extern "C" fn visit(
+        _heap: *const mi_heap_t,
+        area: *const mi_heap_area_t,
+        block: *mut std::ffi::c_void,
+        _size: usize,
+        arg: *mut std::ffi::c_void,
+    ) -> bool {
+        if block.is_null() {
+            let area = unsafe { &*area };
+            let hist = unsafe { &mut *(arg as *mut Hist) };
+            let e = hist.entry(area.block_size).or_default();
+            e.0 += area.committed;
+            e.1 += area.used * area.full_block_size;
+            e.2 += 1;
+            if area.used * area.full_block_size * 4 < area.committed {
+                e.3 += 1;
+            }
+        }
+        true
+    }
+    let mut all = Hist::new();
+    let mut abandoned = Hist::new();
+    unsafe {
+        let heap = mi_heap_main();
+        mi_heap_visit_blocks(heap, false, visit, &mut all as *mut Hist as *mut _);
+        mi_heap_visit_abandoned_blocks(heap, false, visit, &mut abandoned as *mut Hist as *mut _);
+    }
+    for (label, hist) in [("all", &all), ("abandoned", &abandoned)] {
+        let (c, u, p, s) = hist.values().fold((0, 0, 0, 0), |a, v| {
+            (a.0 + v.0, a.1 + v.1, a.2 + v.2, a.3 + v.3)
+        });
+        eprintln!(
+            "PAGES {label}: committed {:.1} MB, used {:.1} MB, {p} pages ({s} under 25% full)",
+            mb(c),
+            mb(u)
+        );
+        let mut rows: Vec<_> = hist.iter().collect();
+        rows.sort_by_key(|(_, v)| std::cmp::Reverse(v.0 - v.1.min(v.0)));
+        for (size, v) in rows.into_iter().take(25) {
+            eprintln!(
+                "PAGES   block {size:>8}: committed {:>7.1} MB used {:>7.1} MB ({:>3}%) pages {:>6} sparse {:>6}",
+                mb(v.0),
+                mb(v.1),
+                (v.1 * 100).checked_div(v.0).unwrap_or(0),
+                v.2,
+                v.3
+            );
+        }
     }
 }
 

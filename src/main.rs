@@ -610,6 +610,9 @@ async fn async_main() {
                 .with_writer(std::io::stderr)
                 .init();
 
+            #[cfg(feature = "mem-audit")]
+            phpantom_lsp::spawn_mem_trace();
+
             if let Some(addr_str) = cli.tcp {
                 // TCP transport: accept a single connection and serve the LSP over it.
                 let addr = parse_tcp_address(&addr_str);

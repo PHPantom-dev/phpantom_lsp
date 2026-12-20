@@ -378,3 +378,30 @@ fn a_file_the_class_index_names_but_cannot_read_is_not_a_discovery() {
     backend.ensure_workspace_indexed();
     assert!(!backend.indexed_any([&gone]));
 }
+
+#[cfg(feature = "wordpress")]
+#[test]
+fn a_file_that_fires_and_uses_hooks_sleeps_and_its_hooks_are_still_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = sleeping_workspace(dir.path());
+    let path = dir.path().join("plugin.php");
+    write_file(
+        &path,
+        "<?php\ndo_action('acme_ready');\nadd_action('acme_ready', 'acme_start');\n",
+    );
+    let uri = crate::util::path_to_uri(&path);
+    backend.parse_paths_parallel_with_progress(&[(uri.clone(), path)], None);
+    assert!(backend.dormant_files.read().contains(&uri));
+
+    let lines = |locations: Vec<tower_lsp_server::gen_lsp_types::Location>| {
+        locations
+            .into_iter()
+            .map(|location| location.range.start.line)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(backend.wordpress_hook_definitions("acme_ready")), [1]);
+    assert_eq!(
+        lines(backend.wordpress_hook_references("acme_ready", false, false)),
+        [2]
+    );
+}
