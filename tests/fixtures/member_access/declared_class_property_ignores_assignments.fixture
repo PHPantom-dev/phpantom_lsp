@@ -1,0 +1,32 @@
+// test: a property declared with a class is not widened by what its class assigns
+// feature: completion
+// expect: send(
+// expect_absent: post(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Courier extends Mailer
+{
+    public function post(): void {}
+}
+
+class Holder
+{
+    /** @var Mailer|bool */
+    public $transport;
+
+    public function set(Courier $courier): void
+    {
+        $this->transport = $courier;
+    }
+
+    public function run(): void
+    {
+        $this->transport-><>
+    }
+}

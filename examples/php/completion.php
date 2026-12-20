@@ -5478,6 +5478,33 @@ class UntypedPropertyInferenceDemo
     }
 }
 
+// A property declared with no class (`object`, `mixed`, or no type) also
+// takes the classes its class's methods assign to it, as each method sees
+// the value where it assigns it.
+
+class LooselyDeclaredPropertyDemo
+{
+    /** @var object|null */
+    private $current = null;
+
+    public function pick(mixed $tool): void
+    {
+        if ($tool instanceof Scaffolding\Pen) {
+            $this->current = $tool;
+        }
+    }
+
+    public function current(): ?object
+    {
+        return $this->current;
+    }
+
+    public function demo(): void
+    {
+        $this->current->color();              // object|null, but pick() assigns a Scaffolding\Pen
+    }
+}
+
 
 // ── Deep Variable Chain ─────────────────────────────────────────────────────
 // The variable resolver walks function bodies top-to-bottom in a single pass.

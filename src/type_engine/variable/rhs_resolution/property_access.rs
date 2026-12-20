@@ -650,6 +650,7 @@ impl PropertyReceiver {
                 templates.as_ref(),
                 Some(ctx.current_class),
             );
+            let resolved = with_assigned_classes(resolved, owner, prop_name, ctx);
             for mut rt in resolved {
                 // A synthetic owner (`__object_shape`) leaves `self` to the
                 // caller's context, as `replace_self_in_property_type` does.
@@ -667,10 +668,13 @@ impl PropertyReceiver {
                 {
                     rt.type_string = evaluated;
                 }
-                if !all_resolved
-                    .iter()
-                    .any(|existing| existing.type_string == rt.type_string)
-                {
+                // The parts of an intersection share its type and differ
+                // in their class.
+                if !all_resolved.iter().any(|existing| {
+                    existing.type_string == rt.type_string
+                        && existing.class_info.as_ref().map(|c| c.fqn())
+                            == rt.class_info.as_ref().map(|c| c.fqn())
+                }) {
                     all_resolved.push(rt);
                 }
             }
@@ -680,6 +684,48 @@ impl PropertyReceiver {
         }
         all_resolved
     }
+}
+
+/// `declared`, the type a read of `prop_name` on `owner` has by its
+/// declaration, joined by the classes the owner and its ancestors assign
+/// to it when the declaration can hold an object but names no class.  A
+/// property declared `object|bool` that a method sets to the order it was
+/// handed reads as that order everywhere else too.
+fn with_assigned_classes(
+    mut declared: Vec<ResolvedType>,
+    owner: &ClassInfo,
+    prop_name: &str,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    use crate::type_engine::variable::forward_walk::{
+        assigned_classes_of_vague_property, declares_no_class,
+    };
+    let vague = match declared.as_slice() {
+        [] => None,
+        types
+            if types
+                .iter()
+                .all(|rt| rt.class_info.is_none() && declares_no_class(Some(&rt.type_string))) =>
+        {
+            Some(ResolvedType::types_joined(types))
+        }
+        _ => return declared,
+    };
+    let assigned = assigned_classes_of_vague_property(
+        ctx.file.backend,
+        owner,
+        prop_name,
+        vague.as_ref(),
+        ctx.file.class_loader,
+    );
+    if assigned.is_empty() {
+        return declared;
+    }
+    let mut joined = assigned;
+    for rt in declared.drain(..) {
+        ResolvedType::push_unique(&mut joined, rt);
+    }
+    joined
 }
 
 /// Drop each property type another part of an intersection receiver

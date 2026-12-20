@@ -1,0 +1,40 @@
+// test: a read in a class is not typed from what its subclasses assign the property
+// feature: completion
+// expect: send(
+// expect_absent: unrelated(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Stranger
+{
+    public function unrelated(): void {}
+}
+
+class Base
+{
+    /** @var mixed */
+    protected $transport;
+
+    public function boot(): void
+    {
+        $this->transport = new Mailer();
+    }
+
+    public function run(): void
+    {
+        $this->transport-><>
+    }
+}
+
+class Child extends Base
+{
+    public function other(): void
+    {
+        $this->transport = new Stranger();
+    }
+}

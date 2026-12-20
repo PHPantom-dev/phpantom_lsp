@@ -58,6 +58,41 @@ class CompletedOrderEmail
 }
 "#;
 
+/// WooCommerce's emails declare the object they are about with no class,
+/// and each one's `trigger()` stores what it was handed there.
+const BASE_EMAIL_PHP: &str = r#"<?php
+namespace Acme\Shop;
+
+abstract class BaseEmail
+{
+    /** @var object|bool */
+    public $object;
+}
+"#;
+
+const PROCESSING_EMAIL_PHP: &str = r#"<?php
+namespace Acme\Shop;
+
+class ProcessingOrderEmail extends BaseEmail
+{
+    public function trigger($order_id, $order = false): void
+    {
+        if (is_a($order, Order::class)) {
+            $this->object = $order;
+        }
+    }
+
+    public function get_content_html(): string
+    {
+        return wc_get_template_html('emails/customer-processing-order.php', ['order' => $this->object]);
+    }
+}
+"#;
+
+const PROCESSING_TEMPLATE: &str = r#"<?php
+echo $order->get_billing_first_name();
+"#;
+
 const REFUND_EMAIL_PHP: &str = r#"<?php
 namespace Acme\Shop;
 
@@ -127,6 +162,12 @@ const FILES: &[(&str, &str)] = &[
     ("src/Refund.php", REFUND_PHP),
     ("src/CompletedOrderEmail.php", EMAIL_PHP),
     ("src/RefundEmail.php", REFUND_EMAIL_PHP),
+    ("src/BaseEmail.php", BASE_EMAIL_PHP),
+    ("src/ProcessingOrderEmail.php", PROCESSING_EMAIL_PHP),
+    (
+        "templates/emails/customer-processing-order.php",
+        PROCESSING_TEMPLATE,
+    ),
     ("src/Card.php", CARD_PHP),
     (
         "templates/emails/customer-completed-order.php",
@@ -184,6 +225,14 @@ async fn a_template_is_handed_what_its_callers_pass() {
     let path = "lib/emails/customer-completed-order.php";
     let order = hover(&backend, &dir, path, EMAIL_TEMPLATE, "$order->").await;
     assert!(!order.contains("Acme"), "{path}: {order}");
+}
+
+#[tokio::test]
+async fn a_template_is_handed_the_class_an_email_stores_in_a_loosely_declared_property() {
+    let (backend, dir) = workspace();
+    let path = "templates/emails/customer-processing-order.php";
+    let order = hover(&backend, &dir, path, PROCESSING_TEMPLATE, "$order->").await;
+    assert!(order.contains("Order"), "{order}");
 }
 
 #[tokio::test]

@@ -75,6 +75,7 @@ mod includes;
 mod loop_control;
 mod loops;
 mod param_seeding;
+mod property_assignments;
 mod property_writes;
 mod reachability;
 mod readonly_properties;
@@ -112,6 +113,11 @@ pub(crate) use includes::*;
 pub(crate) use loop_control::*;
 pub(crate) use loops::*;
 pub(crate) use param_seeding::*;
+pub(crate) use property_assignments::{
+    PropertyAssignmentMemoGuard, assigned_classes_of_vague_property, declares_no_class,
+    property_assignments_in_progress, set_property_assignments_aside,
+    with_property_assignment_memo,
+};
 pub(crate) use property_writes::*;
 pub(crate) use reachability::*;
 pub(crate) use receiver_mutation::*;

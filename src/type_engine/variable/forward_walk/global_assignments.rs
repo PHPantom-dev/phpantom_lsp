@@ -134,7 +134,7 @@ fn walk_to_assignments(
 
 /// The context for a read at `at` of `content`, the file `loaders` were
 /// built for.
-fn read_ctx<'c>(
+pub(super) fn read_ctx<'c>(
     backend: &'c Backend,
     loaders: &'c FileLoaders<'_>,
     content: &'c str,

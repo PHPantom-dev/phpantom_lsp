@@ -32,7 +32,6 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns)           | Medium      | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings
@@ -154,7 +153,6 @@ ships, remove every row that names it.
 | WP9  | [The argument types the WordPress stubs declare](todo/wordpress.md#wp9-the-argument-types-the-wordpress-stubs-declare)                                                               | Medium      | Low-Medium  |
 | WP3  | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own)                                               | Medium-High | Medium      |
 | WP6  | [Template parts](todo/wordpress.md#wp6-template-parts)                                                                                                                               | Medium      | Medium      |
-| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns) | Medium      | Medium      |
 | WP5  | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types)                                                                           | Medium-High | Medium-High |
 | WP8  | [Sage view composers](todo/wordpress.md#wp8-sage-view-composers)                                                                                                                     | Medium      | Medium      |
 | WP10 | [Hook docblocks that do not match the call](todo/wordpress.md#wp10-hook-docblocks-that-do-not-match-the-call) (depends on WP5)                                                       | Low-Medium  | Medium      |
@@ -310,7 +308,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T59  | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved)                                                                                                                      | Medium     | Medium      |
 | C13  | [`filter_var_array()` and `filter_input_array()` are untyped, `filter_var()` only partly](todo/completion.md#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly)                                         | Medium     | Medium      |
 | T74  | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it)                                                            | Medium     | Medium-High |
-| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns) | Medium | Medium |
 | T75  | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body)                                                                                  | Low-Medium | Medium      |
 | T72  | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)                                                                                | Medium     | Medium      |
 | D23  | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it)                                              | Low-Medium | Medium      |

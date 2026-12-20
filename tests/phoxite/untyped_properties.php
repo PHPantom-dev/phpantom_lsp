@@ -50,8 +50,8 @@ namespace Tests {
         public function testIt(): void {
             assertType('App\\Clock', $this->clock);
             assertType('int', $this->clock->now());
-            assertType('App\\Mailer&PHPUnit\\Framework\\MockObject\\MockObject', $this->mailer); // SKIP: an untyped property is not typed from a call assigned to it
-            assertType('bool', $this->mailer->send('a')); // SKIP: an untyped property is not typed from a call assigned to it
+            assertType('App\\Mailer&PHPUnit\\Framework\\MockObject\\MockObject', $this->mailer);
+            assertType('bool', $this->mailer->send('a'));
             // Assigned in another test method.
             assertType('App\\Clock', $this->later);
             // A declared type wins.

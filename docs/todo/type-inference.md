@@ -803,20 +803,20 @@ declares in `FileFacts::declares_names`.
 
 ```php
 class ClockTest extends TestCase {
-    private $mailer;
     private $columns = [];
     private $title = 'Untitled';
+    private $count;
 
-    protected function setUp(): void {
-        $this->mailer = $this->createMock(Mailer::class);
-    }
     public function add(Clock $clock): void {
         $this->columns[] = $clock;
     }
+    protected function setUp(): void {
+        $this->count = $this->countRows();
+    }
     public function testIt(): void {
-        $this->mailer;   // nothing; Mailer&MockObject
         $this->columns;  // array; list<Clock>
         $this->title;    // nothing; string
+        $this->count;    // nothing; int
     }
 }
 ```
@@ -825,19 +825,19 @@ class ClockTest extends TestCase {
 types a property that declares no type from the `$this->prop = …`
 assignments in the class's methods, but only when the value is
 `new Foo`, a typed parameter, or an array literal, because it runs at
-parse time with no resolver. A method call, a function call, an element
-appended or written under a key (`$this->prop[] = $x`,
-`$this->prop['k'] = $x`), and the declared default all go unread, so the
-most common setup in a test case (a mock assigned in `setUp()`) leaves the
-property untyped everywhere else. Record the assigned expressions at parse
-time and resolve them lazily on first read, through the shared resolver,
-unioned with the default's type. A `null` default only joins a union that
-has other members, so `private $x = null;` assigned a `Foo` reads as
-`?Foo`, not `null`. A default is also what a lookup table holds:
+parse time with no resolver. A read of such a property also takes the
+classes its class's methods assign it, resolved lazily through the shared
+walker (`forward_walk/property_assignments.rs`), so a mock assigned in
+`setUp()` is already typed. What is still missed is every value that is
+not an object: a call returning a scalar or an array, an element appended
+or written under a key (`$this->prop[] = $x`, `$this->prop['k'] = $x`), and
+the declared default. Extend the lazy reading to those, unioned with the
+default's type. A `null` default only joins a union that has other
+members, so `private $x = null;` assigned a `Foo` reads as `?Foo`, not
+`null`. A default is also what a lookup table holds:
 `protected $helpers = ['pay' => Gateway::class, …]` read as
 `app($this->helpers[$type])` should give the union of those classes.
-Found by Phoxite's `phpunit_set_up_fields`,
-`properties_filled_element_by_element` and
+Found by Phoxite's `properties_filled_element_by_element` and
 `the_container_makes_what_a_class_string_names`; the ported cases in
 `tests/phoxite/resolver_chains.php` and
 `tests/phoxite/untyped_properties.php` are skipped for this.
@@ -848,8 +848,7 @@ by running the normal body analysis over `__construct`, so method and
 function calls resolve (`crates/mir-analyzer/src/db/inferred_types.rs`
 `inferred_property_type_demand`, read in `src/expr/objects.rs`
 `effective_property_ty`). A property assigned on only one branch gets
-nothing. It reads only the constructor; this item still needs `setUp()`
-and the other methods, element writes and the default.
+nothing.
 
 ---
 
@@ -2311,44 +2310,3 @@ the class's own code writes.
 
 The SKIPs are in `tests/phpstan_nsrt/method-call-preserved-properties.php`.
 
----
-
-## T133. A property declared with no class is not typed from what its class assigns
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-abstract class WC_Email {
-    /** @var object|bool */
-    public $object;
-}
-
-class WC_Email_Customer_Completed_Order extends WC_Email {
-    public function trigger($order_id, $order = false) {
-        if (is_a($order, 'WC_Order')) {
-            $this->object = $order;
-        }
-    }
-    public function get_content_html() {
-        return wc_get_template_html($this->template_html, ['order' => $this->object]);
-        // $this->object: object|bool, should be WC_Order
-    }
-}
-```
-
-A property whose declared type names no class (`object`, `mixed`,
-`object|bool`) reads as that declared type everywhere outside the method
-that assigned it. Every WooCommerce email declares `$object` this way and
-sets it to the order in `trigger()`, so the `$order` its template gets
-from `wc_get_template_html()` has no members: no completion, hover or
-go-to-definition on `$order->get_billing_first_name()`. Where a read of
-such a property finds no class, add the classes the reading class (and its
-ancestors) assign to it, worked out through the shared resolver. A
-declared class always wins, and a property assigned no object keeps its
-declared type. This is T74's lazy assignment reading extended to a
-declared type too vague to complete on; build the two together.
-
-Tusk PHP does this for the template's arguments only
-(`internal/framework/wordpress/templates.go`, `assignedPropertyType`). It
-fails two cases of Tusk's WooCommerce benchmark
-(`def.template-arg-variable`, `completion.template-arg-members`).

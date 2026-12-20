@@ -2038,6 +2038,11 @@ function runDemoAssertions(): void
     $found = $repoRef->findById(1);
     assert($found instanceof Scaffolding\Pen, 'Scaffolding\ScaffoldingUntypedRepo::findById() must return Scaffolding\Pen');
 
+    // ── A property declared with no class takes what its methods assign ─
+    $loose = new LooselyDeclaredPropertyDemo();
+    $loose->pick(new Scaffolding\Pen());
+    assert($loose->current() instanceof Scaffolding\Pen, 'LooselyDeclaredPropertyDemo::pick() must store a Scaffolding\Pen');
+
     // ── Deep variable chain ────────────────────────────────────────────
     $chainBrush = new Scaffolding\Brush();
     $chainCanvas = $chainBrush->getCanvas();

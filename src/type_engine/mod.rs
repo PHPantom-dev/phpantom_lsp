@@ -135,16 +135,19 @@ pub(crate) enum BoundedInference {
     Include = 2,
     /// Walking one body for the objects it calls methods on.
     ObjectCalls = 3,
+    /// Reading the methods that assign a property for the classes they
+    /// assign it.
+    PropertyAssignments = 4,
 }
 
 /// How deep each [`BoundedInference`] kind is nested on this thread,
 /// indexed by kind.
-type InferenceDepths = [u8; 4];
+type InferenceDepths = [u8; 5];
 
 thread_local! {
     /// The nesting depth of every [`BoundedInference`] kind on this thread.
     static INFERENCE_DEPTHS: std::cell::Cell<InferenceDepths> =
-        const { std::cell::Cell::new([0; 4]) };
+        const { std::cell::Cell::new([0; 5]) };
 
     /// Bumped whenever an inference is cut short (by a depth cap or the
     /// cycle guard) or is answered from a memo entry that was. A frame
@@ -402,21 +405,21 @@ mod memo_tests {
     #[test]
     fn answers_cut_at_incomparable_depths_are_kept_side_by_side() {
         let mut answers = Vec::new();
-        cut(1, [2, 1, 0, 0]).add_to(&mut answers);
-        cut(2, [1, 2, 0, 0]).add_to(&mut answers);
-        assert_eq!(served(&answers, [2, 1, 0, 0]), Some(1));
-        assert_eq!(served(&answers, [1, 2, 0, 0]), Some(2));
-        assert_eq!(served(&answers, [1, 1, 0, 0]), None);
+        cut(1, [2, 1, 0, 0, 0]).add_to(&mut answers);
+        cut(2, [1, 2, 0, 0, 0]).add_to(&mut answers);
+        assert_eq!(served(&answers, [2, 1, 0, 0, 0]), Some(1));
+        assert_eq!(served(&answers, [1, 2, 0, 0, 0]), Some(2));
+        assert_eq!(served(&answers, [1, 1, 0, 0, 0]), None);
     }
 
     #[test]
     fn an_answer_replaces_the_ones_it_serves_every_caller_of() {
         let mut answers = Vec::new();
-        cut(1, [2, 1, 0, 0]).add_to(&mut answers);
-        cut(2, [1, 2, 0, 0]).add_to(&mut answers);
-        cut(3, [1, 1, 0, 0]).add_to(&mut answers);
+        cut(1, [2, 1, 0, 0, 0]).add_to(&mut answers);
+        cut(2, [1, 2, 0, 0, 0]).add_to(&mut answers);
+        cut(3, [1, 1, 0, 0, 0]).add_to(&mut answers);
         assert_eq!(answers.len(), 1);
-        assert_eq!(served(&answers, [2, 1, 0, 0]), Some(3));
+        assert_eq!(served(&answers, [2, 1, 0, 0, 0]), Some(3));
 
         let uncut = Memoized {
             value: 4,
@@ -424,6 +427,6 @@ mod memo_tests {
         };
         uncut.add_to(&mut answers);
         assert_eq!(answers.len(), 1);
-        assert_eq!(served(&answers, [0, 0, 0, 0]), Some(4));
+        assert_eq!(served(&answers, [0, 0, 0, 0, 0]), Some(4));
     }
 }

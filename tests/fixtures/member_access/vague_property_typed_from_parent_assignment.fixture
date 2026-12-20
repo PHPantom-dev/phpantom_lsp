@@ -1,0 +1,59 @@
+// test: a property declared as mixed reads the classes the reading class and its parents assign it
+// feature: completion
+// expect: send(
+// expect: post(
+// expect_absent: unrelated(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Courier
+{
+    public function post(): void {}
+}
+
+class Stranger
+{
+    public function unrelated(): void {}
+}
+
+class Base
+{
+    /** @var mixed */
+    protected $transport;
+
+    protected function boot(): void
+    {
+        $this->transport = $this->makeMailer();
+    }
+
+    private function makeMailer(): Mailer
+    {
+        return new Mailer();
+    }
+}
+
+class Child extends Base
+{
+    public function useCourier(Courier $courier): void
+    {
+        $this->transport = $courier;
+    }
+
+    public function run(): void
+    {
+        $this->transport-><>
+    }
+}
+
+class Unrelated extends Base
+{
+    public function other(): void
+    {
+        $this->transport = new Stranger();
+    }
+}

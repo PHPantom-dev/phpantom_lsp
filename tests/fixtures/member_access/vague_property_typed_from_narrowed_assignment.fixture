@@ -1,0 +1,31 @@
+// test: a property declared as object|bool reads the class its subclass assigns it
+// feature: completion
+// expect: get_billing_first_name(
+---
+<?php
+
+class WC_Order
+{
+    public function get_billing_first_name(): string { return ''; }
+}
+
+abstract class WC_Email
+{
+    /** @var object|bool */
+    public $object;
+}
+
+class WC_Email_Customer_Completed_Order extends WC_Email
+{
+    public function trigger($order_id, $order = false)
+    {
+        if (is_a($order, 'WC_Order')) {
+            $this->object = $order;
+        }
+    }
+
+    public function get_content_html()
+    {
+        $this->object-><>
+    }
+}

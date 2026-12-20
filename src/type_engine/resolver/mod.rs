@@ -632,15 +632,35 @@ fn resolve_property_chain_subject(
     };
     let mut arc_results: Vec<Arc<ClassInfo>> = Vec::new();
     let mut hints: Vec<PhpType> = Vec::new();
-    for (cls, hint) in property_hints() {
-        let resolved = super::type_resolution::type_hint_to_classes_typed(
-            &hint,
-            &cls.fqn(),
-            all_classes,
-            class_loader,
-        );
-        hints.push(hint);
-        ClassInfo::extend_unique_arc(&mut arc_results, resolved);
+    for cls in &base_arcs {
+        for property in &names {
+            let hint = resolve_property_read_type(cls, property, ctx.current_class, class_loader);
+            let resolved = match &hint {
+                Some(hint) => super::type_resolution::type_hint_to_classes_typed(
+                    hint,
+                    &cls.fqn(),
+                    all_classes,
+                    class_loader,
+                ),
+                None => Vec::new(),
+            };
+            if resolved.is_empty() {
+                let assigned =
+                    crate::type_engine::variable::forward_walk::assigned_classes_of_vague_property(
+                        ctx.file.backend,
+                        cls,
+                        property,
+                        hint.as_ref(),
+                        class_loader,
+                    );
+                ClassInfo::extend_unique_arc(
+                    &mut arc_results,
+                    ResolvedType::into_arced_classes(assigned),
+                );
+            }
+            hints.extend(hint);
+            ClassInfo::extend_unique_arc(&mut arc_results, resolved);
+        }
     }
 
     // ── `class-string<T>` unwrapping for `prop::` access ────

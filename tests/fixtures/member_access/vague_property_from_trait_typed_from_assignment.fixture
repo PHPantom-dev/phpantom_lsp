@@ -1,0 +1,31 @@
+// test: a property a trait declares with no class reads the class its user assigns it
+// feature: completion
+// expect: handle(
+---
+<?php
+
+class Handler
+{
+    public function handle(): void {}
+}
+
+trait HasHandler
+{
+    /** @var object */
+    protected $handler;
+}
+
+class Dispatcher
+{
+    use HasHandler;
+
+    public function boot(): void
+    {
+        $this->handler = new Handler();
+    }
+
+    public function run(): void
+    {
+        $this->handler-><>
+    }
+}

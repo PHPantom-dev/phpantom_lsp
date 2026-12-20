@@ -245,7 +245,12 @@ pub(crate) fn body_inference_context() -> u64 {
     use std::hash::{Hash, Hasher};
 
     let depth = body_infer_depth();
-    if depth == 0 && DECLARATION_ARGS.with(|frames| frames.borrow().is_empty()) {
+    let property_assignments =
+        crate::type_engine::variable::forward_walk::property_assignments_in_progress();
+    if depth == 0
+        && property_assignments.is_none()
+        && DECLARATION_ARGS.with(|frames| frames.borrow().is_empty())
+    {
         return 0;
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -262,6 +267,7 @@ pub(crate) fn body_inference_context() -> u64 {
     visited.hash(&mut hasher);
     BODY_INFER_ARGS.with(|cell| cell.borrow().hash(&mut hasher));
     DECLARATION_ARGS.with(|cell| cell.borrow().hash(&mut hasher));
+    property_assignments.hash(&mut hasher);
     // Never `0`, which stands for "no inference running".
     hasher.finish() | 1
 }
@@ -541,6 +547,7 @@ pub(crate) struct TypeEngineCaches {
     _closure_return: crate::type_engine::variable::rhs_resolution::ClosureReturnMemoGuard,
     _closure_text: super::closure_returns::ClosureTextMemoGuard,
     _include: crate::type_engine::variable::forward_walk::IncludeMemoGuard,
+    _property_assignments: crate::type_engine::variable::forward_walk::PropertyAssignmentMemoGuard,
     _form_request_rules: crate::laravel::RulesMemoGuard,
 }
 
@@ -582,6 +589,7 @@ pub(super) fn infer_afresh<T>(
         crate::type_engine::SetAside::new(&DECLARATION_ARGS),
         super::out_param::set_out_types_aside(),
         crate::type_engine::variable::forward_walk::set_includes_aside(),
+        crate::type_engine::variable::forward_walk::set_property_assignments_aside(),
     );
     infer()
 }
@@ -598,6 +606,8 @@ fn type_engine_caches(scope: MemoScope) -> TypeEngineCaches {
         ),
         _closure_text: super::closure_returns::with_closure_text_memo(scope),
         _include: crate::type_engine::variable::forward_walk::with_include_memo(scope),
+        _property_assignments:
+            crate::type_engine::variable::forward_walk::with_property_assignment_memo(scope),
         _form_request_rules: crate::laravel::with_rules_memo(scope),
     }
 }
