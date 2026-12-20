@@ -1941,17 +1941,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T133. A property declared with no class is not typed from what its class assigns
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -2796,17 +2785,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T133. A property declared with no class is not typed from what its class assigns
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3493,20 +3471,20 @@ declares in <code>FileFacts::declares_names</code>.</p>
 <h2 id="t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it">T74. An untyped property is only typed from some of what is assigned to it<a class="headerlink" href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">class ClockTest extends TestCase {</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    private $mailer;</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    private $columns = [];</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    private $title = 'Untitled';</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    private $columns = [];</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    private $title = 'Untitled';</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    private $count;</span>
 <a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">    protected function setUp(): void {</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">        $this-&gt;mailer = $this-&gt;createMock(Mailer::class);</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">    public function add(Clock $clock): void {</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">        $this-&gt;columns[] = $clock;</span>
 <a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">    }</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">    public function add(Clock $clock): void {</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">        $this-&gt;columns[] = $clock;</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">    protected function setUp(): void {</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">        $this-&gt;count = $this-&gt;countRows();</span>
 <a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="x">    }</span>
 <a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a><span class="x">    public function testIt(): void {</span>
-<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="x">        $this-&gt;mailer;   // nothing; Mailer&amp;MockObject</span>
-<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="x">        $this-&gt;columns;  // array; list&lt;Clock&gt;</span>
-<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a><span class="x">        $this-&gt;title;    // nothing; string</span>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="x">        $this-&gt;columns;  // array; list&lt;Clock&gt;</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="x">        $this-&gt;title;    // nothing; string</span>
+<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a><span class="x">        $this-&gt;count;    // nothing; int</span>
 <a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a><span class="x">    }</span>
 <a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a><span class="x">}</span>
 </code></pre></div>
@@ -3514,19 +3492,19 @@ declares in <code>FileFacts::declares_names</code>.</p>
 types a property that declares no type from the <code>$this-&gt;prop = …</code>
 assignments in the class's methods, but only when the value is
 <code>new Foo</code>, a typed parameter, or an array literal, because it runs at
-parse time with no resolver. A method call, a function call, an element
-appended or written under a key (<code>$this-&gt;prop[] = $x</code>,
-<code>$this-&gt;prop['k'] = $x</code>), and the declared default all go unread, so the
-most common setup in a test case (a mock assigned in <code>setUp()</code>) leaves the
-property untyped everywhere else. Record the assigned expressions at parse
-time and resolve them lazily on first read, through the shared resolver,
-unioned with the default's type. A <code>null</code> default only joins a union that
-has other members, so <code>private $x = null;</code> assigned a <code>Foo</code> reads as
-<code>?Foo</code>, not <code>null</code>. A default is also what a lookup table holds:
+parse time with no resolver. A read of such a property also takes the
+classes its class's methods assign it, resolved lazily through the shared
+walker (<code>forward_walk/property_assignments.rs</code>), so a mock assigned in
+<code>setUp()</code> is already typed. What is still missed is every value that is
+not an object: a call returning a scalar or an array, an element appended
+or written under a key (<code>$this-&gt;prop[] = $x</code>, <code>$this-&gt;prop['k'] = $x</code>), and
+the declared default. Extend the lazy reading to those, unioned with the
+default's type. A <code>null</code> default only joins a union that has other
+members, so <code>private $x = null;</code> assigned a <code>Foo</code> reads as <code>?Foo</code>, not
+<code>null</code>. A default is also what a lookup table holds:
 <code>protected $helpers = ['pay' =&gt; Gateway::class, …]</code> read as
 <code>app($this-&gt;helpers[$type])</code> should give the union of those classes.
-Found by Phoxite's <code>phpunit_set_up_fields</code>,
-<code>properties_filled_element_by_element</code> and
+Found by Phoxite's <code>properties_filled_element_by_element</code> and
 <code>the_container_makes_what_a_class_string_names</code>; the ported cases in
 <code>tests/phoxite/resolver_chains.php</code> and
 <code>tests/phoxite/untyped_properties.php</code> are skipped for this.</p>
@@ -3536,8 +3514,7 @@ by running the normal body analysis over <code>__construct</code>, so method and
 function calls resolve (<code>crates/mir-analyzer/src/db/inferred_types.rs</code>
 <code>inferred_property_type_demand</code>, read in <code>src/expr/objects.rs</code>
 <code>effective_property_ty</code>). A property assigned on only one branch gets
-nothing. It reads only the constructor; this item still needs <code>setUp()</code>
-and the other methods, element writes and the default.</p>
+nothing.</p>
 <hr />
 <h2 id="t75-a-function-that-calls-itself-returns-nothing-from-its-body">T75. A function that calls itself returns nothing from its body<a class="headerlink" href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -4736,41 +4713,6 @@ assigned class, an <code>init()</code> assigning <code>1</code> leaves <code>1</
 called method and keeps the type its walk ends with for a property only
 the class's own code writes.</p>
 <p>The SKIPs are in <code>tests/phpstan_nsrt/method-call-preserved-properties.php</code>.</p>
-<hr />
-<h2 id="t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns">T133. A property declared with no class is not typed from what its class assigns<a class="headerlink" href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="x">abstract class WC_Email {</span>
-<a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a><span class="x">    /** @var object|bool */</span>
-<a id="__codelineno-63-3" name="__codelineno-63-3" href="#__codelineno-63-3"></a><span class="x">    public $object;</span>
-<a id="__codelineno-63-4" name="__codelineno-63-4" href="#__codelineno-63-4"></a><span class="x">}</span>
-<a id="__codelineno-63-5" name="__codelineno-63-5" href="#__codelineno-63-5"></a>
-<a id="__codelineno-63-6" name="__codelineno-63-6" href="#__codelineno-63-6"></a><span class="x">class WC_Email_Customer_Completed_Order extends WC_Email {</span>
-<a id="__codelineno-63-7" name="__codelineno-63-7" href="#__codelineno-63-7"></a><span class="x">    public function trigger($order_id, $order = false) {</span>
-<a id="__codelineno-63-8" name="__codelineno-63-8" href="#__codelineno-63-8"></a><span class="x">        if (is_a($order, 'WC_Order')) {</span>
-<a id="__codelineno-63-9" name="__codelineno-63-9" href="#__codelineno-63-9"></a><span class="x">            $this-&gt;object = $order;</span>
-<a id="__codelineno-63-10" name="__codelineno-63-10" href="#__codelineno-63-10"></a><span class="x">        }</span>
-<a id="__codelineno-63-11" name="__codelineno-63-11" href="#__codelineno-63-11"></a><span class="x">    }</span>
-<a id="__codelineno-63-12" name="__codelineno-63-12" href="#__codelineno-63-12"></a><span class="x">    public function get_content_html() {</span>
-<a id="__codelineno-63-13" name="__codelineno-63-13" href="#__codelineno-63-13"></a><span class="x">        return wc_get_template_html($this-&gt;template_html, ['order' =&gt; $this-&gt;object]);</span>
-<a id="__codelineno-63-14" name="__codelineno-63-14" href="#__codelineno-63-14"></a><span class="x">        // $this-&gt;object: object|bool, should be WC_Order</span>
-<a id="__codelineno-63-15" name="__codelineno-63-15" href="#__codelineno-63-15"></a><span class="x">    }</span>
-<a id="__codelineno-63-16" name="__codelineno-63-16" href="#__codelineno-63-16"></a><span class="x">}</span>
-</code></pre></div>
-<p>A property whose declared type names no class (<code>object</code>, <code>mixed</code>,
-<code>object|bool</code>) reads as that declared type everywhere outside the method
-that assigned it. Every WooCommerce email declares <code>$object</code> this way and
-sets it to the order in <code>trigger()</code>, so the <code>$order</code> its template gets
-from <code>wc_get_template_html()</code> has no members: no completion, hover or
-go-to-definition on <code>$order-&gt;get_billing_first_name()</code>. Where a read of
-such a property finds no class, add the classes the reading class (and its
-ancestors) assign to it, worked out through the shared resolver. A
-declared class always wins, and a property assigned no object keeps its
-declared type. This is T74's lazy assignment reading extended to a
-declared type too vague to complete on; build the two together.</p>
-<p>Tusk PHP does this for the template's arguments only
-(<code>internal/framework/wordpress/templates.go</code>, <code>assignedPropertyType</code>). It
-fails two cases of Tusk's WooCommerce benchmark
-(<code>def.template-arg-variable</code>, <code>completion.template-arg-members</code>).</p>
 
 
 
