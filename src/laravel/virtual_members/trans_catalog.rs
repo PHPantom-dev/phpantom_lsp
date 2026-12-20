@@ -272,11 +272,12 @@ impl Backend {
                 }
             }
         }
-        // A new language file can be open before it exists on disk. The
-        // nonblocking snapshot is safe while the workspace index resolves types.
+        // A new language file can be open before it exists on disk. Listing the
+        // parsed URIs neither waits for the workspace index nor runs the type
+        // engine, so it is safe under the build lock.
         if let Some(root) = app_root {
             let root_uri = crate::util::path_to_uri(&root);
-            for (uri, _) in self.user_file_symbol_maps_nonblocking() {
+            for uri in self.user_file_uris_unconfirmed() {
                 let Some((locale, group)) = app_lang_locale_and_group(&root_uri, &uri) else {
                     continue;
                 };

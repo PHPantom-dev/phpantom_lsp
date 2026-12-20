@@ -85,13 +85,12 @@ impl Backend {
         self.user_file_symbol_maps_matching(None)
     }
 
-    #[cfg(any(feature = "laravel", feature = "yii"))]
     /// Like [`user_file_symbol_maps`], but never blocks on (or
-    /// triggers) workspace indexing — it snapshots whatever is already
-    /// parsed. For callers that can run inside the workspace index
-    /// itself (the Laravel config-tree build is reached from
-    /// `find_or_load_class` and from the blade injected-vars refresh),
-    /// where ensuring the index would re-enter its own lock.
+    /// triggers) workspace indexing. It snapshots whatever is already
+    /// parsed. It still confirms what DQL names, which runs the type
+    /// engine, so a build that the type engine itself can ask for must
+    /// not take it.
+    #[cfg(feature = "yii")]
     pub(crate) fn user_file_symbol_maps_nonblocking(&self) -> Vec<(String, Arc<SymbolMap>)> {
         self.user_file_symbol_maps_matching(None)
     }
@@ -114,6 +113,18 @@ impl Backend {
         self.ensure_workspace_index_ready_for_request();
         let candidate_uris = self.reference_candidate_uris_for_methods(names);
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
+    }
+
+    /// The URIs of the parsed user files, without confirming anything
+    /// about them.  For the builds that the type engine can ask for.
+    /// Confirming what a file's DQL names runs the type engine, which may
+    /// ask for the very thing being built.
+    #[cfg(feature = "laravel")]
+    pub(crate) fn user_file_uris_unconfirmed(&self) -> Vec<String> {
+        self.parsed_user_files(None)
+            .into_iter()
+            .map(|(uri, _)| uri)
+            .collect()
     }
 
     /// Like [`user_file_symbol_maps_for_reference_keys`], but never
@@ -141,22 +152,7 @@ impl Backend {
         if let Some(uris) = candidate_uris {
             self.wake_dormant_files(uris.iter().map(|uri| &**uri));
         }
-        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
-        let maps = self.files.read();
-        let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
-            let map = state.symbol_map.as_ref()?;
-            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
-                .then(|| (uri.clone(), Arc::clone(map)))
-        };
-        let mut snapshot: Vec<(String, Arc<SymbolMap>)> = match candidate_uris {
-            Some(uris) => uris
-                .iter()
-                .filter_map(|uri| maps.get_key_value(uri.as_ref()))
-                .filter_map(snapshot_entry)
-                .collect(),
-            None => maps.iter().filter_map(snapshot_entry).collect(),
-        };
-        drop(maps);
+        let mut snapshot = self.parsed_user_files(candidate_uris);
         // Confirming what a file's DQL names runs the type engine, which
         // reads `files`, so it waits for the lock to be released.
         for (uri, map) in &mut snapshot {
@@ -165,6 +161,29 @@ impl Backend {
             }
         }
         snapshot
+    }
+
+    /// The user files that have been parsed, limited to `candidate_uris`
+    /// when given, with their symbol maps as published.
+    fn parsed_user_files(
+        &self,
+        candidate_uris: Option<&HashSet<Arc<str>>>,
+    ) -> Vec<(String, Arc<SymbolMap>)> {
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        let maps = self.files.read();
+        let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
+            let map = state.symbol_map.as_ref()?;
+            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
+                .then(|| (uri.clone(), Arc::clone(map)))
+        };
+        match candidate_uris {
+            Some(uris) => uris
+                .iter()
+                .filter_map(|uri| maps.get_key_value(uri.as_ref()))
+                .filter_map(snapshot_entry)
+                .collect(),
+            None => maps.iter().filter_map(snapshot_entry).collect(),
+        }
     }
 
     pub(super) fn reference_file_content(&self, uri: &str) -> Option<String> {
