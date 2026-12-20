@@ -48,7 +48,7 @@ pub(crate) use call_site_returns::{
     return_type as call_site_return_type,
 };
 #[cfg(feature = "wordpress")]
-pub(crate) use callbacks::{callable_parameters, emit_callback_entry_spans};
+pub(crate) use callbacks::{callable_parameters, compares_callback, emit_callback_entry_spans};
 #[cfg(feature = "wordpress")]
 pub(crate) use hook_spans::hook_span;
 #[cfg(feature = "wordpress")]

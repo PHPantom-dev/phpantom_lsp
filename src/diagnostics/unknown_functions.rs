@@ -136,8 +136,10 @@ impl Backend {
             // `@see` legally carries URIs, prose, and naming suggestions in
             // addition to FQSENs, so a target that resolves to nothing is
             // not an error.  PHPUnit coverage metadata shares the emitter
-            // but clears the flag, so `@covers` is still checked.
-            if is_docblock_reference {
+            // but clears the flag, so `@covers` is still checked.  Likewise
+            // a string a function only compares with the callbacks it holds
+            // need not name a function that exists.
+            if is_docblock_reference || callback == Some(CallbackOrigin::Compared) {
                 continue;
             }
 

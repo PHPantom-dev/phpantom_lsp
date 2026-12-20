@@ -154,11 +154,15 @@ pub(super) fn export_span(
                 candidate_symbols: Vec::new(),
                 is_definition: *is_definition,
             });
-            // A Drupal callback may name an invokable class or a service.
+            // A Drupal callback may name an invokable class or a service,
+            // and a compared callback need not name a function that exists.
             if !is_definition
                 && function.is_none()
                 && !is_docblock_reference
-                && *callback != Some(CallbackOrigin::Drupal)
+                && !matches!(
+                    callback,
+                    Some(CallbackOrigin::Drupal | CallbackOrigin::Compared)
+                )
             {
                 output.diagnostics.push(ExportDiagnostic {
                     kind: ExportDiagnosticKind::UnresolvedFunction,

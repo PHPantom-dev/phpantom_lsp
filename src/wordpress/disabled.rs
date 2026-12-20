@@ -46,6 +46,10 @@ pub(crate) fn callable_parameters(_name: &str) -> &'static [(usize, &'static str
     &[]
 }
 
+pub(crate) fn compares_callback(_name: &str) -> bool {
+    false
+}
+
 pub(crate) fn emit_callback_entry_spans(
     _name: &str,
     _argument_list: &ArgumentList<'_>,

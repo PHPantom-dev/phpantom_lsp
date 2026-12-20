@@ -221,6 +221,29 @@ function run(array $rows): void {
     assert_eq!(messages, vec!["Function by_title() not found"]);
 }
 
+#[cfg(feature = "wordpress")]
+#[test]
+fn a_callback_wordpress_only_compares_may_name_no_function() {
+    let php = r#"<?php
+remove_action('woocommerce_before_main_content', 'woocommerce_output_content_wrapper', 10);
+remove_filter('the_content', 'acme_missing_filter');
+if (has_action('init', 'acme_missing_boot')) {}
+has_filter('the_title', 'acme_missing_title');
+add_action('init', 'acme_missing_hooked');
+"#;
+    let diagnostics = collect_diagnostics_with(
+        &Backend::new_test(),
+        php,
+        Backend::collect_unknown_function_diagnostics,
+    );
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .filter(|m| m.contains("woocommerce_") || m.contains("acme_"))
+        .collect();
+    assert_eq!(messages, vec!["Function acme_missing_hooked() not found"]);
+}
+
 /// The labels the completion at `inside` bytes into `needle` offers, and
 /// the text each one writes.
 async fn completions(

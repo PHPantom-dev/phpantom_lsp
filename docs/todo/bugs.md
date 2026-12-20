@@ -77,4 +77,26 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1166. `?T|null` as a callable's return type takes the `|null` into the return type
+
+**Impact: Low · Complexity: Low (upstream in mago)**
+
+```php
+/** @param Closure(int): ?Foo|null $callback */
+function f(?Closure $callback): void {}
+// docblock_missing_null: Documented type Closure(int): ?Foo|null for
+// $callback leaves out the null its native type ?Closure allows
+```
+
+PHPStan reads this as `(Closure(int): ?Foo)|null`, the way we already read
+`Closure(int): Foo|null`. `mago-phpdoc-syntax` 1.68's
+`parse_nullable_type` parses the type after `?` at full precedence, so
+`?Foo|null` becomes `?(Foo|null)` and the callable's return type takes the
+whole union. At the top level the two readings hold the same values; in a
+callable's return position they don't. Seen in PHPStan Source's
+`IssetabilityDescriptor::__construct()`.
+
+**Fix:** upstream, parse the nullable's inner type at postfix precedence.
+Until then, `convert()` in `src/php_type/parse.rs` can re-associate a
+callable return type that is a nullable union: keep `?Foo` as the return
+type and join the rest of the union outside the callable.

@@ -30,16 +30,18 @@ contributor even though it's short.
 
 ## Sprint 9 — Startup performance
 
-| #    | Item                                                                                                                                                                                       | Impact      | Complexity  |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------- |
-|      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                                 | —           | —           |
-|      | **Release 1.2.0**                                                                                                                                                                          |             |             |
+| #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns)           | Medium      | Medium      |
+| F103 | [Find References from a package declaration misses the packages that depend on it](todo/lsp-features.md#f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it) | Medium      | Low-Medium  |
+|      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings
 
 | #    | Item                                                                                                                                                                                                 | Impact     | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------- |
 |      | Clear [refactoring gate](todo/refactor.md)                                                                                                                                                           | —          | —           |
+| E11  | [Update the embedded phpstorm-stubs](todo/external-stubs.md#e11-update-the-embedded-phpstorm-stubs)                                                                                                  | Low-Medium | Low         |
 | D55  | [Implicitly nullable parameters are not reported](todo/diagnostics.md#d55-implicitly-nullable-parameters-are-not-reported)                                                                           | Medium     | Low         |
 | F98  | [Stub a new PHP file from its PSR-4 path](todo/lsp-features.md#f98-stub-a-new-php-file-from-its-psr-4-path)                                                                                          | Medium     | Low-Medium  |
 | F82  | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings)                                                                                                          | Medium     | Medium      |
@@ -148,18 +150,19 @@ ships, remove every row that names it.
 
 ## WordPress
 
-| #    | Item                                                                                                                                                   | Impact      | Complexity  |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------- |
-| WP9  | [The argument types the WordPress stubs declare](todo/wordpress.md#wp9-the-argument-types-the-wordpress-stubs-declare)                                 | Medium      | Low-Medium  |
-| WP3  | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own)                 | Medium-High | Medium      |
-| WP6  | [Template parts](todo/wordpress.md#wp6-template-parts)                                                                                                 | Medium      | Medium      |
-| WP5  | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types)                                             | Medium-High | Medium-High |
-| WP8  | [Sage view composers](todo/wordpress.md#wp8-sage-view-composers)                                                                                       | Medium      | Medium      |
-| WP10 | [Hook docblocks that do not match the call](todo/wordpress.md#wp10-hook-docblocks-that-do-not-match-the-call) (depends on WP5)                         | Low-Medium  | Medium      |
-| WP12 | [Constants `wp-config.php` defines keep the value of one install](todo/wordpress.md#wp12-constants-wp-configphp-defines-keep-the-value-of-one-install) | Low         | Low-Medium  |
-| WP11 | [`assertWPError()` and `assertNotWPError()` narrow](todo/wordpress.md#wp11-assertwperror-and-assertnotwperror-narrow)                                  | Low         | Low         |
-| WP14 | [`wp_parse_args()` of an object](todo/wordpress.md#wp14-wp_parse_args-of-an-object)                                                                    | Low         | Medium      |
-| WP16 | [Globals and the names WordPress registers](todo/wordpress.md#wp16-globals-and-the-names-wordpress-registers)                                          | Medium      | Medium      |
+| #    | Item                                                                                                                                                                                 | Impact      | Complexity  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------- |
+| WP9  | [The argument types the WordPress stubs declare](todo/wordpress.md#wp9-the-argument-types-the-wordpress-stubs-declare)                                                               | Medium      | Low-Medium  |
+| WP3  | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own)                                               | Medium-High | Medium      |
+| WP6  | [Template parts](todo/wordpress.md#wp6-template-parts)                                                                                                                               | Medium      | Medium      |
+| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns) | Medium      | Medium      |
+| WP5  | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types)                                                                           | Medium-High | Medium-High |
+| WP8  | [Sage view composers](todo/wordpress.md#wp8-sage-view-composers)                                                                                                                     | Medium      | Medium      |
+| WP10 | [Hook docblocks that do not match the call](todo/wordpress.md#wp10-hook-docblocks-that-do-not-match-the-call) (depends on WP5)                                                       | Low-Medium  | Medium      |
+| WP12 | [Constants `wp-config.php` defines keep the value of one install](todo/wordpress.md#wp12-constants-wp-configphp-defines-keep-the-value-of-one-install)                               | Low         | Low-Medium  |
+| WP11 | [`assertWPError()` and `assertNotWPError()` narrow](todo/wordpress.md#wp11-assertwperror-and-assertnotwperror-narrow)                                                                | Low         | Low         |
+| WP14 | [`wp_parse_args()` of an object](todo/wordpress.md#wp14-wp_parse_args-of-an-object)                                                                                                  | Low         | Medium      |
+| WP16 | [Globals and the names WordPress registers](todo/wordpress.md#wp16-globals-and-the-names-wordpress-registers)                                                                        | Medium      | Medium      |
 
 ## Drupal
 
@@ -197,18 +200,19 @@ ships, remove every row that names it.
 
 ## Magento
 
-| #    | Item                                                                                                                                        | Impact     | Complexity  |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------- |
-| MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests)                                        | Medium     | Medium      |
-| MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium     | Medium      |
-| MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites)                                   | Medium     | Medium      |
-| MG26 | [Events a model's event prefix fires](todo/magento.md#mg26-events-a-models-event-prefix-fires)                                              | Medium     | Medium      |
-| MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class)                       | Medium     | Medium-High |
-| MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses)                                                       | Low-Medium | Low         |
-| MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there)      | Low-Medium | Low-Medium  |
-| MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases)                                                                               | Low-Medium | Medium      |
-| MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads)             | Low        | Low         |
-| MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent)                                                                                    | Low        | Low         |
+| #    | Item                                                                                                                                                                                           | Impact     | Complexity  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------- |
+| MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests)                                                                                           | Medium     | Medium      |
+| MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init)                                                    | Medium     | Medium      |
+| MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites)                                                                                      | Medium     | Medium      |
+| MG26 | [Events a model's event prefix fires](todo/magento.md#mg26-events-a-models-event-prefix-fires)                                                                                                 | Medium     | Medium      |
+| MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class)                                                                          | Medium     | Medium-High |
+| MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses)                                                                                                          | Low-Medium | Low         |
+| MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there)                                                         | Low-Medium | Low-Medium  |
+| MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases)                                                                                                                                  | Low-Medium | Medium      |
+| MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads)                                                                | Low        | Low         |
+| MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent)                                                                                                                                       | Low        | Low         |
+| F103 | [Find References from a package declaration misses the packages that depend on it](todo/lsp-features.md#f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it) | Medium     | Low-Medium  |
 
 ## PHPUnit & Pest
 
@@ -240,6 +244,8 @@ ships, remove every row that names it.
 | BL28 | [A `$this` declared in a signature](todo/blade.md#bl28-a-this-declared-in-a-signature)                                                                                                                                     | Low-Medium | Low-Medium |
 | BL29 | [A Livewire component registered under an alias](todo/blade.md#bl29-a-livewire-component-registered-under-an-alias)                                                                                                        | Low-Medium | Low-Medium |
 | BL37 | [Variables a Filament page's `getViewData()` returns](todo/blade.md#bl37-variables-a-filament-pages-getviewdata-returns)                                                                                                   | Low-Medium | Low-Medium |
+| L97  | [Closure parameters Filament injects by name are untyped](todo/laravel.md#l97-closure-parameters-filament-injects-by-name-are-untyped)                                                                                     | Medium     | Medium     |
+| L98  | [Field names in Filament's `$get()` and `$set()`](todo/laravel.md#l98-field-names-in-filaments-get-and-set)                                                                                                                | Low-Medium | Medium     |
 | L8   | [`withSum`/`withAvg`/`withMin`/`withMax` aggregate properties](todo/laravel.md#l8-withsum-withavg-withmin-withmax-aggregate-properties)                                                                                    | Low-Medium | High       |
 | L45  | [`*_count` properties are offered on every relationship](todo/laravel.md#l45-_count-properties-are-offered-on-every-relationship)                                                                                          | Low-Medium | High       |
 | BL31 | [A signature type that does not parse](todo/blade.md#bl31-a-signature-type-that-does-not-parse)                                                                                                                            | Low        | Low        |
@@ -306,6 +312,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | T59  | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved)                                                                                                                      | Medium     | Medium      |
 | C13  | [`filter_var_array()` and `filter_input_array()` are untyped, `filter_var()` only partly](todo/completion.md#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly)                                         | Medium     | Medium      |
 | T74  | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it)                                                            | Medium     | Medium-High |
+| T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns) | Medium | Medium |
 | T75  | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body)                                                                                  | Low-Medium | Medium      |
 | T72  | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)                                                                                | Medium     | Medium      |
 | D23  | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it)                                              | Low-Medium | Medium      |

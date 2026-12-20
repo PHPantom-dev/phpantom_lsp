@@ -1137,6 +1137,57 @@ and a class without a constructor dispatched with arguments.
 
 ---
 
+## Filament
+
+#### L97. Closure parameters Filament injects by name are untyped
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+TextColumn::make('country')
+    ->getStateUsing(fn ($record) => $record->addresses->first());  // $record: nothing, should be Customer
+
+TextInput::make('slug')
+    ->afterStateUpdated(fn ($get, $set, $state) => …);             // $get, $set: nothing
+```
+
+Filament calls a configuration closure through `evaluate()`, which fills
+each parameter by its name (`resolveDefaultClosureDependencyForEvaluationByName()`,
+a `match` over literal names on each component, column, filter, action and
+schema class) or by its type. An untyped `$record`, `$state`, `$get`,
+`$set`, `$livewire`, `$component` or `$table` therefore has no type, though
+it is the most common way Filament's own docs and the demo app write them.
+Two parts:
+
+- Read the `match` arms statically for the class the closure is passed to
+  (the receiver of the call), through the shared resolver, so `$get` is
+  `Get`, `$livewire` the Livewire component and `$record` `Model|array|null`.
+  This holds for any package that copies the pattern.
+- Narrow `$record` to the resource's model: the `protected static ?string
+  $model = Order::class` of the resource the code belongs to, reached from
+  a resource, its pages (`$resource`), a relation manager (its relationship
+  on the owner's model), or a table or form class the resource's `table()`
+  or `form()` calls. Stop at one resource: pages naming each other's
+  `$resource` must not recurse.
+
+Tusk PHP built both (6a36cd3, dcb4841). Its Filament benchmark suite has
+no case for them yet; expect one.
+
+#### L98. Field names in Filament's `$get()` and `$set()`
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+DatePicker::make('startDate'),
+DatePicker::make('endDate')
+    ->minDate(fn (Get $get) => $get('startDate'));   // no completion, no go to definition
+```
+
+The path given to a `Get` or `Set` utility names a field of the same form:
+the first argument of a `make()` call in the schema. Complete those names,
+go to the `make()` call, and follow `../` steps out of a repeater to the
+enclosing schema. Tusk PHP does this within the file (1254a28).
+
 ## Test suites and benchmarks
 
 No outstanding items.

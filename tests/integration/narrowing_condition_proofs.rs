@@ -5429,3 +5429,40 @@ function f($key): void {
         &[("$empty", "''"), ("$rest", "int|non-empty-string")],
     );
 }
+
+/// An `array-key` is accepted where a `string` is expected, and ruling out
+/// `''` must not take that away.
+#[test]
+fn an_array_key_without_the_empty_string_is_still_accepted_as_a_string() {
+    let php = r#"<?php
+declare(strict_types=1);
+function takesString(string $s): void {}
+/** @param array-key $key */
+function f($key): void {
+    if ($key === '') {
+        return;
+    }
+    takesString($key);
+    if ($key !== '') {
+        takesString($key);
+    }
+}
+/** @param mixed[] $map */
+function g(array $map): void {
+    foreach ($map as $key => $_) {
+        if (str_contains($key, '::')) {
+            $name = 'method';
+        } else {
+            $name = $key;
+        }
+        if ($name === '') {
+            throw new \Exception();
+        }
+        takesString($name);
+    }
+}
+"#;
+    let backend = create_test_backend();
+    let errors = argument_type_errors(&backend, "file:///array_key_string.php", php);
+    assert!(errors.is_empty(), "expected no mismatch, got: {errors:?}");
+}

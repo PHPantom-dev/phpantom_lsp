@@ -2310,3 +2310,45 @@ called method and keeps the type its walk ends with for a property only
 the class's own code writes.
 
 The SKIPs are in `tests/phpstan_nsrt/method-call-preserved-properties.php`.
+
+---
+
+## T133. A property declared with no class is not typed from what its class assigns
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+abstract class WC_Email {
+    /** @var object|bool */
+    public $object;
+}
+
+class WC_Email_Customer_Completed_Order extends WC_Email {
+    public function trigger($order_id, $order = false) {
+        if (is_a($order, 'WC_Order')) {
+            $this->object = $order;
+        }
+    }
+    public function get_content_html() {
+        return wc_get_template_html($this->template_html, ['order' => $this->object]);
+        // $this->object: object|bool, should be WC_Order
+    }
+}
+```
+
+A property whose declared type names no class (`object`, `mixed`,
+`object|bool`) reads as that declared type everywhere outside the method
+that assigned it. Every WooCommerce email declares `$object` this way and
+sets it to the order in `trigger()`, so the `$order` its template gets
+from `wc_get_template_html()` has no members: no completion, hover or
+go-to-definition on `$order->get_billing_first_name()`. Where a read of
+such a property finds no class, add the classes the reading class (and its
+ancestors) assign to it, worked out through the shared resolver. A
+declared class always wins, and a property assigned no object keeps its
+declared type. This is T74's lazy assignment reading extended to a
+declared type too vague to complete on; build the two together.
+
+Tusk PHP does this for the template's arguments only
+(`internal/framework/wordpress/templates.go`, `assignedPropertyType`). It
+fails two cases of Tusk's WooCommerce benchmark
+(`def.template-arg-variable`, `completion.template-arg-members`).

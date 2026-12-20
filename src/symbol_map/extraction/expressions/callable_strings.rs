@@ -104,10 +104,14 @@ pub(super) fn emit_callable_argument_spans(
         [] => crate::wordpress::callable_parameters(name),
         parameters => parameters,
     };
+    let compared = crate::wordpress::compares_callback(name);
     for &(index, parameter) in parameters {
         if let Some(argument) = argument_at(argument_list, index, parameter.as_bytes())
-            && let Some(span) = callable_function_span(argument, content)
+            && let Some(mut span) = callable_function_span(argument, content)
         {
+            if compared && let SymbolKind::FunctionCall { callback, .. } = &mut span.kind {
+                *callback = Some(CallbackOrigin::Compared);
+            }
             spans.push(span);
         }
     }

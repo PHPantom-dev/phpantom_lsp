@@ -52,6 +52,11 @@ const CALLABLE_PARAMETERS: &[(&str, &[(usize, &str)])] = &[
     ("wp_embed_register_handler", &[(2, "callback")]),
 ];
 
+/// The functions in [`CALLABLE_PARAMETERS`] that only compare their
+/// callback with the ones hooked, never call it, sorted by name.
+const COMPARING_FUNCTIONS: &[&str] =
+    &["has_action", "has_filter", "remove_action", "remove_filter"];
+
 /// The functions that take an arguments array listing callbacks under
 /// [`CALLBACK_KEYS`], and the position and name of that parameter, sorted
 /// by name.
@@ -87,6 +92,14 @@ const CALLBACK_KEYS: &[&str] = &[
 /// The parameters of the WordPress function `name` that take a callback.
 pub(crate) fn callable_parameters(name: &str) -> &'static [(usize, &'static str)] {
     callable_parameters_in(CALLABLE_PARAMETERS, name)
+}
+
+/// Whether the WordPress function `name` only compares its callback with
+/// the ones hooked, so a function the callback names need not exist.
+pub(crate) fn compares_callback(name: &str) -> bool {
+    COMPARING_FUNCTIONS
+        .iter()
+        .any(|function| function.eq_ignore_ascii_case(name))
 }
 
 /// Record the function names the arguments array of a call to the

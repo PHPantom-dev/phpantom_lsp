@@ -379,8 +379,10 @@ pub(super) fn cannot_be_identical_to(ty: &PhpType, literal: &PhpType) -> bool {
 /// Every refinement below distributes over a union this way: `None` when
 /// no member survives, the member itself when exactly one does. Each one
 /// therefore calls this on its way in and then only has to answer for a
-/// single type.
+/// single type. A union `original` tagged benevolent stays benevolent:
+/// ruling a value out does not make what is left any less lenient.
 fn refine_union_members(
+    original: &PhpType,
     members: &[PhpType],
     refine: impl Fn(&PhpType) -> Option<PhpType>,
 ) -> Option<PhpType> {
@@ -388,7 +390,7 @@ fn refine_union_members(
     match refined.len() {
         0 => None,
         1 => refined.into_iter().next(),
-        _ => Some(PhpType::union(refined)),
+        _ => Some(PhpType::union(refined).with_benevolence_of(original)),
     }
 }
 
@@ -401,7 +403,9 @@ fn refine_union_members(
 /// type.
 pub(super) fn strip_literal_from_type(ty: &PhpType, excluded: &PhpType) -> Option<PhpType> {
     if let TypeKind::Union(members) = ty.kind() {
-        return refine_union_members(members, |member| strip_literal_from_type(member, excluded));
+        return refine_union_members(ty, members, |member| {
+            strip_literal_from_type(member, excluded)
+        });
     }
     if let TypeKind::Nullable(inner) = ty.kind() {
         if excluded.is_null() {
@@ -463,7 +467,7 @@ pub(super) fn strip_final_class_name_from_type(
             })
     };
     if let TypeKind::Union(members) = ty.kind() {
-        return refine_union_members(members, |member| {
+        return refine_union_members(ty, members, |member| {
             strip_final_class_name_from_type(member, excluded, class_loader)
         });
     }
@@ -969,9 +973,9 @@ fn filter_literal_members(
     ints: Option<IntInterval>,
 ) -> Option<PhpType> {
     match ty.kind() {
-        TypeKind::Union(members) => {
-            refine_union_members(members, |member| filter_literal_members(member, keep, ints))
-        }
+        TypeKind::Union(members) => refine_union_members(ty, members, |member| {
+            filter_literal_members(member, keep, ints)
+        }),
         TypeKind::Nullable(inner) => Some(match filter_literal_members(inner, keep, ints) {
             Some(kept) => PhpType::nullable(kept),
             None => PhpType::null(),
@@ -998,7 +1002,7 @@ fn filter_literal_members(
 /// `None` when every member was the empty value being ruled out.
 pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<PhpType> {
     if let TypeKind::Union(members) = ty.kind() {
-        return refine_union_members(members, |member| refine_non_empty_type(member, empty));
+        return refine_union_members(ty, members, |member| refine_non_empty_type(member, empty));
     }
     if let TypeKind::Nullable(inner) = ty.kind() {
         return Some(
@@ -1027,7 +1031,12 @@ pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<P
                 "lowercase-string" => PhpType::non_empty_lowercase_string(),
                 "uppercase-string" => PhpType::non_empty_uppercase_string(),
                 "literal-string" => PhpType::non_empty_literal_string(),
-                "array-key" => PhpType::union(vec![PhpType::int(), PhpType::non_empty_string()]),
+                // `array-key` is accepted where a `string` is expected, and so
+                // is what is left of it once `''` is ruled out.
+                "array-key" => PhpType::benevolent(PhpType::union(vec![
+                    PhpType::int(),
+                    PhpType::non_empty_string(),
+                ])),
                 _ => ty.clone(),
             })
         }
@@ -1042,7 +1051,7 @@ pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<P
 /// `None` when the type cannot hold the empty value at all.
 pub(super) fn refine_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<PhpType> {
     if let TypeKind::Union(members) = ty.kind() {
-        return refine_union_members(members, |member| refine_empty_type(member, empty));
+        return refine_union_members(ty, members, |member| refine_empty_type(member, empty));
     }
     if let TypeKind::Nullable(inner) = ty.kind() {
         return Some(refine_empty_type(inner, empty).map_or_else(PhpType::null, PhpType::nullable));

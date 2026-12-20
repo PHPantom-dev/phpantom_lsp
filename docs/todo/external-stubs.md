@@ -197,6 +197,7 @@ embedded stubs, built-in symbols would be invisible.
 
 | #   | Goal                                                      | Complexity  | Dependencies                                       |
 | --- | --------------------------------------------------------- | ----------- | -------------------------------------------------- |
+| E11 | Update the embedded phpstorm-stubs                        | Low         | None                                               |
 | E10 | Move the phpstorm-stubs and third-party patches to override stubs | Medium | None                                         |
 
 The priority order (`.phpantom.toml` > Composer > editor > PHPantom's
@@ -205,6 +206,24 @@ ensures the user's explicit choices always win. Most users never
 touch `.phpantom.toml` and will get stubs through Composer (automatic)
 or their editor extension (transparent). The toml paths exist for
 overrides, non-Composer projects, and edge cases.
+
+---
+
+## E11. Update the embedded phpstorm-stubs
+
+**Impact: Low-Medium · Complexity: Low**
+
+`stubs.lock` has pinned the same JetBrains/phpstorm-stubs commit since
+2026-10-12, so 1.1.0 and 1.2.0 both shipped with it. Run
+`scripts/update-stubs.sh` to move it to the latest upstream `master`,
+then run the full suite and `analyze` on the `examples/` projects and
+`projects/*`. Diagnostic counts that change are either upstream fixes
+or new conflicts with `src/stub_patches/`. A patch whose correction
+upstream now makes is removed, and a patch that no longer applies is
+fixed against the new declaration.
+
+If E8's PHP 8.6 additions go into the `AJenbo/phpstorm-stubs` fork
+first, pin the fork instead so both land in one bump.
 
 ---
 
