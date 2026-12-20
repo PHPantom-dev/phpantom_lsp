@@ -911,9 +911,14 @@ const WRAPPER_USE: &str = concat!(
 /// hover shows the value it passes.
 #[tokio::test]
 async fn test_constant_defined_through_a_wrapper_method() {
+    // `__FILE__` is substituted with the file's real path, so the file has
+    // to exist on disk (a drive-less `file:///` URI is no path on Windows).
+    let dir = tempfile::tempdir().unwrap();
+    let class_path = crate::common::write_file_at(dir.path(), "woocommerce.php", WRAPPER_CLASS);
+    let class_path = dunce::canonicalize(class_path).unwrap();
     let backend = create_test_backend();
-    let class_uri = Uri::parse("file:///woocommerce.php").unwrap();
-    let use_uri = Uri::parse("file:///loader.php").unwrap();
+    let class_uri = Uri::from_file_path(&class_path).unwrap();
+    let use_uri = Uri::from_file_path(dir.path().join("loader.php")).unwrap();
     open_php(&backend, &class_uri, WRAPPER_CLASS).await;
     open_php(&backend, &use_uri, WRAPPER_USE).await;
 
@@ -926,8 +931,11 @@ async fn test_constant_defined_through_a_wrapper_method() {
     }
 
     let hover = crate::common::markup_hover_at(&backend, &use_uri, 1, 15).await;
+    let quoted_path = class_path.to_string_lossy().replace('\\', "\\\\");
     assert!(
-        hover.contains("const WC_ABSPATH = dirname( '/woocommerce.php' ) . '/';"),
+        hover.contains(&format!(
+            "const WC_ABSPATH = dirname( '{quoted_path}' ) . '/';"
+        )),
         "hover should show the value the call passes, got: {hover}"
     );
 }
