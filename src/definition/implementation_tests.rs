@@ -146,10 +146,10 @@ fn located_files(locations: &[Location], dir: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// The vendor scan parses only files that name the target or a subtype
-/// found so far.  A class whose file never names the target is still
-/// found through the intermediate class it extends, including an
-/// already-open one whose parent nothing had parsed yet.
+/// The implementors of a vendor target come from the class headers, so
+/// only the subtypes are parsed.  A class whose file never names the
+/// target is still found through the intermediate class it extends,
+/// including an already-open one whose parent nothing had parsed yet.
 #[test]
 fn vendor_scan_follows_subtypes_without_parsing_unrelated_files() {
     const TARGET: &str = "vendor/acme/queue/src/ShouldQueue.php";
@@ -212,4 +212,53 @@ fn vendor_scan_follows_subtypes_without_parsing_unrelated_files() {
         !backend.parsed_uris.read().contains(&unrelated_uri),
         "a vendor file that names no subtype should not be parsed"
     );
+}
+
+/// Before the workspace index is complete, a project file the class index
+/// does not know yet can still implement a vendor target, through a
+/// vendor subtype its source names rather than the target itself.
+#[test]
+fn vendor_target_finds_project_files_the_class_index_does_not_know() {
+    const TARGET: &str = "vendor/acme/queue/src/ShouldQueue.php";
+    const BASE: &str = "vendor/acme/queue/src/QueuedJob.php";
+    const PROJECT_JOB: &str = "src/SendMail.php";
+    let (backend, dir) = scenario_workspace(
+        &[
+            (
+                TARGET,
+                "<?php\nnamespace Acme\\Queue;\ninterface ShouldQueue\n{\n}\n",
+            ),
+            (
+                BASE,
+                "<?php\nnamespace Acme\\Queue;\nclass QueuedJob implements ShouldQueue\n{\n}\n",
+            ),
+            (
+                PROJECT_JOB,
+                "<?php\nnamespace App;\nuse Acme\\Queue\\QueuedJob;\nclass SendMail extends QueuedJob\n{\n}\n",
+            ),
+        ],
+        &[
+            ("Acme\\Queue\\ShouldQueue", TARGET),
+            ("Acme\\Queue\\QueuedJob", BASE),
+        ],
+    );
+    let mut config = Config::default();
+    config.indexing.strategy = Some(IndexingStrategy::None);
+    backend.set_config(config);
+    let (target_uri, target_text) = open_file(&backend, dir.path(), TARGET);
+
+    let locations = backend
+        .resolve_implementation(
+            target_uri.as_str(),
+            &target_text,
+            Position {
+                line: 2,
+                character: 12,
+            },
+        )
+        .expect("implementors of ShouldQueue should be found");
+
+    let mut files = located_files(&locations, dir.path());
+    files.sort();
+    assert_eq!(files, vec![PROJECT_JOB.to_string(), BASE.to_string()]);
 }

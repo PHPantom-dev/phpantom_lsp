@@ -20,6 +20,42 @@ against that bar.
 
 ---
 
+## P110. Find References into a package reads and parses the package on every request
+
+**Impact: Medium-High · Complexity: Medium-High**
+
+Find References on a symbol a Composer package declares takes about
+930 ms on Mage-OS and 100 to 165 ms on Sylius, on every request, and
+burns about 2 s of CPU per Mage-OS request across all cores. Tusk PHP
+answers the same cases in 3 to 8 ms. Measured 2026-12-20 with release
+builds in Tusk's own harness (`refs.method-subclasses`,
+`refs.plugin-di-xml`, `refs.api-context-key`, `refs.attribute-constant`).
+The three Mage-OS cases account for most of the CPU the harness charges
+main beyond 1.1.0 there (50 s against 22 s), since 1.1.0 failed them
+without searching.
+
+Each search walks the declaring package's directories and those of every
+package that depends on it (`collect_workspace_index_files_gitignore`),
+reads every file from disk, byte-searches it for the names, parses the
+matches, and then `release_package_files` drops what it parsed. The next
+search of the same package repeats all of it.
+
+Tusk keeps, per vendor file, a compact filter of the words the file
+contains (built while indexing), so a search reads only the files whose
+filter matches and never walks the directory again.
+
+**Fix:** keep what a package search learns between searches. At least the
+file list per package root, and a per-file word filter or name-to-files
+candidate index built the first time a package is searched, invalidated
+when `vendor/` changes. Weigh keeping the parsed symbol maps of matched
+files against their memory (see P111) rather than dropping them after every
+search.
+
+**Where to look:** `package_symbol_maps`, `dependent_package_roots` and
+`release_package_files` in `src/references/packages.rs`.
+
+---
+
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**
@@ -65,6 +101,48 @@ walk unless an argument's type changed, which a walk could remember.
 **Where to look:** `unrolled_literal_foreach` in
 `src/type_engine/variable/forward_walk/foreach.rs`, `loop_assignments` in
 `src/type_engine/variable/forward_walk/assignment_deps.rs`.
+
+---
+
+## P111. A workspace that is mostly project code settles at four times Tusk's memory
+
+**Impact: Medium · Complexity: Medium**
+
+On WooCommerce (5,200 files, about 3,700 of them the plugin itself rather
+than `vendor/`), the server settles at about 535 MB once the background
+parse finishes and peaks around 700 MB. Tusk PHP settles at 131 MB and
+peaks at 218 MB. With `sleep-workspace-files = true` PHPantom still
+settles at about 455 MB. Measured 2026-12-20 with release builds, in
+Tusk's harness and with `VmRSS` sampled 40 s after startup.
+
+The memory audit of `analyze` on the same tree (`PHPANTOM_MEM_AUDIT`, see
+the appendix) reports 306 MB live, of which `symbol_maps` is 129 MB (1.9M
+spans over 5,116 files), `uri_classes_index` 39 MB and `resolved_names`
+20 MB. It also reports 412 MB of RSS (57%) as allocator and page overhead
+beyond the live data. How much of that overhead the editor session carries
+is not known: the audit only runs in `analyze`, and freed pages are already
+handed back per thread (`PurgeThreadHeapOnDrop`, the purge delay in
+`configure_allocator`).
+
+Tusk keeps, per project file, its declarations and its text, and per
+vendor file a digest and a word filter. It parses bodies only when a
+request needs them. PHPantom's `full` strategy keeps a symbol map of every
+project file, which is what lets references, rename and the framework
+string-key indexes answer from unopened files without parsing.
+
+**Fix:** measure first. Count live bytes against `VmRSS` in an editor
+session after the background parse (the counting allocator from
+`mem-audit`, read from a debug command or a log line), to split the gap
+into live data and allocator overhead. If overhead dominates, look at what
+the background parse allocates and frees (parse arenas, per-file
+temporaries) and whether a final collect after the pass returns it. If
+live data dominates, shrink what a sleeping file keeps (the symbol map is
+the largest part) so `sleep-workspace-files` saves more, and consider
+making it the default for large projects.
+
+**Where to look:** `src/mem_audit.rs`, `configure_allocator` and
+`PurgeThreadHeapOnDrop` in `src/lib.rs`, `put_to_sleep` in
+`src/indexing/dormant.rs`, `SymbolMap` in `src/symbol_map/map.rs`.
 
 ---
 

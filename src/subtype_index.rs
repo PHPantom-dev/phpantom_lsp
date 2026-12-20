@@ -350,6 +350,15 @@ impl Backend {
         Arc::clone(cell.get_or_init(|| self.walk_subtypes(target_fqn).into()))
     }
 
+    /// The classes and interfaces whose `extends` or `implements` clause
+    /// names `target_fqn`, in FQN order.
+    pub(crate) fn direct_subtypes(&self, target_fqn: &str) -> Vec<String> {
+        let headers = self.header_subtypes();
+        let mut seen: HashSet<String> = HashSet::new();
+        seen.insert(fold(target_fqn).into_owned());
+        self.next_subtype_level(&headers, &[target_fqn.to_string()], &mut seen)
+    }
+
     fn walk_subtypes(&self, target_fqn: &str) -> Vec<String> {
         let headers = self.header_subtypes();
         let mut seen: HashSet<String> = HashSet::new();
@@ -357,38 +366,50 @@ impl Backend {
         let mut result: Vec<String> = Vec::new();
         let mut level: Vec<String> = vec![target_fqn.to_string()];
         while !level.is_empty() {
-            let mut next: Vec<String> = Vec::new();
-            let mut found: Vec<String> = Vec::new();
-            {
-                let gti = self.symbols.gti_index.read();
-                for parent in &level {
-                    found.extend(gti.get(parent.as_str()).into_iter().flatten().cloned());
-                }
-            }
-            {
-                // A parsed class's edges are the ones `gti_index` holds:
-                // its header may predate an edit.
-                let parsed = self.symbols.fqn_class_index.read();
-                for parent in &level {
-                    found.extend(
-                        headers
-                            .children(parent)
-                            .iter()
-                            .filter(|child| parsed.get(child).is_none())
-                            .cloned(),
-                    );
-                }
-            }
-            for child in found {
-                if seen.insert(fold(&child).into_owned()) {
-                    next.push(child);
-                }
-            }
-            next.sort_unstable();
+            let next = self.next_subtype_level(&headers, &level, &mut seen);
             result.extend(next.iter().cloned());
             level = next;
         }
         result
+    }
+
+    /// The children of the classes in `level` not in `seen` yet, in FQN
+    /// order, each added to `seen`.
+    fn next_subtype_level(
+        &self,
+        headers: &HeaderSubtypes,
+        level: &[String],
+        seen: &mut HashSet<String>,
+    ) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        {
+            let gti = self.symbols.gti_index.read();
+            for parent in level {
+                found.extend(gti.get(parent.as_str()).into_iter().flatten().cloned());
+            }
+        }
+        {
+            // A parsed class's edges are the ones `gti_index` holds: its
+            // header may predate an edit.
+            let parsed = self.symbols.fqn_class_index.read();
+            for parent in level {
+                found.extend(
+                    headers
+                        .children(parent)
+                        .iter()
+                        .filter(|child| parsed.get(child).is_none())
+                        .cloned(),
+                );
+            }
+        }
+        let mut next: Vec<String> = Vec::new();
+        for child in found {
+            if seen.insert(fold(&child).into_owned()) {
+                next.push(child);
+            }
+        }
+        next.sort_unstable();
+        next
     }
 
     /// Read the headers now, so the first diagnostic that needs them does

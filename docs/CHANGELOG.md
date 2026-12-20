@@ -181,6 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Find References and rename use less CPU in large workspaces.** Once the workspace is indexed, Find References, rename and go-to-implementation answer as quickly as before while keeping far fewer cores busy, about a quarter of the CPU on a 14-core machine. Contributed by @whallysson
 - **Find References no longer re-reads Blade templates on every request.** In a project with HTML files, every Find References, rename and go-to-implementation re-read all Blade templates, even when nothing had changed since the last request. On a large Laravel project each request now answers in a fraction of the time.
 - **Find References skips the project scan in editors that watch files.** Once the editor has agreed to report files created on disk, Find References, rename and go-to-implementation stop scanning the project for new files before they answer.
+- **Faster go-to-implementation on a package's interfaces.** Go-to-implementation on an interface or class a Composer package declares no longer reads the installed packages from disk on every request. On a Magento module, finding the 916 implementations of Magento's `ActionInterface` is about ten times faster, and the first request after startup takes under a second instead of half a minute.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
 
 ### Fixed

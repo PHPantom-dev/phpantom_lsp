@@ -32,6 +32,8 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| P110 | [Find References into a package reads and parses the package on every request](todo/performance.md#p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request)         | Medium-High | Medium-High |
+| P111 | [A workspace that is mostly project code settles at four times Tusk's memory](todo/performance.md#p111-a-workspace-that-is-mostly-project-code-settles-at-four-times-tusks-memory)              | Medium      | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

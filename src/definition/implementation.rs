@@ -602,9 +602,10 @@ impl Backend {
     /// implemented inside that same package, so keeping only project
     /// classes would answer a request about `HttpKernelInterface` with the
     /// implementations Symfony ships filtered out — usually an empty
-    /// result.  Such a target therefore keeps the class-index scans below,
-    /// which is the only way to reach classes the workspace index never
-    /// parses.  Embedded stubs stay on the fast path: PHP's own interfaces
+    /// result.  Such a target is answered from the subtype index instead
+    /// ([`Backend::all_subtypes`]), which knows every class the class index
+    /// and the stubs name, parsed or not.  Embedded stubs stay on the fast
+    /// path: PHP's own interfaces
     /// (`Countable`, `Iterator`, …) are implemented across the whole
     /// dependency tree, so scanning it for them would cost far more than
     /// the answer is worth.
@@ -660,16 +661,22 @@ impl Backend {
         };
         let workspace_index_ready = self.workspace_index.indexed.load(Ordering::Acquire);
 
+        let mut found = FoundImplementors::default();
+
         // A target that ships in a Composer package is answered from the
-        // class index rather than from the project-only workspace index,
+        // subtype index rather than from the project-only workspace index,
         // so that the package's own implementations are reachable.
-        let scan_vendor_target = !project_only
+        let vendor_target = !project_only
             && self
                 .symbols
                 .fqn_uri_index
                 .read()
                 .get(target_fqn)
                 .is_some_and(|uri| uri.contains("/vendor/"));
+        if vendor_target {
+            self.vendor_target_implementors(&query, workspace_index_ready, &mut found);
+            return found.result;
+        }
 
         // The project filter applies to the Phase 1 reverse-index
         // candidates whenever those candidates are returned without the
@@ -681,8 +688,7 @@ impl Backend {
         // was never loaded would not, making results depend on session
         // history.  The full workspace index parses only project files, so
         // user-only is the deterministic set the fast path should return.
-        let exclude_non_project = project_only || (workspace_index_ready && !scan_vendor_target);
-        let mut found = FoundImplementors::default();
+        let exclude_non_project = project_only || workspace_index_ready;
 
         // ── Phase 1: GTI index lookup ───────────────────────────────────
         let gti_candidates = self.gti_descendants(target_fqn, direct_only);
@@ -706,7 +712,7 @@ impl Backend {
             }
         }
 
-        if workspace_index_ready && !scan_vendor_target {
+        if workspace_index_ready {
             return found.result;
         }
 
@@ -730,6 +736,52 @@ impl Backend {
         );
 
         found.result
+    }
+
+    /// The implementors of a target a Composer package declares, read from
+    /// the subtype index ([`Backend::all_subtypes`]), which knows every
+    /// class the class index and the stubs name without parsing them.
+    /// Only the subtypes themselves are loaded, to filter them by kind.
+    ///
+    /// Until the workspace index is complete, project files the class index
+    /// does not know yet are searched as well, the way the other targets
+    /// search them.
+    fn vendor_target_implementors(
+        &self,
+        query: &ImplementorQuery<'_>,
+        workspace_index_ready: bool,
+        found: &mut FoundImplementors,
+    ) {
+        let subtypes: Arc<[String]> = if query.direct_only {
+            self.direct_subtypes(query.target_fqn).into()
+        } else {
+            self.all_subtypes(query.target_fqn)
+        };
+        for fqn in subtypes.iter() {
+            if found.seen_fqns.contains(fqn) {
+                continue;
+            }
+            if let Some(cls) = (query.class_loader)(Fqn::new(fqn))
+                && Self::is_listed_kind(&cls, query.include_abstract, query.direct_only)
+            {
+                found.seen_fqns.insert(fqn.clone());
+                found.result.push(cls);
+            }
+        }
+        if workspace_index_ready {
+            return;
+        }
+        let loaded_uris: HashSet<String> = self.parsed_uris.read().iter().cloned().collect();
+        let index_paths = self.class_index_paths(false);
+        let files = self.unindexed_psr4_files(&index_paths, &loaded_uris);
+        if files.is_empty() {
+            return;
+        }
+        let pending = PendingSources {
+            files,
+            stubs: Vec::new(),
+        };
+        self.scan_sources_for_subtypes(query, pending, &subtypes, false, found);
     }
 
     /// The FQNs the reverse inheritance index lists below `target_fqn`:
@@ -781,55 +833,13 @@ impl Backend {
     /// because the reverse index covers their classes.
     fn unparsed_implementor_sources(&self, project_only: bool) -> PendingSources {
         let loaded_uris: HashSet<String> = self.parsed_uris.read().iter().cloned().collect();
-        let index_paths: HashSet<PathBuf> = self
-            .symbols
-            .fqn_uri_index
-            .read()
-            .values()
-            .filter(|uri| !(project_only && uri.contains("/vendor/")))
-            .filter_map(|uri| crate::util::uri_to_path(uri))
-            .collect();
+        let index_paths = self.class_index_paths(project_only);
         let mut files: Vec<PathBuf> = index_paths
             .iter()
             .filter(|path| !loaded_uris.contains(&crate::util::path_to_uri(path)))
             .cloned()
             .collect();
-
-        let workspace_root = self.workspace.workspace_root.read().clone();
-        if let Some(workspace_root) = workspace_root {
-            // The vendor dir paths are needed by the walk even though we
-            // only walk user PSR-4 roots.  A fallback mapping
-            // like `"" => "."` resolves to the workspace root, so the
-            // walk must still skip vendor directories (and hidden
-            // directories like .git).
-            let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
-            let psr4_dirs: Vec<PathBuf> = {
-                let mappings = self.workspace.psr4_mappings.read();
-                mappings
-                    .iter()
-                    .map(|m| workspace_root.join(&m.base_path))
-                    .filter(|p| p.is_dir())
-                    .collect()
-            };
-            let filters = self.index_filters();
-            let mut walked: HashSet<PathBuf> = HashSet::new();
-            for dir in &psr4_dirs {
-                for php_file in crate::classmap_scanner::collect_php_files_gitignore(
-                    dir,
-                    &vendor_dir_paths,
-                    &filters,
-                    None,
-                ) {
-                    if index_paths.contains(&php_file)
-                        || loaded_uris.contains(&crate::util::path_to_uri(&php_file))
-                        || !walked.insert(php_file.clone())
-                    {
-                        continue;
-                    }
-                    files.push(php_file);
-                }
-            }
-        }
+        files.extend(self.unindexed_psr4_files(&index_paths, &loaded_uris));
 
         // `stub_index` maps every stub class to the whole stub file that
         // declares it, so group the names by file to search each file once.
@@ -849,6 +859,63 @@ impl Backend {
         }
 
         PendingSources { files, stubs }
+    }
+
+    /// The paths of the files the class index names, leaving out those
+    /// under `/vendor/` when `project_only` is set.
+    fn class_index_paths(&self, project_only: bool) -> HashSet<PathBuf> {
+        self.symbols
+            .fqn_uri_index
+            .read()
+            .values()
+            .filter(|uri| !(project_only && uri.contains("/vendor/")))
+            .filter_map(|uri| crate::util::uri_to_path(uri))
+            .collect()
+    }
+
+    /// The files under the user's PSR-4 roots that neither the class index
+    /// (`index_paths`) nor a parse (`loaded_uris`) has reached.
+    fn unindexed_psr4_files(
+        &self,
+        index_paths: &HashSet<PathBuf>,
+        loaded_uris: &HashSet<String>,
+    ) -> Vec<PathBuf> {
+        let Some(workspace_root) = self.workspace.workspace_root.read().clone() else {
+            return Vec::new();
+        };
+        // The vendor dir paths are needed by the walk even though it only
+        // walks user PSR-4 roots.  A fallback mapping like `"" => "."`
+        // resolves to the workspace root, so the walk must still skip
+        // vendor directories (and hidden directories like .git).
+        let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
+        let psr4_dirs: Vec<PathBuf> = {
+            let mappings = self.workspace.psr4_mappings.read();
+            mappings
+                .iter()
+                .map(|m| workspace_root.join(&m.base_path))
+                .filter(|p| p.is_dir())
+                .collect()
+        };
+        let filters = self.index_filters();
+        let mut walked: HashSet<PathBuf> = HashSet::new();
+        let mut files = Vec::new();
+        for dir in &psr4_dirs {
+            for php_file in crate::classmap_scanner::collect_php_files_gitignore(
+                dir,
+                &vendor_dir_paths,
+                &filters,
+                None,
+            ) {
+                if index_paths.contains(&php_file)
+                    || loaded_uris.contains(&crate::util::path_to_uri(&php_file))
+                    || !walked.insert(php_file.clone())
+                {
+                    continue;
+                }
+                files.push(php_file);
+            }
+        }
+        files
     }
 
     /// Parse the pending sources that name a known subtype and add the
