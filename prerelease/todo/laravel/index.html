@@ -1624,6 +1624,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#filament" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Filament
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Filament">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#l97-closure-parameters-filament-injects-by-name-are-untyped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L97. Closure parameters Filament injects by name are untyped
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l98-field-names-in-filaments-get-and-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L98. Field names in Filament's <code>$get()</code> and <code>$set()</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#test-suites-and-benchmarks" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2473,6 +2512,45 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L90. <code>dispatch()</code> arguments are not checked against the job's or event's constructor
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#filament" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Filament
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Filament">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#l97-closure-parameters-filament-injects-by-name-are-untyped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L97. Closure parameters Filament injects by name are untyped
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l98-field-names-in-filaments-get-and-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L98. Field names in Filament's <code>$get()</code> and <code>$set()</code>
       </span>
     </span>
   </a>
@@ -3606,6 +3684,46 @@ arguments to the class's constructor. Check them the way a <code>new</code>
 expression's are (count and types), reporting on the <code>dispatch()</code> call,
 and a class without a constructor dispatched with arguments.</p>
 <hr />
+<h2 id="filament">Filament<a class="headerlink" href="#filament" title="Permanent link">&para;</a></h2>
+<h4 id="l97-closure-parameters-filament-injects-by-name-are-untyped">L97. Closure parameters Filament injects by name are untyped<a class="headerlink" href="#l97-closure-parameters-filament-injects-by-name-are-untyped" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">TextColumn::make('country')</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    -&gt;getStateUsing(fn ($record) =&gt; $record-&gt;addresses-&gt;first());  // $record: nothing, should be Customer</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">TextInput::make('slug')</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">    -&gt;afterStateUpdated(fn ($get, $set, $state) =&gt; …);             // $get, $set: nothing</span>
+</code></pre></div>
+<p>Filament calls a configuration closure through <code>evaluate()</code>, which fills
+each parameter by its name (<code>resolveDefaultClosureDependencyForEvaluationByName()</code>,
+a <code>match</code> over literal names on each component, column, filter, action and
+schema class) or by its type. An untyped <code>$record</code>, <code>$state</code>, <code>$get</code>,
+<code>$set</code>, <code>$livewire</code>, <code>$component</code> or <code>$table</code> therefore has no type, though
+it is the most common way Filament's own docs and the demo app write them.
+Two parts:</p>
+<ul>
+<li>Read the <code>match</code> arms statically for the class the closure is passed to
+  (the receiver of the call), through the shared resolver, so <code>$get</code> is
+  <code>Get</code>, <code>$livewire</code> the Livewire component and <code>$record</code> <code>Model|array|null</code>.
+  This holds for any package that copies the pattern.</li>
+<li>Narrow <code>$record</code> to the resource's model: the <code>protected static ?string
+  $model = Order::class</code> of the resource the code belongs to, reached from
+  a resource, its pages (<code>$resource</code>), a relation manager (its relationship
+  on the owner's model), or a table or form class the resource's <code>table()</code>
+  or <code>form()</code> calls. Stop at one resource: pages naming each other's
+  <code>$resource</code> must not recurse.</li>
+</ul>
+<p>Tusk PHP built both (6a36cd3, dcb4841). Its Filament benchmark suite has
+no case for them yet; expect one.</p>
+<h4 id="l98-field-names-in-filaments-get-and-set">L98. Field names in Filament's <code>$get()</code> and <code>$set()</code><a class="headerlink" href="#l98-field-names-in-filaments-get-and-set" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">DatePicker::make('startDate'),</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">DatePicker::make('endDate')</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    -&gt;minDate(fn (Get $get) =&gt; $get('startDate'));   // no completion, no go to definition</span>
+</code></pre></div>
+<p>The path given to a <code>Get</code> or <code>Set</code> utility names a field of the same form:
+the first argument of a <code>make()</code> call in the schema. Complete those names,
+go to the <code>make()</code> call, and follow <code>../</code> steps out of a repeater to the
+enclosing schema. Tusk PHP does this within the file (1254a28).</p>
 <h2 id="test-suites-and-benchmarks">Test suites and benchmarks<a class="headerlink" href="#test-suites-and-benchmarks" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 

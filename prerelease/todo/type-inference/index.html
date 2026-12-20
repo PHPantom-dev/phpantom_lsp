@@ -1941,6 +1941,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T133. A property declared with no class is not typed from what its class assigns
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2779,6 +2790,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T132. A property a called method assigns goes back to its declared type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T133. A property declared with no class is not typed from what its class assigns
       </span>
     </span>
   </a>
@@ -4714,6 +4736,41 @@ assigned class, an <code>init()</code> assigning <code>1</code> leaves <code>1</
 called method and keeps the type its walk ends with for a property only
 the class's own code writes.</p>
 <p>The SKIPs are in <code>tests/phpstan_nsrt/method-call-preserved-properties.php</code>.</p>
+<hr />
+<h2 id="t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns">T133. A property declared with no class is not typed from what its class assigns<a class="headerlink" href="#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="x">abstract class WC_Email {</span>
+<a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a><span class="x">    /** @var object|bool */</span>
+<a id="__codelineno-63-3" name="__codelineno-63-3" href="#__codelineno-63-3"></a><span class="x">    public $object;</span>
+<a id="__codelineno-63-4" name="__codelineno-63-4" href="#__codelineno-63-4"></a><span class="x">}</span>
+<a id="__codelineno-63-5" name="__codelineno-63-5" href="#__codelineno-63-5"></a>
+<a id="__codelineno-63-6" name="__codelineno-63-6" href="#__codelineno-63-6"></a><span class="x">class WC_Email_Customer_Completed_Order extends WC_Email {</span>
+<a id="__codelineno-63-7" name="__codelineno-63-7" href="#__codelineno-63-7"></a><span class="x">    public function trigger($order_id, $order = false) {</span>
+<a id="__codelineno-63-8" name="__codelineno-63-8" href="#__codelineno-63-8"></a><span class="x">        if (is_a($order, 'WC_Order')) {</span>
+<a id="__codelineno-63-9" name="__codelineno-63-9" href="#__codelineno-63-9"></a><span class="x">            $this-&gt;object = $order;</span>
+<a id="__codelineno-63-10" name="__codelineno-63-10" href="#__codelineno-63-10"></a><span class="x">        }</span>
+<a id="__codelineno-63-11" name="__codelineno-63-11" href="#__codelineno-63-11"></a><span class="x">    }</span>
+<a id="__codelineno-63-12" name="__codelineno-63-12" href="#__codelineno-63-12"></a><span class="x">    public function get_content_html() {</span>
+<a id="__codelineno-63-13" name="__codelineno-63-13" href="#__codelineno-63-13"></a><span class="x">        return wc_get_template_html($this-&gt;template_html, ['order' =&gt; $this-&gt;object]);</span>
+<a id="__codelineno-63-14" name="__codelineno-63-14" href="#__codelineno-63-14"></a><span class="x">        // $this-&gt;object: object|bool, should be WC_Order</span>
+<a id="__codelineno-63-15" name="__codelineno-63-15" href="#__codelineno-63-15"></a><span class="x">    }</span>
+<a id="__codelineno-63-16" name="__codelineno-63-16" href="#__codelineno-63-16"></a><span class="x">}</span>
+</code></pre></div>
+<p>A property whose declared type names no class (<code>object</code>, <code>mixed</code>,
+<code>object|bool</code>) reads as that declared type everywhere outside the method
+that assigned it. Every WooCommerce email declares <code>$object</code> this way and
+sets it to the order in <code>trigger()</code>, so the <code>$order</code> its template gets
+from <code>wc_get_template_html()</code> has no members: no completion, hover or
+go-to-definition on <code>$order-&gt;get_billing_first_name()</code>. Where a read of
+such a property finds no class, add the classes the reading class (and its
+ancestors) assign to it, worked out through the shared resolver. A
+declared class always wins, and a property assigned no object keeps its
+declared type. This is T74's lazy assignment reading extended to a
+declared type too vague to complete on; build the two together.</p>
+<p>Tusk PHP does this for the template's arguments only
+(<code>internal/framework/wordpress/templates.go</code>, <code>assignedPropertyType</code>). It
+fails two cases of Tusk's WooCommerce benchmark
+(<code>def.template-arg-variable</code>, <code>completion.template-arg-members</code>).</p>
 
 
 

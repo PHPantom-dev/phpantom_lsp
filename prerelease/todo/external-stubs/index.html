@@ -1040,6 +1040,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#e11-update-the-embedded-phpstorm-stubs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        E11. Update the embedded phpstorm-stubs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1555,6 +1566,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#e11-update-the-embedded-phpstorm-stubs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        E11. Update the embedded phpstorm-stubs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1839,6 +1861,12 @@ embedded stubs, built-in symbols would be invisible.</p>
 </thead>
 <tbody>
 <tr>
+<td>E11</td>
+<td>Update the embedded phpstorm-stubs</td>
+<td>Low</td>
+<td>None</td>
+</tr>
+<tr>
 <td>E10</td>
 <td>Move the phpstorm-stubs and third-party patches to override stubs</td>
 <td>Medium</td>
@@ -1852,6 +1880,19 @@ ensures the user's explicit choices always win. Most users never
 touch <code>.phpantom.toml</code> and will get stubs through Composer (automatic)
 or their editor extension (transparent). The toml paths exist for
 overrides, non-Composer projects, and edge cases.</p>
+<hr />
+<h2 id="e11-update-the-embedded-phpstorm-stubs">E11. Update the embedded phpstorm-stubs<a class="headerlink" href="#e11-update-the-embedded-phpstorm-stubs" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p><code>stubs.lock</code> has pinned the same JetBrains/phpstorm-stubs commit since
+2026-10-12, so 1.1.0 and 1.2.0 both shipped with it. Run
+<code>scripts/update-stubs.sh</code> to move it to the latest upstream <code>master</code>,
+then run the full suite and <code>analyze</code> on the <code>examples/</code> projects and
+<code>projects/*</code>. Diagnostic counts that change are either upstream fixes
+or new conflicts with <code>src/stub_patches/</code>. A patch whose correction
+upstream now makes is removed, and a patch that no longer applies is
+fixed against the new declaration.</p>
+<p>If E8's PHP 8.6 additions go into the <code>AJenbo/phpstorm-stubs</code> fork
+first, pin the fork instead so both land in one bump.</p>
 <hr />
 <h2 id="e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs">E10. Move the phpstorm-stubs and third-party patches to override stubs<a class="headerlink" href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>

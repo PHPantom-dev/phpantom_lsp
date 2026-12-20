@@ -1027,6 +1027,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1166. <code>?T|null</code> as a callable's return type takes the <code>|null</code> into the return type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1661,6 +1678,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1166. <code>?T|null</code> as a callable's return type takes the <code>|null</code> into the return type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1737,7 +1771,24 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type">B1166. <code>?T|null</code> as a callable's return type takes the <code>|null</code> into the return type<a class="headerlink" href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low (upstream in mago)</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param Closure(int): ?Foo|null $callback */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function f(?Closure $callback): void {}</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">// docblock_missing_null: Documented type Closure(int): ?Foo|null for</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">// $callback leaves out the null its native type ?Closure allows</span>
+</code></pre></div>
+<p>PHPStan reads this as <code>(Closure(int): ?Foo)|null</code>, the way we already read
+<code>Closure(int): Foo|null</code>. <code>mago-phpdoc-syntax</code> 1.68's
+<code>parse_nullable_type</code> parses the type after <code>?</code> at full precedence, so
+<code>?Foo|null</code> becomes <code>?(Foo|null)</code> and the callable's return type takes the
+whole union. At the top level the two readings hold the same values; in a
+callable's return position they don't. Seen in PHPStan Source's
+<code>IssetabilityDescriptor::__construct()</code>.</p>
+<p><strong>Fix:</strong> upstream, parse the nullable's inner type at postfix precedence.
+Until then, <code>convert()</code> in <code>src/php_type/parse.rs</code> can re-associate a
+callable return type that is a nullable union: keep <code>?Foo</code> as the return
+type and join the rest of the union outside the callable.</p>
 
 
 
