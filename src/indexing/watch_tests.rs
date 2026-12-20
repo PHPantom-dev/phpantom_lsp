@@ -835,6 +835,42 @@ fn the_startup_watcher_registration_is_recorded_for_a_client_that_opted_in() {
     );
 }
 
+/// The scan indexes `Early.PHP` and `hooks.Module`, so a client that
+/// matches globs case-sensitively must still be asked to report them:
+/// once watchers are live the index stops walking the workspace, and a
+/// file the watchers miss is never seen.
+#[test]
+fn php_extension_watchers_match_any_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = backend_whose_client_accepts_watcher_registration();
+    *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
+    std::fs::write(
+        dir.path().join(crate::config::CONFIG_FILE_NAME),
+        "[indexing]\nextensions = [\"module\"]\n",
+    )
+    .unwrap();
+    backend.reload_config(dir.path());
+
+    let (registration, _) = backend.build_watched_file_registration();
+    let globs: Vec<String> = registration.register_options.unwrap()["watchers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|watcher| watcher["globPattern"].as_str().map(str::to_string))
+        .collect();
+
+    assert!(
+        globs.iter().any(|glob| glob == "**/*.[pP][hH][pP]"),
+        "{globs:?}"
+    );
+    assert!(
+        globs
+            .iter()
+            .any(|glob| glob == "**/*.[mM][oO][dD][uU][lL][eE]"),
+        "{globs:?}"
+    );
+}
+
 /// Every directory named `tempest` is only worth watching in a Tempest
 /// project, where it is the extensionless CLI bootstrap. Classifying the
 /// project as Tempest later must add the watcher.

@@ -71,6 +71,10 @@ No outstanding items.
 
 No outstanding items.
 
+## Workspace indexing
+
+No outstanding items.
+
 ## Miscellaneous
 
 No outstanding items.

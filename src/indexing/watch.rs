@@ -625,12 +625,14 @@ impl Backend {
         // Patterns the workspace folders are watched with. Each one is
         // repeated per followed link below, based at the link, because a
         // workspace-relative pattern never reaches through a symlink.
-        let mut patterns: Vec<(String, WatchKind)> = extra_extensions
-            .iter()
-            .map(|ext| (format!("**/*.{ext}"), watch_all))
+        // The scan takes a PHP extension in any case (`Early.PHP`), but a
+        // client may match globs case-sensitively, so each one spells out
+        // both cases of every letter.
+        let mut patterns: Vec<(String, WatchKind)> = std::iter::once("php")
+            .chain(extra_extensions.iter().map(String::as_str))
+            .map(|ext| (any_case_extension_glob(ext), watch_all))
             .collect();
         patterns.extend([
-            ("**/*.php".to_string(), watch_all),
             ("**/*.{yaml,yml,xml}".to_string(), watch_all),
             ("**/*.{yaml,yml,xml}.dist".to_string(), watch_all),
             ("**/*.graphqls".to_string(), watch_all),
@@ -1034,6 +1036,22 @@ struct DiskChanges {
     removed: Vec<String>,
     /// Parsed files that are not open and changed or went away.
     watched: Vec<FileEvent>,
+}
+
+/// A watcher glob for every file with extension `ext` in any ASCII case,
+/// matching [`IndexFilters::is_php_extension`](crate::classmap_scanner::IndexFilters::is_php_extension):
+/// `php` becomes `**/*.[pP][hH][pP]`.
+fn any_case_extension_glob(ext: &str) -> String {
+    let mut glob = String::with_capacity(5 + ext.len() * 4);
+    glob.push_str("**/*.");
+    for ch in ext.chars() {
+        if ch.is_ascii_alphabetic() {
+            glob.extend(['[', ch.to_ascii_lowercase(), ch.to_ascii_uppercase(), ']']);
+        } else {
+            glob.push(ch);
+        }
+    }
+    glob
 }
 
 #[cfg(test)]
