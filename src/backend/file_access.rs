@@ -783,6 +783,7 @@ fn last_uri_segment(uri: &str) -> &str {
 
 #[cfg(all(
     test,
+    unix,
     any(
         feature = "doctrine",
         feature = "laravel",
@@ -798,7 +799,6 @@ mod tests {
     /// A buffer the client opened through a path that is not the file's
     /// canonical spelling (here a symlinked directory, on Windows an 8.3
     /// short name) is still the file's buffer.
-    #[cfg(unix)]
     #[test]
     fn an_open_buffer_is_found_by_its_canonical_path() {
         let dir = tempfile::tempdir().unwrap();
