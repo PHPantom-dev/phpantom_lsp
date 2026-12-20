@@ -1701,32 +1701,3 @@ a file created by a copy or a generator is left alone.
 `willRenameFiles` handler and its PSR-4 path helpers),
 `crate::composer::resolve_namespace_from_path`.
 
----
-
-## F103. Find References from a package declaration misses the packages that depend on it
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-// vendor/mage-os/module-catalog/Block/Product/View/Gallery.php
-public function isMainImage($image) { … }   // Find References here
-
-// vendor/mage-os/module-product-video/Block/Product/View/Gallery.php
-class Gallery extends \Magento\Catalog\Block\Product\View\Gallery {
-    … $this->isMainImage($mediaGalleryImage) …   // not found
-}
-```
-
-A search for a symbol a Composer package declares reads the project's own
-files and the declaring package's (`PackageScope` in
-`src/references/packages.rs`), but not the other installed packages. On a
-modular platform most uses of a package's code sit in the packages built
-on it: a Magento module's blocks are extended and called from dozens of
-other modules, a Sylius bundle's services from the other bundles. Widen
-the scope to the installed packages whose `require` names a package
-already in it, transitively, with the same byte filter on the target's
-names before anything is parsed. On Mage-OS `module-catalog` is required
-by about a hundred modules, so time the search there; Tusk PHP scans every
-vendor file behind a per-file word filter and answers in about a second.
-
-Fails Tusk's Mage-OS benchmark case `refs.method-subclasses`.

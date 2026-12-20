@@ -5203,8 +5203,10 @@ class Consumer
 // ─── Find References on a symbol an installed package declares ──────────────
 
 /// A package that declares a class, a function, and a method, uses them in
-/// its own files and names the class in its XML configuration; a second
-/// package and the project use the class too.
+/// its own files and names the class in its XML configuration.  The project
+/// uses the class too, and so does a package that does not require the
+/// declaring one.  A package that requires it extends the class, and one
+/// that requires that package calls the inherited method.
 fn package_reference_workspace() -> (Backend, tempfile::TempDir) {
     let installed_json = r#"{"packages": [
         {
@@ -5218,6 +5220,20 @@ fn package_reference_workspace() -> (Backend, tempfile::TempDir) {
             "version": "1.0.0",
             "install-path": "../other/lib",
             "autoload": {"psr-4": {"Other\\": "src/"}}
+        },
+        {
+            "name": "acme/media",
+            "version": "1.0.0",
+            "install-path": "../acme/media",
+            "require": {"acme/services": "^1.0"},
+            "autoload": {"psr-4": {"Acme\\Media\\": "src/"}}
+        },
+        {
+            "name": "vendorx/gallery",
+            "version": "1.0.0",
+            "install-path": "../vendorx/gallery",
+            "require": {"acme/media": "^1.0"},
+            "autoload": {"psr-4": {"VendorX\\": "src/"}}
         }
     ]}"#;
 
@@ -5250,6 +5266,14 @@ fn package_reference_workspace() -> (Backend, tempfile::TempDir) {
             (
                 "vendor/other/lib/src/Uses.php",
                 "<?php\n\nnamespace Other;\n\nuse Acme\\Mailer;\n\nclass Uses\n{\n    public function run(Mailer $mailer): void\n    {\n        $mailer->send();\n    }\n}\n",
+            ),
+            (
+                "vendor/acme/media/src/MediaMailer.php",
+                "<?php\n\nnamespace Acme\\Media;\n\nclass MediaMailer extends \\Acme\\Mailer\n{\n    public function flush(): void\n    {\n        $this->send();\n    }\n}\n",
+            ),
+            (
+                "vendor/vendorx/gallery/src/Gallery.php",
+                "<?php\n\nnamespace VendorX;\n\nuse Acme\\Media\\MediaMailer;\n\nclass Gallery\n{\n    public function run(MediaMailer $mailer): void\n    {\n        $mailer->send();\n    }\n}\n",
             ),
             (
                 "src/App.php",
@@ -5303,7 +5327,9 @@ async fn class_references_from_a_package_declaration_reach_the_package() {
     );
     assert_eq!(lines_in(&locations, &di_xml), vec![2], "{locations:?}");
     assert_eq!(lines_in(&locations, &app), vec![4, 8], "{locations:?}");
-    // Another package that requires this one is not read.
+    let media = workspace_file_uri(&dir, "vendor/acme/media/src/MediaMailer.php");
+    assert_eq!(lines_in(&locations, &media), vec![4], "{locations:?}");
+    // A package that does not require the declaring one is not read.
     assert!(lines_in(&locations, &other).is_empty(), "{locations:?}");
     assert!(lines_in(&locations, &unrelated).is_empty(), "{locations:?}");
 }
@@ -5327,6 +5353,12 @@ async fn member_references_from_a_package_declaration_reach_the_package() {
     let app = workspace_file_uri(&dir, "src/App.php");
     assert_eq!(lines_in(&locations, &queue), vec![8, 9], "{locations:?}");
     assert_eq!(lines_in(&locations, &app), vec![10], "{locations:?}");
+    // The packages built on the declaring one, directly and through
+    // another.
+    let media = workspace_file_uri(&dir, "vendor/acme/media/src/MediaMailer.php");
+    let gallery = workspace_file_uri(&dir, "vendor/vendorx/gallery/src/Gallery.php");
+    assert_eq!(lines_in(&locations, &media), vec![8], "{locations:?}");
+    assert_eq!(lines_in(&locations, &gallery), vec![10], "{locations:?}");
 
     // A second search reads the package again rather than whatever the
     // first one left behind.

@@ -1,9 +1,11 @@
-//! Find References into the installed package that declares the target.
+//! Find References into the installed packages that can use the target.
 //!
 //! A search reads the project's own files only, which is right for a symbol
 //! the project declares.  A symbol a Composer package declares is used
-//! mostly inside that package, so a search for one reads the package's
-//! files as well.
+//! mostly inside that package and the packages built on it (a Magento
+//! module's blocks are extended from dozens of other modules), so a search
+//! for one reads the declaring package's files as well, and those of every
+//! installed package that requires it, directly or through another.
 //!
 //! Package files are not kept parsed, so each one is read first and only
 //! the files that spell one of the target's names are parsed.  A PHP file
@@ -14,9 +16,10 @@
 //! published, so the framework indexes the vendor scan built stay as they
 //! are.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::atom::{Atom, atom};
 
 /// The installed packages a search reads besides the project, and the names
 /// a file has to spell to be worth parsing.
@@ -49,9 +52,10 @@ pub(super) struct PackageSnapshot {
 }
 
 impl Backend {
-    /// The packages that ship any of `declaring_uris`, to be searched for
-    /// files that spell one of `names`.  `None` when every declaration is
-    /// the project's own code or an embedded stub.
+    /// The packages that ship any of `declaring_uris` and the packages that
+    /// depend on them, to be searched for files that spell one of `names`.
+    /// `None` when every declaration is the project's own code or an
+    /// embedded stub.
     pub(super) fn package_scope<I, S>(
         &self,
         declaring_uris: I,
@@ -62,16 +66,40 @@ impl Backend {
         S: AsRef<str>,
     {
         let mut roots: Vec<PathBuf> = Vec::new();
+        let mut declaring: Vec<(Atom, PathBuf)> = Vec::new();
         for uri in declaring_uris {
-            if let Some(root) = self.installed_package_root(uri.as_ref())
-                && !roots.contains(&root)
+            let uri = uri.as_ref();
+            let Some((root, vendor)) = self.installed_package_root(uri) else {
+                continue;
+            };
+            if let Some(name) = self.installed_package_name(uri)
+                && !declaring.iter().any(|(known, _)| *known == name)
             {
+                declaring.push((name, vendor));
+            }
+            if !roots.contains(&root) {
                 roots.push(root);
             }
         }
         if roots.is_empty() {
             return None;
         }
+        for (name, vendor) in &declaring {
+            for root in self.dependent_package_roots(*name, vendor) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        // A package installed inside another's directory is read with it.
+        roots.sort_unstable_by_key(|root| root.components().count());
+        let mut outermost: Vec<PathBuf> = Vec::with_capacity(roots.len());
+        for root in roots {
+            if !outermost.iter().any(|outer| root.starts_with(outer)) {
+                outermost.push(root);
+            }
+        }
+        let roots = outermost;
         Some(
             PackageScope {
                 roots,
@@ -138,9 +166,11 @@ impl Backend {
     /// `uri` spells its path, so the files found under it have the URIs the
     /// rest of the index knows them by.
     ///
+    /// The vendor directory it lies in comes with it, spelled the same way.
+    ///
     /// `None` for project code, an `[indexing] include` path, an embedded
     /// stub, and a library file outside every vendor directory.
-    fn installed_package_root(&self, uri: &str) -> Option<PathBuf> {
+    fn installed_package_root(&self, uri: &str) -> Option<(PathBuf, PathBuf)> {
         if crate::stubs::is_stub_uri(uri) || !self.is_library_uri(uri) {
             return None;
         }
@@ -169,7 +199,54 @@ impl Backend {
                 vendor.join(components.next()?).join(components.next()?)
             }
         };
-        (root != *vendor && root != path && path.starts_with(&root)).then_some(root)
+        (root != *vendor && root != path && path.starts_with(&root)).then(|| (root, vendor.clone()))
+    }
+
+    /// The roots of the other installed packages whose code can use
+    /// `package`'s: the ones that require it, and the ones that require
+    /// those (see [`Self::packages_reaching`]).  A root in the declaring
+    /// package's vendor directory is spelled under `vendor`, the spelling
+    /// the declaring package was found in, and one in another project's
+    /// vendor directory as recorded.  One outside every vendor directory (a
+    /// package a path repository links in) is read only when it is library
+    /// code.
+    fn dependent_package_roots(&self, package: Atom, vendor: &Path) -> Vec<PathBuf> {
+        let mut reaching = self.packages_reaching(package);
+        reaching.remove(&package);
+        if reaching.is_empty() {
+            return Vec::new();
+        }
+        let vendor_paths = self.workspace.vendor_dir_paths.lock().clone();
+        let canonical_vendor = dunce::canonicalize(vendor).ok();
+        let same_vendor = |spelling: &Path| {
+            spelling == vendor
+                || canonical_vendor.is_some()
+                    && dunce::canonicalize(spelling).ok() == canonical_vendor
+        };
+        let found: Vec<PathBuf> = {
+            let roots = self.workspace.vendor_package_origin_roots.read();
+            roots
+                .iter()
+                .filter(|(_, _, name)| reaching.contains(&atom(name)))
+                .map(|(root, ..)| root.clone())
+                .collect()
+        };
+        found
+            .into_iter()
+            .filter_map(|root| {
+                match vendor_paths
+                    .iter()
+                    .find_map(|spelling| Some((spelling, root.strip_prefix(spelling).ok()?)))
+                {
+                    Some((_, below)) if below.as_os_str().is_empty() => None,
+                    Some((spelling, below)) if same_vendor(spelling) => Some(vendor.join(below)),
+                    Some(_) => Some(root),
+                    None => self
+                        .is_library_uri(&crate::util::path_to_uri(&root.join("composer.json")))
+                        .then_some(root),
+                }
+            })
+            .collect()
     }
 
     /// The symbol maps of the files in `scope` that spell one of its names,

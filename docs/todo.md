@@ -33,7 +33,6 @@ contributor even though it's short.
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | T133 | [A property declared with no class is not typed from what its class assigns](todo/type-inference.md#t133-a-property-declared-with-no-class-is-not-typed-from-what-its-class-assigns)           | Medium      | Medium      |
-| F103 | [Find References from a package declaration misses the packages that depend on it](todo/lsp-features.md#f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it) | Medium      | Low-Medium  |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings
@@ -212,7 +211,6 @@ ships, remove every row that names it.
 | MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases)                                                                                                                                  | Low-Medium | Medium      |
 | MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads)                                                                | Low        | Low         |
 | MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent)                                                                                                                                       | Low        | Low         |
-| F103 | [Find References from a package declaration misses the packages that depend on it](todo/lsp-features.md#f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it) | Medium     | Low-Medium  |
 
 ## PHPUnit & Pest
 
