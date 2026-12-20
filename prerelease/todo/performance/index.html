@@ -1108,32 +1108,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P110. Find References into a package reads and parses the package on every request
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         P93. A <code>foreach</code> over a short list of literals walks its body once more per entry
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p112-short-lived-worker-threads-leave-partly-used-pages-behind" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P112. Short-lived worker threads leave partly used pages behind
       </span>
     </span>
   </a>
@@ -1450,32 +1428,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P110. Find References into a package reads and parses the package on every request
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         P93. A <code>foreach</code> over a short list of literals walks its body once more per entry
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#p112-short-lived-worker-threads-leave-partly-used-pages-behind" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P112. Short-lived worker threads leave partly used pages behind
       </span>
     </span>
   </a>
@@ -1623,33 +1579,6 @@ against that bar.</p>
 </tbody>
 </table>
 <hr />
-<h2 id="p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request">P110. Find References into a package reads and parses the package on every request<a class="headerlink" href="#p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
-<p>Find References on a symbol a Composer package declares takes about
-930 ms on Mage-OS and 100 to 165 ms on Sylius, on every request, and
-burns about 2 s of CPU per Mage-OS request across all cores. Tusk PHP
-answers the same cases in 3 to 8 ms. Measured 2026-12-20 with release
-builds in Tusk's own harness (<code>refs.method-subclasses</code>,
-<code>refs.plugin-di-xml</code>, <code>refs.api-context-key</code>, <code>refs.attribute-constant</code>).
-The three Mage-OS cases account for most of the CPU the harness charges
-main beyond 1.1.0 there (50 s against 22 s), since 1.1.0 failed them
-without searching.</p>
-<p>Each search walks the declaring package's directories and those of every
-package that depends on it (<code>collect_workspace_index_files_gitignore</code>),
-reads every file from disk, byte-searches it for the names, parses the
-matches, and then <code>release_package_files</code> drops what it parsed. The next
-search of the same package repeats all of it.</p>
-<p>Tusk keeps, per vendor file, a compact filter of the words the file
-contains (built while indexing), so a search reads only the files whose
-filter matches and never walks the directory again.</p>
-<p><strong>Fix:</strong> keep what a package search learns between searches. At least the
-file list per package root, and a per-file word filter or name-to-files
-candidate index built the first time a package is searched, invalidated
-when <code>vendor/</code> changes. Weigh keeping the parsed symbol maps of matched
-files against their memory rather than dropping them after every search.</p>
-<p><strong>Where to look:</strong> <code>package_symbol_maps</code>, <code>dependent_package_roots</code> and
-<code>release_package_files</code> in <code>src/references/packages.rs</code>.</p>
-<hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">foreach ([0, 1] as $minor_version) {</span>
@@ -1687,36 +1616,6 @@ walk unless an argument's type changed, which a walk could remember.</p>
 <p><strong>Where to look:</strong> <code>unrolled_literal_foreach</code> in
 <code>src/type_engine/variable/forward_walk/foreach.rs</code>, <code>loop_assignments</code> in
 <code>src/type_engine/variable/forward_walk/assignment_deps.rs</code>.</p>
-<hr />
-<h2 id="p112-short-lived-worker-threads-leave-partly-used-pages-behind">P112. Short-lived worker threads leave partly used pages behind<a class="headerlink" href="#p112-short-lived-worker-threads-leave-partly-used-pages-behind" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>The parse and resolution pools (<code>parallel::map_indexed</code>,
-<code>run_workers</code>, the parse-ahead thread in <code>parse_batch_parallel</code>) spawn a
-fresh thread per pool, one per core. Each builds long-lived data (symbol
-maps, class info) in its own allocator pages, mixed with the parse
-temporaries it frees, and exits. mimalloc abandons the exited thread's
-pages that still hold a live block, and nothing reclaims them: no later
-thread allocates enough of those size classes, and a page with one live
-block cannot be purged.</p>
-<p>On WooCommerce in an editor session (Tusk's <code>testdata/woocommerce</code>,
-traced with <code>PHPANTOM_MEM_TRACE</code> as the appendix describes), the pages
-exited threads abandoned hold 240 MB committed for 130 MB of live blocks,
-while the pages of running threads are close to full. Live data does not change
-with the core count but settled <code>VmRSS</code> does: about 540 MB on 32 cores,
-490 MB on 16, 460 MB on 8 or 4, 450 MB on 2 (<code>taskset</code>, release
-build). Settling is no slower with 8 cores. <code>analyze</code> on the same tree
-takes 9.0 s with a 1.36 GB peak on 32 cores and 10.7 s with a 0.71 GB
-peak on 8. mimalloc's own options (<code>page_reclaim_on_free</code>,
-<code>page_full_retain</code>, <code>arena_purge_mult</code>) change nothing, and glibc malloc
-does no better (556 MB with two arenas, 724 MB with the default).</p>
-<p><strong>Fix:</strong> only if it costs no time. Run the pools on long-lived workers
-instead of fresh threads, so the next pool's allocations fill the holes
-the last one left. Capping the pool width is not an option: it saves the
-memory but makes <code>analyze</code> slower. Check <code>analyze</code> wall time first (it
-must not regress), then its peak and the editor's settled <code>VmRSS</code> on
-WooCommerce and a large Laravel app at 4 and 32 cores.</p>
-<p><strong>Where to look:</strong> <code>run_workers</code> and <code>available_cores</code> in
-<code>src/parallel.rs</code>, <code>parse_batch_parallel</code> in <code>src/indexing/parse_batch.rs</code>.</p>
 <hr />
 <h2 id="p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length">P87. A run of conditional appends to one array is polynomial in its length<a class="headerlink" href="#p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: High</strong></p>
