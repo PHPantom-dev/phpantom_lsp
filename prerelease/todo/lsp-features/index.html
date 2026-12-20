@@ -3172,29 +3172,6 @@ a file created by a copy or a generator is left alone.</p>
 <p><strong>Where to look:</strong> <code>src/rename/file_operations.rs</code> (the
 <code>willRenameFiles</code> handler and its PSR-4 path helpers),
 <code>crate::composer::resolve_namespace_from_path</code>.</p>
-<hr />
-<h2 id="f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it">F103. Find References from a package declaration misses the packages that depend on it<a class="headerlink" href="#f103-find-references-from-a-package-declaration-misses-the-packages-that-depend-on-it" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">// vendor/mage-os/module-catalog/Block/Product/View/Gallery.php</span>
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">public function isMainImage($image) { … }   // Find References here</span>
-<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>
-<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="x">// vendor/mage-os/module-product-video/Block/Product/View/Gallery.php</span>
-<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a><span class="x">class Gallery extends \Magento\Catalog\Block\Product\View\Gallery {</span>
-<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a><span class="x">    … $this-&gt;isMainImage($mediaGalleryImage) …   // not found</span>
-<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a><span class="x">}</span>
-</code></pre></div>
-<p>A search for a symbol a Composer package declares reads the project's own
-files and the declaring package's (<code>PackageScope</code> in
-<code>src/references/packages.rs</code>), but not the other installed packages. On a
-modular platform most uses of a package's code sit in the packages built
-on it: a Magento module's blocks are extended and called from dozens of
-other modules, a Sylius bundle's services from the other bundles. Widen
-the scope to the installed packages whose <code>require</code> names a package
-already in it, transitively, with the same byte filter on the target's
-names before anything is parsed. On Mage-OS <code>module-catalog</code> is required
-by about a hundred modules, so time the search there; Tusk PHP scans every
-vendor file behind a per-file word filter and answers in about a second.</p>
-<p>Fails Tusk's Mage-OS benchmark case <code>refs.method-subclasses</code>.</p>
 
 
 
