@@ -7,19 +7,128 @@
 //! for one reads the declaring package's files as well, and those of every
 //! installed package that requires it, directly or through another.
 //!
-//! Package files are not kept parsed, so each one is read first and only
-//! the files that spell one of the target's names are parsed.  A PHP file
-//! parsed for the search is published for its duration, since the receiver
-//! walk of a member search reads the file's state through the backend, and
-//! is let go of afterwards.  A YAML or XML document (a module's `di.xml`, a
-//! bundle's service definitions) gets a symbol map of its own that is never
-//! published, so the framework indexes the vendor scan built stay as they
-//! are.
+//! Package files are not kept parsed, so only the files that spell one of
+//! the target's names are parsed.  A PHP file parsed for the search is
+//! published for its duration, since the receiver walk of a member search
+//! reads the file's state through the backend, and is let go of afterwards.
+//! A YAML or XML document (a module's `di.xml`, a bundle's service
+//! definitions) gets a symbol map of its own that is never published, so
+//! the framework indexes the vendor scan built stay as they are.
+//!
+//! What the files spell is learned once per package: the first search that
+//! reads a package lists its files and keeps a small filter of the words
+//! each one contains ([`PackageFileCache`]), so later searches read only the
+//! files whose filter has one of the names.  Parsing what they find is
+//! cheap next to that, so the parses are still let go of.
 
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::HashMap;
 use crate::atom::{Atom, atom};
+use crate::classmap_scanner::IndexFilters;
+use parking_lot::Mutex;
+
+/// The files of each package root a search has read, with a filter of the
+/// words each file contains.
+///
+/// Dropped when a project's packages are read again (a `composer` change),
+/// and per package when a watched file inside it changes.  The lists also
+/// depend on the indexing filters and the vendor directories they were
+/// walked with, so a change to either drops them all.
+#[derive(Default)]
+pub(crate) struct PackageFileCache {
+    inner: Mutex<PackageFileCacheInner>,
+}
+
+#[derive(Default)]
+struct PackageFileCacheInner {
+    /// Counts the times anything was dropped, so a list walked before a
+    /// drop is not stored after it.
+    generation: u64,
+    walked_with: Option<(Arc<IndexFilters>, Vec<PathBuf>)>,
+    roots: HashMap<PathBuf, Arc<[PackageFile]>>,
+}
+
+/// One file of a package root.
+struct PackageFile {
+    uri: Box<str>,
+    is_php: bool,
+    words: WordFilter,
+}
+
+/// The words a file contains, as a Bloom filter: a word the file has always
+/// passes, and one it lacks passes about once in two hundred files.
+///
+/// A word is a run of identifier bytes (ASCII letters, digits, `_`, and any
+/// byte of a multi-byte character), folded to ASCII lower case, since PHP's
+/// class, function and method names are case-insensitive.  Empty when the
+/// file could not be read, which lets every name through.
+struct WordFilter(Box<[u64]>);
+
+/// Bits of filter per distinct word, and bits set per word.  Twelve and
+/// five give a false-positive rate near 0.5%.
+const FILTER_BITS_PER_WORD: usize = 12;
+const FILTER_PROBES: u64 = 5;
+
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
+}
+
+/// A hash of `word` folded to ASCII lower case: FNV-1a, with a final mix so
+/// the probes spread over the whole filter.
+fn word_hash(word: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in word {
+        hash ^= u64::from(byte.to_ascii_lowercase());
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    hash ^ (hash >> 33)
+}
+
+/// The hash a [`WordFilter`] is asked about for `name`, or `None` when
+/// `name` is not a single word and so has to be looked for in every file.
+fn name_word_hash(name: &str) -> Option<u64> {
+    (!name.is_empty() && name.bytes().all(is_word_byte)).then(|| word_hash(name.as_bytes()))
+}
+
+impl WordFilter {
+    fn build(content: &[u8]) -> Self {
+        let mut hashes: Vec<u64> = content
+            .split(|&byte| !is_word_byte(byte))
+            .filter(|word| !word.is_empty())
+            .map(word_hash)
+            .collect();
+        hashes.sort_unstable();
+        hashes.dedup();
+        let blocks = (hashes.len() * FILTER_BITS_PER_WORD).div_ceil(64).max(1);
+        let mut bits = vec![0u64; blocks].into_boxed_slice();
+        let len = (blocks * 64) as u64;
+        for hash in hashes {
+            for bit in Self::probes(hash, len) {
+                bits[(bit / 64) as usize] |= 1 << (bit % 64);
+            }
+        }
+        Self(bits)
+    }
+
+    fn may_contain(&self, hash: u64) -> bool {
+        if self.0.is_empty() {
+            return true;
+        }
+        let len = (self.0.len() * 64) as u64;
+        Self::probes(hash, len).all(|bit| self.0[(bit / 64) as usize] & (1 << (bit % 64)) != 0)
+    }
+
+    fn probes(hash: u64, len: u64) -> impl Iterator<Item = u64> {
+        let step = hash.rotate_left(32) | 1;
+        (0..FILTER_PROBES).map(move |i| hash.wrapping_add(i.wrapping_mul(step)) % len)
+    }
+}
 
 /// The installed packages a search reads besides the project, and the names
 /// a file has to spell to be worth parsing.
@@ -249,6 +358,118 @@ impl Backend {
             .collect()
     }
 
+    /// The files of each of `roots`, from [`PackageFileCache`], listing and
+    /// reading the ones no earlier search has.
+    fn package_file_lists(&self, roots: &[PathBuf]) -> Vec<Arc<[PackageFile]>> {
+        let filters = self.index_filters();
+        let vendor_paths = self.workspace.vendor_dir_paths.lock().clone();
+        let mut lists: Vec<Option<Arc<[PackageFile]>>> = Vec::with_capacity(roots.len());
+        let generation = {
+            let mut cache = self.package_files.inner.lock();
+            let current = cache.walked_with.as_ref().is_some_and(|(walked, vendors)| {
+                Arc::ptr_eq(walked, &filters) && *vendors == vendor_paths
+            });
+            if !current {
+                cache.roots.clear();
+                cache.generation += 1;
+                cache.walked_with = Some((Arc::clone(&filters), vendor_paths.clone()));
+            }
+            lists.extend(roots.iter().map(|root| cache.roots.get(root).cloned()));
+            cache.generation
+        };
+        let missing: Vec<usize> = (0..roots.len()).filter(|&i| lists[i].is_none()).collect();
+        if missing.is_empty() {
+            return lists.into_iter().flatten().collect();
+        }
+
+        // One walker per package rather than one pool per package: most
+        // packages are a few dozen files, so a pool spends longer starting
+        // than walking.
+        let walked =
+            crate::parallel::map_indexed("package-reference-walk", missing.len(), |_, i| {
+                let root = &roots[missing[i]];
+                let (php, resources) =
+                    crate::classmap_scanner::collect_workspace_index_files_gitignore(
+                        root,
+                        &vendor_paths,
+                        &filters,
+                        None,
+                        1,
+                    );
+                let resources = resources
+                    .into_iter()
+                    .filter(|path| crate::resource_navigation::is_resource_path(path));
+                let files: Vec<(PathBuf, bool)> = php
+                    .into_iter()
+                    .map(|path| (path, true))
+                    .chain(resources.map(|path| (path, false)))
+                    .collect();
+                Some(files)
+            });
+        let mut paths: Vec<(usize, PathBuf, bool)> = Vec::new();
+        for (i, files) in walked {
+            paths.extend(
+                files
+                    .into_iter()
+                    .map(|(path, is_php)| (missing[i], path, is_php)),
+            );
+        }
+        let read = crate::parallel::map_indexed("package-reference-read", paths.len(), |_, i| {
+            let (_, path, is_php) = &paths[i];
+            let words = match crate::classmap_scanner::read_for_scan(path) {
+                Ok(content) => WordFilter::build(&content),
+                Err(_) => WordFilter(Box::default()),
+            };
+            Some(PackageFile {
+                uri: crate::util::path_to_uri(path).into_boxed_str(),
+                is_php: *is_php,
+                words,
+            })
+        });
+        let mut built: HashMap<usize, Vec<PackageFile>> =
+            missing.iter().map(|&i| (i, Vec::new())).collect();
+        for (i, file) in read {
+            if let Some(files) = built.get_mut(&paths[i].0) {
+                files.push(file);
+            }
+        }
+
+        let mut cache = self.package_files.inner.lock();
+        let store = cache.generation == generation;
+        for (i, files) in built {
+            let files: Arc<[PackageFile]> = files.into();
+            if store {
+                cache.roots.insert(roots[i].clone(), Arc::clone(&files));
+            }
+            lists[i] = Some(files);
+        }
+        lists.into_iter().flatten().collect()
+    }
+
+    /// Drop every package's file list, to be read again by the next search.
+    pub(crate) fn forget_package_files(&self) {
+        let mut cache = self.package_files.inner.lock();
+        cache.roots.clear();
+        cache.generation += 1;
+    }
+
+    /// Drop the file lists of the packages that hold any of `paths`.
+    pub(crate) fn forget_package_files_under(&self, paths: impl Iterator<Item = PathBuf>) {
+        let mut cache = self.package_files.inner.lock();
+        if cache.roots.is_empty() {
+            return;
+        }
+        let mut dropped = false;
+        for path in paths {
+            for dir in path.ancestors() {
+                dropped |= cache.roots.remove(dir).is_some();
+            }
+        }
+        if dropped {
+            cache.generation += 1;
+        }
+    }
+
     /// The symbol maps of the files in `scope` that spell one of its names,
     /// leaving out the ones `known` already holds.
     ///
@@ -261,35 +482,21 @@ impl Backend {
         scope: &PackageScope,
         known: &HashSet<&str>,
     ) -> PackageSnapshot {
-        let filters = self.index_filters();
-        let vendor_paths = self.workspace.vendor_dir_paths.lock().clone();
-        let mut files: Vec<(String, PathBuf, bool)> = Vec::new();
-        for root in &scope.roots {
-            let (php, resources) = crate::classmap_scanner::collect_workspace_index_files_gitignore(
-                root,
-                &vendor_paths,
-                &filters,
-                None,
-                crate::parallel::available_cores(),
-            );
-            let resources = resources
-                .into_iter()
-                .filter(|path| crate::resource_navigation::is_resource_path(path));
-            for (path, is_php) in php
-                .into_iter()
-                .map(|path| (path, true))
-                .chain(resources.map(|path| (path, false)))
-            {
-                let uri = crate::util::path_to_uri(&path);
-                if !known.contains(uri.as_str()) {
-                    files.push((uri, path, is_php));
-                }
-            }
-        }
+        let lists = self.package_file_lists(&scope.roots);
+        let files: Vec<&PackageFile> = lists
+            .iter()
+            .flat_map(|list| list.iter())
+            .filter(|file| !known.contains(&*file.uri))
+            .collect();
+        let hashes: Option<Vec<u64>> = scope
+            .names
+            .iter()
+            .map(|name| name_word_hash(name))
+            .collect();
 
         enum Found {
             Published(Arc<SymbolMap>),
-            Unparsed,
+            Unparsed(PathBuf),
             Resource(Arc<SymbolMap>),
         }
         let published = |uri: &str| {
@@ -300,11 +507,18 @@ impl Backend {
         };
         let found =
             crate::parallel::map_indexed("package-reference-filter", files.len(), |_, i| {
-                let (uri, path, is_php) = &files[i];
+                let file = files[i];
+                let uri = &*file.uri;
                 if let Some(map) = published(uri) {
                     return Some(Found::Published(map));
                 }
-                let content = std::fs::read(path).ok()?;
+                if let Some(hashes) = &hashes
+                    && !hashes.iter().any(|&hash| file.words.may_contain(hash))
+                {
+                    return None;
+                }
+                let path = crate::util::uri_to_path(uri)?;
+                let content = std::fs::read(&path).ok()?;
                 if !scope
                     .names
                     .iter()
@@ -312,8 +526,8 @@ impl Backend {
                 {
                     return None;
                 }
-                if *is_php {
-                    return Some(Found::Unparsed);
+                if file.is_php {
+                    return Some(Found::Unparsed(path));
                 }
                 let content = String::from_utf8_lossy(&content);
                 let (map, _) = self.resource_symbol_map(uri, &content);
@@ -323,10 +537,10 @@ impl Backend {
         let mut maps = Vec::new();
         let mut unparsed = Vec::new();
         for (i, found) in found {
-            let (uri, path, _) = &files[i];
+            let uri = files[i].uri.to_string();
             match found {
-                Found::Published(map) | Found::Resource(map) => maps.push((uri.clone(), map)),
-                Found::Unparsed => unparsed.push((uri.clone(), path.clone())),
+                Found::Published(map) | Found::Resource(map) => maps.push((uri, map)),
+                Found::Unparsed(path) => unparsed.push((uri, path)),
             }
         }
         if unparsed.is_empty() {
@@ -386,7 +600,40 @@ fn spells_name(content: &[u8], name: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::spells_name;
+    use super::{WordFilter, name_word_hash, spells_name};
+
+    #[test]
+    fn word_filter_holds_every_word_in_any_ascii_case() {
+        let filter =
+            WordFilter::build(b"<?php $mailer->sendMail(\\Acme\\Mailer::class); // caf\xc3\xa9");
+        for word in ["php", "MAILER", "sendmail", "Acme", "class", "caf\u{e9}"] {
+            assert!(filter.may_contain(name_word_hash(word).unwrap()), "{word}");
+        }
+    }
+
+    #[test]
+    fn word_filter_rejects_words_the_file_lacks() {
+        let content: String = (0..200).map(|i| format!("word{i} ")).collect();
+        let filter = WordFilter::build(content.as_bytes());
+        let passed = (200..2200)
+            .filter(|i| filter.may_contain(name_word_hash(&format!("word{i}")).unwrap()))
+            .count();
+        assert!(passed < 40, "{passed} of 2000 absent words passed");
+        // Part of a word is not a word.
+        assert!(!filter.may_contain(name_word_hash("wor").unwrap()));
+    }
+
+    #[test]
+    fn an_unread_file_lets_every_name_through() {
+        let filter = WordFilter(Box::default());
+        assert!(filter.may_contain(name_word_hash("anything").unwrap()));
+    }
+
+    #[test]
+    fn a_name_that_is_not_one_word_has_no_hash() {
+        assert!(name_word_hash("Foo\\Bar").is_none());
+        assert!(name_word_hash("").is_none());
+    }
 
     #[test]
     fn spells_name_ignores_ascii_case() {

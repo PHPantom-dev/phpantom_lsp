@@ -698,6 +698,9 @@ pub struct BackendState {
     /// across those requests, so cache the unfiltered member list and let
     /// each request apply only its current prefix filter.
     pub(crate) member_completion_cache: Arc<Mutex<HashMap<String, Arc<Vec<CompletionItem>>>>>,
+    /// The files of the installed packages Find References has searched,
+    /// with what words each contains.
+    pub(crate) package_files: references::packages::PackageFileCache,
     /// Embedded PHP stubs for built-in functions (e.g. `array_map`,
     /// `str_contains`, …).  Maps function name → raw PHP source code.
     ///

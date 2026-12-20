@@ -312,6 +312,9 @@ impl Backend {
     pub(crate) async fn on_did_save(&self, params: DidSaveTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         let is_resource = self.is_resource_uri(&uri);
+        // An editor that does not watch files reports a saved package file
+        // only here.
+        self.forget_package_files_under(crate::util::uri_to_path(&uri).into_iter());
 
         if let Some(text) = params.text {
             let text = Arc::new(text);

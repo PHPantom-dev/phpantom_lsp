@@ -429,6 +429,8 @@ impl Backend {
             .iter()
             .flat_map(|project| project.package_roots.iter().cloned())
             .collect();
+        drop(projects);
+        self.forget_package_files();
     }
 
     /// Scan autoload files for a single project root and populate the

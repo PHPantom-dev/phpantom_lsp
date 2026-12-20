@@ -106,6 +106,11 @@ impl Backend {
         root: &std::path::Path,
     ) -> bool {
         let changes = self.spell_changes_as_indexed(&params.changes);
+        self.forget_package_files_under(
+            changes
+                .iter()
+                .filter_map(|change| crate::util::url_to_path(&change.uri)),
+        );
         if changes
             .iter()
             .any(|change| crate::stylesheets::is_stylesheet_path(Path::new(change.uri.path())))

@@ -32,8 +32,6 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| P110 | [Find References into a package reads and parses the package on every request](todo/performance.md#p110-find-references-into-a-package-reads-and-parses-the-package-on-every-request)         | Medium-High | Medium-High |
-| P112 | [Short-lived worker threads leave partly used pages behind](todo/performance.md#p112-short-lived-worker-threads-leave-partly-used-pages-behind)                                                 | Low-Medium  | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

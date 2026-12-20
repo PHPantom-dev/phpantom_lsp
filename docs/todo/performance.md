@@ -20,41 +20,6 @@ against that bar.
 
 ---
 
-## P110. Find References into a package reads and parses the package on every request
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-Find References on a symbol a Composer package declares takes about
-930 ms on Mage-OS and 100 to 165 ms on Sylius, on every request, and
-burns about 2 s of CPU per Mage-OS request across all cores. Tusk PHP
-answers the same cases in 3 to 8 ms. Measured 2026-12-20 with release
-builds in Tusk's own harness (`refs.method-subclasses`,
-`refs.plugin-di-xml`, `refs.api-context-key`, `refs.attribute-constant`).
-The three Mage-OS cases account for most of the CPU the harness charges
-main beyond 1.1.0 there (50 s against 22 s), since 1.1.0 failed them
-without searching.
-
-Each search walks the declaring package's directories and those of every
-package that depends on it (`collect_workspace_index_files_gitignore`),
-reads every file from disk, byte-searches it for the names, parses the
-matches, and then `release_package_files` drops what it parsed. The next
-search of the same package repeats all of it.
-
-Tusk keeps, per vendor file, a compact filter of the words the file
-contains (built while indexing), so a search reads only the files whose
-filter matches and never walks the directory again.
-
-**Fix:** keep what a package search learns between searches. At least the
-file list per package root, and a per-file word filter or name-to-files
-candidate index built the first time a package is searched, invalidated
-when `vendor/` changes. Weigh keeping the parsed symbol maps of matched
-files against their memory rather than dropping them after every search.
-
-**Where to look:** `package_symbol_maps`, `dependent_package_roots` and
-`release_package_files` in `src/references/packages.rs`.
-
----
-
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**
@@ -100,43 +65,6 @@ walk unless an argument's type changed, which a walk could remember.
 **Where to look:** `unrolled_literal_foreach` in
 `src/type_engine/variable/forward_walk/foreach.rs`, `loop_assignments` in
 `src/type_engine/variable/forward_walk/assignment_deps.rs`.
-
----
-
-## P112. Short-lived worker threads leave partly used pages behind
-
-**Impact: Low-Medium · Complexity: Medium**
-
-The parse and resolution pools (`parallel::map_indexed`,
-`run_workers`, the parse-ahead thread in `parse_batch_parallel`) spawn a
-fresh thread per pool, one per core. Each builds long-lived data (symbol
-maps, class info) in its own allocator pages, mixed with the parse
-temporaries it frees, and exits. mimalloc abandons the exited thread's
-pages that still hold a live block, and nothing reclaims them: no later
-thread allocates enough of those size classes, and a page with one live
-block cannot be purged.
-
-On WooCommerce in an editor session (Tusk's `testdata/woocommerce`,
-traced with `PHPANTOM_MEM_TRACE` as the appendix describes), the pages
-exited threads abandoned hold 240 MB committed for 130 MB of live blocks,
-while the pages of running threads are close to full. Live data does not change
-with the core count but settled `VmRSS` does: about 540 MB on 32 cores,
-490 MB on 16, 460 MB on 8 or 4, 450 MB on 2 (`taskset`, release
-build). Settling is no slower with 8 cores. `analyze` on the same tree
-takes 9.0 s with a 1.36 GB peak on 32 cores and 10.7 s with a 0.71 GB
-peak on 8. mimalloc's own options (`page_reclaim_on_free`,
-`page_full_retain`, `arena_purge_mult`) change nothing, and glibc malloc
-does no better (556 MB with two arenas, 724 MB with the default).
-
-**Fix:** only if it costs no time. Run the pools on long-lived workers
-instead of fresh threads, so the next pool's allocations fill the holes
-the last one left. Capping the pool width is not an option: it saves the
-memory but makes `analyze` slower. Check `analyze` wall time first (it
-must not regress), then its peak and the editor's settled `VmRSS` on
-WooCommerce and a large Laravel app at 4 and 32 cores.
-
-**Where to look:** `run_workers` and `available_cores` in
-`src/parallel.rs`, `parse_batch_parallel` in `src/indexing/parse_batch.rs`.
 
 ---
 

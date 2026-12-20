@@ -5367,6 +5367,43 @@ async fn member_references_from_a_package_declaration_reach_the_package() {
 }
 
 #[tokio::test]
+async fn package_references_reach_a_file_created_after_the_first_search() {
+    let (backend, dir) = package_reference_workspace();
+    backend
+        .initialized(tower_lsp_server::gen_lsp_types::InitializedParams {})
+        .await;
+
+    let mailer = workspace_file_uri(&dir, "vendor/acme/services/src/Mailer.php");
+    let content =
+        std::fs::read_to_string(dir.path().join("vendor/acme/services/src/Mailer.php")).unwrap();
+    open_php(&backend, &mailer, &content).await;
+
+    // `send` in `public function send(): void {}`.
+    references_at(&backend, &mailer, 6, 21, false).await;
+
+    let relative = "vendor/acme/media/src/Courier.php";
+    std::fs::write(
+        dir.path().join(relative),
+        "<?php\n\nnamespace Acme\\Media;\n\nclass Courier\n{\n    public function run(\\Acme\\Mailer $mailer): void\n    {\n        $mailer->send();\n    }\n}\n",
+    )
+    .unwrap();
+    let courier = workspace_file_uri(&dir, relative);
+    backend
+        .did_change_watched_files(
+            tower_lsp_server::gen_lsp_types::DidChangeWatchedFilesParams {
+                changes: vec![tower_lsp_server::gen_lsp_types::FileEvent {
+                    uri: courier.clone(),
+                    kind: tower_lsp_server::gen_lsp_types::FileChangeType::Created,
+                }],
+            },
+        )
+        .await;
+
+    let locations = references_at(&backend, &mailer, 6, 21, false).await;
+    assert_eq!(lines_in(&locations, &courier), vec![8], "{locations:?}");
+}
+
+#[tokio::test]
 async fn function_references_from_a_package_declaration_reach_the_package() {
     let (backend, dir) = package_reference_workspace();
     backend
