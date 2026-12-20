@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797785321202,
+  "lastUpdate": 1797790729554,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -47227,6 +47227,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 104.4,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "84a6f42f2fa963fd095d7d63181902c500e51a2e",
+          "message": "WordPress sites use less memory",
+          "timestamp": "2026-12-20T19:10:24+01:00",
+          "tree_id": "cefed055f102d758d426d2db9a1712b23954d458",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/84a6f42f2fa963fd095d7d63181902c500e51a2e"
+        },
+        "date": 1797790703774,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 339.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 43.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 85.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 74,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 92.9,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 80.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 75.9,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 111,
             "unit": "MiB"
           }
         ]
