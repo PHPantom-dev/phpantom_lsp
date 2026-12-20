@@ -73,6 +73,10 @@ jobs:
     name: Test (Windows build)
     runs-on: windows-2025
     continue-on-error: true
+    # `continue-on-error` makes a failed run report `success` to dependents,
+    # so the shards gate on this output instead of on `needs` alone.
+    outputs:
+      archived: ${{ steps.archived.outputs.ok }}
     env:
       CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
     steps:
@@ -124,6 +128,9 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+      - id: archived
+        shell: pwsh
+        run: '"ok=true" >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build-timings
@@ -135,6 +142,7 @@ jobs:
     name: Test (Windows shard ${{ matrix.shard }}/4)
     runs-on: windows-2025
     needs: test-windows-build
+    if: needs.test-windows-build.outputs.archived == 'true'
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -174,10 +182,10 @@ jobs:
     steps:
       - name: Check every Windows shard passed
         env:
-          BUILD_RESULT: ${{ needs.test-windows-build.result }}
+          ARCHIVED: ${{ needs.test-windows-build.outputs.archived }}
           SHARD_RESULT: ${{ needs.test-windows-shard.result }}
         run: |
-          test "$BUILD_RESULT" = success
+          test "$ARCHIVED" = true || { echo "Windows test build failed; see the 'Test (Windows build)' job"; exit 1; }
           test "$SHARD_RESULT" = success
       - uses: actions/download-artifact@v4
         with:
