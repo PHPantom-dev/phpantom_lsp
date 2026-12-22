@@ -668,6 +668,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No unknown members on a class whose parent cannot be found.** When a parent class, interface, or trait is missing, such as a test extending PHPUnit's `TestCase` before `composer install`, the missing class is reported once instead of every member it would have supplied.
 - **Object shapes check property types.** An object passed where `object{id: string}` is expected is reported when its `id` property, declared or from `@property`, is an `int`, or when the property is static.
 - **Brace offsets in PHP 7 code.** `$s{0}` and `$a{'key'}` are read as `$s[0]` and `$a['key']` instead of being reported as a syntax error that also hid the rest of the function.
+- **Generic objects built from an empty array accept later arguments.** After `$map = new MutableMap([])`, a call such as `$map->add('name', 'value')` is no longer reported as expecting `never`. An argument outside the template's bound still is. Contributed by @vinilpolepalli. Reported by @devnix.
 
 #### Laravel
 

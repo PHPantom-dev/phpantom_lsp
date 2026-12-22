@@ -312,6 +312,23 @@ impl Backend {
             let (result_method, self_bound_params) =
                 Self::bind_method_to_call_site(m, &effective, method_name, args_text, rctx);
 
+            let overloads = never_args_as_bounds(&owner, &generic_args)
+                .and_then(|args| {
+                    let arg_strings: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+                    let open = crate::virtual_members::resolve_class_fully_with_generics(
+                        &owner,
+                        rctx.file.class_loader,
+                        rctx.resolved_class_cache,
+                        &arg_strings,
+                        &args,
+                    );
+                    let method = open.get_method_ci(&method_lower)?;
+                    let (bound, _) =
+                        Self::bind_method_to_call_site(method, &open, method_name, args_text, rctx);
+                    Some(vec![bound.parameters.to_vec()])
+                })
+                .unwrap_or_default();
+
             let target = ResolvedCallableTarget {
                 parameters: result_method.parameters.clone(),
                 return_type: result_method.return_type.clone(),
@@ -322,6 +339,7 @@ impl Backend {
                     .native_return_type
                     .as_ref()
                     .is_some_and(PhpType::is_void),
+                overloads,
                 owner_class: Some(owner.fqn()),
                 self_bound_params,
                 ..Default::default()
@@ -1149,6 +1167,39 @@ impl Backend {
         }
         Some(target)
     }
+}
+
+/// The type arguments of a receiver with each `never` among them replaced by
+/// its template's bound, or `mixed` without one. `None` when there is none.
+///
+/// `new Box([])` binds `never` because the array has no entries to read a
+/// type off, not because the box can hold nothing, so its methods still
+/// accept what the template allows.
+fn never_args_as_bounds(class: &ClassInfo, args: &[PhpType]) -> Option<Vec<PhpType>> {
+    if !args.iter().any(PhpType::is_never) {
+        return None;
+    }
+    let bound_at = |i: usize| {
+        class
+            .template_params
+            .get(i)
+            .and_then(|name| class.template_param_bounds.get(name))
+            .filter(|bound| !bound.references_any_name(&class.template_params))
+            .cloned()
+            .unwrap_or_else(PhpType::mixed)
+    };
+    Some(
+        args.iter()
+            .enumerate()
+            .map(|(i, arg)| {
+                if arg.is_never() {
+                    bound_at(i)
+                } else {
+                    arg.clone()
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Whether a call to `method` on `class` reaches the method or a magic

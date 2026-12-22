@@ -19071,3 +19071,91 @@ function test(array $map, string $key, array $keys): void {
         "expected the loop's read to be reported, got: {diags:?}"
     );
 }
+
+/// An empty array says nothing about what a generic object will hold, so a
+/// class built from one accepts later arguments as far as its bounds allow.
+#[test]
+fn a_generic_object_built_from_an_empty_array_accepts_later_arguments() {
+    let php = r#"<?php
+class Animal {}
+class Dog extends Animal {}
+
+/**
+ * @template Tk of array-key
+ * @template Tv
+ */
+final class Box {
+    /** @param iterable<Tk, Tv> $items */
+    public function __construct(iterable $items) {}
+    /**
+     * @param Tk $k
+     * @param Tv $v
+     * @return Box<Tk, Tv>
+     */
+    public function add($k, $v): Box { return $this; }
+    /** @param array<Tk, Tv> $items */
+    public function addAll(array $items): void {}
+}
+
+/** @template T of Animal */
+final class Kennel {
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+    /** @param T $animal */
+    public function add($animal): void {}
+    /** @param callable(T): bool $test */
+    public function filter(callable $test): void {}
+}
+
+function test(): void {
+    $box = new Box([]);
+    $box->add('name', 'value')->add('other', 1);
+    $box->addAll(['a' => 1]);
+    $kennel = new Kennel([]);
+    $kennel->add(new Dog());
+    $kennel->filter(fn(Dog $dog): bool => true);
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(type_error_count(&diags), 0, "{diags:?}");
+}
+
+/// A bound still rules out what the template could never be, and a template
+/// bound from real entries keeps its type.
+#[test]
+fn a_generic_object_built_from_an_empty_array_still_checks_its_bounds() {
+    let php = r#"<?php
+class Animal {}
+
+/** @template T of Animal */
+final class Kennel {
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+    /** @param T $animal */
+    public function add($animal): void {}
+}
+
+/** @template T */
+final class Bag {
+    /** @param list<T> $items */
+    public function __construct(array $items) {}
+    /** @param T $item */
+    public function add($item): void {}
+}
+
+function test(): void {
+    $kennel = new Kennel([]);
+    $kennel->add('rex');
+    $bag = new Bag([new Animal()]);
+    $bag->add('rex');
+}
+"#;
+    let diags = collect_slow(php);
+    let mut lines: Vec<u32> = diags
+        .iter()
+        .filter(|d| message_text(&d.message).starts_with("Argument"))
+        .map(|d| d.range.start.line)
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [21, 23], "{diags:?}");
+}
