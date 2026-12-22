@@ -1,8 +1,10 @@
 //! Reading one member's type through the inheritance chain.
 
-use crate::class_lookup::ResolvedClassLoader;
+use crate::class_lookup::{ResolvedClassLoader, is_subtype_of};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
+
+use super::{build_generic_subs, extract_generic_args_from_ancestor, fill_template_bounds};
 
 /// Look up a method's return type through the inheritance chain.
 ///
@@ -194,6 +196,17 @@ pub(crate) fn resolve_property_read_type(
         .properties
         .iter()
         .filter(|p| p.name == prop_name && !p.is_static);
+    if named.clone().next().is_none()
+        && let Some(scope) = private_member_scope(class, current_class, class_loader, |scope| {
+            scope
+                .properties
+                .iter()
+                .any(|p| p.name == prop_name && !p.is_static && p.visibility == Visibility::Private)
+        })
+    {
+        let hint = resolve_property_type_hint(scope, prop_name, class_loader)?;
+        return Some(bind_ancestor_templates(hint, class, scope, class_loader));
+    }
     if let Some(property) = named.clone().find(|p| !p.is_virtual)
         && property.visibility != Visibility::Public
         && merged.get_method_ci("__get").is_some()
@@ -217,6 +230,47 @@ pub(crate) fn resolve_property_read_type(
             .or_else(|| resolve_magic_get_return_type(&merged, prop_name));
     }
     property_type_hint_in(class, &merged, prop_name)
+}
+
+/// `current_class`, when it is an ancestor of `class` and `declares` finds
+/// the accessed private member on it.
+///
+/// PHP looks a private member up in the class the access is written in, so
+/// code of a parent class reaches its own private members on an instance of
+/// a subclass, whose assembled form does not carry them.
+pub(crate) fn private_member_scope<'a>(
+    class: &ClassInfo,
+    current_class: Option<&'a ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+    declares: impl Fn(&ClassInfo) -> bool,
+) -> Option<&'a ClassInfo> {
+    current_class.filter(|scope| {
+        declares(scope)
+            && scope.fqn() != class.fqn()
+            && is_subtype_of(class, &scope.fqn(), class_loader)
+    })
+}
+
+/// Put what `class` binds the templates of its ancestor `ancestor` to in
+/// place of them in `ty`, a type `ancestor` declares.
+fn bind_ancestor_templates(
+    ty: PhpType,
+    class: &ClassInfo,
+    ancestor: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> PhpType {
+    if ancestor.template_params.is_empty() {
+        return ty;
+    }
+    let args = extract_generic_args_from_ancestor(
+        &PhpType::named(class.fqn()),
+        &ancestor.fqn(),
+        class_loader,
+    )
+    .unwrap_or_default();
+    let mut subs = build_generic_subs(ancestor, &args);
+    fill_template_bounds(ancestor, &mut subs);
+    ty.substitute(&subs)
 }
 
 /// Replace `self`/`static`/`$this` references in a property type with

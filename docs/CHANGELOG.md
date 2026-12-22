@@ -396,6 +396,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Comparing with `null` by order narrows.** `$x <= null` narrows the way `$x == null` does, and `$x > null` rules out `null`.
 - **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
 - **Writes made out of view no longer leave a checked value in place.** What a closure writes through a by-reference capture, including before it throws, and what `$a['foo'] = null` does to `$a[$k]`, now reaches the code that reads it afterwards. A closure that runs later reads a captured object's properties as declared, and a variable bound to something else by reference no longer takes the writes of a closure that captured it earlier.
+- **A parent class reaches its private members on a subclass.** After `if ($this instanceof RedirectResponse)` in the parent class, reading the parent's private `$this->redirectUrl` is no longer reported as an unknown member and keeps its type. The parent's private methods and static properties are found on a subclass too. Contributed by @1RB. Reported by @devnix.
 
 #### Generics and templates
 
