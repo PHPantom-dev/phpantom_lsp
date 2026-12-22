@@ -11,6 +11,7 @@ use super::discovery::{progress_add_total, scan_files_parallel_full};
 use super::filters::{FollowedLinks, IndexFilters};
 use super::walk::{WalkOptions, walk_roots};
 use super::{WorkspaceScanResult, read_for_scan};
+use crate::composer::package_autoload_path;
 use crate::progress::ScanProgress;
 
 /// Build a classmap from `installed.json` vendor package metadata.
@@ -145,7 +146,7 @@ fn collect_package_sources(
     if let Some(psr4) = autoload.get("psr-4").and_then(|p| p.as_object()) {
         for paths in psr4.values() {
             for dir_str in value_to_strings(paths) {
-                let dir = pkg_path.join(&dir_str);
+                let dir = package_autoload_path(&pkg_path, &dir_str);
                 if dir.is_dir() {
                     out.psr4.push(dir);
                 }
@@ -158,7 +159,7 @@ fn collect_package_sources(
         let mut has_custom_autoloader = false;
         for entry in files {
             if let Some(file_str) = entry.as_str() {
-                let file = pkg_path.join(file_str);
+                let file = package_autoload_path(&pkg_path, file_str);
                 if file.is_file()
                     && file.extension().is_some_and(|ext| ext == "php")
                     && !skip_paths.contains(&file)
@@ -188,7 +189,7 @@ fn collect_package_sources(
     if let Some(cm) = autoload.get("classmap").and_then(|c| c.as_array()) {
         for entry in cm {
             if let Some(dir_str) = entry.as_str() {
-                let dir = pkg_path.join(dir_str);
+                let dir = package_autoload_path(&pkg_path, dir_str);
                 if dir.is_dir() {
                     out.plain.push(PlainSource::Dir(dir));
                 } else if dir.is_file()

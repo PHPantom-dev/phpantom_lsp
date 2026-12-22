@@ -40,6 +40,17 @@ impl InstalledPackages {
     }
 }
 
+/// Resolve a path from a dependency's `autoload` section against
+/// `package_root`.
+///
+/// Composer concatenates the two, so `"/"` is the package itself and
+/// `"/src"` its `src` directory.  `Path::join` would treat either as
+/// absolute and discard `package_root`, turning `"/"` into the root of
+/// the filesystem.
+pub(crate) fn package_autoload_path(package_root: &Path, path: &str) -> PathBuf {
+    package_root.join(path.trim_start_matches('/'))
+}
+
 /// Parse the package list out of `installed.json` text.
 ///
 /// The file has two formats: Composer 1 writes a top-level array of
@@ -226,7 +237,7 @@ pub(crate) fn path_repo_psr4_mappings(
             };
 
             for dir in dirs {
-                let abs_path = pkg_root.join(dir);
+                let abs_path = package_autoload_path(&pkg_root, dir);
                 if abs_path.is_dir() {
                     mappings.push(Psr4Mapping {
                         prefix: normalised.clone(),
@@ -420,5 +431,15 @@ mod tests {
             names(&["acme/framework", "acme/plugin", "acme/addon", "acme/bridge"])
         );
         assert_eq!(reaching("acme/yaml"), names(&["acme/yaml"]));
+    }
+
+    #[test]
+    fn a_leading_slash_in_an_autoload_path_stays_inside_the_package() {
+        let root = Path::new("/project/vendor/acme/data");
+
+        assert_eq!(package_autoload_path(root, "/"), root);
+        assert_eq!(package_autoload_path(root, ""), root);
+        assert_eq!(package_autoload_path(root, "/src/"), root.join("src"));
+        assert_eq!(package_autoload_path(root, "src/"), root.join("src"));
     }
 }

@@ -979,6 +979,30 @@ fn test_path_repo_psr4_symlinked_package_inside_workspace() {
 }
 
 #[test]
+fn test_path_repo_psr4_leading_slash_is_relative_to_the_package() {
+    let ws = TestWorkspace::new(r#"{ "autoload": { "psr-4": { "App\\": "app/" } } }"#);
+    ws.create_php_file("app-modules/common/src/.gitkeep", "");
+    write_installed_json(
+        &ws,
+        r#"{
+            "name": "demo/common",
+            "dist": { "type": "path" },
+            "transport-options": { "symlink": true },
+            "install-path": "../../app-modules/common",
+            "autoload": { "psr-4": { "Demo\\Common\\": "/src" } }
+        }"#,
+    );
+
+    let mappings = extract_path_repo_psr4_mappings(ws.root(), "vendor");
+    assert_eq!(mappings.len(), 1, "expected one path-repo mapping");
+    assert!(
+        std::path::Path::new(&mappings[0].base_path).ends_with("app-modules/common/src"),
+        "base_path should point at the module's src dir, got {}",
+        mappings[0].base_path
+    );
+}
+
+#[test]
 fn test_path_repo_psr4_skips_copied_package() {
     let ws = TestWorkspace::new(r#"{ "autoload": { "psr-4": { "App\\": "app/" } } }"#);
     ws.create_php_file("app-modules/common/src/.gitkeep", "");
