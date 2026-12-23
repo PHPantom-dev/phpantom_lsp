@@ -3646,6 +3646,70 @@ function stock(Lamp $lamp): void {
     );
 }
 
+/// A receiver that holds `$this` or `static` without spelling it is still
+/// late bound, so `static` in the return type keeps its name.  A value of
+/// another class reached from `$this` names that class.
+#[test]
+fn hover_keeps_static_on_a_receiver_that_is_late_bound() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+/**
+ * @template TItem
+ */
+class Shelf {}
+
+class Gadget {
+    public Lamp $lamp;
+
+    /** @return Shelf<static> */
+    public function shelf() {}
+
+    /** @return Shelf<static> */
+    public static function rack() {}
+
+    /** @return static */
+    public function fluent() {}
+
+    /** @return static */
+    public static function make() {}
+
+    public function restock(): void {
+        $self = $this;
+        $class = static::class;
+        $self->shelf(1);
+        $self->fluent()->shelf(2);
+        $this->fluent()->shelf(3);
+        static::make()->shelf(4);
+        self::make()->shelf(5);
+        $class::rack(6);
+        $this->lamp->shelf(7);
+        $this->lamp->fluent()->shelf(8);
+        Gadget::make()->shelf(9);
+    }
+}
+
+class Lamp extends Gadget {}
+"#;
+
+    for (needle, expected) in [
+        ("shelf(1)", "Shelf<static>"),
+        ("shelf(2)", "Shelf<static>"),
+        ("shelf(3)", "Shelf<static>"),
+        ("shelf(4)", "Shelf<static>"),
+        ("shelf(5)", "Shelf<static>"),
+        ("rack(6)", "Shelf<static>"),
+        ("shelf(7)", "Shelf<Lamp>"),
+        ("shelf(8)", "Shelf<Lamp>"),
+        ("shelf(9)", "Shelf<Gadget>"),
+    ] {
+        let text = crate::common::hover_last(&backend, content, needle);
+        assert!(
+            text.contains(&format!("**return** `{expected}`")),
+            "{needle} got: {text}"
+        );
+    }
+}
+
 /// A parent's own method overrides the one its trait supplies, so the
 /// parent is the class that declares it.
 #[test]

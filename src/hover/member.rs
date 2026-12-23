@@ -14,6 +14,8 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader, is_class_keyword};
 use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
+use crate::type_engine::resolver::{ResolutionCtx, resolve_target_classes};
+use crate::type_engine::subject_expr::SubjectExpr;
 use crate::types::*;
 use crate::util::short_name;
 
@@ -340,24 +342,80 @@ pub(crate) fn find_declaring_class(
 /// A class written out (`Invoice::query()`) or a value of one names that
 /// class, but `$this` and the class keywords forward late static binding to
 /// whichever class the code runs in, and so does a static call to an
-/// instance method.
+/// instance method.  A receiver that only holds a late-bound value is the
+/// caller's to check, with [`is_late_bound`] and [`late_bound_root_classes`].
 fn call_fixes_static(subject: &str, is_static: bool, method: &MethodInfo) -> bool {
     !is_class_keyword(subject) && (method.is_static || !is_static)
 }
 
+/// Whether `value` is a `static` or `$this`, or the name of such a class
+/// (`static::class`), so that it may be any subclass of the class it
+/// resolved to.
+fn is_late_bound(value: &ResolvedType) -> bool {
+    let non_null = value.type_string.non_null_type();
+    let ty = non_null.as_ref().unwrap_or(&value.type_string);
+    let ty = ty.unwrap_class_string_inner().unwrap_or(ty);
+    ty.late_bound_class().is_some() || ty.is_self_ref()
+}
+
+/// The classes `subject` starts from when it starts from a late-bound value:
+/// `$this`, a class keyword, or a variable holding one.
+///
+/// A link of a chain resolves to a plain class, so `$this->fluent()` and
+/// `static::make()` no longer say that they are still late bound.  When such
+/// a chain is back at the class it started from, it has to be taken as such.
+fn late_bound_root_classes(subject: &str, rctx: &ResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
+    let expr = SubjectExpr::parse(subject);
+    let mut node = &expr;
+    let root = loop {
+        node = match node {
+            SubjectExpr::CallExpr { callee, .. } => callee,
+            SubjectExpr::MethodCall { base, .. }
+            | SubjectExpr::PropertyChain { base, .. }
+            | SubjectExpr::ArrayAccess { base, .. } => base,
+            SubjectExpr::StaticMethodCall { class, .. }
+            | SubjectExpr::StaticAccess { class, .. } => break class.as_str(),
+            SubjectExpr::Variable(name) => break name.as_str(),
+            SubjectExpr::This => break "$this",
+            SubjectExpr::SelfKw | SubjectExpr::StaticKw | SubjectExpr::Parent => break "static",
+            _ => return Vec::new(),
+        };
+    };
+    // `parent::` forwards the calling class, as the other keywords do.
+    let root = if root != "$this" && is_class_keyword(root) {
+        "static"
+    } else {
+        root
+    };
+    if !is_class_keyword(root)
+        && !(root.starts_with('$')
+            && resolve_target_classes(root, AccessKind::Arrow, rctx)
+                .iter()
+                .any(is_late_bound))
+    {
+        return Vec::new();
+    }
+    ResolvedType::into_arced_classes(resolve_target_classes(root, AccessKind::DoubleColon, rctx))
+}
+
+/// Whether hover shows a return type for `method` that names a late-bound
+/// class.  One that only repeats the native type is not shown, so a plain
+/// `: static` declaration keeps its hover.
+fn shows_late_bound_return(method: &MethodInfo) -> bool {
+    let ret = method.return_type.as_ref();
+    ret.is_some_and(PhpType::contains_late_bound)
+        && adds_to_native(ret, method.native_return_type.as_ref())
+}
+
 /// Write `class`, the class a call fixes `static` to, in place of each
-/// `static` in the return type hover shows for `method`.
+/// `static` in the return type of `method`.
 ///
 /// `$this` stays: it says the call returns the receiver itself, which the
-/// class name alone would not.  A return type that only repeats the native
-/// one is not shown, so a plain `: static` declaration keeps its hover.
+/// class name alone would not.
 fn name_static_in_return(method: &mut MethodInfo, class: &ClassInfo) {
-    let Some(ret) = method.return_type.as_ref() else {
-        return;
-    };
-    if ret.contains_late_bound() && adds_to_native(Some(ret), method.native_return_type.as_ref()) {
+    if let Some(ret) = method.return_type.as_mut() {
         let named = HashMap::from([("static".to_owned(), PhpType::named(class.fqn()))]);
-        method.return_type = Some(ret.substitute(&named));
+        *ret = ret.substitute(&named);
     }
 }
 
@@ -398,9 +456,9 @@ impl Backend {
 
         let source = self.symbol_map_source(uri, content)?;
         let subject = subject_text.as_str(source);
-        let mut candidates = ResolvedType::into_arced_classes(
-            crate::type_engine::resolver::resolve_target_classes(subject, access_kind, &rctx),
-        );
+        let receivers = resolve_target_classes(subject, access_kind, &rctx);
+        let late_bound_receiver = receivers.iter().any(is_late_bound);
+        let mut candidates = ResolvedType::into_arced_classes(receivers);
         match docblock_ref {
             DocblockMemberRef::MockedMethod => {
                 candidates = crate::mock_methods::mocked_classes(
@@ -543,9 +601,14 @@ impl Backend {
                         method.return_type = Some(date_return_type);
                         method.is_inferred_return = true;
                     }
-                    if candidates.len() == 1
+                    if !late_bound_receiver
+                        && candidates.len() == 1
                         && target_class.template_params.is_empty()
                         && call_fixes_static(subject, is_static, &method)
+                        && shows_late_bound_return(&method)
+                        && !late_bound_root_classes(subject, &rctx)
+                            .iter()
+                            .any(|root| root.fqn() == target_class.fqn())
                     {
                         name_static_in_return(&mut method, target_class);
                     }

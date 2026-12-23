@@ -121,6 +121,33 @@ No outstanding items.
 
 ## Miscellaneous
 
+### B1169. A call in a chain loses that its result is late bound
+
+**Impact: Low · Complexity: Medium**
+
+```php
+class Gadget {
+    /** @return static */
+    public function fluent() {}
+
+    public function restock(): void {
+        $this->fluent()->shelf();   // receiver is Gadget, should be static(Gadget)
+        $copy = $this->fluent();
+        $copy->shelf();             // receiver is static(Gadget)
+    }
+}
+```
+
+`resolve_call_subject` in `src/type_engine/resolver/mod.rs` returns a plain
+class for each call link, while a variable assigned the same call keeps
+`static(Gadget)`. Hover makes up for it with `late_bound_root_classes` in
+`src/hover/member.rs`, which also keeps `static` for a chain that reaches
+another object of the same class (`$this->parent->shelf()`).
+
+**Fix:** carry the late-bound type of the call's return through
+`resolve_call_subject`, then remove `late_bound_root_classes` and let hover
+rely on the receiver's type alone.
+
 ### B1166. `?T|null` as a callable's return type takes the `|null` into the return type
 
 **Impact: Low · Complexity: Low (upstream in mago)**
