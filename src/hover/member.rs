@@ -14,8 +14,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader, is_class_keyword};
 use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
-use crate::type_engine::resolver::{ResolutionCtx, resolve_target_classes};
-use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::resolver::resolve_target_classes;
 use crate::types::*;
 use crate::util::short_name;
 
@@ -343,59 +342,9 @@ pub(crate) fn find_declaring_class(
 /// class, but `$this` and the class keywords forward late static binding to
 /// whichever class the code runs in, and so does a static call to an
 /// instance method.  A receiver that only holds a late-bound value is the
-/// caller's to check, with [`is_late_bound`] and [`late_bound_root_classes`].
+/// caller's to check, with [`PhpType::holds_late_bound`].
 fn call_fixes_static(subject: &str, is_static: bool, method: &MethodInfo) -> bool {
     !is_class_keyword(subject) && (method.is_static || !is_static)
-}
-
-/// Whether `value` is a `static` or `$this`, or the name of such a class
-/// (`static::class`), so that it may be any subclass of the class it
-/// resolved to.
-fn is_late_bound(value: &ResolvedType) -> bool {
-    let non_null = value.type_string.non_null_type();
-    let ty = non_null.as_ref().unwrap_or(&value.type_string);
-    let ty = ty.unwrap_class_string_inner().unwrap_or(ty);
-    ty.late_bound_class().is_some() || ty.is_self_ref()
-}
-
-/// The classes `subject` starts from when it starts from a late-bound value:
-/// `$this`, a class keyword, or a variable holding one.
-///
-/// A link of a chain resolves to a plain class, so `$this->fluent()` and
-/// `static::make()` no longer say that they are still late bound.  When such
-/// a chain is back at the class it started from, it has to be taken as such.
-fn late_bound_root_classes(subject: &str, rctx: &ResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
-    let expr = SubjectExpr::parse(subject);
-    let mut node = &expr;
-    let root = loop {
-        node = match node {
-            SubjectExpr::CallExpr { callee, .. } => callee,
-            SubjectExpr::MethodCall { base, .. }
-            | SubjectExpr::PropertyChain { base, .. }
-            | SubjectExpr::ArrayAccess { base, .. } => base,
-            SubjectExpr::StaticMethodCall { class, .. }
-            | SubjectExpr::StaticAccess { class, .. } => break class.as_str(),
-            SubjectExpr::Variable(name) => break name.as_str(),
-            SubjectExpr::This => break "$this",
-            SubjectExpr::SelfKw | SubjectExpr::StaticKw | SubjectExpr::Parent => break "static",
-            _ => return Vec::new(),
-        };
-    };
-    // `parent::` forwards the calling class, as the other keywords do.
-    let root = if root != "$this" && is_class_keyword(root) {
-        "static"
-    } else {
-        root
-    };
-    if !is_class_keyword(root)
-        && !(root.starts_with('$')
-            && resolve_target_classes(root, AccessKind::Arrow, rctx)
-                .iter()
-                .any(is_late_bound))
-    {
-        return Vec::new();
-    }
-    ResolvedType::into_arced_classes(resolve_target_classes(root, AccessKind::DoubleColon, rctx))
 }
 
 /// Whether hover shows a return type for `method` that names a late-bound
@@ -457,7 +406,7 @@ impl Backend {
         let source = self.symbol_map_source(uri, content)?;
         let subject = subject_text.as_str(source);
         let receivers = resolve_target_classes(subject, access_kind, &rctx);
-        let late_bound_receiver = receivers.iter().any(is_late_bound);
+        let late_bound_receiver = receivers.iter().any(|rt| rt.type_string.holds_late_bound());
         let mut candidates = ResolvedType::into_arced_classes(receivers);
         match docblock_ref {
             DocblockMemberRef::MockedMethod => {
@@ -606,9 +555,6 @@ impl Backend {
                         && target_class.template_params.is_empty()
                         && call_fixes_static(subject, is_static, &method)
                         && shows_late_bound_return(&method)
-                        && !late_bound_root_classes(subject, &rctx)
-                            .iter()
-                            .any(|root| root.fqn() == target_class.fqn())
                     {
                         name_static_in_return(&mut method, target_class);
                     }

@@ -293,7 +293,15 @@ pub(super) fn resolve_variable_fallback(
                     class_loader,
                 );
             for cls in classes {
-                ResolvedType::push_unique(&mut class_string_results, ResolvedType::from_arc(cls));
+                // `static::class` names whichever class the code runs in.
+                let named = rt
+                    .type_string
+                    .union_members()
+                    .into_iter()
+                    .filter_map(PhpType::unwrap_class_string_inner)
+                    .find(|inner| inner.late_bound_form_of(&cls.fqn()).is_some());
+                let resolved = super::resolved_as_held_by(cls, named);
+                ResolvedType::push_unique(&mut class_string_results, resolved);
             }
         }
         if !class_string_results.is_empty() {

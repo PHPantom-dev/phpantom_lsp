@@ -864,6 +864,16 @@ impl PhpType {
         }
     }
 
+    /// Whether a value of this type is a `static` or `$this`, or the name of
+    /// such a class (`static::class`), so that it may be any subclass of the
+    /// class it resolved to.
+    pub(crate) fn holds_late_bound(&self) -> bool {
+        let non_null = self.non_null_type();
+        let ty = non_null.as_ref().unwrap_or(self);
+        let ty = ty.unwrap_class_string_inner().unwrap_or(ty);
+        ty.late_bound_class().is_some() || ty.is_self_ref()
+    }
+
     pub fn is_self_like(&self) -> bool {
         match self.kind() {
             TypeKind::Named(s) => self.is_self_ref() || s.eq_ignore_ascii_case("parent"),

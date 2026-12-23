@@ -5,13 +5,14 @@
 
 use super::literals::resolve_hint_keywords;
 use super::*;
-use crate::class_lookup::Fqn;
+use crate::class_lookup::{Fqn, is_self_or_static};
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
     facade_concrete_owner, is_reflected_property_call, is_reflected_property_class,
     resolve_reflected_property_at_call, resolve_reflected_property_at_new,
 };
+use crate::type_engine::resolver::open_static_class;
 
 impl Backend {
     /// `base->method(…)`: the instance method call arm of
@@ -519,7 +520,21 @@ impl Backend {
                                 TypeKind::Intersection(_) => {
                                     s.replace_self_over_type(&owner.fqn(), &rt.type_string)
                                 }
-                                _ => s.replace_self(&owner.fqn()),
+                                // A receiver typed by a template is whichever
+                                // class the template stands for.
+                                _ if rt.type_string.as_template_param().is_some() => {
+                                    s.replace_self_exact(&owner.fqn(), &rt.type_string)
+                                }
+                                _ => match open_static_class(base, &rt.type_string, &owner, ctx) {
+                                    Some(open) => s.replace_self_bound(&owner.fqn(), Some(&open)),
+                                    // `new Foo` is exactly its class; any
+                                    // other receiver may be a subclass that
+                                    // redeclares a `static::NAME` constant.
+                                    None if builds_new_object(base) => {
+                                        s.replace_self_bound(&owner.fqn(), None)
+                                    }
+                                    None => s.replace_self_declared(&owner.fqn()),
+                                },
                             },
                         ));
                     }
@@ -589,14 +604,20 @@ impl Backend {
         mut return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Vec<Arc<ClassInfo>> {
         let written = |name: &str| ctx.written_names().resolve_class(name);
+        // Whether the call forwards late static binding, so that `static`
+        // stays open: through a class keyword, or a variable holding
+        // `static::class` or a `static` itself.
+        let mut forwards_static = is_self_or_static(class);
         let all_owners: Vec<Arc<ClassInfo>> = if class.starts_with('$') {
             // Variable holding a class-string (e.g. `$cls::make()`).
             // May resolve to multiple classes for union class-strings.
-            ResolvedType::into_arced_classes(crate::type_engine::resolver::resolve_target_classes(
+            let held = crate::type_engine::resolver::resolve_target_classes(
                 class,
                 AccessKind::DoubleColon,
                 ctx,
-            ))
+            );
+            forwards_static = held.iter().any(|rt| rt.type_string.holds_late_bound());
+            ResolvedType::into_arced_classes(held)
         } else {
             // `self::`/`static::` inside a closure bound to a union names
             // every alternative.
@@ -820,15 +841,17 @@ impl Backend {
                 // `static<array-key, string>` keeps its bound
                 // arguments instead of collapsing to a bare class
                 // name. A call on a class written by name is made on
-                // exactly that class, so `static` is no longer late-bound.
-                let named_class =
-                    !class.eq_ignore_ascii_case("self") && !class.eq_ignore_ascii_case("static");
+                // exactly that class, so `static` is no longer late-bound,
+                // and neither is it on a class nothing can extend.
+                let fixed = !forwards_static
+                    || merged.is_final_for_types()
+                    || merged.kind == ClassLikeKind::Enum;
                 **hint_out = Some(resolve_hint_keywords(
                     substituted,
                     &merged,
                     ctx.file.class_loader,
                     |s| {
-                        if named_class {
+                        if fixed {
                             s.replace_self_bound(&merged.fqn(), None)
                         } else {
                             s.replace_self(&merged.fqn())
@@ -1419,6 +1442,12 @@ impl Backend {
         }
 
         if cls_arc.template_params.is_empty() {
+            // `new static` builds whichever class the code runs in.
+            if class_name.eq_ignore_ascii_case("static")
+                && let Some(ref mut hint_out) = return_type_hint_out
+            {
+                **hint_out = Some(PhpType::static_type(cls_arc.fqn()));
+            }
             return vec![cls_arc];
         }
 
@@ -1514,6 +1543,17 @@ impl Backend {
         }
 
         callee_classes
+    }
+}
+
+/// Whether `base` is a `new Foo`, with or without constructor arguments.
+fn builds_new_object(base: &SubjectExpr) -> bool {
+    match base {
+        SubjectExpr::NewExpr { .. } => true,
+        SubjectExpr::CallExpr { callee, .. } => {
+            matches!(callee.as_ref(), SubjectExpr::NewExpr { .. })
+        }
+        _ => false,
     }
 }
 

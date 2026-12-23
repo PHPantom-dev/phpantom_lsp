@@ -3661,6 +3661,14 @@ class Shelf {}
 class Gadget {
     public Lamp $lamp;
 
+    public Gadget $parent;
+
+    /** @var static */
+    public $next;
+
+    /** @var static */
+    public static $shared;
+
     /** @return Shelf<static> */
     public function shelf() {}
 
@@ -3672,6 +3680,9 @@ class Gadget {
 
     /** @return static */
     public static function make() {}
+
+    /** @return static|null */
+    public function maybe() {}
 
     public function restock(): void {
         $self = $this;
@@ -3685,12 +3696,36 @@ class Gadget {
         $this->lamp->shelf(7);
         $this->lamp->fluent()->shelf(8);
         Gadget::make()->shelf(9);
+        $this->parent->shelf(10);
+        $this->parent->fluent()->shelf(11);
+        $this->next->shelf(12);
+        $this->parent->next->shelf(13);
+        static::$shared->shelf(14);
+        Gadget::$shared->shelf(15);
+        $class::make()->shelf(16);
+        $this->fluent()->fluent()->shelf(17);
+        $copy = $this->fluent();
+        $copy->shelf(18);
+        (new Gadget())->fluent()->shelf(19);
+        $this->maybe()?->shelf(20);
+        (new static())->fluent()->shelf(21);
     }
 }
 
-class Lamp extends Gadget {}
+class Lamp extends Gadget {
+    public function light(): void {
+        parent::fluent()->shelf(22);
+    }
+}
+
+final class Bulb extends Gadget {
+    public function light(): void {
+        $this->fluent()->shelf(23);
+    }
+}
 "#;
 
+    let mut wrong = Vec::new();
     for (needle, expected) in [
         ("shelf(1)", "Shelf<static>"),
         ("shelf(2)", "Shelf<static>"),
@@ -3701,13 +3736,27 @@ class Lamp extends Gadget {}
         ("shelf(7)", "Shelf<Lamp>"),
         ("shelf(8)", "Shelf<Lamp>"),
         ("shelf(9)", "Shelf<Gadget>"),
+        ("shelf(10)", "Shelf<Gadget>"),
+        ("shelf(11)", "Shelf<Gadget>"),
+        ("shelf(12)", "Shelf<static>"),
+        ("shelf(13)", "Shelf<Gadget>"),
+        ("shelf(14)", "Shelf<static>"),
+        ("shelf(15)", "Shelf<Gadget>"),
+        ("shelf(16)", "Shelf<static>"),
+        ("shelf(17)", "Shelf<static>"),
+        ("shelf(18)", "Shelf<static>"),
+        ("shelf(19)", "Shelf<Gadget>"),
+        ("shelf(20)", "Shelf<static>"),
+        ("shelf(21)", "Shelf<static>"),
+        ("shelf(22)", "Shelf<static>"),
+        ("shelf(23)", "Shelf<Bulb>"),
     ] {
         let text = crate::common::hover_last(&backend, content, needle);
-        assert!(
-            text.contains(&format!("**return** `{expected}`")),
-            "{needle} got: {text}"
-        );
+        if !text.contains(&format!("**return** `{expected}`")) {
+            wrong.push(format!("{needle}, expected {expected}, got: {text}"));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A parent's own method overrides the one its trait supplies, so the

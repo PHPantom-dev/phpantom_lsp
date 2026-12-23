@@ -60,6 +60,7 @@ pub(in crate::type_engine) use written_names::WrittenNames;
 use std::sync::Arc;
 
 use crate::Backend;
+use crate::atom::Atom;
 use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static};
 use crate::inheritance::resolve_property_read_type;
 use crate::php_type::{PhpType, TypeKind};
@@ -227,6 +228,15 @@ fn resolve_target_classes_expr_inner(
     match expr {
         // ── Keywords that always mean "current class" ────────────
         SubjectExpr::This => resolve_this_subject(ctx),
+        // `static` before `->` is a `new static`, which builds whichever
+        // class the code runs in.
+        SubjectExpr::StaticKw if access_kind == AccessKind::Arrow => {
+            let mut built = resolve_self_static_types(ctx);
+            for rt in &mut built {
+                rt.type_string = PhpType::static_of(&rt.type_string);
+            }
+            built
+        }
         SubjectExpr::SelfKw | SubjectExpr::StaticKw => resolve_self_static_types(ctx),
 
         // ── `parent::` — resolve to the current class's parent ──
@@ -292,8 +302,18 @@ fn resolve_target_classes_expr_inner(
             // Both are source-level references: PHP resolves an
             // unqualified name through the imports, else the current
             // namespace, never a global class of the same short name.
-            class_loader(Fqn::new(&ctx.written_names().resolve_class(name)))
-                .map(ResolvedType::from_arc)
+            let class = class_loader(Fqn::new(&ctx.written_names().resolve_class(name)));
+            // `new static` builds whichever class the code runs in.
+            let builds_static =
+                matches!(expr, SubjectExpr::NewExpr { .. }) && name.eq_ignore_ascii_case("static");
+            class
+                .map(|class| {
+                    if builds_static {
+                        ResolvedType::from_both_arc(PhpType::static_type(class.fqn()), class)
+                    } else {
+                        ResolvedType::from_arc(class)
+                    }
+                })
                 .into_iter()
                 .collect()
         }
@@ -430,6 +450,7 @@ fn resolve_static_access_subject(
     // type names no class (`string[]`) still is that type, never
     // the class declaring it.
     if let Some(prop_name) = member.strip_prefix('$') {
+        let forwards_static = is_self_or_static(class) || class.eq_ignore_ascii_case("parent");
         let mut results: Vec<ResolvedType> = Vec::new();
         for cls in &owner_classes {
             let Some(hint) =
@@ -437,6 +458,11 @@ fn resolve_static_access_subject(
             else {
                 continue;
             };
+            // Only the class keywords forward late static binding; a class
+            // written out is what `static` stands for.
+            let open =
+                forwards_static && !cls.is_final_for_types() && cls.kind != ClassLikeKind::Enum;
+            let hint = if open { hint } else { fix_static(hint, cls) };
             let resolved = super::type_resolution::type_hint_to_classes_typed(
                 &hint,
                 &cls.fqn(),
@@ -491,6 +517,60 @@ fn resolve_static_access_subject(
         .collect()
 }
 
+/// The class late static binding is still open over when a member of `class`
+/// is reached through `base`, `class` being one of the classes `base`
+/// resolved to and `receiver` the type it has there.
+///
+/// `$this` forwards the class the code runs in, and so does a value that is
+/// itself a `static(C)` or `$this(C)`.  Any other receiver fixes `static` to
+/// its class, and so does a class nothing can extend.
+pub(in crate::type_engine) fn open_static_class(
+    base: &SubjectExpr,
+    receiver: &PhpType,
+    class: &ClassInfo,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Atom> {
+    if class.is_final_for_types() || class.kind == ClassLikeKind::Enum {
+        return None;
+    }
+    let non_null = receiver.non_null_type();
+    match non_null.as_ref().unwrap_or(receiver).raw_kind() {
+        TypeKind::StaticType(bound, _) | TypeKind::ThisType(bound, _) => Some(*bound),
+        // A `$this` outside any class (a closure bound to a test case) has
+        // no class of its own to forward.
+        _ => (matches!(base, SubjectExpr::This)
+            && ctx.current_class.is_some_and(|cc| !cc.name.is_empty()))
+        .then(|| class.fqn()),
+    }
+}
+
+/// `hint`, the type of a property of `class` read through a receiver that
+/// fixes its class, with every `static` in it settled on that class.
+fn fix_static(hint: PhpType, class: &ClassInfo) -> PhpType {
+    // A plain name has nothing to settle, and a synthetic class
+    // (`__object_shape`) is never what a keyword stands for.
+    if matches!(hint.raw_kind(), TypeKind::Named(_)) || class.name.starts_with("__") {
+        return hint;
+    }
+    hint.replace_self_bound(&class.fqn(), None)
+}
+
+/// `class` typed as the late-bound `static(C)` / `$this(C)` that `ty` holds
+/// it as, or as the plain class when `ty` does not.
+fn resolved_as_held_by(class: Arc<ClassInfo>, ty: Option<&PhpType>) -> ResolvedType {
+    let fqn = class.fqn();
+    let late_bound = ty.and_then(|ty| {
+        ty.unwrap_nullable()
+            .union_members()
+            .into_iter()
+            .find_map(|member| member.late_bound_form_of(&fqn))
+    });
+    match late_bound {
+        Some(late_bound) => ResolvedType::from_both_arc(late_bound.clone(), class),
+        None => ResolvedType::from_arc(class),
+    }
+}
+
 /// Resolve a call subject (`$obj->make()`, `Foo::create()`, `helper()`) to
 /// the classes it returns, keeping its return type where that says more.
 fn resolve_call_subject(
@@ -525,7 +605,7 @@ fn resolve_call_subject(
     // members, which `types_joined` cannot tell apart from a union
     // of alternatives.  The same holds for an intersection inside a
     // union (`(A&I)|B`).
-    if let Some(h) = hint {
+    if let Some(h) = &hint {
         let generic_names_a_class = |t: &PhpType| {
             matches!(t.kind(), TypeKind::Generic(g) if classes
                 .iter()
@@ -535,7 +615,7 @@ fn resolve_call_subject(
         // carries them for each of its classes.
         let hint_names_a_class = match h.kind() {
             TypeKind::Union(members) => members.iter().any(generic_names_a_class),
-            _ => generic_names_a_class(&h),
+            _ => generic_names_a_class(h),
         };
         let is_intersection = match h.kind() {
             TypeKind::Intersection(_) => true,
@@ -553,7 +633,7 @@ fn resolve_call_subject(
         let carries_closure_signature = match h.kind() {
             TypeKind::Nullable(inner) => is_closure_signature(inner),
             TypeKind::Union(members) => members.iter().any(is_closure_signature),
-            _ => is_closure_signature(&h),
+            _ => is_closure_signature(h),
         };
         // A Doctrine query builder carries the DQL it has built, which the
         // class alone has lost.
@@ -564,7 +644,7 @@ fn resolve_call_subject(
             || carries_closure_signature
             || carries_dql
         {
-            return ResolvedType::from_classes_with_hint(classes, h);
+            return ResolvedType::from_classes_with_hint(classes, h.clone());
         }
         // A scalar conditional branch (and the `object`/`?object`
         // escape hatch) has no concrete class to carry it. Surface
@@ -572,11 +652,14 @@ fn resolve_call_subject(
         // so every consumer sees the branch selected at this call
         // site rather than re-reading the callable's broader union.
         if classes.is_empty() && (h.is_object() || h.all_members_primitive_scalar()) {
-            return vec![ResolvedType::from_type_string(h)];
+            return vec![ResolvedType::from_type_string(h.clone())];
         }
     }
 
-    classes.into_iter().map(ResolvedType::from_arc).collect()
+    classes
+        .into_iter()
+        .map(|class| resolved_as_held_by(class, hint.as_ref()))
+        .collect()
 }
 
 /// Resolve `$base->property` to the classes its declared type names,
@@ -599,9 +682,16 @@ fn resolve_property_chain_subject(
     if names.is_empty() {
         return Vec::new();
     }
-    let mut base_arcs = resolved_to_arcs(
-        receiver.unwrap_or_else(|| resolve_target_classes_expr(base, access_kind, ctx)),
-    );
+    let receiver = receiver.unwrap_or_else(|| resolve_target_classes_expr(base, access_kind, ctx));
+    // The classes a property typed `static` stays late bound on.
+    let open_on: Vec<Atom> = receiver
+        .iter()
+        .filter_map(|rt| {
+            let class = rt.class_info.as_ref()?;
+            open_static_class(base, &rt.type_string, class, ctx).map(|_| class.fqn())
+        })
+        .collect();
+    let mut base_arcs = resolved_to_arcs(receiver);
     // Inside a trait, a property neither the trait nor what its users are
     // all guaranteed to be declares is what each user declares on its own.
     if let Some(current) = ctx.current_class {
@@ -658,7 +748,13 @@ fn resolve_property_chain_subject(
                     ResolvedType::into_arced_classes(assigned),
                 );
             }
-            hints.extend(hint);
+            hints.extend(hint.map(|hint| {
+                if open_on.contains(&cls.fqn()) {
+                    hint
+                } else {
+                    fix_static(hint, cls)
+                }
+            }));
             ClassInfo::extend_unique_arc(&mut arc_results, resolved);
         }
     }
@@ -685,8 +781,9 @@ fn resolve_property_chain_subject(
 /// that type has for it, since the class alone carries only its base name.
 ///
 /// That is a generic's arguments (`Collection<int, Post>`), a closure's
-/// signature (`Closure(string): int`), or the whole intersection the class
-/// is part of (`Foo&MockObject`), whose members would otherwise read as the
+/// signature (`Closure(string): int`), the late binding of a `static`
+/// (`static(Post)`), or the whole intersection the class is part of
+/// (`Foo&MockObject`), whose members would otherwise read as the
 /// alternatives `Foo|MockObject`.
 fn restore_hint_spelling(resolved: &mut [ResolvedType], hints: &[PhpType]) {
     let members: Vec<&PhpType> = hints
@@ -709,6 +806,9 @@ fn restore_hint_spelling(resolved: &mut [ResolvedType], hints: &[PhpType]) {
             members.iter().find(|member| match member.kind() {
                 TypeKind::Generic(_) => names_class(member),
                 TypeKind::Callable(signature) => signature.is_closure() && fqn == "Closure",
+                TypeKind::StaticType(..) | TypeKind::ThisType(..) => {
+                    member.late_bound_form_of(&fqn).is_some()
+                }
                 _ => false,
             })
         });
