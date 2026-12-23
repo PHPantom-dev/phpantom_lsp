@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::filters::{FollowedLinks, IndexFilters};
 use super::walk::{WalkOptions, walk_roots};
-use super::{ScanResult, WorkspaceScanResult, read_for_scan, scan_content};
+use super::{ScanResult, WorkspaceScanResult, read_for_scan};
 use crate::progress::ScanProgress;
 
 /// Add discovered work units to the progress total, if reporting.
@@ -175,8 +175,9 @@ pub fn scan_workspace_fallback(
 }
 
 /// Scan `files` on the shared worker pool for the classes they declare,
-/// keeping those `keep` accepts, and the names their `class_alias()` calls
-/// give classes.  The first file to declare a name wins.
+/// keeping those `keep` accepts, the names their `class_alias()` calls
+/// give classes, and the headers of each file with a kept class.  The
+/// first file to declare a name wins.
 ///
 /// An alias is declared when its file is included, which the autoloader
 /// does for the classes it finds there, so only a file with a kept class
@@ -194,20 +195,20 @@ fn scan_files_parallel<T: Sync>(
         progress_add_done(progress);
         let path = path_of(file);
         let content = read_for_scan(path).ok()?;
-        let mut classes = scan_content(&content);
+        let (mut classes, aliases, headers) = super::find_classes_and_headers(&content);
         classes.retain(|fqcn| keep(file, fqcn));
         if classes.is_empty() {
             return None;
         }
-        let aliases = super::find_class_aliases(&content);
-        Some((classes, aliases, path))
+        Some((classes, aliases, headers, path))
     });
 
     let mut result = WorkspaceScanResult {
-        classmap: HashMap::with_capacity(found.iter().map(|(classes, _, _)| classes.len()).sum()),
+        classmap: HashMap::with_capacity(found.iter().map(|(classes, ..)| classes.len()).sum()),
+        headers: Vec::with_capacity(found.len()),
         ..Default::default()
     };
-    for (classes, aliases, path) in found {
+    for (classes, aliases, headers, path) in found {
         for fqcn in classes {
             result
                 .classmap
@@ -220,6 +221,7 @@ fn scan_files_parallel<T: Sync>(
                 .entry(alias)
                 .or_insert_with(|| path.to_path_buf());
         }
+        result.headers.push((path.to_path_buf(), headers));
     }
     result
 }
@@ -255,23 +257,31 @@ fn scan_files_parallel_psr4(
     )
 }
 
-/// The names `class_alias()` calls give classes in `files`, which a
-/// discovery scan otherwise has no reason to read (Composer's classmap
-/// names them).  The first file in `files` to declare an alias keeps it.
-pub(crate) fn scan_class_aliases(files: &[PathBuf]) -> HashMap<String, PathBuf> {
+/// What a scan that takes the classes of `files` from Composer's classmap
+/// still has to read from them: the names their `class_alias()` calls give
+/// classes, and their headers.  The first file in `files` to declare an
+/// alias keeps it.
+pub(crate) fn scan_classmap_files(files: &[PathBuf]) -> WorkspaceScanResult {
     let found =
-        crate::parallel::map_in_blocks("scan_class_aliases", files, SCAN_BLOCK_FILES, |path| {
+        crate::parallel::map_in_blocks("scan_classmap_files", files, SCAN_BLOCK_FILES, |path| {
             let content = read_for_scan(path).ok()?;
-            let aliases = super::find_class_aliases(&content);
-            (!aliases.is_empty()).then_some((aliases, path))
+            let (_, aliases, headers) = super::find_classes_and_headers(&content);
+            Some((aliases, headers, path))
         });
-    let mut aliases = HashMap::new();
-    for (names, path) in found {
+    let mut result = WorkspaceScanResult {
+        headers: Vec::with_capacity(found.len()),
+        ..Default::default()
+    };
+    for (names, headers, path) in found {
         for alias in names {
-            aliases.entry(alias).or_insert_with(|| path.clone());
+            result
+                .class_aliases
+                .entry(alias)
+                .or_insert_with(|| path.clone());
         }
+        result.headers.push((path.clone(), headers));
     }
-    aliases
+    result
 }
 
 /// Merge one scanned file's symbols and `@global` tags into `result`.
@@ -371,7 +381,8 @@ pub(super) fn scan_files_parallel_full(
 }
 
 /// [`scan_files_parallel_full`], also returning the files whose path and
-/// content `note` picks, read while their content is at hand.
+/// content `note` picks, read while their content is at hand.  The headers
+/// of each file that declares a class are read the same way.
 pub(crate) fn scan_files_parallel_noting(
     files: &[(PathBuf, crate::ClassCompletionOrigin)],
     progress: Option<&ScanProgress>,
@@ -385,21 +396,24 @@ pub(crate) fn scan_files_parallel_noting(
             progress_add_done(progress);
             let content = read_for_scan(path).ok()?;
             let noted = note(path, &content);
-            let scan = super::find_symbols_and_global_tags(&content);
+            let (scan, headers) = super::find_symbols_and_headers(&content);
             let declares = !scan.classes.is_empty()
                 || !scan.functions.is_empty()
                 || !scan.constants.is_empty()
                 || !scan.class_aliases.is_empty()
                 || !scan.globals.is_empty();
-            (declares || noted).then_some((declares.then_some(scan), path, *origin, noted))
+            (declares || noted).then_some((declares.then_some(scan), headers, path, *origin, noted))
         },
     );
 
     let mut result = WorkspaceScanResult::default();
     let mut noted_files = Vec::new();
-    for (scan, path, origin, noted) in scanned {
+    for (scan, headers, path, origin, noted) in scanned {
         if noted {
             noted_files.push(path.clone());
+        }
+        if let Some(headers) = headers {
+            result.headers.push((path.clone(), headers));
         }
         if let Some(scan) = scan {
             merge_scanned_file(&mut result, scan, path, origin);

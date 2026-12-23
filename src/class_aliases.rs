@@ -7,7 +7,7 @@
 //! ([`crate::classmap_scanner::find_symbols`]) reads them with the rest, and
 //! the scans that read class declarations only, or take them from
 //! Composer's classmap, read them from the files that spell `class_alias`
-//! ([`crate::classmap_scanner::find_class_aliases`]).  A parse of the file is authoritative: it
+//! ([`ScanResult::class_aliases`](crate::classmap_scanner::ScanResult::class_aliases)).  A parse of the file is authoritative: it
 //! records the class each alias names and replaces whatever the scan found
 //! there.
 

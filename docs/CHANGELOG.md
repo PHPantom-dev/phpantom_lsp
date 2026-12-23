@@ -187,6 +187,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster go-to-implementation on a package's interfaces.** Go-to-implementation on an interface or class a Composer package declares no longer reads the installed packages from disk on every request. On a Magento module, finding the 916 implementations of Magento's `ActionInterface` is about ten times faster, and the first request after startup takes under a second instead of half a minute.
 - **Faster Find References on a package's symbols.** Find References on a class, method, function or constant a Composer package declares no longer walks the installed packages on every request. On a Magento module a search that took about a second answers in under 50 ms, and the first one after startup is several times faster.
 - **A smaller WebAssembly module.** The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.
+- **Less disk reading at startup.** Each class file is read once while the project is indexed, instead of a second time right after to learn which classes extend which. Contributed by @whallysson.
 
 ### Fixed
 
@@ -846,6 +847,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Files added while the server runs rank by where they live.** A class, function or constant in a file created after startup, such as one added under `vendor/` or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.
 - **The first requests after opening a project are answered.** Go-to-definition, hover or completion asked for while the project was still being indexed, as an editor does the moment it restores open files, could come back empty because the class they named was not indexed yet. They now wait for the class index, which takes well under a second on most projects, and answer in full.
 - **Quick edits to YAML, XML and Twig files are kept.** Editing, saving or closing such a file while an earlier version of it was still being read, including while the project is first indexed, no longer leaves navigation and references on the older text.
+- **Subclasses added by a settings change.** When a change to the indexing settings brings more libraries in, a member only one of their classes adds to a type is recognised right away instead of after a restart.
 
 #### Command line and external tools
 

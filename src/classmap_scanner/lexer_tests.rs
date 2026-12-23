@@ -758,7 +758,7 @@ class_alias(\App\NewName::class, OldName::class);
         ]
     );
     assert_eq!(
-        find_class_aliases(content),
+        find_classes_and_headers(content).class_aliases,
         result.class_aliases,
         "the class scan reads aliases the same way"
     );
@@ -795,10 +795,10 @@ fn psr4_scanner_reads_no_class_aliases() {
 #[test]
 fn class_scan_aliases_are_read_from_files_that_spell_the_name() {
     let content = b"<?php\nnamespace App;\nclass Foo {}\nCLASS_ALIAS(Foo::class, 'Bar');";
-    assert_eq!(find_class_aliases(content), vec!["Bar"]);
+    assert_eq!(find_classes_and_headers(content).class_aliases, vec!["Bar"]);
 
     let content = b"<?php\nnamespace App;\nclass Foo { private $class_name; }";
-    assert!(find_class_aliases(content).is_empty());
+    assert!(find_classes_and_headers(content).class_aliases.is_empty());
 }
 
 // ── global variables ─────────────────────────────────────────────
@@ -1117,4 +1117,38 @@ class Config {
         &[],
         &[],
     );
+}
+
+// ── one pass for symbols and headers ─────────────────────────────
+
+/// The passes that read the headers along with the declarations find what
+/// the separate scans find.
+#[test]
+fn one_pass_reads_what_the_separate_scans_read() {
+    for content in [
+        &b"<?php\nnamespace App;\nuse Lib\\Base;\nuse function Lib\\helper;\nclass Foo extends Base implements \\Countable {\n    const A = 1;\n    public function class() { global $db; $db = 1; }\n    public function define($name) { define('X', $name); }\n}\nfunction bar() {}\nconst B = 2;\nclass_alias(Foo::class, Old::class);\n$conf = 1;"[..],
+        b"<?php\nnamespace A { use X\\Y; class Y2 extends Y {} }\nnamespace { class Z extends Y {} function f() {} const C = 1; }",
+        b"<?php\n$x = new class extends Foo { function inner() {} };\nenum Suit: string implements HasLabel { case A = 'a'; }\ninterface I extends J, K {}",
+        b"<?php\nclass_alias('Lib\\New', 'Old');",
+        b"<?php\n$CFG = new stdClass();",
+        b"no php here",
+    ] {
+        let headers = find_class_headers(content);
+
+        let separate = find_symbols_and_globals(content);
+        let one = find_symbols_and_headers(content);
+        assert_eq!(one.classes, separate.classes);
+        assert_eq!(one.functions, separate.functions);
+        assert_eq!(one.constants, separate.constants);
+        assert_eq!(one.class_aliases, separate.class_aliases);
+        assert_eq!(one.globals, separate.globals);
+        assert_eq!(one.headers, headers.classes);
+        assert_eq!(one.methods, headers.methods);
+
+        let one = find_classes_and_headers(content);
+        assert_eq!(one.classes, find_classes(content));
+        assert_eq!(one.class_aliases, separate.class_aliases);
+        assert_eq!(one.headers, headers.classes);
+        assert_eq!(one.methods, headers.methods);
+    }
 }

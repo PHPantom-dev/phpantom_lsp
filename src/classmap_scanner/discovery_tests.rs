@@ -120,7 +120,7 @@ fn class_alias_scan_reads_the_files_it_is_given() {
     let plain = dir.path().join("Plain.php");
     std::fs::write(&plain, "<?php\nclass Plain {}\n").unwrap();
 
-    let aliases = scan_class_aliases(&[drive.clone(), plain]);
+    let aliases = scan_classmap_files(&[drive.clone(), plain]).class_aliases;
     assert_eq!(
         aliases,
         HashMap::from([("Google_Service_Drive".to_string(), drive)])

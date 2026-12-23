@@ -428,9 +428,7 @@ impl Backend {
                     &skip_paths,
                     progress,
                 );
-                let class_aliases = classmap_aliases(&composer_cm);
-                let mut scan = WorkspaceScanResult::from_classmap(composer_cm);
-                scan.class_aliases = class_aliases;
+                let mut scan = classmap_scan(composer_cm);
                 scan.package_roots = std::mem::take(&mut self_scan.package_roots);
                 scan.absorb_missing(self_scan);
                 (scan, "composer+scan")
@@ -569,9 +567,7 @@ impl Backend {
                 let classmap = composer_classmap();
                 let skip: HashSet<PathBuf> = classmap.values().cloned().collect();
                 let mut packages = scan_packages(&skip);
-                let class_aliases = classmap_aliases(&classmap);
-                let mut scan = WorkspaceScanResult::from_classmap(classmap);
-                scan.class_aliases = class_aliases;
+                let mut scan = classmap_scan(classmap);
                 scan.package_roots = std::mem::take(&mut packages.package_roots);
                 scan.absorb_missing(packages);
                 scan
@@ -926,24 +922,24 @@ impl Backend {
     }
 }
 
+/// Composer's classmap as a scan of the files it lists.  The `composer`
+/// strategy takes the classes in those files from the classmap, but the
+/// names their `class_alias()` calls declare and their headers are only
+/// in the files' code.
+fn classmap_scan(classmap: std::collections::HashMap<String, PathBuf>) -> WorkspaceScanResult {
+    let mut files: Vec<PathBuf> = classmap.values().cloned().collect();
+    files.sort_unstable();
+    files.dedup();
+    let mut scan = classmap_scanner::scan_classmap_files(&files);
+    scan.classmap = classmap;
+    scan
+}
+
 /// The `core/` folder of the Drupal web root at `web_root`, which the
 /// workspace walk skips because the Drupal scan walks it anyway, so core
 /// is parsed once.  The extension folders stay in the walk: it follows
 /// symlinks, such as a custom module linked in from elsewhere, and the
 /// Drupal scan does not.
-/// The names `class_alias()` calls give classes in the files Composer's
-/// classmap lists.  The `composer` strategy takes the classes in those files
-/// from the classmap without reading them, but an alias is declared only
-/// in the file's code.
-fn classmap_aliases(
-    classmap: &std::collections::HashMap<String, PathBuf>,
-) -> std::collections::HashMap<String, PathBuf> {
-    let mut files: Vec<PathBuf> = classmap.values().cloned().collect();
-    files.sort_unstable();
-    files.dedup();
-    classmap_scanner::scan_class_aliases(&files)
-}
-
 fn drupal_core_dir(web_root: &Path) -> PathBuf {
     web_root.join("core")
 }

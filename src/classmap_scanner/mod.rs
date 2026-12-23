@@ -78,6 +78,8 @@ use std::path::{Path, PathBuf};
 
 use memmap2::Mmap;
 
+use crate::subtype_index::HeaderRecord;
+
 mod discovery;
 mod filters;
 mod lexer;
@@ -85,7 +87,7 @@ mod vendor;
 mod walk;
 
 pub(crate) use discovery::{
-    collect_include_files, is_phpstorm_stubs_checkout, scan_class_aliases, scan_roots_full,
+    collect_include_files, is_phpstorm_stubs_checkout, scan_classmap_files, scan_roots_full,
     scan_stub_paths,
 };
 #[cfg(feature = "drupal")]
@@ -98,8 +100,8 @@ pub use filters::{
     DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
 };
 pub use lexer::{
-    ClassHeader, FileHeaders, GlobalNames, ScanResult, find_class_aliases, find_class_headers,
-    find_classes, find_symbols,
+    ClassHeader, FileHeaders, GlobalNames, ScanResult, find_class_headers, find_classes,
+    find_symbols,
 };
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
@@ -195,6 +197,10 @@ pub struct WorkspaceScanResult {
     /// longest-path-first for prefix-match origin lookups. Empty for
     /// scans that never touch a vendor tree.
     pub(crate) package_roots: Vec<(PathBuf, crate::ClassCompletionOrigin, String)>,
+    /// Each scanned file that declares a class, with its headers, in scan
+    /// order.  Read from the content the scan had at hand, so the subtype
+    /// index need not open the file again.
+    pub(crate) headers: Vec<(PathBuf, HeaderRecord)>,
     /// Each scanned file that documents, imports or assigns a global
     /// variable, with the names, in scan order.
     pub(crate) globals: Vec<(PathBuf, GlobalNames)>,
@@ -236,8 +242,8 @@ impl WorkspaceScanResult {
     /// Fold `other`'s classes, functions and constants into `self`,
     /// keeping `self`'s entry when both define the same name, unless
     /// `other`'s function file [outranks](crate::wordpress::function_file_outranks)
-    /// `self`'s, and add its `@global` tags.  A class file that loses is
-    /// kept among the [`class_alternates`](Self::class_alternates).
+    /// `self`'s, and add its headers and `@global` tags.  A class file that
+    /// loses is kept among the [`class_alternates`](Self::class_alternates).
     ///
     /// Origins ride alongside the winning path: one is only recorded for
     /// an entry of `other` that actually wins, so a symbol's recorded
@@ -303,6 +309,7 @@ impl WorkspaceScanResult {
         for (alias, path) in other.class_aliases {
             self.class_aliases.entry(alias).or_insert(path);
         }
+        self.headers.extend(other.headers);
         self.globals.extend(other.globals);
     }
 }
@@ -322,18 +329,6 @@ pub fn scan_file(path: &Path) -> Vec<String> {
         return Vec::new();
     }
     find_classes(&content)
-}
-
-/// Scan already-loaded file content and return the fully-qualified class
-/// names it defines.
-///
-/// This avoids a redundant `fs::read` when the caller already has the
-/// bytes in memory (e.g. from a parallel batch read).
-pub fn scan_content(content: &[u8]) -> Vec<String> {
-    if content.is_empty() {
-        return Vec::new();
-    }
-    find_classes(content)
 }
 
 /// Scan a single PHP file and return all discovered symbols (classes,
@@ -361,6 +356,31 @@ pub(crate) fn find_symbols_and_global_tags(content: &[u8]) -> ScanResult {
     let mut scan = lexer::find_symbols_and_globals(content);
     scan.globals.tagged = find_global_tags(content);
     scan
+}
+
+/// [`find_symbols_and_global_tags`], also returning the headers when the
+/// file declares a class, for the subtype index.
+pub(crate) fn find_symbols_and_headers(content: &[u8]) -> (ScanResult, Option<HeaderRecord>) {
+    let mut scan = lexer::find_symbols_and_headers(content);
+    scan.globals.tagged = find_global_tags(content);
+    let headers = take_headers(&mut scan);
+    let headers = (!scan.classes.is_empty()).then(|| HeaderRecord::new(&headers));
+    (scan, headers)
+}
+
+/// The classes a file declares, the names its `class_alias()` calls give
+/// classes, and its headers, for the scans that read nothing else.
+pub(crate) fn find_classes_and_headers(content: &[u8]) -> (Vec<String>, Vec<String>, HeaderRecord) {
+    let mut scan = lexer::find_classes_and_headers(content);
+    let headers = HeaderRecord::new(&take_headers(&mut scan));
+    (scan.classes, scan.class_aliases, headers)
+}
+
+fn take_headers(scan: &mut ScanResult) -> FileHeaders {
+    FileHeaders {
+        classes: std::mem::take(&mut scan.headers),
+        methods: std::mem::take(&mut scan.methods),
+    }
 }
 
 /// The global variables the file at `path` documents, imports or
