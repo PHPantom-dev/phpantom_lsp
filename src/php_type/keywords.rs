@@ -619,6 +619,7 @@ pub(crate) fn is_plain_class_name(name: &str) -> bool {
         return false;
     }
     let mut prev_sep = false;
+    let mut namespaced = false;
     for &b in bytes {
         let sep = b == b'\\';
         if !(b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80 || sep) || (sep && prev_sep) {
@@ -628,6 +629,11 @@ pub(crate) fn is_plain_class_name(name: &str) -> bool {
             return false;
         }
         prev_sep = sep;
+        namespaced |= sep;
+    }
+    // No keyword holds a `\`.
+    if namespaced {
+        return true;
     }
     with_ascii_lowercase(name, |lower| {
         !is_keyword_type_lower(lower)

@@ -76,7 +76,13 @@ fn parse_type_text(input: &str) -> Option<PhpType> {
                 text: effective,
                 callable_templates,
             };
-            Some(restore_hyphenated_keywords(convert(&src, &ty)))
+            let converted = convert(&src, &ty);
+            // Restoring walks and rebuilds the whole type, so it is left out
+            // for the many types that hold no placeholder.
+            Some(match cleaned {
+                std::borrow::Cow::Borrowed(_) => converted,
+                std::borrow::Cow::Owned(_) => restore_hyphenated_keywords(converted),
+            })
         }
         Err(_) => try_parse_hyphenated_generic(input),
     }
@@ -361,6 +367,9 @@ fn param_type_len(s: &str) -> usize {
 
 fn replace_hyphenated_keywords(s: &str) -> std::borrow::Cow<'_, str> {
     let mut result = std::borrow::Cow::Borrowed(s);
+    if !s.contains('-') {
+        return result;
+    }
     for &(hyphenated, placeholder) in HYPHENATED_KEYWORDS {
         if result.contains(hyphenated) {
             result = std::borrow::Cow::Owned(result.replace(hyphenated, placeholder));

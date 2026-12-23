@@ -785,7 +785,7 @@ fn merge_negated_exclusions(
 /// method whose docblock carries the assertion.
 ///
 /// The entry's own `class_info` is the authority when it has one.  An
-/// entry that only carries a type string is looked up by that text,
+/// entry that only carries a type is looked up by the class it names,
 /// except that an intersection (`A&B`) is not a class name — each member
 /// is tried in turn, since the assertion may be declared on any of them.
 fn resolve_receiver_class(
@@ -798,7 +798,7 @@ fn resolve_receiver_class(
     if let TypeKind::Intersection(members) = rt.type_string.kind() {
         return members
             .iter()
-            .find_map(|member| (ctx.file.class_loader)(Fqn::new(&member.to_string())));
+            .find_map(|member| (ctx.file.class_loader)(Fqn::new(member.base_name()?)));
     }
-    (ctx.file.class_loader)(Fqn::new(&rt.type_string.to_string()))
+    (ctx.file.class_loader)(Fqn::new(rt.type_string.base_name()?))
 }

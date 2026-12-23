@@ -174,20 +174,22 @@ pub(crate) fn process_assert_narrowing<'b>(
     // to the assert call (e.g. `assertInstanceOf(X::class, $view->component)`
     // or a `@phpstan-assert` helper called on `$arg->value`) so the
     // narrowing loop below can find and narrow them.
-    seed_assert_arg_subject_keys(expr, scope, ctx);
+    let has_assertions = seed_assert_arg_subject_keys(expr, scope, ctx);
 
     // Re-export narrowing: PHPUnit's `assertTrue()` / `assertFalse()` carry
     // `@psalm-assert true/false $condition`.  When the argument is a boolean
     // condition expression (e.g. `property_exists($x, 'p')`), proving it
     // true/false is equivalent to a guard on that condition, so run the
     // standard condition-narrowing pipeline on the argument.
-    let reexport_conditions = {
+    let reexport_conditions = if has_assertions {
         let reexport_snapshot = scope.locals.clone();
         let reexport_resolver = |vn: &str| -> Vec<ResolvedType> {
             reexport_snapshot.get_named(vn).cloned().unwrap_or_default()
         };
         let reexport_ctx = build_var_ctx("", ctx, &reexport_resolver);
         condition_facts::collect_assert_reexport_conditions(expr, &reexport_ctx)
+    } else {
+        Vec::new()
     };
     for (condition, asserts_true) in reexport_conditions {
         if asserts_true {
@@ -271,6 +273,16 @@ pub(crate) fn process_assert_narrowing<'b>(
 
     // Apply assert narrowing to each variable the call names.
     let scope_resolver = scope.snapshot_resolver();
+    // Most calls assert nothing, which is worth finding out once rather than
+    // for each variable.  Asked again because the narrowing above can have
+    // changed what the receiver is.
+    if !has_assertions
+        && let Expression::Call(call) = unwrapped
+        && condition_facts::extract_call_assertions(call, &build_var_ctx("", ctx, &scope_resolver))
+            .is_none()
+    {
+        return;
+    }
     let var_names = scope_keys_named_by(expr, scope);
     for var_name in var_names {
         let var_ctx = ctx.var_ctx_for_with_scope(

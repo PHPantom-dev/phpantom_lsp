@@ -304,17 +304,19 @@ fn seed_synthetic_key(
 /// helper invoked on `$arg->value`.  Each argument that resolves to a
 /// compound subject key (property path or array access) is seeded with
 /// its current type so the assertion narrowing loop can narrow it.
+///
+/// Returns whether the callee has assertion tags at all.
 pub(crate) fn seed_assert_arg_subject_keys(
     expr: &Expression<'_>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) {
+) -> bool {
     let expr = match expr {
         Expression::Parenthesized(inner) => inner.expression,
         other => other,
     };
     let Expression::Call(call) = expr else {
-        return;
+        return false;
     };
     let argument_list = match call {
         Call::Function(fc) => &fc.argument_list,
@@ -347,7 +349,7 @@ pub(crate) fn seed_assert_arg_subject_keys(
         |vn: &str| -> Vec<ResolvedType> { snapshot.get_named(vn).cloned().unwrap_or_default() };
     let var_ctx = build_var_ctx("", ctx, &resolver);
     let Some(info) = condition_facts::extract_call_assertions(call, &var_ctx) else {
-        return;
+        return false;
     };
     let keys: Vec<String> = info
         .assertions
@@ -360,6 +362,7 @@ pub(crate) fn seed_assert_arg_subject_keys(
     for key in keys {
         seed_synthetic_key_if_needed(&key, scope, ctx);
     }
+    true
 }
 
 /// Whether `operator` is `&&`, `||`, `and` or `or`.

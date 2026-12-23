@@ -46,6 +46,9 @@ use crate::php_type::{PhpType, TypeKind};
 /// Returns the cleaned type string (leading `\` stripped) or `None` if no
 /// `@return` tag is found.
 pub fn extract_return_type(docblock: &str) -> Option<PhpType> {
+    if !super::parser::may_have_tag(docblock, "return") {
+        return None;
+    }
     extract_type_via_mago(docblock, TagKind::Return)
 }
 

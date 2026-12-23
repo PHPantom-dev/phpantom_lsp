@@ -32,7 +32,6 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| P98  | [Completing members of a generic collection got 35% slower since 1.1.0](todo/performance.md#p98-completing-members-of-a-generic-collection-got-35-slower-since-110)                            | Low-Medium  | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

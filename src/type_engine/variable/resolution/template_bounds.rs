@@ -63,9 +63,6 @@ pub(in crate::type_engine) fn declaration_template_markers(
     names: &WrittenNames<'_>,
 ) -> Option<std::sync::Arc<std::collections::HashMap<String, PhpType>>> {
     let docblock = docblock_above(content, decl_start)?;
-    if !docblock.contains("template") {
-        return None;
-    }
     let markers = bounded_template_markers(
         docblock::extract_template_params_with_bounds(docblock),
         names,

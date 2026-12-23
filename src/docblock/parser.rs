@@ -1098,6 +1098,25 @@ pub fn collapse_newlines(s: &str) -> String {
     out
 }
 
+/// Whether `docblock` could hold a tag with `word` in its name, vendor
+/// prefixes and suffixes included (`template` for
+/// `@phpstan-template-covariant`), told from the text alone.
+///
+/// A cheap way out before [`parse_docblock_for_tags`] for a reader after one
+/// kind of tag: most docblocks do not have it.
+pub(crate) fn may_have_tag(docblock: &str, word: &str) -> bool {
+    docblock.split('@').skip(1).any(|rest| {
+        let rest = rest.as_bytes();
+        let end = rest
+            .iter()
+            .position(|b| b.is_ascii_whitespace())
+            .unwrap_or(rest.len());
+        rest[..end]
+            .windows(word.len())
+            .any(|window| window.eq_ignore_ascii_case(word.as_bytes()))
+    })
+}
+
 /// Parse a raw docblock string into a [`DocblockInfo`] with a zero-offset span.
 ///
 /// This is the standard entry point for all tag extraction functions that
@@ -1123,6 +1142,25 @@ pub fn parse_docblock_for_tags(docblock: &str) -> Option<DocblockInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn may_have_tag_sees_every_spelling_of_the_tag() {
+        for doc in [
+            "/** @template T of Foo */",
+            "/** @phpstan-template-covariant T */",
+            "/** @psalm-Template T */",
+            "/**\n * Text.\n * @param int $a\n * @TEMPLATE T\n */",
+        ] {
+            assert!(may_have_tag(doc, "template"), "{doc}");
+        }
+        for doc in [
+            "/** A template for the @param tag. */",
+            "/** @param Template $template */",
+            "/** */",
+        ] {
+            assert!(!may_have_tag(doc, "template"), "{doc}");
+        }
+    }
 
     #[test]
     fn parse_simple_return_tag() {

@@ -254,7 +254,7 @@ pub(super) fn resolve_instance_receiver_class(
     }
     let resolver = ctx.scope_var_resolver?;
     let first = resolver(name).into_iter().next()?;
-    (ctx.file.class_loader)(Fqn::new(&first.type_string.to_string()))
+    (ctx.file.class_loader)(Fqn::new(first.type_string.base_name()?))
 }
 
 /// The assertions an instance method call carries, for either arrow.
@@ -308,7 +308,7 @@ fn intersection_receiver_classes(
     };
     let classes: Vec<Arc<ClassInfo>> = members
         .iter()
-        .filter_map(|member| (ctx.file.class_loader)(Fqn::new(&member.to_string())))
+        .filter_map(|member| (ctx.file.class_loader)(Fqn::new(member.base_name()?)))
         .collect();
     (classes.len() > 1).then_some(classes)
 }
@@ -1032,22 +1032,9 @@ pub(in crate::type_engine) fn phpunit_assertion<'a>(
     call: &'a Call<'a>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpunitAssertion<'a>> {
-    let (class_info, selector, argument_list) = match call {
-        Call::StaticMethod(static_call) => (
-            resolve_static_receiver_class(static_call.class, ctx)?,
-            &static_call.method,
-            &static_call.argument_list,
-        ),
-        Call::Method(MethodCall {
-            object,
-            method,
-            argument_list,
-            ..
-        }) => (
-            resolve_instance_receiver_class(object, ctx)?,
-            method,
-            argument_list,
-        ),
+    let (selector, argument_list) = match call {
+        Call::StaticMethod(static_call) => (&static_call.method, &static_call.argument_list),
+        Call::Method(method_call) => (&method_call.method, &method_call.argument_list),
         _ => return None,
     };
     let ClassLikeMemberSelector::Identifier(ident) = selector else {
@@ -1068,6 +1055,11 @@ pub(in crate::type_engine) fn phpunit_assertion<'a>(
     ) {
         return None;
     }
+    let class_info = match call {
+        Call::StaticMethod(static_call) => resolve_static_receiver_class(static_call.class, ctx)?,
+        Call::Method(method_call) => resolve_instance_receiver_class(method_call.object, ctx)?,
+        _ => return None,
+    };
     let (method, declaring) = find_method_in_chain_where(
         &class_info,
         method_name,

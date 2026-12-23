@@ -81,6 +81,9 @@ pub fn extract_template_params_with_bounds_from_info(
 pub fn extract_template_params_full(
     docblock: &str,
 ) -> Vec<(String, Option<PhpType>, TemplateVariance, Option<PhpType>)> {
+    if !super::parser::may_have_tag(docblock, "template") {
+        return Vec::new();
+    }
     let Some(info) = parse_docblock_for_tags(docblock) else {
         return Vec::new();
     };
