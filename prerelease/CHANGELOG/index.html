@@ -8292,6 +8292,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>The first requests after opening a project are answered.</strong> Go-to-definition, hover or completion asked for while the project was still being indexed, as an editor does the moment it restores open files, could come back empty because the class they named was not indexed yet. They now wait for the class index, which takes well under a second on most projects, and answer in full.</li>
 <li><strong>Quick edits to YAML, XML and Twig files are kept.</strong> Editing, saving or closing such a file while an earlier version of it was still being read, including while the project is first indexed, no longer leaves navigation and references on the older text.</li>
 <li><strong>Subclasses added by a settings change.</strong> When a change to the indexing settings brings more libraries in, a member only one of their classes adds to a type is recognised right away instead of after a restart.</li>
+<li><strong>Packages whose autoload path starts with a slash.</strong> A dependency that maps its namespace to <code>"/"</code> no longer makes indexing walk the whole filesystem, whether it is installed or opened as the project itself, and one that uses a path such as <code>"/src"</code> has its classes found. Contributed by @saeedhosseiinii.</li>
 </ul>
 <h4 id="command-line-and-external-tools">Command line and external tools<a class="headerlink" href="#command-line-and-external-tools" title="Permanent link">&para;</a></h4>
 <ul>

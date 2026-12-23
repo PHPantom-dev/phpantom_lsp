@@ -1031,6 +1031,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#b1172-namespace-completion-ignores-the-files-place-in-a-path-repository-or-subproject" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1172. <code>namespace</code> completion ignores the file's place in a path repository or subproject
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1693,6 +1704,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#b1172-namespace-completion-ignores-the-files-place-in-a-path-repository-or-subproject" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1172. <code>namespace</code> completion ignores the file's place in a path repository or subproject
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1793,6 +1815,20 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
+<h3 id="b1172-namespace-completion-ignores-the-files-place-in-a-path-repository-or-subproject">B1172. <code>namespace</code> completion ignores the file's place in a path repository or subproject<a class="headerlink" href="#b1172-namespace-completion-ignores-the-files-place-in-a-path-repository-or-subproject" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>In a file under a symlinked path repository (<code>app-modules/common/src/Models/</code>
+mapped as <code>Demo\Common\</code>) or a monorepo subproject, completing the
+<code>namespace</code> declaration does not put the namespace the folder implies
+(<code>Demo\Common\Models</code>) at the top of the list. When nothing else uses that
+namespace yet, it is not offered at all.</p>
+<p><code>infer_namespaces_from_path()</code> in
+<code>src/completion/context/namespace_completion.rs</code> compares the file's path
+relative to the workspace root with <code>Psr4Mapping::base_path</code> as text. The
+mappings of path repositories and subprojects hold absolute paths, so they
+never match.</p>
+<p><strong>Fix:</strong> join <code>base_path</code> to the workspace root before comparing, as
+<code>psr4_mapping_for_path()</code> in <code>src/composer/psr4.rs</code> does.</p>
 <h3 id="b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member">B1170. Private members of the same name in a parent and a child count as one member<a class="headerlink" href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Base {</span>
