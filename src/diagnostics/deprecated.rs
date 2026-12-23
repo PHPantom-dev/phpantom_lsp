@@ -24,6 +24,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{ResolvedClassLoader, find_class_at_offset};
+use crate::inheritance::{AccessedMember, private_member_owner};
 use crate::symbol_map::{ClassRefContext, SymbolKind};
 use crate::type_engine::resolver::{ResolutionCtx, SubjectOutcome, resolve_subject_outcome};
 use crate::types::AccessKind;
@@ -234,6 +235,16 @@ impl Backend {
                         }
                         None => continue,
                     };
+
+                    let base_class = private_member_owner(
+                        &base_class,
+                        AccessedMember::of(member_name, *is_method_call, *is_static),
+                        find_class_at_offset(local_classes, span.start),
+                        resolved_class_loader,
+                        Some(cache),
+                    )
+                    .and_then(|owner| owner.class_info)
+                    .unwrap_or(base_class);
 
                     // A form field names a property only of a form model.
                     if *docblock_ref

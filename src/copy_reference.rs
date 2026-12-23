@@ -228,6 +228,7 @@ impl Backend {
             subject_text,
             member_name,
             is_static,
+            is_method_call,
             docblock_ref,
             ..
         } = &span.kind
@@ -239,6 +240,11 @@ impl Backend {
             subject_text: subject_text.as_str(self.symbol_map_source(uri, content)?),
             is_static: *is_static,
             docblock_ref: *docblock_ref,
+            member: crate::inheritance::AccessedMember::of(
+                member_name,
+                *is_method_call,
+                *is_static,
+            ),
         };
         let file = self.file_context(uri);
         let class_loader = self.resolved_class_loader(&file);

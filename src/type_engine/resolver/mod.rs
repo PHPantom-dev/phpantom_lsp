@@ -453,9 +453,12 @@ fn resolve_static_access_subject(
         let forwards_static = is_self_or_static(class) || class.eq_ignore_ascii_case("parent");
         let mut results: Vec<ResolvedType> = Vec::new();
         for cls in &owner_classes {
-            let Some(hint) =
-                crate::inheritance::resolve_property_type_hint(cls, prop_name, class_loader)
-            else {
+            let Some(hint) = crate::inheritance::resolve_static_property_read_type(
+                cls,
+                prop_name,
+                ctx.current_class,
+                class_loader,
+            ) else {
                 continue;
             };
             // Only the class keywords forward late static binding; a class

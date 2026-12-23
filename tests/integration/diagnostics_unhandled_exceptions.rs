@@ -363,3 +363,22 @@ class Missing extends \Exception {}
         "the fix should clear the diagnostic:\n{result}"
     );
 }
+
+#[test]
+fn a_parents_private_method_called_on_a_subclass_throws_what_it_declares() {
+    let php = r#"<?php
+class Failed extends \Exception {}
+
+class Base {
+    /** @throws Failed */
+    private function load(): void { throw new Failed(); }
+
+    public function run(Child $child): void {
+        $child->load();
+    }
+}
+
+class Child extends Base {}
+"#;
+    assert_eq!(messages(php), [unhandled("Failed")]);
+}

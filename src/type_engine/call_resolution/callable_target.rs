@@ -210,6 +210,14 @@ impl Backend {
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
     ) -> Option<ResolvedCallableTarget> {
+        let private_owner = crate::inheritance::private_member_owner(
+            rt.class_info.as_ref()?,
+            crate::inheritance::AccessedMember::method(method_name, false),
+            rctx.current_class,
+            rctx.file.class_loader,
+            rctx.resolved_class_cache,
+        );
+        let rt = private_owner.as_ref().unwrap_or(rt);
         let owner = Arc::clone(rt.class_info.as_ref()?);
 
         // Extract generic type arguments from the resolved type
@@ -417,6 +425,23 @@ impl Backend {
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
     ) -> Option<ResolvedCallableTarget> {
+        if let Some(private_owner) = crate::inheritance::private_member_owner(
+            owner,
+            crate::inheritance::AccessedMember::method(method_name, true),
+            rctx.current_class,
+            rctx.file.class_loader,
+            rctx.resolved_class_cache,
+        )
+        .and_then(|private| private.class_info)
+        {
+            return Self::method_target_of_class(
+                &private_owner,
+                method_name,
+                true,
+                rctx,
+                args_text,
+            );
+        }
         // When the class has template params, try to substitute them with
         // concrete types. For `parent::` calls, use the child's @extends
         // generics to get the concrete type arguments. Otherwise fall back

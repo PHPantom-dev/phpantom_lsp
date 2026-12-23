@@ -706,6 +706,33 @@ impl Backend {
             return Some((tt, mods));
         }
 
+        let current_class = crate::class_lookup::find_class_at_offset(&ctx.classes, offset);
+        let member = crate::inheritance::AccessedMember::of(member_name, is_method_call, is_static);
+        if let Some(scope) = crate::inheritance::private_member_scope(
+            &resolved,
+            member,
+            current_class,
+            &class_loader,
+        ) {
+            let (tt, mods) = (
+                member_access_token_type(
+                    &scope,
+                    member_name,
+                    is_static,
+                    is_method_call,
+                    static_property_syntax,
+                ),
+                member_extra_modifiers(
+                    &scope,
+                    member_name,
+                    is_static,
+                    is_method_call,
+                    static_property_syntax,
+                ),
+            );
+            return Some((tt, mods));
+        }
+
         // Magic catch-alls: the member is dispatchable at runtime even
         // though it has no declaration — keep the token.
         if is_method_call {

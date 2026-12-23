@@ -84,9 +84,9 @@ pub(super) fn resolve_rhs_property_access(
 /// `templates` stands in for the owner's templates the type names, for a
 /// read through `$this` (see [`class_template_markers`]).
 ///
-/// `instance_read_scope` is the class an instance read (`$obj->prop`) is
-/// written in, which decides whether it reaches a non-public property or
-/// goes through `__get`; `None` for a static read.
+/// `scope` is the class the read is written in, which decides whether an
+/// instance read (`$obj->prop`) reaches a non-public property or goes
+/// through `__get`, and which class's private property it reaches.
 ///
 /// [`class_template_markers`]: crate::type_engine::variable::resolution::class_template_markers
 fn resolve_property_with_hint(
@@ -95,17 +95,15 @@ fn resolve_property_with_hint(
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
     templates: Option<&std::collections::HashMap<String, PhpType>>,
-    instance_read_scope: Option<&ClassInfo>,
+    scope: &ClassInfo,
+    is_static: bool,
 ) -> Vec<ResolvedType> {
-    let type_hint = match instance_read_scope {
-        Some(scope) => crate::inheritance::resolve_property_read_type(
-            owner,
-            prop_name,
-            Some(scope),
-            class_loader,
-        ),
-        None => crate::inheritance::resolve_property_type_hint(owner, prop_name, class_loader),
+    let read_type = if is_static {
+        crate::inheritance::resolve_static_property_read_type
+    } else {
+        crate::inheritance::resolve_property_read_type
     };
+    let type_hint = read_type(owner, prop_name, Some(scope), class_loader);
     let type_hint = match (type_hint, templates) {
         (Some(hint), Some(templates)) if !templates.is_empty() => Some(hint.substitute(templates)),
         (hint, _) => hint,
@@ -327,7 +325,8 @@ fn static_property_type(
             ctx.file.all_classes,
             ctx.file.class_loader,
             None,
-            None,
+            ctx.current_class,
+            true,
         );
         if !resolved.is_empty() {
             return resolved
@@ -648,7 +647,8 @@ impl PropertyReceiver {
                 ctx.file.all_classes,
                 ctx.file.class_loader,
                 templates.as_ref(),
-                Some(ctx.current_class),
+                ctx.current_class,
+                false,
             );
             let resolved = with_assigned_classes(resolved, owner, prop_name, ctx);
             for mut rt in resolved {

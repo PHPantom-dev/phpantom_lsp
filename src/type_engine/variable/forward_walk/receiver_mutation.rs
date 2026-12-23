@@ -11,6 +11,7 @@ use mago_span::HasSpan;
 
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::Fqn;
+use crate::inheritance::AccessedMember;
 use crate::php_type::{PhpType, TypeKind};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::call_resolution::static_writes::{
@@ -1417,6 +1418,7 @@ fn call_global_writes(
                     writes.merge(class_method_global_writes(
                         &cls,
                         method_name,
+                        false,
                         superglobals,
                         ctx,
                     ));
@@ -1433,7 +1435,7 @@ fn call_global_writes(
                 return none;
             }
             match static_receiver_class(sc.class, ctx) {
-                Some(cls) => class_method_global_writes(&cls, method_name, superglobals, ctx),
+                Some(cls) => class_method_global_writes(&cls, method_name, true, superglobals, ctx),
                 None => none,
             }
         }
@@ -1446,6 +1448,7 @@ fn call_global_writes(
 fn class_method_global_writes(
     cls: &crate::types::ClassInfo,
     method_name: &str,
+    through_class: bool,
     superglobals: bool,
     ctx: &ForwardWalkCtx<'_>,
 ) -> GlobalWrites {
@@ -1453,7 +1456,7 @@ fn class_method_global_writes(
         return global_state::builtin_method_writes(&cls.fqn(), method_name).unwrap_or_default();
     }
     if superglobals
-        && class_method_effect(cls, method_name, ctx)
+        && class_method_effect(cls, method_name, through_class, ctx)
             .0
             .changes_arguments()
     {
@@ -2239,7 +2242,7 @@ fn method_call_effect(
     class_names
         .iter()
         .map(|name| match (ctx.file.class_loader)(Fqn::new(name)) {
-            Some(cls) => class_method_effect(&cls, method_name, ctx).0,
+            Some(cls) => class_method_effect(&cls, method_name, false, ctx).0,
             None => CallEffect::Unknown,
         })
         .reduce(CallEffect::join)
@@ -2256,15 +2259,20 @@ fn static_call_effect(
     let Some(cls) = static_receiver_class(class, ctx) else {
         return (CallEffect::Unknown, false);
     };
-    class_method_effect(&cls, method_name, ctx)
+    class_method_effect(&cls, method_name, true, ctx)
 }
 
 /// [`method_call_effect`] for one class, plus whether the method is static.
 fn class_method_effect(
     cls: &crate::types::ClassInfo,
     method_name: &str,
+    through_class: bool,
     ctx: &ForwardWalkCtx<'_>,
 ) -> (CallEffect, bool) {
+    let private_owner = ctx
+        .private_member_owner(cls, AccessedMember::method(method_name, through_class))
+        .and_then(|owner| owner.class_info);
+    let cls = private_owner.as_deref().unwrap_or(cls);
     let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
         cls,
         ctx.file.class_loader,

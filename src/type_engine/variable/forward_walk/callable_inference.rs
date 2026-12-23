@@ -6,6 +6,7 @@ use mago_span::HasSpan;
 
 use crate::atom::bytes_to_str;
 use crate::class_lookup::Fqn;
+use crate::inheritance::AccessedMember;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
@@ -282,8 +283,21 @@ pub(crate) fn infer_callable_params_from_receiver_fw(
         return override_params;
     }
 
+    // A private method of the walked class is looked up there, with what
+    // the receiver binds its templates to.
+    let member = AccessedMember::method(method_name, false);
+    let method_owners: Vec<ResolvedType> = resolved_types
+        .iter()
+        .map(|rt| {
+            rt.class_info
+                .as_ref()
+                .and_then(|class| ctx.private_member_owner(class, member))
+                .unwrap_or_else(|| rt.clone())
+        })
+        .collect();
+    let owner_classes = ResolvedType::into_arced_classes(method_owners.clone());
     let params = find_callable_params_on_classes_fw(
-        &receiver_classes,
+        &owner_classes,
         method_name,
         arg_idx,
         argument_list,
@@ -296,11 +310,11 @@ pub(crate) fn infer_callable_params_from_receiver_fw(
     // We extract those args, pair them with the class's @template
     // params (e.g. `TModel`), and substitute so that callable params
     // like `Closure(Builder<TModel>)` become `Closure(Builder<Product>)`.
-    let template_subs = build_receiver_template_subs(&resolved_types, &receiver_classes, ctx);
+    let template_subs = build_receiver_template_subs(&method_owners, &owner_classes, ctx);
     let params = substitute_call_templates(
         params,
         template_subs,
-        receiver_classes.first().map(|owner| &**owner),
+        owner_classes.first().map(|owner| &**owner),
         method_name,
         argument_list,
         &rctx,
@@ -647,6 +661,11 @@ fn callable_params_on_static_owner(
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<PhpType> {
+    let private_owner = ctx
+        .private_member_owner(owner, AccessedMember::method(method_name, true))
+        .and_then(|private| private.class_info);
+    let owner = private_owner.as_ref().unwrap_or(owner);
+
     // For relation-query methods, override with Builder<RelatedModel>.
     if crate::laravel::relation_query_method(method_name).is_some()
         && let Some(override_params) = crate::laravel::infer_relation_callback_params(

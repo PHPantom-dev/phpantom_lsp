@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
+use crate::inheritance::{AccessedMember, private_member_scope};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
@@ -176,7 +177,10 @@ impl UnknownMemberPass<'_> {
                 || (!access.is_method_call && !access.is_static && c.allows_dynamic_properties)
         };
         let class_answers = |c: &Arc<ClassInfo>| {
-            if answers(c) || has_unloadable_ancestor(c, self.class_loader()) {
+            if answers(c)
+                || self.reaches_own_private_member(access, c)
+                || has_unloadable_ancestor(c, self.class_loader())
+            {
                 return true;
             }
             // Synthetic shapes carry all their members already and share
@@ -222,6 +226,18 @@ impl UnknownMemberPass<'_> {
             names(&declaring),
             names(&lacking),
         ))
+    }
+
+    /// Whether the access is written in a parent of `class` and reaches a
+    /// private member that parent declares.
+    fn reaches_own_private_member(&self, access: &MemberAccessSite, class: &ClassInfo) -> bool {
+        // Drupal calls a callback from outside every class.
+        if access.drupal_callback {
+            return false;
+        }
+        let member =
+            AccessedMember::of(access.member_name, access.is_method_call, access.is_static);
+        private_member_scope(class, member, access.current_class, self.class_loader()).is_some()
     }
 
     /// Emit an access diagnostic when the member exists but the calling
@@ -366,6 +382,16 @@ impl UnknownMemberPass<'_> {
                 }
             })
             .collect();
+
+        // ── The calling class's own private member ──────────────────
+        // Code of a parent class sees its private members on an instance
+        // of a subclass, whatever the subclass declares or answers for.
+        if resolved_classes
+            .iter()
+            .any(|c| self.reaches_own_private_member(access, c))
+        {
+            return (MemberCheckResult::Ok, diagnostics);
+        }
 
         // ── A write PHP rejects whatever `__get` answers for ────────
         if is_write && self.push_inaccessible_member(access, &resolved_classes, &mut diagnostics) {

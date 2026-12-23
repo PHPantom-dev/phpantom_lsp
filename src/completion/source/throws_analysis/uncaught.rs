@@ -445,14 +445,30 @@ impl Analysis<'_, '_> {
         range: (u32, u32),
         classes: Vec<String>,
         method: &ClassLikeMemberSelector<'_>,
+        through_class: bool,
     ) {
         let ClassLikeMemberSelector::Identifier(ident) = method else {
             return;
         };
         let method_name = bytes_to_str(ident.value);
         for class_name in classes {
-            if let Some(merged) = self.merged(&class_name)
-                && let Some(method) = merged.get_method(method_name)
+            let Some(class) = (self.resolved_class_loader)(Fqn::new(&class_name)) else {
+                continue;
+            };
+            let private_owner = crate::inheritance::private_member_owner(
+                &class,
+                crate::inheritance::AccessedMember::method(method_name, through_class),
+                Some(self.current_class(range.0)),
+                self.resolved_class_loader,
+                self.ctx
+                    .backend
+                    .map(|backend| &backend.resolved_class_cache),
+            )
+            .and_then(|owner| owner.class_info);
+            let owner = private_owner.or_else(|| self.merged(&class_name));
+            if let Some(method) = owner
+                .as_ref()
+                .and_then(|owner| owner.get_method(method_name))
             {
                 let throws = method.throws().to_vec();
                 self.add_declared(range, &throws);
@@ -567,7 +583,7 @@ impl<'ast, 'arena> ThrowSiteSink<'ast, 'arena> for Analysis<'_, '_> {
     ) {
         let classes = self.classes_of(object);
         let range = (object.span().start.offset, method.span().end.offset);
-        self.add_method(range, classes, method);
+        self.add_method(range, classes, method, false);
     }
 
     fn static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>) {
@@ -577,7 +593,7 @@ impl<'ast, 'arena> ThrowSiteSink<'ast, 'arena> for Analysis<'_, '_> {
             Some(class) => vec![class],
             None => self.classes_of(call.class),
         };
-        self.add_method((offset, span.end.offset), classes, &call.method);
+        self.add_method((offset, span.end.offset), classes, &call.method, true);
     }
 
     fn instantiation(&mut self, new: &'ast Instantiation<'arena>) {

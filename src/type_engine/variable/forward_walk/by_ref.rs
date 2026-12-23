@@ -300,7 +300,7 @@ fn every_callee_param(
     ctx: &ForwardWalkCtx<'_>,
     test: &dyn Fn(&[ParameterInfo], &ArgSelector, bool) -> bool,
 ) -> Option<bool> {
-    let (classes, method_name) = match call {
+    let (classes, method_name, through_class) = match call {
         Call::Function(fc) => {
             let Expression::Identifier(ident) = fc.function else {
                 return None;
@@ -320,6 +320,7 @@ fn every_callee_param(
             (
                 receiver_classes(object, scope, ctx),
                 bytes_to_str(ident.value),
+                false,
             )
         }
         Call::StaticMethod(sc) => {
@@ -329,6 +330,7 @@ fn every_callee_param(
             (
                 static_receiver_classes(sc.class, scope, ctx),
                 bytes_to_str(ident.value),
+                true,
             )
         }
     };
@@ -339,11 +341,7 @@ fn every_callee_param(
     }
     let mut all = true;
     for class in &classes {
-        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-            class,
-            ctx.file.class_loader,
-            ctx.resolved_class_cache,
-        );
+        let merged = ctx.method_owner(class, method_name, through_class);
         let method = merged.get_method(method_name)?;
         all &= test(&method.parameters, selector, false);
     }
@@ -1036,24 +1034,28 @@ pub(super) fn by_ref_call<'b>(
             &call.argument_list,
             &call.method,
             &receiver_classes(call.object, scope, ctx),
+            false,
             ctx,
         ),
         Expression::Call(Call::NullSafeMethod(call)) => named_method_call(
             &call.argument_list,
             &call.method,
             &receiver_classes(call.object, scope, ctx),
+            false,
             ctx,
         ),
         Expression::Call(Call::StaticMethod(call)) => named_method_call(
             &call.argument_list,
             &call.method,
             &static_receiver_classes(call.class, scope, ctx),
+            true,
             ctx,
         ),
         Expression::Instantiation(new) => method_call_on(
             new.argument_list.as_ref()?,
             "__construct",
             &static_receiver_classes(new.class, scope, ctx),
+            true,
             ctx,
         ),
         _ => None,
@@ -1109,6 +1111,7 @@ fn invoke_call<'b>(
         arguments,
         "__invoke",
         &ResolvedType::into_arced_classes(types),
+        false,
         ctx,
     )
 }
@@ -1119,12 +1122,19 @@ fn named_method_call<'b>(
     arguments: &'b ArgumentList<'b>,
     selector: &ClassLikeMemberSelector<'_>,
     classes: &[Arc<ClassInfo>],
+    through_class: bool,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     let ClassLikeMemberSelector::Identifier(ident) = selector else {
         return None;
     };
-    method_call_on(arguments, bytes_to_str(ident.value), classes, ctx)
+    method_call_on(
+        arguments,
+        bytes_to_str(ident.value),
+        classes,
+        through_class,
+        ctx,
+    )
 }
 
 /// `method_name` on the first of `classes` that has it, once everything the
@@ -1133,14 +1143,11 @@ fn method_call_on<'b>(
     arguments: &'b ArgumentList<'b>,
     method_name: &str,
     classes: &[Arc<ClassInfo>],
+    through_class: bool,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     classes.iter().find_map(|class| {
-        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-            class,
-            ctx.file.class_loader,
-            ctx.resolved_class_cache,
-        );
+        let merged = ctx.method_owner(class, method_name, through_class);
         let parameters = merged.get_method(method_name)?.parameters.clone();
         Some(ByRefCall {
             arguments,

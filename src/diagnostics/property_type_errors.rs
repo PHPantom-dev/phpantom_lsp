@@ -27,6 +27,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::inheritance::{AccessedMember, with_private_member_owners};
 use crate::parser::{clone_with_writes, for_each_nested_statement_list, with_parsed_program};
 use crate::php_type::{PhpType, TypeKind};
 use crate::symbol_map::{SymbolKind, SymbolMap};
@@ -212,6 +213,13 @@ fn check_property_write(member_offset: u32, rhs: &Expression<'_>, ctx: &mut Prop
     };
 
     let resolved_class_loader = loaders.resolved_class_loader();
+    let receivers = with_private_member_owners(
+        receivers,
+        AccessedMember::property(prop_name, is_static),
+        rctx.current_class,
+        resolved_class_loader,
+        Some(&ctx.backend.resolved_class_cache),
+    );
 
     // Every possible receiver has to declare a typed property of that name;
     // otherwise the write may land on one this check knows nothing about.

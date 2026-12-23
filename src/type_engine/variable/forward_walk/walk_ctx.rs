@@ -269,6 +269,45 @@ impl CursorScope {
 }
 
 impl<'a> ForwardWalkCtx<'a> {
+    /// The class declaring the private `member` an access on `class`
+    /// written in the walked class reaches (see
+    /// [`private_member_owner`](crate::inheritance::private_member_owner)).
+    pub(crate) fn private_member_owner(
+        &self,
+        class: &ClassInfo,
+        member: crate::inheritance::AccessedMember<'_>,
+    ) -> Option<ResolvedType> {
+        crate::inheritance::private_member_owner(
+            class,
+            member,
+            Some(self.current_class),
+            self.file.class_loader,
+            self.resolved_class_cache,
+        )
+    }
+
+    /// The class, with everything it inherits merged in, that a call to
+    /// `method_name` on `class` takes the method from: `class` itself, unless
+    /// the walked class reaches a private method of its own there.
+    /// `through_class` says the call is written `Foo::method()`.
+    pub(crate) fn method_owner(
+        &self,
+        class: &ClassInfo,
+        method_name: &str,
+        through_class: bool,
+    ) -> Arc<ClassInfo> {
+        let member = crate::inheritance::AccessedMember::method(method_name, through_class);
+        self.private_member_owner(class, member)
+            .and_then(|owner| owner.class_info)
+            .unwrap_or_else(|| {
+                crate::virtual_members::resolve_class_fully_maybe_cached(
+                    class,
+                    self.file.class_loader,
+                    self.resolved_class_cache,
+                )
+            })
+    }
+
     /// A walk to `cursor_offset` of `file` inside `current_class`, with
     /// no loaders beyond the file's, no resolved-class cache and none of
     /// the per-body state (see [`Self::fresh`]).

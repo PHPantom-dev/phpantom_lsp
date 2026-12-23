@@ -537,6 +537,7 @@ mod pest_test_case;
 mod php_version;
 mod position_encoding_robustness;
 mod preg_match_shapes;
+mod private_members_on_subclass;
 mod prophecy;
 mod references;
 #[cfg(feature = "laravel")]

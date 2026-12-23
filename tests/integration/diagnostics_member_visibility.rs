@@ -217,6 +217,124 @@ class Child extends Base {
     );
 }
 
+/// Every message the file produces, whatever its code.
+fn all_messages(php: &str) -> Vec<String> {
+    collect_diagnostics_with(
+        &create_test_backend(),
+        php,
+        Backend::collect_slow_diagnostics,
+    )
+    .into_iter()
+    .map(|d| message_text(&d.message).to_string())
+    .collect()
+}
+
+#[test]
+fn a_private_property_is_found_after_narrowing_this_to_a_subclass() {
+    let php = r#"<?php
+abstract class Response {
+    public function __construct(private readonly string $redirectUrl) {}
+
+    public function redirectUrl(): string
+    {
+        if (!$this instanceof RedirectResponse) {
+            return '';
+        }
+
+        return $this->redirectUrl;
+    }
+}
+
+final class RedirectResponse extends Response {}
+"#;
+    let msgs = all_messages(php);
+    assert!(msgs.is_empty(), "expected no diagnostics, got {msgs:?}");
+}
+
+#[test]
+fn a_parent_reaches_its_private_members_on_a_subclass() {
+    let php = r#"<?php
+class Base {
+    private int $count = 0;
+    private static int $total = 0;
+
+    private function load(): void {}
+    private static function make(): void {}
+
+    public function run(Child $child): void
+    {
+        echo $child->count;
+        echo Child::$total;
+        $child->load();
+        Child::make();
+        echo $child->missing;
+    }
+}
+
+class Middle extends Base {}
+class Child extends Middle {}
+"#;
+    assert_eq!(all_messages(php), ["Property Child::$missing not found"]);
+}
+
+#[test]
+fn a_private_property_read_on_a_subclass_keeps_its_type() {
+    let php = r#"<?php
+class Payload {}
+
+/** @template T */
+abstract class Base {
+    private Payload $payload;
+    /** @var T */
+    private $value;
+
+    /** @param T $value */
+    public function __construct($value)
+    {
+        $this->payload = new Payload();
+        $this->value = $value;
+    }
+
+    public function run(): void
+    {
+        if ($this instanceof Child) {
+            $this->payload->missingOnPayload();
+            $this->value->missingOnValue();
+        }
+    }
+}
+
+/** @extends Base<Payload> */
+class Child extends Base {}
+"#;
+    assert_eq!(
+        all_messages(php),
+        [
+            "Method Payload::missingOnPayload() not found",
+            "Method Payload::missingOnValue() not found",
+        ]
+    );
+}
+
+/// PHP looks a constant up on the class the access names, and a private
+/// one is not inherited.
+#[test]
+fn a_private_constant_is_not_found_on_a_subclass() {
+    let php = r#"<?php
+class Base {
+    private const SECRET = 1;
+
+    public function run(): void
+    {
+        echo Child::SECRET;
+    }
+}
+
+class Child extends Base {}
+"#;
+    assert_eq!(all_messages(php), ["Constant Child::SECRET not found"]);
+}
+
 // ─── Protected members ──────────────────────────────────────────────────────
 
 #[test]

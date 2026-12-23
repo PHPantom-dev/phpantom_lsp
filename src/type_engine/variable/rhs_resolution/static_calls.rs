@@ -12,6 +12,7 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
+use crate::type_engine::call_resolution::returns_late_static_bound;
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast;
 
@@ -181,6 +182,36 @@ fn static_call_on_class(
         ctx.file.backend,
     );
     let owner = concrete_owner.as_deref().unwrap_or(owner);
+    // `Child::make()` written in a parent class calls the parent's own
+    // private method, with `static` standing for `Child`.
+    let private_owner = crate::inheritance::private_member_owner(
+        owner,
+        crate::inheritance::AccessedMember::method(method_name, true),
+        Some(ctx.current_class),
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    )
+    .and_then(|private| private.class_info);
+    if let Some(private_owner) = private_owner {
+        let receiver = PhpType::named(owner.fqn());
+        let mut results = static_call_on_class(
+            &private_owner,
+            caller,
+            Some(called.unwrap_or(&receiver)),
+            method_name,
+            static_call,
+            ctx,
+        );
+        if returns_late_static_bound(&private_owner, method_name) {
+            let receiver = Arc::new(owner.clone());
+            for class in results.iter_mut().filter_map(|rt| rt.class_info.as_mut()) {
+                if class.fqn() == private_owner.fqn() {
+                    *class = Arc::clone(&receiver);
+                }
+            }
+        }
+        return results;
+    }
     // `parent::get()` (or `Foo::get()` written out) from inside a
     // class that `@extends Foo<Dog>` reads the parent's `T` as the
     // `Dog` the child bound it to, just as `$this->get()` does.

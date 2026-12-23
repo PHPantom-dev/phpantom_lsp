@@ -123,6 +123,7 @@ pub(crate) use return_types::{
     MethodReturnCtx, answers_with_merged_method, claim_global_constant_initializer,
     class_constant_type, enum_case_property_literal, global_constant_object_type,
     global_constant_value_type, literal_arg_type, resolve_static_access_type,
+    returns_late_static_bound,
 };
 #[cfg(feature = "laravel")]
 pub(crate) use target_cache::activate_body_infer_memo;

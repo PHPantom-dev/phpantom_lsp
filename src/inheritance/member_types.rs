@@ -4,6 +4,8 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
 
+use super::{AccessedMember, private_member_owner};
+
 /// Look up a method's return type through the inheritance chain.
 ///
 /// Resolves inheritance for `class`, finds the method named
@@ -168,14 +170,22 @@ fn property_type_hint_in(
 ///
 /// Outside the scope that may see a protected or private property, PHP
 /// does not read it: it calls `__get` when the class has one, and the
-/// read is whatever `__get` returns.  Only then does this differ from
-/// [`resolve_property_type_hint`].
+/// read is whatever `__get` returns.  Inside a parent of `class`, PHP reads
+/// that parent's own private property (see [`private_member_owner`]).
+/// Everywhere else this is [`resolve_property_type_hint`].
 pub(crate) fn resolve_property_read_type(
     class: &ClassInfo,
     prop_name: &str,
     current_class: Option<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let member = AccessedMember::property(prop_name, false);
+    if let Some(owner) = private_member_owner(class, member, current_class, class_loader, cache)
+        .and_then(|owner| owner.class_info)
+    {
+        return resolve_property_type_hint(&owner, prop_name, class_loader);
+    }
     // A public property, which is nearly every read, and a read from
     // inside the class itself, which covers `$this->prop`, are settled
     // without assembling the hierarchy.
@@ -187,7 +197,6 @@ pub(crate) fn resolve_property_read_type(
     if reaches_directly {
         return resolve_property_type_hint(class, prop_name, class_loader);
     }
-    let cache = crate::virtual_members::active_resolved_class_cache();
     let merged =
         crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
     let mut named = merged
@@ -217,6 +226,22 @@ pub(crate) fn resolve_property_read_type(
             .or_else(|| resolve_magic_get_return_type(&merged, prop_name));
     }
     property_type_hint_in(class, &merged, prop_name)
+}
+
+/// The type a static read of `prop_name` on `class` (`Foo::$bar`) yields
+/// when the read is written in `current_class`.
+pub(crate) fn resolve_static_property_read_type(
+    class: &ClassInfo,
+    prop_name: &str,
+    current_class: Option<&ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let member = AccessedMember::property(prop_name, true);
+    let private_owner = private_member_owner(class, member, current_class, class_loader, cache)
+        .and_then(|owner| owner.class_info);
+    let owner = private_owner.as_deref().unwrap_or(class);
+    resolve_property_type_hint(owner, prop_name, class_loader)
 }
 
 /// Replace `self`/`static`/`$this` references in a property type with

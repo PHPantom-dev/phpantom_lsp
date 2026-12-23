@@ -11,6 +11,7 @@ use tower_lsp_server::gen_lsp_types::{Contents, Hover};
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_class_keyword};
+use crate::inheritance::{AccessedMember, with_private_member_owners};
 use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
@@ -452,6 +453,18 @@ impl Backend {
             );
         }
 
+        // `static` names the class the member is called on, also when a parent
+        // of it supplies the member.
+        let called_classes = candidates.clone();
+        let member = AccessedMember::of(member_name, kind == MemberRefKind::Method, is_static);
+        candidates = with_private_member_owners(
+            candidates,
+            member,
+            rctx.current_class,
+            &resolved_class_loader,
+            Some(&self.resolved_class_cache),
+        );
+
         // Collect hover results from all union candidates,
         // deduplicating by declaring class so that a member
         // inherited from the same interface/parent is shown
@@ -459,7 +472,7 @@ impl Backend {
         let mut hover_markdowns: Vec<String> = Vec::new();
         let mut seen_declaring_classes: Vec<String> = Vec::new();
 
-        for target_class in &candidates {
+        for (target_class, called_class) in candidates.iter().zip(&called_classes) {
             // Always use a fully-resolved class so that inherited
             // docblock types (return types, parameter types,
             // descriptions) are visible on hover.  The candidate
@@ -552,11 +565,11 @@ impl Backend {
                     }
                     if !late_bound_receiver
                         && candidates.len() == 1
-                        && target_class.template_params.is_empty()
+                        && called_class.template_params.is_empty()
                         && call_fixes_static(subject, is_static, &method)
                         && shows_late_bound_return(&method)
                     {
-                        name_static_in_return(&mut method, target_class);
+                        name_static_in_return(&mut method, called_class);
                     }
                     let declaring = find_declaring_class(
                         &owner,

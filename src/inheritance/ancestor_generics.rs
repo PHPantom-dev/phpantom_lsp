@@ -76,6 +76,23 @@ pub(crate) fn extract_generic_args_from_ancestor(
     ancestor_generic_args(&cls, wrapper_name, &subs, &mut visited, class_loader)
 }
 
+/// Every generic argument `class`, as it stands, hands its `target`
+/// ancestor.  A class specialised to concrete type arguments answers with
+/// those.
+pub(super) fn generic_args_of_ancestor(
+    class: &ClassInfo,
+    target: &str,
+    class_loader: ClassLoader<'_>,
+) -> Option<Vec<PhpType>> {
+    ancestor_generic_args(
+        class,
+        target,
+        &HashMap::new(),
+        &mut Vec::new(),
+        class_loader,
+    )
+}
+
 /// Maximum ancestry depth walked while looking for an ancestor's generic
 /// argument.  A backstop against an `extends`/`implements` cycle the
 /// loader hands back; the `visited` set is what actually bounds the work.

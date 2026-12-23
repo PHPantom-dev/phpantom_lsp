@@ -499,6 +499,7 @@ impl Collect<'_, '_> {
         &mut self,
         classes: Option<Vec<String>>,
         method: &ClassLikeMemberSelector<'_>,
+        through_class: bool,
     ) {
         let ClassLikeMemberSelector::Identifier(ident) = method else {
             self.points.implicit = true;
@@ -510,11 +511,13 @@ impl Collect<'_, '_> {
         };
         let method_name = bytes_to_str(ident.value);
         for class_name in classes {
-            match self.merged_class(&class_name) {
-                Some(merged) => match merged.get_method(method_name) {
-                    Some(method) => self.points.add_declared(method.throws()),
-                    None => self.points.implicit = true,
-                },
+            let owner = (self.ctx.file.class_loader)(Fqn::new(&class_name))
+                .map(|class| self.ctx.method_owner(&class, method_name, through_class));
+            match owner
+                .as_ref()
+                .and_then(|owner| owner.get_method(method_name))
+            {
+                Some(method) => self.points.add_declared(method.throws()),
                 None => self.points.implicit = true,
             }
         }
@@ -615,12 +618,12 @@ impl<'ast, 'arena> ThrowSiteSink<'ast, 'arena> for Collect<'_, '_> {
         method: &'ast ClassLikeMemberSelector<'arena>,
     ) {
         let classes = self.classes_of(object);
-        self.add_method_call(classes, method);
+        self.add_method_call(classes, method, false);
     }
 
     fn static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>) {
         let classes = self.class_name(call.class).map(|name| vec![name]);
-        self.add_method_call(classes, &call.method);
+        self.add_method_call(classes, &call.method, true);
     }
 
     fn instantiation(&mut self, new: &'ast Instantiation<'arena>) {
