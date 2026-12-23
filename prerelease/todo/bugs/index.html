@@ -1048,6 +1048,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#b1169-a-call-in-a-chain-loses-that-its-result-is-late-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1169. A call in a chain loses that its result is late bound
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1716,6 +1727,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#b1169-a-call-in-a-chain-loses-that-its-result-is-late-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1169. A call in a chain loses that its result is late bound
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1819,12 +1841,33 @@ match out.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
+<h3 id="b1169-a-call-in-a-chain-loses-that-its-result-is-late-bound">B1169. A call in a chain loses that its result is late bound<a class="headerlink" href="#b1169-a-call-in-a-chain-loses-that-its-result-is-late-bound" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Gadget {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    /** @return static */</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    public function fluent() {}</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    public function restock(): void {</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">        $this-&gt;fluent()-&gt;shelf();   // receiver is Gadget, should be static(Gadget)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">        $copy = $this-&gt;fluent();</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">        $copy-&gt;shelf();             // receiver is static(Gadget)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">    }</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>resolve_call_subject</code> in <code>src/type_engine/resolver/mod.rs</code> returns a plain
+class for each call link, while a variable assigned the same call keeps
+<code>static(Gadget)</code>. Hover makes up for it with <code>late_bound_root_classes</code> in
+<code>src/hover/member.rs</code>, which also keeps <code>static</code> for a chain that reaches
+another object of the same class (<code>$this-&gt;parent-&gt;shelf()</code>).</p>
+<p><strong>Fix:</strong> carry the late-bound type of the call's return through
+<code>resolve_call_subject</code>, then remove <code>late_bound_root_classes</code> and let hover
+rely on the receiver's type alone.</p>
 <h3 id="b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type">B1166. <code>?T|null</code> as a callable's return type takes the <code>|null</code> into the return type<a class="headerlink" href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low (upstream in mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param Closure(int): ?Foo|null $callback */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(?Closure $callback): void {}</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">// docblock_missing_null: Documented type Closure(int): ?Foo|null for</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">// $callback leaves out the null its native type ?Closure allows</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param Closure(int): ?Foo|null $callback */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(?Closure $callback): void {}</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">// docblock_missing_null: Documented type Closure(int): ?Foo|null for</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">// $callback leaves out the null its native type ?Closure allows</span>
 </code></pre></div>
 <p>PHPStan reads this as <code>(Closure(int): ?Foo)|null</code>, the way we already read
 <code>Closure(int): Foo|null</code>. <code>mago-phpdoc-syntax</code> 1.68's
