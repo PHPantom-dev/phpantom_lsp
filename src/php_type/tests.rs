@@ -369,6 +369,34 @@ fn callable_return_suffix_binds_to_return_type() {
 }
 
 #[test]
+fn nullable_callable_return_type_leaves_the_union_outside() {
+    assert_eq!(
+        PhpType::parse("Closure(int): ?Foo|null"),
+        PhpType::parse("(Closure(int): ?Foo)|null")
+    );
+    assert_eq!(
+        PhpType::parse("callable(): ?Foo|Bar"),
+        PhpType::parse("(callable(): ?Foo)|Bar")
+    );
+}
+
+#[test]
+fn null_of_a_nullable_union_member_goes_last() {
+    for source in [
+        "?int|string",
+        "int|?string",
+        "?int|?string",
+        "?int|string|null",
+    ] {
+        assert_eq!(
+            PhpType::parse(source).to_string(),
+            "int|string|null",
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn callable_return_suffix_preserves_index_access_order() {
     for (input, expected) in [
         ("callable(): T[K]", "callable(): (T[K])"),

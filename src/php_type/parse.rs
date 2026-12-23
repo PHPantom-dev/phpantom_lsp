@@ -1154,7 +1154,8 @@ fn shape_entries<'a, 'ast: 'a>(
 
 /// The members of a docblock union with each nested group spread into it:
 /// a parenthesized `(100|101)` and a `?int` give their own members, and a
-/// `never` adds nothing beside the others.
+/// `never` adds nothing beside the others. The `null` of a `?int` goes last,
+/// so `?int|string` lists its members the way `int|string|null` does.
 fn spread_union_members(members: Vec<PhpType>) -> Vec<PhpType> {
     let nested = |m: &PhpType| {
         matches!(m.kind(), TypeKind::Union(_) | TypeKind::Nullable(_)) || m.is_never()
@@ -1163,16 +1164,20 @@ fn spread_union_members(members: Vec<PhpType>) -> Vec<PhpType> {
         return members;
     }
     let mut spread = Vec::with_capacity(members.len() + 1);
+    let mut nullable = false;
     for member in members {
         match member.kind() {
             TypeKind::Union(inner) => spread.extend(inner.iter().cloned()),
             TypeKind::Nullable(inner) => {
                 spread.push(PhpType::clone(inner));
-                spread.push(PhpType::null());
+                nullable = true;
             }
             _ if member.is_never() => {}
             _ => spread.push(member),
         }
+    }
+    if nullable {
+        spread.push(PhpType::null());
     }
     if spread.is_empty() {
         spread.push(PhpType::never());

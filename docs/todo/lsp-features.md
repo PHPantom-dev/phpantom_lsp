@@ -1480,7 +1480,7 @@ Phoxite's `crates/phoxite/src/twig/format.rs` is the reference for the
 rules, and mago's `mago-twig-syntax` crate (which Phoxite uses) could
 replace hand-written tag scanning here and in `src/twig/`.
 
-The mago version PHPantom pins (1.64.0) also ships `mago-twig-formatter`
+The mago version PHPantom pins also ships `mago-twig-formatter`
 ("formats Twig tags and expressions while preserving template text"),
 which is not a dependency yet. It could take the spacing inside tags off
 our hands, leaving only the indentation to write, or replace a

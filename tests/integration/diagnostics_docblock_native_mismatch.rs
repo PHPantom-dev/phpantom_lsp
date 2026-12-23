@@ -387,6 +387,21 @@ class IssetabilityDescriptor
     }
 
     #[test]
+    fn null_after_a_callable_with_a_nullable_return_makes_the_callable_nullable() {
+        // `?Foo|null` in the return position is `?Foo`, and the `|null` joins
+        // the closure itself, so the tag covers the null the hint allows.
+        let php = r#"<?php
+class Foo {}
+/** @param Closure(int): ?Foo|null $callback */
+function f(?Closure $callback): void {}
+"#;
+        assert!(collect(php).is_empty(), "got: {:?}", collect(php));
+
+        let without_null = php.replace("?Foo|null", "?Foo");
+        assert_eq!(collect(&without_null).len(), 1);
+    }
+
+    #[test]
     fn vendor_prefixed_tag_is_read() {
         let php = r#"<?php
 class Helper {

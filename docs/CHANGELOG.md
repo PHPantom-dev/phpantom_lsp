@@ -629,6 +629,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Type aliases stay in the class that declares them.** A `@phpstan-type` alias no longer applies inside the other classes and traits of the same file, and an alias named after a built-in type such as `int` no longer replaces that type.
 - **Type aliases naming a class inside a namespace.** A `@var` or `@param` naming an alias such as `@phpstan-type Item Product` resolves to the class in the alias, and an imported alias is taken from the class the import names even when another class in the file has the same short name.
 - **`@phpstan-property` wins over `@property`.** When both describe the same property, the vendor-prefixed tag's type is used, as it already was for `@method`.
+- **`|null` after a callable that returns `?Foo` belongs to the callable.** `@param Closure(int): ?Foo|null $callback` is a closure that may be `null`, as PHPStan reads it, so it no longer gets the hint that the tag leaves out the `null` of a `?Closure` parameter.
+- **HTML after a docblock type is part of the description.** `@return array <b>rows</b>` returns an `array`, instead of reporting an unknown class `b`.
 
 #### Name resolution
 
@@ -856,6 +858,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`fix` and `format` only rewrite the project's own files.** Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An `[indexing] include` entry such as `../shared` is treated as library code, as documented, rather than as part of the project.
 - **`phpantom_lsp init` asks again for an invalid PHP version.** Answering with quotes, such as `"8.3"`, wrote a config file that could not be loaded.
 - **Semantic export treats calling a returned value like calling any other value.** A call such as `$factory->make()()` is exported as a function call with no symbol, instead of as a call of a method named `make()`.
+- **The built-in formatter keeps parentheses the code needs.** `-(-$x)` is no longer rewritten to `--$x`, and `(throw $e) ?? $b` keeps its parentheses.
 
 #### Performance and stability
 
