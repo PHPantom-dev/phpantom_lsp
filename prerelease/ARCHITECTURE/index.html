@@ -4197,10 +4197,12 @@ constant initializers and declared types, <code>@template</code> bounds and defa
 method, parameter, property and function (the docblock type when it wins
 over the native hint, else the native hint). A re-parse of patched content
 goes through <code>Backend::parse_php_resolved</code> for the same reason; <code>parse_php</code>
-leaves names as written. Some native hints kept alongside for display stay as
-written: <code>MethodInfo::native_return_type</code>, <code>PropertyInfo::native_type_hint</code>
-and a function parameter's <code>native_type_hint</code>. Qualify those before
-comparing them with anything.</p>
+leaves names as written. The native hint kept beside an effective type
+(<code>native_return_type</code>, <code>native_type_hint</code>) is qualified the same way.</p>
+<p><code>PhpType::equivalent</code> compares names exactly, so both sides have to be
+resolved: a global <code>Pen</code> is not <code>App\Pen</code>. A code action that reads a type out
+of the source to compare it resolves it first with
+<code>names::qualify_declaration_type_names</code>.</p>
 <p>The parser decides whether a docblock type wins from the two types alone,
 which it cannot do where the docblock names a class the native hint does
 not: whether that class narrows the hint takes the class hierarchy, and so

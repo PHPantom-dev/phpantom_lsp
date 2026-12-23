@@ -1398,19 +1398,16 @@ higher cap means the recursion is revisiting the same work.</p>
 <p>Fix the structure instead:</p>
 <ul>
 <li><strong>Pre-compute and cache</strong>, e.g. resolve classes up front so member
-  lookups never recurse into class resolution. Mago does this.</li>
+  lookups never recurse into class resolution.</li>
 <li><strong>Break cycles with a keyed visited set</strong> that returns a well-defined
-  partial result, not an empty one, on re-entry. Phpactor and PHPStan both
-  do this.</li>
+  partial result, not an empty one, on re-entry.</li>
 <li><strong>Cache resolved expressions by identity</strong>, so resolving a shared
-  sub-expression again is O(1). PHPStan keys by printed expression,
-  Phpactor by node identity.</li>
+  sub-expression again is O(1).</li>
 <li><strong>Iterate loops to a fixed point</strong>: walk again until the types stop
-  changing, not a fixed number of times. Mago bounds the iterations by the
-  assignment dependency depth and stops early when nothing changes.</li>
+  changing, not a fixed number of times. The assignment dependency depth
+  bounds how many iterations that can take.</li>
 </ul>
-<p>Mago, PHPStan, and Phpactor all use recursive walkers. Recursion is fine;
-repeating work inside it is not.</p>
+<p>Recursion is fine; repeating work inside it is not.</p>
 <h2 id="dont-raise-stack-sizes-to-hide-recursion">Don't raise stack sizes to hide recursion<a class="headerlink" href="#dont-raise-stack-sizes-to-hide-recursion" title="Permanent link">&para;</a></h2>
 <p>A bigger stack cannot rescue unbounded recursion, and it hides the defect.
 If one of our own walkers (the type resolver, the forward walker,
