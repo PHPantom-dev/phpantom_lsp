@@ -623,7 +623,10 @@ pub(crate) fn route_uri_parameters(uri: &str) -> Vec<&str> {
 pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let mut collector = RouteCollector::default();
     let mut scanned: HashSet<PathBuf> = HashSet::new();
-    let snapshot = backend.user_file_symbol_maps();
+    // Only the paths are needed, and the caller holds the build lock, so
+    // nothing is confirmed about the files.
+    backend.ensure_workspace_index_ready_for_request();
+    let user_files = backend.user_file_uris_unconfirmed();
     let workspace_root = backend.laravel_root();
     let macros = MacroScope::for_backend(backend);
     let mut subdirectory_files = Vec::new();
@@ -645,7 +648,7 @@ pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     }
     let bootstrap_loaded: HashSet<PathBuf> = collector.sources.iter().cloned().collect();
 
-    for (file_uri, _) in snapshot {
+    for file_uri in user_files {
         if !file_uri.contains("/routes/") {
             continue;
         }

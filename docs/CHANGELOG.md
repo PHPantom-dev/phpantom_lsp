@@ -856,6 +856,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Performance and stability
 
+- **Laravel projects no longer risk a freeze while classes load.** Two requests loading Laravel classes at the same moment could wait on each other for good, most likely right after startup or an edit to a many-to-many relation.
 - **A deleted class no longer slows every search down.** Until `composer dump-autoload` ran again after a class file was deleted, every Find References, rename and go-to-implementation re-checked every Blade view. Contributed by @whallysson.
 - **Many conditional changes to a Doctrine query builder no longer stall analysis.** A builder changed in a long run of `if` blocks, such as fifteen optional `addSelect()` calls, could take over a minute to analyse, even from another file. It is now quick, and the builder is still typed as the builder, though its results are no longer typed by the DQL once the branches build too many different queries. Contributed by @Beehtrix. Reported by @francma.
 - **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second. Reported by @itsmewes and @fapdash.

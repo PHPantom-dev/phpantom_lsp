@@ -62,3 +62,74 @@ fn application_translation_files_report_their_locale_and_group() {
         assert_eq!(app_lang_locale_and_group(root, uri), group, "{uri}");
     }
 }
+
+/// Runs `build` on another thread against a workspace holding a file whose
+/// DQL receiver is typed by `helper`, and fails when it does not return or
+/// confirms what the DQL names.
+///
+/// Confirming what that DQL names runs the type engine, so a build that asks
+/// for confirmed symbol maps while it holds its build lock reaches the same
+/// lock again.
+fn build_beside_a_dql_receiver_typed_by(helper: &str, build: fn(&crate::Backend)) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dunce::canonicalize(dir.path()).expect("canonical root");
+    let backend = Backend::new_test_with_workspace(root.clone(), Vec::new());
+    let path = root.join("Repository.php");
+    let source = format!(
+        "<?php\nfunction load(): void {{\n    $manager = {helper};\n    \
+         $manager->createQuery('SELECT u FROM App\\\\User u');\n    \
+         $manager->extend('sku');\n}}\n"
+    );
+    // Confirmation reads the file, so it has to exist as well as be parsed.
+    std::fs::write(&path, &source).expect("source file");
+    let uri = crate::util::path_to_uri(&path);
+    backend.update_ast(&uri, &source);
+    assert!(
+        backend
+            .published_symbol_map(&uri)
+            .is_some_and(|map| map.doctrine.has_dql_names()),
+        "the file must name a class in DQL"
+    );
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let worker = backend.clone_for_blocking();
+    std::thread::spawn(move || {
+        build(&worker);
+        done_tx.send(()).expect("report result");
+    });
+    done_rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the build must not wait on its own lock");
+    assert!(
+        backend.doctrine_confirmed_maps.read().is_empty(),
+        "the build must not confirm what the DQL names"
+    );
+}
+
+#[test]
+fn building_translations_beside_a_dql_receiver_does_not_wait_on_itself() {
+    build_beside_a_dql_receiver_typed_by("__('messages.welcome')", |backend| {
+        backend.cached_translations();
+    });
+}
+
+#[test]
+fn building_config_trees_beside_a_dql_receiver_does_not_wait_on_itself() {
+    build_beside_a_dql_receiver_typed_by("config('app.name')", |backend| {
+        backend.cached_config_trees();
+    });
+}
+
+#[test]
+fn building_routes_does_not_confirm_dql() {
+    build_beside_a_dql_receiver_typed_by("__('messages.welcome')", |backend| {
+        backend.cached_routes();
+    });
+}
+
+#[test]
+fn building_validation_rules_does_not_confirm_dql() {
+    build_beside_a_dql_receiver_typed_by("__('messages.welcome')", |backend| {
+        backend.cached_validation_rules();
+    });
+}

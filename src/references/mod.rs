@@ -85,13 +85,12 @@ impl Backend {
         self.user_file_symbol_maps_matching(None)
     }
 
-    #[cfg(any(feature = "laravel", feature = "yii"))]
     /// Like [`user_file_symbol_maps`], but never blocks on (or
-    /// triggers) workspace indexing — it snapshots whatever is already
-    /// parsed. For callers that can run inside the workspace index
-    /// itself (the Laravel config-tree build is reached from
-    /// `find_or_load_class` and from the blade injected-vars refresh),
-    /// where ensuring the index would re-enter its own lock.
+    /// triggers) workspace indexing. It snapshots whatever is already
+    /// parsed. It still confirms what DQL names, which runs the type
+    /// engine, so a build that the type engine itself can ask for must
+    /// not take it.
+    #[cfg(feature = "yii")]
     pub(crate) fn user_file_symbol_maps_nonblocking(&self) -> Vec<(String, Arc<SymbolMap>)> {
         self.user_file_symbol_maps_matching(None)
     }
@@ -116,6 +115,29 @@ impl Backend {
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
     }
 
+    /// The URIs of the parsed user files, without confirming what their
+    /// DQL names and without waiting for the workspace index.
+    ///
+    /// For a build that holds a lock and needs no symbol map: confirming
+    /// runs the type engine, which may ask for the very thing being built.
+    #[cfg(feature = "laravel")]
+    pub(crate) fn user_file_uris_unconfirmed(&self) -> Vec<String> {
+        uris_of(self.parsed_user_files(None))
+    }
+
+    /// The URIs of the files [`user_file_symbol_maps_for_methods`] answers
+    /// for, without confirming what their DQL names (see
+    /// [`user_file_uris_unconfirmed`]).
+    ///
+    /// [`user_file_symbol_maps_for_methods`]: Self::user_file_symbol_maps_for_methods
+    /// [`user_file_uris_unconfirmed`]: Self::user_file_uris_unconfirmed
+    #[cfg(feature = "laravel")]
+    pub(crate) fn user_file_uris_for_methods_unconfirmed(&self, names: &[&str]) -> Vec<String> {
+        self.ensure_workspace_index_ready_for_request();
+        let candidate_uris = self.reference_candidate_uris_for_methods(names);
+        uris_of(self.parsed_user_files(candidate_uris.as_ref()))
+    }
+
     /// Like [`user_file_symbol_maps_for_reference_keys`], but never
     /// blocks on (or triggers) workspace indexing — it snapshots
     /// whatever is already parsed.  For callers on hot paths
@@ -136,6 +158,23 @@ impl Backend {
         &self,
         candidate_uris: Option<&HashSet<Arc<str>>>,
     ) -> Vec<(String, Arc<SymbolMap>)> {
+        let mut snapshot = self.parsed_user_files(candidate_uris);
+        // Confirming what a file's DQL names runs the type engine, which
+        // reads `files`, so it waits for the lock to be released.
+        for (uri, map) in &mut snapshot {
+            if map.doctrine.has_dql_names() {
+                *map = self.with_confirmed_dql(uri, Arc::clone(map));
+            }
+        }
+        snapshot
+    }
+
+    /// The user files that have been parsed, limited to `candidate_uris`
+    /// when given, with their symbol maps as published.
+    fn parsed_user_files(
+        &self,
+        candidate_uris: Option<&HashSet<Arc<str>>>,
+    ) -> Vec<(String, Arc<SymbolMap>)> {
         // A file the index let go of is read the way the editor would
         // have it, which takes its parse.
         if let Some(uris) = candidate_uris {
@@ -148,23 +187,14 @@ impl Backend {
             (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
                 .then(|| (uri.clone(), Arc::clone(map)))
         };
-        let mut snapshot: Vec<(String, Arc<SymbolMap>)> = match candidate_uris {
+        match candidate_uris {
             Some(uris) => uris
                 .iter()
                 .filter_map(|uri| maps.get_key_value(uri.as_ref()))
                 .filter_map(snapshot_entry)
                 .collect(),
             None => maps.iter().filter_map(snapshot_entry).collect(),
-        };
-        drop(maps);
-        // Confirming what a file's DQL names runs the type engine, which
-        // reads `files`, so it waits for the lock to be released.
-        for (uri, map) in &mut snapshot {
-            if map.doctrine.has_dql_names() {
-                *map = self.with_confirmed_dql(uri, Arc::clone(map));
-            }
         }
-        snapshot
     }
 
     pub(super) fn reference_file_content(&self, uri: &str) -> Option<String> {
@@ -280,6 +310,11 @@ impl Backend {
         }
         results
     }
+}
+
+#[cfg(feature = "laravel")]
+fn uris_of(files: Vec<(String, Arc<SymbolMap>)>) -> Vec<String> {
+    files.into_iter().map(|(uri, _)| uri).collect()
 }
 
 /// What one file needs to turn a class, function or constant reference
