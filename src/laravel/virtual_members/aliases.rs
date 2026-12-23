@@ -329,9 +329,9 @@ impl Backend {
         }
 
         let cell = Arc::as_ptr(&self.laravel.aliases) as usize;
-        // Break re-entry: the build reads framework source via
-        // `find_or_load_class`, whose miss path falls back to
-        // `resolve_laravel_alias` and lands back here on this same thread.
+        // Break re-entry: the build may parse framework source, and a class
+        // that is loaded on the way and missed falls back to
+        // `resolve_laravel_alias`, which lands back here on this same thread.
         // The names it looks up are class FQNs, never alias keys, so empty
         // tables are the right answer for the nested call — and it must not
         // wait on the build its own caller is running.
@@ -411,8 +411,10 @@ fn read_source_by_fqn(backend: &Backend, fqn: &str) -> Option<String> {
         Some(uri) => uri,
         None => {
             // Not yet in the class index (e.g. a lazily-loaded PSR-4 project).
-            // Parsing the class populates its FQN → URI entry.
-            backend.find_or_load_class(fqn)?;
+            // Parsing the class populates its FQN → URI entry.  It is not
+            // refined: that waits for a pivot index rebuild on another
+            // thread, which may itself be waiting for these tables.
+            backend.find_indexed_class(&crate::php_type::PhpType::parse(fqn))?;
             backend.symbols.fqn_uri_index.read().get(fqn).cloned()?
         }
     };

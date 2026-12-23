@@ -115,16 +115,27 @@ impl Backend {
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
     }
 
-    /// The URIs of the parsed user files, without confirming anything
-    /// about them.  For the builds that the type engine can ask for.
-    /// Confirming what a file's DQL names runs the type engine, which may
-    /// ask for the very thing being built.
+    /// The URIs of the parsed user files, without confirming what their
+    /// DQL names and without waiting for the workspace index.
+    ///
+    /// For a build that holds a lock and needs no symbol map: confirming
+    /// runs the type engine, which may ask for the very thing being built.
     #[cfg(feature = "laravel")]
     pub(crate) fn user_file_uris_unconfirmed(&self) -> Vec<String> {
-        self.parsed_user_files(None)
-            .into_iter()
-            .map(|(uri, _)| uri)
-            .collect()
+        uris_of(self.parsed_user_files(None))
+    }
+
+    /// The URIs of the files [`user_file_symbol_maps_for_methods`] answers
+    /// for, without confirming what their DQL names (see
+    /// [`user_file_uris_unconfirmed`]).
+    ///
+    /// [`user_file_symbol_maps_for_methods`]: Self::user_file_symbol_maps_for_methods
+    /// [`user_file_uris_unconfirmed`]: Self::user_file_uris_unconfirmed
+    #[cfg(feature = "laravel")]
+    pub(crate) fn user_file_uris_for_methods_unconfirmed(&self, names: &[&str]) -> Vec<String> {
+        self.ensure_workspace_index_ready_for_request();
+        let candidate_uris = self.reference_candidate_uris_for_methods(names);
+        uris_of(self.parsed_user_files(candidate_uris.as_ref()))
     }
 
     /// Like [`user_file_symbol_maps_for_reference_keys`], but never
@@ -147,11 +158,6 @@ impl Backend {
         &self,
         candidate_uris: Option<&HashSet<Arc<str>>>,
     ) -> Vec<(String, Arc<SymbolMap>)> {
-        // A file the index let go of is read the way the editor would
-        // have it, which takes its parse.
-        if let Some(uris) = candidate_uris {
-            self.wake_dormant_files(uris.iter().map(|uri| &**uri));
-        }
         let mut snapshot = self.parsed_user_files(candidate_uris);
         // Confirming what a file's DQL names runs the type engine, which
         // reads `files`, so it waits for the lock to be released.
@@ -169,6 +175,11 @@ impl Backend {
         &self,
         candidate_uris: Option<&HashSet<Arc<str>>>,
     ) -> Vec<(String, Arc<SymbolMap>)> {
+        // A file the index let go of is read the way the editor would
+        // have it, which takes its parse.
+        if let Some(uris) = candidate_uris {
+            self.wake_dormant_files(uris.iter().map(|uri| &**uri));
+        }
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let maps = self.files.read();
         let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
@@ -299,6 +310,11 @@ impl Backend {
         }
         results
     }
+}
+
+#[cfg(feature = "laravel")]
+fn uris_of(files: Vec<(String, Arc<SymbolMap>)>) -> Vec<String> {
+    files.into_iter().map(|(uri, _)| uri).collect()
 }
 
 /// What one file needs to turn a class, function or constant reference

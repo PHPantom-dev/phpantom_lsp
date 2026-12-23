@@ -110,14 +110,13 @@ pub(crate) fn discover(backend: &Backend) -> RuleCatalog {
     }
 
     let mut candidates: HashSet<String> = backend
-        .user_file_symbol_maps_for_methods(&[
+        .user_file_uris_for_methods_unconfirmed(&[
             "extend",
             "extendImplicit",
             "extendDependent",
             "resolver",
         ])
         .into_iter()
-        .map(|(uri, _)| uri)
         .collect();
     let providers = backend.laravel_providers();
     for fqn in providers.fqns() {

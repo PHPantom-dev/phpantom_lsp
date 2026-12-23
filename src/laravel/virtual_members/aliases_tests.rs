@@ -215,3 +215,42 @@ class Nothing
     assert!(parse_facade_default_aliases(src).is_none());
     assert!(parse_config_facade_aliases(src).is_empty());
 }
+
+/// Loading a class waits for a pivot index rebuild on another thread, and
+/// that rebuild loads classes which can need the alias tables, so building
+/// the tables must not wait for it in turn.
+#[test]
+fn building_the_aliases_does_not_wait_for_a_pivot_rebuild() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dunce::canonicalize(dir.path()).expect("canonical root");
+    let src = root.join("src/Foundation");
+    std::fs::create_dir_all(&src).expect("source dir");
+    std::fs::write(
+        src.join("Application.php"),
+        "<?php\nnamespace Illuminate\\Foundation;\nclass Application {\n    \
+         public function registerCoreContainerAliases() {\n        \
+         foreach (['app' => [self::class]] as $key => $aliases) {}\n    }\n}\n",
+    )
+    .expect("application class");
+    let backend = Backend::new_test_with_workspace(
+        root,
+        vec![crate::composer::Psr4Mapping {
+            prefix: "Illuminate\\".to_string(),
+            base_path: "src/".to_string(),
+            is_dev: false,
+        }],
+    );
+    let worker = backend.clone_for_blocking();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    backend.laravel.pivots.mark_dirty();
+    backend.laravel.pivots.rebuild_if_dirty(|| {
+        std::thread::spawn(move || {
+            let app = worker.laravel_aliases().container.get("app").cloned();
+            done_tx.send(app).expect("report result");
+        });
+        let app = done_rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the alias tables must not wait for the pivot rebuild");
+        assert_eq!(app.as_deref(), Some(APPLICATION_FQN));
+    });
+}
