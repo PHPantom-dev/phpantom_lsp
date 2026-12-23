@@ -529,8 +529,6 @@ A command's name is completed, checked and navigated in
   reach the `{--fresh}` entry of the `$signature`.
 - Find references from the name inside `$signature = 'bakery:sync …'`
   (and from an option there) returns nothing.
-- `app(Schedule::class)->command('nope')` is not a command site, though
-  `Schedule::command()` is.
 
 Found by Phoxite's `artisan_tests.rs`.
 

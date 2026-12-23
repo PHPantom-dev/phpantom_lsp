@@ -9,15 +9,17 @@
 //!
 //! - **`Artisan::call` parameter arrays.** The second argument of
 //!   `Artisan::call('app:sync', ['|' => ...])` (and `Artisan::queue`,
-//!   `Schedule::command`, `$this->call`) is a map of the target command's
-//!   arguments and `--options`, so the referenced command's parsed signature
-//!   drives array-key completion.
+//!   `Schedule::command`, `$schedule->command`, `$this->call`) is a map of
+//!   the target command's arguments and `--options`, so the referenced
+//!   command's parsed signature drives array-key completion.
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::completion::source::code_context::CodeContext;
+use crate::completion::source::code_context::{CodeContext, Operator};
+use crate::symbol_map::ReceiverClass;
 use crate::text_position::position_to_offset;
+use crate::types::FileContext;
 
 /// What kind of command-parameter completion the cursor sits in.
 enum ParamContext {
@@ -46,9 +48,19 @@ impl Backend {
         content: &str,
         position: Position,
         code: &CodeContext<'_>,
+        file_ctx: &FileContext,
     ) -> Option<CompletionResponse> {
         let cursor_offset = position_to_offset(content, position) as usize;
-        let detected = detect_context(content, cursor_offset, code)?;
+        let is_schedule = |operator: &Operator| {
+            self.laravel_receiver_is(
+                operator,
+                ReceiverClass::LaravelSchedule,
+                content,
+                cursor_offset,
+                file_ctx,
+            )
+        };
+        let detected = detect_context(content, cursor_offset, code, &is_schedule)?;
 
         let labels: Vec<String> = match &detected.context {
             ParamContext::OwnArgument => {
@@ -130,6 +142,7 @@ fn detect_context(
     content: &str,
     cursor_offset: usize,
     code: &CodeContext<'_>,
+    is_schedule: &dyn Fn(&Operator) -> bool,
 ) -> Option<DetectedContext> {
     let (quote_pos, _) = code.open_string?;
     let prefix = content[quote_pos + 1..cursor_offset].to_string();
@@ -168,7 +181,7 @@ fn detect_context(
     // the quote is `[` (first key) or `,` (subsequent key).
     let last = code.last_code_byte()?;
     if (last == b'[' || last == b',')
-        && let Some(command_name) = command_name_for_array_key(content, code)
+        && let Some(command_name) = command_name_for_array_key(content, code, is_schedule)
     {
         return Some(DetectedContext {
             context: ParamContext::CallArrayKey { command_name },
@@ -184,8 +197,13 @@ fn detect_context(
 /// command name of the enclosing `Artisan::call('name', [...])`-style call.
 ///
 /// Returns `None` when the enclosing call is not a recognised
-/// command-running call.
-fn command_name_for_array_key(content: &str, code: &CodeContext<'_>) -> Option<String> {
+/// command-running call.  `is_schedule` confirms the type of the receiver
+/// before an operator.
+fn command_name_for_array_key(
+    content: &str,
+    code: &CodeContext<'_>,
+    is_schedule: &dyn Fn(&Operator) -> bool,
+) -> Option<String> {
     let call = crate::completion::source::helpers::enclosing_array_key_call(content, code)?;
     let before_callee = call.before_callee;
 
@@ -197,7 +215,14 @@ fn command_name_for_array_key(content: &str, code: &CodeContext<'_>) -> Option<S
             ("artisan", "call" | "queue") | ("schedule", "command")
         )
     } else if before_callee.ends_with("->") {
-        matches!(call.callee.as_str(), "call" | "callsilently")
+        match call.callee.as_str() {
+            "call" | "callsilent" | "callsilently" => true,
+            "command" => code
+                .enclosing_paren()
+                .and_then(|paren| paren.callee_operator.as_ref())
+                .is_some_and(is_schedule),
+            _ => false,
+        }
     } else {
         false
     };

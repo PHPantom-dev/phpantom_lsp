@@ -4,7 +4,7 @@ fn ctx_at(content: &str, needle: &str) -> Option<DetectedContext> {
     // Place the cursor right after `needle` (which should end inside a quote).
     let idx = content.find(needle).expect("needle not found") + needle.len();
     let code = crate::completion::source::code_context::code_context_at(content, idx)?;
-    detect_context(content, idx, &code)
+    detect_context(content, idx, &code, &|_| false)
 }
 
 #[test]
@@ -121,7 +121,12 @@ class SyncCommand extends Command
     let idx = content.find("argument('").unwrap() + "argument('".len();
     let position = crate::text_position::offset_to_position(content, idx);
     let code = crate::completion::source::code_context::code_context_at(content, idx).unwrap();
-    let response = backend.try_command_param_completion(content, position, &code);
+    let response = backend.try_command_param_completion(
+        content,
+        position,
+        &code,
+        &backend.file_context("file:///test.php"),
+    );
     let labels = collect_labels(response);
     assert!(labels.contains(&"user".to_string()), "got {labels:?}");
     assert!(labels.contains(&"team".to_string()), "got {labels:?}");
@@ -147,7 +152,12 @@ class SyncCommand extends Command
     let idx = content.find("option('").unwrap() + "option('".len();
     let position = crate::text_position::offset_to_position(content, idx);
     let code = crate::completion::source::code_context::code_context_at(content, idx).unwrap();
-    let response = backend.try_command_param_completion(content, position, &code);
+    let response = backend.try_command_param_completion(
+        content,
+        position,
+        &code,
+        &backend.file_context("file:///test.php"),
+    );
     let labels = collect_labels(response);
     assert!(labels.contains(&"queue".to_string()), "got {labels:?}");
     assert!(labels.contains(&"conn".to_string()), "got {labels:?}");

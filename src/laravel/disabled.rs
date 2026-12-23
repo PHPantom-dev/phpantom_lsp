@@ -1077,6 +1077,7 @@ impl Backend {
         _content: &str,
         _position: Position,
         _code: &CodeContext<'_>,
+        _file_ctx: &crate::types::FileContext,
     ) -> Option<CompletionResponse> {
         None
     }

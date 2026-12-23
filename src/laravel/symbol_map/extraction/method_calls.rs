@@ -43,6 +43,8 @@ pub(crate) trait MethodReceiver {
     fn is_container(&self) -> bool;
     /// A bare `url()` call: the URL generator.
     fn is_url_generator(&self) -> bool;
+    /// The command schedule: `$schedule`, `app(Schedule::class)`.
+    fn is_schedule(&self) -> bool;
 }
 
 /// The receiver of an instance method call, read off the AST.
@@ -99,6 +101,12 @@ impl MethodReceiver for AstReceiver<'_> {
     fn is_url_generator(&self) -> bool {
         is_bare_helper_call(self.object, "url")
     }
+
+    // No spelling settles it, only the type: the symbol map records the
+    // call as a typed-receiver site instead.
+    fn is_schedule(&self) -> bool {
+        false
+    }
 }
 
 /// Whether `member_name` reads or writes the config key in its first
@@ -134,15 +142,23 @@ pub(crate) fn names_mailable_view(member_name: &str, receiver: &dyn MethodReceiv
     is_mailable_view_method(member_name) && receiver.is_mailable()
 }
 
-/// Whether `member_name` runs another Artisan command from inside one:
-/// `$this->call('app:sync')`.  `->call()` is an extremely common method
-/// name elsewhere (`$this->call('GET', '/uri')` in HTTP tests), so only a
-/// console command's own `$this` counts.
+/// Whether `member_name` names an Artisan command: one run from inside
+/// another, `$this->call('app:sync')`, or one put on the schedule,
+/// `$schedule->command('app:sync')`.  `->call()` is an extremely common
+/// method name elsewhere (`$this->call('GET', '/uri')` in HTTP tests), so
+/// only a console command's own `$this` counts.
 pub(crate) fn names_command(member_name: &str, receiver: &dyn MethodReceiver) -> bool {
     ["call", "callSilent", "callSilently"]
         .iter()
         .any(|name| member_name.eq_ignore_ascii_case(name))
         && receiver.is_console_command()
+        || is_schedule_command_method(member_name) && receiver.is_schedule()
+}
+
+/// Whether `member_name` is the schedule's `command()`, which takes the
+/// name of the command to run in its `$command`.
+pub(crate) fn is_schedule_command_method(member_name: &str) -> bool {
+    member_name.eq_ignore_ascii_case("command")
 }
 
 /// Whether `member_name` is one of the `can()` family.
@@ -349,6 +365,11 @@ pub(crate) fn emit_laravel_method_call_spans<'a>(
             &mut ctx.spans,
         );
     }
+    if is_schedule_command_method(member_name)
+        && let Some(command) = crate::call_args::argument_at(argument_list, 0, b"command")
+    {
+        record_schedule_command_sites(command, ctx);
+    }
     // A console command reading its own arguments and options.
     if receiver.is_console_command() {
         let param = match member_name.to_ascii_lowercase().as_str() {
@@ -375,6 +396,33 @@ pub(crate) fn emit_laravel_method_call_spans<'a>(
     // enough that a same-named method elsewhere is vanishingly unlikely.
     if is_morph_types_query_method(member_name) {
         try_emit_morph_type_spans(argument_list, MORPH_TYPES_ARG, ctx.content, &mut ctx.spans);
+    }
+}
+
+/// Record the command names `command` can be as sites the receiver's type
+/// settles, read as the `Schedule` facade's are.
+fn record_schedule_command_sites(command: &Expression<'_>, ctx: &mut ExtractionCtx<'_>) {
+    let mut spans = Vec::new();
+    push_string_key_span(
+        StringKeyKind::Command,
+        false,
+        false,
+        command,
+        ctx.content,
+        &mut spans,
+    );
+    for span in spans {
+        if let SymbolKind::StringKey { key, .. } = span.kind {
+            ctx.typed_receiver_sites.push(TypedReceiverSite {
+                start: span.start,
+                end: span.end,
+                key,
+                receiver: ReceiverClass::LaravelSchedule,
+                is_write: false,
+                is_optional: false,
+                guards: 0,
+            });
+        }
     }
 }
 

@@ -1127,3 +1127,138 @@ class Runner {
     assert!(labels.contains(&"user".to_string()), "got {labels:?}");
     assert!(labels.contains(&"--queue".to_string()), "got {labels:?}");
 }
+
+const SCHEDULE_CLASSES: &str = "\
+<?php
+namespace Illuminate\\Console\\Scheduling;
+class Event {
+    public function daily(): static { return $this; }
+}
+/** @mixin Schedule */
+class PendingEventAttributes {
+    public function daily(): static { return $this; }
+}
+class Schedule {
+    public function command($command, array $parameters = []): Event {}
+    public function pending(): PendingEventAttributes {}
+}
+";
+
+/// A workspace with a scheduling class whose `schedule()` method has
+/// `body`, opened.
+async fn schedule_workspace(
+    body: &str,
+) -> (phpantom_lsp::Backend, tempfile::TempDir, String, String) {
+    let kernel = format!(
+        "\
+<?php
+namespace App\\Console;
+use Illuminate\\Console\\Scheduling\\Schedule;
+class Unrelated {{
+    public function command(string $name, array $parameters = []): void {{}}
+}}
+class Kernel {{
+    protected function schedule(Schedule $schedule, ?Schedule $nullable, Unrelated $unrelated): void {{
+{body}
+    }}
+}}
+"
+    );
+    let (backend, dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Schedule.php", SCHEDULE_CLASSES),
+            ("src/Console/Kernel.php", &kernel),
+        ],
+        "src/Console/Kernel.php",
+    )
+    .await;
+    open_php_str(
+        &backend,
+        Uri::from_file_path(dir.path().join("src/Schedule.php"))
+            .unwrap()
+            .as_ref(),
+        SCHEDULE_CLASSES,
+    )
+    .await;
+    (backend, dir, uri.to_string(), kernel)
+}
+
+#[tokio::test]
+async fn schedule_instance_command_name_navigates_and_hovers() {
+    let (backend, _dir, uri, kernel) =
+        schedule_workspace("        $schedule->command('app:sync 1 --queue')->daily();").await;
+    let position = position_after(&kernel, "->command('app");
+    let parsed = Uri::parse(&uri).unwrap();
+
+    let target = goto_definition_at(&backend, &parsed, position.line, position.character)
+        .await
+        .expect("the command name should resolve");
+    assert!(
+        format!("{target:?}").contains("SyncCommand.php"),
+        "should jump to SyncCommand.php, got {target:?}"
+    );
+    let hover = hover_response(&backend, &parsed, position.line, position.character)
+        .await
+        .expect("the command name should hover");
+    assert!(format!("{hover:?}").contains("app:sync"), "got {hover:?}");
+}
+
+/// Only a schedule's `command()` names an Artisan command, whichever way the
+/// schedule is reached and however the argument is written.
+#[tokio::test]
+async fn unknown_command_on_a_schedule_instance_is_flagged() {
+    let (backend, _dir, uri, kernel) = schedule_workspace(
+        "        $schedule->command('app:sync');
+        $schedule->command('nope:one --force');
+        $nullable?->command(parameters: [], command: 'nope:two');
+        $schedule->pending()->daily()->command('nope:three');
+        $schedule->command($nullable ? 'app:sync' : 'nope:four');
+        $schedule->command(($a ?? 'nope:five'));
+        $schedule->command(match (true) { true => 'app:sync', default => 'nope:six' });
+        $unrelated->command('ignored');",
+    )
+    .await;
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(&uri, &kernel, &mut diags);
+    let flagged: Vec<String> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_command"))
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert_eq!(flagged.len(), 6, "{flagged:?}");
+    for name in ["one", "two", "three", "four", "five", "six"] {
+        let name = format!("'nope:{name}'");
+        assert!(
+            flagged.iter().any(|message| message.contains(&name)),
+            "{name} should be flagged, got {flagged:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn schedule_instance_completes_command_names_and_parameters() {
+    let (backend, _dir, uri, kernel) = schedule_workspace(
+        "        $schedule->command('');
+        $nullable?->command(command: '');
+        $unrelated->command('');
+        $schedule->command('app:sync', ['']);
+        $unrelated->command('app:sync', ['']);",
+    )
+    .await;
+    for (needle, label, offered) in [
+        ("$schedule->command('", "app:sync", true),
+        ("$nullable?->command(command: '", "app:sync", true),
+        ("$unrelated->command('", "app:sync", false),
+        ("$schedule->command('app:sync', ['", "--queue", true),
+        ("$unrelated->command('app:sync', ['", "--queue", false),
+    ] {
+        let labels = complete_at(&backend, &uri, position_after(&kernel, needle)).await;
+        assert_eq!(
+            labels.iter().any(|l| l == label),
+            offered,
+            "{needle} gave {labels:?}"
+        );
+    }
+}

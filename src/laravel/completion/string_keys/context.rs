@@ -926,6 +926,11 @@ fn instance_call_key<'a>(
         {
             0
         }
+        ArgumentSlot::Named("command")
+            if crate::laravel::symbol_map::extraction::is_schedule_command_method(call.name) =>
+        {
+            0
+        }
         ArgumentSlot::Named("abilities")
             if is_can_method(call.name) && !receiver.roots_at_route() =>
         {
@@ -1126,6 +1131,10 @@ impl MethodReceiver for TextReceiver<'_, '_, '_> {
     fn is_url_generator(&self) -> bool {
         ends_with_bare_helper_call(self.receiver, "url")
             || self.call.has_receiver(ReceiverClass::LaravelUrlGenerator)
+    }
+
+    fn is_schedule(&self) -> bool {
+        self.call.has_receiver(ReceiverClass::LaravelSchedule)
     }
 
     fn is_container(&self) -> bool {

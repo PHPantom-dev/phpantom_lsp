@@ -1102,6 +1102,9 @@ pub(crate) enum ReceiverClass {
     ViewProperty,
     /// A Laravel URL generator whose asset methods name files under public/.
     LaravelUrlGenerator,
+    /// Laravel's command schedule, whose `command()` names an Artisan
+    /// command.
+    LaravelSchedule,
     /// Laravel's view factory, whose `make()` / `first()` / `exists()` /
     /// `renderWhen()` / `renderUnless()` / `renderEach()` all name a
     /// template.
@@ -1487,6 +1490,18 @@ impl ReceiverClass {
                 "Illuminate\\Contracts\\Routing\\UrlGenerator",
                 StringKeyKind::Asset,
             )],
+            // Frequencies set before the command (`$schedule->daily()->command(…)`)
+            // are held by an object that forwards the call to the schedule.
+            Self::LaravelSchedule => &[
+                (
+                    "Illuminate\\Console\\Scheduling\\Schedule",
+                    StringKeyKind::Command,
+                ),
+                (
+                    "Illuminate\\Console\\Scheduling\\PendingEventAttributes",
+                    StringKeyKind::Command,
+                ),
+            ],
             // The concrete `Illuminate\View\Factory` implements the
             // contract, so the contract covers both spellings.
             Self::ViewFactory => &[("Illuminate\\Contracts\\View\\Factory", View)],

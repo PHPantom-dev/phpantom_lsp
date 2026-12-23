@@ -2560,6 +2560,32 @@ check(
     'The framework\'s web group stays registered',
     isset($middlewareGroups['web'])
 );
+
+// ─── Scheduled commands ─────────────────────────────────────────────────────
+// `withSchedule()` hands bootstrap/app.php the schedule itself, and the name
+// its `command()` takes is the Artisan command the event runs.
+
+$middlewareApp->instance(
+    \Illuminate\Console\Scheduling\EventMutex::class,
+    new class implements \Illuminate\Console\Scheduling\EventMutex {
+        public function create(\Illuminate\Console\Scheduling\Event $event) { return true; }
+        public function exists(\Illuminate\Console\Scheduling\Event $event) { return false; }
+        public function forget(\Illuminate\Console\Scheduling\Event $event) {}
+    }
+);
+$middlewareApp->instance(
+    \Illuminate\Console\Scheduling\SchedulingMutex::class,
+    new class implements \Illuminate\Console\Scheduling\SchedulingMutex {
+        public function create(\Illuminate\Console\Scheduling\Event $event, \DateTimeInterface $time) { return true; }
+        public function exists(\Illuminate\Console\Scheduling\Event $event, \DateTimeInterface $time) { return false; }
+    }
+);
+new \Illuminate\Console\Application($middlewareApp, new \Illuminate\Events\Dispatcher($middlewareApp), 'demo');
+$scheduled = $middlewareApp->make(\Illuminate\Console\Scheduling\Schedule::class)->events();
+check(
+    'bootstrap/app.php schedules bakery:sync through $schedule->command()',
+    count($scheduled) === 1 && str_contains((string) $scheduled[0]->command, 'bakery:sync')
+);
 check(
     'bakery.closed is not a registered alias or group',
     !isset($middlewareAliases['bakery.closed']) && !isset($middlewareGroups['bakery.closed'])

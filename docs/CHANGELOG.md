@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Route names through aliased Laravel facades.** With `use Illuminate\Support\Facades\Route as Routes;`, `Routes::resource('photos', PhotoController::class)` now makes `photos.show` available in completion and go-to-definition without an unknown-route warning. This also works for `Auth::routes()` when `Auth` is aliased. Calls on unrelated classes named `Route` no longer register routes. Contributed by @lleviathe.
 - **Route groups on the router variable.** `$router->group(['prefix' => 'admin', 'as' => 'admin.'], …)` now applies its prefixes to the routes inside, as `Route::group()` does. Groups on a router taken from the container, such as `app('router')`, `$this->app['router']` or Lumen's `$app->router`, register their routes too.
 - **Complete and navigate to controller methods in Laravel route strings.** In `Route::get('/orders', 'App\Http\Controllers\OrderController@show')`, type after `@` to complete the method or jump to its definition. PHPantom reads the `namespace` of enclosing route groups and reports missing methods. Contributed by @lleviathe.
+- **Artisan commands on a `$schedule` instance.** A command name in `$schedule->command('orders:sync')`, in the console kernel or `withSchedule()`, now completes, navigates, hovers, and is reported when unknown, as in `Schedule::command()`. Its parameter array completes too. Reported by @niksteklo34.
 
 #### Symfony
 

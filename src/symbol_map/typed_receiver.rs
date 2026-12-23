@@ -223,6 +223,7 @@ impl Backend {
                 ReceiverClass::LaravelAuthorizable
                     | ReceiverClass::LaravelControllerMiddleware(_)
                     | ReceiverClass::LaravelQueueName
+                    | ReceiverClass::LaravelSchedule
             ) || *laravel
         }));
         if by_offset.is_empty() {
@@ -840,16 +841,43 @@ impl<'sites> ReceiverCallWalker<'_, 'sites> {
             Expression::Array(array) => &array.elements,
             Expression::LegacyArray(array) => &array.elements,
             // A name built at runtime is a candidate over the whole
-            // expression that builds it.
+            // expression that builds it, and one that is chosen between
+            // names holds a candidate in each arm.
             other => {
+                match other {
+                    Expression::Parenthesized(inner) => {
+                        self.matching_sites(inner.expression, index, out);
+                    }
+                    Expression::Conditional(conditional) => {
+                        if let Some(then) = conditional.then {
+                            self.matching_sites(then, index, out);
+                        }
+                        self.matching_sites(conditional.r#else, index, out);
+                    }
+                    Expression::Binary(binary)
+                        if matches!(binary.operator, BinaryOperator::NullCoalesce(_)) =>
+                    {
+                        self.matching_sites(binary.lhs, index, out);
+                        self.matching_sites(binary.rhs, index, out);
+                    }
+                    Expression::Match(matched) => {
+                        for arm in matched.arms.iter() {
+                            self.matching_sites(arm.expression(), index, out);
+                        }
+                    }
+                    _ => {}
+                }
                 let start = other.span().start.offset;
                 let from = self.sites.partition_point(|site| site.start < start);
-                out.extend(
-                    self.sites[from..]
-                        .iter()
-                        .take_while(|site| site.start == start)
-                        .map(|site| (*site, index)),
-                );
+                for site in self.sites[from..]
+                    .iter()
+                    .take_while(|site| site.start == start)
+                {
+                    // An arm that starts the expression has matched already.
+                    if !out.iter().any(|(found, _)| std::ptr::eq(*found, *site)) {
+                        out.push((*site, index));
+                    }
+                }
                 return;
             }
         };

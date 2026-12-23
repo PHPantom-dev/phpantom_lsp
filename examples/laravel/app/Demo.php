@@ -1088,6 +1088,8 @@ class Demo
      *     lands on the same class.
      *  7. Ctrl+Click "bakery:greet" — a closure command registered with
      *     `Artisan::command()` in routes/console.php.
+     *  8. Ctrl+Click "bakery:sync" in `$schedule->command()` in
+     *     bootstrap/app.php — the schedule instance names commands too.
      */
     public function artisanCommands(): void
     {
