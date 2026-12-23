@@ -1523,36 +1523,6 @@ has a SKIP for this ("PHPantom gives `PagedResult`").
 
 ---
 
-## T101. A function whose body is a single type check does not narrow its argument
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-function is_a_instance(A|B $ab): bool
-{
-    return $ab instanceof A;
-}
-
-if (is_a_instance($x)) {
-    $x;   // A|B, should be A
-}
-array_filter($abs, is_a_instance(...));   // array<int, A|B>, should be array<int, A>
-```
-
-A function, method or closure whose whole body is one `return` of an
-`instanceof`, an `is_*()` call, a `=== null` / `!== null` comparison or a
-negation of one of these, and that has no assert tags of its own, acts as
-a type guard on that parameter. Mago (14269d619,
-`crates/codex/src/scanner/assertion_inference.rs`) derives if-true and
-if-false assertions from such bodies at scan time. PHPantom reads a body
-only for an inline filter callback (`src/type_engine/variable/callback_narrowing.rs`),
-so a named function or a first-class callable passed to `array_filter()`
-gives nothing; the SKIPs in `tests/mago/array_filter_predicates.php` are
-this item. PHPStan does not do this, so it is a convenience beyond the
-reference checkers rather than a gap against them.
-
----
-
 ## T104. A check on a property or array element does not prove its container exists
 
 **Impact: Medium · Complexity: Medium**

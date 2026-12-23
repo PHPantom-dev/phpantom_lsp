@@ -31,6 +31,13 @@ pub struct TypeAssertion {
     /// can.  `filled()` promises `!=null|''` when it returns true, which
     /// says nothing about a value it returns false for.
     pub is_equality: bool,
+    /// Whether this was read off the function's own body (a lone `return
+    /// $v instanceof Foo;`) rather than declared in its docblock.
+    ///
+    /// A declared assertion is a contract every override keeps. One read
+    /// off a body holds for that body only, so an override does not inherit
+    /// it, and a contract an ancestor declares wins over it.
+    pub from_body: bool,
 }
 
 /// When a `@phpstan-assert` annotation takes effect.

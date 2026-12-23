@@ -12,6 +12,7 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::{AtomMap, atom_bytes, bytes_to_str, literal_bytes_to_str};
 use crate::docblock;
+use crate::type_engine::type_ops::condition_facts::body_assertion;
 use crate::types::*;
 
 use super::signature::{Signature, extract_signature};
@@ -203,6 +204,14 @@ impl Backend {
                         &parameters,
                         &mut type_assertions,
                     );
+                    if type_assertions.is_empty() {
+                        // The body names classes the way the docblock does, so they are
+                        // qualified along with a tag's.
+                        type_assertions.extend(body_assertion(
+                            &func.parameter_list,
+                            func.body.statements.as_slice(),
+                        ));
+                    }
 
                     let depr_info = merge_deprecation_info(
                         info.as_ref()

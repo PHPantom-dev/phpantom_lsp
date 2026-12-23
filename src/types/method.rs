@@ -446,6 +446,17 @@ impl MethodInfo {
         self.extras.as_ref().map_or(&[], |e| &e.type_assertions)
     }
 
+    /// The [`type_assertions`](Self::type_assertions) the method declares,
+    /// leaving out one only its own body makes.
+    pub fn declared_type_assertions(&self) -> &[TypeAssertion] {
+        // One is only read off the body when nothing is declared, so the
+        // two never mix.
+        match self.type_assertions() {
+            [first, ..] if first.from_body => &[],
+            declared => declared,
+        }
+    }
+
     /// Exception types from `@throws` tags.
     pub fn throws(&self) -> &[PhpType] {
         self.extras.as_ref().map_or(&[], |e| &e.throws)

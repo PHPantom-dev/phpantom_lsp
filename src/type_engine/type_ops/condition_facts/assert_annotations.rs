@@ -2,11 +2,12 @@
 //! method and function type guards, not-null assertions, and the
 //! machinery that resolves assertion template types.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, AtomMap, atom, bytes_to_str};
-use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of_typed};
 use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::types::{
     AssertionKind, ClassInfo, ParameterInfo, ResolvedType, SharedVec, TypeAssertion,
@@ -139,21 +140,55 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
 /// naming it (`$f = 'App\is_positive_int'`), and calling the variable makes
 /// the promises a direct call does.  A variable that may hold more than one
 /// callable names no function.
+///
+/// A closure literal, called on the spot or through the variable it was
+/// assigned to, answers when its body makes an assertion.
 pub(in crate::type_engine) fn called_function(
     func_call: &FunctionCall<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<crate::types::FunctionInfo> {
     let function_loader = ctx.function_loader()?;
-    let var_name = match crate::parser::unwrap_parens(func_call.function) {
-        Expression::Identifier(ident) => {
-            return function_loader(
-                bytes_to_str(ident.value()),
-                func_call.function.span().start.offset,
-            );
+    let callee = crate::parser::unwrap_parens(func_call.function);
+    match callee {
+        Expression::Identifier(ident) => function_loader(
+            bytes_to_str(ident.value()),
+            func_call.function.span().start.offset,
+        ),
+        Expression::Variable(Variable::Direct(dv)) => {
+            function_held_by(bytes_to_str(dv.name), func_call.span().start.offset, ctx)
         }
-        Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name),
-        _ => return None,
-    };
+        _ => {
+            let closure = crate::parser::invoked_closure_literal(callee)?;
+            let (parameters, assertion) = closure_assertion(closure)?;
+            let parameters = crate::parser::extract_parameters(parameters, None, None, None);
+            Some(closure_function(parameters, assertion, ctx))
+        }
+    }
+}
+
+/// A closure making `assertion`, as the function calling it calls.  Only
+/// what an assertion is read with is filled in.
+fn closure_function(
+    parameters: Vec<ParameterInfo>,
+    mut assertion: TypeAssertion,
+    ctx: &VarResolutionCtx<'_>,
+) -> crate::types::FunctionInfo {
+    assertion.asserted_type = ctx.written_names().resolve_hint(&assertion.asserted_type);
+    crate::types::FunctionInfo {
+        parameters: parameters.into(),
+        type_assertions: vec![assertion],
+        ..Default::default()
+    }
+}
+
+/// The function the variable `var_name` holds at `offset`; see
+/// [`called_function`].
+fn function_held_by(
+    var_name: &str,
+    offset: u32,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<crate::types::FunctionInfo> {
+    let function_loader = ctx.function_loader()?;
     let held = ctx.scope_var_resolver?(var_name);
     let mut members = held.iter().flat_map(|rt| rt.type_string.union_members());
     let first = members.next()?;
@@ -169,12 +204,13 @@ pub(in crate::type_engine) fn called_function(
     if !first.is_closure() || members.next().is_some() {
         return None;
     }
-    let call_offset = func_call.span().start.offset;
-    let assigned = crate::Backend::extract_callable_target_from_variable(
-        var_name,
-        ctx.file.content,
-        call_offset,
-    )?;
+    if let Some((parameters, assertion)) =
+        crate::Backend::closure_guard_held_by(var_name, ctx.file.content, offset)
+    {
+        return Some(closure_function(parameters, assertion, ctx));
+    }
+    let assigned =
+        crate::Backend::extract_callable_target_from_variable(var_name, ctx.file.content, offset)?;
     // A partial application with placeholders moves the arguments, so
     // only a plain first-class callable of a named function qualifies.
     let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '\\';
@@ -382,6 +418,10 @@ fn receiver_template_subs(
 /// The declaring class is what an unqualified name in the tag resolves
 /// against, which is not necessarily the receiver's own class.  A
 /// `visited` set and `depth` bound guard against cyclic hierarchies.
+///
+/// Tags come first, wherever in the hierarchy they are declared.  Without
+/// any, the definition a call runs may still assert something by its body,
+/// which says nothing about the definitions it overrides.
 pub(in crate::type_engine) fn find_assertion_method_in_chain(
     class: &ClassInfo,
     method_name: &str,
@@ -389,12 +429,32 @@ pub(in crate::type_engine) fn find_assertion_method_in_chain(
     visited: &mut Vec<Atom>,
     depth: usize,
 ) -> Option<(Arc<crate::types::MethodInfo>, Atom)> {
+    // Whether the first definition met, the one a call runs, has a guard for
+    // a body.
+    let runs_body_guard = Cell::new(None);
+    let declared = find_method_in_chain_where(
+        class,
+        method_name,
+        class_loader,
+        &|m| {
+            let declares = !m.declared_type_assertions().is_empty();
+            if runs_body_guard.get().is_none() && !m.is_abstract {
+                runs_body_guard.set(Some(!declares && !m.type_assertions().is_empty()));
+            }
+            declares
+        },
+        visited,
+        depth,
+    );
+    if declared.is_some() || runs_body_guard.get() != Some(true) {
+        return declared;
+    }
     find_method_in_chain_where(
         class,
         method_name,
         class_loader,
-        &|m| !m.type_assertions().is_empty(),
-        visited,
+        &|m| !m.is_abstract,
+        &mut Vec::new(),
         depth,
     )
 }
@@ -1565,7 +1625,8 @@ pub(in crate::type_engine) fn find_assertion_arg_variables(
 /// false)` return among them) of the named callable `callback` hands over,
 /// with its parameter list: a callable string (`'is_foo'`), a first-class
 /// callable (`isFoo(...)`, `$checker->isFoo(...)`, `Checker::isFoo(...)`),
-/// or an object whose class declares `__invoke()`.
+/// a variable holding one of those or a closure, or an object whose class
+/// declares `__invoke()`.
 ///
 /// `None` for anything else, for a callable that asserts nothing, and for
 /// one with templates of its own, which only a call's arguments bind.
@@ -1601,6 +1662,11 @@ pub(in crate::type_engine) fn callable_assertions(
             }
             from_function(name.trim_start_matches('\\'), callback.span().start.offset)
         }
+        Expression::Variable(Variable::Direct(dv)) => {
+            let func = function_held_by(bytes_to_str(dv.name), callback.span().start.offset, ctx)?;
+            func.template_params.is_empty().then_some(())?;
+            Some((func.type_assertions, func.parameters))
+        }
         Expression::PartialApplication(PartialApplication::Function(fa)) => {
             let Expression::Identifier(ident) = fa.function else {
                 return None;
@@ -1631,13 +1697,13 @@ pub(in crate::type_engine) fn callable_assertions(
 /// Each runtime member is judged on its own. An `-if-true T` tag rules out
 /// `true` for a member with nothing in common with `T`, and, unless it is
 /// the one-way `=T` form, rules out `false` for a member that is all `T`;
-/// `-if-false` mirrors it. `is_subtype` follows the class hierarchy.
+/// `-if-false` mirrors it.
 /// `None` when no `-if-true` / `-if-false` tag names the parameter.
 pub(in crate::type_engine) fn split_by_assertions(
     assertions: &[TypeAssertion],
     param_name: &str,
     subject: &PhpType,
-    is_subtype: &dyn Fn(&PhpType, &PhpType) -> bool,
+    class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<(Option<PhpType>, bool)> {
     let relevant: Vec<&TypeAssertion> = assertions
         .iter()
@@ -1654,7 +1720,7 @@ pub(in crate::type_engine) fn split_by_assertions(
         let mut true_part = member.clone();
         for assertion in &relevant {
             let (inside, outside) =
-                split_member_by_type(&member, &assertion.asserted_type, is_subtype);
+                split_member_by_type(&member, &assertion.asserted_type, class_loader);
             let (holds, fails) = if assertion.negated {
                 (outside.then(|| member.clone()), inside.is_some())
             } else {
@@ -1698,16 +1764,18 @@ pub(in crate::type_engine) fn split_by_assertions(
 fn split_member_by_type(
     member: &PhpType,
     asserted: &PhpType,
-    is_subtype: &dyn Fn(&PhpType, &PhpType) -> bool,
+    class_loader: &ResolvedClassLoader<'_>,
 ) -> (Option<PhpType>, bool) {
     let mut inside: Vec<PhpType> = Vec::new();
     for alternative in asserted_alternatives(asserted) {
-        if is_subtype(member, &alternative) {
+        if is_subtype_of_typed(member, &alternative, class_loader) {
             return (Some(member.clone()), false);
         }
-        if is_subtype(&alternative, member) {
+        if is_subtype_of_typed(&alternative, member, class_loader) {
             inside.push(alternative);
-        } else if !plainly_disjoint(member, &alternative) {
+        } else if !plainly_disjoint(member, &alternative)
+            && !unrelated_classes(member, &alternative, class_loader)
+        {
             inside.push(member.clone());
         }
     }
@@ -1721,6 +1789,17 @@ fn split_member_by_type(
         _ => Some(PhpType::join_runtime_value_types(inside)),
     };
     (inside, true)
+}
+
+/// Whether `a` and `b` name classes no object can be an instance of both.
+fn unrelated_classes(a: &PhpType, b: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    let load = |ty: &PhpType| {
+        let name = ty
+            .base_name()
+            .filter(|n| crate::php_type::is_class_like_name(n))?;
+        class_loader(Fqn::new(name))
+    };
+    matches!((load(a), load(b)), (Some(a), Some(b)) if !can_share_instance(&a, &b))
 }
 
 /// Whether no value is both an `a` and a `b`, judged by kind alone: two

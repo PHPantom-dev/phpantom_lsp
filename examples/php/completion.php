@@ -1250,6 +1250,24 @@ class AssertNarrowingDemo
         }
     }
 
+    // A function, method or closure whose whole body is one type check
+    // narrows its argument without a tag.
+    public function bodyIsTheCheck(): void
+    {
+        $sample = Scaffolding\pickRockOrBanana();
+        if (Scaffolding\checksForRock($sample)) {             // return $value instanceof Rock;
+            $sample->crush();
+        } else {
+            $sample->peel();
+        }
+
+        $isBanana = fn(mixed $value): bool => $value instanceof Scaffolding\Banana;
+        $maybe = Scaffolding\pickRockOrBanana();
+        if ($isBanana($maybe)) {
+            $maybe->peel();
+        }
+    }
+
     // An asserted type written as a union rules out every member, so the
     // shape Laravel's `filled()` carries (`!=null|''`) strips the null.
     public function unionAssert(?string $search): string

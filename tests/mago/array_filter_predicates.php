@@ -44,8 +44,8 @@ function filters(array $abIn, array $values, array $items): void
         return $a !== null;
     }));
 
-    assertType('array<int, MagoArrayFilterPredicates\A>', array_filter($abIn, is_a_instance(...))); // SKIP `array_filter()` does not read the guard a named function or method passed as a first-class callable returns
+    assertType('array<int, MagoArrayFilterPredicates\A>', array_filter($abIn, is_a_instance(...)));
     $p = new Predicate();
-    assertType('array<int, int>', array_filter($values, $p->isInt(...))); // SKIP `array_filter()` does not read the guard a named function or method passed as a first-class callable returns
-    assertType('array<int, MagoArrayFilterPredicates\A>', array_filter($items, $p->isPresent(...))); // SKIP `array_filter()` does not read the guard a named function or method passed as a first-class callable returns
+    assertType('array<int, int>', array_filter($values, $p->isInt(...)));
+    assertType('array<int, MagoArrayFilterPredicates\A>', array_filter($items, $p->isPresent(...)));
 }

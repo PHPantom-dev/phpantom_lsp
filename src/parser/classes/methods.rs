@@ -13,6 +13,7 @@ use crate::parser::{
     merge_deprecation_info,
 };
 use crate::php_type::PhpType;
+use crate::type_engine::type_ops::condition_facts::body_assertion;
 use crate::types::*;
 
 use super::resolve_written_class;
@@ -142,6 +143,16 @@ pub(super) fn extract_method<'a>(
         &parameters,
         &mut type_assertions,
     );
+    if type_assertions.is_empty()
+        && let MethodBody::Concrete(block) = &method.body
+    {
+        // The body names classes the way the docblock does, so they are
+        // qualified along with a tag's.
+        type_assertions.extend(body_assertion(
+            &method.parameter_list,
+            block.statements.as_slice(),
+        ));
+    }
     Some(MethodInfo {
         name: atom_bytes(method.name.value),
         name_offset: method.name.span.start.offset,

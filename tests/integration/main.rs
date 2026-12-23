@@ -520,6 +520,7 @@ mod magento_xml_names;
 mod mock_method_names;
 mod mockery_mocks;
 mod move_cli;
+mod narrowing_body_guards;
 mod narrowing_branch_values;
 mod narrowing_condition_proofs;
 mod narrowing_enum_cases;

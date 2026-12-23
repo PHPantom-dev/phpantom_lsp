@@ -2,6 +2,8 @@
 //! class-string and member-existence guards, `in_array` element
 //! narrowing, and guard-clause (early-return) narrowing.
 
+use std::borrow::Cow;
+
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::ci_map::fold;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
@@ -622,11 +624,11 @@ fn truthiness_test(expr: &Expression<'_>, var_name: &str) -> Option<bool> {
 }
 
 /// What a `null` comparison concludes about the value that passes it.
-struct NullComparison {
+pub(super) struct NullComparison {
     /// Whether passing the comparison proves the value *is* null.
-    expects_null: bool,
+    pub(super) expects_null: bool,
     /// Whether the operator carrying that conclusion was the strict one.
-    strict: bool,
+    pub(super) strict: bool,
 }
 
 /// The raw conclusion of a `null` comparison on `var_name`, before the
@@ -641,7 +643,10 @@ struct NullComparison {
 ///
 /// Strictness travels through the negations so that the caller can judge
 /// `!($v != null)` by the operator that actually appears in it.
-fn extract_null_comparison(expr: &Expression<'_>, var_name: &str) -> Option<NullComparison> {
+pub(super) fn extract_null_comparison(
+    expr: &Expression<'_>,
+    var_name: &str,
+) -> Option<NullComparison> {
     match expr {
         Expression::Parenthesized(inner) => extract_null_comparison(inner.expression, var_name),
         Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
@@ -758,13 +763,14 @@ pub(crate) fn try_extract_type_guard(
 }
 
 /// Detect `gettype($var) === 'integer'` (or `==`, `!==`, `!=`, either way
-/// round), which holds exactly where the matching `is_*()` call does.
+/// round), which holds exactly where the matching `is_*()` call does.  The
+/// name may also be spelled as the `gettype()` of a literal (`gettype(3)`).
 fn try_extract_gettype_comparison(
     bin: &Binary<'_>,
     var_name: &str,
 ) -> Option<(TypeGuardKind, bool)> {
     let negated = equality_negated(&bin.operator)?;
-    let (call, name) = match (string_literal_value(bin.rhs), string_literal_value(bin.lhs)) {
+    let (call, name) = match (written_type_name(bin.rhs), written_type_name(bin.lhs)) {
         (Some(name), _) => (bin.lhs, name),
         (_, Some(name)) => (bin.rhs, name),
         _ => return None,
@@ -773,6 +779,24 @@ fn try_extract_gettype_comparison(
         return None;
     }
     Some((gettype_guard_kind(&name)?, negated))
+}
+
+/// The `gettype()` name `expr` spells out: a string literal, or a
+/// `gettype()` call on a scalar literal.
+fn written_type_name(expr: &Expression<'_>) -> Option<Cow<'static, str>> {
+    if let Some(name) = string_literal_value(expr) {
+        return Some(Cow::Owned(name));
+    }
+    let Expression::Literal(literal) = crate::parser::unwrap_parens(gettype_argument(expr)?) else {
+        return None;
+    };
+    Some(Cow::Borrowed(match literal {
+        Literal::String(_) => "string",
+        Literal::Integer(_) => "integer",
+        Literal::Float(_) => "double",
+        Literal::True(_) | Literal::False(_) => "boolean",
+        Literal::Null(_) => "NULL",
+    }))
 }
 
 /// Detect `gettype($x)` compared (`===`, `==`, `!==`, `!=`, either way

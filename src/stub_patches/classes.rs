@@ -281,6 +281,7 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
                     asserted_type: PhpType::null(),
                     negated: true,
                     is_equality: false,
+                    from_body: false,
                 });
         });
     }
@@ -584,6 +585,7 @@ fn patch_dom_node(class: &mut ClassInfo) {
                 asserted_type: PhpType::null(),
                 negated: true,
                 is_equality: true,
+                from_body: false,
             });
     });
 }
@@ -699,6 +701,7 @@ fn patch_reflection_is_subclass_of(class: &mut ClassInfo) {
             ),
             negated: false,
             is_equality: false,
+            from_body: false,
         });
     });
 }
@@ -834,6 +837,7 @@ fn patch_reflection_enum(class: &mut ClassInfo) {
                 asserted_type: PhpType::null(),
                 negated: true,
                 is_equality: false,
+                from_body: false,
             });
         // And reflects a backed enum, which the conditional returns of
         // `getCases()` and `getCase()` read.
@@ -846,6 +850,7 @@ fn patch_reflection_enum(class: &mut ClassInfo) {
                 asserted_type: PhpType::parse("self<T&BackedEnum>"),
                 negated: false,
                 is_equality: false,
+                from_body: false,
             });
     });
 }

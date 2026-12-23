@@ -584,6 +584,7 @@ pub fn extract_type_assertions_from_info(info: &DocblockInfo) -> Vec<TypeAsserti
             asserted_type: PhpType::parse(&type_str),
             negated,
             is_equality,
+            from_body: false,
         });
     }
 
@@ -634,6 +635,7 @@ pub fn add_conditional_return_assertions(
         asserted_type: cond.condition.clone(),
         negated: holds == cond.negated,
         is_equality: false,
+        from_body: false,
     });
 }
 

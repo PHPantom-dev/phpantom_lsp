@@ -30,6 +30,7 @@
 //!     narrows to the corresponding scalar type.
 
 mod assert_annotations;
+mod body_guards;
 mod builtin_checks;
 mod class_checks;
 mod conditional_returns;
@@ -38,6 +39,7 @@ mod fall_through;
 mod resolve;
 
 pub(crate) use assert_annotations::*;
+pub(crate) use body_guards::{body_assertion, closure_assertion};
 pub(in crate::type_engine) use builtin_checks::*;
 pub(in crate::type_engine) use class_checks::*;
 pub(in crate::type_engine) use conditional_returns::*;

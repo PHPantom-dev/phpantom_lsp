@@ -2631,6 +2631,11 @@ function isRock(mixed $value): bool
     return $value instanceof Rock;
 }
 
+function checksForRock(mixed $value): bool
+{
+    return $value instanceof Rock;
+}
+
 /** @phpstan-assert-if-false Rock $value */
 function isNotRock(mixed $value): bool
 {

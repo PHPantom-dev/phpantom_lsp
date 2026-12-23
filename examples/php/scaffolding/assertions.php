@@ -547,6 +547,8 @@ function runDemoAssertions(): void
 
     assert(Scaffolding\isRock(new Scaffolding\Rock()) === true, 'Scaffolding\isRock(Scaffolding\Rock) must return true');
     assert(Scaffolding\isRock(new Scaffolding\Banana()) === false, 'Scaffolding\isRock(Scaffolding\Banana) must return false');
+    assert(Scaffolding\checksForRock(new Scaffolding\Rock()) === true, 'Scaffolding\checksForRock(Scaffolding\Rock) must return true');
+    assert(Scaffolding\checksForRock(new Scaffolding\Banana()) === false, 'Scaffolding\checksForRock(Scaffolding\Banana) must return false');
     assert(Scaffolding\isNotRock(new Scaffolding\Rock()) === false, 'Scaffolding\isNotRock(Scaffolding\Rock) must return false');
     assert(Scaffolding\isNotRock(new Scaffolding\Banana()) === true, 'Scaffolding\isNotRock(Scaffolding\Banana) must return true');
 

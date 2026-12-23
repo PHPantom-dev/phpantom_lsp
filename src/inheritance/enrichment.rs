@@ -346,7 +346,9 @@ fn method_enrichment_would_change(
     }
 
     // Type assertions.
-    if existing.type_assertions().is_empty() && !ancestor.type_assertions().is_empty() {
+    if existing.declared_type_assertions().is_empty()
+        && !ancestor.declared_type_assertions().is_empty()
+    {
         return true;
     }
 
@@ -500,8 +502,10 @@ pub(crate) fn enrich_method_from_ancestor(
     }
 
     // ── Type assertions ─────────────────────────────────────────
-    if existing.type_assertions().is_empty() && !ancestor.type_assertions().is_empty() {
-        existing.extras_mut().type_assertions = ancestor.type_assertions().to_vec();
+    if existing.declared_type_assertions().is_empty()
+        && !ancestor.declared_type_assertions().is_empty()
+    {
+        existing.extras_mut().type_assertions = ancestor.declared_type_assertions().to_vec();
     }
 
     // ── Parameters ──────────────────────────────────────────────

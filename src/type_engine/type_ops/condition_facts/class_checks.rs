@@ -187,7 +187,7 @@ fn exclude_resolved_classes(
                 if exact {
                     return e.fqn() == r.fqn() && exact_check_names_every_instance(e);
                 }
-                e.name == r.name
+                e.fqn() == r.fqn()
                     || crate::class_lookup::is_subtype_of_names(
                         &r.fqn(),
                         &e.fqn(),

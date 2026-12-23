@@ -1115,9 +1115,12 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         let expr = super::resolution::nth_arg_expr(self.args, index)?;
         let (assertions, parameters) = callable_assertions(expr, self.ctx)?;
         let param = parameters.get(param_index)?;
-        split_by_assertions(&assertions, &param.name, subject, &|a, b| {
-            self.narrows(a, b)
-        })
+        split_by_assertions(
+            &assertions,
+            &param.name,
+            subject,
+            self.ctx.file.class_loader,
+        )
     }
 
     fn guard_split(&self, guard: &str, subject: &PhpType) -> Option<(Option<PhpType>, bool)> {

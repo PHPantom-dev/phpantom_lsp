@@ -37,7 +37,51 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1167. An assertion naming a class that cannot be loaded does not narrow to it
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @phpstan-assert-if-true Gone $v */
+function isGone(mixed $v): bool { return $v instanceof Gone; }
+
+function f(Gone|Ink $a): void {
+    if (isGone($a)) {
+        $a;   // Ink, should be Gone
+    }
+}
+```
+
+Where `Gone` is not installed, `$a instanceof Gone` gives `Gone` in the
+branch, because `include_instance_of` in
+`src/type_engine/type_ops/condition_facts/class_checks.rs` narrows to an
+unloadable class by name. An `@phpstan-assert` tag, and a function whose
+body is the check, leave the alternatives that can be loaded instead.
+
+**Fix:** have `apply_assertion_to_key` go through the same by-name path
+when the asserted class does not load.
+
+### B1168. A join of two classes that share a short name keeps only one
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+namespace App;
+
+if ($flag) { $x = new Pen(); } else { $x = new \Lib\Pen(); }
+$x;   // App\Pen, should be App\Pen|Lib\Pen
+```
+
+`PhpType::equivalent` (`src/php_type/subtype.rs`) compares class names by
+short name, so `is_subset_of` takes `App\Pen` and `Lib\Pen` for one type
+and `ResolvedType::drop_subsumed_entries` drops the second at the join.
+`merge.rs` in `scope_state/` also matches entries by `ClassInfo::name`
+before that.
+
+**Fix:** two names that are both qualified and differ are not equivalent.
+An unqualified name matching a qualified one is what the short-name rule is
+there for; check its callers for ones that still pass a name as written.
+Compare FQNs in `merge.rs`.
 
 ## Array types
 

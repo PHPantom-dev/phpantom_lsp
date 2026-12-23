@@ -267,6 +267,7 @@ impl From<crate::types::ResolvedCallableTarget> for ResolvedCallable {
 // ─── First-class callable target extraction (AST-based) ────────────────────
 
 use crate::atom::bytes_to_str;
+use crate::type_engine::type_ops::condition_facts;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
@@ -281,11 +282,27 @@ pub(crate) struct FccAssignment {
     /// The partial application assigned, or `None` when the variable is
     /// assigned some other value and no longer holds it.
     callable: Option<AssignedCallable>,
+    /// What the closure literal assigned asserts about a parameter by its
+    /// body, when it is one that does.
+    guard: Option<ClosureGuard>,
+    /// The innermost block or control structure the assignment sits in.
+    /// Only code inside it is sure to run after the assignment.
+    block: (u32, u32),
     /// The index in [`FccAssignments::scopes`] of the innermost function,
     /// method, closure or arrow function the assignment sits in, or `None`
     /// at file scope.  It is only visible from that scope itself, not from
     /// a function or method declared inside it.
     scope: Option<usize>,
+}
+
+/// The parameters of a closure and what its body asserts about one of them.
+pub(crate) type ClosureGuard = (Vec<ParameterInfo>, crate::types::TypeAssertion);
+
+impl FccAssignment {
+    /// Whether the value assigned is one a lookup can answer with.
+    fn holds_callable(&self) -> bool {
+        self.callable.is_some() || self.guard.is_some()
+    }
 }
 
 /// A file's [`FccAssignment`]s, with every function-like body, so a lookup
@@ -353,7 +370,9 @@ pub(crate) fn collect_fcc_assignments(
     let mut out = FccAssignments::default();
     let mut held_callable: HashSet<Box<str>> = HashSet::new();
     for stmt in statements {
-        crate::parser::walk_nodes_with(Node::Statement(stmt), None, |node, scope| {
+        let whole_file = (0, u32::MAX);
+        crate::parser::walk_nodes_with(Node::Statement(stmt), (None, whole_file), |node, state| {
+            let (scope, block) = state;
             let captures = match node {
                 Node::Function(_) | Node::Method(_) => Some(Captures::Nothing),
                 Node::Closure(closure) => Some(Captures::Only(names(
@@ -366,17 +385,27 @@ pub(crate) fn collect_fcc_assignments(
                     &mut arrow.parameter_list.parameters.iter().map(|p| &p.variable),
                 ))),
                 Node::ExpressionStatement(expr_stmt) => {
-                    if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, scope, content)
+                    if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, scope, block, content)
                         // Another value only matters to a variable that held
                         // a callable, so the rest are not recorded.
-                        && (found.callable.is_some() || held_callable.contains(&found.var_name))
+                        && (found.holds_callable() || held_callable.contains(&found.var_name))
                     {
-                        if found.callable.is_some() && !held_callable.contains(&found.var_name) {
+                        if found.holds_callable() && !held_callable.contains(&found.var_name) {
                             held_callable.insert(found.var_name.clone());
                         }
                         out.assignments.push(found);
                     }
                     None
+                }
+                Node::Block(_)
+                | Node::If(_)
+                | Node::Switch(_)
+                | Node::While(_)
+                | Node::DoWhile(_)
+                | Node::For(_)
+                | Node::Foreach(_) => {
+                    let span = node.span();
+                    return Some((scope, (span.start.offset, span.end.offset)));
                 }
                 _ => None,
             };
@@ -387,9 +416,10 @@ pub(crate) fn collect_fcc_assignments(
                     parent: scope,
                     captures,
                 });
-                return Some(Some(out.scopes.len() - 1));
+                let span = (span.start.offset, span.end.offset);
+                return Some((Some(out.scopes.len() - 1), span));
             }
-            Some(scope)
+            Some(state)
         });
     }
     debug_assert!(out.scopes.is_sorted_by_key(|s| s.span.0));
@@ -408,6 +438,43 @@ fn find_fcc_target(
     var_name: &str,
     cursor_offset: u32,
 ) -> Option<AssignedCallable> {
+    let (index, _) = last_assignment(assignments, var_name, cursor_offset)?;
+    assignments.assignments[index].callable.clone()
+}
+
+/// What the closure `var_name` (with `$` prefix) holds at `cursor_offset`
+/// asserts by its body.
+///
+/// `None` unless the closure is certain to be the one held: it is the only
+/// value the body assigns the variable once it holds a callable, and the
+/// assignment is not in a branch the cursor is outside of.
+fn find_closure_guard(
+    assignments: &FccAssignments,
+    var_name: &str,
+    cursor_offset: u32,
+) -> Option<ClosureGuard> {
+    let (index, seen_from) = last_assignment(assignments, var_name, cursor_offset)?;
+    let list = &assignments.assignments;
+    let found = &list[index];
+    let guard = found.guard.as_ref()?;
+    let same_variable =
+        |other: &FccAssignment| other.var_name == found.var_name && other.scope == found.scope;
+    let reassigned = index
+        .checked_sub(1)
+        .is_some_and(|i| same_variable(&list[i]))
+        || list.get(index + 1).is_some_and(same_variable);
+    let certain = (found.block.0..=found.block.1).contains(&seen_from);
+    (!reassigned && certain).then(|| guard.clone())
+}
+
+/// The index in [`FccAssignments::assignments`] of the assignment
+/// [`find_fcc_target`] reads, and where the body it sits in sees it from:
+/// the cursor, or the start of the closure that captures the variable.
+fn last_assignment(
+    assignments: &FccAssignments,
+    var_name: &str,
+    cursor_offset: u32,
+) -> Option<(usize, u32)> {
     // Bodies nest, so every body holding the cursor encloses the last one
     // to start before it, and the innermost is the first on its way out.
     let scopes = &assignments.scopes;
@@ -427,10 +494,9 @@ fn find_fcc_target(
             list.partition_point(|a| (&*a.var_name, a.scope, a.end) <= (var_name, scope, before));
         if let Some(found) = run_end
             .checked_sub(1)
-            .map(|i| &list[i])
-            .filter(|a| (&*a.var_name, a.scope) == key)
+            .filter(|&i| (&*list[i].var_name, list[i].scope) == key)
         {
-            return found.callable.clone();
+            return Some((found, before));
         }
         let body = &assignments.scopes[scope?];
         if !body.captures.includes(var_name) {
@@ -446,6 +512,7 @@ fn find_fcc_target(
 fn fcc_assignment_in_expr(
     expr: &Expression<'_>,
     scope: Option<usize>,
+    block: (u32, u32),
     content: &str,
 ) -> Option<FccAssignment> {
     let Expression::Assignment(assignment) = expr else {
@@ -474,10 +541,17 @@ fn fcc_assignment_in_expr(
         Expression::Call(Call::StaticMethod(call)) => from_callable_target(call, content),
         _ => None,
     };
+    let guard = condition_facts::closure_assertion(crate::parser::unwrap_parens(assignment.rhs))
+        .map(|(parameters, assertion)| {
+            let parameters = crate::parser::extract_parameters(parameters, None, None, None);
+            (parameters, assertion)
+        });
     Some(FccAssignment {
         var_name: bytes_to_str(dv.name).into(),
         end: assignment.span().end.offset,
         callable,
+        guard,
+        block,
         scope,
     })
 }
@@ -691,6 +765,19 @@ impl Backend {
     ) -> Option<AssignedCallable> {
         crate::parser::with_fcc_assignments(content, |assignments| {
             find_fcc_target(assignments, var_name, cursor_offset)
+        })
+    }
+
+    /// What the closure literal `var_name` holds at `cursor_offset` asserts
+    /// about a parameter by its body, with the closure's parameters.  Class
+    /// names are left as the file writes them.
+    pub(crate) fn closure_guard_held_by(
+        var_name: &str,
+        content: &str,
+        cursor_offset: u32,
+    ) -> Option<ClosureGuard> {
+        crate::parser::with_fcc_assignments(content, |assignments| {
+            find_closure_guard(assignments, var_name, cursor_offset)
         })
     }
 
