@@ -420,6 +420,7 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::EnumCase(..) => "EnumCase",
         TypeKind::DqlBuilder(..) => "DqlBuilder",
         TypeKind::ExactClass(_) => "ExactClass",
+        TypeKind::OpenNever(_) => "OpenNever",
         TypeKind::Subtracted(..) => "Subtracted",
         TypeKind::Recursive(_) => "Recursive",
         TypeKind::Recursion(_) => "Recursion",
@@ -473,7 +474,8 @@ fn ty(t: &PhpType) -> Sz {
         | TypeKind::TemplateParam(_, b)
         | TypeKind::EnumCase(b, _)
         | TypeKind::DqlBuilder(b, _)
-        | TypeKind::ExactClass(b) => {
+        | TypeKind::ExactClass(b)
+        | TypeKind::OpenNever(b) => {
             z.slot(1);
             z += ty(b);
         }

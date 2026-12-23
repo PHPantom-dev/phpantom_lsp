@@ -19071,3 +19071,112 @@ function test(array $map, string $key, array $keys): void {
         "expected the loop's read to be reported, got: {diags:?}"
     );
 }
+
+/// A generic class whose templates only its constructor's array binds.
+const BOX_CLASS: &str = r#"<?php
+/**
+ * @template Tk of array-key
+ * @template Tv
+ */
+final class Box {
+    /** @var array<Tk, Tv> */
+    public array $items = [];
+    /** @param iterable<Tk, Tv> $items */
+    public function __construct(iterable $items) {}
+    /**
+     * @param Tk $k
+     * @param Tv $v
+     * @return Box<Tk, Tv>
+     */
+    public function add(int|string $k, mixed $v): Box { return $this; }
+    /** @param Tv|null $v */
+    public function maybe(mixed $v): void {}
+    /** @param array<Tk, Tv> $v */
+    public function addAll(array $v): void {}
+    /** @param Box<Tk, Tv> $v */
+    public function merge(Box $v): void {}
+    /** @param callable(Tv): bool $v */
+    public function filter(callable $v): void {}
+}
+"#;
+
+#[test]
+fn templates_bound_from_an_empty_array_accept_any_argument() {
+    let php = format!(
+        "{BOX_CLASS}{}",
+        r#"
+function test(bool $b): void {
+    $box = new Box([]);
+    $box->add('name', 'value');
+    $box->add('name', 'value')->add('x', 5);
+    (new Box([]))->add('a', 1)->add('b', 'c');
+    $box->maybe('x');
+    $box->addAll(['a' => 1]);
+    $box->merge(new Box(['a' => 1]));
+    $box->filter(fn(int $x): bool => $x > 1);
+    if ($b) {
+        $box = new Box([]);
+    }
+    $box->add('joined', 1);
+
+    $empty = [];
+    $fromVariable = new Box($empty);
+    $fromVariable->add('name', 'value');
+    $legacy = new Box(array());
+    $legacy->add('name', 'value');
+}
+"#
+    );
+    let diags = collect_slow(&php);
+    assert_eq!(
+        type_error_count(&diags),
+        0,
+        "an empty array says nothing about what the box may hold later, got: {diags:?}"
+    );
+}
+
+#[test]
+fn templates_bound_from_an_empty_array_keep_the_native_hint() {
+    let php = format!(
+        "{BOX_CLASS}{}",
+        r#"
+function test(): void {
+    $box = new Box([]);
+    $box->add(new Box([]), 1);
+}
+"#
+    );
+    let diags = collect_slow(&php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        ["Argument 1 ($k) expects int|string, got Box<never, never>"],
+    );
+}
+
+/// The inferred box comes first and last, so a cache that mixed up the two
+/// specialisations would show either way.
+#[test]
+fn a_declared_never_argument_still_rejects_every_value() {
+    let php = format!(
+        "{BOX_CLASS}{}",
+        r#"
+/** @param Box<never, never> $declared */
+function test(Box $declared): void {
+    $inferred = new Box([]);
+    $inferred->add('name', 'value');
+    $declared->add('name', 'value');
+    $declared->maybe('x');
+    $inferred->maybe('x');
+}
+"#
+    );
+    let diags = collect_slow(&php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        [
+            "Argument 1 ($k) expects never, got 'name'",
+            "Argument 2 ($v) expects never, got 'value'",
+            "Argument 1 ($v) expects null, got 'x'",
+        ],
+    );
+}

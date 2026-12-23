@@ -63,19 +63,34 @@ pub(crate) fn apply_substitution_to_method(
             .any(|h| h.references_any_template_param(&keys))
     });
     if any_param_referenced {
+        // A template an empty array was all there was to infer from accepts
+        // whatever the parameter's own hint does.
+        let accepting: Option<HashMap<String, PhpType>> =
+            subs.values().any(PhpType::contains_open_never).then(|| {
+                subs.iter()
+                    .map(|(name, ty)| (name.clone(), ty.accepting_open_never()))
+                    .collect()
+            });
         for param in method.parameters.make_mut() {
-            for hint in [&mut param.type_hint, &mut param.param_out_type]
-                .into_iter()
-                .flatten()
-            {
-                *hint = hint.substitute(subs);
+            if let Some(hint) = &mut param.type_hint {
+                *hint = match &accepting {
+                    Some(accepting) => substituted_return_or_native(
+                        hint,
+                        hint.substitute_accepting(subs, accepting),
+                        param.native_type_hint.as_ref(),
+                    ),
+                    None => hint.substitute(subs),
+                };
+            }
+            if let Some(out) = &mut param.param_out_type {
+                *out = out.substitute(subs);
             }
         }
     }
 }
 
-/// What a method declared to return `declared` returns once its templates
-/// are `substituted` in. A template that falls back to `mixed` says less
+/// What a method declared to return `declared` returns, or a parameter
+/// declared `declared` accepts, once its templates are `substituted` in. A template that falls back to `mixed` says less
 /// than the native hint does, as a `mixed` docblock does where the parser
 /// first weighs the two, so `@return T` on `: Config` stays a `Config`.
 pub(crate) fn substituted_return_or_native(

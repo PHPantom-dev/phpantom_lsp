@@ -1182,7 +1182,7 @@ fn bind_generic_wrapper(
         // `array{}` has no entries to read a key or value off, which is
         // what `never` says.
         if resolved.is_empty_array_shape() {
-            return Some(PhpType::never());
+            return Some(PhpType::open_never());
         }
         let resolved = with_literal_shape_keys(&resolved, resolved.generalized_array());
         return match (arity, tpl_position) {

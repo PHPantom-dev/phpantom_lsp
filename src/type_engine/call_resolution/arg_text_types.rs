@@ -315,7 +315,7 @@ pub(crate) fn array_literal_element_type(
         .and_then(|s| s.strip_suffix(']'))?
         .trim();
     if inner.is_empty() {
-        return Some(PhpType::never());
+        return Some(PhpType::open_never());
     }
     let mut members: Vec<PhpType> = Vec::new();
     for elem in crate::text_scan::split_top_level_commas(inner) {

@@ -1411,7 +1411,7 @@ fn unify_template_shape(
             }
             // An empty array has no key or value for the template to be.
             if arg_type.is_empty_array_shape() && names_template_directly(param_hint, tpl_name) {
-                return Some(PhpType::never());
+                return Some(PhpType::open_never());
             }
             let key_match = (hint.args.len() >= 2)
                 .then(|| arg_type.extract_key_type(false))

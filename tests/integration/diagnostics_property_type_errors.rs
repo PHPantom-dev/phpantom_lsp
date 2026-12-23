@@ -2819,3 +2819,29 @@ function f(Magic $m): void { $m->n = 'converted by __set'; }
         "__set decides what a magic property accepts"
     );
 }
+
+#[test]
+fn a_property_typed_by_a_template_bound_from_an_empty_array_accepts_any_value() {
+    let php = r#"<?php
+/** @template T */
+final class Box {
+    /** @var array<T> */
+    public array $items = [];
+    /** @param array<T> $items */
+    public function __construct(array $items) {}
+}
+
+/** @param Box<never> $declared */
+function f(Box $declared): void {
+    $box = new Box([]);
+    $box->items = ['a'];
+    $declared->items = ['a'];
+}
+"#;
+    let msgs = property_error_messages(&collect(php));
+    assert_eq!(
+        msgs.len(),
+        1,
+        "only the declared `Box<never>` rejects the write, got: {msgs:?}"
+    );
+}

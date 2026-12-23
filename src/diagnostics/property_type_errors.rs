@@ -334,6 +334,10 @@ pub(crate) fn declared_property_type(
         return None;
     }
     let ty = type_hint.filter(|t| !t.is_untyped() && !t.is_mixed())?;
+    let ty = ty.accepting_open_never();
+    if ty.is_mixed() {
+        return None;
+    }
     Some(ty.resolve_self_refs(receiver.fqn().as_str(), receiver.parent_class.as_deref()))
 }
 

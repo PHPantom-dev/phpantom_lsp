@@ -131,7 +131,9 @@ impl PhpType {
             TypeKind::Recursive(recursive) => recursive.widened.kind(),
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
-            TypeKind::DqlBuilder(class, _) | TypeKind::ExactClass(class) => &class.0,
+            TypeKind::DqlBuilder(class, _)
+            | TypeKind::ExactClass(class)
+            | TypeKind::OpenNever(class) => &class.0,
             TypeKind::Subtracted(base, _) => &base.0,
             TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => &class.0,
             kind => kind,
@@ -195,6 +197,7 @@ impl PhpType {
     /// [`kind`](PhpType::kind) reads it as: `Foo::class` of
     /// `class-string<Foo>`, `Suit::Hearts` of `Suit`, a query builder that
     /// built known DQL of its class, or an object `new Foo()` built of `Foo`.
+    /// An [`OpenNever`](TypeKind::OpenNever) counts as one of `never`.
     ///
     /// Rebuilding such a type through `kind()` keeps only the wider type,
     /// so a transform that cannot carry the marker has to leave it alone.
@@ -206,6 +209,7 @@ impl PhpType {
                 | TypeKind::EnumCase(..)
                 | TypeKind::DqlBuilder(..)
                 | TypeKind::ExactClass(..)
+                | TypeKind::OpenNever(..)
         )
     }
 
@@ -225,6 +229,13 @@ impl PhpType {
     #[inline]
     pub fn is_exact_class(&self) -> bool {
         matches!(&*self.0, TypeKind::ExactClass(_))
+    }
+
+    /// Whether this type is a `never` that only says nothing was there to
+    /// infer from: an [`OpenNever`](TypeKind::OpenNever).
+    #[inline]
+    pub(crate) fn is_open_never(&self) -> bool {
+        matches!(&*self.0, TypeKind::OpenNever(_))
     }
 
     /// The unsealed shape this type is, when it is a
@@ -649,6 +660,19 @@ pub enum TypeKind {
     /// `get_debug_type()` reports, or whether a property hidden from the
     /// caller could be reached through a subclass.
     ExactClass(PhpType),
+
+    /// The `never` a template is bound to by an array with no entries, as
+    /// in `new Collection([])`.
+    ///
+    /// It is what the object holds so far, not a promise that nothing may
+    /// be put in it, so a parameter typed by the template accepts any value
+    /// (see [`PhpType::substitute_accepting`]) where a written
+    /// `Collection<never>` accepts none. PHPStan calls it an implicit
+    /// `never`.
+    ///
+    /// Invisible to [`PhpType::kind`] and the display, which both see the
+    /// `never`.
+    OpenNever(PhpType),
 
     /// A `list<V>` or `non-empty-list<V>` (the first field) whose keys are
     /// known to be fewer than any non-negative int: the second field, a

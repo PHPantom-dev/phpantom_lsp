@@ -788,7 +788,11 @@ impl TransformFingerprint {
         // hashers (distinguished by an initial marker byte) yield a
         // 128-bit result.
         let mut entries: Vec<(&str, String)> = subs
-            .map(|s| s.iter().map(|(k, v)| (k.as_str(), v.to_string())).collect())
+            .map(|s| {
+                s.iter()
+                    .map(|(k, v)| (k.as_str(), v.cache_key_text()))
+                    .collect()
+            })
             .unwrap_or_default();
         entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
 

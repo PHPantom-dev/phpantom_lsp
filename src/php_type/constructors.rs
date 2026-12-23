@@ -244,6 +244,14 @@ impl PhpType {
         TypeKind::DqlBuilder(class, Box::new(state)).into()
     }
 
+    /// The `never` an array with no entries binds a template to (see
+    /// [`OpenNever`](TypeKind::OpenNever)).
+    pub(crate) fn open_never() -> PhpType {
+        static CACHED: std::sync::LazyLock<PhpType> =
+            std::sync::LazyLock::new(|| TypeKind::OpenNever(PhpType::never()).into());
+        CACHED.clone()
+    }
+
     /// An instance of `class` itself, as `new` builds it. Anything but a
     /// class type (a `Named` or `Generic` that is not a keyword) is
     /// returned unchanged.

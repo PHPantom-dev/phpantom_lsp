@@ -752,7 +752,7 @@ pub(crate) fn resolve_array_literal_generic(
     };
 
     if inner.is_empty() {
-        return Some(PhpType::never());
+        return Some(PhpType::open_never());
     }
 
     let elements = crate::text_scan::split_top_level_commas(inner);

@@ -376,6 +376,19 @@ fn resolved_key(fqn: crate::atom::Atom, mut args: Vec<String>) -> ResolvedClassC
     (fqn, args)
 }
 
+/// The arguments part of a specialisation's cache key: `strings`, the
+/// display of `args`, plus a mark when that display hides a difference
+/// [`PhpType::cache_key_text`] would show.
+fn generic_key_args(strings: &[String], args: &[PhpType]) -> Vec<String> {
+    let mut key = strings.to_vec();
+    if strings.iter().any(|text| text.contains("never")) {
+        for (text, arg) in key.iter_mut().zip(args) {
+            *text = arg.cache_key_text();
+        }
+    }
+    key
+}
+
 /// The cache key for `class` instantiated with `args`: its name's, unless
 /// it is a declaration that lost the name to another file's, which is
 /// kept apart.
@@ -473,16 +486,17 @@ pub fn resolve_class_fully_with_generics(
 
     // Check the cache for (FQN, generic_args).
     let fqn = class.fqn();
+    let key_args = || generic_key_args(generic_arg_strings, generic_args);
     let cache_key = match cache {
         Some(c) => {
             let map = c.read();
-            let key = declaration_key(&map, class, generic_arg_strings.to_vec());
+            let key = declaration_key(&map, class, key_args());
             if let Some(cached) = map.get(&key) {
                 return Arc::clone(cached);
             }
             key
         }
-        None => resolved_key(fqn, generic_arg_strings.to_vec()),
+        None => resolved_key(fqn, key_args()),
     };
 
     let started = std::time::Instant::now();
@@ -642,11 +656,8 @@ pub(crate) fn resolve_class_for_field_type_hint(
 ) -> Arc<ClassInfo> {
     let cache = super::cache::active_resolved_class_cache();
     let fqn = class.fqn();
-    let args: Vec<String> = generic_arg_strings
-        .iter()
-        .cloned()
-        .chain(std::iter::once(TYPE_HINT_KEY_MARKER.to_string()))
-        .collect();
+    let mut args = generic_key_args(generic_arg_strings, generic_args);
+    args.push(TYPE_HINT_KEY_MARKER.to_string());
     let key = match cache {
         Some(c) => {
             let map = c.read();

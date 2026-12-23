@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// Ends the [`PhpType::cache_key_text`] of a type holding an
+/// [`OpenNever`](TypeKind::OpenNever).  The NUL byte keeps it apart from any
+/// type's display.
+const OPEN_NEVER_KEY_MARKER: &str = "\0open-never";
+
 /// What `static` / `$this` in a return type bind to once the call they were
 /// read for is known.
 #[derive(Debug, Clone, Copy)]
@@ -129,6 +134,8 @@ impl PhpType {
             // Resolving the class's name or its type arguments leaves it an
             // instance of that class; anything else is no longer one.
             TypeKind::ExactClass(class) => PhpType::exact_class(map(class)),
+            // A leaf: the `never` it holds has nothing in it to map.
+            TypeKind::OpenNever(_) => self.clone(),
             TypeKind::Subtracted(base, removed) => PhpType::subtracted(map(base), &map(removed)),
             TypeKind::ListShape(inner) => PhpType::as_list_shape(map(inner)),
             TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(map(inner)),
@@ -209,6 +216,86 @@ impl PhpType {
         }
     }
 
+    /// Whether an [`OpenNever`](TypeKind::OpenNever) appears anywhere in this
+    /// type.
+    pub(crate) fn contains_open_never(&self) -> bool {
+        self.is_open_never() || self.any_child(&mut |child| child.contains_open_never())
+    }
+
+    /// This type with every [`OpenNever`](TypeKind::OpenNever) in it read as
+    /// `mixed`: what a place of this type accepts, as opposed to what it
+    /// holds.
+    ///
+    /// What a callable in it is handed stays `never`, since the callable has
+    /// to accept that value rather than supply it.
+    pub(crate) fn accepting_open_never(&self) -> PhpType {
+        if self.is_open_never() {
+            return PhpType::mixed();
+        }
+        if !self.contains_open_never() {
+            return self.clone();
+        }
+        if let TypeKind::Callable(callable) = self.raw_kind() {
+            let mut accepting = (**callable).clone();
+            accepting.return_type = callable
+                .return_type
+                .as_ref()
+                .map(PhpType::accepting_open_never);
+            return PhpType::callable_type(accepting);
+        }
+        self.map_children(&|child| child.accepting_open_never())
+    }
+
+    /// [`substitute`](Self::substitute) into the type of a parameter, where
+    /// `accepting` holds the same bindings as `subs` with each
+    /// [`OpenNever`](TypeKind::OpenNever) read as `mixed`.
+    ///
+    /// The two are applied in one walk because a union drops a `never`
+    /// substituted into it: `T|null` would be left a plain `null` that no
+    /// later step could widen. What a callable is handed comes from `subs`,
+    /// as in [`accepting_open_never`](Self::accepting_open_never).
+    pub(crate) fn substitute_accepting(
+        &self,
+        subs: &std::collections::HashMap<String, PhpType>,
+        accepting: &std::collections::HashMap<String, PhpType>,
+    ) -> PhpType {
+        if let TypeKind::Callable(callable) = self.raw_kind() {
+            let mut substituted = self.substitute(subs);
+            if let Some(ret) = &callable.return_type
+                && let TypeKind::Callable(bound) = substituted.raw_kind()
+            {
+                let mut bound = (**bound).clone();
+                bound.return_type = Some(ret.substitute_accepting(subs, accepting));
+                substituted = PhpType::callable_type(bound);
+            }
+            return substituted;
+        }
+        if self.contains_callable_type() {
+            self.map_children(&|child| child.substitute_accepting(subs, accepting))
+        } else {
+            self.substitute(accepting)
+        }
+    }
+
+    /// Whether a callable with a signature appears anywhere in this type.
+    fn contains_callable_type(&self) -> bool {
+        matches!(self.raw_kind(), TypeKind::Callable(_))
+            || self.any_child(&mut |child| child.contains_callable_type())
+    }
+
+    /// The text a cache may key this type by: its display, plus a mark where
+    /// that alone would confuse it with a type it does not equal.
+    ///
+    /// An [`OpenNever`](TypeKind::OpenNever) prints as the `never` it reads
+    /// as, but a class specialised with it accepts other arguments.
+    pub(crate) fn cache_key_text(&self) -> String {
+        let mut text = self.to_string();
+        if text.contains("never") && self.contains_open_never() {
+            text.push_str(OPEN_NEVER_KEY_MARKER);
+        }
+        text
+    }
+
     /// Whether `test` holds for one of this type's immediate child types,
     /// the ones [`map_children`](Self::map_children) maps.
     pub(crate) fn any_child(&self, test: &mut dyn FnMut(&PhpType) -> bool) -> bool {
@@ -221,6 +308,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
+            | TypeKind::OpenNever(inner)
             | TypeKind::ListShape(inner)
             | TypeKind::NonEmptyShape(inner)
             | TypeKind::NextIndexShape(inner, _)
@@ -794,6 +882,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
+            | TypeKind::OpenNever(inner)
             | TypeKind::Subtracted(inner, _)
             | TypeKind::Nullable(inner)
             | TypeKind::Array(inner)
@@ -960,6 +1049,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
+            | TypeKind::OpenNever(inner)
             | TypeKind::Subtracted(inner, _) => recurse(inner),
             TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
@@ -1569,7 +1659,8 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => inner.for_each_class_name(f),
+            | TypeKind::ExactClass(inner)
+            | TypeKind::OpenNever(inner) => inner.for_each_class_name(f),
             TypeKind::Subtracted(base, removed) => {
                 base.for_each_class_name(f);
                 removed.for_each_class_name(f);
