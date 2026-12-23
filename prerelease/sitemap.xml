@@ -19,6 +19,30 @@
         <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agent-setup/</loc>
       </url>
       <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/backlog/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/framework-demos/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/performance/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/php-demos/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/portability/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/reference-projects/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/sub-agents/</loc>
+      </url>
+      <url>
+        <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/agents/type-engine/</loc>
+      </url>
+      <url>
         <loc>https://phpantom-dev.github.io/phpantom_lsp/prerelease/benchmarks/</loc>
       </url>
       <url>
