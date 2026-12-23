@@ -23,6 +23,7 @@ pub mod enrichment;
 pub mod generics;
 mod member_types;
 mod merge;
+mod private_scope;
 mod rebind;
 pub mod traits;
 
@@ -43,10 +44,13 @@ pub(crate) use ancestry::{
 pub(crate) use enrichment::enrich_method_arc_from_ancestor;
 pub(crate) use enrichment::enrich_property_arc_from_ancestor;
 pub(crate) use member_types::{
-    method_return_is_conditional, private_member_scope, resolve_method_return_type,
-    resolve_property_read_type, resolve_property_type_hint,
+    method_return_is_conditional, resolve_method_return_type, resolve_property_read_type,
+    resolve_property_type_hint, resolve_static_property_read_type,
 };
 pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
+pub(crate) use private_scope::{
+    AccessedMember, private_member_owner, private_member_scope, with_private_member_owners,
+};
 pub(crate) use rebind::{
     LateBoundRebind, is_extends_only_generic_rebindable, late_bound_rebind,
     rebind_extends_only_generics, without_restated_bindings,

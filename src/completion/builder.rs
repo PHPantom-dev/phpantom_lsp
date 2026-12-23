@@ -17,11 +17,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use serde::Deserialize;
 use tower_lsp_server::gen_lsp_types::*;
 
 use super::resolve::CompletionItemData;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::hover::{MemberKindForOrigin, find_declaring_class, shorten_php_type};
+use crate::inheritance::{AccessedMember, private_member_owner};
 use crate::types::Visibility;
 use crate::types::*;
 
@@ -555,6 +557,14 @@ pub(crate) fn build_completion_items(
         });
     }
 
+    sort_member_items(&mut items);
+    items
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+/// Order the members offered on one class and number them in that order.
+fn sort_member_items(items: &mut [CompletionItem]) {
     // Sort by member kind (constants → properties → methods), then with
     // regular methods before magic methods, then alphabetically within each
     // group.
@@ -575,11 +585,7 @@ pub(crate) fn build_completion_items(
     for (i, item) in items.iter_mut().enumerate() {
         item.sort_text = Some(format!("{:05}", i));
     }
-
-    items
 }
-
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 /// Return the sort tier for a `CompletionItemKind`.
 ///
@@ -725,7 +731,7 @@ pub(crate) fn build_union_completion_items(
             && current_class
                 .is_some_and(|current| is_ancestor_of(Some(target_class), current, class_loader));
 
-        let items = build_completion_items(
+        let mut items = build_completion_items(
             &merged,
             effective_access,
             current_class_fqn.as_deref(),
@@ -734,9 +740,23 @@ pub(crate) fn build_union_completion_items(
             is_write,
             uri,
         );
+        for item in &mut items {
+            apply_declaring_class_label(item, &merged, class_loader);
+        }
+        if descendant && let Some(scope) = current_class {
+            add_private_members_of_scope(
+                &mut items,
+                &merged,
+                scope,
+                effective_access,
+                is_write,
+                class_loader,
+                cache,
+                uri,
+            );
+        }
 
-        for mut item in items {
-            apply_declaring_class_label(&mut item, &merged, class_loader);
+        for item in items {
             if let Some(existing) = all_items
                 .iter_mut()
                 .find(|existing| existing.label == item.label)
@@ -755,6 +775,70 @@ pub(crate) fn build_union_completion_items(
     }
 
     merge_union_completion_items(all_items, occurrence_count, num_candidates)
+}
+
+/// Add to `items`, the members offered on `target_class`, the private ones
+/// `scope`, the class the code is written in and a parent of
+/// `target_class`, reaches there, each in place of the subclass's member of
+/// the same name.
+#[allow(clippy::too_many_arguments)]
+fn add_private_members_of_scope(
+    items: &mut Vec<CompletionItem>,
+    target_class: &ClassInfo,
+    scope: &ClassInfo,
+    access_kind: AccessKind,
+    is_write: bool,
+    class_loader: &ResolvedClassLoader<'_>,
+    cache: &crate::virtual_members::ResolvedClassCache,
+    uri: &str,
+) {
+    let through_class = access_kind != AccessKind::Arrow;
+    let methods = scope
+        .methods
+        .iter()
+        .filter(|m| m.visibility == Visibility::Private)
+        .map(|m| AccessedMember::method(&m.name, through_class));
+    let properties = scope
+        .properties
+        .iter()
+        .filter(|p| p.visibility == Visibility::Private)
+        .map(|p| AccessedMember::property(&p.name, through_class));
+    let mut owner = None;
+    let mut reached: HashSet<(&str, &str)> = HashSet::new();
+    for member in methods.chain(properties) {
+        let Some(found) =
+            private_member_owner(target_class, member, Some(scope), class_loader, Some(cache))
+        else {
+            continue;
+        };
+        reached.insert(member.kind_and_name());
+        owner = found.class_info;
+    }
+    let Some(owner) = owner else {
+        return;
+    };
+    let is_reached = |item: &CompletionItem| {
+        item.data
+            .as_ref()
+            .and_then(|data| CompletionItemData::deserialize(data).ok())
+            .is_some_and(|data| reached.contains(&(&*data.kind, &*data.member_name)))
+    };
+    items.retain(|item| !is_reached(item));
+    let scope_fqn = scope.fqn();
+    items.extend(
+        build_completion_items(
+            &owner,
+            access_kind,
+            Some(scope_fqn.as_str()),
+            true,
+            false,
+            is_write,
+            uri,
+        )
+        .into_iter()
+        .filter(is_reached),
+    );
+    sort_member_items(items);
 }
 
 fn apply_declaring_class_label(

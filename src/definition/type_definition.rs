@@ -126,6 +126,18 @@ impl Backend {
                     _ => {}
                 }
 
+                candidates = crate::inheritance::with_private_member_owners(
+                    candidates,
+                    crate::inheritance::AccessedMember::of(
+                        member_name,
+                        *is_method_call,
+                        *is_static,
+                    ),
+                    current_class,
+                    &resolved_class_loader,
+                    Some(&self.resolved_class_cache),
+                );
+
                 // Resolve the member's return type / property type.
                 self.resolve_member_type(
                     &candidates,

@@ -176,6 +176,11 @@ impl MemberTargetResolver<'_> {
             subject_text: subject,
             is_static,
             docblock_ref,
+            member: crate::inheritance::AccessedMember::of(
+                member_name,
+                kind == OccurrenceKind::Method,
+                is_static,
+            ),
         };
         let owners = self
             .backend

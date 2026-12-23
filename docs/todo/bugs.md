@@ -77,4 +77,49 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1170. Private members of the same name in a parent and a child count as one member
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+class Base {
+    private int $count = 0;
+    public function a(): int { return $this->count; }
+}
+class Child extends Base {
+    private int $count = 1;      // a different property
+    public function b(): int { return $this->count; }
+}
+```
+
+Find references on either `$count` lists all four places, and a rename
+changes them all. PHP keeps the two apart: a private member is not
+overridden, so each class's code uses its own.
+
+**Fix:** the reference scan searches the whole class hierarchy of the
+member (`src/references/member_scope.rs`). When the declaration it starts
+from is private, the hierarchy is the declaring class, plus the accesses on
+a subclass that `private_member_scope` maps to it, and a subclass's own
+declaration is left out. When it is not private, the private declarations of
+its ancestors are left out the same way.
+
+### B1171. Go to type definition ignores the receiver's type arguments
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @template T */
+class Box {
+    /** @var T */
+    public $value;
+}
+/** @param Box<Payload> $box */
+function f(Box $box): void { $box->value; }
+```
+
+Go to type definition on `value` finds nothing, or lands on the
+`@template T` line when used inside `Box`, although hover shows `Payload`.
+
+**Fix:** `resolve_member_type` in `src/definition/type_definition.rs` reads
+the member from the unspecialised class. Assemble the receiver with the type
+arguments it resolved to, as hover does.

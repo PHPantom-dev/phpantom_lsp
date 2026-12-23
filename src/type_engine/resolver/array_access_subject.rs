@@ -135,7 +135,12 @@ pub(super) fn resolve_array_access_subject(
         resolve_static_owner_classes(class, ctx)
             .iter()
             .find_map(|cls| {
-                crate::inheritance::resolve_property_type_hint(cls, property, class_loader)
+                crate::inheritance::resolve_static_property_read_type(
+                    cls,
+                    property,
+                    ctx.current_class,
+                    class_loader,
+                )
             })
     } else {
         None

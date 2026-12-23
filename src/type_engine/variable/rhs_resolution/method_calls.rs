@@ -24,6 +24,7 @@ use crate::laravel::{
     try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
 };
 use crate::symfony::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
+use crate::type_engine::call_resolution::returns_late_static_bound;
 
 /// A method call's receiver, already resolved: the candidate owner classes
 /// plus the `ResolvedType` values they came from.
@@ -598,6 +599,24 @@ pub(super) fn resolve_named_member_call<'b>(
             .or_else(|| receiver_resolved.first())
             .filter(|_| preferred.is_none())
             .map(|rt| &rt.type_string);
+        // Code of a parent class calls its own private method on a subclass.
+        // `static` still names the receiver, so it is bound to `receiver`.
+        let receiver = owner;
+        let private_owner = crate::inheritance::private_member_owner(
+            owner,
+            crate::inheritance::AccessedMember::method(method_name, false),
+            (!is_static).then_some(ctx.current_class),
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        );
+        let owner = private_owner
+            .as_ref()
+            .and_then(|private| private.class_info.as_ref())
+            .unwrap_or(owner);
+        let owner_type = private_owner
+            .as_ref()
+            .map(|private| &private.type_string)
+            .or(receiver_type);
         let projected = projection.and_then(|method| {
             collection_property_return(owner, receiver_type, method, &arg_refs, &rctx)
         });
@@ -615,7 +634,7 @@ pub(super) fn resolve_named_member_call<'b>(
                 owner,
                 method_name,
                 &arg_refs,
-                receiver_type,
+                owner_type,
                 walker_types,
                 &rctx,
             );
@@ -635,7 +654,7 @@ pub(super) fn resolve_named_member_call<'b>(
             // receiver's full type (e.g. `Builder<Article>`) for
             // substitution so the generics are preserved; otherwise fall
             // back to a plain FQN swap.
-            let owner_key = owner.fqn();
+            let owner_key = receiver.fqn();
             let receiver_intersection =
                 receiver_intersection_for_owner(&receiver_resolved, &owner_key);
             // A receiver typed by a template is whichever class the
@@ -645,7 +664,7 @@ pub(super) fn resolve_named_member_call<'b>(
                 .filter(|ty| ty.as_template_param().is_some())
                 .cloned()
                 .or_else(|| exact_called_class.clone());
-            let self_replace =
+            let bind_receiver =
                 |ty: &PhpType| match receiver_type_for_owner(&receiver_resolved, &owner_key) {
                     Some(rt) => ty.replace_self_with_type(&rt),
                     // An intersection receiver keeps every member: whichever
@@ -689,7 +708,13 @@ pub(super) fn resolve_named_member_call<'b>(
                     },
                 };
 
-            resolve_owner_method_call(
+            // `self` names the class declaring the private method.
+            let self_replace = |ty: &PhpType| match &private_owner {
+                Some(private) => bind_receiver(&ty.replace_bare_self_with(&private.type_string)),
+                None => bind_receiver(ty),
+            };
+
+            let mut results = resolve_owner_method_call(
                 owner,
                 method_name,
                 argument_list,
@@ -701,7 +726,15 @@ pub(super) fn resolve_named_member_call<'b>(
                     receiver_type: enum_case_receiver(&receiver_resolved, &owner_key).as_ref(),
                     this_class: this_class_for_self_out,
                 },
-            )
+            );
+            if private_owner.is_some() && returns_late_static_bound(owner, method_name) {
+                for class in results.iter_mut().filter_map(|rt| rt.class_info.as_mut()) {
+                    if class.fqn() == owner.fqn() {
+                        *class = Arc::clone(receiver);
+                    }
+                }
+            }
+            results
         };
         if let Some(count) = fluent_count {
             crate::laravel::carry_factory_count(&mut owner_results, &receiver_resolved, count);

@@ -238,7 +238,32 @@ pub(crate) fn with_callable_method<T>(
         TypeKind::Generic(generic) => generic.args.as_slice(),
         _ => &[],
     };
+    let current_class = crate::type_engine::variable::closure_resolution::find_owner_by_name(
+        current_class_fqn,
+        file.all_classes,
+        file.class_loader,
+    );
     owners.iter().find_map(|owner| {
+        // A callable the enclosing class builds from its own private method
+        // of a subclass.  `static` still names the subclass.
+        if let Some(private) = crate::inheritance::private_member_owner(
+            owner,
+            crate::inheritance::AccessedMember::method(method_name, static_only),
+            current_class.as_deref(),
+            file.class_loader,
+            resolved_class_cache,
+        ) {
+            let declaring = private.class_info?;
+            let mut method = declaring.get_method(method_name)?.clone();
+            if static_only && !method.is_static {
+                return None;
+            }
+            method.return_type = method.return_type.map(|ty| {
+                ty.replace_bare_self_with(&private.type_string)
+                    .replace_self_bound(&owner.fqn(), None)
+            });
+            return visit(&declaring, &method);
+        }
         // The class cache reloads the raw declaration, so retain the type's
         // arguments when merging inherited methods into a callable receiver.
         let merged = crate::virtual_members::resolve_class_fully_with_type_args(

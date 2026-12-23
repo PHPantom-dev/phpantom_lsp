@@ -157,6 +157,15 @@ pub(crate) fn answers_with_merged_method(own: &MethodInfo, merged: &MethodInfo) 
         || (own.conditional_return().is_none() && merged.conditional_return().is_some())
 }
 
+/// Whether `method_name` on `owner` returns whatever class the call is made
+/// on (`static`, `$this`), rather than one its declaration names.
+pub(crate) fn returns_late_static_bound(owner: &ClassInfo, method_name: &str) -> bool {
+    owner
+        .get_method_ci(method_name)
+        .and_then(|method| method.return_type.as_ref())
+        .is_some_and(PhpType::is_late_static_bound)
+}
+
 /// Build a [`VarClassStringResolver`] closure from a [`ResolutionCtx`].
 ///
 /// The returned closure resolves a variable name (e.g. `"$requestType"`)

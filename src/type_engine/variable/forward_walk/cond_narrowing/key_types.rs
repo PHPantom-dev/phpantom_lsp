@@ -117,9 +117,12 @@ fn static_property_hint_of(
     prop_name: &str,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<ResolvedType> {
-    let Some(hint) =
-        crate::inheritance::resolve_property_type_hint(owner, prop_name, ctx.file.class_loader)
-    else {
+    let Some(hint) = crate::inheritance::resolve_static_property_read_type(
+        owner,
+        prop_name,
+        Some(ctx.current_class),
+        ctx.file.class_loader,
+    ) else {
         return Vec::new();
     };
     ctx.resolved_types_for(hint)
@@ -293,7 +296,20 @@ fn resolve_member_key_type(
     let mut member_results: Vec<ResolvedType> = Vec::new();
     for cls in owners {
         let type_hint = if is_call {
-            crate::inheritance::resolve_method_return_type(cls, member_name, ctx.file.class_loader)
+            let member = crate::inheritance::AccessedMember::method(member_name, false);
+            let private_owner = crate::inheritance::private_member_owner(
+                cls,
+                member,
+                Some(ctx.current_class),
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            )
+            .and_then(|owner| owner.class_info);
+            crate::inheritance::resolve_method_return_type(
+                private_owner.as_ref().unwrap_or(cls),
+                member_name,
+                ctx.file.class_loader,
+            )
         } else {
             crate::inheritance::resolve_property_read_type(
                 cls,

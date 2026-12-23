@@ -433,6 +433,11 @@ impl Backend {
                     subject_text: subject_text.as_str(source),
                     is_static: *is_static,
                     docblock_ref: *docblock_ref,
+                    member: crate::inheritance::AccessedMember::of(
+                        member_name,
+                        *is_method_call,
+                        *is_static,
+                    ),
                 };
                 let (hierarchy, declaration_scope) =
                     self.resolve_member_access_scopes(uri, receiver, span_start, member_name, mode);

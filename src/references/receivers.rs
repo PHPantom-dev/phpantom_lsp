@@ -17,7 +17,8 @@ use std::cell::OnceCell;
 use tower_lsp_server::gen_lsp_types::Range;
 
 use crate::atom::Atom;
-use crate::class_lookup::Fqn;
+use crate::class_lookup::{Fqn, find_class_at_offset};
+use crate::inheritance::{AccessedMember, private_member_scope};
 use crate::references::MemberRefKind;
 use crate::references::member_scope::{AccessReceiver, MemberScope};
 use crate::symbol_map::SymbolMap;
@@ -145,6 +146,7 @@ impl Backend {
             subject_text,
             is_static,
             docblock_ref,
+            member,
         } = receiver;
         if let Some(service) = subject_text.strip_prefix('@')
             && ctx
@@ -207,7 +209,20 @@ impl Backend {
             DocblockMemberRef::FormCallback => {
                 crate::drupal::forms::form_callback_class_names(fqns, &class_loader)
             }
-            _ => fqns,
+            _ => {
+                // Code of a parent class reaches its own private members on
+                // a subclass.
+                let current_class = find_class_at_offset(&ctx.classes, access_offset);
+                for fqn in &mut fqns {
+                    if let Some(class) = class_loader(Fqn::new(fqn))
+                        && let Some(scope) =
+                            private_member_scope(&class, member, current_class, &class_loader)
+                    {
+                        *fqn = scope.fqn().to_string();
+                    }
+                }
+                fqns
+            }
         }
     }
 
@@ -291,6 +306,8 @@ impl Backend {
                 };
                 let span = &symbol_map.spans[span_index];
                 let SymbolKind::MemberAccess {
+                    member_name,
+                    is_method_call,
                     is_static,
                     docblock_ref,
                     ..
@@ -307,6 +324,7 @@ impl Backend {
                         subject_text: &subject_text,
                         is_static: *is_static,
                         docblock_ref: *docblock_ref,
+                        member: AccessedMember::of(member_name, *is_method_call, *is_static),
                     },
                     file_ctx,
                     span.start,
@@ -548,6 +566,8 @@ impl Backend {
                 let span = &symbol_map.spans[span_index];
                 let SymbolKind::MemberAccess {
                     subject_text,
+                    member_name,
+                    is_method_call,
                     is_static,
                     docblock_ref,
                     ..
@@ -561,6 +581,7 @@ impl Backend {
                             subject_text: subject_text.as_str(source),
                             is_static: *is_static,
                             docblock_ref: *docblock_ref,
+                            member: AccessedMember::of(member_name, *is_method_call, *is_static),
                         },
                         &file_ctx,
                         span.start,

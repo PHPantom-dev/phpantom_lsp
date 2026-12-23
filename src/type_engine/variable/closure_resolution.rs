@@ -755,20 +755,37 @@ fn closure_this_from_receiver(
             ctx.file.class_loader,
             ctx.resolved_class_cache,
         );
-        if let Some(method) = resolved.get_method(method_name)
+        let declaring = private_method_owner(cls, method_name, false, ctx);
+        let declaring = declaring.as_ref().unwrap_or(&resolved);
+        if let Some(method) = declaring.get_method(method_name)
             && let Some(result) = closure_this_from_method_params(
-                method,
-                arg_idx,
-                Some(&resolved),
-                binding,
-                args,
-                ctx,
+                method, arg_idx, declaring, &resolved, binding, args, ctx,
             )
         {
             ResolvedType::extend_unique(bound.get_or_insert_default(), result);
         }
     }
     bound
+}
+
+/// The enclosing class, when a call to `method_name` on `class` reaches a
+/// private method of it (see [`private_member_owner`]).
+///
+/// [`private_member_owner`]: crate::inheritance::private_member_owner
+fn private_method_owner(
+    class: &ClassInfo,
+    method_name: &str,
+    through_class: bool,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Arc<ClassInfo>> {
+    crate::inheritance::private_member_owner(
+        class,
+        crate::inheritance::AccessedMember::method(method_name, through_class),
+        ctx.current_class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    )?
+    .class_info
 }
 
 /// How a call's receiver binds the `static` and `$this` a callee's
@@ -873,11 +890,14 @@ fn closure_this_from_static_owner(
         ctx.file.class_loader,
         ctx.resolved_class_cache,
     );
-    let method = resolved.get_method(method_name)?;
+    let declaring = private_method_owner(owner, method_name, true, ctx);
+    let declaring = declaring.as_ref().unwrap_or(&resolved);
+    let method = declaring.get_method(method_name)?;
     closure_this_from_method_params(
         method,
         arg_idx,
-        Some(&resolved),
+        declaring,
+        &resolved,
         ReceiverBinding::Fixed,
         args,
         ctx,
@@ -922,7 +942,9 @@ impl<'a, 'b> CallArgsText<'a, 'b> {
 }
 
 /// Extract `closure_this_type` from the method parameter that argument
-/// `arg_idx` fills and resolve it to the classes it names.
+/// `arg_idx` fills and resolve it to the classes it names.  `declaring` is
+/// the class the method was found on and `receiver` the one it is called
+/// on; they differ for a private method called on a subclass.
 ///
 /// A type naming the method's templates (`@param-closure-this T`) reads
 /// them as the call binds them, and a conditional one is decided by the
@@ -930,7 +952,8 @@ impl<'a, 'b> CallArgsText<'a, 'b> {
 fn closure_this_from_method_params(
     method: &MethodInfo,
     arg_idx: usize,
-    owner: Option<&Arc<ClassInfo>>,
+    declaring: &Arc<ClassInfo>,
+    receiver: &Arc<ClassInfo>,
     binding: ReceiverBinding,
     args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
@@ -939,10 +962,9 @@ fn closure_this_from_method_params(
     let declared = param.closure_this_type.as_ref()?;
     let mut php_type = Cow::Borrowed(declared);
     let mut subs = HashMap::new();
-    if let Some(owner) = owner
-        && !method.template_params().is_empty()
-    {
-        subs = crate::Backend::build_method_template_subs(owner, &method.name, &args.each(), ctx);
+    if !method.template_params().is_empty() {
+        subs =
+            crate::Backend::build_method_template_subs(declaring, &method.name, &args.each(), ctx);
         if !subs.is_empty() {
             php_type = Cow::Owned(php_type.substitute(&subs));
         }
@@ -969,7 +991,7 @@ fn closure_this_from_method_params(
                 None,
                 crate::type_engine::type_ops::conditional::ConditionalClassContext {
                     calling: ctx.current_class.map(|c| c.fqn().as_str()),
-                    declaring: owner.map(|o| o.fqn().as_str()),
+                    declaring: Some(declaring.fqn().as_str()),
                     written_class: Some(&|name: &str| ctx.written_names().resolve_class(name)),
                     namespace: method.default_namespace(),
                 },
@@ -978,7 +1000,7 @@ fn closure_this_from_method_params(
             ),
         );
     }
-    resolve_closure_this_type(&php_type, owner, binding, ctx)
+    resolve_closure_this_type(&php_type, Some(receiver), binding, ctx)
 }
 
 /// Resolve a `@param-closure-this` type to the classes it names: one,

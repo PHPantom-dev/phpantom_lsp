@@ -6,6 +6,7 @@
 use super::literals::resolve_hint_keywords;
 use super::*;
 use crate::class_lookup::{Fqn, is_self_or_static};
+use crate::inheritance::{AccessedMember, private_member_owner};
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
@@ -432,6 +433,25 @@ impl Backend {
                 continue;
             }
 
+            // Code of a parent class calls its own private method on a
+            // subclass.  `static` still names the receiver.
+            let private_owner = private_member_owner(
+                &owner,
+                AccessedMember::method(method_name, false),
+                ctx.current_class,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            let receiver = rt;
+            let called_class = Arc::clone(&owner);
+            let (rt, owner) = match &private_owner {
+                Some(private) => match &private.class_info {
+                    Some(declaring) => (private, Arc::clone(declaring)),
+                    None => (rt, owner),
+                },
+                None => (rt, owner),
+            };
+
             // Extract class-level generic type arguments from the
             // resolved type string (e.g. `Collection<Product>` →
             // `[Product]`) so we can substitute class-level
@@ -501,7 +521,10 @@ impl Backend {
                         &written,
                         ctx,
                     );
-                    if let Some(substituted) = substituted {
+                    if let Some(mut substituted) = substituted {
+                        if private_owner.is_some() {
+                            substituted = substituted.replace_bare_self_with(&rt.type_string);
+                        }
                         // Resolve self/static/parent keywords to
                         // concrete class names so that downstream
                         // consumers see real FQNs, not keywords.
@@ -513,27 +536,37 @@ impl Backend {
                             substituted,
                             &owner,
                             ctx.file.class_loader,
-                            |s| match &rt.type_string.kind() {
-                                TypeKind::Generic(_) => s.replace_self_with_type(&rt.type_string),
+                            |s| match &receiver.type_string.kind() {
+                                TypeKind::Generic(_) => {
+                                    s.replace_self_with_type(&receiver.type_string)
+                                }
                                 // `static` on an intersection receiver is
                                 // the whole intersection.
-                                TypeKind::Intersection(_) => {
-                                    s.replace_self_over_type(&owner.fqn(), &rt.type_string)
-                                }
+                                TypeKind::Intersection(_) => s.replace_self_over_type(
+                                    &called_class.fqn(),
+                                    &receiver.type_string,
+                                ),
                                 // A receiver typed by a template is whichever
                                 // class the template stands for.
-                                _ if rt.type_string.as_template_param().is_some() => {
-                                    s.replace_self_exact(&owner.fqn(), &rt.type_string)
+                                _ if receiver.type_string.as_template_param().is_some() => {
+                                    s.replace_self_exact(&called_class.fqn(), &receiver.type_string)
                                 }
-                                _ => match open_static_class(base, &rt.type_string, &owner, ctx) {
-                                    Some(open) => s.replace_self_bound(&owner.fqn(), Some(&open)),
+                                _ => match open_static_class(
+                                    base,
+                                    &receiver.type_string,
+                                    &called_class,
+                                    ctx,
+                                ) {
+                                    Some(open) => {
+                                        s.replace_self_bound(&called_class.fqn(), Some(&open))
+                                    }
                                     // `new Foo` is exactly its class; any
                                     // other receiver may be a subclass that
                                     // redeclares a `static::NAME` constant.
                                     None if builds_new_object(base) => {
-                                        s.replace_self_bound(&owner.fqn(), None)
+                                        s.replace_self_bound(&called_class.fqn(), None)
                                     }
-                                    None => s.replace_self_declared(&owner.fqn()),
+                                    None => s.replace_self_declared(&called_class.fqn()),
                                 },
                             },
                         ));
@@ -561,6 +594,8 @@ impl Backend {
                 if let Some(ref mut hint_out) = return_type_hint_out {
                     **hint_out = Some(date_return_type);
                 }
+            } else if private_owner.is_some() && returns_late_static_bound(&owner, method_name) {
+                ClassInfo::push_unique_arc(&mut results, called_class);
             } else {
                 // Dedup by class name: a union receiver whose members
                 // all declare the same return type (e.g. a fluent
@@ -628,6 +663,17 @@ impl Backend {
         if all_owners.len() > 1 {
             let mut union_results: Vec<Arc<ClassInfo>> = Vec::new();
             for owner in &all_owners {
+                let private_owner = private_static_owner(owner, method_name, ctx);
+                if private_owner.is_some()
+                    && returns_late_static_bound(
+                        private_owner.as_ref().unwrap_or(owner),
+                        method_name,
+                    )
+                {
+                    ClassInfo::push_unique_arc(&mut union_results, Arc::clone(owner));
+                    continue;
+                }
+                let owner = private_owner.as_ref().unwrap_or(owner);
                 let split_args = split_top_level_commas(text_args);
                 let arg_refs = split_args.to_vec();
                 let template_subs =
@@ -767,7 +813,29 @@ impl Backend {
                 ctx.resolved_class_cache,
                 ctx.file.backend,
             );
-            let owner = concrete_owner.as_deref().unwrap_or(owner);
+            let owner = concrete_owner.as_ref().unwrap_or(owner);
+
+            // `Child::make()` written in a parent class calls the parent's
+            // own private method, with `static` standing for `Child`.
+            let private_owner = private_static_owner(owner, method_name, ctx);
+            if let Some(private) = &private_owner
+                && returns_late_static_bound(private, method_name)
+            {
+                if let Some(ref mut hint_out) = return_type_hint_out {
+                    let open = forwards_static
+                        && !owner.is_final_for_types()
+                        && owner.kind != ClassLikeKind::Enum;
+                    let called = owner.fqn();
+                    **hint_out = private
+                        .get_method_ci(method_name)
+                        .and_then(|method| method.return_type.as_ref())
+                        .map(|ret| {
+                            ret.replace_self_bound(&called, open.then_some(called.as_str()))
+                        });
+                }
+                return vec![Arc::clone(owner)];
+            }
+            let owner = private_owner.as_ref().unwrap_or(owner);
 
             // Fully resolve the owner so post-resolution patches
             // (e.g. Laravel facade return-type corrections) and
@@ -1555,6 +1623,23 @@ fn builds_new_object(base: &SubjectExpr) -> bool {
         }
         _ => false,
     }
+}
+
+/// The class declaring the private method a `Class::method()` call written in
+/// a parent of `owner` reaches (see [`private_member_owner`]).
+fn private_static_owner(
+    owner: &ClassInfo,
+    method_name: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Arc<ClassInfo>> {
+    private_member_owner(
+        owner,
+        AccessedMember::method(method_name, true),
+        ctx.current_class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    )?
+    .class_info
 }
 
 /// The return type a call to `m`, declared on `owner`, hands on as its hint:

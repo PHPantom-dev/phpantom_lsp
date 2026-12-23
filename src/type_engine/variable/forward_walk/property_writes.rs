@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::Fqn;
+use crate::inheritance::AccessedMember;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
 use crate::types::{ClassInfo, ResolvedType};
@@ -209,7 +210,7 @@ fn written_property_declaration(
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Arc<crate::types::PropertyInfo>> {
-    let (owners, name): (Vec<Arc<crate::types::ClassInfo>>, &str) = match target {
+    let (owners, member, name) = match target {
         Expression::Access(Access::Property(PropertyAccess {
             object, property, ..
         }))
@@ -229,18 +230,24 @@ fn written_property_declaration(
                 }
                 _ => ResolvedType::into_arced_classes(resolve_rhs_with_scope(object, scope, ctx)),
             };
-            (owners, bytes_to_str(ident.value))
+            let name = bytes_to_str(ident.value);
+            (owners, AccessedMember::property(name, false), name)
         }
         Expression::Access(Access::StaticProperty(sp)) => {
             let Variable::Direct(dv) = &sp.property else {
                 return None;
             };
             let owner = ctx.written_names().static_receiver_class(sp.class)?;
-            (vec![owner], bytes_to_str(dv.name).trim_start_matches('$'))
+            let name = bytes_to_str(dv.name).trim_start_matches('$');
+            (vec![owner], AccessedMember::property(name, true), name)
         }
         _ => return None,
     };
     owners.iter().find_map(|owner| {
+        let private_owner = ctx
+            .private_member_owner(owner, member)
+            .and_then(|private| private.class_info);
+        let owner = private_owner.as_ref().unwrap_or(owner);
         if let Some(found) = owner.properties.iter().find(|p| p.name == name) {
             return Some(Arc::clone(found));
         }
@@ -542,6 +549,11 @@ pub(super) fn property_write_dispatches_to_magic_set(
     };
     let prop_name = bytes_to_str(ident.value);
     let is_magic = |cls: &ClassInfo| {
+        // A parent class writes its own private property on a subclass.
+        let member = AccessedMember::property(prop_name, false);
+        if ctx.private_member_owner(cls, member).is_some() {
+            return false;
+        }
         crate::virtual_members::property_write_is_magic(
             cls,
             prop_name,

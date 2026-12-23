@@ -82,7 +82,7 @@ use super::member_lookup::{MemberKind, declared_member, declared_property, displ
 use super::readonly_writes::holds_an_array;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
-use crate::inheritance::{ancestors, private_member_scope};
+use crate::inheritance::ancestors;
 use crate::symbol_map::PropertyUse;
 use crate::types::{ClassInfo, ClassLikeKind, PropertyInfo, Visibility};
 
@@ -330,29 +330,6 @@ fn judge_branch(
         }),
         verdict => verdict,
     }
-}
-
-/// Whether the access reaches a private member of the class it is written
-/// in, which `merged`, a subclass of that class, does not carry.
-///
-/// A constant is left out: PHP looks one up on the class the access names,
-/// and a private constant is not inherited.
-pub(super) fn reaches_private_member_of_scope(
-    merged: &ClassInfo,
-    member_name: &str,
-    is_static: bool,
-    is_method_call: bool,
-    current_class: Option<&ClassInfo>,
-    class_loader: &ResolvedClassLoader<'_>,
-) -> bool {
-    private_member_scope(merged, current_class, class_loader, |scope| {
-        declared_member(scope, member_name, is_static, is_method_call).is_some_and(
-            |(visibility, kind)| {
-                visibility == Visibility::Private && !matches!(kind, MemberKind::Constant)
-            },
-        )
-    })
-    .is_some()
 }
 
 /// Whether a write used as `usage` is one PHP checks the set-visibility of

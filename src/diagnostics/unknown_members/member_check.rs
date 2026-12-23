@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
+use crate::inheritance::{AccessedMember, private_member_scope};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
@@ -16,9 +17,7 @@ use super::super::member_lookup::{
     display_owner_name, has_magic_method_for_access, has_unloadable_ancestor, member_exists,
     member_exists_relaxed, member_is_public, restricts_writes,
 };
-use super::super::member_visibility::{
-    INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message, reaches_private_member_of_scope,
-};
+use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
 use super::access::MemberAccessSite;
 use super::{
     MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, SUBTYPE_MEMBER_CODE, UNKNOWN_MEMBER_CODE,
@@ -229,19 +228,16 @@ impl UnknownMemberPass<'_> {
         ))
     }
 
-    /// Whether the access is written in a parent of `class` and names a
+    /// Whether the access is written in a parent of `class` and reaches a
     /// private member that parent declares.
     fn reaches_own_private_member(&self, access: &MemberAccessSite, class: &ClassInfo) -> bool {
         // Drupal calls a callback from outside every class.
-        !access.drupal_callback
-            && reaches_private_member_of_scope(
-                class,
-                access.member_name,
-                access.is_static,
-                access.is_method_call,
-                access.current_class,
-                self.class_loader(),
-            )
+        if access.drupal_callback {
+            return false;
+        }
+        let member =
+            AccessedMember::of(access.member_name, access.is_method_call, access.is_static);
+        private_member_scope(class, member, access.current_class, self.class_loader()).is_some()
     }
 
     /// Emit an access diagnostic when the member exists but the calling
@@ -387,6 +383,16 @@ impl UnknownMemberPass<'_> {
             })
             .collect();
 
+        // ── The calling class's own private member ──────────────────
+        // Code of a parent class sees its private members on an instance
+        // of a subclass, whatever the subclass declares or answers for.
+        if resolved_classes
+            .iter()
+            .any(|c| self.reaches_own_private_member(access, c))
+        {
+            return (MemberCheckResult::Ok, diagnostics);
+        }
+
         // ── A write PHP rejects whatever `__get` answers for ────────
         if is_write && self.push_inaccessible_member(access, &resolved_classes, &mut diagnostics) {
             return (MemberCheckResult::Ok, diagnostics);
@@ -454,16 +460,6 @@ impl UnknownMemberPass<'_> {
                 )))
         {
             return (MemberCheckResult::MagicFallback, diagnostics);
-        }
-
-        // ── The calling class's own private member ──────────────────
-        // Code of a parent class sees its private members on an instance
-        // of a subclass, where the inheritance merge drops them.
-        if resolved_classes
-            .iter()
-            .any(|c| self.reaches_own_private_member(access, c))
-        {
-            return (MemberCheckResult::Ok, diagnostics);
         }
 
         // ── A parent's private member is unreachable, not missing ──

@@ -69,6 +69,7 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset, is_subtype_of};
 use crate::hover::{MemberKindForOrigin, find_declaring_class};
+use crate::inheritance::{AccessedMember, with_private_member_owners};
 use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind, is_array_like_name};
 use crate::symbol_map::{PropertyUse, SymbolKind};
@@ -315,6 +316,14 @@ impl Backend {
             else {
                 continue;
             };
+
+            let receivers = with_private_member_owners(
+                receivers,
+                AccessedMember::property(member_name, false),
+                current_class,
+                class_loader,
+                Some(&self.resolved_class_cache),
+            );
 
             // Every branch of a union has to be invalid before the write
             // is: a value that could hold the branch where the property

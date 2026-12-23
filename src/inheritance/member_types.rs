@@ -1,10 +1,10 @@
 //! Reading one member's type through the inheritance chain.
 
-use crate::class_lookup::{ResolvedClassLoader, is_subtype_of};
+use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
 
-use super::{build_generic_subs, extract_generic_args_from_ancestor, fill_template_bounds};
+use super::{AccessedMember, private_member_owner};
 
 /// Look up a method's return type through the inheritance chain.
 ///
@@ -170,14 +170,22 @@ fn property_type_hint_in(
 ///
 /// Outside the scope that may see a protected or private property, PHP
 /// does not read it: it calls `__get` when the class has one, and the
-/// read is whatever `__get` returns.  Only then does this differ from
-/// [`resolve_property_type_hint`].
+/// read is whatever `__get` returns.  Inside a parent of `class`, PHP reads
+/// that parent's own private property (see [`private_member_owner`]).
+/// Everywhere else this is [`resolve_property_type_hint`].
 pub(crate) fn resolve_property_read_type(
     class: &ClassInfo,
     prop_name: &str,
     current_class: Option<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let member = AccessedMember::property(prop_name, false);
+    if let Some(owner) = private_member_owner(class, member, current_class, class_loader, cache)
+        .and_then(|owner| owner.class_info)
+    {
+        return resolve_property_type_hint(&owner, prop_name, class_loader);
+    }
     // A public property, which is nearly every read, and a read from
     // inside the class itself, which covers `$this->prop`, are settled
     // without assembling the hierarchy.
@@ -189,24 +197,12 @@ pub(crate) fn resolve_property_read_type(
     if reaches_directly {
         return resolve_property_type_hint(class, prop_name, class_loader);
     }
-    let cache = crate::virtual_members::active_resolved_class_cache();
     let merged =
         crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
     let mut named = merged
         .properties
         .iter()
         .filter(|p| p.name == prop_name && !p.is_static);
-    if named.clone().next().is_none()
-        && let Some(scope) = private_member_scope(class, current_class, class_loader, |scope| {
-            scope
-                .properties
-                .iter()
-                .any(|p| p.name == prop_name && !p.is_static && p.visibility == Visibility::Private)
-        })
-    {
-        let hint = resolve_property_type_hint(scope, prop_name, class_loader)?;
-        return Some(bind_ancestor_templates(hint, class, scope, class_loader));
-    }
     if let Some(property) = named.clone().find(|p| !p.is_virtual)
         && property.visibility != Visibility::Public
         && merged.get_method_ci("__get").is_some()
@@ -232,45 +228,20 @@ pub(crate) fn resolve_property_read_type(
     property_type_hint_in(class, &merged, prop_name)
 }
 
-/// `current_class`, when it is an ancestor of `class` and `declares` finds
-/// the accessed private member on it.
-///
-/// PHP looks a private member up in the class the access is written in, so
-/// code of a parent class reaches its own private members on an instance of
-/// a subclass, whose assembled form does not carry them.
-pub(crate) fn private_member_scope<'a>(
+/// The type a static read of `prop_name` on `class` (`Foo::$bar`) yields
+/// when the read is written in `current_class`.
+pub(crate) fn resolve_static_property_read_type(
     class: &ClassInfo,
-    current_class: Option<&'a ClassInfo>,
+    prop_name: &str,
+    current_class: Option<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
-    declares: impl Fn(&ClassInfo) -> bool,
-) -> Option<&'a ClassInfo> {
-    current_class.filter(|scope| {
-        declares(scope)
-            && scope.fqn() != class.fqn()
-            && is_subtype_of(class, &scope.fqn(), class_loader)
-    })
-}
-
-/// Put what `class` binds the templates of its ancestor `ancestor` to in
-/// place of them in `ty`, a type `ancestor` declares.
-fn bind_ancestor_templates(
-    ty: PhpType,
-    class: &ClassInfo,
-    ancestor: &ClassInfo,
-    class_loader: &ResolvedClassLoader<'_>,
-) -> PhpType {
-    if ancestor.template_params.is_empty() {
-        return ty;
-    }
-    let args = extract_generic_args_from_ancestor(
-        &PhpType::named(class.fqn()),
-        &ancestor.fqn(),
-        class_loader,
-    )
-    .unwrap_or_default();
-    let mut subs = build_generic_subs(ancestor, &args);
-    fill_template_bounds(ancestor, &mut subs);
-    ty.substitute(&subs)
+) -> Option<PhpType> {
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let member = AccessedMember::property(prop_name, true);
+    let private_owner = private_member_owner(class, member, current_class, class_loader, cache)
+        .and_then(|owner| owner.class_info);
+    let owner = private_owner.as_deref().unwrap_or(class);
+    resolve_property_type_hint(owner, prop_name, class_loader)
 }
 
 /// Replace `self`/`static`/`$this` references in a property type with

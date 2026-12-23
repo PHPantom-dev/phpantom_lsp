@@ -273,6 +273,26 @@ impl Backend {
                 Some(&self.resolved_class_cache),
             );
         }
+        // A constant is never reached this way, and an access that may be
+        // either a method or a property is looked up as each in turn.
+        let is_method = match mctx.access_hint {
+            MemberAccessHint::MethodCall | MemberAccessHint::Unknown => Some(true),
+            MemberAccessHint::PropertyAccess => Some(false),
+            MemberAccessHint::ConstantAccess => None,
+        };
+        if let Some(is_method) = is_method {
+            candidates = crate::inheritance::with_private_member_owners(
+                candidates,
+                crate::inheritance::AccessedMember::of(
+                    mctx.member_name,
+                    is_method,
+                    mctx.access_kind == AccessKind::DoubleColon,
+                ),
+                crate::class_lookup::find_class_at_offset(&ctx.classes, cursor_offset),
+                class_loader,
+                Some(&self.resolved_class_cache),
+            );
+        }
         let first = candidates.first()?;
 
         let lookup = MemberLookup {

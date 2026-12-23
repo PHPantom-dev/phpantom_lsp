@@ -11,6 +11,7 @@ use super::*;
 use std::collections::HashMap;
 
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
+use crate::inheritance::AccessedMember;
 use crate::inheritance::ancestry::find_declaring_ancestor;
 use crate::laravel::custom_builder_fqn;
 use crate::names::resolve_to_fqn;
@@ -135,6 +136,8 @@ pub(crate) struct AccessReceiver<'a> {
     pub(crate) subject_text: &'a str,
     pub(crate) is_static: bool,
     pub(crate) docblock_ref: DocblockMemberRef,
+    /// The member the access names.
+    pub(crate) member: AccessedMember<'a>,
 }
 
 impl Backend {
@@ -281,6 +284,7 @@ impl Backend {
                         subject_text: subject_text.as_str(source),
                         is_static: *is_static,
                         docblock_ref: *docblock_ref,
+                        member: AccessedMember::of(member_name, true, *is_static),
                     },
                     span_start,
                     member_name,
@@ -401,6 +405,7 @@ impl Backend {
                 subject_text,
                 member_name,
                 is_static,
+                is_method_call,
                 docblock_ref,
                 ..
             } => {
@@ -412,6 +417,7 @@ impl Backend {
                         subject_text: subject_text.as_str(source),
                         is_static: *is_static,
                         docblock_ref: *docblock_ref,
+                        member: AccessedMember::of(member_name, *is_method_call, *is_static),
                     },
                     span_start,
                     member_name,
