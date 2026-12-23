@@ -419,7 +419,7 @@ impl ScopeState {
             if let Some(ref rt_cls) = rt.class_info {
                 for existing in entry.iter_mut() {
                     if let Some(ref ex_cls) = existing.class_info
-                        && ex_cls.name == rt_cls.name
+                        && ex_cls.fqn() == rt_cls.fqn()
                     {
                         // Same class.  If the incoming type is
                         // broader, adopt it.  If neither spelling

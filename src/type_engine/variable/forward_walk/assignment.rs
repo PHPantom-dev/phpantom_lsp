@@ -1,5 +1,7 @@
 use super::*;
 
+use std::collections::HashMap;
+
 use mago_span::HasSpan;
 
 use crate::atom::{Atom, atom, bytes_to_str};
@@ -227,7 +229,12 @@ pub(crate) fn resolve_var_docblock_type(php_type: &PhpType, ctx: &ForwardWalkCtx
     let marked = ctx
         .template_markers
         .as_ref()
-        .map(|m| php_type.substitute(m));
+        .map(|m| (php_type.substitute(m), m))
+        .filter(|(marked, _)| marked != php_type)
+        // The markers' bounds are resolved already, which the leading `\`
+        // says to the pass below: read as written, `App\Pen` would get the
+        // enclosing namespace in front of it a second time.
+        .map(|(_, markers)| php_type.substitute(&fully_qualified_markers(markers)));
     let marked = marked.as_ref().unwrap_or(php_type);
     let resolved = ctx
         .written_names()
@@ -253,6 +260,18 @@ pub(crate) fn resolve_var_docblock_type(php_type: &PhpType, ctx: &ForwardWalkCtx
         &ctx.as_resolution_ctx(),
     )
     .unwrap_or(resolved)
+}
+
+/// `markers` with every class name in them spelled with its leading `\`.
+fn fully_qualified_markers(markers: &HashMap<String, PhpType>) -> HashMap<String, PhpType> {
+    let qualify = |name: &str| match name.starts_with('\\') {
+        true => name.to_string(),
+        false => format!("\\{name}"),
+    };
+    markers
+        .iter()
+        .map(|(name, marker)| (name.clone(), marker.resolve_names(&qualify)))
+        .collect()
 }
 
 /// Process assignment expressions, updating the scope.

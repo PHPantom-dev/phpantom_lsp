@@ -366,7 +366,10 @@ fn intersect_with_unloadable(
 
 /// The class `ty` names when it resolved to no class, or `None` when it
 /// resolved or is not a class name at all.
-fn unloadable_check_target<'t>(ty: &'t PhpType, resolved: &[Arc<ClassInfo>]) -> Option<&'t str> {
+pub(super) fn unloadable_check_target<'t>(
+    ty: &'t PhpType,
+    resolved: &[Arc<ClassInfo>],
+) -> Option<&'t str> {
     if !resolved.is_empty() || ty.is_keyword() {
         return None;
     }

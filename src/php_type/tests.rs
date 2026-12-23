@@ -2795,6 +2795,24 @@ fn equivalent_nullable_vs_three_member_union_not_equal() {
 }
 
 #[test]
+fn equivalent_tells_qualified_classes_sharing_a_short_name_apart() {
+    for (a, b) in [
+        ("App\\Pen", "Lib\\Pen"),
+        ("App\\Pen|null", "null|Lib\\Pen"),
+        ("App\\Pen|Ink", "Ink|Lib\\Pen"),
+        ("Collection<App\\Pen>", "Collection<Lib\\Pen>"),
+    ] {
+        assert!(
+            !PhpType::parse(a).equivalent(&PhpType::parse(b)),
+            "{a} and {b}"
+        );
+    }
+    let a = PhpType::parse("App\\Pen|Lib\\Pen");
+    let b = PhpType::parse("Lib\\Pen|\\App\\Pen");
+    assert!(a.equivalent(&b));
+}
+
+#[test]
 fn equivalent_different_types() {
     let a = PhpType::named(atom("User"));
     let b = PhpType::named(atom("Post"));

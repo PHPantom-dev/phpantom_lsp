@@ -8,6 +8,33 @@ use super::*;
 /// builds a set of its members rather than scanning them.
 const UNION_SET_FROM_LEN: usize = 8;
 
+/// Whether two names may stand for one class.  A name without a namespace
+/// may be the short spelling of a qualified one, but two qualified names
+/// that differ are two classes.
+fn same_class_name(a: &str, b: &str) -> bool {
+    let a = a.trim_start_matches('\\');
+    let b = b.trim_start_matches('\\');
+    if a.contains('\\') && b.contains('\\') {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        PhpType::short_name_of(a) == PhpType::short_name_of(b)
+    }
+}
+
+/// `members` with their shortened display form, sorted by it, and by the
+/// full one where members share it.
+fn by_short_form(members: &[PhpType]) -> Vec<(String, &PhpType)> {
+    let full = |member: &PhpType| member.to_string().trim_start_matches('\\').to_string();
+    let mut keyed: Vec<(String, &PhpType)> = members
+        .iter()
+        .map(|member| (member.shorten().to_string(), member))
+        .collect();
+    keyed.sort_unstable_by(|(x_short, x), (y_short, y)| {
+        x_short.cmp(y_short).then_with(|| full(x).cmp(&full(y)))
+    });
+    keyed
+}
+
 impl PhpType {
     pub fn equivalent(&self, other: &PhpType) -> bool {
         if self == other {
@@ -49,7 +76,7 @@ impl PhpType {
         if self.as_enum_case().is_some() || other.as_enum_case().is_some() {
             return match (self.as_enum_case(), other.as_enum_case()) {
                 (Some((a_enum, a_case)), Some((b_enum, b_case))) => {
-                    a_case == b_case && Self::short_name_of(a_enum) == Self::short_name_of(b_enum)
+                    a_case == b_case && same_class_name(a_enum, b_enum)
                 }
                 _ => false,
             };
@@ -60,9 +87,7 @@ impl PhpType {
             return false;
         }
         match (self.kind(), other.kind()) {
-            (TypeKind::Named(a), TypeKind::Named(b)) => {
-                Self::short_name_of(a) == Self::short_name_of(b)
-            }
+            (TypeKind::Named(a), TypeKind::Named(b)) => same_class_name(a, b),
             (TypeKind::Nullable(a), TypeKind::Nullable(b)) => a.equivalent(b),
             // `?X` is equivalent to `X|null` — normalise Nullable to a
             // two-element Union before comparing so that both notations
@@ -77,16 +102,16 @@ impl PhpType {
                 if a.len() != b.len() {
                     return false;
                 }
-                // Sort both sides by their shortened display form so
-                // that `Foo|null` matches `null|Foo`.
-                let mut sa: Vec<String> = a.iter().map(|t| t.shorten().to_string()).collect();
-                let mut sb: Vec<String> = b.iter().map(|t| t.shorten().to_string()).collect();
-                sa.sort_unstable();
-                sb.sort_unstable();
-                sa == sb
+                // Pair both sides up by their shortened display form so
+                // that `Foo|null` matches `null|Foo`, then compare the
+                // pairs, as two classes can share a short name.
+                by_short_form(a)
+                    .iter()
+                    .zip(&by_short_form(b))
+                    .all(|((x_short, x), (y_short, y))| x_short == y_short && x.equivalent(y))
             }
             (TypeKind::Generic(a), TypeKind::Generic(b)) => {
-                Self::short_name_of(&a.name) == Self::short_name_of(&b.name)
+                same_class_name(&a.name, &b.name)
                     && a.args.len() == b.args.len()
                     && a.args
                         .iter()

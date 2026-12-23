@@ -877,8 +877,15 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
                 }
             }
 
+            // A class that cannot be loaded has only its name to narrow by,
+            // which a list of loaded classes cannot hold.
             if (!assertion.negated && asserted_alternatives(&effective_type).len() > 1)
                 || is_array_refinement(&effective_type)
+                || super::unloadable_check_target(
+                    &effective_type,
+                    &super::resolve_narrowing_target(&effective_type, ctx),
+                )
+                .is_some()
             {
                 outcome
                     .asserted_whole

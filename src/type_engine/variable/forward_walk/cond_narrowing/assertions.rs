@@ -1086,9 +1086,7 @@ pub(crate) fn narrow_to_assertion(
                     Some(ctx.file.class_loader),
                 );
             } else {
-                ResolvedType::apply_narrowing(results, |classes| {
-                    condition_facts::apply_instanceof_exclusion(member, &var_ctx, classes)
-                });
+                condition_facts::exclude_instance_of(member, false, &var_ctx, results);
             }
         }
     } else if !should_exclude && is_scalar_refinement(asserted_type) {
@@ -1153,9 +1151,7 @@ pub(crate) fn narrow_to_assertion(
     } else {
         let var_ctx = build_var_ctx(target, ctx, scope_resolver);
         if should_exclude {
-            ResolvedType::apply_narrowing(results, |classes| {
-                condition_facts::apply_instanceof_exclusion(asserted_type, &var_ctx, classes)
-            });
+            condition_facts::exclude_instance_of(asserted_type, false, &var_ctx, results);
         } else {
             // A subject no instance of the asserted class could be (two
             // unrelated classes, one of them final) holds nothing on the
@@ -1171,6 +1167,11 @@ pub(crate) fn narrow_to_assertion(
             {
                 results.clear();
                 return true;
+            }
+            // A class that cannot be loaded is still a name to narrow to.
+            if checked.is_empty() {
+                condition_facts::include_instance_of(asserted_type, false, &var_ctx, results);
+                return exhaustible;
             }
             // A class the subject's one class does not implement is kept
             // beside it, which is the value being both: `Mapping` asserted
