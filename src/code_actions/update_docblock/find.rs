@@ -157,6 +157,7 @@ fn build_info_for_function_like<'a>(
             let is_variadic = p.ellipsis.is_some();
             SigParam {
                 name,
+                type_resolved: type_hint.clone(),
                 type_hint,
                 is_variadic,
             }
@@ -187,6 +188,7 @@ fn build_info_for_function_like<'a>(
         docblock_end,
         docblock_text,
         sig_params,
+        sig_return_resolved: sig_return.clone(),
         sig_return,
         doc_params,
         doc_return,
@@ -240,8 +242,10 @@ pub(super) fn parse_doc_params_from_info(info: &DocblockInfo) -> Vec<DocParam> {
             .collect::<Vec<_>>()
             .join(" ");
 
+        let type_parsed = PhpType::parse(type_str);
         results.push(DocParam {
-            type_parsed: PhpType::parse(type_str),
+            type_resolved: type_parsed.clone(),
+            type_parsed,
             type_str_raw: type_str.to_string(),
             name,
             description,
@@ -267,8 +271,10 @@ fn parse_doc_return_from_info(info: &DocblockInfo) -> Option<DocReturn> {
         let (type_str, remainder) = split_type_token(rest);
         let description = remainder.trim().to_string();
 
+        let type_parsed = PhpType::parse(type_str);
         return Some(DocReturn {
-            type_parsed: PhpType::parse(type_str),
+            type_resolved: type_parsed.clone(),
+            type_parsed,
             description,
         });
     }

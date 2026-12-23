@@ -362,7 +362,7 @@ fn build_trait_summary_body(cls: &ClassInfo) -> String {
         let native_type = prop
             .native_type_hint
             .as_ref()
-            .map(|t| format!("{} ", t))
+            .map(|t| format!("{} ", t.shorten()))
             .unwrap_or_default();
         member_lines.push(format!(
             "    public {}{}{}${};",

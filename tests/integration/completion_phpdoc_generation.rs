@@ -2260,3 +2260,33 @@ async fn on_enter_generates_static_return_for_new_static() {
         new_text
     );
 }
+
+/// A body returning the class the native hint names says nothing new,
+/// however the hint spells it; one returning another class of the same short
+/// name does.
+#[tokio::test]
+async fn return_tag_compares_the_class_a_hint_names() {
+    for (hint, value, tagged) in [
+        ("Pen", "new Pen()", None),
+        ("LibPen", "new \\Lib\\Pen()", None),
+        ("\\App\\Pen", "new Pen()", None),
+        ("Pen", "new LibPen()", Some("@return LibPen")),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///gen_class_return.php").unwrap();
+        let text = format!(
+            "<?php\nnamespace App;\n\nuse Lib\\Pen as LibPen;\nclass Pen {{}}\n/**\nfunction make(): {hint} {{\n    return {value};\n}}\n"
+        );
+        open_php(&backend, &uri, &text).await;
+        let items = complete_at(&backend, &uri, &text, 5, 3).await;
+        let item = find_docblock_item(&items).expect("a docblock is offered");
+        assert_eq!(
+            snippet_text(item).lines().find_map(|line| line
+                .strip_prefix(" * ")
+                .filter(|l| l.starts_with("@return"))),
+            tagged,
+            "{hint}, {value}: {}",
+            snippet_text(item)
+        );
+    }
+}

@@ -187,7 +187,11 @@ fn param_doc_type(
     let Some(native) = &sig.type_hint else {
         return Some(existing.type_str_raw.clone());
     };
-    if is_type_contradiction(&existing.type_parsed, native) {
+    if sig
+        .type_resolved
+        .as_ref()
+        .is_some_and(|resolved| is_type_contradiction(&existing.type_resolved, resolved))
+    {
         // Type is contradicted — try enrichment first, fall back to the
         // raw native hint.
         return Some(

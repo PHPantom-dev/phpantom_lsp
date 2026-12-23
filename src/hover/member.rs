@@ -895,7 +895,7 @@ impl Backend {
         let native_type = property
             .native_type_hint
             .as_ref()
-            .map(|t| format!("{} ", t))
+            .map(|t| format!("{} ", t.shorten()))
             .unwrap_or_default();
 
         let member_line = format!(

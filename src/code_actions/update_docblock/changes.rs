@@ -68,11 +68,14 @@ pub(super) fn analyse_body(
             .filter(|enriched| {
                 !enriched.is_void()
                     && !enriched.is_mixed()
-                    && !enriched.equivalent(sig_ret)
+                    && info
+                        .sig_return_resolved
+                        .as_ref()
+                        .is_none_or(|native| !enriched.equivalent(native))
                     && info
                         .doc_return
                         .as_ref()
-                        .is_none_or(|dr| !dr.type_parsed.equivalent(enriched))
+                        .is_none_or(|dr| !dr.type_resolved.equivalent(enriched))
             })
         }
         _ => None,
@@ -145,10 +148,10 @@ pub(super) fn check_needs_update(
     // Check for type contradictions in @param tags, and for tags that copy
     // a nullable hint without its `null`.
     for sig_param in &info.sig_params {
-        if let Some(native_type) = &sig_param.type_hint
+        if let Some(native_type) = &sig_param.type_resolved
             && let Some(doc_param) = info.doc_param(&sig_param.name)
-            && (is_type_contradiction(&doc_param.type_parsed, native_type)
-                || doc_param.type_parsed.omits_null_of(native_type))
+            && (is_type_contradiction(&doc_param.type_resolved, native_type)
+                || doc_param.type_resolved.omits_null_of(native_type))
         {
             return true;
         }
@@ -177,15 +180,15 @@ pub(super) fn check_needs_update(
     }
 
     // Check @return tag.
-    if let Some(sig_ret) = &info.sig_return
+    if let Some(sig_ret) = &info.sig_return_resolved
         && let Some(doc_ret) = &info.doc_return
     {
         // Remove `@return void` if the signature also has `: void`.
         if sig_ret.is_void() && doc_ret.type_parsed.is_void() {
             return true;
         }
-        if is_type_contradiction(&doc_ret.type_parsed, sig_ret)
-            || doc_ret.type_parsed.omits_null_of(sig_ret)
+        if is_type_contradiction(&doc_ret.type_resolved, sig_ret)
+            || doc_ret.type_resolved.omits_null_of(sig_ret)
         {
             return true;
         }
@@ -200,11 +203,10 @@ pub(super) fn check_needs_update(
 /// type. For example, docblock says `string` but native says `int` is a
 /// contradiction. But docblock says `non-empty-string` while native says
 /// `string` is a refinement (not a contradiction).
+///
+/// Both types have their class names resolved.
 pub(super) fn is_type_contradiction(doc_type: &PhpType, native_type: &PhpType) -> bool {
-    // `PhpType::equivalent` handles `?T` ↔ `T|null`, order-independent
-    // unions, and FQN shortening.  It does not do case-insensitive
-    // comparison, but PHP class names in practice come from the same
-    // source so casing matches.
+    // Handles `?T` ↔ `T|null` and unions written in another order.
     if doc_type.equivalent(native_type) {
         return false;
     }
@@ -258,9 +260,9 @@ pub(super) fn with_null(spelled: &str, ty: &PhpType) -> String {
 
 /// Check if the `@return` tag needs its type updated.
 pub(super) fn should_update_return(info: &FunctionWithDocblock) -> bool {
-    if let Some(sig_ret) = &info.sig_return
+    if let Some(sig_ret) = &info.sig_return_resolved
         && let Some(doc_ret) = &info.doc_return
-        && is_type_contradiction(&doc_ret.type_parsed, sig_ret)
+        && is_type_contradiction(&doc_ret.type_resolved, sig_ret)
     {
         return true;
     }

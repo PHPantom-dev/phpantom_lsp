@@ -15,6 +15,7 @@ use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
 use tower_lsp_server::gen_lsp_types::TextEdit;
 
+use crate::backend::file_access::ImportBlock;
 use crate::code_actions::FunctionDocblock;
 use crate::code_actions::cursor_context::FunctionLike;
 use crate::parser::with_parsed_program;
@@ -55,6 +56,35 @@ pub(in crate::code_actions::phpstan) struct TargetFunction {
     /// The `return` statement the diagnostic is on, for one reported on a
     /// statement rather than on an arrow function's expression.
     pub(in crate::code_actions::phpstan) statement: Option<ReturnStatement>,
+}
+
+/// Reads the types a function declares as the classes they name, through
+/// the imports and namespace in force where it is declared.
+pub(in crate::code_actions::phpstan) struct DeclaredTypes<'a> {
+    content: &'a str,
+    offset: u32,
+    block: ImportBlock,
+}
+
+impl<'a> DeclaredTypes<'a> {
+    pub(in crate::code_actions::phpstan) fn of(content: &'a str, target: &TargetFunction) -> Self {
+        Self {
+            content,
+            offset: target.start,
+            block: crate::Backend::import_block_in_source(content, target.start),
+        }
+    }
+
+    /// `ty`, as the declaration writes it, with its class names resolved.
+    pub(in crate::code_actions::phpstan) fn resolve(&self, ty: &PhpType) -> PhpType {
+        crate::names::qualify_declaration_type_names(
+            ty,
+            self.content,
+            self.offset,
+            self.block.namespace.as_deref(),
+            &self.block.use_map,
+        )
+    }
 }
 
 /// A `return` statement in the function a diagnostic is about.

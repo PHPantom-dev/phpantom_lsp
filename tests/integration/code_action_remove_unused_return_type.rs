@@ -371,3 +371,36 @@ class Foo {
         result
     );
 }
+
+#[test]
+fn removes_only_the_class_phpstan_names() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+namespace App;
+
+use Lib\Pen as LibPen;
+
+/** @return Pen|LibPen|\Pen */
+function foo(): Pen|LibPen|\Pen {
+    return new Pen();
+}
+"#;
+    backend.update_ast(uri, content);
+    inject_phpstan_diag(
+        &backend,
+        uri,
+        6,
+        "Function App\\foo() never returns Lib\\Pen so it can be removed from the return type.",
+        "return.unusedType",
+    );
+
+    let actions = get_code_actions_on_line(&backend, uri, content, 6);
+    let action = find_action(&actions, "Remove 'Lib\\Pen' from return type")
+        .expect("should offer remove unused type fix");
+    let resolved = resolve_action(&backend, uri, content, action);
+    let result = apply_edits(content, &extract_edits(&resolved));
+
+    assert!(result.contains("@return Pen|\\Pen */"), "{result}");
+    assert!(result.contains("foo(): Pen|\\Pen {"), "{result}");
+}

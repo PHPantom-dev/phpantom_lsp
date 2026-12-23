@@ -32,19 +32,16 @@ higher cap means the recursion is revisiting the same work.
 Fix the structure instead:
 
 - **Pre-compute and cache**, e.g. resolve classes up front so member
-  lookups never recurse into class resolution. Mago does this.
+  lookups never recurse into class resolution.
 - **Break cycles with a keyed visited set** that returns a well-defined
-  partial result, not an empty one, on re-entry. Phpactor and PHPStan both
-  do this.
+  partial result, not an empty one, on re-entry.
 - **Cache resolved expressions by identity**, so resolving a shared
-  sub-expression again is O(1). PHPStan keys by printed expression,
-  Phpactor by node identity.
+  sub-expression again is O(1).
 - **Iterate loops to a fixed point**: walk again until the types stop
-  changing, not a fixed number of times. Mago bounds the iterations by the
-  assignment dependency depth and stops early when nothing changes.
+  changing, not a fixed number of times. The assignment dependency depth
+  bounds how many iterations that can take.
 
-Mago, PHPStan, and Phpactor all use recursive walkers. Recursion is fine;
-repeating work inside it is not.
+Recursion is fine; repeating work inside it is not.
 
 ## Don't raise stack sizes to hide recursion
 

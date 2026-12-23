@@ -90,3 +90,84 @@ namespace App {{
         );
     }
 }
+
+#[test]
+fn a_join_keeps_a_global_class_beside_a_namespaced_one() {
+    for (global, namespaced) in [
+        ("new \\Pen()", "new \\App\\Pen()"),
+        ("new GlobalPen()", "new Pen()"),
+    ] {
+        for (first, second) in [(global, namespaced), (namespaced, global)] {
+            for assignment in [
+                format!("if ($flag) {{ $x = {first}; }} else {{ $x = {second}; }}"),
+                format!("$x = $flag ? {first} : {second};"),
+            ] {
+                let php = format!(
+                    r#"<?php
+namespace {{
+    class Pen {{}}
+}}
+
+namespace App {{
+    class Pen {{}}
+}}
+
+namespace App\Other {{
+    use App\Pen;
+    use Pen as GlobalPen;
+
+    function f(bool $flag): void {{
+        {assignment}
+        $held = [$x];
+        $held; // here
+    }}
+}}
+"#
+                );
+                let types = types_at_marker(&php);
+                assert!(
+                    types == ["array{\\Pen|\\App\\Pen}"] || types == ["array{\\App\\Pen|\\Pen}"],
+                    "{assignment}: {types:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_set_hook_restating_the_property_hint_takes_its_docblock_type() {
+    for (hint, expected) in [
+        ("LibBox", "Box<Ink>"),
+        ("\\Lib\\Box", "Box<Ink>"),
+        // Another class, whose values the property's docblock says nothing of.
+        ("\\Box", "Box"),
+    ] {
+        let php = format!(
+            r#"<?php
+namespace {{
+    class Box {{}}
+}}
+
+namespace Lib {{
+    class Ink {{}}
+    /** @template T */
+    class Box {{}}
+}}
+
+namespace App {{
+    use Lib\Box as LibBox;
+
+    class Drawer {{
+        /** @var LibBox<\Lib\Ink> */
+        public LibBox $box {{
+            set ({hint} $value) {{
+                $value; // here
+            }}
+        }}
+    }}
+}}
+"#
+        );
+        assert_eq!(types_at_marker(&php), [expected], "{hint}");
+    }
+}

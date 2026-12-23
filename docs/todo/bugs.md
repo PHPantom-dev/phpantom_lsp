@@ -37,26 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1169. A join of a global class and a namespaced one with its short name keeps only one
-
-**Impact: Low · Complexity: Medium**
-
-```php
-namespace App\Other;
-
-if ($flag) { $x = new \Pen(); } else { $x = new \App\Pen(); }
-$x;   // Pen, should be Pen|App\Pen
-```
-
-A resolved name carries no leading `\`, so the global `Pen` reads like the
-short spelling of `App\Pen`, and `PhpType::equivalent`
-(`src/php_type/subtype.rs`) takes the two for one class.
-
-**Fix:** have the callers that compare a name as written against a resolved
-one resolve it first, then compare names exactly. The one the test suite
-shows is `src/code_actions/phpstan/remove_unused_return_type.rs`, and the
-`equivalent_*` unit tests in `src/php_type/tests.rs` spell the short-name
-match out.
+No outstanding items.
 
 ## Array types
 

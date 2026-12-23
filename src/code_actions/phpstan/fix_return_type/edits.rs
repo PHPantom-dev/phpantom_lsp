@@ -9,7 +9,7 @@ use crate::php_type::PhpType;
 use crate::text_position::{byte_range_to_lsp_range, line_ending};
 
 use super::inference::InferredReturnType;
-use super::target::TargetFunction;
+use super::target::{DeclaredTypes, TargetFunction};
 
 // ── Edit builders ───────────────────────────────────────────────────────────
 
@@ -117,14 +117,21 @@ pub(super) struct CurrentReturnType {
     docblock: Option<PhpType>,
 }
 
-/// Read the current native return type and `@return` tag type of `target`.
+/// Read the current native return type and `@return` tag type of `target`,
+/// with their class names resolved.
 pub(super) fn read_current_return_type(
     content: &str,
     target: &TargetFunction,
 ) -> CurrentReturnType {
+    let declared = DeclaredTypes::of(content, target);
     CurrentReturnType {
-        native: target.native_return_type(content),
-        docblock: target.docblock.return_type(),
+        native: target
+            .native_return_type(content)
+            .map(|ty| declared.resolve(&ty)),
+        docblock: target
+            .docblock
+            .return_type()
+            .map(|ty| declared.resolve(&ty)),
     }
 }
 

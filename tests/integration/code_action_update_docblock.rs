@@ -1178,3 +1178,60 @@ namespace App {
         "got: {ret}"
     );
 }
+
+// ── Class names ─────────────────────────────────────────────────────────────
+
+/// The docblock the action writes for `make()`, whose tags name `doc` and
+/// whose signature names `native`.
+fn updated_for_class_names(doc: &str, native: &str) -> Option<String> {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = format!(
+        r#"<?php
+namespace Lib {{
+    class Pen {{}}
+}}
+namespace {{
+    class Pen {{}}
+}}
+namespace App {{
+    use Lib\Pen as LibPen;
+    class Pen {{}}
+    class Shop {{
+        /**
+         * @param {doc} $pen
+         * @return {doc}
+         */
+        public function make({native} $pen): {native} {{ return $pen; }}
+    }}
+}}
+"#
+    );
+    backend.update_ast(uri, &content);
+    let actions = get_code_actions_at(&backend, uri, &content, 12, 15);
+    find_action_containing(&actions, "Update docblock").map(extract_edit_text)
+}
+
+#[test]
+fn two_spellings_of_one_class_are_in_step() {
+    for (doc, native) in [
+        ("LibPen", "\\Lib\\Pen"),
+        ("\\App\\Pen", "Pen"),
+        ("Pen", "Pen"),
+    ] {
+        assert_eq!(
+            updated_for_class_names(doc, native),
+            None,
+            "{doc}, {native}"
+        );
+    }
+}
+
+#[test]
+fn another_class_of_the_same_short_name_is_corrected() {
+    for doc in ["\\Pen", "\\Lib\\Pen"] {
+        let text = updated_for_class_names(doc, "Pen").expect(doc);
+        assert!(contains_param(&text, "Pen", "$pen"), "{text}");
+        assert!(text.contains("@return Pen\n"), "{text}");
+    }
+}

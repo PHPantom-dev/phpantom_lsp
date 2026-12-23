@@ -46,7 +46,7 @@ mod message_parse;
 mod target;
 
 pub(crate) use inference::enrichment_return_type;
-pub(in crate::code_actions::phpstan) use target::{Anchor, target_function};
+pub(in crate::code_actions::phpstan) use target::{Anchor, DeclaredTypes, target_function};
 
 use tower_lsp_server::gen_lsp_types::*;
 

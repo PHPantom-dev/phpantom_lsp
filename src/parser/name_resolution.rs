@@ -87,33 +87,24 @@ fn qualify_in_place<'t>(
 }
 
 /// The native hint to record for a slot whose docblock settled on
-/// `settled` (qualified) in place of `native` (as written, `None` when the
-/// slot has none), when loading the declaration has to check what the slot
+/// `settled` in place of `native` (`None` when the slot has none), both
+/// qualified, when loading the declaration has to check what the slot
 /// holds ([`docblock_narrowing::needs_class_hierarchy`]).
 ///
-/// The hint is qualified with `resolver`, and accepts `null` when the slot
-/// `defaults_to_null`.  A slot with no hint is checked against `mixed`.
+/// The hint accepts `null` when the slot `defaults_to_null`.  A slot with
+/// no hint is checked against `mixed`.
 fn native_to_verify(
     settled: &PhpType,
     native: Option<&PhpType>,
     defaults_to_null: bool,
-    resolver: &dyn Fn(&str) -> String,
     not_a_class: &dyn Fn(&str) -> bool,
 ) -> Option<PhpType> {
-    // Qualifying a hint that names no class changes nothing.
-    let native = native.map(|native| {
-        if docblock_narrowing::hint_names_classes(native) {
-            native.resolve_names(resolver)
-        } else {
-            native.clone()
-        }
-    });
-    if !docblock_narrowing::needs_class_hierarchy(settled, native.as_ref(), not_a_class) {
+    if !docblock_narrowing::needs_class_hierarchy(settled, native, not_a_class) {
         return None;
     }
     Some(match native {
-        Some(native) if defaults_to_null => native.or_null(),
-        Some(native) => native,
+        Some(native) if defaults_to_null => native.clone().or_null(),
+        Some(native) => native.clone(),
         None => PhpType::mixed(),
     })
 }
@@ -187,7 +178,6 @@ fn qualify_param(
     resolver: &dyn Fn(&str) -> String,
     native_resolver: &dyn Fn(&str) -> String,
     scope: NameScope<'_>,
-    qualify_native: bool,
 ) {
     crate::parser::qualify_param_default(param, scope.use_map, scope.namespace);
     if let Some(qualified) = param.default_value.as_deref().and_then(|value| {
@@ -200,18 +190,12 @@ fn qualify_param(
     }) {
         param.default_value = Some(qualified);
     }
-    let native_is_effective = param.native_type_hint == param.type_hint;
-    if native_is_effective {
+    if param.native_type_hint == param.type_hint {
         qualify_in_place(&mut param.type_hint, native_resolver);
+        param.native_type_hint = param.type_hint.clone();
     } else {
         qualify_in_place(&mut param.type_hint, resolver);
-    }
-    if qualify_native {
-        if native_is_effective {
-            param.native_type_hint = param.type_hint.clone();
-        } else {
-            qualify_in_place(&mut param.native_type_hint, native_resolver);
-        }
+        qualify_in_place(&mut param.native_type_hint, native_resolver);
     }
     // `@param-closure-this` names a class the same way the rest of the
     // docblock does, so it is resolved against the declaring file's
@@ -306,15 +290,13 @@ impl Backend {
             let func_name = func.name;
             for (position, param) in func.parameters.make_mut().iter_mut().enumerate() {
                 let from_docblock = param.type_hint != param.native_type_hint;
-                qualify_param(param, &resolver, &native_resolver, scope, false);
-                // The native hint is kept as written.
+                qualify_param(param, &resolver, &native_resolver, scope);
                 if from_docblock
                     && let Some(settled) = &param.type_hint
                     && let Some(native) = native_to_verify(
                         settled,
                         param.native_type_hint.as_ref(),
                         param.defaults_to_null(),
-                        &native_resolver,
                         &not_a_class,
                     )
                 {
@@ -883,7 +865,7 @@ impl Backend {
         let (self_fqn, parent_fqn) = keyword_fqns;
         for param in method.parameters.make_mut() {
             crate::parser::qualify_param_default_keyword(param, self_fqn, parent_fqn);
-            qualify_param(param, resolver, &native_resolver, scope, true);
+            qualify_param(param, resolver, &native_resolver, scope);
         }
         // An unqualified constant left in a default is the namespace's when
         // it declares one and the global one otherwise, which only an index
@@ -936,7 +918,7 @@ impl Backend {
 
     /// Qualify the class names in each property's type hint, recording each
     /// type its docblock settled with a class the native hint does not
-    /// name.  The native hint is kept as written.
+    /// name.
     ///
     /// A native `parent` is checked as the class it names, `parent_fqn`, so
     /// a docblock naming an unrelated class gives way to it.
@@ -965,25 +947,27 @@ impl Backend {
                 continue;
             };
             let from_docblock = prop.native_type_hint.as_ref() != Some(hint);
-            let resolved = if from_docblock {
-                hint.resolve_names(resolver)
+            let (resolved, native) = if from_docblock {
+                let native = prop.native_type_hint.as_ref();
+                (
+                    hint.resolve_names(resolver),
+                    native.map(|native| native.resolve_names(native_resolver)),
+                )
             } else {
-                hint.resolve_names(native_resolver)
+                let resolved = hint.resolve_names(native_resolver);
+                (resolved.clone(), Some(resolved))
             };
-            let native_parent_named = match (prop.native_type_hint.as_ref(), parent_fqn) {
+            let native_parent_named = match (native.as_ref(), parent_fqn) {
                 (Some(native), Some(parent)) if from_docblock => {
-                    Some(native.replace_bare_parent(&format!("\\{parent}")))
+                    Some(native.replace_bare_parent(parent))
                 }
                 _ => None,
             };
             if from_docblock
                 && let Some(native) = native_to_verify(
                     &resolved,
-                    native_parent_named
-                        .as_ref()
-                        .or(prop.native_type_hint.as_ref()),
+                    native_parent_named.as_ref().or(native.as_ref()),
                     false,
-                    native_resolver,
                     &not_a_class,
                 )
             {
@@ -993,8 +977,10 @@ impl Backend {
                     native,
                 });
             }
-            if resolved != *hint {
-                Arc::make_mut(prop).type_hint = Some(resolved);
+            if resolved != *hint || native != prop.native_type_hint {
+                let prop = Arc::make_mut(prop);
+                prop.type_hint = Some(resolved);
+                prop.native_type_hint = native;
             }
         }
     }

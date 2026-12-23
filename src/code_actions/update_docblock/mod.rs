@@ -42,6 +42,8 @@ struct SigParam {
     name: String,
     /// Native type hint as a structured type, if present.
     type_hint: Option<PhpType>,
+    /// `type_hint` with its class names resolved, for comparing.
+    type_resolved: Option<PhpType>,
     /// Whether the parameter is variadic (`...$args`).
     is_variadic: bool,
 }
@@ -53,6 +55,8 @@ struct DocParam {
     type_str_raw: String,
     /// The parsed type, constructed once from `type_str_raw`.
     type_parsed: PhpType,
+    /// `type_parsed` with its class names resolved, for comparing.
+    type_resolved: PhpType,
     /// Parameter name including `$` prefix (and optional `...` prefix for variadic).
     name: String,
     /// Description text after the `$name`.
@@ -64,6 +68,8 @@ struct DocParam {
 struct DocReturn {
     /// The parsed type, constructed once from the raw tag string.
     type_parsed: PhpType,
+    /// `type_parsed` with its class names resolved, for comparing.
+    type_resolved: PhpType,
     /// Description text after the type.
     description: String,
 }
@@ -80,6 +86,8 @@ struct FunctionWithDocblock {
     sig_params: Vec<SigParam>,
     /// Return type from the signature (if any).
     sig_return: Option<PhpType>,
+    /// `sig_return` with its class names resolved, for comparing.
+    sig_return_resolved: Option<PhpType>,
     /// `@param` tags from the docblock.
     doc_params: Vec<DocParam>,
     /// `@return` tag from the docblock (if any).
@@ -102,6 +110,21 @@ impl DocParam {
 }
 
 impl FunctionWithDocblock {
+    /// Resolve the class names of every type the signature and the docblock
+    /// write, so that two spellings of one class compare as that class.
+    fn resolve_types(&mut self, resolve: impl Fn(&PhpType) -> PhpType) {
+        for param in &mut self.sig_params {
+            param.type_resolved = param.type_hint.as_ref().map(&resolve);
+        }
+        self.sig_return_resolved = self.sig_return.as_ref().map(&resolve);
+        for param in &mut self.doc_params {
+            param.type_resolved = resolve(&param.type_parsed);
+        }
+        if let Some(doc_return) = &mut self.doc_return {
+            doc_return.type_resolved = resolve(&doc_return.type_parsed);
+        }
+    }
+
     /// The `@param` tag documenting the signature parameter `name`.
     fn doc_param(&self, name: &str) -> Option<&DocParam> {
         self.doc_params.iter().find(|dp| dp.bare_name() == name)
@@ -148,12 +171,22 @@ impl Backend {
                     cursor_offset,
                 )
             });
-        let info = match info {
+        let mut info = match info {
             Some(info) => info,
             None => return,
         };
 
         let ctx = self.file_context_at(uri, cursor_offset);
+        let decl_offset = info.decl_offset;
+        info.resolve_types(|ty| {
+            crate::names::qualify_declaration_type_names(
+                ty,
+                content,
+                decl_offset,
+                ctx.namespace.as_deref(),
+                &ctx.use_map,
+            )
+        });
         let class_loader = self.class_loader(&ctx);
         let resolved_class_loader = self.resolved_class_loader(&ctx);
         let function_loader = self.function_loader(&ctx);

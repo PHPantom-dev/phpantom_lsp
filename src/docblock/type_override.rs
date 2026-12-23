@@ -20,7 +20,7 @@ use crate::php_type::{PhpType, TypeKind};
 /// (e.g. both are scalars).
 pub fn should_override_type_typed(docblock_type: &PhpType, native_type: &PhpType) -> bool {
     // If the docblock type is semantically equivalent to the native type
-    // (handles `?X` ↔ `X|null`, reordered unions, FQN vs short names),
+    // (handles `?X` ↔ `X|null` and reordered unions),
     // there is no value in overriding — the docblock doesn't carry any
     // extra information.
     if docblock_type == native_type
@@ -141,10 +141,11 @@ pub fn should_override_type_typed(docblock_type: &PhpType, native_type: &PhpType
 
 /// Whether `a` and `b` name their classes the same way.
 ///
-/// [`PhpType::equivalent`] matches classes by short name, but the parser
-/// reconciles a docblock with its native hint before either is qualified, so
-/// `ReflectionProperty` may name an imported `Adapter\ReflectionProperty`
-/// while the hint spells out the global `\ReflectionProperty`. A docblock
+/// [`PhpType::equivalent`] reads names as resolved, so it ignores a leading
+/// `\`, but the parser reconciles a docblock with its native hint before
+/// either is qualified: `ReflectionProperty` may name an imported
+/// `Adapter\ReflectionProperty` while the hint spells out the global
+/// `\ReflectionProperty`. A docblock
 /// that spells a name differently can name a different class, so it is not
 /// redundant; when it names the same one, keeping it costs nothing.
 fn class_names_spelled_alike(a: &PhpType, b: &PhpType) -> bool {

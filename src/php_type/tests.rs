@@ -2742,31 +2742,31 @@ fn equivalent_identical() {
 }
 
 #[test]
-fn equivalent_fqn_vs_short() {
-    let a = PhpType::named(atom("App\\Models\\User"));
-    let b = PhpType::named(atom("User"));
-    assert!(a.equivalent(&b));
-}
-
-#[test]
-fn equivalent_nullable() {
-    let a = PhpType::parse("?App\\Models\\User");
-    let b = PhpType::parse("?User");
+fn equivalent_ignores_a_leading_backslash_and_case() {
+    let a = PhpType::parse("\\App\\Models\\User");
+    let b = PhpType::parse("app\\models\\USER");
     assert!(a.equivalent(&b));
 }
 
 #[test]
 fn equivalent_union_reordered() {
-    let a = PhpType::parse("App\\Models\\User|null");
-    let b = PhpType::parse("null|User");
-    assert!(a.equivalent(&b));
+    for (a, b) in [
+        ("App\\Models\\User|null", "null|\\App\\Models\\User"),
+        ("Pen|App\\Pen", "\\App\\Pen|\\Pen"),
+        ("App\\Pen|Ink", "INK|app\\pen"),
+    ] {
+        assert!(
+            PhpType::parse(a).equivalent(&PhpType::parse(b)),
+            "{a} and {b}"
+        );
+    }
 }
 
 #[test]
-fn equivalent_generic() {
-    let a = PhpType::parse("array<int, App\\Models\\User>");
-    let b = PhpType::parse("array<int, User>");
-    assert!(a.equivalent(&b));
+fn equivalent_tells_a_pseudo_type_from_a_class_spelled_in_another_case() {
+    assert!(!PhpType::parse("number").equivalent(&PhpType::parse("Number")));
+    assert!(PhpType::parse("Number").equivalent(&PhpType::parse("NUMBER")));
+    assert!(PhpType::parse("int").equivalent(&PhpType::parse("INT")));
 }
 
 #[test]
@@ -2795,10 +2795,14 @@ fn equivalent_nullable_vs_three_member_union_not_equal() {
 }
 
 #[test]
-fn equivalent_tells_qualified_classes_sharing_a_short_name_apart() {
+fn equivalent_tells_classes_sharing_a_short_name_apart() {
     for (a, b) in [
         ("App\\Pen", "Lib\\Pen"),
         ("App\\Pen|null", "null|Lib\\Pen"),
+        ("Pen", "App\\Pen"),
+        ("?Pen", "?App\\Pen"),
+        ("Pen|null", "App\\Pen|null"),
+        ("array<int, Pen>", "array<int, App\\Pen>"),
         ("App\\Pen|Ink", "Ink|Lib\\Pen"),
         ("Collection<App\\Pen>", "Collection<Lib\\Pen>"),
     ] {

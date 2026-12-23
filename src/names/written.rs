@@ -266,6 +266,25 @@ pub(crate) fn qualify_written_type_names(
     })
 }
 
+/// [`qualify_written_type_names`] for a type of the declaration at
+/// `offset` in `content`, where a `@template` parameter or type alias in
+/// scope keeps its spelling.
+///
+/// For comparing a type read out of the source with a resolved one.
+pub(crate) fn qualify_declaration_type_names(
+    ty: &crate::php_type::PhpType,
+    content: &str,
+    offset: u32,
+    namespace: Option<&str>,
+    imports: &HashMap<String, String>,
+) -> crate::php_type::PhpType {
+    ty.resolve_names(&|name| {
+        qualify_unknown_code_name(name, namespace, Some(imports))
+            .filter(|_| !declares_docblock_type_name(content, name, (offset, offset)))
+            .unwrap_or_else(|| name.trim_start_matches('\\').to_string())
+    })
+}
+
 /// The name PHP reads a class name no class answers to as: expanded
 /// through the import that claims its first segment, else qualified with
 /// the current namespace.  `None` when PHP reads it as written.

@@ -134,3 +134,32 @@ class C { use Left, Right; public bool $c; }
 "#;
     assert!(messages(php).is_empty());
 }
+
+#[test]
+fn class_types_are_compared_as_the_classes_they_name() {
+    let source = |left: &str, right: &str| {
+        format!(
+            r#"<?php
+namespace {{
+    class Pen {{}}
+}}
+namespace Lib {{
+    class Pen {{}}
+    trait Left {{ public {left} $prop; }}
+}}
+namespace App {{
+    use Lib\Pen as LibPen;
+    class Pen {{}}
+    trait Right {{ public {right} $prop; }}
+    class Composed {{ use \Lib\Left, Right; }}
+}}
+"#
+        )
+    };
+    for right in ["LibPen", "\\Lib\\Pen"] {
+        assert_eq!(messages(&source("Pen", right)), [""; 0], "{right}");
+    }
+    for right in ["Pen", "\\Pen"] {
+        assert_eq!(messages(&source("Pen", right)).len(), 1, "{right}");
+    }
+}

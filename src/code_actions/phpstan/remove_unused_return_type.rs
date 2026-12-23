@@ -21,7 +21,7 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::code_actions::phpstan::fix_return_type::{Anchor, target_function};
+use crate::code_actions::phpstan::fix_return_type::{Anchor, DeclaredTypes, target_function};
 use crate::code_actions::phpstan::phpstan_identifier;
 use crate::code_actions::{CodeActionData, deferred_quickfix};
 use crate::php_type::{PhpType, TypeKind};
@@ -65,18 +65,24 @@ fn extract_unused_type(message: &str) -> Option<&str> {
 /// When removing leaves a single member, the union/intersection wrapper
 /// is simplified (e.g. `string|null` minus `null` becomes `string`).
 ///
+/// `unused_type` is as PHPStan reports it, with its class names resolved,
+/// so the members are resolved with `declared` to compare.  The ones that
+/// stay keep their spelling.
+///
 /// Also handles `?Type` (nullable shorthand): `?string` with unused
 /// `null` becomes `string`, and `?string` with unused `string` becomes
 /// `null`.
-fn remove_type_from_union(full_type: &PhpType, unused_type: &str) -> Option<PhpType> {
+fn remove_type_from_union(
+    full_type: &PhpType,
+    unused_type: &str,
+    declared: &DeclaredTypes<'_>,
+) -> Option<PhpType> {
     let unused_parsed = PhpType::parse(unused_type);
+    let is_unused = |member: &PhpType| declared.resolve(member).equivalent(&unused_parsed);
 
     match full_type.kind() {
         TypeKind::Union(members) => {
-            let remaining: Vec<&PhpType> = members
-                .iter()
-                .filter(|m| !m.equivalent(&unused_parsed))
-                .collect();
+            let remaining: Vec<&PhpType> = members.iter().filter(|m| !is_unused(m)).collect();
 
             if remaining.len() == members.len() {
                 // The unused type was not found in the union.
@@ -91,10 +97,7 @@ fn remove_type_from_union(full_type: &PhpType, unused_type: &str) -> Option<PhpT
             Some(format_type_list(&remaining, "|"))
         }
         TypeKind::Intersection(members) => {
-            let remaining: Vec<&PhpType> = members
-                .iter()
-                .filter(|m| !m.equivalent(&unused_parsed))
-                .collect();
+            let remaining: Vec<&PhpType> = members.iter().filter(|m| !is_unused(m)).collect();
 
             if remaining.len() == members.len() {
                 return None;
@@ -111,7 +114,7 @@ fn remove_type_from_union(full_type: &PhpType, unused_type: &str) -> Option<PhpT
             if unused_parsed.equivalent(&PhpType::null()) {
                 // Remove the null → just `T`.
                 Some((**inner).clone().into())
-            } else if inner.equivalent(&unused_parsed) {
+            } else if is_unused(inner) {
                 // Remove the inner type → just `null`.
                 Some(PhpType::null())
             } else {
@@ -140,9 +143,14 @@ fn format_type_list(types: &[&PhpType], sep: &str) -> PhpType {
 }
 
 /// Whether `unused_type` can be removed from `return_type`.
-fn holds_unused_type(return_type: Option<PhpType>, unused_type: &str) -> bool {
-    return_type
-        .is_some_and(|return_type| remove_type_from_union(&return_type, unused_type).is_some())
+fn holds_unused_type(
+    return_type: Option<PhpType>,
+    unused_type: &str,
+    declared: &DeclaredTypes<'_>,
+) -> bool {
+    return_type.is_some_and(|return_type| {
+        remove_type_from_union(&return_type, unused_type, declared).is_some()
+    })
 }
 
 // ── Backend methods ─────────────────────────────────────────────────────────
@@ -184,10 +192,12 @@ impl Backend {
                 continue;
             };
 
+            let declared = DeclaredTypes::of(content, &target);
+
             // Only offer the action if we can actually remove the type
             // from the native return type or the docblock @return tag.
-            if !holds_unused_type(target.native_return_type(content), unused_type)
-                && !holds_unused_type(target.docblock.return_type(), unused_type)
+            if !holds_unused_type(target.native_return_type(content), unused_type, &declared)
+                && !holds_unused_type(target.docblock.return_type(), unused_type, &declared)
             {
                 continue;
             }
@@ -243,23 +253,20 @@ fn unused_return_type_edits(
         return Vec::new();
     };
 
+    let declared = DeclaredTypes::of(content, &target);
     let mut edits = Vec::new();
 
     // ── Update native return type ───────────────────────────────
     if let Some(native_type) = target.native_return_type(content)
-        && let Some(new_type) = remove_type_from_union(&native_type, unused_type)
+        && let Some(new_type) = remove_type_from_union(&native_type, unused_type, &declared)
     {
-        // Convert the new type to a valid native hint.
-        let native_hint = new_type
-            .to_native_hint()
-            .unwrap_or_else(|| new_type.to_string());
-
-        edits.extend(target.replace_return_type_edit(content, &native_hint));
+        // What is left of a native hint is one as well.
+        edits.extend(target.replace_return_type_edit(content, &new_type.to_string()));
     }
 
     // ── Update @return docblock tag ─────────────────────────────
     if let Some(doc_type) = target.docblock.return_type()
-        && let Some(new_type) = remove_type_from_union(&doc_type, unused_type)
+        && let Some(new_type) = remove_type_from_union(&doc_type, unused_type, &declared)
         && let Some(edit) = target
             .docblock
             .replace_return_type_edit(content, &new_type.to_string())
@@ -337,10 +344,12 @@ pub(crate) fn is_remove_unused_return_type_stale(
         return false;
     };
 
+    let declared = DeclaredTypes::of(content, &target);
+
     // Stale once the unused type is in neither the native return type
     // nor the docblock @return tag.
-    !holds_unused_type(target.native_return_type(content), unused_type)
-        && !holds_unused_type(target.docblock.return_type(), unused_type)
+    !holds_unused_type(target.native_return_type(content), unused_type, &declared)
+        && !holds_unused_type(target.docblock.return_type(), unused_type, &declared)
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -377,10 +386,42 @@ mod tests {
 
     // ── remove_type_from_union ─────────────────────────────────────
 
+    /// [`remove_type_from_union`] for a type a function in the global
+    /// namespace declares.
+    fn remove_from(full_type: &PhpType, unused_type: &str) -> Option<PhpType> {
+        remove_in("<?php\nfunction foo() {}\n", full_type, unused_type)
+    }
+
+    /// [`remove_type_from_union`] for a type the function on the last line
+    /// of `content` declares.
+    fn remove_in(content: &str, full_type: &PhpType, unused_type: &str) -> Option<PhpType> {
+        let line = content.lines().count() - 1;
+        let target = target_function(content, line, Anchor::Declaration, MESSAGE).unwrap();
+        remove_type_from_union(full_type, unused_type, &DeclaredTypes::of(content, &target))
+    }
+
+    #[test]
+    fn matches_the_class_a_name_stands_for() {
+        let content = "<?php\nnamespace App;\nuse Lib\\Pen as LibPen;\nfunction foo() {}\n";
+        let declared = PhpType::parse("Pen|LibPen|\\Pen|int");
+        for (unused, left) in [
+            ("App\\Pen", "LibPen|\\Pen|int"),
+            ("Lib\\Pen", "Pen|\\Pen|int"),
+            ("Pen", "Pen|LibPen|int"),
+        ] {
+            assert_eq!(
+                remove_in(content, &declared, unused).map(|ty| ty.to_string()),
+                Some(left.to_string()),
+                "{unused}"
+            );
+        }
+        assert_eq!(remove_in(content, &declared, "Other\\Pen"), None);
+    }
+
     #[test]
     fn removes_null_from_string_null() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("string|null"), "null"),
+            remove_from(&PhpType::parse("string|null"), "null"),
             Some(PhpType::parse("string"))
         );
     }
@@ -388,7 +429,7 @@ mod tests {
     #[test]
     fn removes_string_from_string_null() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("string|null"), "string"),
+            remove_from(&PhpType::parse("string|null"), "string"),
             Some(PhpType::parse("null"))
         );
     }
@@ -396,7 +437,7 @@ mod tests {
     #[test]
     fn removes_from_three_member_union() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("string|int|null"), "null"),
+            remove_from(&PhpType::parse("string|int|null"), "null"),
             Some(PhpType::parse("string|int"))
         );
     }
@@ -404,7 +445,7 @@ mod tests {
     #[test]
     fn removes_middle_member() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("string|int|bool"), "int"),
+            remove_from(&PhpType::parse("string|int|bool"), "int"),
             Some(PhpType::parse("string|bool"))
         );
     }
@@ -412,7 +453,7 @@ mod tests {
     #[test]
     fn removes_from_intersection() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("Foo&Bar"), "Bar"),
+            remove_from(&PhpType::parse("Foo&Bar"), "Bar"),
             Some(PhpType::parse("Foo"))
         );
     }
@@ -420,7 +461,7 @@ mod tests {
     #[test]
     fn removes_null_from_nullable() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("?string"), "null"),
+            remove_from(&PhpType::parse("?string"), "null"),
             Some(PhpType::parse("string"))
         );
     }
@@ -428,25 +469,19 @@ mod tests {
     #[test]
     fn removes_inner_from_nullable() {
         assert_eq!(
-            remove_type_from_union(&PhpType::parse("?string"), "string"),
+            remove_from(&PhpType::parse("?string"), "string"),
             Some(PhpType::parse("null"))
         );
     }
 
     #[test]
     fn returns_none_when_not_found() {
-        assert_eq!(
-            remove_type_from_union(&PhpType::parse("string|int"), "bool"),
-            None
-        );
+        assert_eq!(remove_from(&PhpType::parse("string|int"), "bool"), None);
     }
 
     #[test]
     fn returns_none_for_single_type() {
-        assert_eq!(
-            remove_type_from_union(&PhpType::parse("string"), "string"),
-            None
-        );
+        assert_eq!(remove_from(&PhpType::parse("string"), "string"), None);
     }
 
     // ── stale detection ────────────────────────────────────────────

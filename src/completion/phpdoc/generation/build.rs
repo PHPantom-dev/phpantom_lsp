@@ -390,6 +390,10 @@ fn build_function(
         // byte offset where it was, so `decl_offset` still applies.
         let offset = position_to_byte_offset(content, position).min(content.len());
         let content = throws_analysis::with_open_docblock_blanked(content, offset);
+        // The file does not parse while the docblock is open, so what it
+        // imports is read from the blanked text as well.
+        let block = crate::Backend::import_block_in_source(&content, decl_offset);
+        let (use_map, file_namespace) = (&block.use_map, &block.namespace);
         let body_inferred = crate::code_actions::phpstan::fix_return_type::enrichment_return_type(
             FileCtx::new(&content, local_classes, resolved_class_loader, class_loader)
                 .with_imports(Some(use_map))
@@ -397,12 +401,19 @@ fn build_function(
             decl_offset,
             function_loader,
         );
-        // Filter out types that don't need a @return tag (void, scalars
-        // that match the native hint exactly).
+        // Filter out types that don't need a @return tag (void, or what
+        // the native hint already says).
+        let native = sym.return_type.as_ref().map(|native| {
+            crate::names::qualify_declaration_type_names(
+                native,
+                &content,
+                decl_offset,
+                file_namespace.as_deref(),
+                use_map,
+            )
+        });
         let inferred = body_inferred.filter(|t| {
-            !t.is_void()
-                && !t.is_mixed()
-                && sym.return_type.as_ref().is_none_or(|s| !t.equivalent(s))
+            !t.is_void() && !t.is_mixed() && native.as_ref().is_none_or(|s| !t.equivalent(s))
         });
         // Fall back to signature-based enrichment when body inference
         // doesn't produce anything useful.
