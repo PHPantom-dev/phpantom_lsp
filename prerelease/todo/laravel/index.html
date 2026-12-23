@@ -3172,8 +3172,6 @@ renders is not reported".</p>
   reach the <code>{--fresh}</code> entry of the <code>$signature</code>.</li>
 <li>Find references from the name inside <code>$signature = 'bakery:sync …'</code>
   (and from an option there) returns nothing.</li>
-<li><code>app(Schedule::class)-&gt;command('nope')</code> is not a command site, though
-  <code>Schedule::command()</code> is.</li>
 </ul>
 <p>Found by Phoxite's <code>artisan_tests.rs</code>.</p>
 <hr />
