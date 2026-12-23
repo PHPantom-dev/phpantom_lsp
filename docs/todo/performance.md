@@ -162,6 +162,46 @@ are merged.
 
 ---
 
+## P98. Completing members of a generic collection got 35% slower since 1.1.0
+
+**Impact: Low-Medium · Complexity: Medium**
+
+Every case of the `laravel_collection_property_completion` benchmark is
+slower at HEAD than at 1.1.0, measured with both revisions' bench
+binaries on one quiet machine (two rounds, 2026-12-21; the benchmark
+itself has not changed):
+
+| Case              | 1.1.0  | HEAD   |
+| ----------------- | ------ | ------ |
+| `group_by`        | 99 µs  | 136 µs |
+| `key_by_callback` | 122 µs | 167 µs |
+| `pluck`           | 89 µs  | 118 µs |
+| `ordinary_method` | 97 µs  | 124 µs |
+
+`ordinary_method` (`$users->values()->first()->`) slowed as much as the
+re-keying cases, so the cost is in resolving members of a generic class
+from stubs, not in the `keyBy`/`groupBy` return types. Plain completion
+(`completion_simple_class`, `completion_5_method_chain`,
+`completion_with_narrowing`) did not slow down; `hover_method_call` and
+`goto_definition_method` are 11% to 15% slower in a single run each and
+may share the cause.
+
+It came gradually, not in one commit. Measured quietly, the commit after
+1.1.0 (`5cb9069ad`) is at 104 µs for `group_by`, `6f976c839`
+(2026-11-29) at 121 µs, and HEAD at 136 µs. The two commits an automatic
+bisect blamed (`9160b12cb`, `521909a76`) each measure the same as their
+parent when run back to back, so bisecting further will not find it.
+Compare profiles of the two bench binaries on `ordinary_method` instead,
+and look for what grew per request.
+
+**Where to look:** `benches/laravel_completion.rs`
+(`laravel_collection_property_completion`, which clears the completion
+cache before each request). Build 1.1.0's bench beside the tree with
+`git archive 3d1fbc9e4`, `PHPANTOM_STUBS_DIR` and its own
+`CARGO_TARGET_DIR`, and compare it with HEAD's.
+
+---
+
 ## P95. Checking the members of a long fluent chain is quadratic in its length
 
 **Impact: Low-Medium · Complexity: Medium-High**

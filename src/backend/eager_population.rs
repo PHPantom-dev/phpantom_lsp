@@ -59,7 +59,7 @@ impl Backend {
     /// task already populated) is cheap.
     pub(crate) async fn eager_populate_resolved_classes(&self) {
         let backend = self.clone_for_blocking();
-        crate::server::run_blocking_cancel_safe("eager_populate_resolved_classes", move || {
+        crate::server::run_background_pass("eager_populate_resolved_classes", move || {
             // A dormant file's classes are resolved when something asks for
             // them, the way a vendor file's are.
             let sorted_fqns = {
@@ -104,7 +104,7 @@ impl Backend {
             return;
         }
         let backend = self.clone_for_blocking();
-        crate::server::run_blocking_cancel_safe("warm_member_reference_layer", move || {
+        crate::server::run_background_pass("warm_member_reference_layer", move || {
             backend.warm_member_reference_layer_blocking();
         })
         .await;

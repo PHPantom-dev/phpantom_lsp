@@ -40,13 +40,66 @@ use crate::types::ClassInfo;
 const HEADER_SCAN_BLOCK_FILES: usize = 64;
 
 /// The inheritance edges declared by the headers of every class the class
-/// index and the stubs know: folded parent FQN to the FQNs of the classes
-/// and interfaces that name it.
+/// index and the stubs know, and the methods those files declare.
+///
+/// Built once and never changed, so it is held as three flat tables
+/// rather than as maps of owned strings: a vendor tree has thousands of
+/// edges and tens of thousands of method names.
 #[derive(Debug, Default)]
 pub(crate) struct HeaderSubtypes {
-    children: HashMap<String, Vec<String>>,
-    /// The [`method_name_hash`] of every method name the files declare.
-    methods: HashSet<u64>,
+    /// The names the edges point into.
+    names: Box<str>,
+    /// Sorted by parent, then by child, without duplicates.
+    edges: Box<[HeaderEdge]>,
+    /// The [`method_name_hash`] of every method name the files declare,
+    /// sorted.
+    methods: Box<[u64]>,
+}
+
+/// A name inside the string its table keeps all of them in.
+#[derive(Debug, Clone, Copy)]
+struct NameSpan {
+    start: u32,
+    len: u32,
+}
+
+impl NameSpan {
+    fn push(names: &mut String, name: &str) -> Self {
+        let start = names.len() as u32;
+        names.push_str(name);
+        Self {
+            start,
+            len: name.len() as u32,
+        }
+    }
+
+    fn of(self, names: &str) -> &str {
+        let start = self.start as usize;
+        &names[start..start + self.len as usize]
+    }
+}
+
+/// A class or interface naming another in its `extends` or `implements`
+/// clause.
+#[derive(Debug, Clone, Copy)]
+struct HeaderEdge {
+    /// The folded FQN of the class named.
+    parent: NameSpan,
+    /// The FQN of the class naming it, as declared.
+    child: NameSpan,
+}
+
+/// What a run of files adds to [`HeaderSubtypes`].
+///
+/// A scan worker hands one of these back per block of files.  The worker
+/// has exited by the time they are merged, and what an exited thread
+/// allocated is slow to go back to the OS, so a block is three buffers
+/// rather than a string per name.
+#[derive(Debug, Default)]
+struct HeaderBlock {
+    names: String,
+    edges: Vec<HeaderEdge>,
+    methods: Vec<u64>,
 }
 
 /// A hash of a method name, folded the way PHP compares method names.
@@ -59,8 +112,8 @@ fn method_name_hash(name: &str) -> u64 {
     hasher.finish()
 }
 
-impl HeaderSubtypes {
-    fn record_file(&mut self, file: crate::classmap_scanner::FileHeaders) {
+impl HeaderBlock {
+    fn record_file(&mut self, file: &crate::classmap_scanner::FileHeaders) {
         for header in &file.classes {
             self.record(&header.fqn, header.parents.iter().map(String::as_str));
         }
@@ -78,25 +131,81 @@ impl HeaderSubtypes {
     }
 
     fn record<'a>(&mut self, fqn: &str, parents: impl Iterator<Item = &'a str>) {
+        let mut child = None;
         for parent in parents {
-            let key = fold(parent).into_owned();
-            let children = self.children.entry(key).or_default();
-            if !children.iter().any(|child| child == fqn) {
-                children.push(fqn.to_string());
-            }
+            let child = *child.get_or_insert_with(|| NameSpan::push(&mut self.names, fqn));
+            let parent = NameSpan::push(&mut self.names, &fold(parent));
+            self.edges.push(HeaderEdge { parent, child });
         }
     }
 
-    fn children(&self, parent: &str) -> &[String] {
-        self.children
-            .get(fold(parent).as_ref())
-            .map_or(&[], Vec::as_slice)
+    /// Drop the repeats among the method names, most of which are: every
+    /// other class has a `__construct()`.
+    fn finish(mut self) -> Self {
+        self.methods.sort_unstable();
+        self.methods.dedup();
+        self
+    }
+}
+
+impl HeaderSubtypes {
+    fn from_blocks(blocks: &[HeaderBlock]) -> Self {
+        let mut pairs: Vec<(&str, &str)> = blocks
+            .iter()
+            .flat_map(|block| {
+                block
+                    .edges
+                    .iter()
+                    .map(|edge| (edge.parent.of(&block.names), edge.child.of(&block.names)))
+            })
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+
+        let mut names = String::new();
+        let mut edges: Vec<HeaderEdge> = Vec::with_capacity(pairs.len());
+        for siblings in pairs.chunk_by(|a, b| a.0 == b.0) {
+            let parent = NameSpan::push(&mut names, siblings[0].0);
+            for (_, child) in siblings {
+                let child = NameSpan::push(&mut names, child);
+                edges.push(HeaderEdge { parent, child });
+            }
+        }
+
+        let mut methods: Vec<u64> = blocks
+            .iter()
+            .flat_map(|block| block.methods.iter().copied())
+            .collect();
+        methods.sort_unstable();
+        methods.dedup();
+
+        Self {
+            names: names.into_boxed_str(),
+            edges: edges.into_boxed_slice(),
+            methods: methods.into_boxed_slice(),
+        }
+    }
+
+    fn children(&self, parent: &str) -> impl Iterator<Item = &str> {
+        let parent = fold(parent);
+        let parent = parent.as_ref();
+        let start = self
+            .edges
+            .partition_point(|edge| edge.parent.of(&self.names) < parent);
+        let count =
+            self.edges[start..].partition_point(|edge| edge.parent.of(&self.names) == parent);
+        self.edges[start..start + count]
+            .iter()
+            .map(|edge| edge.child.of(&self.names))
     }
 
     fn has_edge(&self, parent: &str, child: &str) -> bool {
-        self.children(parent)
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(child))
+        self.children(parent).any(|c| c.eq_ignore_ascii_case(child))
+    }
+
+    /// Whether the files declare a method whose name hashes to `hash`.
+    fn has_method(&self, hash: u64) -> bool {
+        self.methods.binary_search(&hash).is_ok()
     }
 }
 
@@ -223,7 +332,7 @@ impl SymbolIndex {
                     .filter(|rest| !rest.is_empty());
                 for name in std::iter::once(name).chain(scope) {
                     let hash = method_name_hash(name);
-                    if headers.as_ref().is_none_or(|h| !h.methods.contains(&hash)) {
+                    if headers.as_ref().is_none_or(|h| !h.has_method(hash)) {
                         new_names.push(hash);
                     }
                 }
@@ -277,7 +386,7 @@ impl Backend {
     /// subtypes can.
     pub(crate) fn may_declare_method(&self, name: &str) -> bool {
         let hash = method_name_hash(name);
-        self.header_subtypes().methods.contains(&hash)
+        self.header_subtypes().has_method(hash)
             || self.symbols.parsed_method_names.read().contains(&hash)
     }
 
@@ -396,9 +505,8 @@ impl Backend {
                 found.extend(
                     headers
                         .children(parent)
-                        .iter()
                         .filter(|child| parsed.get(child).is_none())
-                        .cloned(),
+                        .map(str::to_string),
                 );
             }
         }
@@ -445,19 +553,17 @@ impl Backend {
             paths.dedup();
             paths
         };
-        let mut headers = HeaderSubtypes::default();
-        for file in crate::parallel::map_in_blocks(
-            "header_subtypes",
-            &paths,
-            HEADER_SCAN_BLOCK_FILES,
-            |path| {
-                let content = crate::classmap_scanner::read_for_scan(path).ok()?;
-                let found = crate::classmap_scanner::find_class_headers(&content);
-                (!found.classes.is_empty() || !found.methods.is_empty()).then_some(found)
-            },
-        ) {
-            headers.record_file(file);
-        }
+        let file_blocks: Vec<&[PathBuf]> = paths.chunks(HEADER_SCAN_BLOCK_FILES).collect();
+        let mut blocks: Vec<HeaderBlock> =
+            crate::parallel::map_in_blocks("header_subtypes", &file_blocks, 1, |files| {
+                let mut block = HeaderBlock::default();
+                for path in *files {
+                    if let Ok(content) = crate::classmap_scanner::read_for_scan(path) {
+                        block.record_file(&crate::classmap_scanner::find_class_headers(&content));
+                    }
+                }
+                Some(block.finish())
+            });
 
         // `stub_index` maps every stub class to the whole stub file that
         // declares it, so each file is read once.  An embedded file's
@@ -472,14 +578,60 @@ impl Backend {
                 .filter(|source| seen.insert(source.as_ptr()))
                 .collect()
         };
+        let mut stub_block = HeaderBlock::default();
         for source in sources {
             match crate::stubs::embedded_stub_headers(source) {
-                Some(file) => headers.record_stub_file(file),
-                None => headers.record_file(crate::classmap_scanner::find_class_headers(
+                Some(file) => stub_block.record_stub_file(file),
+                None => stub_block.record_file(&crate::classmap_scanner::find_class_headers(
                     source.as_bytes(),
                 )),
             }
         }
-        headers
+        blocks.push(stub_block);
+        HeaderSubtypes::from_blocks(&blocks)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(source: &str) -> HeaderBlock {
+        let mut block = HeaderBlock::default();
+        block.record_file(&crate::classmap_scanner::find_class_headers(
+            source.as_bytes(),
+        ));
+        block.finish()
+    }
+
+    #[test]
+    fn blocks_merge_into_one_table() {
+        let headers = HeaderSubtypes::from_blocks(&[
+            block(
+                "<?php namespace App; class Zebra extends Animal implements Named { function run() {} }",
+            ),
+            HeaderBlock::default(),
+            block(
+                "<?php namespace App; class Ant extends ANIMAL { function Run() {} function dig() {} }
+                 class Animals extends AnimalsBase {}",
+            ),
+            // The same declaration again, as a second copy of a file has.
+            block("<?php namespace App; class Ant extends Animal {}"),
+        ]);
+
+        let children = |parent: &str| headers.children(parent).collect::<Vec<_>>();
+        assert_eq!(children("App\\Animal"), ["App\\Ant", "App\\Zebra"]);
+        assert_eq!(children("app\\animal"), ["App\\Ant", "App\\Zebra"]);
+        assert_eq!(children("App\\Named"), ["App\\Zebra"]);
+        assert_eq!(children("App\\AnimalsBase"), ["App\\Animals"]);
+        assert!(children("App\\Anima").is_empty());
+        assert!(children("Zoo").is_empty());
+
+        assert!(headers.has_edge("App\\Animal", "app\\ant"));
+        assert!(!headers.has_edge("App\\Named", "App\\Ant"));
+        assert!(headers.has_method(method_name_hash("RUN")));
+        assert!(headers.has_method(method_name_hash("dig")));
+        assert!(!headers.has_method(method_name_hash("fly")));
+        assert_eq!(headers.methods.len(), 2);
     }
 }

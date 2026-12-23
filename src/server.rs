@@ -38,6 +38,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use tower_lsp_server::jsonrpc::Result;
 
 use crate::Backend;
+use crate::PurgeThreadHeapOnDrop;
 use crate::formatting;
 
 /// Run `f` on a blocking thread in a way that survives `$/cancelRequest`.
@@ -66,8 +67,31 @@ where
     F: FnOnce() -> R + Send + 'static,
     R: Send + 'static,
 {
+    run_blocking_then_purge(name, PurgeThreadHeapOnDrop::Expired, f).await
+}
+
+/// [`run_blocking_cancel_safe`] for a pass over the whole project that no
+/// request waits on: it also returns all the memory the pass freed, which
+/// takes longer than a request should.
+pub(crate) async fn run_background_pass<R, F>(name: &'static str, f: F) -> Option<R>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
+    run_blocking_then_purge(name, PurgeThreadHeapOnDrop::All, f).await
+}
+
+async fn run_blocking_then_purge<R, F>(
+    name: &'static str,
+    purge: PurgeThreadHeapOnDrop,
+    f: F,
+) -> Option<R>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
     let blocking = move || {
-        let _purge = crate::PurgeThreadHeapOnDrop;
+        let _purge = purge;
         f()
     };
     match tokio::spawn(async move { tokio::task::spawn_blocking(blocking).await }).await {

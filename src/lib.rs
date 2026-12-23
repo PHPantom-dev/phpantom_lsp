@@ -265,13 +265,22 @@ pub fn configure_allocator() {
 /// until Tokio reaps the idle thread ten seconds later. Dropping this at
 /// the end of each blocking task hands those pages back while the thread
 /// is still running. No-op when mimalloc is not the active allocator.
-pub(crate) struct PurgeThreadHeapOnDrop;
+pub(crate) enum PurgeThreadHeapOnDrop {
+    /// Leave the pages mimalloc keeps for the thread's next allocations:
+    /// one emptied page of each block size, and whatever was freed within
+    /// the purge delay. Takes microseconds, so a request can afford it.
+    Expired,
+    /// Give back every free page. After a burst that allocated blocks of
+    /// many sizes, those kept pages are megabytes. Takes up to a few
+    /// milliseconds on a large project, so only for work nobody waits on.
+    All,
+}
 
 impl Drop for PurgeThreadHeapOnDrop {
     fn drop(&mut self) {
         #[cfg(all(feature = "mimalloc", target_os = "linux"))]
         unsafe {
-            libmimalloc_sys::mi_collect(false);
+            libmimalloc_sys::mi_collect(matches!(self, Self::All));
         }
     }
 }

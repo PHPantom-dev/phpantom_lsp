@@ -8,7 +8,7 @@ use tower_lsp_server::gen_lsp_types::MessageType;
 
 use crate::Backend;
 use crate::progress::ScanProgress;
-use crate::server::run_blocking_cancel_safe;
+use crate::server::{run_background_pass, run_blocking_cancel_safe};
 
 impl Backend {
     /// The Laravel startup work that runs before the open files are
@@ -93,7 +93,7 @@ impl Backend {
         // they run on the blocking pool: `initialized` is a notification
         // and tower-lsp cannot dispatch anything else while it runs.
         let index_backend = self.clone_for_blocking();
-        let discovered = run_blocking_cancel_safe("build_laravel_indexes", move || {
+        let discovered = run_background_pass("build_laravel_indexes", move || {
             index_backend.build_laravel_provider_indexes();
             index_backend.build_laravel_command_index();
             index_backend.load_laravel_pivot_sources();

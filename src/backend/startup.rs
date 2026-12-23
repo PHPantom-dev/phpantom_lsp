@@ -13,7 +13,7 @@ use crate::Backend;
 use crate::backend::ClientCaps;
 use crate::composer;
 use crate::config::IndexingStrategy;
-use crate::server::{run_blocking_cancel_safe, type_hierarchy_registration};
+use crate::server::{run_background_pass, type_hierarchy_registration};
 
 const IDE_HELPER_PACKAGE: &str = "barryvdh/laravel-ide-helper";
 
@@ -383,7 +383,7 @@ impl Backend {
             #[cfg(feature = "doctrine")]
             let mapping_backend = self.clone_for_blocking();
             #[cfg(feature = "doctrine")]
-            run_blocking_cancel_safe("index_doctrine_mapping_files", move || {
+            crate::server::run_blocking_cancel_safe("index_doctrine_mapping_files", move || {
                 mapping_backend.index_doctrine_mapping_files();
             })
             .await;
@@ -424,9 +424,9 @@ impl Backend {
         // The unknown-member check asks for the subtypes of a class across
         // the whole class index, which is complete by now.
         let header_backend = self.clone_for_blocking();
-        crate::server::spawn_blocking_detached("warm_header_subtypes", move || {
+        tokio::spawn(run_background_pass("warm_header_subtypes", move || {
             header_backend.warm_header_subtypes();
-        });
+        }));
 
         self.start_full_background_index().await;
 
@@ -642,7 +642,7 @@ impl Backend {
         let progress_backend = self.clone_for_blocking();
         tokio::spawn(async move {
             let worker_state = Arc::clone(&progress_state);
-            let indexed_files = run_blocking_cancel_safe("full_background_index", move || {
+            let indexed_files = run_background_pass("full_background_index", move || {
                 let report_progress =
                     |percentage, message: String| worker_state.set_percentage(percentage, message);
                 parse_backend.ensure_workspace_indexed_with_progress(Some(&report_progress));
