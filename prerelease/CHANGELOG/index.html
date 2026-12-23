@@ -8071,6 +8071,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Type aliases stay in the class that declares them.</strong> A <code>@phpstan-type</code> alias no longer applies inside the other classes and traits of the same file, and an alias named after a built-in type such as <code>int</code> no longer replaces that type.</li>
 <li><strong>Type aliases naming a class inside a namespace.</strong> A <code>@var</code> or <code>@param</code> naming an alias such as <code>@phpstan-type Item Product</code> resolves to the class in the alias, and an imported alias is taken from the class the import names even when another class in the file has the same short name.</li>
 <li><strong><code>@phpstan-property</code> wins over <code>@property</code>.</strong> When both describe the same property, the vendor-prefixed tag's type is used, as it already was for <code>@method</code>.</li>
+<li><strong><code>|null</code> after a callable that returns <code>?Foo</code> belongs to the callable.</strong> <code>@param Closure(int): ?Foo|null $callback</code> is a closure that may be <code>null</code>, as PHPStan reads it, so it no longer gets the hint that the tag leaves out the <code>null</code> of a <code>?Closure</code> parameter.</li>
+<li><strong>HTML after a docblock type is part of the description.</strong> <code>@return array &lt;b&gt;rows&lt;/b&gt;</code> returns an <code>array</code>, instead of reporting an unknown class <code>b</code>.</li>
 </ul>
 <h4 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8298,6 +8300,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong><code>fix</code> and <code>format</code> only rewrite the project's own files.</strong> Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An <code>[indexing] include</code> entry such as <code>../shared</code> is treated as library code, as documented, rather than as part of the project.</li>
 <li><strong><code>phpantom_lsp init</code> asks again for an invalid PHP version.</strong> Answering with quotes, such as <code>"8.3"</code>, wrote a config file that could not be loaded.</li>
 <li><strong>Semantic export treats calling a returned value like calling any other value.</strong> A call such as <code>$factory-&gt;make()()</code> is exported as a function call with no symbol, instead of as a call of a method named <code>make()</code>.</li>
+<li><strong>The built-in formatter keeps parentheses the code needs.</strong> <code>-(-$x)</code> is no longer rewritten to <code>--$x</code>, and <code>(throw $e) ?? $b</code> keeps its parentheses.</li>
 </ul>
 <h4 id="performance-and-stability">Performance and stability<a class="headerlink" href="#performance-and-stability" title="Permanent link">&para;</a></h4>
 <ul>
