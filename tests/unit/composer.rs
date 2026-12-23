@@ -1,6 +1,7 @@
 use phpantom_lsp::composer::{
-    extract_include_paths, extract_path_repo_psr4_mappings, normalise_path,
-    parse_autoload_classmap, parse_autoload_files, parse_composer_json, resolve_class_path,
+    extract_include_paths, extract_path_repo_psr4_mappings, extract_psr4_mappings_from_package,
+    extract_scan_dirs, normalise_path, parse_autoload_classmap, parse_autoload_files,
+    parse_composer_json, resolve_class_path,
 };
 use std::fs;
 use std::path::Path;
@@ -979,6 +980,36 @@ fn test_path_repo_psr4_symlinked_package_inside_workspace() {
 }
 
 #[test]
+fn test_filesystem_root_is_not_a_source_directory_of_the_project() {
+    let package: phpantom_lsp::composer::ComposerPackage = r#"{
+        "autoload": {
+            "psr-4": { "Acme\\": "/", "Lib\\": ["//", "lib/"], "Abs\\": "/opt/abs" },
+            "classmap": ["/", "legacy/"]
+        },
+        "autoload-dev": { "psr-4": { "Tests\\": "/" }, "classmap": ["/."] }
+    }"#
+    .parse()
+    .unwrap();
+
+    let mut mapped: Vec<(String, String)> = extract_psr4_mappings_from_package(&package)
+        .into_iter()
+        .map(|mapping| (mapping.prefix, mapping.base_path))
+        .collect();
+    mapped.sort();
+    assert_eq!(
+        mapped,
+        [
+            ("Abs\\".to_string(), "/opt/abs/".to_string()),
+            ("Lib\\".to_string(), "lib/".to_string()),
+        ]
+    );
+
+    let dirs = extract_scan_dirs(&package);
+    assert_eq!(dirs.psr4.len(), 2, "{:?}", dirs.psr4);
+    assert_eq!(dirs.classmap, ["legacy/"]);
+}
+
+#[test]
 fn test_path_repo_psr4_leading_slash_is_relative_to_the_package() {
     let ws = TestWorkspace::new(r#"{ "autoload": { "psr-4": { "App\\": "app/" } } }"#);
     ws.create_php_file("app-modules/common/src/.gitkeep", "");
@@ -1000,6 +1031,7 @@ fn test_path_repo_psr4_leading_slash_is_relative_to_the_package() {
         "base_path should point at the module's src dir, got {}",
         mappings[0].base_path
     );
+    assert!(mappings[0].base_path.ends_with('/'));
 }
 
 #[test]

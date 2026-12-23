@@ -76,7 +76,13 @@ pub fn extract_scan_dirs(package: &ComposerPackage) -> ScanDirs {
                 psr4.push((normalised.clone(), dir.to_owned()));
             });
         }
-        classmap.extend(autoload.classmap.iter().cloned());
+        classmap.extend(
+            autoload
+                .classmap
+                .iter()
+                .filter(|path| !is_filesystem_root(path))
+                .cloned(),
+        );
     }
 
     if let Some(autoload_dev) = &package.autoload_dev {
@@ -86,7 +92,13 @@ pub fn extract_scan_dirs(package: &ComposerPackage) -> ScanDirs {
                 psr4.push((normalised.clone(), dir.to_owned()));
             });
         }
-        classmap.extend(autoload_dev.classmap.iter().cloned());
+        classmap.extend(
+            autoload_dev
+                .classmap
+                .iter()
+                .filter(|path| !is_filesystem_root(path))
+                .cloned(),
+        );
     }
 
     ScanDirs { psr4, classmap }
@@ -102,7 +114,8 @@ pub fn extract_scan_dirs(package: &ComposerPackage) -> ScanDirs {
 /// Uniform access to the path strings inside a PSR-4 value, regardless
 /// of whether it came from `autoload` or `autoload-dev`.
 trait Psr4Paths {
-    /// Call `f` for each directory path in this value.
+    /// Call `f` for each directory path in this value, leaving out the
+    /// root of the filesystem (see [`is_filesystem_root`]).
     fn for_each_path(&self, f: impl FnMut(&str));
 }
 
@@ -110,10 +123,14 @@ macro_rules! impl_psr4_paths {
     ($ty:ty) => {
         impl Psr4Paths for $ty {
             fn for_each_path(&self, mut f: impl FnMut(&str)) {
-                match self {
-                    Self::String(s) => f(s),
-                    Self::Array(arr) => arr.iter().for_each(|s| f(s)),
-                }
+                let paths = match self {
+                    Self::String(s) => std::slice::from_ref(s),
+                    Self::Array(arr) => arr.as_slice(),
+                };
+                paths
+                    .iter()
+                    .filter(|path| !is_filesystem_root(path))
+                    .for_each(|path| f(path));
             }
         }
     };
@@ -150,6 +167,19 @@ fn collect_psr4_entries<P: Psr4Paths>(
             is_dev,
         });
     });
+}
+
+/// Whether a path from the project's own `composer.json` is the root of
+/// the filesystem.
+///
+/// Composer takes an absolute path there as written, so a package that
+/// maps its namespace to `"/"`, which works once it is installed, names
+/// the whole disk while it is the project itself.  No project keeps its
+/// classes there, and walking it never finishes.
+fn is_filesystem_root(path: &str) -> bool {
+    let path = normalise_path(path);
+    let path = Path::new(&path);
+    path.has_root() && path.parent().is_none()
 }
 
 /// Normalise a directory path: ensure it uses forward slashes and ends with `/`.

@@ -2,11 +2,11 @@
 //! where each one lives on disk.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::atom::{Atom, atom};
 
-use super::psr4::{Psr4Mapping, normalise_prefix};
+use super::psr4::{Psr4Mapping, normalise_path, normalise_prefix};
 
 /// The package list from `vendor/composer/installed.json`, together with
 /// the directories its paths are relative to.
@@ -46,9 +46,21 @@ impl InstalledPackages {
 /// Composer concatenates the two, so `"/"` is the package itself and
 /// `"/src"` its `src` directory.  `Path::join` would treat either as
 /// absolute and discard `package_root`, turning `"/"` into the root of
-/// the filesystem.
+/// the filesystem.  Like Composer, this reads `\` as a separator on every
+/// platform and resolves `..` by the text of the path, so `"../"` is the
+/// directory the package lies in.
 pub(crate) fn package_autoload_path(package_root: &Path, path: &str) -> PathBuf {
-    package_root.join(path.trim_start_matches('/'))
+    let mut resolved = package_root.to_path_buf();
+    for component in Path::new(&path.replace('\\', "/")).components() {
+        match component {
+            Component::Normal(part) => resolved.push(part),
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
+        }
+    }
+    resolved
 }
 
 /// Parse the package list out of `installed.json` text.
@@ -241,7 +253,7 @@ pub(crate) fn path_repo_psr4_mappings(
                 if abs_path.is_dir() {
                     mappings.push(Psr4Mapping {
                         prefix: normalised.clone(),
-                        base_path: abs_path.to_string_lossy().into_owned(),
+                        base_path: normalise_path(&abs_path.to_string_lossy()),
                         is_dev: false,
                     });
                 }
@@ -437,9 +449,31 @@ mod tests {
     fn a_leading_slash_in_an_autoload_path_stays_inside_the_package() {
         let root = Path::new("/project/vendor/acme/data");
 
-        assert_eq!(package_autoload_path(root, "/"), root);
-        assert_eq!(package_autoload_path(root, ""), root);
-        assert_eq!(package_autoload_path(root, "/src/"), root.join("src"));
-        assert_eq!(package_autoload_path(root, "src/"), root.join("src"));
+        for path in ["", ".", "./", "/", "//", "\\"] {
+            assert_eq!(package_autoload_path(root, path), root, "{path:?}");
+        }
+        for path in ["src", "src/", "./src", "/src/", "//src", "\\src"] {
+            assert_eq!(
+                package_autoload_path(root, path),
+                root.join("src"),
+                "{path:?}"
+            );
+        }
+        assert_eq!(
+            package_autoload_path(root, "src\\Data"),
+            root.join("src").join("Data")
+        );
+    }
+
+    #[test]
+    fn an_autoload_path_can_lead_out_of_the_package() {
+        let root = Path::new("/project/vendor/acme/data");
+        let vendor_name = Path::new("/project/vendor/acme");
+
+        assert_eq!(package_autoload_path(root, "../"), vendor_name);
+        assert_eq!(
+            package_autoload_path(root, "/../shared/src"),
+            vendor_name.join("shared").join("src")
+        );
     }
 }

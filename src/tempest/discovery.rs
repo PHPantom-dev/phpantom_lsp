@@ -202,7 +202,9 @@ impl Backend {
                             .filter(|_| tier == 2)
                             .filter_map(|value| value.as_str())
                             .map(|path| {
-                                crate::util::canonical_path_for_comparison(&package_root.join(path))
+                                crate::util::canonical_path_for_comparison(
+                                    &composer::package_autoload_path(&package_root, path),
+                                )
                             })
                             .collect();
                         for (namespace, paths) in namespaces {
