@@ -7630,6 +7630,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Faster go-to-implementation on a package's interfaces.</strong> Go-to-implementation on an interface or class a Composer package declares no longer reads the installed packages from disk on every request. On a Magento module, finding the 916 implementations of Magento's <code>ActionInterface</code> is about ten times faster, and the first request after startup takes under a second instead of half a minute.</li>
 <li><strong>Faster Find References on a package's symbols.</strong> Find References on a class, method, function or constant a Composer package declares no longer walks the installed packages on every request. On a Magento module a search that took about a second answers in under 50 ms, and the first one after startup is several times faster.</li>
 <li><strong>A smaller WebAssembly module.</strong> The module is built without framework support, which a plain-PHP host such as the PHPStan playground never uses, and downloads in 3.0 MiB instead of 4.2 MiB.</li>
+<li><strong>Less disk reading at startup.</strong> Each class file is read once while the project is indexed, instead of a second time right after to learn which classes extend which. Contributed by @whallysson.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <h4 id="type-inference_1">Type inference<a class="headerlink" href="#type-inference_1" title="Permanent link">&para;</a></h4>
@@ -8288,6 +8289,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Files added while the server runs rank by where they live.</strong> A class, function or constant in a file created after startup, such as one added under <code>vendor/</code> or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.</li>
 <li><strong>The first requests after opening a project are answered.</strong> Go-to-definition, hover or completion asked for while the project was still being indexed, as an editor does the moment it restores open files, could come back empty because the class they named was not indexed yet. They now wait for the class index, which takes well under a second on most projects, and answer in full.</li>
 <li><strong>Quick edits to YAML, XML and Twig files are kept.</strong> Editing, saving or closing such a file while an earlier version of it was still being read, including while the project is first indexed, no longer leaves navigation and references on the older text.</li>
+<li><strong>Subclasses added by a settings change.</strong> When a change to the indexing settings brings more libraries in, a member only one of their classes adds to a type is recognised right away instead of after a restart.</li>
 </ul>
 <h4 id="command-line-and-external-tools">Command line and external tools<a class="headerlink" href="#command-line-and-external-tools" title="Permanent link">&para;</a></h4>
 <ul>
