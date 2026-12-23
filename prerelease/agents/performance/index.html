@@ -1323,6 +1323,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dont-hold-an-index-lock-while-loading-a-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Don't hold an index lock while loading a class
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keep-project-state-on-backend" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1429,6 +1440,19 @@ and Tokio workers get 2 MB by default. Overflowing aborts the process, and
 <p>When re-entry is avoidable, restructure so it cannot happen, e.g. resolve a
 right-hand side against an immutable scope snapshot. When it is inherent, as
 in mutual class resolution, a keyed visited set is the right tool.</p>
+<h2 id="dont-hold-an-index-lock-while-loading-a-class">Don't hold an index lock while loading a class<a class="headerlink" href="#dont-hold-an-index-lock-while-loading-a-class" title="Permanent link">&para;</a></h2>
+<p><code>find_or_load_class</code> and the <code>parse_and_cache_*</code> functions write to the
+<code>Backend</code> indexes (<code>fqn_uri_index</code>, <code>uri_classes_index</code>, <code>fqn_class_index</code>).
+Calling one while the same thread holds a read guard on such an index
+deadlocks. No error is printed: the test or request just hangs, which looks
+like an infinite loop.</p>
+<p>A guard created in a <code>match</code> or <code>if let</code> scrutinee can live until the end of
+the whole expression, so bind the lookup first:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">let</span><span class="w"> </span><span class="n">indexed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">backend</span><span class="p">.</span><span class="n">fqn_uri_index</span><span class="p">.</span><span class="n">read</span><span class="p">().</span><span class="n">get</span><span class="p">(</span><span class="n">fqn</span><span class="p">).</span><span class="n">cloned</span><span class="p">();</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="k">match</span><span class="w"> </span><span class="n">indexed</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="c1">// The guard is gone, so loading a class here is safe.</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">}</span>
+</code></pre></div>
 <h2 id="keep-project-state-on-backend">Keep project state on <code>Backend</code><a class="headerlink" href="#keep-project-state-on-backend" title="Permanent link">&para;</a></h2>
 <p>Anything that varies per project (config flags, project classification,
 caches) belongs on <code>Backend</code> or a struct it owns, not in a static or a
