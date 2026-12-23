@@ -11,9 +11,8 @@ use std::path::{Path, PathBuf};
 
 use super::filters::{FollowedLinks, IndexFilters};
 use super::walk::{WalkOptions, walk_roots};
-use super::{ScanResult, WorkspaceScanResult, read_for_scan, scan_content};
+use super::{ScanResult, WorkspaceScanResult, read_for_scan};
 use crate::progress::ScanProgress;
-use crate::subtype_index::HeaderRecord;
 
 /// Add discovered work units to the progress total, if reporting.
 pub(crate) fn progress_add_total(progress: Option<&ScanProgress>, n: usize) {
@@ -196,13 +195,12 @@ fn scan_files_parallel<T: Sync>(
         progress_add_done(progress);
         let path = path_of(file);
         let content = read_for_scan(path).ok()?;
-        let mut classes = scan_content(&content);
+        let (mut classes, aliases, headers) = super::find_classes_and_headers(&content);
         classes.retain(|fqcn| keep(file, fqcn));
         if classes.is_empty() {
             return None;
         }
-        let aliases = super::find_class_aliases(&content);
-        Some((classes, aliases, HeaderRecord::read(&content), path))
+        Some((classes, aliases, headers, path))
     });
 
     let mut result = WorkspaceScanResult {
@@ -267,8 +265,8 @@ pub(crate) fn scan_classmap_files(files: &[PathBuf]) -> WorkspaceScanResult {
     let found =
         crate::parallel::map_in_blocks("scan_classmap_files", files, SCAN_BLOCK_FILES, |path| {
             let content = read_for_scan(path).ok()?;
-            let aliases = super::find_class_aliases(&content);
-            Some((aliases, HeaderRecord::read(&content), path))
+            let (_, aliases, headers) = super::find_classes_and_headers(&content);
+            Some((aliases, headers, path))
         });
     let mut result = WorkspaceScanResult {
         headers: Vec::with_capacity(found.len()),
@@ -398,8 +396,7 @@ pub(crate) fn scan_files_parallel_noting(
             progress_add_done(progress);
             let content = read_for_scan(path).ok()?;
             let noted = note(path, &content);
-            let scan = super::find_symbols_and_global_tags(&content);
-            let headers = (!scan.classes.is_empty()).then(|| HeaderRecord::read(&content));
+            let (scan, headers) = super::find_symbols_and_headers(&content);
             let declares = !scan.classes.is_empty()
                 || !scan.functions.is_empty()
                 || !scan.constants.is_empty()

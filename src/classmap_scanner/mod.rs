@@ -78,6 +78,8 @@ use std::path::{Path, PathBuf};
 
 use memmap2::Mmap;
 
+use crate::subtype_index::HeaderRecord;
+
 mod discovery;
 mod filters;
 mod lexer;
@@ -98,8 +100,8 @@ pub use filters::{
     DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
 };
 pub use lexer::{
-    ClassHeader, FileHeaders, GlobalNames, ScanResult, find_class_aliases, find_class_headers,
-    find_classes, find_symbols,
+    ClassHeader, FileHeaders, GlobalNames, ScanResult, find_class_headers, find_classes,
+    find_symbols,
 };
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
@@ -198,7 +200,7 @@ pub struct WorkspaceScanResult {
     /// Each scanned file that declares a class, with its headers, in scan
     /// order.  Read from the content the scan had at hand, so the subtype
     /// index need not open the file again.
-    pub(crate) headers: Vec<(PathBuf, crate::subtype_index::HeaderRecord)>,
+    pub(crate) headers: Vec<(PathBuf, HeaderRecord)>,
     /// Each scanned file that documents, imports or assigns a global
     /// variable, with the names, in scan order.
     pub(crate) globals: Vec<(PathBuf, GlobalNames)>,
@@ -329,18 +331,6 @@ pub fn scan_file(path: &Path) -> Vec<String> {
     find_classes(&content)
 }
 
-/// Scan already-loaded file content and return the fully-qualified class
-/// names it defines.
-///
-/// This avoids a redundant `fs::read` when the caller already has the
-/// bytes in memory (e.g. from a parallel batch read).
-pub fn scan_content(content: &[u8]) -> Vec<String> {
-    if content.is_empty() {
-        return Vec::new();
-    }
-    find_classes(content)
-}
-
 /// Scan a single PHP file and return all discovered symbols (classes,
 /// functions, and constants).
 ///
@@ -366,6 +356,31 @@ pub(crate) fn find_symbols_and_global_tags(content: &[u8]) -> ScanResult {
     let mut scan = lexer::find_symbols_and_globals(content);
     scan.globals.tagged = find_global_tags(content);
     scan
+}
+
+/// [`find_symbols_and_global_tags`], also returning the headers when the
+/// file declares a class, for the subtype index.
+pub(crate) fn find_symbols_and_headers(content: &[u8]) -> (ScanResult, Option<HeaderRecord>) {
+    let mut scan = lexer::find_symbols_and_headers(content);
+    scan.globals.tagged = find_global_tags(content);
+    let headers = take_headers(&mut scan);
+    let headers = (!scan.classes.is_empty()).then(|| HeaderRecord::new(&headers));
+    (scan, headers)
+}
+
+/// The classes a file declares, the names its `class_alias()` calls give
+/// classes, and its headers, for the scans that read nothing else.
+pub(crate) fn find_classes_and_headers(content: &[u8]) -> (Vec<String>, Vec<String>, HeaderRecord) {
+    let mut scan = lexer::find_classes_and_headers(content);
+    let headers = HeaderRecord::new(&take_headers(&mut scan));
+    (scan.classes, scan.class_aliases, headers)
+}
+
+fn take_headers(scan: &mut ScanResult) -> FileHeaders {
+    FileHeaders {
+        classes: std::mem::take(&mut scan.headers),
+        methods: std::mem::take(&mut scan.methods),
+    }
 }
 
 /// The global variables the file at `path` documents, imports or

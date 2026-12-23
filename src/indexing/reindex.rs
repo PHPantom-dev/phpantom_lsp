@@ -69,6 +69,7 @@ impl Backend {
         }
 
         let mut classes_changed = self.withdraw_declarations(&uri_set, &path_set);
+        self.symbols.forget_gathered_headers(&path_set);
         let mut functions_retired = false;
 
         // Per-URI keyed removals are cheap (no full scan).  Like the

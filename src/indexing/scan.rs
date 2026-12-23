@@ -116,6 +116,9 @@ impl Backend {
     /// [`did_change_watched_files`](Self::did_change_watched_files)'s
     /// composer branch, factored out so it can run on a blocking thread.
     pub(crate) fn rescan_composer_indexes(&self, root: &Path, changed_files: &[PathBuf]) {
+        // Any installed file may have changed since discovery read it.
+        self.symbols.forget_all_gathered_headers();
+
         if let Some(pkg) = composer::read_composer_package(root) {
             self.rescan_composer_project(root, &pkg, false);
         }
@@ -219,7 +222,7 @@ impl Backend {
         self.symbols.duplicate_classes.write().clear();
         self.symbols.gti_index.write().clear();
         self.symbols.gti_parents_index.write().clear();
-        self.clear_header_subtypes();
+        self.symbols.clear_header_subtypes();
         self.clear_not_found_caches();
         self.clear_resolved_class_cache();
         self.member_completion_cache.lock().clear();
@@ -495,10 +498,9 @@ impl Backend {
                 // without building a full AST.  The classes go into
                 // `fqn_uri_index` so find_or_load_class can lazily parse
                 // them later, and their headers to the subtype index.
-                let scan = classmap_scanner::find_symbols_and_global_tags(&content);
+                let (scan, headers) = classmap_scanner::find_symbols_and_headers(&content);
                 let mut found = WorkspaceScanResult::from_file(scan, &canonical);
-                if !found.classmap.is_empty() {
-                    let headers = crate::subtype_index::HeaderRecord::read(&content);
+                if let Some(headers) = headers {
                     found.headers.push((canonical.clone(), headers));
                 }
                 self.symbols.merge_scan(found);

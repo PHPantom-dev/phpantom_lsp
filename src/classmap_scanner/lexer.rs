@@ -30,16 +30,17 @@ pub struct ScanResult {
     pub constants: Vec<String>,
     /// Fully-qualified names `class_alias()` calls outside every function
     /// and class body give a class.  Filled by [`find_symbols`], not by
-    /// [`find_classes`] (see [`find_class_aliases`]).
+    /// [`find_classes`].
     pub class_aliases: Vec<String>,
     /// The global variables the file documents, imports or assigns.
     /// Filled by [`find_symbols_and_global_tags`](super::find_symbols_and_global_tags),
     /// not by [`find_symbols`].
     pub globals: GlobalNames,
     /// Each class-like with the parents it names.  Filled by
-    /// [`find_class_headers`] only.
+    /// [`find_class_headers`], [`find_classes_and_headers`] and
+    /// [`find_symbols_and_headers`] only.
     pub headers: Vec<ClassHeader>,
-    /// The method names declared.  Filled by [`find_class_headers`] only.
+    /// The method names declared.  Filled with [`headers`](Self::headers).
     pub methods: Vec<String>,
 }
 
@@ -159,25 +160,35 @@ pub fn find_class_headers(content: &[u8]) -> FileHeaders {
     }
 }
 
-/// The names the file's `class_alias()` calls declare, as [`find_symbols`]
-/// reads them, for the scans that read class declarations only.
-///
-/// Few files call `class_alias()`, so a file that never spells the name is
-/// rejected without lexing it.
-pub fn find_class_aliases(content: &[u8]) -> Vec<String> {
+/// [`find_classes`] with what [`find_class_headers`] gives and the names
+/// the file's `class_alias()` calls declare, from one pass over the file.
+pub(super) fn find_classes_and_headers(content: &[u8]) -> ScanResult {
+    let mut result = ScanResult::default();
+    if has_class_keyword(content) || spells_class_alias(content) {
+        scan::<true, true, false>(content, &mut result);
+    }
+    result
+}
+
+/// [`find_symbols_and_globals`] with what [`find_class_headers`] gives,
+/// from one pass over the file.
+pub(super) fn find_symbols_and_headers(content: &[u8]) -> ScanResult {
+    let mut result = ScanResult::default();
+    if has_any_keyword(content) || memchr(b'$', content).is_some() {
+        scan::<true, true, true>(content, &mut result);
+    }
+    result
+}
+
+/// Whether `content` spells `class_alias` in any case.
+fn spells_class_alias(content: &[u8]) -> bool {
     const NAME: &[u8] = b"class_alias";
-    let mentioned = memchr::memchr_iter(b'_', content).any(|at| {
+    memchr::memchr_iter(b'_', content).any(|at| {
         at >= 5
             && content
                 .get(at - 5..at - 5 + NAME.len())
                 .is_some_and(|word| word.eq_ignore_ascii_case(NAME))
-    });
-    if !mentioned {
-        return Vec::new();
-    }
-    let mut result = ScanResult::default();
-    scan::<true, false, false>(content, &mut result);
-    result.class_aliases
+    })
 }
 
 /// The state machine behind the scanners, collecting into `result`.

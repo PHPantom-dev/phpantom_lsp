@@ -17,7 +17,7 @@ use crate::class_aliases::ClassAliasIndex;
 use crate::classmap_scanner::{GlobalNames, WorkspaceScanResult};
 use crate::lazy_index::LazyIndex;
 use crate::php_type::PhpType;
-use crate::subtype_index::{DiscoveredHeaders, HeaderSubtypes, SubtypeCache};
+use crate::subtype_index::{DiscoveredHeaders, HeaderSubtypes, SubtypeCache, joining_headers};
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo};
 use crate::{ClassCompletionOrigin, UriGlobals};
 
@@ -116,10 +116,9 @@ pub(crate) struct SymbolIndex {
     /// built once the class index is complete.  See [`crate::subtype_index`].
     pub(crate) header_subtypes: Arc<LazyIndex<HeaderSubtypes>>,
     /// What the discovery scans read for the headers, gathered as their
-    /// classes join `fqn_uri_index`, until the first build of
-    /// [`header_subtypes`](Self::header_subtypes) takes it.  `None` from
-    /// then on, and once the edges are cleared.
-    pub(crate) discovered_headers: Arc<Mutex<Option<DiscoveredHeaders>>>,
+    /// classes join `fqn_uri_index`, until the next build of
+    /// [`header_subtypes`](Self::header_subtypes) takes it.
+    pub(crate) discovered_headers: Arc<Mutex<DiscoveredHeaders>>,
     /// Bumped whenever the subtypes of a class, or the members one of them
     /// has, may have changed.
     pub(crate) subtype_generation: Arc<AtomicU64>,
@@ -184,7 +183,7 @@ impl SymbolIndex {
             gti_index: Arc::new(RwLock::new(HashMap::new())),
             gti_parents_index: Arc::new(RwLock::new(HashMap::new())),
             header_subtypes: Arc::default(),
-            discovered_headers: Arc::new(Mutex::new(Some(DiscoveredHeaders::default()))),
+            discovered_headers: Arc::default(),
             subtype_generation: Arc::new(AtomicU64::new(0)),
             subtype_cache: Arc::new(Mutex::new(SubtypeCache::default())),
             parsed_method_names: Arc::new(RwLock::new(HashSet::new())),
@@ -436,6 +435,7 @@ impl SymbolIndex {
                 )
             })
             .collect();
+        let joined = joining_headers(&classmap, headers, |_| true);
         let in_tree = |path: &PathBuf| tree.iter().any(|dir| path.starts_with(dir));
         let uri_in_tree = |uri: &str| {
             uri_prefixes
@@ -460,7 +460,6 @@ impl SymbolIndex {
                     !uris.is_empty()
                 });
             }
-            self.note_discovered_headers(&classmap, headers, |_| true);
             merge_into(
                 &mut *index,
                 &mut *origins,
@@ -483,6 +482,7 @@ impl SymbolIndex {
                 }
             }
         }
+        self.gather_headers(joined);
         {
             let mut index = self.autoload_function_index.write();
             let mut origins = self.autoload_function_origin_index.write();
@@ -586,11 +586,12 @@ impl SymbolIndex {
                 tags.add(path, names);
             }
         }
+        let mut joined = Vec::new();
         if !classmap.is_empty() || !class_alternates.is_empty() {
             let mut index = self.fqn_uri_index.write();
             let mut origins = self.fqn_origin_index.write();
             let mut alternates = self.class_alternates.write();
-            self.note_discovered_headers(&classmap, headers, |fqn| !index.contains_key(fqn));
+            joined = joining_headers(&classmap, headers, |fqn| !index.contains_key(fqn));
             merge_into(
                 &mut *index,
                 &mut *origins,
@@ -602,6 +603,7 @@ impl SymbolIndex {
             );
             record_scan_alternates(&index, &mut alternates, class_alternates, class_uri);
         }
+        self.gather_headers(joined);
         if !function_index.is_empty() {
             let mut index = self.autoload_function_index.write();
             let mut origins = self.autoload_function_origin_index.write();
