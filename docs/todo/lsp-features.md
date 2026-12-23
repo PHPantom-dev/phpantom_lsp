@@ -929,8 +929,8 @@ subscribers, which are not read.
 
 **Where to look:** `src/symfony/extraction/mod.rs`
 (`emit_symfony_listener_spans`), `src/symfony/messenger.rs` (the handler
-side table to mirror), and `references/symfony-language-tools`
-(`docs/features/events.rst`).
+side table to mirror), and the official Symfony language server
+(`symfony/language-tools`, `docs/features/events.rst`).
 
 ---
 
@@ -991,7 +991,7 @@ whose `handles:` names a message its method's parameter cannot accept is
 not reported.
 
 **Where to look:** `src/symfony/messenger.rs`, and
-`references/symfony-language-tools` (`docs/features/messenger.rst`).
+`symfony/language-tools` (`docs/features/messenger.rst`).
 
 ---
 
@@ -1008,7 +1008,7 @@ be: an application can grant any role from code. They can still complete
 and navigate from the `role_hierarchy` and `access_control` that name
 them.
 
-**Where to look:** `src/symfony/`, and `references/symfony-language-tools`
+**Where to look:** `src/symfony/`, and `symfony/language-tools`
 (`docs/features/security.rst`).
 
 ---
@@ -1028,7 +1028,7 @@ ordinary class and member references once read, the same spans the
 resource maps record for a `Class::member` in YAML.
 
 **Where to look:** `src/twig/templates.rs`, `src/resource_navigation.rs`
-(`scan_symbols`), and `references/symfony-language-tools`
+(`scan_symbols`), and `symfony/language-tools`
 (`docs/features/twig-constants-enums.rst`).
 
 ---
@@ -1044,7 +1044,7 @@ reported. Laravel's `asset()` has the same gap (see `laravel.md`), so the
 two should share the path completion.
 
 **Where to look:** `src/twig/templates.rs`, and
-`references/symfony-language-tools` (`docs/features/assets.rst`).
+`symfony/language-tools` (`docs/features/assets.rst`).
 
 ---
 
@@ -1060,7 +1060,7 @@ controller is a JavaScript file under `assets/controllers/`
 It is the one Symfony integration whose declarations are not PHP, YAML,
 or XML, so it needs a scan of the controller files' class members.
 
-**Where to look:** `references/symfony-language-tools`
+**Where to look:** `symfony/language-tools`
 (`docs/features/stimulus.rst`).
 
 ---

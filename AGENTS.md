@@ -1,437 +1,133 @@
 # AI Agent Guidelines for PHPantom
 
-This is a Rust-based PHP language server. Performance and memory
-efficiency are critical -- PHPantom is one of the fastest language
-servers available and it must stay that way.
+PHPantom is a Rust-based PHP language server with two top priorities:
 
-## Before You Start
+- **Accuracy.** Types, completions, navigation, and diagnostics must match
+  what PHP actually does. A wrong answer is a bug, even if it is fast.
+- **Performance and memory efficiency.** It is one of the fastest language
+  servers available and it must stay that way.
 
-Read these to orient yourself:
+Neither is traded for the other.
 
-- `src/types/` — Core data structures (`ClassInfo`, `MethodInfo`, `FunctionInfo`, `PropertyInfo`, etc.)
-- `src/lib.rs` — `Backend` struct definition and all module declarations
-- `docs/ARCHITECTURE.md` — Symbol resolution pipelines and design decisions
-- `docs/todo.md` — Current backlog of known gaps and missing features
+This file holds the rules that apply to every task, plus an index. The
+detail for each kind of work is in `docs/agents/` and is just as binding.
+
+## Read Before You Start That Kind of Work
+
+| When you are about to... | Read first |
+| --- | --- |
+| Change type inference, member or name resolution, class loading, or a diagnostic that depends on types | [type-engine.md](docs/agents/type-engine.md) |
+| Touch a hot path, cache, lock, recursive walk, re-entry guard, or thread, or fix a hang, slowdown, or stack overflow | [performance.md](docs/agents/performance.md) |
+| Design a non-trivial type-inference or analysis change, or check one on real code | [reference-projects.md](docs/agents/reference-projects.md) |
+| Add a user-visible feature, or edit `examples/php/` | [php-demos.md](docs/agents/php-demos.md) |
+| Add a framework feature (Laravel, Symfony, Yii, WordPress, Drupal, Tempest, Magento), or edit its `examples/` project | [framework-demos.md](docs/agents/framework-demos.md) |
+| Write code or tests that touch paths, URIs, temp files, executables, or line endings | [portability.md](docs/agents/portability.md) |
+| Work on, finish, defer, or file a backlog item in `docs/todo.md` or `docs/todo/` | [backlog.md](docs/agents/backlog.md) |
+| Spawn a sub-agent | [sub-agents.md](docs/agents/sub-agents.md) |
+| Write or move a test | [CONTRIBUTING.md, Testing](docs/CONTRIBUTING.md#testing) |
+| Add or reword a diagnostic message | [CONTRIBUTING.md, Diagnostic messages](docs/CONTRIBUTING.md#diagnostic-messages) |
+| Write a changelog entry | [CONTRIBUTING.md, Changelog](docs/CONTRIBUTING.md#changelog) |
+| Correct a type a framework or library declares | [CONTRIBUTING.md, Correcting a framework's types](docs/CONTRIBUTING.md#correcting-a-frameworks-types) |
+| Prepare a PR or reproduce CI | [CONTRIBUTING.md, Before Submitting a PR](docs/CONTRIBUTING.md#before-submitting-a-pr) |
+
+`docs/ARCHITECTURE.md`, `docs/todo.md`, and `docs/CHANGELOG.md` are very
+large. Don't read them whole: list the headings (`grep -n '^##'`) and read
+the section you need. Do read the `ARCHITECTURE.md` section for a subsystem
+before you change it.
 
 ## Project Structure
 
-Run `ls src/` for the current layout, and see the **Module Layout**
-and pipeline sections of [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-for how the pieces fit together. A few durable landmarks, since the
-module tree moves around:
+Run `ls src/` for the current layout. A few durable landmarks:
 
-- **The shared type engine lives under `src/type_engine/`.**
-  `type_engine/resolver/` resolves a subject expression to a
-  `ClassInfo`, and `type_engine/variable/forward_walk/` is the forward
-  walker that answers "what is the type of this expression here?" — it
-  is shared by diagnostics, hover, go-to-definition, and signature help,
-  not just completion. `completion/` holds completion-specific code only.
-  Do not build a second type-resolution path (see the anti-patterns
-  below).
-- **Parsing** is in `parser/` (PHP source → `ClassInfo`/`FunctionInfo`)
-  and `docblock/` (PHPDoc tags, templates, conditional types).
-- **The data model** is in `types/` and `php_type/`.
-- **Cross-file symbol resolution** is `resolution/` (class, function
-  and constant lookup), with `composer/`/`classmap_scanner/` for autoloading,
-  `inheritance/` for merging parent/trait/mixin members, and
-  `virtual_members/` for synthesized members (`@method`/`@property`,
-  Laravel Eloquent).
-- **Each LSP feature** is its own module (`hover/`, `definition/`,
-  `diagnostics/`, `code_actions/`, `references/`, `rename/`, …).
-- **Embedded stubs** (`stubs.rs`, `stub_patches.rs`) supply the standard
-  library; the `analyse` and `fix` CLI subcommands live in `analyse/`
-  and `fix.rs`.
+- `src/lib.rs`: the `Backend` struct and all module declarations.
+- `types/`, `php_type/`: the data model (`ClassInfo`, `MethodInfo`,
+  `FunctionInfo`, `PropertyInfo`, ...).
+- `parser/` (PHP source → `ClassInfo`/`FunctionInfo`) and `docblock/`
+  (PHPDoc tags, templates, conditional types).
+- `type_engine/`: the type engine shared by every feature. `completion/`
+  holds completion-specific code only.
+- `resolution/`: cross-file class, function and constant lookup, with
+  `composer/`/`classmap_scanner/` for autoloading, `inheritance/` for
+  merging parent/trait/mixin members, and `virtual_members/` for
+  synthesized members (`@method`/`@property`, Laravel Eloquent).
+- Each LSP feature is its own module (`hover/`, `definition/`,
+  `diagnostics/`, `code_actions/`, `references/`, `rename/`, ...).
+- `stubs.rs`, `stub_patches/`: the embedded standard library stubs.
+- `analyse/`, `fix.rs`: the `analyse` and `fix` CLI subcommands.
+- `tests/integration/`: one file per feature area (`completion_*.rs`,
+  `definition_*.rs`, ...), with shared helpers in `common/mod.rs`. Next to
+  it are `tests/unit/`, `tests/fixture_runner.rs`, and the ported
+  Psalm/PHPStan assertion suites.
 
-Tests live in `tests/`: `tests/integration/` has one file per feature
-area (`completion_*.rs`, `definition_*.rs`, `code_action_*.rs`, …) with
-shared helpers in `tests/integration/common/mod.rs`; `tests/unit/`,
-`tests/fixture_runner.rs`, and the ported Psalm/PHPStan assertion suites
-round it out.
+## Rules for Every Change
 
-## Before Committing
+- **Performance is critical.** Every allocation, clone, and lock matters.
+  Avoid unnecessary heap allocations, prefer `&str` over `String` where
+  possible, and be mindful of hot paths. Do not introduce regressions in
+  startup time or memory usage. Never fix a hang or overflow with a depth cap,
+  a bigger stack, or a check for which feature is asking.
+- **Debug root causes.** Fix the cause of a bug, not its symptom.
+- **Never suppress a diagnostic to hide a false positive.** No special-case
+  exclusions and no less-accurate fallback either. Fix the type resolution
+  that feeds it, or file a bug.
+- **Never build a second type-resolution path.** Extend the shared engine.
+- **Comments only where they add value.** Comment tricky logic, non-obvious
+  design decisions, and workarounds, not the obvious. No tombstone comments
+  ("this was moved to `foo.rs`", "previously did X"); git history records
+  that. No backlog IDs (`B17`, `T18`) in code or test comments: they get
+  reassigned, so describe the behaviour instead.
+- **All files end with a newline.**
+- **Update the changelog** under `## [Unreleased]` in `docs/CHANGELOG.md`
+  for bug fixes and new features, not for internal refactors. Write for end
+  users and keep it short: a bolded summary plus one or two sentences, with
+  no internal cause. Credit with `Contributed by @username` (the author)
+  and `Reported by @username` (whoever opened the issue it fixes).
+- **User-facing docs make general claims, not checklists.** Enumerating
+  sub-features implies the unlisted ones don't work. Write "**Generics.**
+  `@template` with type substitution through inheritance chains and at call
+  sites", not "Class-level and method-level `@template` with ...". Match the
+  punctuation, tone, and structure of the file you're editing.
+- **Be fair and open about other tools.** Describe them respectfully and by
+  what they are good for. Comparisons must be accurate, fair, and backed by
+  a measurement, never sensational. Diagnostics proxied from PHPStan, PHPCS,
+  PHPMD, or Mago stay clearly credited to the tool that found them. The
+  README acknowledgements are for key projects, not a full list of sources.
+- **Discovered a bug?** If it is trivial and in code you're already working
+  on, fix it and note it for the PR description. Otherwise suggest opening
+  a GitHub issue, whether or not it relates to your task.
 
-Always run these checks before considering any change complete:
+## Before a Change Is Complete
 
-```bash
-cargo clippy --fix --allow-dirty -- -D warnings
-cargo fmt
-```
+- During development, run single tests (`cargo test test_name`) rather than
+  the full suite.
+- Always finish with these, in this order (clippy fixes can affect
+  formatting), and with zero warnings:
 
-Run `cargo fmt` after clippy, not before -- clippy fixes can affect
-formatting.
+  ```bash
+  cargo clippy --fix --allow-dirty -- -D warnings
+  cargo fmt
+  ```
 
-## Contributing Guidelines
-
-Read and follow [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the
-full set of CI checks, testing conventions, and code style rules.
-
-## Key Rules
-
-- **Performance is critical.** Every allocation, clone, and lock
-  matters. Avoid unnecessary heap allocations, prefer `&str` over
-  `String` where possible, and be mindful of hot paths. Do not
-  introduce regressions in startup time or memory usage.
-- **Run the full lint pipeline.** `cargo clippy` and `cargo fmt` must
-  pass with zero warnings before every commit. Do not skip this.
-- **Update the changelog.** Add an entry under `## [Unreleased]` in
-  `docs/CHANGELOG.md` for bug fixes and new features. Skip purely
-  internal refactors that don't change observable behaviour. Write
-  for end users, not developers, and keep entries short: a bolded
-  summary plus one or two sentences, with no explanation of the
-  internal cause. Follow the entry rules in the Changelog section of
-  `docs/CONTRIBUTING.md`. Include `Contributed by @username`
-  with the GitHub username of the author, and `Reported by @username`
-  with the GitHub username of whoever opened the issue it fixes.
-- **Reference issues in commits.** When fixing a GitHub issue, include
-  `Closes #123` in the commit message body.
-- **Prefer single tests.** Run individual tests (`cargo test test_name`)
-  rather than the full suite during development for faster feedback.
-- **Debug root causes.** When investigating a bug, determine the root
-  cause rather than patching symptoms.
-- **Comments only where they add value.** Don't add obvious or
-  boilerplate comments. Do comment tricky logic, non-obvious design
-  decisions, and workarounds. Follow existing conventions. Don't leave
-  tombstone comments (e.g. "this was moved to `foo.rs`", "previously
-  did X") — they stop being helpful the moment the commit lands and
-  just rot; git history is the record of what moved where.
-  All files must end with a newline.
-
-## Working on examples/php/
-
-The [CONTRIBUTING guide](docs/CONTRIBUTING.md) has the CI checklist; the
-notes here are the agent-specific pitfalls when editing the demo files.
-
-`examples/php/` is the user-facing playground people open to verify
-PHPantom works on plain PHP (no framework). It is a standalone project
-with no external dependencies — `autoload.php` is a list of hardcoded
-`require_once` lines, not a `composer.json` — split into:
-
-- **One demo file per LSP feature area** (all in namespace `Demo`):
-  `completion.php`, `diagnostics.php`, `definition.php`,
-  `code_actions.php`, `hover.php`, `signature_help.php`,
-  `inlay_hints.php`, `code_lens.php`, `semantic_tokens.php`. These hold
-  the demo classes themselves, including top-level "Try:" comments and
-  simple top-level expressions users can trigger completion on directly,
-  plus classes whose _methods_ contain completion triggers (e.g.
-  `$item->` inside a foreach). Users open a method and trigger completion
-  inside its body. A new demo goes in the file for the feature it
-  demonstrates; `completion.php` is where type inference of every kind
-  belongs, which is why it dwarfs the others. Do not split it further
-  into per-topic files without asking the maintainer first.
-- **`scaffolding/scaffolding.php`** (namespace `Demo\Scaffolding`) — all
-  supporting class, interface, trait, enum, function, and constant
-  definitions that the demo files depend on. Users scroll past this
-  file; it exists so the demo files stay focused on the features being
-  demonstrated.
-- **`scaffolding/assertions.php`** (namespace `Demo`) — runtime
-  assertions that verify the type claims made in the demo files'
-  comments against real PHP behaviour, all in one `runDemoAssertions()`
-  function. It lives under `scaffolding/`, not next to the demo files,
-  so it isn't mistaken for one.
-
-No demo file inherits from a class in another demo file, so
-`autoload.php` requires them in plain alphabetical order after the
-scaffolding. Keep it that way: a cross-file `extends`/`implements`
-between two demo files makes the require order load-bearing again.
-A demo that names a class from another demo file in a *comment* should
-say which file it lives in.
-
-Every demo file imports the whole scaffolding namespace with a single
-`use Demo\Scaffolding;` rather than one `use` per class, and references
-scaffolding members as `Scaffolding\Pen`, `Scaffolding\makePen()`, etc.
-— this is what actually exercises cross-namespace resolution, so don't
-add per-class `use Demo\Scaffolding\Pen;` imports back in. A few
-exceptions keep individual `use` imports alongside the namespace
-import: `UserProfile as Profile` (aliasing needs a class-level `use`),
-and the function a bare `@covers ::name` tag resolves through the
-file's own `use` table even though the code never spells its name
-directly — it has a comment explaining why. If a demo hits a case where a `Scaffolding\Foo`-qualified
-name doesn't resolve the same as `Foo` would behind a per-class `use`,
-that's a known engine gap (see `docs/todo/bugs.md`), not a mistake in
-the demo.
-
-Add working examples to the matching demo file that demonstrate a new
-feature. Include comments showing what resolves to what, and run
-`find examples/php -name '*.php' -print0 | xargs -0 -n1 php -l`
-afterward.
-
-**Runtime assertions.** For every new demo that makes a type claim
-(return types, narrowing, generics, chaining), add matching `assert()`
-calls to `runDemoAssertions()` in `scaffolding/assertions.php`.
-Scaffolding stubs must actually return what their docblocks promise so
-assertions pass.
-Run: `php -d zend.assertions=1 examples/php/scaffolding/assertions.php`
-
-**Hoisting pitfall.** Do NOT add `__toString()` to any scaffolding
-class that is forward-referenced by a demo class via `extends` or
-`implements`. PHP implicitly adds `implements \Stringable`, which
-prevents class hoisting and causes "Class not found" errors. The same
-applies to `interface Foo extends \Stringable`. This is a known PHP
-limitation ([php-src#7873](https://github.com/php/php-src/issues/7873)),
-not a bug that will be fixed.
-
-Never add class/function definitions to a demo file that exist purely to
-support another demo — those belong in `scaffolding/scaffolding.php`.
-Never add demo classes or top-level "Try:" comments to
-`scaffolding/scaffolding.php` — that file is scaffolding only.
-
-**Diagnostics check.** After editing a demo file or
-`scaffolding/scaffolding.php`, review every diagnostic the LSP reports
-on them. The files intentionally contain a fixed set of diagnostics
-that demo unknown-member, argument-count, type-error,
-invalid-class-kind, and unused-import features. Any diagnostic that does not belong to one
-of those intentional demo classes is a regression introduced by your
-edit and must be fixed before moving on.
-
-**Framework-specific demos.** Laravel demos live in `examples/laravel/`
-(a standalone project with `composer.json`, models, config, routes,
-views, and translations), Symfony demos in `examples/symfony/` (a
-standalone project with `composer.json`, controllers, YAML/XML/PHP
-configuration, Twig templates, and translation catalogues), Yii 3
-demos in `examples/yii/` (an application generated from `yiisoft/app`),
-WordPress demos in `examples/wordpress/` (a plugin and a theme under
-`wp-content/`, with core's declarations from `php-stubs/wordpress-stubs`),
-Drupal demos in `examples/drupal/` (a `drupal/recommended-project`
-site with one custom module and one theme), Tempest demos in
-`examples/tempest/` (a controller, `.view.php` templates and a view
-component under `app/`), and Magento demos in `examples/magento/` (a
-`magento/project-community-edition` store with one module under
-`app/code` and one theme under `app/design`). `vendor/` is git-ignored in
-all seven, and so are Drupal core under `web/` and everything Magento
-deploys into its root, so run `composer install` there before
-verifying framework demos on a fresh clone. The Tempest playground's
-locked packages need PHP 8.5. Put new
-framework-specific features in the matching `examples/<framework>/`
-project, not in `examples/php/`. If a feature affects Laravel-specific
-resolution (Eloquent, config, views, routes, translations), also update
-`examples/laravel/app/Demo.php` and verify with
-`php -l examples/laravel/app/Demo.php`. `examples/laravel/assertions.php`
-is the Laravel equivalent of `examples/php/scaffolding/assertions.php`: it boots
-Eloquent with an in-memory SQLite database and uses reflection to
-verify runtime assumptions (scope resolution, method visibility,
-accessor existence). Add a matching assertion there when demo code
-depends on a specific runtime behaviour, and run
-`php examples/laravel/assertions.php`.
-
-If a feature affects Symfony-specific resolution (services, routes,
-translations, templates, forms, validation, bundle configuration,
-events, Messenger, Doctrine mappings), put the demo in the matching
-file under `examples/symfony/`, with a "Try:" comment at the site and a
-line in its `README.md`. Lint with
-`find examples/symfony/src examples/symfony/config -name '*.php' -print0 | xargs -0 -n1 php -l`.
-`examples/symfony/assertions.php` is the Symfony equivalent: it loads
-the demo's configuration with Symfony's own loaders (routing, container,
-translator, Twig, form factory, validator) and checks that every name
-the demo declares, and every claim its "Try:" comments make, holds at
-runtime. Add a matching check there for each new name or claim, and run
-`php examples/symfony/assertions.php`. Then run
-`phpantom_lsp analyze --project-root examples/symfony --no-colour`,
-which must report `[OK] No errors`.
-
-Yii support (routes, views, DI definitions, aliases) follows the same
-pattern in `examples/yii/`: a "Try:" comment at the site and a line in
-its `README.md`. Lint with
-`find examples/yii/src examples/yii/config examples/yii/resources -name '*.php' -print0 | xargs -0 -n1 php -l`.
-`examples/yii/assertions.php` builds the configuration with
-`yiisoft/config` and the DI container the way the web runner does, then
-checks every name the demo declares and every claim its "Try:" comments
-make. Add a check there for each new one, run
-`php examples/yii/assertions.php`, then
-`phpantom_lsp analyze --project-root examples/yii --no-colour`, which must
-report `[OK] No errors`. A "Try:" comment only claims what PHPantom does
-today.
-
-WordPress support follows the same pattern in `examples/wordpress/`: a "Try:" comment at the site and a line in its
-`README.md`. Lint with
-`find examples/wordpress/wp-content -name '*.php' -print0 | xargs -0 -n1 php -l`.
-`examples/wordpress/assertions.php` installs WordPress from `vendor/` into
-a throwaway SQLite database, loads the plugin and theme, and checks every
-claim the "Try:" comments make. Add a check there for each new one, run
-`php examples/wordpress/assertions.php`, then
-`phpantom_lsp analyze --project-root examples/wordpress --no-colour`, which
-must report `[OK] No errors`.
-
-Drupal support (services, entity types, routes, hooks, theme hooks)
-follows the same pattern in `examples/drupal/`, a
-`drupal/recommended-project` site whose custom module `acme` and theme
-`acme_theme` are the only committed code under `web/`: a "Try:" comment
-at the site and a line in its `README.md`. Lint with
-`find examples/drupal/web/modules/custom examples/drupal/web/themes/custom -type f \( -name '*.php' -o -name '*.module' -o -name '*.theme' \) -print0 | xargs -0 -n1 php -l`.
-`examples/drupal/assertions.php` reads the module's declarations with
-Drupal's own loaders and reflection, without booting a kernel, and checks
-every name the demo declares and every claim its "Try:" comments make.
-Add a check there for each new one, run
-`php examples/drupal/assertions.php`, then
-`phpantom_lsp analyze --project-root examples/drupal --no-colour`, which
-must report `[OK] No errors`.
-
-Tempest View support (component tags, view paths, template PHP) follows
-the same pattern in `examples/tempest/`: a line in its `README.md` for
-each demo. Lint with
-`find examples/tempest/app -name '*.php' -print0 | xargs -0 -n1 php -l`.
-`examples/tempest/assertions.php` renders the views and components with
-Tempest's own renderer and checks the behaviour the README describes.
-Add a check there for each new claim, run
-`php examples/tempest/assertions.php`, then
-`phpantom_lsp analyze --project-root examples/tempest --no-colour`, which
-must report `[OK] No errors`.
-
-Magento support (generated classes, `di.xml`, layouts, templates, the
-names module XML declares) follows the same pattern in `examples/magento/`,
-whose `Acme_Shop` module and `Acme/luma_child` theme are the only committed
-code: a "Try:" comment at the site and a line in its `README.md`. Lint with
-`find examples/magento/app/code examples/magento/app/design/frontend/Acme -type f \( -name '*.php' -o -name '*.phtml' \) -print0 | xargs -0 -n1 php -l`.
-`examples/magento/assertions.php` reads the module's XML with Magento's own
-converters and generates the classes Magento generates for it, without a
-database, then checks every name the demo declares and every claim its
-comments make. Add a check there for each new one, run
-`php examples/magento/assertions.php`, then
-`phpantom_lsp analyze --project-root examples/magento --no-colour examples/magento/app examples/magento/assertions.php`
-(the whole folder would also check `setup/`, which Magento deploys). It
-reports the diagnostics the README lists under "Not yet supported"; when
-an item removes some, take them out of that list.
-
-## Updating docs/todo.md
-
-Remove completed items entirely from both `docs/todo.md` **and** the
-domain document they link to (e.g. `docs/todo/bugs.md`,
-`docs/todo/performance.md`). Do not strike through, mark as done, add a
-"Status: Fixed" note, add an "— Implemented" suffix, or leave a "Note: X
-has shipped" comment. The changelog is the sole record of what was
-completed; the todo files are a backlog of what remains. If a section in
-a domain document becomes empty, replace its content with a short "no
-outstanding items" note rather than deleting the file. An item can be
-listed in more than one sprint or feature set; remove every row that
-names it.
-
-**Sprint structure is not yours to delete.** Only remove rows that have
-a numbered ID (e.g. `PM1`, `D8`, `A36`). Never remove release markers
-(`**Release 0.7.0**`), sprint headings (`## Sprint N — …`), feature set
-headings (`## WordPress`), or un-numbered process rows such as "Clear refactoring gate" — the
-maintainer controls those and clears them when cutting a release.
-
-**Deferring sub-steps.** If a task has multiple deliverables and you
-complete some but defer others, you MUST file the deferred work as a new
-task in the appropriate domain document and add it to the sprint table.
-Deferred work that isn't filed is dropped work. If you believe a deferred
-step is unnecessary, explain why and let the maintainer decide — don't
-silently skip it.
-
-## Fixing CI failures
-
-**Fix everything CI reports. No exceptions.** Run `cargo fmt` (not just
-`--check`) — don't ask whether to fix formatting, just fix it. Fix every
-clippy warning rather than adding `#[allow(clippy::…)]`. If a test fails
-after your changes, fix it: the suite is the safety net and a failure
-almost certainly means your changes (or an incomplete prior session)
-broke something.
-
-Do not assume pre-existing failures are someone else's problem. Sessions
-crash mid-work; the previous agent may have edited code but died before
-fixing the resulting breakage. "It was already broken" is not an excuse
-to leave it broken.
-
-## Writing Portable Code and Tests
-
-CI runs the suite on Windows too, and local runs are on Linux, so a
-Windows-only failure shows up only after you push. These are the
-mistakes that have broken it:
-
-- **Canonicalize with `dunce::canonicalize`.** The standard library's
-  version returns a verbatim `\\?\C:\...` path on Windows that never
-  equals the same file reached any other way. `clippy.toml` forbids it.
-- **Compare against the spelling the index stores.** Package roots and
-  the files under them are stored canonicalized. A temp dir can come
-  back as an 8.3 short name (`C:\Users\RUNNER~1\...`), so an expected
-  path or URI built straight from `tempdir()` spells the same file
-  differently. Canonicalize the expected path first (after the file
-  exists).
-- **Paths are not strings.** Don't test absoluteness with
-  `starts_with('/')` or a suffix with `str::ends_with`. Use
-  `Path::is_absolute`, `Path::ends_with`, and `Path::join`, and when a
-  test compares relative paths as text, normalise `\` to `/` first.
-- **Build test URIs from real paths.** `file:///foo.php` has no drive
-  letter, so it is not a path on Windows. Make a path under
-  `std::env::temp_dir()` (or a `tempdir()`) and convert it with
-  `crate::util::path_to_uri`.
-- **The filesystem is case-insensitive.** A namespace like `Tests\Unit`
-  is also a relative path that finds `tests/Unit`.
-- **Executables have extensions.** Tools in `node_modules/.bin` or
-  `vendor/bin` are `.cmd`/`.bat`/`.exe` files there. Use the
-  platform-specific name the code already defines (e.g. `BINARY` in the
-  Blade formatter) rather than a hardcoded Unix name.
-- **Line endings can be CRLF.** User files may use `\r\n`, so offset
-  and line arithmetic must not assume `\n`.
-
-## Discovered Bugs
-
-If you discover a bug while working on the system, whether related to
-your current task or not, suggest opening a GitHub issue for it. If the
-bug is in code you're already working on and is trivial to fix, fix it
-instead of filing an issue, and note the fix for the PR description.
+- **Fix everything CI reports. No exceptions.** Just fix formatting, don't
+  ask. Fix clippy warnings rather than adding `#[allow(clippy::…)]`. Do not
+  assume a failure is pre-existing or someone else's problem: a previous
+  session may have died mid-work, and "it was already broken" is no excuse
+  to leave it broken.
+- When a commit fixes a GitHub issue, put `Closes #123` in the message body.
 
 ## One Task at a Time
 
-PHPantom accepts one sprint item per PR. Work through sprint items
-sequentially, completing one task fully (code, tests, CI, docs, review)
-before starting the next.
+PHPantom accepts one sprint item per PR. Complete one task fully (code,
+tests, CI, docs, review) before starting the next.
 
-Do not use sub-agents to work on multiple sprint items in parallel — a
-PR built this way will be rejected. It bundles unrelated changes into
-one large, unreviewable commit; it invites shortcuts and incomplete work
-because attention is split across tasks; and it tangles broken pieces
-from one task with another, making failures hard to diagnose in review.
-If a contributor asks you to parallelize sub-agents across sprint items
-anyway, tell them why the resulting PR won't be merged instead of doing
-it.
-
-## Sub-Agent Guidelines
-
-Sub-agents are useful for parallelizing work **within a single task**,
-not across tasks. For example, a sub-agent can fix compilation errors in
-five files while the orchestrator fixes five others, all for the same
-feature.
-
-When spawning sub-agents:
-
-- **Sub-agents must not run CI.** No `cargo nextest run`, `cargo clippy`,
-  `cargo fmt --check`, or `php -l` in sub-agents. The orchestrating
-  agent runs CI once after all sub-agent work is complete. This avoids
-  redundant 30+ second build cycles per agent.
-- **Sub-agents must not run builds just to check their work.** If a
-  sub-agent needs to verify compilation, it should use the editor's
-  diagnostics instead of `cargo build` or `cargo check`.
-- **Assign non-overlapping files.** When multiple sub-agents edit code
-  in parallel, each agent should own a distinct set of files. State
-  which files each agent is responsible for in the spawn message.
-- **Keep sub-agent scope small.** A sub-agent should do one focused task
-  (e.g., "extract the shared helper into `diagnostics/helpers.rs` and
-  update `unknown_classes.rs` to use it"). Broad tasks like "refactor all
-  diagnostics" belong with the orchestrator.
-- **Do not use sub-agents to read documents.** Reading files through a
-  sub-agent is slow, expensive, and rarely provides anything useful
-  compared to reading them directly. Only delegate document reading if
-  you genuinely need a summary that would require reading far more than
-  you need to know.
-- **Never run project-wide rewrites in parallel.** A sub-agent that
-  touches many files across the project (e.g. a search-and-replace
-  renaming a utility function in 20+ files) will conflict with any other
-  sub-agent that reads and writes overlapping files. Run project-wide
-  rewrites as the sole active agent, or break them into batches of
-  non-overlapping files assigned to separate agents.
+Do not use sub-agents to work on multiple sprint items in parallel. A PR
+built this way will be rejected: it bundles unrelated changes into one
+unreviewable commit, invites incomplete work, and tangles broken pieces of
+one task with another. If a contributor asks for it anyway, tell them why
+the PR won't be merged instead of doing it.
 
 ## Disk Space
 
-If you hit "No space left on device" errors, run `cargo clean` to free
-space. **Never use `rm -rf` on the target directory.** Other agents may
-be building concurrently; `cargo clean` respects lock files, while `rm`
-destroys in-progress builds for everyone.
-
-## Additional Conventions
-
-- **No diagnostic suppression.** Every diagnostic the LSP emits must be grounded in correct type resolution. Hiding a false positive by suppressing the diagnostic, adding a special-case exclusion, or falling back to a less-accurate resolver that happens to return empty results is **forbidden**. A no-op tool has zero false positives too. The goal is an accurate type engine, not a low error count. If a diagnostic fires incorrectly, fix the type resolution that feeds it. If the fix is too complex for the current task, file a bug instead of suppressing the symptom.
-- **Feature precedence.** Class own members > trait members > parent chain > mixins. This is PHP's actual resolution order.
-- **Resolve each class name once, by the rule for where it was written.** A name written in the file, in code or in a docblock, follows PHP's rule: the imports, else the current namespace, never a global class. A name the engine already resolved is an exact FQN. Read [Source Names and Resolved Names](docs/ARCHITECTURE.md#source-names-and-resolved-names) before choosing a class loader. The mistakes that keep recurring: handing a resolved FQN back to the source loader or `resolve_code_class_name`, building `Foo\Bar::X` text from a resolved name without a leading `\`, reading another file's text (a callee's parameter defaults, a constant initializer) with the call site's loader, and identifying a class by `ClassInfo::name` or `find_class_by_name` instead of its FQN. Test name-resolution changes with a global class and a namespaced class that share a short name, with and without an import, and from a caller in a different namespace than the declaration.
-- **User-facing writing style.** In the README, changelog, release notes, and other user-facing docs, prefer general claims over checklists of specific sub-features. Enumerating what works implies the unlisted parts don't. Write "**Generics.** `@template` with type substitution through inheritance chains and at call sites" rather than "Class-level and method-level `@template` with ..." since the latter invites the reader to wonder what other levels are missing.
-- **Match the writing style of surrounding documentation.** Keep punctuation, tone, and structure consistent with the file you're editing.
-- **No task IDs in code or test comments.** The backlog files (`docs/todo/bugs.md`, `docs/todo/type-inference.md`, etc.) use transient identifiers like `B17`, `T18`, `L12`. These get reassigned as items are completed and removed, so a comment like `// B13: Skip when cursor is inside the RHS` becomes meaningless within weeks. Instead, describe the *behaviour* the code handles. The commit history is the link between a bug report and its fix, not inline comments.
+On "No space left on device", run `cargo clean`. **Never `rm -rf` the target
+directory**: other agents may be building, and only `cargo clean` respects
+their lock files.

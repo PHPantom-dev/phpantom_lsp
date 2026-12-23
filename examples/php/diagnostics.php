@@ -1163,7 +1163,7 @@ class InvalidClassKindDemo
     }
 
     // These also produce diagnostics but would crash at class-load time,
-    // so they are commented out.  See the AGENTS.md hoisting pitfall note.
+    // so they are commented out.  See the hoisting pitfall note in docs/agents/php-demos.md.
 }
 
 

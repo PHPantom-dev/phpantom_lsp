@@ -43,7 +43,7 @@ unroll inside one another. A body under two of them is walked at least
 (1 + n) × (1 + m) times, 81 with eight entries each, and every walk
 resolves each call in the body again.
 
-On `projects/drupal` (debug `analyze`, 2026-12-02) the per-entry walks are
+On a stock Drupal site (debug `analyze`, 2026-12-02) the per-entry walks are
 5.4% of the time spent in files (992 s to 1,045 s summed over them), nearly
 all of it in a handful. `UpdateSemverTestBaselineTrait.php`, whose test
 methods are loops like the one above, goes from 0.5 s to 16 s,

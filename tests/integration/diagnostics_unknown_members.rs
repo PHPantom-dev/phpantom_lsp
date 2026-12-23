@@ -7752,8 +7752,7 @@ function check(Response $response): void {
     );
 }
 
-/// A `&&` chain of two property_exists guards proves both properties
-/// (the api-php AltaPay pattern).
+/// A `&&` chain of two property_exists guards proves both properties.
 #[test]
 fn property_exists_and_chain_allows_both_properties() {
     let backend = create_test_backend();
