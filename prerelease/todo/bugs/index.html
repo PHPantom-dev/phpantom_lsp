@@ -921,21 +921,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1167-an-assertion-naming-a-class-that-cannot-be-loaded-does-not-narrow-to-it" class="md-nav__link">
+  <a href="#b1169-a-join-of-a-global-class-and-a-namespaced-one-with-its-short-name-keeps-only-one" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1167. An assertion naming a class that cannot be loaded does not narrow to it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1168-a-join-of-two-classes-that-share-a-short-name-keeps-only-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1168. A join of two classes that share a short name keeps only one
+        B1169. A join of a global class and a namespaced one with its short name keeps only one
       </span>
     </span>
   </a>
@@ -1600,21 +1589,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1167-an-assertion-naming-a-class-that-cannot-be-loaded-does-not-narrow-to-it" class="md-nav__link">
+  <a href="#b1169-a-join-of-a-global-class-and-a-namespaced-one-with-its-short-name-keeps-only-one" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1167. An assertion naming a class that cannot be loaded does not narrow to it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1168-a-join-of-two-classes-that-share-a-short-name-keeps-only-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1168. A join of two classes that share a short name keeps only one
+        B1169. A join of a global class and a namespaced one with its short name keeps only one
       </span>
     </span>
   </a>
@@ -1807,40 +1785,21 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1167-an-assertion-naming-a-class-that-cannot-be-loaded-does-not-narrow-to-it">B1167. An assertion naming a class that cannot be loaded does not narrow to it<a class="headerlink" href="#b1167-an-assertion-naming-a-class-that-cannot-be-loaded-does-not-narrow-to-it" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @phpstan-assert-if-true Gone $v */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function isGone(mixed $v): bool { return $v instanceof Gone; }</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">function f(Gone|Ink $a): void {</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    if (isGone($a)) {</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">        $a;   // Ink, should be Gone</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    }</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
+<h3 id="b1169-a-join-of-a-global-class-and-a-namespaced-one-with-its-short-name-keeps-only-one">B1169. A join of a global class and a namespaced one with its short name keeps only one<a class="headerlink" href="#b1169-a-join-of-a-global-class-and-a-namespaced-one-with-its-short-name-keeps-only-one" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">namespace App\Other;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">if ($flag) { $x = new \Pen(); } else { $x = new \App\Pen(); }</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">$x;   // Pen, should be Pen|App\Pen</span>
 </code></pre></div>
-<p>Where <code>Gone</code> is not installed, <code>$a instanceof Gone</code> gives <code>Gone</code> in the
-branch, because <code>include_instance_of</code> in
-<code>src/type_engine/type_ops/condition_facts/class_checks.rs</code> narrows to an
-unloadable class by name. An <code>@phpstan-assert</code> tag, and a function whose
-body is the check, leave the alternatives that can be loaded instead.</p>
-<p><strong>Fix:</strong> have <code>apply_assertion_to_key</code> go through the same by-name path
-when the asserted class does not load.</p>
-<h3 id="b1168-a-join-of-two-classes-that-share-a-short-name-keeps-only-one">B1168. A join of two classes that share a short name keeps only one<a class="headerlink" href="#b1168-a-join-of-two-classes-that-share-a-short-name-keeps-only-one" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">if ($flag) { $x = new Pen(); } else { $x = new \Lib\Pen(); }</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$x;   // App\Pen, should be App\Pen|Lib\Pen</span>
-</code></pre></div>
-<p><code>PhpType::equivalent</code> (<code>src/php_type/subtype.rs</code>) compares class names by
-short name, so <code>is_subset_of</code> takes <code>App\Pen</code> and <code>Lib\Pen</code> for one type
-and <code>ResolvedType::drop_subsumed_entries</code> drops the second at the join.
-<code>merge.rs</code> in <code>scope_state/</code> also matches entries by <code>ClassInfo::name</code>
-before that.</p>
-<p><strong>Fix:</strong> two names that are both qualified and differ are not equivalent.
-An unqualified name matching a qualified one is what the short-name rule is
-there for; check its callers for ones that still pass a name as written.
-Compare FQNs in <code>merge.rs</code>.</p>
+<p>A resolved name carries no leading <code>\</code>, so the global <code>Pen</code> reads like the
+short spelling of <code>App\Pen</code>, and <code>PhpType::equivalent</code>
+(<code>src/php_type/subtype.rs</code>) takes the two for one class.</p>
+<p><strong>Fix:</strong> have the callers that compare a name as written against a resolved
+one resolve it first, then compare names exactly. The one the test suite
+shows is <code>src/code_actions/phpstan/remove_unused_return_type.rs</code>, and the
+<code>equivalent_*</code> unit tests in <code>src/php_type/tests.rs</code> spell the short-name
+match out.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
@@ -1862,10 +1821,10 @@ Compare FQNs in <code>merge.rs</code>.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type">B1166. <code>?T|null</code> as a callable's return type takes the <code>|null</code> into the return type<a class="headerlink" href="#b1166-tnull-as-a-callables-return-type-takes-the-null-into-the-return-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low (upstream in mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param Closure(int): ?Foo|null $callback */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(?Closure $callback): void {}</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">// docblock_missing_null: Documented type Closure(int): ?Foo|null for</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">// $callback leaves out the null its native type ?Closure allows</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param Closure(int): ?Foo|null $callback */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(?Closure $callback): void {}</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">// docblock_missing_null: Documented type Closure(int): ?Foo|null for</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">// $callback leaves out the null its native type ?Closure allows</span>
 </code></pre></div>
 <p>PHPStan reads this as <code>(Closure(int): ?Foo)|null</code>, the way we already read
 <code>Closure(int): Foo|null</code>. <code>mago-phpdoc-syntax</code> 1.68's
