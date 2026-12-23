@@ -202,7 +202,9 @@ impl Backend {
                             .filter(|_| tier == 2)
                             .filter_map(|value| value.as_str())
                             .map(|path| {
-                                crate::util::canonical_path_for_comparison(&package_root.join(path))
+                                crate::util::canonical_path_for_comparison(
+                                    &composer::package_autoload_path(&package_root, path),
+                                )
                             })
                             .collect();
                         for (namespace, paths) in namespaces {
@@ -212,7 +214,7 @@ impl Backend {
                                 .unwrap_or_else(|| std::slice::from_ref(paths));
                             for path in paths.iter().filter_map(|path| path.as_str()) {
                                 let root = crate::util::canonical_path_for_comparison(
-                                    &package_root.join(path),
+                                    &composer::package_autoload_path(&package_root, path),
                                 );
                                 let vendor = namespace.starts_with("Tempest")
                                     || root.components().any(|part| part.as_os_str() == "vendor");

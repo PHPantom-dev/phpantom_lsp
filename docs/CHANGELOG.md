@@ -850,6 +850,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The first requests after opening a project are answered.** Go-to-definition, hover or completion asked for while the project was still being indexed, as an editor does the moment it restores open files, could come back empty because the class they named was not indexed yet. They now wait for the class index, which takes well under a second on most projects, and answer in full.
 - **Quick edits to YAML, XML and Twig files are kept.** Editing, saving or closing such a file while an earlier version of it was still being read, including while the project is first indexed, no longer leaves navigation and references on the older text.
 - **Subclasses added by a settings change.** When a change to the indexing settings brings more libraries in, a member only one of their classes adds to a type is recognised right away instead of after a restart.
+- **Packages whose autoload path starts with a slash.** A dependency that maps its namespace to `"/"` no longer makes indexing walk the whole filesystem, whether it is installed or opened as the project itself, and one that uses a path such as `"/src"` has its classes found. Contributed by @saeedhosseiinii.
 
 #### Command line and external tools
 

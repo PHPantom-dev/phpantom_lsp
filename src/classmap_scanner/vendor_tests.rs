@@ -170,6 +170,54 @@ fn scan_vendor_packages_classmap_entry() {
 }
 
 #[test]
+fn scan_vendor_packages_autoload_paths_with_a_leading_slash() {
+    // Composer appends each path to the package's directory, so a
+    // leading slash does not make it absolute.
+    let dir = tempfile::tempdir().unwrap();
+    let vendor = dir.path().join("vendor");
+    let composer_dir = vendor.join("composer");
+    std::fs::create_dir_all(&composer_dir).unwrap();
+
+    let pkg = vendor.join("acme").join("data");
+    for (path, content) in [
+        (
+            "src/Money.php",
+            "<?php\nnamespace Acme\\Data;\nclass Money {}",
+        ),
+        ("legacy/Legacy.php", "<?php\nclass Legacy {}"),
+        ("bootstrap.php", "<?php\nfunction acme_boot(): void {}"),
+    ] {
+        let file = pkg.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content).unwrap();
+    }
+
+    let installed = serde_json::json!({
+        "packages": [
+            {
+                "name": "acme/data",
+                "install-path": "../acme/data",
+                "autoload": {
+                    "psr-4": { "Acme\\Data\\": "/src" },
+                    "classmap": ["/legacy"],
+                    "files": ["/bootstrap.php"]
+                }
+            }
+        ]
+    });
+    std::fs::write(
+        composer_dir.join("installed.json"),
+        serde_json::to_string(&installed).unwrap(),
+    )
+    .unwrap();
+
+    let result = scan_vendor_packages(dir.path(), "vendor");
+    assert!(result.classmap.contains_key("Acme\\Data\\Money"));
+    assert!(result.classmap.contains_key("Legacy"));
+    assert!(result.function_index.contains_key("acme_boot"));
+}
+
+#[test]
 fn scan_vendor_packages_custom_autoloader_full_scans_package() {
     // Mirrors Rector: the package's only autoload entry is a `files`
     // bootstrap that registers its own `spl_autoload_register`
