@@ -1141,17 +1141,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p98-completing-members-of-a-generic-collection-got-35-slower-since-110" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P98. Completing members of a generic collection got 35% slower since 1.1.0
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p95-checking-the-members-of-a-long-fluent-chain-is-quadratic-in-its-length" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1472,17 +1461,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p98-completing-members-of-a-generic-collection-got-35-slower-since-110" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P98. Completing members of a generic collection got 35% slower since 1.1.0
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p95-checking-the-members-of-a-long-fluent-chain-is-quadratic-in-its-length" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1712,63 +1690,6 @@ where the <code>switch</code> path may merge its arms once. Profile a single-fil
 <p><strong>Where to look:</strong> the <code>if</code>/<code>elseif</code> handling and <code>ScopeState::merge_branch</code>
 in <code>src/type_engine/variable/forward_walk/</code>, against how <code>switch</code> arms
 are merged.</p>
-<hr />
-<h2 id="p98-completing-members-of-a-generic-collection-got-35-slower-since-110">P98. Completing members of a generic collection got 35% slower since 1.1.0<a class="headerlink" href="#p98-completing-members-of-a-generic-collection-got-35-slower-since-110" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>Every case of the <code>laravel_collection_property_completion</code> benchmark is
-slower at HEAD than at 1.1.0, measured with both revisions' bench
-binaries on one quiet machine (two rounds, 2026-12-21; the benchmark
-itself has not changed):</p>
-<table>
-<thead>
-<tr>
-<th>Case</th>
-<th>1.1.0</th>
-<th>HEAD</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>group_by</code></td>
-<td>99 µs</td>
-<td>136 µs</td>
-</tr>
-<tr>
-<td><code>key_by_callback</code></td>
-<td>122 µs</td>
-<td>167 µs</td>
-</tr>
-<tr>
-<td><code>pluck</code></td>
-<td>89 µs</td>
-<td>118 µs</td>
-</tr>
-<tr>
-<td><code>ordinary_method</code></td>
-<td>97 µs</td>
-<td>124 µs</td>
-</tr>
-</tbody>
-</table>
-<p><code>ordinary_method</code> (<code>$users-&gt;values()-&gt;first()-&gt;</code>) slowed as much as the
-re-keying cases, so the cost is in resolving members of a generic class
-from stubs, not in the <code>keyBy</code>/<code>groupBy</code> return types. Plain completion
-(<code>completion_simple_class</code>, <code>completion_5_method_chain</code>,
-<code>completion_with_narrowing</code>) did not slow down; <code>hover_method_call</code> and
-<code>goto_definition_method</code> are 11% to 15% slower in a single run each and
-may share the cause.</p>
-<p>It came gradually, not in one commit. Measured quietly, the commit after
-1.1.0 (<code>5cb9069ad</code>) is at 104 µs for <code>group_by</code>, <code>6f976c839</code>
-(2026-11-29) at 121 µs, and HEAD at 136 µs. The two commits an automatic
-bisect blamed (<code>9160b12cb</code>, <code>521909a76</code>) each measure the same as their
-parent when run back to back, so bisecting further will not find it.
-Compare profiles of the two bench binaries on <code>ordinary_method</code> instead,
-and look for what grew per request.</p>
-<p><strong>Where to look:</strong> <code>benches/laravel_completion.rs</code>
-(<code>laravel_collection_property_completion</code>, which clears the completion
-cache before each request). Build 1.1.0's bench beside the tree with
-<code>git archive 3d1fbc9e4</code>, <code>PHPANTOM_STUBS_DIR</code> and its own
-<code>CARGO_TARGET_DIR</code>, and compare it with HEAD's.</p>
 <hr />
 <h2 id="p95-checking-the-members-of-a-long-fluent-chain-is-quadratic-in-its-length">P95. Checking the members of a long fluent chain is quadratic in its length<a class="headerlink" href="#p95-checking-the-members-of-a-long-fluent-chain-is-quadratic-in-its-length" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
