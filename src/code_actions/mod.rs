@@ -165,6 +165,7 @@ pub(crate) mod use_line_deletion;
 pub(crate) use use_line_deletion::{build_line_deletion_edit, range_touches_use_import};
 
 mod dispatch;
+pub(crate) use dispatch::asks_to_organize_imports;
 pub(crate) mod docblock_edit;
 pub(crate) mod helpers;
 

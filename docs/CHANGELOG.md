@@ -827,6 +827,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Imports
 
+- **Organizing imports on save reads the last edit.** Changing the type of a parameter and saving at once could remove the import of the new type and keep the one of the old. Contributed by @whallysson.
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
 - **`@var $item Item` with the variable first keeps its import.** The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.
 - **Class completion imports classes from namespaces below the file's.** Completing a class from `App\Deep` in a file in `namespace App` adds its `use` statement instead of inserting a short name that points at `App\` instead.

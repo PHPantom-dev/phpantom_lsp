@@ -6,10 +6,11 @@
 use crate::common::message_text;
 
 use crate::common::{
-    apply_edits, create_test_backend, extract_edits, find_action, get_code_actions_at,
-    get_code_actions_in_range, resolve_action,
+    absolute_uri, apply_edits, create_test_backend, extract_edits, find_action,
+    get_code_actions_at, get_code_actions_in_range, open_php, resolve_action,
 };
 use phpantom_lsp::Backend;
+use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const URI: &str = "file:///test.php";
@@ -299,6 +300,96 @@ fn an_import_used_by_a_static_access_at_the_end_of_the_file_is_used() {
             "{last:?}"
         );
     }
+}
+
+const CONTROLLER: &str = "<?php
+namespace App\\Http;
+
+use App\\Requests\\Another;
+use App\\Requests\\StoreOrder;
+
+class OrderController
+{
+    public function store(StoreOrder $order): void
+    {
+    }
+}
+";
+
+fn whole(content: &str) -> Range {
+    Range::new(
+        Position::new(0, 0),
+        Position::new(content.lines().count() as u32, 0),
+    )
+}
+
+/// The request an editor sends to organize the imports on save.
+async fn organize(backend: &Backend, uri: &Uri, content: &str) -> Vec<CodeAction> {
+    let offered = backend
+        .code_action(CodeActionParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            range: whole(content),
+            context: CodeActionContext {
+                diagnostics: Vec::new(),
+                only: Some(vec![CodeActionKind::SourceOrganizeImports]),
+                trigger_kind: None,
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await
+        .unwrap();
+    offered
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|action| match action {
+            CodeActionResponse::CodeAction(action) => Some(action),
+            CodeActionResponse::Command(_) => None,
+        })
+        .collect()
+}
+
+fn titles(actions: &[CodeAction]) -> Vec<&str> {
+    actions.iter().map(|action| action.title.as_str()).collect()
+}
+
+/// `content` after `action`, or `None` when it changes nothing.
+fn applied(backend: &Backend, action: &CodeAction, content: &str) -> Option<String> {
+    let (resolved, _) = backend.resolve_code_action(action.clone());
+    resolved.edit.as_ref()?;
+    Some(apply_edits(content, &extract_edits(&resolved)))
+}
+
+/// Replace the buffer of an open file without parsing it, as when a request
+/// arrives right behind an edit.
+fn edit_without_parsing(backend: &Backend, uri: &Uri, text: &str) {
+    backend
+        .open_files()
+        .write()
+        .insert(uri.to_string(), std::sync::Arc::new(text.to_string()));
+}
+
+/// The request on save arrives before the parse of the edit it has to see,
+/// here one that leaves the text as long as it was.
+#[tokio::test]
+async fn organizing_imports_sees_the_edit_right_before_it() {
+    let edited = CONTROLLER.replace("(StoreOrder $order)", "(Another    $order)");
+    assert_eq!(edited.len(), CONTROLLER.len());
+    let backend = create_test_backend();
+    let uri = absolute_uri("OrderController.php");
+    open_php(&backend, &uri, CONTROLLER).await;
+    let before = organize(&backend, &uri, CONTROLLER).await;
+    assert_eq!(titles(&before), [BULK]);
+
+    edit_without_parsing(&backend, &uri, &edited);
+    let kept = edited.replace("use App\\Requests\\StoreOrder;\n", "");
+    let after = organize(&backend, &uri, &edited).await;
+    assert_eq!(titles(&after), [BULK]);
+    assert_eq!(applied(&backend, &after[0], &edited).as_ref(), Some(&kept));
+
+    open_php(&backend, &uri, CONTROLLER).await;
+    edit_without_parsing(&backend, &uri, &edited);
+    assert_eq!(applied(&backend, &before[0], &edited), Some(kept));
 }
 
 /// The `Unused import …` messages for `content`.

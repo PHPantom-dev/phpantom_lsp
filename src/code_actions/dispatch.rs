@@ -225,6 +225,16 @@ fn kind_requested(only: &[CodeActionKind], kind: &str) -> bool {
         })
 }
 
+/// Whether the request names the kind of the actions that organize the
+/// imports, as organize-on-save does, rather than asking for every kind.
+pub(crate) fn asks_to_organize_imports(params: &CodeActionParams) -> bool {
+    let only = params.context.only.as_deref().unwrap_or_default();
+    !only.is_empty()
+        && ORGANIZE_IMPORTS
+            .iter()
+            .any(|kind| kind_requested(only, kind))
+}
+
 fn action_kind(action: &CodeActionResponse) -> &str {
     match action {
         CodeActionResponse::CodeAction(CodeAction {
@@ -414,6 +424,10 @@ impl Backend {
         let Some(data) = Self::code_action_data(&action) else {
             return (action, None);
         };
+
+        if action.kind == Some(CodeActionKind::SourceOrganizeImports) {
+            self.parse_pending_edit(&data.uri);
+        }
 
         // A template's action was planned against its virtual PHP, so the
         // resolve reads the same text, and has nothing to resolve to once

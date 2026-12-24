@@ -801,6 +801,11 @@ impl LanguageServer for Backend {
         let backend = self.clone_for_blocking();
         let uri_clone = uri.clone();
         run_blocking_cancel_safe("code_action", move || {
+            // Organizing imports on save is asked once, right behind the
+            // last edit, and has to see it.  A menu asks again.
+            if crate::code_actions::asks_to_organize_imports(&params) {
+                backend.parse_pending_edit(&uri_clone);
+            }
             backend.handle_with_uri("code_action", &uri_clone, |content| {
                 let actions = backend.handle_code_action(&uri_clone, content, &params);
                 if actions.is_empty() {
