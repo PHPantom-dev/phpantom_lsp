@@ -1119,17 +1119,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p113-following-calls-for-the-static-properties-they-write-takes-seconds" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P113. Following calls for the static properties they write takes seconds
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1461,17 +1450,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p113-following-calls-for-the-static-properties-they-write-takes-seconds" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P113. Following calls for the static properties they write takes seconds
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1642,56 +1620,6 @@ every file is parsed. Collect them once, the way <code>view_caller_snapshot</cod
 builds its <code>local_candidates</code> when there is no reference index, and look a
 template's names up there. The collection has to follow edits wherever
 the reference index is off.</p>
-<hr />
-<h2 id="p113-following-calls-for-the-static-properties-they-write-takes-seconds">P113. Following calls for the static properties they write takes seconds<a class="headerlink" href="#p113-following-calls-for-the-static-properties-they-write-takes-seconds" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: High</strong></p>
-<p>A call made while a static property is narrowed has the bodies it runs read
-for the static properties they write
-(<code>src/type_engine/call_resolution/static_writes.rs</code>). In a project that
-hands many objects around, one such call reaches most of the project, and
-every body reached that calls a method on an object is walked with the
-forward walker.</p>
-<p>On PHPStan's own source (release build, 32 cores, 2026-12-24):</p>
-<table>
-<thead>
-<tr>
-<th><code>analyze</code> on</th>
-<th style="text-align: right;">1.1.0</th>
-<th style="text-align: right;"><code>f47e980b5</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>src/</code></td>
-<td style="text-align: right;">0.80 s</td>
-<td style="text-align: right;">1.85 s</td>
-</tr>
-<tr>
-<td><code>src/Type/Regex/RegexGroupParser.php</code> alone</td>
-<td style="text-align: right;">0.7 s</td>
-<td style="text-align: right;">3.1 s</td>
-</tr>
-<tr>
-<td><code>src/AnalysedCodeException.php</code> alone</td>
-<td style="text-align: right;">0.6 s</td>
-<td style="text-align: right;">0.6 s</td>
-</tr>
-</tbody>
-</table>
-<p>All five stacks sampled from the second row were in <code>static_writes::total</code>,
-walking a body for <code>object_callees</code>. The answers are kept in the
-<code>StaticWriteStore</code>, so an editor pays this on the first file that needs
-them, whose diagnostics wait for it.</p>
-<p><strong>Direction:</strong> <code>total</code> collects everything a call can write, while the
-caller, <code>forget_static_properties_after_impure_call</code>, only asks whether it
-writes the few properties that are narrowed. Look first for the bodies that
-write a property of that name, which the scan of a body as written already
-tells without a walk. When there are none, nothing has to be followed, and
-when there are, following can stop at the first one reached. The scan has
-to count a write whose property name is only known at runtime
-(<code>static::$$name = …</code>) as a write to any of them.</p>
-<p>Do not limit how far calls are followed: that would keep a narrowed type
-the call has made wrong.</p>
 <hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
