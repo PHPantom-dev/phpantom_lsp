@@ -405,3 +405,216 @@ fn a_file_that_fires_and_uses_hooks_sleeps_and_its_hooks_are_still_found() {
         [2]
     );
 }
+
+/// What the route files declare stays known while they sleep.
+#[cfg(feature = "laravel")]
+mod closed_route_files {
+    use std::sync::Arc;
+
+    use tower_lsp_server::gen_lsp_types::{
+        Code, DidChangeWatchedFilesParams, FileChangeType, FileEvent, Position, Uri,
+    };
+
+    use super::*;
+
+    const HOME: &str = "app/Home.php";
+    const WEB: &str = "routes/web.php";
+    const API: &str = "routes/api.php";
+    const PANEL: &str = "Route::get('/panel', fn () => 1)->name('panel.show');";
+    const LIST: &str = "Route::get('/list', fn () => 1)->name('api.list');";
+
+    fn write_routes(root: &Path, path: &str, body: &str) {
+        let source = format!(
+            "<?php\nuse Illuminate\\Support\\Facades\\RateLimiter;\n\
+             use Illuminate\\Support\\Facades\\Route;\n{body}\n"
+        );
+        write_file(&root.join(path), &source);
+    }
+
+    /// A Laravel project whose route files the index has read and let go of.
+    fn project(files: &[(&str, &str)]) -> (tempfile::TempDir, Backend) {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, body) in files {
+            write_routes(dir.path(), path, body);
+        }
+        let backend = sleeping_workspace(dir.path());
+        backend.set_laravel_project(true);
+        backend.ensure_workspace_indexed();
+        for (path, _) in files {
+            assert_asleep(&backend, &uri(dir.path(), path));
+        }
+        (dir, backend)
+    }
+
+    fn assert_asleep(backend: &Backend, uri: &str) {
+        assert!(backend.dormant_files.read().contains(uri), "{uri}");
+        assert!(backend.symbol_map_for(uri).is_none(), "{uri}");
+    }
+
+    fn open(backend: &Backend, root: &Path, path: &str, source: &str) -> String {
+        let uri = uri(root, path);
+        let buffer = Arc::new(source.to_string());
+        backend.open_files.write().insert(uri.clone(), buffer);
+        backend.update_ast(&uri, source);
+        uri
+    }
+
+    fn watched(backend: &Backend, root: &Path, path: &str, kind: FileChangeType) {
+        let uri = Uri::from_file_path(root.join(path)).unwrap();
+        let changes = vec![FileEvent { uri, kind }];
+        backend.apply_watched_file_changes(&DidChangeWatchedFilesParams { changes }, root);
+    }
+
+    #[test]
+    fn a_route_of_a_sleeping_file_is_found_and_the_file_sleeps_on() {
+        let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
+        let web = std::fs::read_to_string(dir.path().join(WEB)).unwrap();
+        open(&backend, dir.path(), WEB, &web);
+        let source = "<?php\nroute('panel.show');\nroute('api.list');\nroute('no.such');\n";
+        let home = open(&backend, dir.path(), HOME, source);
+
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+
+        let mut found = Vec::new();
+        backend.collect_slow_diagnostics(&home, source, &mut found);
+        let unknown = Some(Code::String("invalid_laravel_route".into()));
+        found.retain(|diagnostic| diagnostic.code == unknown);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].range.start.line, 3);
+
+        let api = uri(dir.path(), API);
+        let declared = backend.resolve_definition(&home, source, Position::new(2, 8));
+        assert_eq!(declared.len(), 1);
+        assert_eq!(declared[0].uri.as_str(), api);
+        assert_eq!(declared[0].range.start.line, 3);
+
+        assert_asleep(&backend, &api);
+    }
+
+    #[test]
+    fn a_route_declared_twice_has_the_order_of_its_files_whichever_is_open() {
+        for path in [WEB, API] {
+            let (dir, backend) = project(&[(WEB, PANEL), (API, PANEL)]);
+            let routes = std::fs::read_to_string(dir.path().join(path)).unwrap();
+            open(&backend, dir.path(), path, &routes);
+            let source = "<?php\nroute('panel.show');\n";
+            let home = open(&backend, dir.path(), HOME, source);
+            let declared = backend.resolve_definition(&home, source, Position::new(1, 8));
+            let files: Vec<_> = declared.iter().map(|place| place.uri.as_str()).collect();
+            assert_eq!(
+                files,
+                [API, WEB].map(|path| uri(dir.path(), path)),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rate_limiter_of_a_sleeping_route_file_is_found_and_the_file_sleeps_on() {
+        let limit = "RateLimiter::for('uploads', fn () => null);";
+        let (dir, backend) = project(&[(API, limit)]);
+        assert_eq!(backend.cached_rate_limiters().names[..], ["uploads"]);
+        let declared = backend.rate_limiter_location("uploads").unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        assert_eq!(declared.uri.as_str(), uri(&root, API));
+        assert_asleep(&backend, &uri(dir.path(), API));
+    }
+
+    #[test]
+    fn a_sleeping_route_file_changed_on_disk_gives_its_new_routes() {
+        let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+        write_routes(
+            dir.path(),
+            API,
+            "Route::get('/all', fn () => 1)->name('api.all');",
+        );
+        watched(&backend, dir.path(), API, FileChangeType::Changed);
+        assert_eq!(backend.cached_route_names()[..], ["api.all", "panel.show"]);
+        assert_asleep(&backend, &uri(dir.path(), API));
+    }
+
+    #[test]
+    fn a_sleeping_route_file_that_another_one_loads_keeps_its_prefix() {
+        let (dir, backend) = project(&[
+            (API, "Route::name('v1.')->group(__DIR__ . '/v1/users.php');"),
+            (
+                "routes/v1/users.php",
+                "Route::get('/users', fn () => 1)->name('users');",
+            ),
+        ]);
+        assert_eq!(backend.cached_route_names()[..], ["v1.users"]);
+        assert_asleep(&backend, &uri(dir.path(), "routes/v1/users.php"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sleeping_route_file_that_cannot_be_read_loses_only_its_own_routes() {
+        let (dir, backend) = project(&[
+            (WEB, PANEL),
+            (API, LIST),
+            ("routes/gone.php", PANEL),
+            ("routes/folder.php", PANEL),
+            ("routes/device.php", PANEL),
+        ]);
+        let path = |name: &str| dir.path().join(name);
+        for name in ["routes/gone.php", "routes/folder.php", "routes/device.php"] {
+            std::fs::remove_file(path(name)).unwrap();
+        }
+        std::fs::create_dir(path("routes/folder.php")).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", path("routes/device.php")).unwrap();
+        std::fs::rename(path(API), path("shared.php")).unwrap();
+        std::os::unix::fs::symlink(path("shared.php"), path(API)).unwrap();
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+    }
+
+    /// Composer installs the package outside `vendor`, and its files sleep
+    /// without the setting.
+    #[test]
+    fn a_route_of_a_package_installed_outside_vendor_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = "modules/shop/routes/web.php";
+        write_routes(dir.path(), path, LIST);
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        let package = crate::util::dir_uri_prefix(&dir.path().join("modules/shop"));
+        let installed = &backend.workspace.installed_package_uri_prefixes;
+        installed.lock().push(package);
+        backend.ensure_workspace_indexed();
+        assert_eq!(backend.cached_route_names()[..], ["api.list"]);
+        assert_asleep(&backend, &uri(dir.path(), path));
+    }
+
+    #[test]
+    fn the_list_has_each_user_file_once() {
+        let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
+        let [web, api] = [WEB, API].map(|path| uri(dir.path(), path));
+        backend.wake_dormant_files([web.as_str()]);
+        backend.dormant_files.write().insert(web.clone());
+        let vendor = crate::util::dir_uri_prefix(&dir.path().join("vendor"));
+        let library = format!("{vendor}acme/kit/routes/web.php");
+        backend.workspace.vendor_uri_prefixes.lock().push(vendor);
+        let stub = "phpantom-stub://routes/web.php".to_string();
+        backend.dormant_files.write().extend([library, stub]);
+        backend.publish_parse_failure(&uri(dir.path(), HOME), Vec::new());
+        assert_eq!(backend.user_file_uris_unconfirmed(), [api, web]);
+    }
+
+    #[test]
+    fn a_file_that_falls_asleep_or_wakes_is_never_missing_from_the_list() {
+        let (dir, backend) = project(&[(API, LIST)]);
+        let api = uri(dir.path(), API);
+        let moving = std::sync::atomic::AtomicBool::new(true);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for _ in 0..2_000 {
+                    backend.wake_dormant_files([api.as_str()]);
+                    backend.put_to_sleep([api.as_str()]);
+                }
+                moving.store(false, std::sync::atomic::Ordering::Release);
+            });
+            while moving.load(std::sync::atomic::Ordering::Acquire) {
+                assert_eq!(backend.user_file_uris_unconfirmed(), [api.as_str()]);
+            }
+        });
+    }
+}
