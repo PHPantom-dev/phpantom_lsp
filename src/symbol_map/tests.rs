@@ -3476,6 +3476,68 @@ fn see_tag_inline_member_reference() {
 }
 
 #[test]
+fn link_tag_names_code_like_a_see_tag() {
+    let php = concat!(
+        "<?php\n",
+        "/**\n",
+        " * Runs {@link Order::getTotal()} and {@link Invoice the invoice}.\n",
+        " *\n",
+        " * @link \\App\\Billing\\Ledger::$open while it is open\n",
+        " * @param int $id see {@link shipping()}\n",
+        " */\n",
+        "function pay(int $id): void {}\n",
+    );
+    let map = parse_and_extract(php);
+    let named = |text: &str| {
+        let span = map.lookup(php.find(text).unwrap() as u32);
+        match &span.unwrap_or_else(|| panic!("nothing at {text}")).kind {
+            SymbolKind::ClassReference { name, .. } => format!("class {name}"),
+            SymbolKind::MemberAccess { member_name, .. } => format!("member {member_name}"),
+            SymbolKind::FunctionCall { name, .. } => format!("function {name}"),
+            other => panic!("{other:?} at {text}"),
+        }
+    };
+
+    assert_eq!(named("Order"), "class Order");
+    assert_eq!(named("getTotal"), "member getTotal");
+    assert_eq!(named("Invoice"), "class Invoice");
+    assert_eq!(named("\\App"), "class App\\Billing\\Ledger");
+    assert_eq!(named("$open"), "member open");
+    assert_eq!(named("shipping"), "function shipping");
+}
+
+#[test]
+fn link_tag_address_names_nothing() {
+    for address in [
+        "https://example.com/Order::getTotal",
+        "example.com/Order::getTotal",
+        "www.example.com",
+        "Example.com",
+        "mailto:team@example.com",
+        "localhost:8080",
+        "localhost",
+        "api",
+        "../docs/Order.md",
+        "#getTotal",
+    ] {
+        for tag in [
+            format!("@link {address} Order"),
+            format!("See {{@link {address}}}."),
+        ] {
+            let php = format!("<?php\n/**\n * {tag}\n */\nfunction pay(): void {{}}\n");
+            let map = parse_and_extract(&php);
+            let start = php.find(address).unwrap();
+            for offset in start..start + address.len() {
+                let named = map
+                    .lookup(offset as u32)
+                    .filter(|span| !matches!(span.kind, SymbolKind::Keyword));
+                assert!(named.is_none(), "{tag}: {:?}", named.unwrap().kind);
+            }
+        }
+    }
+}
+
+#[test]
 fn see_tag_nested_inline_form() {
     // A `{@see ...}` nested inside another inline tag's own text. A raw
     // string scan for the next `}` after `{@see ` would stop at the inner
