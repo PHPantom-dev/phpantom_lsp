@@ -323,6 +323,67 @@ function run(array $rows): void {
     assert!(methods.contains(&"count"), "{methods:?}");
 }
 
+/// The key of `sortBy('name')` is no function, and neither is the URL given
+/// to `curl_setopt()`: the menu opened on the opening quote.
+#[tokio::test]
+async fn a_parameter_that_takes_plain_text_as_well_completes_no_function() {
+    const PAGE_PATH: &str = "src/Page.php";
+    const PAGE: &str = r#"<?php
+namespace App;
+
+final class Items
+{
+    /** @param (callable(mixed, int): mixed)|string|null $callback */
+    public function sortBy($callback): static { return $this; }
+}
+
+/** @param mixed|callable $value */
+function set_option(int $option, mixed $value): void {}
+
+/** @param callable|string|array $callback */
+function remove_hook(string $name, $callback): void {}
+
+function page(Items $items): void {
+    $items->sortBy('');
+    $items->sortBy('by_n');
+    $items->sortBy('App\Sorter::c');
+    set_option(1, '');
+    set_option(2, 'by_na');
+    remove_hook('init', 'by_nam');
+}
+"#;
+    let (backend, dir) = workspace(&[
+        (FUNCTIONS_PATH, FUNCTIONS),
+        (GLOBAL_PATH, GLOBAL),
+        (PAGE_PATH, PAGE),
+    ])
+    .await;
+    let uri = uri_for(&dir, PAGE_PATH);
+
+    for (needle, inside) in [
+        ("sortBy('')", 8),
+        ("by_n'", 4),
+        ("set_option(1, '')", 15),
+        ("by_na'", 5),
+    ] {
+        let found = completions(&backend, &uri, PAGE, needle, inside).await;
+        assert!(found.is_empty(), "{needle}: {found:?}");
+    }
+    let found = completions(&backend, &uri, PAGE, "Sorter::c'", 9).await;
+    let labels: Vec<_> = found.iter().map(|(label, _)| label.as_str()).collect();
+    assert!(
+        labels.iter().any(|label| label.starts_with("create")),
+        "{labels:?}"
+    );
+
+    // What such a function takes besides a callable is still a name.
+    let found = completions(&backend, &uri, PAGE, "by_nam'", 6).await;
+    assert!(
+        found.iter().any(|(_, written)| written == "by_name"),
+        "{found:?}"
+    );
+}
+
 #[cfg(feature = "wordpress")]
 #[tokio::test]
 async fn a_wordpress_callback_goes_to_the_function_it_names() {
