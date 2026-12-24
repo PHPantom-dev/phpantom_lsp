@@ -201,6 +201,7 @@ impl Backend {
                         query.offset,
                         &query.member,
                         query.is_static,
+                        query.kind,
                         mode,
                     )
                     .map(|(hierarchy, _)| hierarchy),

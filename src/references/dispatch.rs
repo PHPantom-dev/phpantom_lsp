@@ -294,7 +294,14 @@ impl Backend {
 
                     // Resolve the enclosing class to scope the search.
                     let (hierarchy, declaration_scope) = self
-                        .resolve_member_declaration_scopes(uri, span_start, name, is_static, mode)
+                        .resolve_member_declaration_scopes(
+                            uri,
+                            span_start,
+                            name,
+                            is_static,
+                            MemberRefKind::Property,
+                            mode,
+                        )
                         .unzip();
                     return self.find_member_references(
                         name,
@@ -439,8 +446,15 @@ impl Backend {
                         *is_static,
                     ),
                 };
-                let (hierarchy, declaration_scope) =
-                    self.resolve_member_access_scopes(uri, receiver, span_start, member_name, mode);
+                let access_kind = MemberRefKind::of_access(span).unwrap_or(MemberRefKind::Either);
+                let (hierarchy, declaration_scope) = self.resolve_member_access_scopes(
+                    uri,
+                    receiver,
+                    span_start,
+                    member_name,
+                    access_kind,
+                    mode,
+                );
                 // A string passed to `allows()` on something that is not a
                 // mock names no method, so there is nothing to search for;
                 // the name-only search an unresolved receiver falls back to
@@ -488,7 +502,7 @@ impl Backend {
                     Some(scope) if self.is_eloquent_relationship_in(scope, member_name) => {
                         MemberRefKind::Either
                     }
-                    _ => MemberRefKind::of_access(span).unwrap_or(MemberRefKind::Either),
+                    _ => access_kind,
                 };
                 let mut locations = self.find_member_references(
                     member_name,
@@ -571,13 +585,16 @@ impl Backend {
                 }
 
                 // Resolve the enclosing class to scope the search.
+                let kind = MemberRefKind::of_declaration(*is_static, *is_method);
                 let (hierarchy, declaration_scope) = self
-                    .resolve_member_declaration_scopes(uri, span_start, name, *is_static, mode)
+                    .resolve_member_declaration_scopes(
+                        uri, span_start, name, *is_static, kind, mode,
+                    )
                     .unzip();
                 let mut locations = self.find_member_references(
                     name,
                     *is_static,
-                    MemberRefKind::of_declaration(*is_static, *is_method),
+                    kind,
                     include_declaration,
                     hierarchy.as_ref(),
                     declaration_scope.flatten().as_ref(),

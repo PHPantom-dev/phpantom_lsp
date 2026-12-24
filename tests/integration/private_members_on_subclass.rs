@@ -4,7 +4,7 @@
 use crate::common::{
     block_on, collect_diagnostics_with, complete_at_opened, create_test_backend, definition_lines,
     find_references, hover_string, line_of, message_text, open_php, position_after, position_in,
-    position_of,
+    position_of, rename,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -408,4 +408,227 @@ class Child extends Base {}
         let hover = hover_string(&backend, &uri, position_in(php, "$child->all", 9)).await;
         assert!(hover.contains("list<Child>"), "{hover}");
     });
+}
+
+/// The lines Find References lists for the member at `position`, its
+/// declaration included.
+async fn reference_lines(backend: &Backend, uri: &Uri, position: Position) -> Vec<u32> {
+    let mut lines: Vec<u32> = find_references(backend, uri, position, true)
+        .await
+        .iter()
+        .map(|location| location.range.start.line)
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+/// Asserts that each group of `(needle, offset into it)` positions, one line
+/// each, is a member of its own: started on any of them, Find References
+/// lists exactly the group's lines.
+fn assert_separate_members(php: &str, groups: &[&[(&str, usize)]]) {
+    block_on(async {
+        let backend = create_test_backend();
+        let uri: Uri = "file:///test.php".parse().unwrap();
+        open_php(&backend, &uri, php).await;
+        for group in groups {
+            let mut expected: Vec<u32> = group.iter().map(|(n, _)| line_of(php, n)).collect();
+            expected.sort_unstable();
+            for (needle, inside) in *group {
+                let position = position_in(php, needle, *inside);
+                assert_eq!(
+                    reference_lines(&backend, &uri, position).await,
+                    expected,
+                    "from `{needle}`"
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn private_properties_of_a_parent_and_a_child_are_separate() {
+    let php = r#"<?php
+class Base {
+    private int $count = 0;
+    public function a(): int { return $this->count; }
+    public function c(Child $child): int { return $child->count; }
+}
+class Child extends Base {
+    private int $count = 1;
+    public function b(): int { return $this->count + 1; }
+}
+"#;
+    assert_separate_members(
+        php,
+        &[
+            &[
+                ("$count = 0", 2),
+                ("$this->count;", 8),
+                ("$child->count", 9),
+            ],
+            &[("$count = 1", 2), ("$this->count + 1", 8)],
+        ],
+    );
+
+    block_on(async {
+        let backend = create_test_backend();
+        let uri: Uri = "file:///test.php".parse().unwrap();
+        open_php(&backend, &uri, php).await;
+        let start = position_in(php, "$count = 1", 2);
+        let edit = rename(&backend, &uri, start.line, start.character, "total")
+            .await
+            .unwrap();
+        let mut lines: Vec<u32> = edit.changes.unwrap()[&uri]
+            .iter()
+            .map(|edit| edit.range.start.line)
+            .collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [7, 8]);
+    });
+}
+
+/// A public or protected member of a subclass does not override the parent's
+/// private one, and what inherits from the subclass has the subclass's.
+#[test]
+fn a_parents_private_member_is_separate_from_a_visible_one_below_it() {
+    assert_separate_members(
+        r#"<?php
+class Base {
+    private function load(): int { return 0; }
+    private static function make(): int { return 0; }
+    private const LIMIT = 0;
+    public function a(): void {
+        $this->load();
+        self::make();
+        echo self::LIMIT;
+    }
+}
+class Child extends Base {
+    public function load(): int { return 1; }
+    public static function make(): int { return 1; }
+    public const LIMIT = 1;
+}
+class GrandChild extends Child {
+    public function b(): void {
+        echo $this->load();
+        echo static::make();
+        echo static::LIMIT;
+    }
+}
+"#,
+        &[
+            &[
+                ("load(): int { return 0", 1),
+                ("$this->load();\n        self", 8),
+            ],
+            &[("load(): int { return 1", 1), ("echo $this->load()", 13)],
+            &[("make(): int { return 0", 1), ("self::make()", 7)],
+            &[("make(): int { return 1", 1), ("static::make()", 9)],
+            &[("LIMIT = 0", 1), ("self::LIMIT", 7)],
+            &[("LIMIT = 1", 1), ("static::LIMIT", 9)],
+        ],
+    );
+}
+
+/// `parent::` and `self::` calls of an instance method name the same member
+/// an instance call does.
+#[test]
+fn a_private_method_called_through_self_is_the_classs_own() {
+    assert_separate_members(
+        r#"<?php
+class Base {
+    private function load(): int { return 0; }
+    public function a(): int { return self::load(); }
+}
+class Child extends Base {
+    private function load(): int { return 1; }
+    public function b(): int { return self::load() + 1; }
+}
+"#,
+        &[
+            &[("load(): int { return 0", 1), ("self::load();", 7)],
+            &[("load(): int { return 1", 1), ("self::load() + 1", 7)],
+        ],
+    );
+}
+
+/// The class using a trait has the trait's private member as its own.
+#[test]
+fn a_traits_private_member_belongs_to_the_class_using_it() {
+    assert_separate_members(
+        r#"<?php
+trait Counts {
+    private int $count = 0;
+    public function a(): int { return $this->count; }
+}
+class Base {
+    use Counts;
+    public function b(): int { return $this->count + 1; }
+}
+class Child extends Base {
+    private int $count = 1;
+    public function c(): int { return $this->count + 2; }
+}
+"#,
+        &[
+            &[
+                ("$count = 0", 2),
+                ("$this->count;", 8),
+                ("$this->count + 1", 8),
+            ],
+            &[("$count = 1", 2), ("$this->count + 2", 8)],
+        ],
+    );
+}
+
+/// A private property a `@property` tag documents is read from outside the
+/// class through `__get()`.
+#[test]
+fn a_documented_private_property_keeps_its_outside_references() {
+    assert_separate_members(
+        r#"<?php
+/** @property int $size */
+class Box {
+    private int $count = 0;
+    /** @var int */
+    private $size = 0;
+    public function __get(string $name): int { return $this->size; }
+}
+class Crate extends Box {}
+function f(Box $box, Crate $crate): void {
+    echo $box->size;
+    echo $crate->size;
+}
+"#,
+        &[&[
+            ("@property int $size", 15),
+            ("$size = 0", 2),
+            ("$this->size", 8),
+            ("$box->size", 7),
+            ("$crate->size", 9),
+        ]],
+    );
+}
+
+/// A `@property` tag on a subclass documents a member of its own, apart from
+/// the parent's private property.
+#[test]
+fn a_subclass_tag_is_separate_from_the_parents_private_property() {
+    assert_separate_members(
+        r#"<?php
+class Base {
+    private int $size = 0;
+    public function __get(string $name): int { return $this->size; }
+}
+/** @property int $size */
+class Crate extends Base {}
+function f(Crate $crate): void {
+    echo $crate->size;
+}
+"#,
+        &[
+            &[("$size = 0", 2), ("$this->size", 8)],
+            &[("@property int $size", 15), ("$crate->size", 9)],
+        ],
+    );
 }

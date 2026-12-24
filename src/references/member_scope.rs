@@ -10,9 +10,10 @@ use super::*;
 
 use std::collections::HashMap;
 
+use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::AccessedMember;
-use crate::inheritance::ancestry::find_declaring_ancestor;
+use crate::inheritance::ancestry::{ancestors, find_declaring_ancestor, find_declaring_trait};
 use crate::laravel::custom_builder_fqn;
 use crate::names::resolve_to_fqn;
 use crate::symbol_map::{DocblockMemberRef, SymbolKind, SymbolSpan};
@@ -58,9 +59,108 @@ struct MemberScopeInner {
     indexed: HashSet<String>,
     /// The declaring classes, empty for a scope that is exactly `indexed`.
     roots: HashSet<String>,
+    /// The traits that declare the member privately, which only the classes
+    /// using them carry on.
+    private_traits: Option<PrivateTraits>,
     /// What the upward walk has already settled, so a receiver that recurs
     /// across the thousands of files a search scans is walked once.
     walked: parking_lot::RwLock<HashMap<String, bool>>,
+}
+
+/// Traits that declare the searched member as private.
+///
+/// PHP copies a trait's private member into the class using the trait, so
+/// that class has it as its own.  A subclass that declares the name, or gets
+/// it from a trait of its own, has a different member.
+struct PrivateTraits {
+    traits: HashSet<String>,
+    name: Atom,
+    kind: MemberRefKind,
+}
+
+impl PrivateTraits {
+    /// Whether `fqn` is one of the traits, or takes the member from one.
+    fn reach(&self, backend: &Backend, fqn: &str) -> bool {
+        let class_loader =
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { backend.find_or_load_class(&name) };
+        let Some(class) = class_loader(Fqn::new(fqn)) else {
+            return false;
+        };
+        let is_source = |c: &ClassInfo| self.traits.contains(&normalize_fqn(&c.fqn()));
+        let declares = |c: &ClassInfo| declared_visibility(c, &self.name, self.kind).is_some();
+        // The nearest class with the member decides: `Some(true)` when it is
+        // the one from these traits.
+        let settles = |c: &ClassInfo| {
+            let holds = |test: &dyn Fn(&ClassInfo) -> bool| {
+                test(c) || find_declaring_trait(&c.used_traits, &class_loader, test).is_some()
+            };
+            if holds(&is_source) {
+                Some(true)
+            } else {
+                holds(&declares).then_some(false)
+            }
+        };
+        settles(&class)
+            .or_else(|| ancestors(&class, &class_loader).find_map(|(_, parent)| settles(&parent)))
+            .unwrap_or(false)
+    }
+}
+
+/// The visibility `class` itself declares the member with, `None` when it
+/// does not declare it.
+///
+/// Where several members answer to the name (a tag documenting a private
+/// property that `__get()` hands out, or a search that does not know the
+/// kind), it is private only when all of them are.
+fn declared_visibility(class: &ClassInfo, name: &str, kind: MemberRefKind) -> Option<Visibility> {
+    let name = name.strip_prefix('$').unwrap_or(name);
+    let methods = class
+        .methods
+        .iter()
+        .filter(|m| kind.admits(MemberRefKind::Method) && m.name.eq_ignore_ascii_case(name))
+        .map(|m| m.visibility);
+    let properties = class
+        .properties
+        .iter()
+        .filter(|p| {
+            kind.admits(MemberRefKind::Property)
+                && p.name.strip_prefix('$').unwrap_or(&p.name) == name
+        })
+        .map(|p| p.visibility);
+    let constants = class
+        .constants
+        .iter()
+        .filter(|c| kind.admits(MemberRefKind::Constant) && c.name == name)
+        .map(|c| c.visibility);
+    let documented = documents_member(class, name, kind).then_some(Visibility::Public);
+    methods
+        .chain(properties)
+        .chain(constants)
+        .chain(documented)
+        .reduce(|found, next| {
+            if found == Visibility::Private {
+                next
+            } else {
+                found
+            }
+        })
+}
+
+/// Whether a `@property` or `@method` tag of `class` names the member.
+fn documents_member(class: &ClassInfo, name: &str, kind: MemberRefKind) -> bool {
+    let name = name.strip_prefix('$').unwrap_or(name);
+    class.doc_members.as_ref().is_some_and(|tags| {
+        (kind.admits(MemberRefKind::Property)
+            && tags
+                .properties
+                .iter()
+                .any(|p| p.name.strip_prefix('$').unwrap_or(&p.name) == name))
+            || (kind.admits(MemberRefKind::Method)
+                && tags
+                    .methods
+                    .iter()
+                    .any(|m| m.name.eq_ignore_ascii_case(name)))
+    })
 }
 
 impl MemberScope {
@@ -70,6 +170,7 @@ impl MemberScope {
         Self(Arc::new(MemberScopeInner {
             indexed: fqns,
             roots: HashSet::new(),
+            private_traits: None,
             walked: parking_lot::RwLock::new(HashMap::new()),
         }))
     }
@@ -80,6 +181,7 @@ impl MemberScope {
         Self(Arc::new(MemberScopeInner {
             indexed,
             roots,
+            private_traits: None,
             walked: parking_lot::RwLock::new(HashMap::new()),
         }))
     }
@@ -96,13 +198,18 @@ impl MemberScope {
         if self.0.indexed.contains(fqn) {
             return true;
         }
-        if self.0.roots.is_empty() {
+        if self.0.roots.is_empty() && self.0.private_traits.is_none() {
             return false;
         }
         if let Some(&walked) = self.0.walked.read().get(fqn) {
             return walked;
         }
-        let inherits = backend.inherits_from_any(fqn, &self.0.roots);
+        let inherits = (!self.0.roots.is_empty() && backend.inherits_from_any(fqn, &self.0.roots))
+            || self
+                .0
+                .private_traits
+                .as_ref()
+                .is_some_and(|private| private.reach(backend, fqn));
         self.0.walked.write().insert(fqn.to_string(), inherits);
         inherits
     }
@@ -156,6 +263,7 @@ impl Backend {
         receiver: AccessReceiver<'_>,
         span_start: u32,
         member_name: &str,
+        kind: MemberRefKind,
         mode: ReferenceSearchMode,
     ) -> (Option<MemberScope>, Option<MemberScope>) {
         let is_static = receiver.is_static;
@@ -180,9 +288,10 @@ impl Backend {
                 &fqns,
                 member_name,
                 is_static,
+                kind,
                 mode.include_declaring_interfaces(),
             )
-            .unwrap_or_else(|| self.collect_hierarchy_for_fqns(&fqns));
+            .unwrap_or_else(|| self.undeclared_member_scope(&fqns, member_name, kind));
         (Some(member_scope.clone()), Some(member_scope))
     }
 
@@ -203,6 +312,7 @@ impl Backend {
         offset: u32,
         member_name: &str,
         is_static: bool,
+        kind: MemberRefKind,
         mode: ReferenceSearchMode,
     ) -> Option<(MemberScope, Option<MemberScope>)> {
         let classes: Vec<Arc<ClassInfo>> = self
@@ -219,11 +329,12 @@ impl Backend {
             std::slice::from_ref(&fqn),
             member_name,
             is_static,
+            kind,
             mode.include_declaring_interfaces(),
         );
         let hierarchy = declaration_scope
             .clone()
-            .unwrap_or_else(|| self.collect_hierarchy_for_fqns(&[fqn]));
+            .unwrap_or_else(|| self.undeclared_member_scope(&[fqn], member_name, kind));
         Some((hierarchy, declaration_scope))
     }
 
@@ -265,6 +376,7 @@ impl Backend {
                     span_start,
                     name,
                     *is_static,
+                    MemberRefKind::Method,
                     ReferenceSearchMode::Rename,
                 )?;
                 (name, scope?)
@@ -288,6 +400,7 @@ impl Backend {
                     },
                     span_start,
                     member_name,
+                    MemberRefKind::Method,
                     ReferenceSearchMode::Rename,
                 );
                 (member_name, scope?)
@@ -381,7 +494,9 @@ impl Backend {
                 (
                     name.to_string(),
                     ref_kind,
-                    self.member_declaration_rename_scope(uri, span_start, name, *is_static)?,
+                    self.member_declaration_rename_scope(
+                        uri, span_start, name, *is_static, ref_kind,
+                    )?,
                 )
             }
             SymbolKind::Variable { name } => {
@@ -398,6 +513,7 @@ impl Backend {
                         span_start,
                         name,
                         property.is_static,
+                        MemberRefKind::Property,
                     )?,
                 )
             }
@@ -421,6 +537,7 @@ impl Backend {
                     },
                     span_start,
                     member_name,
+                    ref_kind,
                     ReferenceSearchMode::Rename,
                 );
                 (member_name.to_string(), ref_kind, scope?)
@@ -438,15 +555,16 @@ impl Backend {
 
     /// The classes a rename of the member declared at `offset` reaches.
     ///
-    /// A constant has no declaring-class scope of its own (member scopes
-    /// are built from methods and properties), so its rename reaches the
-    /// declaring class and what inherits from it.
+    /// A constant that is not private has no declaring-class scope of its own
+    /// (member scopes are built from methods and properties), so its rename
+    /// reaches the declaring class and what inherits from it.
     fn member_declaration_rename_scope(
         &self,
         uri: &str,
         offset: u32,
         name: &str,
         is_static: bool,
+        kind: MemberRefKind,
     ) -> Option<MemberScope> {
         let classes: Vec<Arc<ClassInfo>> = self
             .symbols
@@ -460,6 +578,7 @@ impl Backend {
             std::slice::from_ref(&fqn),
             name,
             is_static,
+            kind,
             ReferenceSearchMode::Rename.include_declaring_interfaces(),
         );
         Some(declaration_scope.unwrap_or_else(|| self.descendant_scope(HashSet::from([fqn]))))
@@ -574,6 +693,46 @@ impl Backend {
     /// - All descendant FQNs (classes that extend/implement any class in
     ///   the hierarchy)
     pub(crate) fn collect_hierarchy_for_fqns(&self, seed_fqns: &[String]) -> MemberScope {
+        let (roots, hierarchy) = self.hierarchy_closure(seed_fqns);
+        MemberScope::descendants_of(roots, hierarchy)
+    }
+
+    /// The scope of a member none of `seed_fqns` is found to declare or
+    /// inherit: their whole hierarchy, without the parents whose member of
+    /// that name is private and so is not the one the seeds have.
+    fn undeclared_member_scope(
+        &self,
+        seed_fqns: &[String],
+        member_name: &str,
+        kind: MemberRefKind,
+    ) -> MemberScope {
+        let class_loader =
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+        let (roots, mut hierarchy) = self.hierarchy_closure(seed_fqns);
+        let mut parents = HashSet::new();
+        for fqn in seed_fqns {
+            self.collect_ancestors(&normalize_fqn(fqn), &class_loader, &mut parents);
+        }
+        for parent in parents.difference(&roots) {
+            if self.keeps_member_private(parent, member_name, kind) {
+                hierarchy.remove(parent);
+            }
+        }
+        MemberScope::descendants_of(roots, hierarchy)
+    }
+
+    /// Whether `fqn` declares the member as private and is not a trait, whose
+    /// private members the classes using it have as their own.
+    fn keeps_member_private(&self, fqn: &str, member_name: &str, kind: MemberRefKind) -> bool {
+        self.find_or_load_class(fqn).is_some_and(|class| {
+            class.kind != ClassLikeKind::Trait
+                && declared_visibility(&class, member_name, kind) == Some(Visibility::Private)
+        })
+    }
+
+    /// The classes [`collect_hierarchy_for_fqns`](Self::collect_hierarchy_for_fqns)
+    /// scopes to, after the ones among them whose descendants belong as well.
+    fn hierarchy_closure(&self, seed_fqns: &[String]) -> (HashSet<String>, HashSet<String>) {
         let mut hierarchy = HashSet::new();
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
@@ -637,7 +796,7 @@ impl Backend {
             .collect();
         hierarchy.extend(self.descendants_closure(descendant_roots.iter().cloned()));
 
-        MemberScope::descendants_of(descendant_roots, hierarchy)
+        (descendant_roots, hierarchy)
     }
 
     /// The scope of the classes that inherit the member from `roots`.
@@ -721,21 +880,34 @@ impl Backend {
         closure
     }
 
+    /// The classes that have the member `seed_fqns` have under this name:
+    /// the ones declaring it and what inherits it from them, or `None` when
+    /// no declaration is found.
+    ///
+    /// A private member is not inherited, so a class declaring one is in the
+    /// scope alone.  Code of that class reaching it on a subclass needs no
+    /// entry for the subclass, since
+    /// [`member_receiver_fqns`](Self::member_receiver_fqns) names the
+    /// declaring class as the receiver.
     fn collect_member_receiver_scope(
         &self,
         seed_fqns: &[String],
         member_name: &str,
         is_static: bool,
+        kind: MemberRefKind,
         include_declaring_interfaces: bool,
     ) -> Option<MemberScope> {
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
         let mut roots = HashSet::new();
         let mut seen = HashSet::new();
+        let mut private_classes = HashSet::new();
 
         for fqn in seed_fqns {
             let normalized = normalize_fqn(fqn).to_string();
-            if self.defines_member(&normalized, member_name, is_static, &class_loader) {
+            if self.keeps_member_private(&normalized, member_name, kind) {
+                private_classes.insert(normalized);
+            } else if self.defines_member(&normalized, member_name, is_static, &class_loader) {
                 roots.insert(normalized.clone());
                 if include_declaring_interfaces {
                     self.collect_declaring_member_interfaces(
@@ -759,12 +931,61 @@ impl Backend {
             }
         }
 
-        if roots.is_empty() {
+        // A parent's private member is not the one a subclass has, so it
+        // only counts when the name leads nowhere else, a tag that documents
+        // a magic member included.
+        let (hidden, mut roots): (HashSet<String>, HashSet<String>) = roots
+            .into_iter()
+            .partition(|root| self.keeps_member_private(root, member_name, kind));
+        if roots.is_empty() && private_classes.is_empty() && !hidden.is_empty() {
+            let mut lineage: HashSet<String> =
+                seed_fqns.iter().map(|fqn| normalize_fqn(fqn)).collect();
+            for fqn in seed_fqns {
+                self.collect_ancestors(&normalize_fqn(fqn), &class_loader, &mut lineage);
+            }
+            let documented = lineage.iter().any(|fqn| {
+                self.find_or_load_class(fqn)
+                    .is_some_and(|class| documents_member(&class, member_name, kind))
+            });
+            if !documented {
+                private_classes = hidden;
+            }
+        }
+        if roots.is_empty() && private_classes.is_empty() {
             return None;
         }
 
-        self.extend_laravel_member_roots(&mut roots);
-        Some(self.descendant_scope(roots))
+        let private_traits: HashSet<String> = roots
+            .extract_if(|root| {
+                self.find_or_load_class(root).is_some_and(|class| {
+                    declared_visibility(&class, member_name, kind) == Some(Visibility::Private)
+                })
+            })
+            .collect();
+
+        if !roots.is_empty() {
+            self.extend_laravel_member_roots(&mut roots);
+        }
+        let mut indexed = self.descendants_closure(roots.iter().cloned());
+        indexed.extend(private_classes);
+        let private_traits = (!private_traits.is_empty()).then(|| PrivateTraits {
+            traits: private_traits,
+            name: crate::atom::atom(member_name),
+            kind,
+        });
+        if let Some(private) = &private_traits {
+            indexed.extend(
+                self.descendants_closure(private.traits.iter().cloned())
+                    .into_iter()
+                    .filter(|fqn| private.reach(self, fqn)),
+            );
+        }
+        Some(MemberScope(Arc::new(MemberScopeInner {
+            indexed,
+            roots,
+            private_traits,
+            walked: parking_lot::RwLock::new(HashMap::new()),
+        })))
     }
 
     fn collect_declaring_member_interfaces(
