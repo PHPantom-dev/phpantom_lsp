@@ -712,6 +712,8 @@ pub struct BackendState {
     /// The files of the installed packages Find References has searched,
     /// with what words each contains.
     pub(crate) package_files: references::packages::PackageFileCache,
+    /// The files of those packages that the running searches parsed.
+    pub(crate) package_parses: references::packages::PackageParses,
     /// Embedded PHP stubs for built-in functions (e.g. `array_map`,
     /// `str_contains`, …).  Maps function name → raw PHP source code.
     ///
