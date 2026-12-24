@@ -653,10 +653,11 @@ impl PhpType {
         }
     }
 
-    /// `class-string` and `interface-string`.
+    /// `class-string`, `interface-string`, and the string types that keep
+    /// their argument in a `Generic` node (`enum-string<T>`).
     ///
-    /// Both name a PHP symbol, so every string refinement the named
-    /// lattice already records for the spelling holds of them too: they
+    /// A class-like's string names a PHP symbol, so every string refinement the
+    /// named lattice already records for the spelling holds of it too: they
     /// are non-empty, never `"0"`, and usable as an array key.  Reaching
     /// that table through the kind's own name is what keeps the two ways
     /// of spelling the type — a dedicated `ClassString` node and a bare
@@ -673,6 +674,21 @@ impl PhpType {
             (TypeKind::ClassString(Some(_)), TypeKind::ClassString(None)) => Some(true),
             (TypeKind::InterfaceString(_), TypeKind::Named(sup)) => {
                 Some(is_named_subtype("interface-string", sup))
+            }
+            (TypeKind::Generic(sub), TypeKind::Named(sup)) => {
+                let is = |name: &str| sub.name.eq_ignore_ascii_case(name);
+                let name = if is("enum-string") {
+                    "enum-string"
+                } else if is("trait-string") {
+                    "trait-string"
+                } else if is("model-property") {
+                    // The name of a property, which PHPStan's Laravel
+                    // extensions take to be any string.
+                    "string"
+                } else {
+                    return None;
+                };
+                Some(is_named_subtype(name, sup))
             }
             // A bare `enum-string` names a class-like just the same.
             (TypeKind::Named(sub), TypeKind::ClassString(None))

@@ -19298,3 +19298,188 @@ function test(): void {
         ],
     );
 }
+
+/// The native hint is what PHP enforces, whatever a template in the docblock
+/// is bound to.
+#[test]
+fn an_argument_has_to_fit_the_native_hint_beside_the_bound_template() {
+    let php = r#"<?php
+class Animal {}
+final class Cat extends Animal {}
+final class Dog extends Animal {}
+final class Rock {}
+
+/** @template T of object */
+final class Pen {
+    /** @param T $animal */
+    public function add(Animal $animal): void {}
+    /** @param T $animal */
+    public function maybe(Animal $animal = null): void {}
+    /** @param T ...$animals */
+    public function addAll(Animal ...$animals): void {}
+    /**
+     * @template U of object
+     * @param U $animal
+     */
+    public function swap(Animal $animal): void {}
+}
+
+/** @template T of Animal */
+final class CatPen {
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+    /** @param T $animal */
+    public function add(Cat $animal): void {}
+}
+
+/**
+ * @template T
+ * @param T $animal
+ */
+function pet(Animal $animal): void {}
+
+/**
+ * @param Pen<object> $pen
+ * @param Pen<mixed> $any
+ * @param Pen<Cat> $cats
+ */
+function f(Pen $pen, Pen $any, Pen $cats): void {
+    $pen->add(new Cat());
+    $pen->maybe(null);
+    $pen->addAll(new Cat(), new Dog());
+    $pen->swap(new Cat());
+    pet(new Cat());
+
+    $pen->add(new Rock());
+    $pen->maybe(new Rock());
+    $pen->addAll(new Cat(), new Rock());
+    $pen->swap(new Rock());
+    $any->add(new Rock());
+    $cats->add(new Dog());
+    $cats->add(new Rock());
+    pet(new Rock());
+
+    $empty = new CatPen([]);
+    $empty->add(new Cat());
+    $empty->add(new Dog());
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        [
+            "Argument 1 ($animal) expects Animal, got Rock",
+            "Argument 1 ($animal) expects ?Animal, got Rock",
+            "Argument 2 ($animals) expects Animal, got Rock",
+            "Argument 1 ($animal) expects Animal, got Rock",
+            "Argument 1 ($animal) expects Animal, got Rock",
+            "Argument 1 ($animal) expects Cat, got Dog",
+            "Argument 1 ($animal) expects Cat, got Rock",
+            "Argument 1 ($animal) expects Animal, got Rock",
+            "Argument 1 ($animal) expects Cat, got Dog",
+        ],
+    );
+}
+
+/// A `@method` tag's parameter has no native hint of its own.
+#[test]
+fn a_method_tag_parameter_typed_by_a_template_is_checked_as_bound() {
+    let php = r#"<?php
+final class Cat {}
+final class Rock {}
+
+/**
+ * @template T of object
+ * @method void add(T $animal)
+ */
+final class Pen {
+    public function __call(string $name, array $arguments): mixed { return null; }
+}
+
+/** @param Pen<Cat> $pen */
+function f(Pen $pen): void {
+    $pen->add(new Cat());
+    $pen->add(new Rock());
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        ["Argument 1 ($animal) expects Cat, got Rock"],
+    );
+}
+
+/// `Type $x = null` takes `null` when only native types are checked too.
+#[test]
+fn a_null_default_makes_the_native_hint_nullable() {
+    let php = r#"<?php
+class Response {}
+function send(Response $response = null): void {}
+send(null);
+send('x');
+"#;
+    let diags = docblock_type_mismatches(php, Some(false));
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        ["Argument 1 ($response) expects ?Response, got 'x'"],
+    );
+}
+
+/// `self` and `parent` in a native hint name the classes of the declaration,
+/// also where the docblock spells the type another way.
+#[test]
+fn relative_class_keywords_in_an_inherited_native_hint_keep_their_class() {
+    let php = r#"<?php
+class Base {}
+class Brand {}
+class Product {}
+/** @template TModel */
+class Factory extends Base {
+    /** @param Factory $factory */
+    public function has(self $factory): void {}
+    /** @param Base $base */
+    public function from(parent $base): void {}
+}
+/** @extends Factory<Brand> */
+final class BrandFactory extends Factory {}
+/** @extends Factory<Product> */
+final class ProductFactory extends Factory {}
+
+function f(BrandFactory $brands): void {
+    $brands->has(new ProductFactory());
+    $brands->from(new Base());
+    $brands->has(new Base());
+}
+"#;
+    for docblock_types in [None, Some(false)] {
+        let diags = docblock_type_mismatches(php, docblock_types);
+        assert_eq!(
+            messages_with_code(&diags, "type_mismatch_argument"),
+            ["Argument 1 ($factory) expects Factory, got Base"],
+        );
+    }
+}
+
+#[test]
+fn a_string_type_with_an_argument_is_a_string() {
+    let php = r#"<?php
+enum Suit: string { case Hearts = 'h'; }
+trait Greets {}
+function text(string $s): void {}
+function number(array $s): void {}
+/**
+ * @param enum-string<Suit> $enum
+ * @param trait-string<Greets> $trait
+ */
+function f(string $enum, string $trait): void {
+    text($enum);
+    text($trait);
+    number($enum);
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        ["Argument 1 ($s) expects array, got enum-string<Suit>"],
+    );
+}

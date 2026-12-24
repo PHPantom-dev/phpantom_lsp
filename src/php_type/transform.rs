@@ -311,6 +311,29 @@ impl PhpType {
         });
     }
 
+    /// The class or keyword names this type is made of, with no type
+    /// arguments: the part of a native hint PHP enforces. A native `self`
+    /// is bound to its class with that class's templates as arguments,
+    /// which only a docblock can promise.
+    pub(crate) fn without_type_args(&self) -> Cow<'_, PhpType> {
+        fn has_args(ty: &PhpType) -> bool {
+            match ty.kind() {
+                TypeKind::Generic(_) => true,
+                TypeKind::Nullable(_) | TypeKind::Union(_) | TypeKind::Intersection(_) => {
+                    ty.any_child(&mut |child| has_args(child))
+                }
+                _ => false,
+            }
+        }
+        if !has_args(self) {
+            return Cow::Borrowed(self);
+        }
+        Cow::Owned(match self.kind() {
+            TypeKind::Generic(generic) => PhpType::named(generic.name),
+            _ => self.map_children(&|child| child.without_type_args().into_owned()),
+        })
+    }
+
     /// Whether `test` holds for one of this type's immediate child types,
     /// the ones [`map_children`](Self::map_children) maps.
     pub(crate) fn any_child(&self, test: &mut dyn FnMut(&PhpType) -> bool) -> bool {

@@ -241,12 +241,13 @@ pub(crate) fn method_has_bare_self(method: &MethodInfo) -> bool {
         || method.parameters.iter().any(param_has_bare_self)
 }
 
-/// Whether a parameter's hint, the type it leaves in a by-reference
+/// Whether either of a parameter's hints, the type it leaves in a by-reference
 /// argument, or the `$this` it binds in a closure passed to it, names a
 /// bare `self`.
 fn param_has_bare_self(param: &crate::types::ParameterInfo) -> bool {
     [
         &param.type_hint,
+        &param.native_type_hint,
         &param.param_out_type,
         &param.closure_this_type,
     ]
@@ -270,9 +271,10 @@ fn method_has_bare_parent(method: &MethodInfo) -> bool {
         .as_ref()
         .is_some_and(|r| r.contains_bare_parent())
         || method.parameters.iter().any(|p| {
-            p.type_hint
-                .as_ref()
-                .is_some_and(|h| h.contains_bare_parent())
+            [&p.type_hint, &p.native_type_hint]
+                .into_iter()
+                .flatten()
+                .any(PhpType::contains_bare_parent)
         })
 }
 

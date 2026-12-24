@@ -194,6 +194,18 @@ impl ParameterInfo {
             .is_some_and(|d| d.eq_ignore_ascii_case("null"))
     }
 
+    /// The type PHP itself holds an argument to: the native hint without
+    /// type arguments, which a literal `null` default makes nullable
+    /// (`Type $x = null`).
+    pub(crate) fn enforced_type(&self) -> Option<Cow<'_, PhpType>> {
+        let native = self.native_type_hint.as_ref()?.without_type_args();
+        Some(if self.defaults_to_null() {
+            Cow::Owned(native.into_owned().or_null())
+        } else {
+            native
+        })
+    }
+
     /// The type the caller's argument holds *after* the call returns.
     ///
     /// For everything but a by-reference parameter this is just the

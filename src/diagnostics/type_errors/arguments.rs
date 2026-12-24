@@ -532,7 +532,16 @@ impl Backend {
             else {
                 continue;
             };
-            check.check_argument(&call, arg, arg_idx, positional_idx, param, out);
+            check.check_argument(
+                &call,
+                FilledParam {
+                    arg,
+                    arg_idx,
+                    positional_idx,
+                    param,
+                },
+                out,
+            );
         }
     }
 
@@ -674,6 +683,16 @@ struct CheckedCall<'a> {
     context_parent: Option<String>,
 }
 
+/// One argument of a call and the parameter it fills.
+#[derive(Clone, Copy)]
+struct FilledParam<'a> {
+    arg: &'a ResolvedArg,
+    arg_idx: usize,
+    /// How many positional arguments there are up to and including this one.
+    positional_idx: usize,
+    param: &'a ParameterInfo,
+}
+
 impl<'a> CheckedCall<'a> {
     fn new(
         target: &'a ResolvedCallableTarget,
@@ -754,7 +773,16 @@ impl<'a> ArgumentCheck<'a> {
             if std::ptr::eq(param, call.target.parameters.as_ptr()) {
                 first_param_arg = Some((&arg.ty, arg.start, arg.end));
             }
-            self.check_argument(call, arg, arg_idx, positional_idx, param, out);
+            self.check_argument(
+                call,
+                FilledParam {
+                    arg,
+                    arg_idx,
+                    positional_idx,
+                    param,
+                },
+                out,
+            );
         }
         self.check_enum_from(
             call_site,
@@ -765,31 +793,13 @@ impl<'a> ArgumentCheck<'a> {
     }
 
     /// Check one argument against the parameter it fills.
-    /// `positional_idx` counts the positional arguments up to and
-    /// including this one.
     fn check_argument(
         &self,
         call: &CheckedCall,
-        arg: &ResolvedArg,
-        arg_idx: usize,
-        positional_idx: usize,
-        param: &ParameterInfo,
+        filled: FilledParam<'_>,
         out: &mut Vec<Diagnostic>,
     ) {
-        // Skip a parameter whose substituted type came solely from
-        // resolving this very argument (e.g. PHPUnit's
-        // `assertSame(ExpectedType $expected, mixed $actual)`,
-        // where `ExpectedType` is bound only by `$expected`).
-        // Comparing the argument to its own substitution is
-        // circular and can only produce false positives.
-        // Its template's `of` bound is still a constraint, so that is
-        // what the argument is checked against instead.
-        let self_bound_type = match call.target.self_bound_params.get(&param.name) {
-            Some(None) if self.docblock_types => return,
-            Some(Some(bound)) => Some(bound),
-            Some(None) | None => None,
-        };
-
+        let FilledParam { arg, param, .. } = filled;
         // An out-parameter's declared type describes what the
         // callee *writes* through the reference, not what the
         // caller has to hand over. The value going in is whatever
@@ -806,26 +816,6 @@ impl<'a> ArgumentCheck<'a> {
             return;
         }
 
-        // Skip if parameter has no type hint. A template's bound is a
-        // docblock type too.
-        let declared = if self.docblock_types {
-            self_bound_type.or(param.type_hint.as_ref())
-        } else {
-            param.native_type_hint.as_ref()
-        };
-        let param_type = match declared {
-            Some(t) if !t.is_untyped() && !t.is_mixed() => t,
-            _ => return,
-        };
-        let param_type = if param.is_variadic && param.native_type_hint.is_none() {
-            match variadic_tag_element(param_type) {
-                Some(element) => element,
-                None => return,
-            }
-        } else {
-            param_type
-        };
-
         let arg_type = &arg.ty;
         // Skip unresolved / empty / Raw("") sentinel types.
         if arg_type.is_untyped()
@@ -835,6 +825,63 @@ impl<'a> ArgumentCheck<'a> {
             return;
         }
 
+        let native = param.enforced_type();
+        if self.docblock_types {
+            // Skip the declared type of a parameter whose substituted type
+            // came solely from resolving this very argument (e.g. PHPUnit's
+            // `assertSame(ExpectedType $expected, mixed $actual)`,
+            // where `ExpectedType` is bound only by `$expected`).
+            // Comparing the argument to its own substitution is
+            // circular and can only produce false positives.
+            // Its template's `of` bound is still a constraint, so that is
+            // what the argument is checked against instead.
+            let declared = match call.target.self_bound_params.get(&param.name) {
+                Some(bound) => bound.as_ref(),
+                None => param.type_hint.as_ref(),
+            };
+            let declared = if param.is_variadic && native.is_none() {
+                declared.and_then(variadic_tag_element)
+            } else {
+                declared
+            };
+            if let Some(declared) = declared
+                && self.check_against(call, filled, declared, out)
+            {
+                return;
+            }
+            // The native hint holds whatever a template in the docblock is
+            // bound to: `@param T $animal` on `Animal $animal` takes only an
+            // `Animal`, even on a `Pen<object>`. A signature reached through
+            // `__call` has no native hints to enforce.
+            if param.native_type_hint.as_ref() == declared || !call.target.binds_named_args {
+                return;
+            }
+        }
+        if let Some(native) = native {
+            self.check_against(call, filled, &native, out);
+        }
+    }
+
+    /// Check one argument against `param_type`, one of the types its
+    /// parameter declares. Returns whether that settled the argument, by
+    /// reporting it or by leaving nothing else to check.
+    fn check_against(
+        &self,
+        call: &CheckedCall,
+        filled: FilledParam<'_>,
+        param_type: &PhpType,
+        out: &mut Vec<Diagnostic>,
+    ) -> bool {
+        let FilledParam {
+            arg,
+            arg_idx,
+            positional_idx,
+            param,
+        } = filled;
+        if param_type.is_untyped() || param_type.is_mixed() {
+            return false;
+        }
+        let arg_type = &arg.ty;
         let effective_param_type = call.bind_relative_class_refs(param_type);
         let effective_param_type = if call.args.template_bounds.is_empty() {
             effective_param_type
@@ -844,7 +891,7 @@ impl<'a> ArgumentCheck<'a> {
         let effective_param_type = effective_param_type.as_ref();
 
         if self.check_view_string_argument(arg, effective_param_type, out) {
-            return;
+            return true;
         }
 
         // The compatibility layer treats an array shape as an open
@@ -872,11 +919,11 @@ impl<'a> ArgumentCheck<'a> {
             )
         {
             self.check_model_property_literals(arg, param_type, out);
-            return;
+            return false;
         }
 
         if self.compatible_with_overload(call, arg_type, positional_idx) {
-            return;
+            return false;
         }
 
         if !self.report_possibly_empty
@@ -889,7 +936,7 @@ impl<'a> ArgumentCheck<'a> {
                 self.strict_types,
             )
         {
-            return;
+            return false;
         }
 
         if !self.report_partial_union
@@ -902,11 +949,11 @@ impl<'a> ArgumentCheck<'a> {
                 self.strict_types,
             )
         {
-            return;
+            return false;
         }
 
         let Some(range) = self.range(arg.start, arg.end) else {
-            return;
+            return false;
         };
         let message = self.mismatch_message(
             arg_idx,
@@ -922,6 +969,7 @@ impl<'a> ArgumentCheck<'a> {
             TYPE_MISMATCH_ARGUMENT_CODE,
             message,
         ));
+        true
     }
 
     /// A `view-string` parameter demands a name some Blade template

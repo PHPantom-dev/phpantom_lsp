@@ -13,6 +13,7 @@
 // paths continue to work.
 pub use crate::type_engine::subject_expr::{BracketSegment, SubjectExpr};
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
