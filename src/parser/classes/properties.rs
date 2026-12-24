@@ -200,6 +200,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
             name_offset: var.span.start.offset,
             type_hint: native_hint.clone(),
             native_type_hint: native_hint.clone(),
+            accepted_type: None,
             description: None,
             is_static,
             is_readonly,

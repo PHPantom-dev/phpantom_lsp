@@ -2877,3 +2877,90 @@ function f(): void {
         ],
     );
 }
+
+#[test]
+fn a_nullable_template_property_of_an_object_built_from_an_empty_array_keeps_the_bound() {
+    let php = r#"<?php
+class Animal {}
+final class Cat extends Animal {}
+/** @template T of Animal */
+class Pen {
+    /** @var T|null */
+    public $last;
+    /** @var array{pet: T|null} */
+    public $shape;
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+}
+/**
+ * @template U of Animal
+ * @extends Pen<U>
+ */
+final class Kennel extends Pen {}
+
+function f(): void {
+    $pen = new Pen([]);
+    $pen->last = new Cat();
+    $pen->last = null;
+    $pen->shape = ['pet' => new Cat()];
+    $pen->last = 'rex';
+    $kennel = new Kennel([]);
+    $kennel->last = new Cat();
+    $kennel->last = 'rex';
+}
+/** @param Pen<never> $declared */
+function g(Pen $declared): void {
+    $declared->last = new Cat();
+}
+"#;
+    assert_eq!(
+        property_error_messages(&collect(php)),
+        [
+            "Property Pen::$last expects Animal|null, got 'rex'",
+            "Property Kennel::$last expects Animal|null, got 'rex'",
+            "Property Pen::$last expects null, got Cat",
+        ],
+    );
+}
+
+#[test]
+fn a_native_type_limits_a_template_property_of_an_object_built_from_an_empty_array() {
+    let php = r#"<?php
+class Animal {}
+final class Cat extends Animal {}
+/** @template T */
+class Pen {
+    /** @var T */
+    public Animal $first;
+    /** @var T|null */
+    public ?Animal $last = null;
+    /** @var T */
+    public self $next;
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+}
+/**
+ * @template U
+ * @extends Pen<U>
+ */
+final class Kennel extends Pen {}
+
+function f(Pen $other): void {
+    $kennel = new Kennel([]);
+    $kennel->first = new Cat();
+    $kennel->last = new Cat();
+    $kennel->next = $other;
+    $kennel->first = 'rex';
+    $kennel->last = 'rex';
+    $kennel->next = 'rex';
+}
+"#;
+    assert_eq!(
+        property_error_messages(&collect(php)),
+        [
+            "Property Kennel::$first expects Animal, got 'rex'",
+            "Property Kennel::$last expects ?Animal, got 'rex'",
+            "Property Kennel::$next expects Pen<mixed>, got 'rex'",
+        ],
+    );
+}

@@ -116,28 +116,3 @@ Go to type definition on `value` finds nothing, or lands on the
 **Fix:** `resolve_member_type` in `src/definition/type_definition.rs` reads
 the member from the unspecialised class. Assemble the receiver with the type
 arguments it resolved to, as hover does.
-
-### B1174. A nullable template property of an object built from an empty array accepts only `null`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template T of Animal */
-final class Pen {
-    /** @var T|null */
-    public $last;
-    /** @param list<T> $animals */
-    public function __construct(array $animals) {}
-}
-
-$pen = new Pen([]);
-$pen->last = new Cat();   // false positive: expects null, got Cat
-```
-
-**Fix:** `T` is bound to an `OpenNever`, and `apply_substitution_to_property`
-(`src/inheritance/generics.rs`) substitutes it into `T|null`, where the
-union drops it. By the time `declared_property_type`
-(`src/diagnostics/property_type_errors.rs`) asks what the property accepts,
-only `null` is left. Parameters avoid this with `substitute_accepting()`,
-but a property's one type is both what it holds and what it accepts, so
-the accepted type has to be kept beside it when the two differ.

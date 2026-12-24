@@ -312,6 +312,7 @@ fn push_promoted_properties<'a>(
             name_offset: param.variable.span.start.offset,
             native_type_hint: saved_native_hint,
             type_hint,
+            accepted_type: None,
             description: None,
             is_static: false,
             is_readonly: prop_readonly,

@@ -761,8 +761,9 @@ fn retype_documented_properties(class: &ClassInfo, merged: &mut ClassInfo) {
         else {
             continue;
         };
-        let prop = &mut merged.properties.make_mut()[idx];
-        Arc::make_mut(prop).type_hint = Some(hint.clone());
+        let prop = Arc::make_mut(&mut merged.properties.make_mut()[idx]);
+        prop.type_hint = Some(hint.clone());
+        prop.accepted_type = None;
     }
 }
 

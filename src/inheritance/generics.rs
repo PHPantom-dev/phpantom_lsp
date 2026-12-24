@@ -63,31 +63,12 @@ pub(crate) fn apply_substitution_to_method(
             .any(|h| h.references_any_template_param(&keys))
     });
     if any_param_referenced {
-        // A template an empty array was all there was to infer from accepts
-        // whatever its bound and the parameter's own hint do.
-        let accepting: Option<HashMap<String, PhpType>> =
-            subs.values().any(PhpType::contains_open_never).then(|| {
-                subs.iter()
-                    .map(|(name, ty)| (name.clone(), ty.accepting_open_never()))
-                    .collect()
-            });
+        let accepting = accepting_substitutions(subs);
         for param in method.parameters.make_mut() {
             if let Some(hint) = &mut param.type_hint {
                 *hint = match &accepting {
                     Some(accepting) => {
-                        let accepted = hint.substitute_accepting(subs, accepting);
-                        match &param.native_type_hint {
-                            // The bound says what the template could be, not
-                            // what this parameter takes: `T of object` on
-                            // `Animal $animal` still takes only an `Animal`.
-                            Some(native)
-                                if names_open_never(hint, subs)
-                                    && native.is_subtype_of(&accepted) =>
-                            {
-                                native.clone()
-                            }
-                            native => substituted_return_or_native(hint, accepted, native.as_ref()),
-                        }
+                        accepted_type(hint, param.native_type_hint.as_ref(), subs, accepting)
                     }
                     None => hint.substitute(subs),
                 };
@@ -96,6 +77,39 @@ pub(crate) fn apply_substitution_to_method(
                 *out = out.substitute(subs);
             }
         }
+    }
+}
+
+/// `subs` with each [`OpenNever`](TypeKind::OpenNever) read as its bound, or
+/// `None` when it binds none: a template an empty array was all there was to
+/// infer from accepts whatever its bound does.
+fn accepting_substitutions(subs: &HashMap<String, PhpType>) -> Option<HashMap<String, PhpType>> {
+    subs.values().any(PhpType::contains_open_never).then(|| {
+        subs.iter()
+            .map(|(name, ty)| (name.clone(), ty.accepting_open_never()))
+            .collect()
+    })
+}
+
+/// What a parameter or property declared `hint` accepts once `subs` is
+/// substituted in, `accepting` being its [`accepting_substitutions`].
+fn accepted_type(
+    hint: &PhpType,
+    native: Option<&PhpType>,
+    subs: &HashMap<String, PhpType>,
+    accepting: &HashMap<String, PhpType>,
+) -> PhpType {
+    let accepted = hint.substitute_accepting(subs, accepting);
+    // An inherited native `self` names the declaring class with the
+    // inheriting class's templates as its arguments.
+    let native = native.map(|native| native.substitute_accepting(subs, accepting));
+    match native.as_ref() {
+        // The bound says what the template could be, not what is taken here:
+        // `T of object` on `Animal $animal` still takes only an `Animal`.
+        Some(native) if names_open_never(hint, subs) && native.is_subtype_of(&accepted) => {
+            native.clone()
+        }
+        native => substituted_return_or_native(hint, accepted, native),
     }
 }
 
@@ -112,10 +126,11 @@ fn names_open_never(hint: &PhpType, subs: &HashMap<String, PhpType>) -> bool {
     subs.get(name.as_str()).is_some_and(PhpType::is_open_never)
 }
 
-/// What a method declared to return `declared` returns, or a parameter
-/// declared `declared` accepts, once its templates are `substituted` in. A template that falls back to `mixed` says less
-/// than the native hint does, as a `mixed` docblock does where the parser
-/// first weighs the two, so `@return T` on `: Config` stays a `Config`.
+/// What a method declared to return `declared` returns, or a parameter or
+/// property declared `declared` accepts, once its templates are
+/// `substituted` in. A template that falls back to `mixed` says less than the
+/// native hint does, as a `mixed` docblock does where the parser first weighs
+/// the two, so `@return T` on `: Config` stays a `Config`.
 pub(crate) fn substituted_return_or_native(
     declared: &PhpType,
     substituted: PhpType,
@@ -314,15 +329,16 @@ pub(crate) fn bind_inherited_class_keywords(
 }
 
 /// Whether an inheritance merge would rewrite a relative class keyword in
-/// `property`'s type: bare `self`, or bare `parent` when the declaring
-/// class's own parent is known.
+/// `property`'s effective or native type: bare `self`, or bare `parent` when
+/// the declaring class's own parent is known.
 pub(crate) fn property_has_inherited_class_keyword(
     property: &PropertyInfo,
     declaring_parent: Option<&str>,
 ) -> bool {
-    property.type_hint.as_ref().is_some_and(|h| {
-        h.contains_bare_self() || (declaring_parent.is_some() && h.contains_bare_parent())
-    })
+    [&property.type_hint, &property.native_type_hint]
+        .into_iter()
+        .flatten()
+        .any(|h| h.contains_bare_self() || (declaring_parent.is_some() && h.contains_bare_parent()))
 }
 
 /// Bind the relative class keywords in an inherited property's type to the
@@ -333,7 +349,11 @@ pub(crate) fn bind_inherited_class_keywords_in_property(
     self_type: &PhpType,
     declaring_parent: Option<&str>,
 ) {
-    for ty in [&mut property.type_hint, &mut property.native_type_hint] {
+    for ty in [
+        &mut property.type_hint,
+        &mut property.native_type_hint,
+        &mut property.accepted_type,
+    ] {
         let Some(hint) = ty else {
             continue;
         };
@@ -422,13 +442,25 @@ pub(crate) fn apply_substitution_to_conditional(
     *cond = cond.substitute(subs);
 }
 
-/// Apply generic type substitution to a property's type hint.
+/// Apply generic type substitution to a property's type hint, keeping what
+/// the property accepts beside it where the two come to differ.
 pub(crate) fn apply_substitution_to_property(
     property: &mut PropertyInfo,
     subs: &HashMap<String, PhpType>,
 ) {
-    if let Some(ref mut hint) = property.type_hint {
-        *hint = hint.substitute(subs);
+    if let Some(accepted) = &mut property.accepted_type {
+        *accepted = accepted.substitute(subs).accepting_open_never();
+    }
+    if let Some(hint) = &mut property.type_hint {
+        let held = hint.substitute(subs);
+        if property.accepted_type.is_none()
+            && let Some(accepting) = accepting_substitutions(subs)
+        {
+            let accepted =
+                accepted_type(hint, property.native_type_hint.as_ref(), subs, &accepting);
+            property.accepted_type = (accepted != held).then_some(accepted);
+        }
+        *hint = held;
     }
     if !property.get_assertions.is_empty() {
         for assertion in property.get_assertions.iter_mut() {
@@ -485,7 +517,7 @@ pub(crate) fn method_references_params(method: &MethodInfo, template_params: &[S
 }
 
 /// Whether [`apply_substitution_to_property`] would rewrite `property`'s
-/// type hint or `get` hook assertions given a substitution keyed by
+/// types or `get` hook assertions given a substitution keyed by
 /// `template_params`.
 pub(crate) fn property_references_params(
     property: &PropertyInfo,
@@ -494,10 +526,10 @@ pub(crate) fn property_references_params(
     if template_params.is_empty() {
         return false;
     }
-    property
-        .type_hint
-        .as_ref()
-        .is_some_and(|h| h.references_any_template_param(template_params))
+    [&property.type_hint, &property.accepted_type]
+        .into_iter()
+        .flatten()
+        .any(|h| h.references_any_template_param(template_params))
         || property.get_assertions.iter().any(|assertion| {
             assertion
                 .asserted_type

@@ -30,6 +30,13 @@ pub struct PropertyInfo {
     ///
     /// Call `.to_string()` when a display string is needed.
     pub native_type_hint: Option<PhpType>,
+    /// What may be written to the property, where that is wider than what
+    /// `type_hint` says it holds.
+    ///
+    /// Set only by generic substitution, for a template that an empty array
+    /// was all there was to infer from: a `T|null` property then holds
+    /// `null`, but accepts whatever the bound of `T` does.
+    pub accepted_type: Option<PhpType>,
     /// Human-readable description extracted from the property's docblock.
     ///
     /// This is the free-text portion of the docblock (before any `@tag` lines).
@@ -327,6 +334,7 @@ impl PropertyInfo {
             name_offset: 0,
             type_hint,
             native_type_hint: None,
+            accepted_type: None,
             description: None,
             is_static: false,
             is_readonly: false,

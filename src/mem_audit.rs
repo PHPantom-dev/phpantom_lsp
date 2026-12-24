@@ -971,8 +971,8 @@ impl Audit {
         st.add(ARC + size_of::<PropertyInfo>());
         self.p_struct += st;
         let p: &PropertyInfo = a;
-        // type_hint, native_type_hint
-        self.pt_inline_slots += 2;
+        // type_hint, native_type_hint, accepted_type
+        self.pt_inline_slots += 3;
         if p.description.is_none()
             && p.see_refs.is_empty()
             && p.deprecation_message.is_none()
@@ -982,6 +982,7 @@ impl Audit {
         }
         self.p_types += opt_ty(&p.type_hint);
         self.p_types += opt_ty(&p.native_type_hint);
+        self.p_types += opt_ty(&p.accepted_type);
         self.p_types += assertion_slots(&p.get_assertions, p.get_assertions.len());
         self.p_docs += s(&p.description);
         self.p_docs += see(&p.see_refs);

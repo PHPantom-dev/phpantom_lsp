@@ -194,7 +194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type inference
 
-- **Generic objects built from an empty array.** After `$map = new Map([]);`, a call such as `$map->add('name', 'value')` is no longer reported as expecting `never`. What can never fit is still reported: anything outside the bound when the template is `T of Animal`, and any value on an object declared as `Map<never, never>`. Reported by @devnix.
+- **Generic objects built from an empty array.** After `$map = new Map([]);`, a call such as `$map->add('name', 'value')` is no longer reported as expecting `never`, and neither is a write to one of its properties. What can never fit is still reported: anything outside the bound when the template is `T of Animal`, and any value on an object declared as `Map<never, never>`. Reported by @devnix.
 - **Assertions on classes that are not installed.** An `@phpstan-assert` tag, or a function that only checks a type, now narrows to a class that cannot be loaded, as writing the `instanceof` check does.
 - **Classes that share a short name.** A variable assigned `App\Pen` on one path and `Lib\Pen` on another now holds either, instead of only the first. The same goes for a global `Pen` beside `App\Pen`.
 - **Loops carry every value, and the bounds that hold.** A value a loop passes down a chain of variables (`$e = $d; $d = $c; …`) now reaches the last of them, and a counter compared as it steps keeps its bound: `while ($i-- > 0)` reads `int<0, 9>` inside and `-1` after. A `foreach` over an array of a known few entries counts only as far as the array goes, and an array filled under a counter keeps non-negative keys (`array<int<0, max>, …>`).

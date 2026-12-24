@@ -801,6 +801,7 @@ pub(crate) fn enrich_property_from_ancestor(existing: &mut PropertyInfo, ancesto
             && ancestor_has_richer_type(&ancestor.type_hint, &ancestor.native_type_hint)
     {
         existing.type_hint = ancestor.type_hint.clone();
+        existing.accepted_type = ancestor.accepted_type.clone();
     }
 
     // ── Description ─────────────────────────────────────────────

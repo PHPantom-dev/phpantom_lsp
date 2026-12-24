@@ -316,6 +316,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         name_offset,
         type_hint,
         native_type_hint,
+        accepted_type,
         description,
         is_static,
         is_readonly,
@@ -335,6 +336,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         && *name_offset == b.name_offset
         && *type_hint == b.type_hint
         && *native_type_hint == b.native_type_hint
+        && *accepted_type == b.accepted_type
         && *is_static == b.is_static
         && *is_readonly == b.is_readonly
         && *doc_readonly == b.doc_readonly

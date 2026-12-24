@@ -319,11 +319,11 @@ pub(crate) fn declared_property_type(
     let find = |class: &ClassInfo| {
         class.properties.iter().find(|p| p.name == name).map(|p| {
             let ty = if docblock_types {
-                &p.type_hint
+                p.accepted_type.as_ref().or(p.type_hint.as_ref())
             } else {
-                &p.native_type_hint
+                p.native_type_hint.as_ref()
             };
-            (p.is_virtual, p.is_static, ty.clone())
+            (p.is_virtual, p.is_static, ty.cloned())
         })
     };
     // The receiver itself first: it carries any generic substitutions
