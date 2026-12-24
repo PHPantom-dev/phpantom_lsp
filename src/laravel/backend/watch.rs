@@ -68,8 +68,8 @@ impl LaravelWatchClassifier {
     }
 
     /// Record what `change` means for the project in `batch`.  Returns
-    /// `true` when that is all it means, so the event needs no other
-    /// handling.
+    /// `true` for a cache artifact of the running application, an event
+    /// to ignore.
     pub(crate) fn classify(
         &mut self,
         change: &FileEvent,
@@ -92,6 +92,9 @@ impl LaravelWatchClassifier {
         if path_str.contains("/storage/framework/") || path_str.contains("/bootstrap/cache/") {
             return true;
         }
+        // The schema is not all that a migration or `config/database.php`
+        // means: the first uses classes and the second declares config keys,
+        // so both go on to be indexed as PHP.
         if let Some(file_path) = crate::util::url_to_path(&change.uri)
             && SchemaIndex::watched_path_affects_schema(
                 root,
@@ -119,7 +122,6 @@ impl LaravelWatchClassifier {
             } else {
                 batch.schema_full_rebuild = true;
             }
-            return true;
         }
         let uri_str = change.uri.to_string();
         if !is_open

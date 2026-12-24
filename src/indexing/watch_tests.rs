@@ -362,6 +362,32 @@ fn config_file_events_still_clear_the_resolved_class_cache() {
     );
 }
 
+/// A migration and `config/database.php` say what the database holds, and
+/// are indexed for what they use like any other PHP file.
+#[cfg(feature = "laravel")]
+#[test]
+fn schema_file_events_still_index_the_php_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.set_laravel_project(true);
+    backend.ensure_workspace_indexed();
+
+    for relative in [
+        "database/migrations/2026_01_01_000000_add_total.php",
+        "config/database.php",
+    ] {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "<?php return [App\\Invoice::TABLE];").unwrap();
+        backend.apply_watched_file_changes(&created_event(&path), &root);
+
+        let uri = crate::util::path_to_uri(&path);
+        assert!(backend.published_symbol_map(&uri).is_some(), "{relative}");
+    }
+}
+
 /// Deleting one of two files that declare the same class hands the
 /// name to the surviving file.  The purge used to drop every index
 /// entry the deleted file owned, so a class shipped in two variants
