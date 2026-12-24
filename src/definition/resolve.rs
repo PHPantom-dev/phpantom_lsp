@@ -754,7 +754,8 @@ impl Backend {
     ///
     /// Reads the file content and class list from the caches, finds the
     /// matching `ClassInfo`, and returns a `Location` using the stored
-    /// `keyword_offset`.
+    /// `keyword_offset`.  A file open under another URI is answered as the
+    /// editor has it.
     fn find_definition_in_uri_classes_index_cross_file(
         &self,
         fqn: &str,
@@ -763,6 +764,9 @@ impl Backend {
         if crate::stubs::is_embedded_stub_uri(target_uri) {
             return None;
         }
+        let open =
+            crate::util::uri_to_path(target_uri).and_then(|path| self.open_file_at_path(&path));
+        let target_uri = open.as_ref().map_or(target_uri, |(uri, _)| uri.as_str());
         // Look up classes from uri_classes_index first, then fall back
         // to fqn_class_index and disk.  Each lock is dropped before
         // calling parse_and_cache_file (which takes write locks).

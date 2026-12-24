@@ -87,8 +87,7 @@ impl Backend {
             .read()
             .get(name)
             .cloned()?;
-        let content = crate::util::read_php_source(&path)?;
-        self.update_ast(&crate::util::path_to_uri(&path), &content);
+        self.update_ast_from_path(&path)?;
         self.symbols.global_defines.read().get(name).map(read)
     }
 
@@ -109,8 +108,7 @@ impl Backend {
             if self.parsed_uris.read().contains(&uri) {
                 continue;
             }
-            if let Some(content) = crate::util::read_php_source(path) {
-                self.update_ast(&uri, &content);
+            if self.update_ast_from_path(path).is_some() {
                 let defines = self.symbols.global_defines.read();
                 if let Some(found) = candidates
                     .iter()

@@ -10,7 +10,53 @@ use crate::util::short_name;
 
 use super::inflight::InflightGuard;
 
+/// What a lookup parses to learn what the file at a path declares.
+enum LookupSource {
+    /// Nothing: the editor has the file open, and the parse of its buffer
+    /// is published under this URI.
+    Published(String),
+    /// The buffer of an open file no parse has published yet, and the URI
+    /// it is open under.
+    Buffer(String, Arc<String>),
+    /// The closed file on disk, whose URI is this.
+    Disk(String),
+}
+
 impl Backend {
+    /// Where a lookup reads the file at `path`.
+    ///
+    /// Every lazy parse asks this first.  What an open file declares is
+    /// what its buffer says, published by the parse each edit makes.  A
+    /// lookup that parsed the file on disk instead would publish over it,
+    /// and a class renamed in the editor would be unknown under its new
+    /// name until the next edit.
+    fn lookup_source(&self, path: &Path) -> LookupSource {
+        match self.open_file_at_path(path) {
+            Some((uri, _)) if self.parsed_uris.read().contains(&uri) => {
+                LookupSource::Published(uri)
+            }
+            Some((uri, buffer)) => LookupSource::Buffer(uri, buffer),
+            None => LookupSource::Disk(crate::util::path_to_uri(path)),
+        }
+    }
+
+    /// Parse the file at `path` in full, for the functions and constants a
+    /// [`parse_and_cache_file`](Self::parse_and_cache_file) leaves out,
+    /// unless it is open and its buffer has been (see
+    /// [`lookup_source`](Self::lookup_source)).
+    ///
+    /// Returns the URI what it declares is published under, or `None` when
+    /// the file cannot be read.
+    pub(crate) fn update_ast_from_path(&self, path: &Path) -> Option<String> {
+        let (uri, content) = match self.lookup_source(path) {
+            LookupSource::Published(uri) => return Some(uri),
+            LookupSource::Buffer(uri, buffer) => (uri, buffer),
+            LookupSource::Disk(uri) => (uri, Arc::new(crate::util::read_php_source(path)?)),
+        };
+        self.update_ast(&uri, &content);
+        Some(uri)
+    }
+
     /// Try to load a class from the embedded stub index only.
     ///
     /// This is the in-memory-only counterpart of [`find_or_load_class`].
@@ -122,15 +168,23 @@ impl Backend {
         }
     }
 
-    /// Parse a PHP file from disk, cache the results, and return the
-    /// extracted classes.
+    /// Parse the PHP file at `file_path`, cache the results, and return the
+    /// extracted classes.  An open file whose buffer has been parsed gives
+    /// the classes that parse published (see
+    /// [`lookup_source`](Self::lookup_source)).
     ///
     /// Convenience wrapper around [`parse_and_cache_content`] that reads
     /// the file and derives a URI from the path.  Used by
     /// [`find_or_load_class`] (Phases 1 and 2) and by the
     /// go-to-implementation scanner.
     pub(crate) fn parse_and_cache_file(&self, file_path: &Path) -> Option<Vec<Arc<ClassInfo>>> {
-        let uri = crate::util::path_to_uri(file_path);
+        let (uri, buffer) = match self.lookup_source(file_path) {
+            LookupSource::Published(uri) => {
+                return Some(self.shared_classes_for_uri(&uri).unwrap_or_default());
+            }
+            LookupSource::Buffer(uri, buffer) => (uri, Some(buffer)),
+            LookupSource::Disk(uri) => (uri, None),
+        };
 
         // Deduplicate concurrent parses of the same file.
         if !self.parse_inflight.try_claim(&uri) {
@@ -144,8 +198,11 @@ impl Backend {
         // A stub path is as likely as the embedded stubs to be
         // phpstorm-stubs, whose declarations are filtered by PHP version.
         let php_version = self.is_external_stub_uri(&uri).then(|| self.php_version());
-        let content = crate::util::read_php_source(file_path);
-        content.and_then(|c| self.parse_and_cache_content_versioned(&c, &uri, php_version))
+        let content = match buffer {
+            Some(buffer) => buffer,
+            None => Arc::new(crate::util::read_php_source(file_path)?),
+        };
+        self.parse_and_cache_content_versioned(&content, &uri, php_version)
     }
 
     /// Parse an embedded stub under its `phpantom-stub://` URI, sharing
@@ -331,6 +388,17 @@ impl Backend {
         }
 
         let arc_classes: Vec<Arc<ClassInfo>> = crate::types::into_arcs(classes);
+
+        // The file may have been opened, or edited, while this ran.  Its
+        // buffer has a parse of its own, which this one must not replace.
+        let outdated = self
+            .open_files
+            .read()
+            .get(uri)
+            .is_some_and(|buffer| buffer.as_str() != content);
+        if outdated {
+            return Some(self.shared_classes_for_uri(uri).unwrap_or(arc_classes));
+        }
 
         // Used below to decide whether resolved-class cache eviction
         // is needed (only on re-parse, not first load).
@@ -569,3 +637,7 @@ impl Backend {
         Some(arc_classes)
     }
 }
+
+#[cfg(test)]
+#[path = "lazy_parse_tests.rs"]
+mod tests;

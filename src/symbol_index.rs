@@ -1280,7 +1280,8 @@ impl ClassDeclarations<'_> {
     }
 
     /// Drop `uri`'s declaration of `fqn`, handing the name to the
-    /// next-lowest file that still declares it.
+    /// next-lowest file that still declares it, or else to one discovery
+    /// found declaring it too.
     pub(crate) fn withdraw(&mut self, fqn: &str, uri: &str) {
         if !self.dupes.is_empty()
             && let Some(decls) = self.dupes.get_mut(fqn)
@@ -1292,7 +1293,21 @@ impl ClassDeclarations<'_> {
         if self.uris.get(fqn).is_some_and(|owner| owner == uri) {
             self.uris.remove(fqn);
             self.classes.remove(fqn);
+            if let Some(alternates) = self.alternates.get_mut(fqn) {
+                alternates.retain(|other| other != uri);
+            }
+            self.promote_alternate(fqn);
         }
+    }
+
+    /// Hand `fqn`, which no parsed file declares any more, to a file
+    /// discovery found declaring it too.  Returns whether there is one.
+    fn promote_alternate(&mut self, fqn: &str) -> bool {
+        let Some(uri) = pop_alternate(self.alternates, fqn) else {
+            return false;
+        };
+        self.uris.insert(fqn, uri);
+        true
     }
 
     /// Record that `uri` is where `fqn` is expected to live, without
@@ -1370,13 +1385,12 @@ impl ClassDeclarations<'_> {
                 alternates.retain(|uri| !uris.contains(uri.as_str()));
                 !alternates.is_empty()
             });
-            dropped.retain(|fqn| match pop_alternate(self.alternates, fqn) {
-                Some(uri) => {
-                    self.uris.insert(fqn.as_str(), uri);
+            dropped.retain(|fqn| {
+                let handed_over = self.promote_alternate(fqn);
+                if handed_over {
                     promoted.push(fqn.clone());
-                    false
                 }
-                None => true,
+                !handed_over
             });
         }
 
@@ -1610,6 +1624,22 @@ mod tests {
             index.alternate_class_uris("Foo"),
             vec![uri("/a/vendor/Foo.php").unwrap()]
         );
+    }
+
+    #[test]
+    fn a_file_that_gives_up_a_name_hands_it_to_another_declaration() {
+        let index = SymbolIndex::new();
+        index.merge_scan(class_scan(&[("Foo", "/a/Foo.php", VendorExplicit)]));
+        index.merge_scan(class_scan(&[("Foo", "/b/Foo.php", VendorExplicit)]));
+        let edited = uri("/b/Foo.php").unwrap();
+        index.with_class_declarations(|decls| {
+            let class = Arc::new(crate::test_fixtures::make_class("Foo"));
+            decls.declare("Foo", &edited, &class);
+            decls.withdraw("Foo", &edited);
+        });
+
+        assert_eq!(class_entry(&index, "Foo").0, uri("/a/Foo.php"));
+        assert!(index.alternate_class_uris("Foo").is_empty());
     }
 
     #[test]
