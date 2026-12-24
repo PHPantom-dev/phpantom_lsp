@@ -19180,3 +19180,121 @@ function test(Box $declared): void {
         ],
     );
 }
+
+/// `T of Animal` is some animal whatever the pen goes on to hold, and a bound
+/// naming another template reads what that one accepts.
+#[test]
+fn templates_bound_from_an_empty_array_keep_their_bound() {
+    let php = r#"<?php
+namespace App;
+
+class Animal {}
+final class Cat extends Animal {}
+final class Dog extends Animal {}
+
+/** @template T of Animal */
+class Pen {
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+    /**
+     * @param T $animal
+     * @return static<T>
+     */
+    public function add($animal) { return $this; }
+    /** @param T|null $animal */
+    public function maybe($animal): void {}
+    /** @param list<T> $animals */
+    public function addAll(array $animals): void {}
+}
+
+/**
+ * @template C of Cat
+ * @extends Pen<C>
+ */
+final class CatPen extends Pen {}
+
+/**
+ * @template T of Animal
+ * @template U of T
+ */
+final class Pair {
+    /**
+     * @param list<T> $first
+     * @param list<U> $second
+     */
+    public function __construct(array $first, array $second) {}
+    /** @param U $animal */
+    public function second($animal): void {}
+}
+
+function test(): void {
+    $pen = new Pen([]);
+    $pen->add(new Cat())->add(new Dog());
+    $pen->maybe(null);
+    $pen->maybe(new Cat());
+    $pen->addAll([new Cat(), new Dog()]);
+    $pen->add('one');
+    $pen->add(new Cat())->add('two');
+    $pen->maybe('three');
+    $pen->addAll(['four']);
+
+    $cats = new CatPen([]);
+    $cats->add(new Cat());
+    $cats->add(new Dog());
+
+    $pair = new Pair([], []);
+    $pair->second(new Cat());
+    $pair->second('five');
+    $dogs = new Pair([new Dog()], []);
+    $dogs->second(new Dog());
+    $dogs->second(new Cat());
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        [
+            "Argument 1 ($animal) expects App\\Animal, got 'one'",
+            "Argument 1 ($animal) expects App\\Animal, got 'two'",
+            "Argument 1 ($animal) expects App\\Animal|null, got 'three'",
+            "Argument 1 ($animals) expects list<App\\Animal>, got array{'four'}",
+            "Argument 1 ($animal) expects App\\Cat, got App\\Dog",
+            "Argument 1 ($animal) expects App\\Animal, got 'five'",
+            "Argument 1 ($animal) expects App\\Dog, got App\\Cat",
+        ],
+    );
+}
+
+#[test]
+fn a_native_hint_narrower_than_the_bound_of_an_empty_array_template_is_kept() {
+    let php = r#"<?php
+class Animal {}
+final class Cat extends Animal {}
+final class Rock {}
+/** @template T of object */
+final class Pen {
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+    /** @param T $animal */
+    public function add(Animal $animal): void {}
+    /** @param T|null $animal */
+    public function maybe(?Animal $animal): void {}
+}
+
+function test(): void {
+    $pen = new Pen([]);
+    $pen->add(new Cat());
+    $pen->maybe(null);
+    $pen->add(new Rock());
+    $pen->maybe(new Rock());
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        [
+            "Argument 1 ($animal) expects Animal, got Rock",
+            "Argument 1 ($animal) expects ?Animal, got Rock",
+        ],
+    );
+}

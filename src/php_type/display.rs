@@ -19,7 +19,7 @@ impl fmt::Display for PhpType {
             TypeKind::DqlBuilder(class, _) => write!(f, "{class}"),
             // `new Foo()` is shown as the `Foo` it is, as PHPStan shows it.
             TypeKind::ExactClass(class) => write!(f, "{class}"),
-            TypeKind::OpenNever(never) => write!(f, "{never}"),
+            TypeKind::OpenNever(never, _) => write!(f, "{never}"),
             TypeKind::Subtracted(base, removed) => match removed.kind() {
                 TypeKind::Union(_) | TypeKind::Nullable(_) => write!(f, "{base}~({removed})"),
                 _ => write!(f, "{base}~{removed}"),

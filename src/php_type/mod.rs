@@ -133,7 +133,7 @@ impl PhpType {
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
             TypeKind::DqlBuilder(class, _)
             | TypeKind::ExactClass(class)
-            | TypeKind::OpenNever(class) => &class.0,
+            | TypeKind::OpenNever(class, _) => &class.0,
             TypeKind::Subtracted(base, _) => &base.0,
             TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => &class.0,
             kind => kind,
@@ -235,7 +235,7 @@ impl PhpType {
     /// infer from: an [`OpenNever`](TypeKind::OpenNever).
     #[inline]
     pub(crate) fn is_open_never(&self) -> bool {
-        matches!(&*self.0, TypeKind::OpenNever(_))
+        matches!(&*self.0, TypeKind::OpenNever(..))
     }
 
     /// The unsealed shape this type is, when it is a
@@ -665,14 +665,15 @@ pub enum TypeKind {
     /// in `new Collection([])`.
     ///
     /// It is what the object holds so far, not a promise that nothing may
-    /// be put in it, so a parameter typed by the template accepts any value
-    /// (see [`PhpType::substitute_accepting`]) where a written
-    /// `Collection<never>` accepts none. PHPStan calls it an implicit
-    /// `never`.
+    /// be put in it, so a parameter typed by the template accepts whatever
+    /// the template could be (see [`PhpType::substitute_accepting`]) where a
+    /// written `Collection<never>` accepts nothing. The second field is that
+    /// type: the bound of the class template it was bound to, or `mixed`
+    /// when there is none. PHPStan calls it an implicit `never`.
     ///
     /// Invisible to [`PhpType::kind`] and the display, which both see the
     /// `never`.
-    OpenNever(PhpType),
+    OpenNever(PhpType, PhpType),
 
     /// A `list<V>` or `non-empty-list<V>` (the first field) whose keys are
     /// known to be fewer than any non-negative int: the second field, a

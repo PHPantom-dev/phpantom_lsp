@@ -2845,3 +2845,35 @@ function f(Box $declared): void {
         "only the declared `Box<never>` rejects the write, got: {msgs:?}"
     );
 }
+
+#[test]
+fn a_property_typed_by_a_template_bound_from_an_empty_array_keeps_the_bound() {
+    let php = r#"<?php
+class Animal {}
+final class Cat extends Animal {}
+/** @template T of Animal */
+final class Pen {
+    /** @var T */
+    public $first;
+    /** @var list<T> */
+    public $rest = [];
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+}
+
+function f(): void {
+    $pen = new Pen([]);
+    $pen->first = new Cat();
+    $pen->rest = [new Cat()];
+    $pen->first = 'rex';
+    $pen->rest = ['rex'];
+}
+"#;
+    assert_eq!(
+        property_error_messages(&collect(php)),
+        [
+            "Property Pen::$first expects Animal, got 'rex'",
+            "Property Pen::$rest expects list<Animal>, got array{'rex'}",
+        ],
+    );
+}

@@ -245,11 +245,17 @@ impl PhpType {
     }
 
     /// The `never` an array with no entries binds a template to (see
-    /// [`OpenNever`](TypeKind::OpenNever)).
+    /// [`OpenNever`](TypeKind::OpenNever)), with no bound known yet.
     pub(crate) fn open_never() -> PhpType {
         static CACHED: std::sync::LazyLock<PhpType> =
-            std::sync::LazyLock::new(|| TypeKind::OpenNever(PhpType::never()).into());
+            std::sync::LazyLock::new(|| PhpType::open_never_within(PhpType::mixed()));
         CACHED.clone()
+    }
+
+    /// An [`open_never`](Self::open_never) bound to a template that can only
+    /// be a `bound`.
+    pub(crate) fn open_never_within(bound: PhpType) -> PhpType {
+        TypeKind::OpenNever(PhpType::never(), bound).into()
     }
 
     /// An instance of `class` itself, as `new` builds it. Anything but a

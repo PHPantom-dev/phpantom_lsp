@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Ends the [`PhpType::cache_key_text`] of a type holding an
-/// [`OpenNever`](TypeKind::OpenNever).  The NUL byte keeps it apart from any
+/// Precedes the bound of each [`OpenNever`](TypeKind::OpenNever) in a type's
+/// [`PhpType::cache_key_text`].  The NUL byte keeps it apart from any
 /// type's display.
 const OPEN_NEVER_KEY_MARKER: &str = "\0open-never";
 
@@ -135,7 +135,7 @@ impl PhpType {
             // instance of that class; anything else is no longer one.
             TypeKind::ExactClass(class) => PhpType::exact_class(map(class)),
             // A leaf: the `never` it holds has nothing in it to map.
-            TypeKind::OpenNever(_) => self.clone(),
+            TypeKind::OpenNever(..) => self.clone(),
             TypeKind::Subtracted(base, removed) => PhpType::subtracted(map(base), &map(removed)),
             TypeKind::ListShape(inner) => PhpType::as_list_shape(map(inner)),
             TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(map(inner)),
@@ -223,14 +223,14 @@ impl PhpType {
     }
 
     /// This type with every [`OpenNever`](TypeKind::OpenNever) in it read as
-    /// `mixed`: what a place of this type accepts, as opposed to what it
-    /// holds.
+    /// the bound of its template, `mixed` when that has none: what a place of
+    /// this type accepts, as opposed to what it holds.
     ///
     /// What a callable in it is handed stays `never`, since the callable has
     /// to accept that value rather than supply it.
     pub(crate) fn accepting_open_never(&self) -> PhpType {
-        if self.is_open_never() {
-            return PhpType::mixed();
+        if let TypeKind::OpenNever(_, bound) = self.raw_kind() {
+            return bound.clone();
         }
         if !self.contains_open_never() {
             return self.clone();
@@ -248,7 +248,7 @@ impl PhpType {
 
     /// [`substitute`](Self::substitute) into the type of a parameter, where
     /// `accepting` holds the same bindings as `subs` with each
-    /// [`OpenNever`](TypeKind::OpenNever) read as `mixed`.
+    /// [`OpenNever`](TypeKind::OpenNever) read as its bound.
     ///
     /// The two are applied in one walk because a union drops a `never`
     /// substituted into it: `T|null` would be left a plain `null` that no
@@ -287,13 +287,28 @@ impl PhpType {
     /// that alone would confuse it with a type it does not equal.
     ///
     /// An [`OpenNever`](TypeKind::OpenNever) prints as the `never` it reads
-    /// as, but a class specialised with it accepts other arguments.
+    /// as, but a class specialised with it accepts other arguments, which
+    /// depend on its bound.
     pub(crate) fn cache_key_text(&self) -> String {
         let mut text = self.to_string();
         if text.contains("never") && self.contains_open_never() {
-            text.push_str(OPEN_NEVER_KEY_MARKER);
+            self.push_open_never_keys(&mut text);
         }
         text
+    }
+
+    /// Append a mark and the bound of every
+    /// [`OpenNever`](TypeKind::OpenNever) in this type to `text`.
+    fn push_open_never_keys(&self, text: &mut String) {
+        if let TypeKind::OpenNever(_, bound) = self.raw_kind() {
+            text.push_str(OPEN_NEVER_KEY_MARKER);
+            text.push_str(&bound.cache_key_text());
+            return;
+        }
+        self.any_child(&mut |child| {
+            child.push_open_never_keys(text);
+            false
+        });
     }
 
     /// Whether `test` holds for one of this type's immediate child types,
@@ -308,7 +323,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::ListShape(inner)
             | TypeKind::NonEmptyShape(inner)
             | TypeKind::NextIndexShape(inner, _)
@@ -882,7 +897,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::Subtracted(inner, _)
             | TypeKind::Nullable(inner)
             | TypeKind::Array(inner)
@@ -1049,7 +1064,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::Subtracted(inner, _) => recurse(inner),
             TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
@@ -1660,7 +1675,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner) => inner.for_each_class_name(f),
+            | TypeKind::OpenNever(inner, _) => inner.for_each_class_name(f),
             TypeKind::Subtracted(base, removed) => {
                 base.for_each_class_name(f);
                 removed.for_each_class_name(f);

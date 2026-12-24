@@ -64,7 +64,7 @@ pub(crate) fn apply_substitution_to_method(
     });
     if any_param_referenced {
         // A template an empty array was all there was to infer from accepts
-        // whatever the parameter's own hint does.
+        // whatever its bound and the parameter's own hint do.
         let accepting: Option<HashMap<String, PhpType>> =
             subs.values().any(PhpType::contains_open_never).then(|| {
                 subs.iter()
@@ -74,11 +74,21 @@ pub(crate) fn apply_substitution_to_method(
         for param in method.parameters.make_mut() {
             if let Some(hint) = &mut param.type_hint {
                 *hint = match &accepting {
-                    Some(accepting) => substituted_return_or_native(
-                        hint,
-                        hint.substitute_accepting(subs, accepting),
-                        param.native_type_hint.as_ref(),
-                    ),
+                    Some(accepting) => {
+                        let accepted = hint.substitute_accepting(subs, accepting);
+                        match &param.native_type_hint {
+                            // The bound says what the template could be, not
+                            // what this parameter takes: `T of object` on
+                            // `Animal $animal` still takes only an `Animal`.
+                            Some(native)
+                                if names_open_never(hint, subs)
+                                    && native.is_subtype_of(&accepted) =>
+                            {
+                                native.clone()
+                            }
+                            native => substituted_return_or_native(hint, accepted, native.as_ref()),
+                        }
+                    }
                     None => hint.substitute(subs),
                 };
             }
@@ -87,6 +97,19 @@ pub(crate) fn apply_substitution_to_method(
             }
         }
     }
+}
+
+/// Whether `hint` is one of the templates `subs` binds to an
+/// [`OpenNever`](TypeKind::OpenNever), nullable or not.
+fn names_open_never(hint: &PhpType, subs: &HashMap<String, PhpType>) -> bool {
+    let non_null = hint.non_null_type();
+    let hint = non_null.as_ref().unwrap_or(hint);
+    let name = match (hint.as_template_param(), hint.kind()) {
+        (Some((name, _)), _) => name,
+        (None, TypeKind::Named(name)) => *name,
+        _ => return false,
+    };
+    subs.get(name.as_str()).is_some_and(PhpType::is_open_never)
 }
 
 /// What a method declared to return `declared` returns, or a parameter
@@ -751,8 +774,36 @@ pub(crate) fn build_generic_subs(
     for (param_name, fallback) in omitted {
         subs.insert(param_name.to_string(), fallback);
     }
+    bound_open_nevers(class, &mut subs);
 
     subs
+}
+
+/// Give each of `class`'s templates that `subs` binds to an
+/// [`OpenNever`](TypeKind::OpenNever) the template's own bound, read against
+/// what the parameters before it are bound to. One that already has a bound,
+/// from the class that handed it on, keeps it.
+pub(crate) fn bound_open_nevers(class: &ClassInfo, subs: &mut HashMap<String, PhpType>) {
+    if class.template_param_bounds.is_empty() || !subs.values().any(PhpType::is_open_never) {
+        return;
+    }
+    let mut accepting: HashMap<String, PhpType> = subs
+        .iter()
+        .map(|(name, ty)| (name.clone(), ty.accepting_open_never()))
+        .collect();
+    for param in &class.template_params {
+        let Some(bound) = class.template_param_bounds.get(param) else {
+            continue;
+        };
+        let unbounded = subs.get(param.as_str()).is_some_and(PhpType::is_open_never)
+            && accepting.get(param.as_str()).is_some_and(PhpType::is_mixed);
+        if !unbounded {
+            continue;
+        }
+        let bound = bound.substitute_accepting(subs, &accepting);
+        accepting.insert(param.to_string(), bound.clone());
+        subs.insert(param.to_string(), PhpType::open_never_within(bound));
+    }
 }
 
 /// Build default type arguments for a class whose template parameters

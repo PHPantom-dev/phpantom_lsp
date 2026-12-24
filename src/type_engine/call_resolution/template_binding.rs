@@ -1323,6 +1323,7 @@ pub(crate) fn instantiate_class(
     let bound_any = !subs.is_empty();
     let mut filled = subs;
     crate::inheritance::fill_template_bounds(cls, &mut filled);
+    crate::inheritance::bound_open_nevers(cls, &mut filled);
     let type_args: Vec<PhpType> = cls
         .template_params
         .iter()

@@ -1127,7 +1127,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::Subtracted(inner, _) => inner.to_native_hint_typed(),
             TypeKind::Named(s) | TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _) => {
                 native_scalar_name(s).map(|n| PhpType::named(atom(n)))
@@ -1357,7 +1357,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::Subtracted(inner, _) => inner.is_informative(),
             TypeKind::Generic(..) | TypeKind::UnsealedShape(..) | TypeKind::Recursive(..) => true,
             TypeKind::ArrayShape(..) | TypeKind::ObjectShape(..) => true,
@@ -1428,7 +1428,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
-            | TypeKind::OpenNever(inner)
+            | TypeKind::OpenNever(inner, _)
             | TypeKind::Subtracted(inner, _) => {
                 inner.references_any_template_param(template_params)
             }

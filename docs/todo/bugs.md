@@ -142,3 +142,50 @@ Go to type definition on `value` finds nothing, or lands on the
 **Fix:** `resolve_member_type` in `src/definition/type_definition.rs` reads
 the member from the unspecialised class. Assemble the receiver with the type
 arguments it resolved to, as hover does.
+
+### B1174. A nullable template property of an object built from an empty array accepts only `null`
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @template T of Animal */
+final class Pen {
+    /** @var T|null */
+    public $last;
+    /** @param list<T> $animals */
+    public function __construct(array $animals) {}
+}
+
+$pen = new Pen([]);
+$pen->last = new Cat();   // false positive: expects null, got Cat
+```
+
+**Fix:** `T` is bound to an `OpenNever`, and `apply_substitution_to_property`
+(`src/inheritance/generics.rs`) substitutes it into `T|null`, where the
+union drops it. By the time `declared_property_type`
+(`src/diagnostics/property_type_errors.rs`) asks what the property accepts,
+only `null` is left. Parameters avoid this with `substitute_accepting()`,
+but a property's one type is both what it holds and what it accepts, so
+the accepted type has to be kept beside it when the two differ.
+
+### B1175. A native parameter hint narrower than the bound type argument is not checked
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @template T of object */
+final class Pen {
+    /** @param T $animal */
+    public function add(Animal $animal): void {}
+}
+
+/** @param Pen<object> $pen */
+function f(Pen $pen): void { $pen->add(new Rock()); }   // not reported, a TypeError
+```
+
+**Fix:** `check_argument` (`src/diagnostics/type_errors/arguments.rs`)
+compares the argument with the substituted docblock type alone. When a
+template was substituted, the native hint still holds, so the argument has
+to fit both. `apply_substitution_to_method` keeps the native hint for a
+template an empty array bound, but only where the two compare without a
+class hierarchy: `T of Animal` on a `Cat $animal` hint has the same gap.
