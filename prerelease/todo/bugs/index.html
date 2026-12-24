@@ -1042,17 +1042,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1170. Private members of the same name in a parent and a child count as one member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1171-go-to-type-definition-ignores-the-receivers-type-arguments" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1737,17 +1726,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1170. Private members of the same name in a parent and a child count as one member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1171-go-to-type-definition-ignores-the-receivers-type-arguments" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1873,35 +1851,15 @@ mappings of path repositories and subprojects hold absolute paths, so they
 never match.</p>
 <p><strong>Fix:</strong> join <code>base_path</code> to the workspace root before comparing, as
 <code>psr4_mapping_for_path()</code> in <code>src/composer/psr4.rs</code> does.</p>
-<h3 id="b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member">B1170. Private members of the same name in a parent and a child count as one member<a class="headerlink" href="#b1170-private-members-of-the-same-name-in-a-parent-and-a-child-count-as-one-member" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Base {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    private int $count = 0;</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function a(): int { return $this-&gt;count; }</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">}</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">class Child extends Base {</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    private int $count = 1;      // a different property</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    public function b(): int { return $this-&gt;count; }</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
-</code></pre></div>
-<p>Find references on either <code>$count</code> lists all four places, and a rename
-changes them all. PHP keeps the two apart: a private member is not
-overridden, so each class's code uses its own.</p>
-<p><strong>Fix:</strong> the reference scan searches the whole class hierarchy of the
-member (<code>src/references/member_scope.rs</code>). When the declaration it starts
-from is private, the hierarchy is the declaring class, plus the accesses on
-a subclass that <code>private_member_scope</code> maps to it, and a subclass's own
-declaration is left out. When it is not private, the private declarations of
-its ancestors are left out the same way.</p>
 <h3 id="b1171-go-to-type-definition-ignores-the-receivers-type-arguments">B1171. Go to type definition ignores the receiver's type arguments<a class="headerlink" href="#b1171-go-to-type-definition-ignores-the-receivers-type-arguments" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">class Box {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    /** @var T */</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    public $value;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">/** @param Box&lt;Payload&gt; $box */</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">function f(Box $box): void { $box-&gt;value; }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template T */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">class Box {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    /** @var T */</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    public $value;</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">/** @param Box&lt;Payload&gt; $box */</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">function f(Box $box): void { $box-&gt;value; }</span>
 </code></pre></div>
 <p>Go to type definition on <code>value</code> finds nothing, or lands on the
 <code>@template T</code> line when used inside <code>Box</code>, although hover shows <code>Payload</code>.</p>
@@ -1910,16 +1868,16 @@ the member from the unspecialised class. Assemble the receiver with the type
 arguments it resolved to, as hover does.</p>
 <h3 id="b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null">B1174. A nullable template property of an object built from an empty array accepts only <code>null</code><a class="headerlink" href="#b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of Animal */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">final class Pen {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /** @var T|null */</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    public $last;</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    /** @param list&lt;T&gt; $animals */</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    public function __construct(array $animals) {}</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">$pen = new Pen([]);</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">$pen-&gt;last = new Cat();   // false positive: expects null, got Cat</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @template T of Animal */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">final class Pen {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    /** @var T|null */</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    public $last;</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    /** @param list&lt;T&gt; $animals */</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    public function __construct(array $animals) {}</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">}</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">$pen = new Pen([]);</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">$pen-&gt;last = new Cat();   // false positive: expects null, got Cat</span>
 </code></pre></div>
 <p><strong>Fix:</strong> <code>T</code> is bound to an <code>OpenNever</code>, and <code>apply_substitution_to_property</code>
 (<code>src/inheritance/generics.rs</code>) substitutes it into <code>T|null</code>, where the
@@ -1930,14 +1888,14 @@ but a property's one type is both what it holds and what it accepts, so
 the accepted type has to be kept beside it when the two differ.</p>
 <h3 id="b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked">B1175. A native parameter hint narrower than the bound type argument is not checked<a class="headerlink" href="#b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @template T of object */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">final class Pen {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    /** @param T $animal */</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    public function add(Animal $animal): void {}</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">/** @param Pen&lt;object&gt; $pen */</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">function f(Pen $pen): void { $pen-&gt;add(new Rock()); }   // not reported, a TypeError</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of object */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">final class Pen {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /** @param T $animal */</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    public function add(Animal $animal): void {}</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">/** @param Pen&lt;object&gt; $pen */</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">function f(Pen $pen): void { $pen-&gt;add(new Rock()); }   // not reported, a TypeError</span>
 </code></pre></div>
 <p><strong>Fix:</strong> <code>check_argument</code> (<code>src/diagnostics/type_errors/arguments.rs</code>)
 compares the argument with the substituted docblock type alone. When a
