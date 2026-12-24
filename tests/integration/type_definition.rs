@@ -218,6 +218,43 @@ async fn test_property_type_definition() {
     assert_single_location(result.unwrap(), 1); // Address class on line 1
 }
 
+#[tokio::test]
+async fn test_property_type_definition_through_type_arguments() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                              // 0
+        "class Payload {}\n",                                   // 1
+        "/** @template T */\n",                                 // 2
+        "class Box {\n",                                        // 3
+        "    /** @var T */\n",                                  // 4
+        "    public $value;\n",                                 // 5
+        "    /** @return T */\n",                               // 6
+        "    public function get() { return $this->value; }\n", // 7
+        "}\n",                                                  // 8
+        "/** @param Box<Payload> $box */\n",                    // 9
+        "function f(Box $box): void {\n",                       // 10
+        "    $box->value;\n",                                   // 11
+        "    $box->get();\n",                                   // 12
+        "}\n",                                                  // 13
+    );
+    open_php(&backend, &uri, text).await;
+
+    let result = goto_type_definition(&backend, &uri, 11, 12).await;
+    assert!(
+        result.is_some(),
+        "Should resolve type definition for ->value"
+    );
+    assert_single_location(result.unwrap(), 1);
+
+    let result = goto_type_definition(&backend, &uri, 12, 12).await;
+    assert!(
+        result.is_some(),
+        "Should resolve type definition for ->get()"
+    );
+    assert_single_location(result.unwrap(), 1);
+}
+
 // ─── self / static / parent ─────────────────────────────────────────────────
 
 #[tokio::test]

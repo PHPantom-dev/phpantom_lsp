@@ -95,24 +95,3 @@ never match.
 
 **Fix:** join `base_path` to the workspace root before comparing, as
 `psr4_mapping_for_path()` in `src/composer/psr4.rs` does.
-
-### B1171. Go to type definition ignores the receiver's type arguments
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template T */
-class Box {
-    /** @var T */
-    public $value;
-}
-/** @param Box<Payload> $box */
-function f(Box $box): void { $box->value; }
-```
-
-Go to type definition on `value` finds nothing, or lands on the
-`@template T` line when used inside `Box`, although hover shows `Payload`.
-
-**Fix:** `resolve_member_type` in `src/definition/type_definition.rs` reads
-the member from the unspecialised class. Assemble the receiver with the type
-arguments it resolved to, as hover does.

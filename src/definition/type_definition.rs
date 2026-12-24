@@ -225,6 +225,10 @@ impl Backend {
 
     /// Resolve the type of a member (method return type or property type)
     /// to a `PhpType`.
+    ///
+    /// Each candidate is the receiver as resolved at the access site, so a
+    /// `Box<Payload>` receiver already has its template parameters
+    /// substituted; the member is read from it before the merged class.
     fn resolve_member_type(
         &self,
         candidates: &[Arc<ClassInfo>],
@@ -233,37 +237,32 @@ impl Backend {
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<PhpType> {
         for target_class in candidates {
-            let merged = crate::virtual_members::resolve_class_fully_cached(
-                target_class,
-                class_loader,
-                &self.resolved_class_cache,
-            );
-
-            if is_method_call {
-                if let Some(method) = merged.get_method_ci(member_name) {
-                    let default_type = PhpType::untyped();
-                    let ret_type = method.return_type.as_ref().unwrap_or(&default_type);
-
-                    // Replace self/static/$this with the owning class FQN.
-                    let resolved = ret_type.replace_self(&merged.fqn());
-
-                    if !resolved.top_level_class_names().is_empty() {
-                        return Some(resolved);
-                    }
-                }
+            let member_type = if is_method_call {
+                crate::inheritance::resolve_method_return_type(
+                    target_class,
+                    member_name,
+                    class_loader,
+                )
+                .map(|ty| ty.replace_self(&target_class.fqn()))
             } else {
-                // Property access — resolve the property type.
-                if let Some(prop) = merged.properties.iter().find(|p| p.name == member_name) {
-                    let default_type = PhpType::untyped();
-                    let prop_type = prop.type_hint.as_ref().unwrap_or(&default_type);
+                crate::inheritance::resolve_property_type_hint(
+                    target_class,
+                    member_name,
+                    class_loader,
+                )
+            };
+            if let Some(resolved) = member_type
+                && !resolved.top_level_class_names().is_empty()
+            {
+                return Some(resolved);
+            }
 
-                    let resolved = prop_type.replace_self(&merged.fqn());
-
-                    if !resolved.top_level_class_names().is_empty() {
-                        return Some(resolved);
-                    }
-                }
-
+            if !is_method_call {
+                let merged = crate::virtual_members::resolve_class_fully_cached(
+                    target_class,
+                    class_loader,
+                    &self.resolved_class_cache,
+                );
                 // Constants.
                 if let Some(constant) = merged.constants.iter().find(|c| c.name == member_name) {
                     let default_type = PhpType::untyped();

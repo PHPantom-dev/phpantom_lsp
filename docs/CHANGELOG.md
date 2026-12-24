@@ -775,6 +775,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Completion, hover, and editor features
 
+- **Go to type definition through a generic receiver.** On a property or method of a value such as `Box<Payload>`, go to type definition now jumps to `Payload`, the type hover shows, instead of finding nothing.
 - **Hover on a by-reference argument shows the value passed in.** Hovering `$arr` in `array_pop($arr)` now shows the array before the call, not after it, so the call's own type is right too. A variable the call creates, such as `$matches` in `preg_match()`, still shows what the call leaves in it.
 - **Go to definition follows the right copy of a class.** When several files declare the same class, jumping to one of its methods now opens the same file as jumping to the class, instead of sometimes landing in another copy. A declaration in the current file still takes precedence. Contributed by @whallysson.
 - **Hover on a call names the class `static` stands for.** Hovering a method called on a class or on a value of one, such as `query` in `Invoice::query()`, now shows `Builder<Invoice>` instead of `Builder<static>`. Contributed by @whallysson.
