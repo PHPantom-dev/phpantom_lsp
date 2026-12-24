@@ -1648,7 +1648,10 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
     }
 
     // Strip trailing `()` if present (used on both methods and functions).
-    let reference = reference.strip_suffix("()").unwrap_or(reference);
+    let (reference, called) = match reference.strip_suffix("()") {
+        Some(reference) => (reference, true),
+        None => (reference, false),
+    };
 
     // `@see` references that contain `\` are almost always fully-qualified
     // class names (e.g. `@see App\Models\User`).  Without a leading `\`,
@@ -1721,7 +1724,7 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
                     member_name: crate::atom::atom(member_name),
                     is_static,
                     is_method_call: false,
-                    docblock_ref: DocblockMemberRef::See,
+                    docblock_ref: DocblockMemberRef::See { called },
                     is_array_callable: false,
                     is_nullsafe: false,
                     usage: PropertyUse::Read,

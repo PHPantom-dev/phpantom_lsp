@@ -84,13 +84,20 @@ impl MemberRefKind {
         else {
             return None;
         };
+        let is_bare = (span.end - span.start) as usize == member_name.len();
         Some(if *is_method_call {
             Self::Method
+        } else if let DocblockMemberRef::See { called } = docblock_ref {
+            match (called, is_bare) {
+                (true, _) => Self::Method,
+                (false, true) => Self::Either,
+                (false, false) => Self::Property,
+            }
         } else if matches!(docblock_ref, DocblockMemberRef::YiiProperty { .. }) {
             Self::Property
         } else if docblock_ref.is_reference() {
             Self::Either
-        } else if *is_static && (span.end - span.start) as usize == member_name.len() {
+        } else if *is_static && is_bare {
             Self::Constant
         } else {
             Self::Property
