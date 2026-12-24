@@ -147,7 +147,7 @@ impl Backend {
             cache.config_keys = None;
             cache.config_trees = None;
             cache.view_names = None;
-            cache.routes = None;
+            cache.forget_routes();
             cache.blade_discovery = None;
         }
 

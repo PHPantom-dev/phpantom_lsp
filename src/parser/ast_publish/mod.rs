@@ -332,6 +332,7 @@ impl Backend {
             )
             .collect();
         self.publish_file_states(&mut prepared);
+        self.forget_routes_read_before(prepared.iter().map(|update| update.uri.as_str()));
         self.publish_symbol_maps(refreshed_existing.iter().cloned());
 
         self.repopulate_resolved_classes(&evicted_fqns);

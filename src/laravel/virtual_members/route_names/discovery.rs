@@ -55,7 +55,7 @@ pub(crate) fn find_route_registration_references(
 ) -> Option<Vec<Location>> {
     use crate::symbol_map::StringKeyKind;
 
-    let is_route_file = uri.contains("/routes/")
+    let is_route_file = is_route_file_uri(uri)
         || crate::util::uri_to_path(uri).is_some_and(|path| {
             backend
                 .laravel
@@ -613,6 +613,12 @@ pub(crate) fn route_uri_parameters(uri: &str) -> Vec<&str> {
     params
 }
 
+/// Whether `uri` lies under a `routes/` directory, whose files are read for
+/// routes without anything having to load them.
+pub(crate) fn is_route_file_uri(uri: &str) -> bool {
+    uri.contains("/routes/")
+}
+
 /// Collect all named routes defined in `routes/` files.
 ///
 /// Returns a sorted, deduplicated list of fully-qualified route names with
@@ -620,12 +626,14 @@ pub(crate) fn route_uri_parameters(uri: &str) -> Vec<&str> {
 ///
 /// Follows `Route::group([], __DIR__ . '/sub.php')` file includes so
 /// that routes in sub-files inherit the parent group's prefixes.
+///
+/// The workspace index has to be ready, as
+/// [`Backend::cached_route_enumeration`] leaves it.
 pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let mut collector = RouteCollector::default();
     let mut scanned: HashSet<PathBuf> = HashSet::new();
     // Only the paths are needed, and the caller holds the build lock, so
     // nothing is confirmed about the files.
-    backend.ensure_workspace_index_ready_for_request();
     let user_files = backend.user_file_uris_unconfirmed();
     let workspace_root = backend.laravel_root();
     let macros = MacroScope::for_backend(backend);
@@ -649,7 +657,7 @@ pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let bootstrap_loaded: HashSet<PathBuf> = collector.sources.iter().cloned().collect();
 
     for file_uri in user_files {
-        if !file_uri.contains("/routes/") {
+        if !is_route_file_uri(&file_uri) {
             continue;
         }
         if !bootstrap_loaded.is_empty()
