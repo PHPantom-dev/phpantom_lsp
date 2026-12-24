@@ -1063,6 +1063,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1174. A nullable template property of an object built from an empty array accepts only <code>null</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1175. A native parameter hint narrower than the bound type argument is not checked
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1736,6 +1758,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1174. A nullable template property of an object built from an empty array accepts only <code>null</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1175. A native parameter hint narrower than the bound type argument is not checked
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1864,6 +1908,43 @@ its ancestors are left out the same way.</p>
 <p><strong>Fix:</strong> <code>resolve_member_type</code> in <code>src/definition/type_definition.rs</code> reads
 the member from the unspecialised class. Assemble the receiver with the type
 arguments it resolved to, as hover does.</p>
+<h3 id="b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null">B1174. A nullable template property of an object built from an empty array accepts only <code>null</code><a class="headerlink" href="#b1174-a-nullable-template-property-of-an-object-built-from-an-empty-array-accepts-only-null" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of Animal */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">final class Pen {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /** @var T|null */</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    public $last;</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    /** @param list&lt;T&gt; $animals */</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    public function __construct(array $animals) {}</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">$pen = new Pen([]);</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">$pen-&gt;last = new Cat();   // false positive: expects null, got Cat</span>
+</code></pre></div>
+<p><strong>Fix:</strong> <code>T</code> is bound to an <code>OpenNever</code>, and <code>apply_substitution_to_property</code>
+(<code>src/inheritance/generics.rs</code>) substitutes it into <code>T|null</code>, where the
+union drops it. By the time <code>declared_property_type</code>
+(<code>src/diagnostics/property_type_errors.rs</code>) asks what the property accepts,
+only <code>null</code> is left. Parameters avoid this with <code>substitute_accepting()</code>,
+but a property's one type is both what it holds and what it accepts, so
+the accepted type has to be kept beside it when the two differ.</p>
+<h3 id="b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked">B1175. A native parameter hint narrower than the bound type argument is not checked<a class="headerlink" href="#b1175-a-native-parameter-hint-narrower-than-the-bound-type-argument-is-not-checked" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @template T of object */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">final class Pen {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    /** @param T $animal */</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    public function add(Animal $animal): void {}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">/** @param Pen&lt;object&gt; $pen */</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">function f(Pen $pen): void { $pen-&gt;add(new Rock()); }   // not reported, a TypeError</span>
+</code></pre></div>
+<p><strong>Fix:</strong> <code>check_argument</code> (<code>src/diagnostics/type_errors/arguments.rs</code>)
+compares the argument with the substituted docblock type alone. When a
+template was substituted, the native hint still holds, so the argument has
+to fit both. <code>apply_substitution_to_method</code> keeps the native hint for a
+template an empty array bound, but only where the two compare without a
+class hierarchy: <code>T of Animal</code> on a <code>Cat $animal</code> hint has the same gap.</p>
 
 
 
