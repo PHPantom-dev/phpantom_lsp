@@ -8,7 +8,19 @@ description = "Fast PHP language server with deep type intelligence. Generics, L
 repository = "https://github.com/PHPantom-dev/phpantom_lsp"
 documentation = "https://phpantom-dev.github.io/phpantom_lsp/latest/"
 readme = "README.md"
-exclude = [".gitignore", ".github/*", "target/*"]
+# Only what `cargo install` needs to build, as crates.io refuses a package over
+# 10 MB. `config-schema.json` and `docs/diagnostics.md` are embedded by tests in
+# `src/`. Cargo adds the manifest and the lock file itself.
+include = [
+    "/src/",
+    "/overrides/",
+    "/build.rs",
+    "/stubs.lock",
+    "/config-schema.json",
+    "/docs/diagnostics.md",
+    "/README.md",
+    "/LICENSE",
+]
 
 [dependencies]
 clap = { version = "4.5", features = ["derive", "wrap_help"] }

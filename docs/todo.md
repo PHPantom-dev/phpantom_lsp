@@ -32,6 +32,8 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| P114 | [`analyze` on a large Laravel application is slower than in 1.1.0](todo/performance.md#p114-analyze-on-a-large-laravel-application-is-slower-than-in-110)                                      | Medium-High | Medium      |
+| P113 | [Following calls for the static properties they write takes seconds](todo/performance.md#p113-following-calls-for-the-static-properties-they-write-takes-seconds)                              | Medium-High | High        |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

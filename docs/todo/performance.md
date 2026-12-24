@@ -20,6 +20,74 @@ against that bar.
 
 ---
 
+## P113. Following calls for the static properties they write takes seconds
+
+**Impact: Medium-High · Complexity: High**
+
+A call made while a static property is narrowed has the bodies it runs read
+for the static properties they write
+(`src/type_engine/call_resolution/static_writes.rs`). In a project that
+hands many objects around, one such call reaches most of the project, and
+every body reached that calls a method on an object is walked with the
+forward walker.
+
+On PHPStan's own source (release build, 32 cores, 2026-12-24):
+
+| `analyze` on | 1.1.0 | `f47e980b5` |
+| --- | ---: | ---: |
+| `src/` | 0.80 s | 1.85 s |
+| `src/Type/Regex/RegexGroupParser.php` alone | 0.7 s | 3.1 s |
+| `src/AnalysedCodeException.php` alone | 0.6 s | 0.6 s |
+
+All five stacks sampled from the second row were in `static_writes::total`,
+walking a body for `object_callees`. The answers are kept in the
+`StaticWriteStore`, so an editor pays this on the first file that needs
+them, whose diagnostics wait for it.
+
+**Direction:** `total` collects everything a call can write, while the
+caller, `forget_static_properties_after_impure_call`, only asks whether it
+writes the few properties that are narrowed. Look first for the bodies that
+write a property of that name, which the scan of a body as written already
+tells without a walk. When there are none, nothing has to be followed, and
+when there are, following can stop at the first one reached. The scan has
+to count a write whose property name is only known at runtime
+(`static::$$name = …`) as a write to any of them.
+
+Do not limit how far calls are followed: that would keep a narrowed type
+the call has made wrong.
+
+---
+
+## P114. `analyze` on a large Laravel application is slower than in 1.1.0
+
+**Impact: Medium-High · Complexity: Medium**
+
+On a Laravel application of about 6,600 analysed files (release build, 32
+cores, 2026-12-24), the best run went from 6.5 s in 1.1.0 to 9.1 s, and CPU
+time from 75 s to 103 s. The machine was busy with other work, so measure
+again on an idle one before looking for a cause: the size of the
+difference is not certain.
+
+What is known so far:
+
+- The time spent in files is not it. Summed over all of them it is 131 s
+  in both versions, and in the quietest run the diagnose phase took 4.3 s
+  in both.
+- The parse phase went from 0.2 s to 0.6 s and populate from 2.4 s to
+  2.6 s. The rest is outside the phases `analyze -v` reports, in startup or
+  teardown.
+- 5% more files are analysed (6,643 against 6,350), which took 2 s of the
+  131 s.
+
+Smaller projects took 7% to 40% longer in the same session, by 0.02 s to
+0.16 s, which may be the same startup cost.
+
+**Fix:** time the steps before the parse phase in both versions, find the
+one that grew, and bisect it if the cause is not plain. Where the time
+buys a feature, say so and accept it.
+
+---
+
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

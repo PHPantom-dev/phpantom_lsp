@@ -66,6 +66,32 @@ jobs:
       - run: cargo clippy --locked --all-targets --features semantic-export -- -D warnings
       - run: cargo test --locked --features semantic-export --lib --test semantic_export semantic_export
 
+  # `cargo publish` only runs once a release tag is pushed, which is too late
+  # to learn that a file the build needs is missing from the package, or that
+  # the package is over the size crates.io accepts.
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: package
+      - name: Package the crate and build it from the package
+        run: cargo package --locked
+      - name: Check the package is under the crates.io limit
+        run: |
+          limit=$((10 * 1024 * 1024))
+          size=$(stat -c %s target/package/phpantom_lsp-*.crate)
+          echo "The package is $size bytes, the limit is $limit."
+          if [ "$size" -gt "$limit" ]; then
+            echo "::error::The crate is $size bytes, over the $limit bytes crates.io accepts. See \`include\` in Cargo.toml."
+            exit 1
+          fi
+
   # Path handling differs on Windows (drive letters, `\` separators,
   # `\\?\` canonical paths), and nothing else in CI runs there. It does not
   # block until the suite passes there.
