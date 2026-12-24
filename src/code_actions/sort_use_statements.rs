@@ -36,8 +36,10 @@ impl Backend {
     /// Collect the "Sort use statements" code action.
     ///
     /// Only offered when the request touches a top-level `use` import
-    /// (mirroring the bulk "Remove all unused imports" action) and when
-    /// the block isn't already sorted.
+    /// and the file has no syntax error (mirroring the bulk "Remove all
+    /// unused imports" action), and when the block isn't already sorted.
+    /// An import with no `;` yet reads as going on to the next one, so
+    /// the code in between would move along with it.
     ///
     /// Phase 1 only — edits are deferred to [`resolve_sort_use_statements`].
     pub(crate) fn collect_sort_use_statements_action(
@@ -49,6 +51,7 @@ impl Backend {
     ) {
         if !range_touches_use_import(content, &params.range)
             || compute_sort_use_edits(content).is_empty()
+            || !self.parsed_without_errors(uri, content)
         {
             return;
         }
@@ -80,7 +83,7 @@ impl Backend {
     ) -> Option<WorkspaceEdit> {
         let doc_uri: Uri = data.uri.parse().ok()?;
         let edits = compute_sort_use_edits(content);
-        if edits.is_empty() {
+        if edits.is_empty() || !self.parsed_without_errors(&data.uri, content) {
             return None;
         }
         Some(crate::code_actions::single_file_edit(doc_uri, edits))

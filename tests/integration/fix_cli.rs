@@ -280,6 +280,23 @@ fn collapses_blank_lines_after_removing_all_imports() {
 
 // ── Static method reference keeps import ────────────────────────────────────
 
+/// An import that only the broken code uses looks unused, so nothing is
+/// removed until the file parses.
+#[test]
+fn leaves_the_imports_of_a_file_with_a_syntax_error_alone() {
+    let backend = create_test_backend();
+    let broken =
+        "<?php\nuse App\\StoreOrder;\nuse App\\Another;\n\nfunction store(StoreOrder ) {}\n";
+    let uri = "file:///broken.php";
+    assert_eq!(fix_unused_imports(&backend, uri, broken), broken);
+
+    let valid = broken.replace("StoreOrder )", "StoreOrder $order)");
+    assert_eq!(
+        fix_unused_imports(&backend, uri, &valid),
+        valid.replace("use App\\Another;\n", "")
+    );
+}
+
 #[test]
 fn preserves_import_used_in_static_call() {
     let backend = create_test_backend();

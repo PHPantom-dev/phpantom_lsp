@@ -286,6 +286,9 @@ phpantom_lsp fix src/Foo.php                      # fix a single file
 phpantom_lsp fix --project-root /path/to/app      # explicit project root
 ```
 
+Imports are not removed from a file with a syntax error, since the code
+the parser cannot read may be what uses them.
+
 Only files inside the project root are rewritten. Code reached through a
 symlink out of the project, or through a PSR-4 or `[indexing] include`
 path outside it, is read for its declarations but left alone, unless you

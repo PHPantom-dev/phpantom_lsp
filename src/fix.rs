@@ -288,7 +288,7 @@ fn fix_phpstan_rules(
 }
 
 /// Apply unused-import fixes to a single file, which `backend` has
-/// already parsed.
+/// already parsed. A file with a syntax error is left as it is.
 ///
 /// Returns the modified content and a list of fixes applied.
 pub fn fix_unused_imports(
@@ -304,7 +304,7 @@ pub fn fix_unused_imports(
     let analysable = backend.analysable_content_or(uri, content);
     backend.collect_unused_import_diagnostics(uri, &analysable, &mut diagnostics);
 
-    if diagnostics.is_empty() {
+    if diagnostics.is_empty() || !backend.parsed_without_errors(uri, &analysable) {
         return (content.to_string(), Vec::new());
     }
 

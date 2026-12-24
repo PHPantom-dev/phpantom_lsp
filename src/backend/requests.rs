@@ -305,11 +305,29 @@ impl Backend {
         let Some(state) = files.get(uri) else {
             return false;
         };
-        state.parsed_from(&buffer)
-            && match &state.template {
-                Some(lowering) => Arc::ptr_eq(&lowering.virtual_php, content),
-                None => Arc::ptr_eq(&buffer, content),
-            }
+        state
+            .text_read_from(&buffer)
+            .is_some_and(|read| Arc::ptr_eq(read, content))
+    }
+
+    /// Whether the last parse of `uri` read `content` and found no syntax
+    /// error in it.
+    ///
+    /// Code around an error that the reparse cannot keep leaves no trace in
+    /// the symbol map, so a name only that code uses looks unused, and so
+    /// does one that an edit the parse has not caught up with has just used.
+    /// An edit that removes what looks unused needs both.
+    pub(crate) fn parsed_without_errors(&self, uri: &str, content: &str) -> bool {
+        let buffer = self.open_files.read().get(uri).cloned();
+        self.file_state(uri).is_some_and(|state| {
+            let current = match &buffer {
+                Some(buffer) => state
+                    .text_read_from(buffer)
+                    .is_some_and(|read| read.as_str() == content),
+                None => (state.symbol_map.as_ref()).is_some_and(|map| map.matches_source(content)),
+            };
+            current && state.parse_errors.is_empty()
+        })
     }
 
     /// Position-based handler helper. Extracts the URI and position from

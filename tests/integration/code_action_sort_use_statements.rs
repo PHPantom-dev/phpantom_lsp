@@ -53,6 +53,29 @@ fn no_action_when_already_sorted() {
     );
 }
 
+/// An import with no `;` yet reads as going on to the next `;`.  Sorted, it
+/// took the start of the class along and left the other import inside it.
+#[test]
+fn a_file_with_a_syntax_error_is_not_sorted() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = "<?php\nuse Zebra\\Foo;\nuse Aardvark\\Bar;\n\nclass Test {\n    private int $total = 0;\n}\n";
+    backend.update_ast(uri, content);
+    let actions = get_code_actions_on_line(&backend, uri, content, 1);
+    let offered = find_action(&actions, "Sort use statements").expect("should offer sort action");
+    resolve_action(&backend, uri, content, offered);
+
+    let broken = content.replace("Bar;", "Bar");
+    backend
+        .open_files()
+        .write()
+        .insert(uri.to_string(), std::sync::Arc::new(broken.clone()));
+    let (resolved, _) = backend.resolve_code_action(offered.clone());
+    assert_eq!(resolved.edit, None, "offered before the file broke");
+    let actions = get_code_actions_on_line(&backend, uri, &broken, 1);
+    assert!(find_action(&actions, "Sort use statements").is_none());
+}
+
 #[test]
 fn no_action_when_cursor_not_on_use_line() {
     let backend = create_test_backend();

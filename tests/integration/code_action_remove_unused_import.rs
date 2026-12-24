@@ -6,8 +6,9 @@
 use crate::common::message_text;
 
 use crate::common::{
-    absolute_uri, apply_edits, create_test_backend, extract_edits, find_action,
-    get_code_actions_at, get_code_actions_in_range, open_php, resolve_action,
+    absolute_uri, apply_edits, code_actions_via_server, create_psr4_workspace, create_test_backend,
+    extract_edits, find_action, get_code_actions_at, get_code_actions_in_range,
+    initialize_with_options, open_php, resolve_action,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -390,6 +391,69 @@ async fn organizing_imports_sees_the_edit_right_before_it() {
     open_php(&backend, &uri, CONTROLLER).await;
     edit_without_parsing(&backend, &uri, &edited);
     assert_eq!(applied(&backend, &before[0], &edited), Some(kept));
+}
+
+/// A parameter that has no name yet is not kept by the parser, and with it
+/// goes the only use of its type.
+fn broken() -> String {
+    CONTROLLER.replace("StoreOrder $order", "StoreOrder ")
+}
+
+/// Whether the project shows its diagnostics or not, a file with a syntax
+/// error keeps its imports, and one without loses those it does not use.
+#[tokio::test]
+async fn unused_imports_are_removed_only_without_a_syntax_error() {
+    for config in [
+        "",
+        "[[diagnostics.ignore]]\npath = \"tests/**\"\n",
+        "[diagnostics]\nexclude = [\"tests/**\"]\n",
+        "[diagnostics]\nenabled = false\n",
+    ] {
+        let (backend, dir) = create_psr4_workspace("{}", &[(".phpantom.toml", config)]);
+        initialize_with_options(&backend, dir.path(), None).await;
+        let uri = Uri::from_file_path(dir.path().join("tests/OrderController.php")).unwrap();
+
+        open_php(&backend, &uri, &broken()).await;
+        assert!(
+            organize(&backend, &uri, &broken()).await.is_empty(),
+            "{config}"
+        );
+        let menu = code_actions_via_server(&backend, &uri, whole(&broken()))
+            .await
+            .unwrap_or_default();
+        assert!(find_action(&menu, BULK).is_none(), "{config}");
+
+        open_php(&backend, &uri, CONTROLLER).await;
+        let actions = organize(&backend, &uri, CONTROLLER).await;
+        assert_eq!(titles(&actions), [BULK], "{config}");
+        assert_eq!(
+            applied(&backend, &actions[0], CONTROLLER),
+            Some(CONTROLLER.replace("use App\\Requests\\Another;\n", "")),
+            "{config}"
+        );
+    }
+}
+
+/// An action offered on a valid file does nothing once the file is broken,
+/// and a menu that arrives before the parse of the edit that broke it is
+/// offered nothing taken from the text before.
+#[tokio::test]
+async fn an_edit_that_breaks_the_file_withdraws_the_removal() {
+    let backend = create_test_backend();
+    let uri = absolute_uri("OrderController.php");
+    open_php(&backend, &uri, CONTROLLER).await;
+    let actions = organize(&backend, &uri, CONTROLLER).await;
+    assert_eq!(titles(&actions), [BULK]);
+
+    edit_without_parsing(&backend, &uri, &broken());
+    let menu = code_actions_via_server(&backend, &uri, whole(&broken()))
+        .await
+        .unwrap_or_default();
+    assert!(find_action(&menu, BULK).is_none());
+    assert_eq!(applied(&backend, &actions[0], &broken()), None);
+
+    open_php(&backend, &uri, CONTROLLER).await;
+    assert!(applied(&backend, &actions[0], CONTROLLER).is_some());
 }
 
 /// The `Unused import …` messages for `content`.
