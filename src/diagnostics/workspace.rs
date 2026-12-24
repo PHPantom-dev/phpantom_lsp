@@ -390,9 +390,7 @@ impl Backend {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let excludes = self.diagnostic_excludes();
         uris.retain(|uri| {
-            !crate::stubs::is_stub_uri(uri)
-                && !self.is_library_uri_under(uri, &vendor_prefixes)
-                && !excludes.is_excluded_uri(uri)
+            self.is_user_file_uri(uri, &vendor_prefixes) && !excludes.is_excluded_uri(uri)
         });
     }
 

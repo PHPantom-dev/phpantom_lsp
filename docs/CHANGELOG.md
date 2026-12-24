@@ -724,6 +724,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Creating a missing Inertia page stays inside the page directory.** A page name with `..` segments, such as `Inertia::render('../../x')`, is reported as unknown but no longer offers to create a file outside the project. Reported by @bhavyamalhotra2210.
 - **String keys with a declared facade alias.** A project that declares a global class extending a facade, such as `class Cache extends \Illuminate\Support\Facades\Cache {}`, keeps completion, go-to-definition and diagnostics for the names passed to it, as in `Cache::store('redis')`.
 - **Service providers changed outside the editor.** Macros, gates, event listeners, middleware, the morph map and other registrations a provider adds now update when the provider changes on disk, after a `git pull` for example, instead of only after a restart. Reported by @niksteklo34.
+- **Routes of packages installed outside `vendor/`.** In a package that Composer installs outside `vendor/`, a named route or a rate limiter declared in a file that is not open was reported as unknown, and was missing from completion and go-to-definition. Contributed by @whallysson.
 
 #### Blade templates
 
