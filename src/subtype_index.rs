@@ -822,24 +822,27 @@ mod tests {
     }
 
     /// Each class's parents, as the files below declare them.
-    const EDGES: [(&str, &str); 4] = [
+    const EDGES: [(&str, &str); 6] = [
         ("Acme\\Shapes\\Shape", "App\\Circle"),
         ("App\\Round", "App\\Circle"),
         ("Acme\\Shapes\\Shape", "App\\Legacy\\Square"),
         ("Acme\\Shapes\\Shape", "Polygon"),
+        ("Acme\\Shapes\\Shape", "Triangle"),
+        ("Acme\\Shapes\\Shape", "Acme\\Shapes\\Oval"),
     ];
 
     /// A Composer project with a class reaching the class index through
     /// each source discovery reads: an installed package, the project's
-    /// PSR-4 directory, Composer's classmap and an autoload file.  The
-    /// package also declares a copy of `App\Circle` with another parent,
-    /// which the project's own declaration wins.  Returns the class files.
+    /// PSR-4 and classmap directories, Composer's classmap and an autoload
+    /// file.  The package also declares a copy of `App\Circle` with another
+    /// parent, which the project's own declaration wins.  Returns the class
+    /// files.
     fn write_project(root: &Path) -> Vec<PathBuf> {
         write_file(
             &root.join("composer.json"),
             r#"{
                 "require": { "acme/shapes": "*" },
-                "autoload": { "psr-4": { "App\\": "src/" } }
+                "autoload": { "psr-4": { "App\\": "src/" }, "classmap": ["shapes/"] }
             }"#,
         );
         write_file(
@@ -871,6 +874,14 @@ mod tests {
             (
                 "vendor/acme/shapes/src/Circle.php",
                 "<?php\nnamespace App;\nclass Circle extends \\Acme\\Shapes\\Oval {\n    public function ovalOnly(): void {}\n}\n",
+            ),
+            (
+                "vendor/acme/shapes/src/Oval.php",
+                "<?php\nnamespace Acme\\Shapes;\nabstract class Oval extends Shape {}\n",
+            ),
+            (
+                "shapes/Triangle.php",
+                "<?php\nclass Triangle extends Acme\\Shapes\\Shape {\n    public function area(): float { return 0.5; }\n}\n",
             ),
             (
                 "src/Round.php",
@@ -974,6 +985,35 @@ mod tests {
         }
     }
 
+    /// Nor does the first build open the class files outside the project:
+    /// those of another workspace folder, which `full` walks with the
+    /// project and `composer` on its own, and those under a stub path.
+    #[tokio::test]
+    async fn the_first_build_does_not_read_files_outside_the_project_again() {
+        for strategy in ["full", "composer"] {
+            let dir = tempfile::tempdir().unwrap();
+            let base = dunce::canonicalize(dir.path()).unwrap();
+            let (folder, stubs) = (base.join("folder"), base.join("stubs"));
+            let files = [folder.join("Cone.php"), stubs.join("Disc.php")];
+            write_file(&files[0], "<?php\nclass Cone extends Solid {}\n");
+            write_file(&files[1], "<?php\nclass Disc extends Solid {}\n");
+            let root = base.join("app");
+            write_file(&root.join("composer.json"), "{}");
+
+            let backend = discover(&root, strategy).await;
+            *backend.workspace.workspace_folders.write() = vec![folder];
+            backend.workspace.client_stubs.write().path = Some(stubs);
+            backend.rediscover_workspace().await;
+            for file in &files {
+                std::fs::write(file, "<?php\n").unwrap();
+            }
+
+            let built = backend.header_subtypes();
+            let solids: Vec<&str> = built.children("Solid").collect();
+            assert_eq!(solids, ["Cone", "Disc"], "{strategy}");
+        }
+    }
+
     /// A class file no discovery scan read, such as one the `none` strategy
     /// takes from Composer's classmap, is read for its edges.
     #[tokio::test]
@@ -1020,6 +1060,32 @@ mod tests {
         for (parent, child) in EDGES {
             assert!(built.has_edge(parent, child), "{child}");
         }
+    }
+
+    /// So are the classes of the project's own classmap directory, once a
+    /// settings change stops excluding it.
+    #[tokio::test]
+    async fn a_classmap_directory_no_longer_excluded_adds_its_edges() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        write_project(&root);
+        let backend = discover(&root, "composer").await;
+        let exclude = |patterns: &str| {
+            let previous = backend.discovery_inputs();
+            let config = format!("[indexing]\nstrategy = \"composer\"\nexclude = [{patterns}]\n");
+            backend.set_config(toml::from_str(&config).unwrap());
+            backend.reconcile_index_for_input_change(&previous);
+        };
+        let lists_triangle = || {
+            let subtypes = backend.all_subtypes("Acme\\Shapes\\Shape");
+            subtypes.iter().any(|fqn| fqn == "Triangle")
+        };
+
+        exclude("\"/shapes\"");
+        assert!(!lists_triangle());
+        exclude("");
+        backend.rediscover_workspace().await;
+        assert!(lists_triangle());
     }
 
     /// A file that changes between discovery and the first build is read
