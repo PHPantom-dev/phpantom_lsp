@@ -153,7 +153,11 @@ pub(crate) enum DocblockMemberRef {
     /// `@see` legally carries URIs, prose, and naming suggestions in
     /// addition to FQSENs, so a target that resolves to nothing is not an
     /// error.
-    See,
+    ///
+    /// `called` records the `()` that says the member is a method.  A `$`
+    /// says it is a property, and the span covers it.  With neither, the
+    /// target may be a constant, a method or a property.
+    See { called: bool },
     /// PHPUnit metadata naming a member: coverage (a `@covers` / `@uses`
     /// tag, a `@covers ::name` under a `@coversDefaultClass`, or a
     /// `#[CoversMethod]` / `#[UsesMethod]` attribute) or a test dependency
@@ -289,7 +293,10 @@ impl DocblockMemberRef {
     /// Whether a target that resolves to nothing is acceptable rather than
     /// a diagnostic.
     pub(crate) fn tolerates_missing_target(self) -> bool {
-        matches!(self, Self::See | Self::PropertyPath | Self::YiiConstructor)
+        matches!(
+            self,
+            Self::See { .. } | Self::PropertyPath | Self::YiiConstructor
+        )
     }
 }
 
