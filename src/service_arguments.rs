@@ -36,7 +36,11 @@ pub(crate) enum Target {
 }
 
 /// All keys in one binding map share its list of candidate callables.
-pub(crate) type Targets = Arc<[Target]>;
+///
+/// A thin pointer: it is held by a [`SymbolKind`](crate::symbol_map::SymbolKind)
+/// variant, and a slice's wide one would make every span of every file
+/// larger.
+pub(crate) type Targets = Arc<Vec<Target>>;
 
 impl Backend {
     /// Resolve a configuration binding through each service callable in its scope.

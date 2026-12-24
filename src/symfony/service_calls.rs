@@ -208,7 +208,12 @@ impl Service {
         };
         if let Some(target) = target {
             if !self.arguments.is_empty() {
-                argument_spans(content, self.arguments, Arc::from([target.clone()]), spans);
+                argument_spans(
+                    content,
+                    self.arguments,
+                    Arc::new(vec![target.clone()]),
+                    spans,
+                );
             }
             if bindings.collect_targets {
                 bindings.targets.push(target);
@@ -622,7 +627,7 @@ mod tests {
         assert_eq!(&yaml[span.start as usize..span.end as usize], "$path");
         assert!(
             matches!(&span.kind, SymbolKind::ServiceArgument { targets, .. }
-            if matches!(targets.as_ref(), [Target::Resource { excludes: first, .. }, Target::Resource { excludes: second, .. }]
+            if matches!(targets.as_slice(), [Target::Resource { excludes: first, .. }, Target::Resource { excludes: second, .. }]
                 if first.len() == 2 && second.len() == 1))
         );
     }

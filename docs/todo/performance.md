@@ -20,6 +20,32 @@ against that bar.
 
 ---
 
+## P115. `analyze` reads every file's symbols once per Blade template
+
+**Impact: Medium-High · Complexity: Medium**
+
+Checking the variables a Blade template is given asks which component class
+renders it (`render_backing_class` in `src/blade/backing_class.rs`, reached
+through `blade_backing_class_vars` from the template's call-site
+diagnostics). The editor narrows the files to read with the reference
+index, but `analyze` runs without one (`Backend::new_headless` sets
+`skip_reference_index`), so `reference_candidate_uris_for_keys` answers
+`None` and every user file's spans are read, and its URI copied, once per
+template.
+
+On a Laravel application of about 6,600 analysed files and 1,160 templates
+(release build, 2026-12-24), 29% of the stacks sampled from the diagnostic
+workers were in this scan, and 33% in 1.1.0, so it is the largest single
+cost of the diagnose phase in both.
+
+**Direction:** the view names the project's code renders are known once
+every file is parsed. Collect them once, the way `view_caller_snapshot`
+builds its `local_candidates` when there is no reference index, and look a
+template's names up there. The collection has to follow edits wherever
+the reference index is off.
+
+---
+
 ## P113. Following calls for the static properties they write takes seconds
 
 **Impact: Medium-High · Complexity: High**
@@ -55,36 +81,6 @@ to count a write whose property name is only known at runtime
 
 Do not limit how far calls are followed: that would keep a narrowed type
 the call has made wrong.
-
----
-
-## P114. `analyze` on a large Laravel application is slower than in 1.1.0
-
-**Impact: Medium-High · Complexity: Medium**
-
-On a Laravel application of about 6,600 analysed files (release build, 32
-cores, 2026-12-24), the best run went from 6.5 s in 1.1.0 to 9.1 s, and CPU
-time from 75 s to 103 s. The machine was busy with other work, so measure
-again on an idle one before looking for a cause: the size of the
-difference is not certain.
-
-What is known so far:
-
-- The time spent in files is not it. Summed over all of them it is 131 s
-  in both versions, and in the quietest run the diagnose phase took 4.3 s
-  in both.
-- The parse phase went from 0.2 s to 0.6 s and populate from 2.4 s to
-  2.6 s. The rest is outside the phases `analyze -v` reports, in startup or
-  teardown.
-- 5% more files are analysed (6,643 against 6,350), which took 2 s of the
-  131 s.
-
-Smaller projects took 7% to 40% longer in the same session, by 0.02 s to
-0.16 s, which may be the same startup cost.
-
-**Fix:** time the steps before the parse phase in both versions, find the
-one that grew, and bisect it if the cause is not plain. Where the time
-buys a feature, say so and accept it.
 
 ---
 

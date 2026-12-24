@@ -296,7 +296,7 @@ pub(crate) fn di_spans(content: &str) -> Vec<SymbolSpan> {
             kind: SymbolKind::ServiceArgument {
                 name: atom(&argument.name.name),
                 native_type: None,
-                targets: Arc::from([Target::MagentoType {
+                targets: Arc::new(vec![Target::MagentoType {
                     name: atom(&argument.owner),
                 }]),
             },

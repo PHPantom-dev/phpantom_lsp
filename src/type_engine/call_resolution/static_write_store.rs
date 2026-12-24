@@ -27,7 +27,7 @@ use parking_lot::{Mutex, RwLock};
 use crate::atom::{Atom, AtomSet, atom};
 use crate::type_engine::body_reads;
 
-use super::static_writes::{DeclarationSite, ReadBody, StaticCallee};
+use super::static_writes::{DeclarationSite, ReadBody, ReadFile, StaticCallee};
 
 /// An answer and what it was read from.
 struct Entry<V> {
@@ -86,6 +86,10 @@ pub(crate) struct StaticWriteStore {
     pub(super) bodies: Answers<StaticCallee, Option<Arc<ReadBody>>>,
     /// The methods each body calls on objects other than `$this`.
     pub(super) object_calls: Answers<DeclarationSite, Arc<[StaticCallee]>>,
+    /// The bodies each file declares, collected from one parse of it.  A
+    /// method inherited by many classes is a callee for each of them, and
+    /// reading it again for each would parse its file again.
+    files: RwLock<HashMap<Atom, Option<Arc<ReadFile>>>>,
     /// The bodies being walked for their [`object_calls`](Self::object_calls).
     walking: Mutex<HashSet<DeclarationSite>>,
     /// Moved before every removal, so that an answer whose computation
@@ -127,6 +131,25 @@ impl StaticWriteStore {
         value
     }
 
+    /// The bodies `uri` declares, from `read` when they have not been read
+    /// since the file was last parsed.
+    pub(super) fn file(
+        &self,
+        uri: Atom,
+        read: impl FnOnce() -> Option<Arc<ReadFile>>,
+    ) -> Option<Arc<ReadFile>> {
+        if let Some(file) = self.files.read().get(&uri) {
+            return file.clone();
+        }
+        let generation = self.generation.load(Ordering::Acquire);
+        let file = read();
+        let mut files = self.files.write();
+        if self.generation.load(Ordering::Acquire) == generation {
+            files.insert(uri, file.clone());
+        }
+        file
+    }
+
     /// Take from `sites` the body to walk next for the calls it makes on
     /// objects.
     ///
@@ -164,6 +187,9 @@ impl StaticWriteStore {
         self.bodies.retain(|entry| untouched(entry, uris, changed));
         self.object_calls
             .retain(|entry| untouched(entry, uris, changed));
+        if !uris.is_empty() {
+            self.files.write().retain(|uri, _| !uris.contains(uri));
+        }
     }
 
     /// Drop every answer.
@@ -171,5 +197,6 @@ impl StaticWriteStore {
         self.generation.fetch_add(1, Ordering::AcqRel);
         self.bodies.retain(|_| false);
         self.object_calls.retain(|_| false);
+        self.files.write().clear();
     }
 }

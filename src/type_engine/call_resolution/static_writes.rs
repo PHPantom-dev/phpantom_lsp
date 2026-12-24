@@ -1163,7 +1163,6 @@ pub(super) struct ResolvedThis {
 /// What has been read so far, for the request's other calls to reuse.
 #[derive(Default)]
 pub(crate) struct StaticWriteMemo {
-    files: HashMap<String, Option<Rc<(FileContext, FileBodies)>>>,
     /// Everything a callee writes, through the calls it makes included,
     /// with and without the ones on objects.
     totals: HashMap<(StaticCallee, FollowObjects), Rc<[WrittenStatic]>>,
@@ -1638,7 +1637,6 @@ pub(crate) fn objects_to_follow(backend: &Backend, class: &str, name: &str) -> F
     if !confined {
         return follow;
     }
-    let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
     let Some(file) = file(backend, uri) else {
         return follow;
     };
@@ -1829,12 +1827,14 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
     })
 }
 
-/// The bodies `uri` declares, all collected from one parse.
-fn file(backend: &Backend, uri: String) -> Option<Rc<(FileContext, FileBodies)>> {
-    if let Some(Some(file)) = memo(|memo| memo.files.get(&uri).cloned()) {
-        return file;
-    }
-    let file = backend.get_file_content_arc(&uri).map(|content| {
+/// The bodies of a file, all collected from one parse, and the context
+/// their names resolve in.
+pub(super) type ReadFile = (FileContext, FileBodies);
+
+/// The bodies `uri` declares.
+fn file(backend: &Backend, uri: String) -> Option<Arc<ReadFile>> {
+    backend.static_writes.file(atom(&uri), || {
+        let content = backend.get_file_content_arc(&uri)?;
         let file_ctx = backend.file_context_in(&uri, &content);
         let resolve_class = |name: &str, offset: u32| file_ctx.resolve_name_at(name, offset);
         let bodies = crate::parser::with_parsed_program(&content, "static_writes", |program, _| {
@@ -1847,10 +1847,8 @@ fn file(backend: &Backend, uri: String) -> Option<Rc<(FileContext, FileBodies)>>
             }
             collector.bodies
         });
-        Rc::new((file_ctx, bodies))
-    });
-    memo(|memo| memo.files.insert(uri, file.clone()));
-    file
+        Some(Arc::new((file_ctx, bodies)))
+    })
 }
 
 pub(crate) fn function_fqn(info: &FunctionInfo) -> Atom {

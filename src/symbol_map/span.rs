@@ -22,6 +22,12 @@ pub(crate) struct SymbolSpan {
     pub kind: SymbolKind,
 }
 
+// Every file holds one span per symbol it names, and many passes read all
+// of them, so a kind that grows the span slows those passes down too.  A
+// large payload goes behind a pointer.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<SymbolSpan>() == 40);
+
 /// Which flavour of class-self-reference keyword a `SelfStaticParent`
 /// span represents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -781,7 +787,9 @@ impl SymbolKind {
                 name.capacity()
             }
             Self::ServiceArgument { targets, .. } => {
-                std::mem::size_of_val(targets.as_ref()) / Arc::strong_count(targets)
+                (std::mem::size_of::<Vec<crate::service_arguments::Target>>()
+                    + std::mem::size_of_val(targets.as_slice()))
+                    / Arc::strong_count(targets)
             }
             Self::MemberAccess { subject_text, .. } => subject_text.heap_bytes(),
             Self::StringKey { key, .. } => key.capacity(),

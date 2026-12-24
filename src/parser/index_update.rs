@@ -291,6 +291,10 @@ impl Backend {
                 .as_deref()
                 .and_then(Path::parent)
                 .map(Path::to_path_buf);
+            // Read on its own: a guard taken inside the call below lives until
+            // the extraction ends, and a publication waiting to write the
+            // cache would hold every other parse worker back behind it.
+            let laravel = self.resolved_class_cache.read().is_laravel_enabled();
             let yii_params = yii_path.as_deref().is_some_and(|path| {
                 memchr::memmem::find(content.as_bytes(), b"$params").is_some()
                     && self.yii_receives_params(path)
@@ -300,7 +304,7 @@ impl Backend {
                 content,
                 &owned_resolved,
                 crate::symbol_map::extraction::Frameworks {
-                    laravel: self.resolved_class_cache.read().is_laravel_enabled(),
+                    laravel,
                     symfony: self.is_symfony_project(),
                     service_container: self.reads_service_container(),
                     drupal: self.is_drupal_project(),

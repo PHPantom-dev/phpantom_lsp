@@ -32,7 +32,7 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| P114 | [`analyze` on a large Laravel application is slower than in 1.1.0](todo/performance.md#p114-analyze-on-a-large-laravel-application-is-slower-than-in-110)                                      | Medium-High | Medium      |
+| P115 | [`analyze` reads every file's symbols once per Blade template](todo/performance.md#p115-analyze-reads-every-files-symbols-once-per-blade-template)                                             | Medium-High | Medium      |
 | P113 | [Following calls for the static properties they write takes seconds](todo/performance.md#p113-following-calls-for-the-static-properties-they-write-takes-seconds)                              | Medium-High | High        |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
