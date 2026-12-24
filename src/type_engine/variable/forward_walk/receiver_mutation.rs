@@ -278,9 +278,11 @@ fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeStat
 /// them; any other call writes the ones the bodies it runs assign
 /// ([`static_writes`]), which is what keeps
 /// `self::$instance = new self(); self::$instance->boot();` reading the
-/// instance just stored.  A path through one goes back to what its
-/// declaration promises, and a call read through one is forgotten, the
-/// same as a receiver's.
+/// instance just stored.  The bodies are not read for a property nothing
+/// after the call reads ([`static_reads`](super::static_reads)), nor for
+/// one that holds what its declaration promises already.  A path through
+/// one goes back to what its declaration promises, and a call read through
+/// one is forgotten, the same as a receiver's.
 fn forget_static_properties_after_impure_call(
     expr: &Expression<'_>,
     scope: &mut ScopeState,
@@ -305,6 +307,11 @@ fn forget_static_properties_after_impure_call(
             let Some((class, name)) = static_property_of_key(key) else {
                 return false;
             };
+            if !super::static_reads::may_be_read_after(key, name, expr, scope, ctx)
+                || holds_declared_type(key, scope, ctx)
+            {
+                return false;
+            }
             let class = ctx.written_names().resolve_class(class);
             let objects = ctx.file.backend.map_or(FollowObjects::No, |backend| {
                 static_writes::objects_to_follow(backend, &class, name)
@@ -334,6 +341,19 @@ fn forget_static_properties_after_impure_call(
             scope.set(&key, declared);
         }
     }
+}
+
+/// Whether the scope says no more about `key` than its declaration does, so
+/// that forgetting it would change nothing.
+fn holds_declared_type(key: &str, scope: &ScopeState, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let known = scope.get(key);
+    let declared = super::cond_narrowing::declared_key_type(key, scope, ctx);
+    !known.is_empty()
+        && known.len() == declared.len()
+        && known.iter().zip(&declared).all(|(known, declared)| {
+            known.type_string == declared.type_string
+                && known.factory_count == declared.factory_count
+        })
 }
 
 /// The static properties the call or instantiation `expr` may write: the

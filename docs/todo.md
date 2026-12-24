@@ -33,7 +33,6 @@ contributor even though it's short.
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | P115 | [`analyze` reads every file's symbols once per Blade template](todo/performance.md#p115-analyze-reads-every-files-symbols-once-per-blade-template)                                             | Medium-High | Medium      |
-| P113 | [Following calls for the static properties they write takes seconds](todo/performance.md#p113-following-calls-for-the-static-properties-they-write-takes-seconds)                              | Medium-High | High        |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

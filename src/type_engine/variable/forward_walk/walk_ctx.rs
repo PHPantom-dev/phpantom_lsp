@@ -60,6 +60,9 @@ pub(crate) struct WalkFlow {
     /// `->method()` chain, by where the chain starts, so that the next link
     /// is typed from it instead of from the start of the chain.
     pub(super) chain_receivers: RefCell<HashMap<u32, ExprTypes>>,
+    /// The bodies read so far for what runs after a call in them; see
+    /// [`static_reads`](super::static_reads).
+    pub(super) body_orders: RefCell<Vec<std::rc::Rc<super::static_reads::BodyOrder>>>,
 }
 
 impl WalkFlow {

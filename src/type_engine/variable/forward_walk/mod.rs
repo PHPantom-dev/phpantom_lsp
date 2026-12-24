@@ -83,6 +83,7 @@ mod receiver_mutation;
 mod scope_state;
 mod statements;
 mod static_locals;
+mod static_reads;
 mod throw_points;
 mod var_docblocks;
 mod walk_ctx;

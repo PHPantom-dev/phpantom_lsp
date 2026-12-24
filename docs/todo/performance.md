@@ -46,44 +46,6 @@ the reference index is off.
 
 ---
 
-## P113. Following calls for the static properties they write takes seconds
-
-**Impact: Medium-High · Complexity: High**
-
-A call made while a static property is narrowed has the bodies it runs read
-for the static properties they write
-(`src/type_engine/call_resolution/static_writes.rs`). In a project that
-hands many objects around, one such call reaches most of the project, and
-every body reached that calls a method on an object is walked with the
-forward walker.
-
-On PHPStan's own source (release build, 32 cores, 2026-12-24):
-
-| `analyze` on | 1.1.0 | `f47e980b5` |
-| --- | ---: | ---: |
-| `src/` | 0.80 s | 1.85 s |
-| `src/Type/Regex/RegexGroupParser.php` alone | 0.7 s | 3.1 s |
-| `src/AnalysedCodeException.php` alone | 0.6 s | 0.6 s |
-
-All five stacks sampled from the second row were in `static_writes::total`,
-walking a body for `object_callees`. The answers are kept in the
-`StaticWriteStore`, so an editor pays this on the first file that needs
-them, whose diagnostics wait for it.
-
-**Direction:** `total` collects everything a call can write, while the
-caller, `forget_static_properties_after_impure_call`, only asks whether it
-writes the few properties that are narrowed. Look first for the bodies that
-write a property of that name, which the scan of a body as written already
-tells without a walk. When there are none, nothing has to be followed, and
-when there are, following can stop at the first one reached. The scan has
-to count a write whose property name is only known at runtime
-(`static::$$name = …`) as a write to any of them.
-
-Do not limit how far calls are followed: that would keep a narrowed type
-the call has made wrong.
-
----
-
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

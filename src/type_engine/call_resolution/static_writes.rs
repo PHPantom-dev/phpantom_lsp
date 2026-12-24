@@ -8,12 +8,13 @@
 //! properties written.
 //!
 //! The bodies are read when a call is made while such a property is
-//! narrowed, which is rare, instead of a list of calls being kept for every
-//! method in the project.  Most say what they need to as written; only one
-//! that calls a method on an object other than `$this` is walked with the
-//! forward walker, for the class of that object.  In code that hands many
-//! objects around, most of the project is reached from any one call, so
-//! what is read stays in the [`StaticWriteStore`] for every other file.
+//! narrowed and may still be read (`forward_walk::static_reads`), which is
+//! rare, instead of a list of calls being kept for every method in the
+//! project.  Most say what they need to as written; only one that calls a
+//! method on an object other than `$this` is walked with the forward
+//! walker, for the class of that object.  In code that hands many objects
+//! around, most of the project is reached from any one call, so what is
+//! read stays in the [`StaticWriteStore`] for every other file.
 //!
 //! [`StaticWriteStore`]: super::static_write_store::StaticWriteStore
 //!

@@ -3280,6 +3280,94 @@ function test(): void {
     );
 }
 
+/// Whether anything reads the property after the call decides if the call is
+/// followed at all, so each way of getting to a read has to count as one.
+#[test]
+fn a_call_forgets_a_static_property_wherever_it_is_read_next() {
+    let php = r#"<?php
+namespace App;
+class Store {
+    public static ?string $value = null;
+    public static int $depth = 0;
+    /** @var array<string, int> */
+    public static array $seen = [];
+    public static function clear(): int { self::$value = null; self::$depth = 0; self::$seen = []; return 1; }
+
+    public static function untouched(): void {
+        self::$value = 'set';
+        self::$depth = 5;
+        $value = self::$value;
+        $five = self::$depth;
+    }
+
+    public static function inClosure(): void {
+        self::$value = 'set';
+        $run = function () { return self::clear(); };
+        $run();
+        $afterClosure = self::$value;
+    }
+
+    public static function inFinally(): int {
+        self::$value = 'set';
+        try {
+            return self::clear();
+        } finally {
+            $finally = self::$value;
+        }
+    }
+
+    public static function inLoop(bool $again): void {
+        self::$value = 'set';
+        while ($again) {
+            $looped = self::$value;
+            self::clear();
+        }
+    }
+
+    public static function byReference(): void {
+        self::$value = 'set';
+        $alias = &self::$value;
+        self::clear();
+        $aliased = $alias;
+    }
+
+    public static function counted(): void {
+        self::$depth = 5;
+        self::clear();
+        self::$depth++;
+        $depth = self::$depth;
+    }
+
+    public static function element(string $key): void {
+        self::$seen = ['a' => 1];
+        self::clear();
+        self::$seen[$key] = 2;
+        $seen = self::$seen;
+    }
+}
+"#;
+    let (backend, dir) = crate::common::create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[("src/Store.php", php)],
+    );
+    let uri = crate::common::file_uri(&dir.path().join("src/Store.php"));
+    crate::common::assert_assigned_types_on(
+        &backend,
+        &uri,
+        php,
+        &[
+            ("$value", "'set'"),
+            ("$five", "5"),
+            ("$afterClosure", "?string"),
+            ("$finally", "string|null"),
+            ("$looped", "string|null"),
+            ("$aliased", "?string"),
+            ("$depth", "int"),
+            ("$seen", "non-empty-array<string, int>"),
+        ],
+    );
+}
+
 /// The object a callee calls a method on is typed by the callee's own file,
 /// where `Store` is another class than it is in the caller's.
 #[test]
