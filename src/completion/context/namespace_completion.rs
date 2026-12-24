@@ -15,20 +15,15 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 
 /// A namespace inferred from the file's path and a PSR-4 mapping.
-///
-/// `specificity` is the length (in bytes) of the matching PSR-4
-/// `base_path`.  A longer base path means a more specific mapping,
-/// so it should be preferred when multiple mappings match the same
-/// file.
 struct InferredNamespace {
     /// The fully-qualified namespace (no leading or trailing `\`).
     namespace: String,
-    /// Length of the matching PSR-4 base_path (used for ranking).
+    /// How specific the matching mapping is (used for ranking).
     specificity: usize,
 }
 
 /// Infer the namespace(s) that a file should belong to based on PSR-4
-/// mappings and its path relative to the workspace root.
+/// mappings and its path.
 ///
 /// Returns all matching mappings ordered by specificity (longest match
 /// first).  For a file at `src/core/Brands/Services/Fred.php` with
@@ -40,59 +35,22 @@ fn infer_namespaces_from_path(
     workspace_root: &Path,
     mappings: &[crate::composer::Psr4Mapping],
 ) -> Vec<InferredNamespace> {
-    let rel = match file_path.strip_prefix(workspace_root) {
-        Ok(r) => r,
-        Err(_) => return Vec::new(),
-    };
+    let mut results: Vec<InferredNamespace> =
+        crate::composer::psr4_mappings_for_path(mappings, workspace_root, file_path)
+            .filter_map(|found| {
+                let prefix = &found.mapping.prefix; // ends with `\` (or empty)
+                let namespace = match found.remainder.rsplit_once('/') {
+                    Some((dirs, _)) => format!("{}{}", prefix, dirs.replace('/', "\\")),
+                    None => prefix.trim_end_matches('\\').to_string(),
+                };
+                (!namespace.is_empty()).then_some(InferredNamespace {
+                    namespace,
+                    specificity: found.specificity,
+                })
+            })
+            .collect();
 
-    // Normalise to forward-slash string for comparison with base_path.
-    let rel_str = rel.to_string_lossy().replace('\\', "/");
-
-    // The directory portion (without the filename).
-    let dir = match rel_str.rfind('/') {
-        Some(pos) => &rel_str[..pos + 1], // include trailing `/`
-        None => return Vec::new(),        // file is at workspace root — no namespace
-    };
-
-    let mut results: Vec<InferredNamespace> = Vec::new();
-
-    for mapping in mappings {
-        let base = &mapping.base_path; // always ends with `/`
-        let prefix = &mapping.prefix; // always ends with `\` (or empty)
-
-        // The file's directory must start with (or equal) the mapping's
-        // base_path for this mapping to apply.
-        if !dir.starts_with(base.as_str()) {
-            continue;
-        }
-
-        let remainder = &dir[base.len()..];
-        let remainder = remainder.trim_end_matches('/');
-
-        // Convert directory separators to namespace separators.
-        let suffix = if remainder.is_empty() {
-            String::new()
-        } else {
-            remainder.replace('/', "\\")
-        };
-
-        // Build the full namespace.  `prefix` ends with `\`, so strip
-        // the trailing `\` when there is no suffix to append.
-        let ns = if suffix.is_empty() {
-            prefix.trim_end_matches('\\').to_string()
-        } else {
-            format!("{}{}", prefix, suffix)
-        };
-
-        if !ns.is_empty() {
-            results.push(InferredNamespace {
-                namespace: ns,
-                specificity: base.len(),
-            });
-        }
-    }
-
-    // Sort by specificity descending (longest base_path first).
+    // Sort by specificity descending (longest directory first).
     results.sort_by_key(|b| std::cmp::Reverse(b.specificity));
     results
 }
@@ -256,7 +214,7 @@ impl Backend {
 
         // Build a specificity lookup keyed by namespace string.
         // The specificity value is used to rank inferred namespaces:
-        // a higher specificity (longer base_path match) gets a lower
+        // a higher specificity (longer directory match) gets a lower
         // sort prefix, so it appears first.
         let specificity_map: std::collections::HashMap<&str, usize> = inferred
             .iter()
@@ -503,5 +461,49 @@ mod tests {
         let result = infer_namespaces_from_path(&file, &root, &mappings);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].namespace, "App\\Domain\\Billing\\Invoice");
+    }
+
+    #[test]
+    fn absolute_mapping_matches_and_outranks_a_shorter_relative_one() {
+        let root = std::env::temp_dir().join("project");
+        let module = root.join("app-modules/common/src");
+        let mappings = vec![
+            mapping("Modules\\", "app-modules/"),
+            mapping(
+                "Demo\\Common\\",
+                &crate::composer::normalise_path(&module.to_string_lossy()),
+            ),
+        ];
+
+        let result = infer_namespaces_from_path(&module.join("Models/User.php"), &root, &mappings);
+        let namespaces: Vec<&str> = result.iter().map(|r| r.namespace.as_str()).collect();
+        assert_eq!(
+            namespaces,
+            ["Demo\\Common\\Models", "Modules\\common\\src\\Models"]
+        );
+    }
+
+    #[test]
+    fn relative_mapping_inside_an_absolute_one_is_more_specific() {
+        let root = std::env::temp_dir().join("project");
+        let module = root.join("module");
+        let mappings = vec![
+            mapping(
+                "Module\\",
+                &crate::composer::normalise_path(&module.to_string_lossy()),
+            ),
+            mapping("Module\\Tests\\", "module/tests/"),
+        ];
+
+        let file = module.join("tests/Unit/FooTest.php");
+        let result = infer_namespaces_from_path(&file, &root, &mappings);
+        assert_eq!(result[0].namespace, "Module\\Tests\\Unit");
+        assert_eq!(
+            crate::composer::resolve_namespace_from_path(&mappings, &root, &file),
+            Some((
+                Some("Module\\Tests\\Unit".to_string()),
+                "FooTest".to_string()
+            ))
+        );
     }
 }

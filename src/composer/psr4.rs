@@ -16,7 +16,8 @@ use super::ComposerPackage;
 pub struct Psr4Mapping {
     /// The namespace prefix, always ending with `\` (e.g. `"Klarna\"`).
     pub prefix: String,
-    /// The base directory path relative to the workspace root (e.g. `"src/Klarna/"`).
+    /// The base directory path (e.g. `"src/Klarna/"`), relative to the
+    /// workspace root, or absolute for a path repository or a subproject.
     pub base_path: String,
     /// Whether the mapping comes from `autoload-dev`, where a project keeps
     /// its tests.
@@ -384,36 +385,55 @@ pub(crate) fn resolve_namespace_from_directory(
         .map(|(namespace, _)| namespace)
 }
 
+/// A mapping whose directory holds a file.
+pub(crate) struct Psr4PathMatch<'a> {
+    pub mapping: &'a Psr4Mapping,
+    /// The file's path below the mapping's directory, in `/` form.
+    pub remainder: String,
+    /// Length of the mapping's directory as an absolute path: the longer it
+    /// is, the more specific the mapping.  `base_path` can't be compared
+    /// directly, as it may be relative or absolute.
+    pub specificity: usize,
+}
+
+/// Every mapping whose directory holds `file_path`, in mapping order.
+pub(crate) fn psr4_mappings_for_path<'a>(
+    mappings: &'a [Psr4Mapping],
+    workspace_root: &'a Path,
+    file_path: &Path,
+) -> impl Iterator<Item = Psr4PathMatch<'a>> + 'a {
+    let file_unix = file_path.to_str().map(|path| path.replace('\\', "/"));
+
+    file_unix.into_iter().flat_map(move |file_unix| {
+        mappings.iter().filter_map(move |mapping| {
+            let base = normalise_path(workspace_root.join(&mapping.base_path).to_str()?);
+            let remainder = file_unix.strip_prefix(&base)?.to_string();
+            Some(Psr4PathMatch {
+                mapping,
+                remainder,
+                specificity: base.len(),
+            })
+        })
+    })
+}
+
 /// The mapping whose directory holds `file_path`, the most specific when
 /// several do, with the file's path below that directory in `/` form.
 fn psr4_mapping_for_path<'a>(
     mappings: &'a [Psr4Mapping],
-    workspace_root: &Path,
+    workspace_root: &'a Path,
     file_path: &Path,
 ) -> Option<(&'a Psr4Mapping, String)> {
-    let file_unix = file_path.to_str()?.replace('\\', "/");
-
-    let mut best: Option<(&Psr4Mapping, String)> = None;
-
-    for mapping in mappings {
-        let abs_base = workspace_root.join(&mapping.base_path);
-        let abs_base_str = abs_base.to_str()?.replace('\\', "/");
-        let abs_base_slash = if abs_base_str.ends_with('/') {
-            abs_base_str
-        } else {
-            format!("{}/", abs_base_str)
-        };
-
-        if let Some(remainder) = file_unix.strip_prefix(&abs_base_slash)
-            && best
-                .as_ref()
-                .is_none_or(|(b, _)| mapping.base_path.len() > b.base_path.len())
-        {
-            best = Some((mapping, remainder.to_string()));
-        }
-    }
-
-    best
+    psr4_mappings_for_path(mappings, workspace_root, file_path)
+        // The first of equally specific mappings wins.
+        .reduce(|best, next| {
+            if next.specificity > best.specificity {
+                next
+            } else {
+                best
+            }
+        })
+        .map(|found| (found.mapping, found.remainder))
 }
 
 /// What a test's name adds to the name of the class it tests.

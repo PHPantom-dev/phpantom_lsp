@@ -5240,6 +5240,42 @@ async fn test_namespace_inferred_with_partial_prefix() {
     );
 }
 
+/// A path repository's mapping holds an absolute path, and its folders imply
+/// a namespace just like the project's own do.
+#[tokio::test]
+async fn test_namespace_inferred_in_path_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    // Package roots are stored canonicalized.
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    fs::create_dir_all(root.join("app-modules/common/src/Models")).unwrap();
+    fs::create_dir_all(root.join("vendor/composer")).unwrap();
+    fs::write(
+        root.join("vendor/composer/installed.json"),
+        r#"{"packages": [{
+            "name": "demo/common",
+            "dist": {"type": "path", "url": "app-modules/common"},
+            "transport-options": {"symlink": true},
+            "install-path": "../../app-modules/common",
+            "autoload": {"psr-4": {"Demo\\Common\\": "src/"}}
+        }]}"#,
+    )
+    .unwrap();
+    let mappings = phpantom_lsp::composer::extract_path_repo_psr4_mappings(&root, "vendor");
+    assert_eq!(mappings.len(), 1);
+    let backend = Backend::new_test_with_workspace(root.clone(), mappings);
+
+    let uri = Uri::from_file_path(root.join("app-modules/common/src/Models/User.php")).unwrap();
+    let items = complete_at(&backend, &uri, "<?php\nnamespace \n", 1, 10).await;
+
+    let inferred = items
+        .iter()
+        .find(|i| i.label == "Demo\\Common\\Models")
+        .expect("Should suggest the namespace the folder implies");
+    assert_eq!(inferred.preselect, Some(true));
+    let parent = items.iter().find(|i| i.label == "Demo\\Common").unwrap();
+    assert!(inferred.sort_text < parent.sort_text);
+}
+
 /// Non-inferred namespace items should NOT be preselected and should not
 /// have the "(from file path)" detail.
 #[tokio::test]

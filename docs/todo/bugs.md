@@ -77,21 +77,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1172. `namespace` completion ignores the file's place in a path repository or subproject
-
-**Impact: Low · Complexity: Low**
-
-In a file under a symlinked path repository (`app-modules/common/src/Models/`
-mapped as `Demo\Common\`) or a monorepo subproject, completing the
-`namespace` declaration does not put the namespace the folder implies
-(`Demo\Common\Models`) at the top of the list. When nothing else uses that
-namespace yet, it is not offered at all.
-
-`infer_namespaces_from_path()` in
-`src/completion/context/namespace_completion.rs` compares the file's path
-relative to the workspace root with `Psr4Mapping::base_path` as text. The
-mappings of path repositories and subprojects hold absolute paths, so they
-never match.
-
-**Fix:** join `base_path` to the workspace root before comparing, as
-`psr4_mapping_for_path()` in `src/composer/psr4.rs` does.
+No outstanding items.

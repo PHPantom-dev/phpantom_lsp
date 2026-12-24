@@ -829,6 +829,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
 - **`@var $item Item` with the variable first keeps its import.** The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.
 - **Class completion imports classes from namespaces below the file's.** Completing a class from `App\Deep` in a file in `namespace App` adds its `use` statement instead of inserting a short name that points at `App\` instead.
+- **`namespace` completion in path repositories and monorepo subprojects.** The namespace a file's folder implies is now offered first there too, as it already was for the project's own directories.
 - **Imports used in `static` initializers and `@method` defaults are not reported unused.** A class named only in `static $x = new Foo();` or in a `@method` parameter default such as `$format = DateTimeInterface::ATOM` now counts as a use of its import. Reported by @earthiverse.
 
 #### Rename, references, and move
