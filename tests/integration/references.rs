@@ -1427,6 +1427,31 @@ class Bar {
     );
 }
 
+#[tokio::test]
+async fn a_link_tag_is_a_reference_to_what_it_names() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let source = r#"<?php
+class Account {
+    public function close(): void {}
+}
+/**
+ * Runs {@link Account::close()} once a day.
+ *
+ * @link https://example.com/Account::close
+ */
+function closeAll(Account $account): void { $account->close(); }
+"#;
+    open_php(&backend, &uri, source).await;
+    let (line, character) = line_char_of(source, "close(): void {}");
+    let lines: Vec<u32> = references_at(&backend, &uri, line, character, false)
+        .await
+        .iter()
+        .map(|found| found.range.start.line)
+        .collect();
+    assert_eq!(lines, [5, 9]);
+}
+
 // ─── Inheritance chain references ───────────────────────────────────────────
 
 #[test]

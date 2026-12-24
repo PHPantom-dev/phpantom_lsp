@@ -384,7 +384,9 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
 
         // ── Tags the grammar keeps as free text ─────────────────────
         TagValue::Generic(text) => match tag_kind(tag) {
-            TagKind::See => emit_see_tag_symbol(&text.value, docblock, base_offset, sink.spans),
+            kind @ (TagKind::See | TagKind::Link) => {
+                emit_see_tag_symbol(&text.value, docblock, base_offset, kind, sink.spans);
+            }
             // `@coversDefaultClass` only ever names a class, so the plain
             // `@see` shape covers it; the default it establishes was read
             // before the walk started.
@@ -418,9 +420,10 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
         _ => {}
     }
 
-    // A `{@see ...}` can turn up in the free-text description of any tag
-    // shape that has one (`@param Type $x see {@see Foo}`, `@deprecated in
-    // favour of {@see Bar}`, ...), not just in a `@see` tag's own value.
+    // A `{@see ...}` or a `{@link ...}` can turn up in the free-text
+    // description of any tag shape that has one (`@param Type $x see
+    // {@see Foo}`, `@deprecated in favour of {@see Bar}`, ...), not just in
+    // a `@see` tag's own value.
     if let Some(description) = tag_description(&tag.value) {
         scan_text_for_inline_see(&description, docblock, base_offset, sink.spans);
     }
@@ -566,14 +569,17 @@ fn template_tag_value_parts(
     )
 }
 
-/// Emit the symbol an `@see` tag references.
+/// Emit the symbol an `@see` or `@link` tag references.
 ///
-/// The PHPDoc grammar keeps `@see` as free text, so the reference is the first
+/// The PHPDoc grammar keeps both as free text, so the reference is the first
 /// whitespace-delimited token of it; the text node supplies the file offset.
+/// `@link` is first of all the tag for an address, which may leave its scheme
+/// out (`example.com/docs`), so there only a token spelled like PHP counts.
 fn emit_see_tag_symbol(
     text: &Text<'_>,
     docblock: &str,
     base_offset: u32,
+    tag: TagKind,
     spans: &mut Vec<SymbolSpan>,
 ) {
     let start = text.span.start.offset.saturating_sub(base_offset) as usize;
@@ -585,9 +591,26 @@ fn emit_see_tag_symbol(
     let Some(reference) = trimmed.split_whitespace().next() else {
         return;
     };
+    if tag == TagKind::Link && !is_spelled_like_php(reference) {
+        return;
+    }
 
     let offset = text.span.start.offset + (raw.len() - trimmed.len()) as u32;
     emit_see_reference(reference, offset, spans);
+}
+
+/// Whether `reference` is written as a class, a member or a function is.
+///
+/// An address, a path or a host with a port has other punctuation, and a
+/// lowercase word alone is prose or a host unless it says `()`.
+fn is_spelled_like_php(reference: &str) -> bool {
+    let is_word = !reference.contains(|c: char| c.is_ascii_punctuation() && c != '_');
+    if is_word && !reference.starts_with(|c: char| c.is_ascii_uppercase()) {
+        return false;
+    }
+    !reference
+        .replace("::", "")
+        .contains(|c: char| c.is_ascii_punctuation() && !"_\\#$()".contains(c))
 }
 
 /// Emit the class a Doctrine-style annotation (`@ORM\Entity`,
@@ -1530,7 +1553,8 @@ fn emit_generic_params(params: &type_ast::GenericParameters<'_>, sink: &mut Docb
 
 // ─── @see tag symbol extraction ─────────────────────────────────────────────
 
-/// Walk a `Text` node's segments for inline `{@see ...}` references.
+/// Walk a `Text` node's segments for inline `{@see ...}` and `{@link ...}`
+/// references.
 ///
 /// Inline tags can turn up in any prose: the free text before the first tag,
 /// and the description of every tag shape that has one.  Every one of those
@@ -1549,10 +1573,10 @@ fn scan_text_for_inline_see(
             continue;
         };
 
-        if tag_kind(inline.tag) == TagKind::See
+        if let kind @ (TagKind::See | TagKind::Link) = tag_kind(inline.tag)
             && let TagValue::Generic(value) = &inline.tag.value
         {
-            emit_see_tag_symbol(&value.value, docblock, base_offset, spans);
+            emit_see_tag_symbol(&value.value, docblock, base_offset, kind, spans);
         }
 
         if let Some(nested) = tag_description(&inline.tag.value) {
