@@ -2,7 +2,10 @@
 //! (`resolve('blade.compiler')`) and global facade class aliases (`\App`),
 //! both sourced by parsing the installed framework's own declarations.
 
-use crate::common::{complete_labels_at_opened, create_psr4_workspace, open_php_at};
+use crate::common::{
+    complete_labels_at_opened, create_psr4_workspace, find_references, open_php_at,
+};
+use tower_lsp_server::gen_lsp_types::Position;
 
 const COMPOSER_JSON: &str = r#"{
     "autoload": {
@@ -261,4 +264,25 @@ class Svc {
         !labels.iter().any(|l| l.starts_with("forget")),
         "must not resolve to facade Cache::forget, got: {labels:?}"
     );
+}
+
+/// `\Cache` is a name of the facade, so its uses are references to it.
+#[tokio::test]
+async fn references_of_a_facade_include_its_global_alias() {
+    let (backend, dir) = create_psr4_workspace(COMPOSER_JSON, &base_files());
+    let content = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Cache;
+\\Cache::forget('a');
+Cache::forget('b');
+";
+    let uri = open_php_at(&backend, &dir, "src/Svc.php", content).await;
+    let lines: Vec<u32> = find_references(&backend, &uri, Position::new(4, 1), false)
+        .await
+        .iter()
+        .filter(|found| found.uri == uri)
+        .map(|found| found.range.start.line)
+        .collect();
+    assert_eq!(lines, [2, 3, 4]);
 }

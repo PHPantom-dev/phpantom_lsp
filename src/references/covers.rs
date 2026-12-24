@@ -28,6 +28,7 @@ impl Backend {
     pub(crate) fn find_covering_test_classes(&self, target_fqn: &str) -> Vec<(Atom, String)> {
         let target = strip_fqn_prefix(target_fqn);
         let target_short = crate::util::short_name(target);
+        let alias = self.global_alias_of(target);
 
         let candidate_keys = class_candidate_keys(target, target_short);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&candidate_keys);
@@ -78,7 +79,7 @@ impl Backend {
                 // Re-resolving it would prefix the test's own namespace and
                 // produce `App\Tests\App\Calculator`.
                 let resolved = fqn_resolver.fqn(name, *is_fqn, span.start);
-                if !class_names_match(strip_fqn_prefix(&resolved), target, target_short) {
+                if !class_names_match(strip_fqn_prefix(&resolved), target, alias) {
                     continue;
                 }
 

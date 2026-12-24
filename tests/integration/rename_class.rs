@@ -163,6 +163,44 @@ async fn rename_class_updates_use_import() {
 }
 
 #[tokio::test]
+async fn rename_class_leaves_the_global_namesake_alone() {
+    let backend = create_test_backend();
+    let class = Uri::parse("file:///src/Support/DateTime.php").unwrap();
+    let declaration = "<?php\nnamespace App\\Support;\n\nclass DateTime extends \\DateTime {}\n";
+    let invoice = Uri::parse("file:///src/Invoice.php").unwrap();
+    let usage = r#"<?php
+namespace App;
+
+use App\Support\DateTime;
+
+class Invoice {
+    public function due(): DateTime { return new DateTime(); }
+    public function sent(): \DateTime { return new \DateTime(); }
+}
+"#;
+    let clock = Uri::parse("file:///src/Clock.php").unwrap();
+    let other = "<?php\nnamespace App;\n\nuse DateTime;\n\nfunction now(): DateTime { return new DateTime(); }\n";
+    open_php(&backend, &class, declaration).await;
+    open_php(&backend, &invoice, usage).await;
+    open_php(&backend, &clock, other).await;
+
+    let edit = rename(&backend, &class, 3, 6, "Moment").await.unwrap();
+    let renamed = |uri, text| apply_edits(text, &edits_for_uri(&edit, uri));
+    assert_eq!(
+        renamed(&class, declaration),
+        declaration.replace("class DateTime", "class Moment")
+    );
+    assert_eq!(
+        renamed(&invoice, usage),
+        usage
+            .replace("Support\\DateTime", "Support\\Moment")
+            .replace(": DateTime", ": Moment")
+            .replace("new DateTime", "new Moment")
+    );
+    assert_eq!(renamed(&clock, other), other);
+}
+
+#[tokio::test]
 async fn rename_class_preserves_explicit_alias() {
     // When a file imports the class with an explicit alias, the alias
     // should be preserved and in-code references should NOT be renamed.

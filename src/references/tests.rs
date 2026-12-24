@@ -1,7 +1,7 @@
 use crate::Backend;
 #[cfg(feature = "laravel")]
 use crate::laravel::virtual_members::extract_macro_registrations;
-use crate::references::MemberRefKind;
+use crate::references::{MemberRefKind, ReferenceSearchMode};
 use std::sync::atomic::Ordering;
 #[cfg(feature = "laravel")]
 use tower_lsp_server::gen_lsp_types::*;
@@ -562,7 +562,8 @@ fn request_progress_reports_per_file_reference_scan() {
     let state = crate::progress::ScanProgress::new();
     backend.request_progress = Some(std::sync::Arc::clone(&state));
 
-    let locations = backend.find_class_references("App\\Target", true);
+    let locations =
+        backend.find_class_references("App\\Target", true, ReferenceSearchMode::References);
     assert!(!locations.is_empty(), "reference scan found the usage");
 
     // After the scan, the sink holds the completed 80..100 scan window

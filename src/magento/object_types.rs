@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use tower_lsp_server::gen_lsp_types::{Location, Position, Range, TextEdit, Uri, WorkspaceEdit};
 
 use crate::Backend;
+use crate::references::ReferenceSearchMode;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::text_position::{byte_range_to_lsp_range, position_to_byte_offset};
 
@@ -71,7 +72,8 @@ impl Backend {
         name: &str,
         include_declaration: bool,
     ) -> Vec<Location> {
-        let mut locations = self.find_class_references(name, include_declaration);
+        let mut locations =
+            self.find_class_references(name, include_declaration, ReferenceSearchMode::References);
         self.link_magento_object_type_references(name, include_declaration, &mut locations);
         crate::references::sort_locations_for_references(&mut locations);
         locations
@@ -204,7 +206,7 @@ impl Backend {
         // A class reference in PHP is renamed as a class's is, with its
         // imports, and the Magento files whose names are indexed with it.
         let (resources, php): (Vec<Location>, Vec<Location>) = self
-            .find_class_references(name, true)
+            .find_class_references(name, true, ReferenceSearchMode::Rename)
             .into_iter()
             .partition(|location| self.is_resource_uri(location.uri.as_str()));
         let mut changes = self.class_rename_changes(name, new_name, &php);
