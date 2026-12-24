@@ -63,7 +63,7 @@ pub(super) fn settled_receiver_text(symbol_map: &SymbolMap, span_index: usize) -
         subject_text,
         is_static,
         ..
-    } = &symbol_map.spans[span_index].kind
+    } = &symbol_map.access(span_index).kind
     else {
         return None;
     };
@@ -304,7 +304,7 @@ impl Backend {
                 let Some(subject_text) = settled_receiver_text(symbol_map, span_index) else {
                     return false;
                 };
-                let span = &symbol_map.spans[span_index];
+                let span = symbol_map.access(span_index);
                 let SymbolKind::MemberAccess {
                     member_name,
                     is_method_call,
@@ -447,7 +447,7 @@ impl Backend {
         let _scope_guard =
             crate::type_engine::variable::forward_walk::with_diagnostic_scope_cache();
         let needs_variable_scopes = access_indices.iter().any(|&span_index| {
-            let SymbolKind::MemberAccess { subject_text, .. } = &symbol_map.spans[span_index].kind
+            let SymbolKind::MemberAccess { subject_text, .. } = &symbol_map.access(span_index).kind
             else {
                 return false;
             };
@@ -476,7 +476,7 @@ impl Backend {
                 ReceiverWalk::Names(_) => {
                     let scope_offsets: Vec<u32> = access_indices
                         .iter()
-                        .map(|&span_index| symbol_map.spans[span_index].start)
+                        .map(|&span_index| symbol_map.access(span_index).start)
                         .collect();
                     crate::type_engine::variable::forward_walk::build_diagnostic_scopes_for_offsets(
                         content,
@@ -538,7 +538,7 @@ impl Backend {
                 settled_receiver_text(symbol_map, span_index).is_some()
                     || (walked_regions_are_ours
                         && crate::type_engine::variable::forward_walk::scope_snapshots_cover(
-                            symbol_map.spans[span_index].start,
+                            symbol_map.access(span_index).start,
                         ))
             });
             if answerable {
@@ -563,7 +563,7 @@ impl Backend {
         let resolved = carried
             .into_iter()
             .chain(access_indices.into_iter().filter_map(|span_index| {
-                let span = &symbol_map.spans[span_index];
+                let span = symbol_map.access(span_index);
                 let SymbolKind::MemberAccess {
                     subject_text,
                     member_name,
