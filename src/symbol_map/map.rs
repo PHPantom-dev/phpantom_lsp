@@ -192,11 +192,18 @@ pub(crate) enum VarDefKind {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SymbolMap {
     pub spans: Vec<SymbolSpan>,
+    /// Each call of a value (`$action(1)`, `($this->action)(1)`), as the
+    /// access to `__invoke` it is when the value is an object.
+    ///
+    /// Such a span covers the value, which has spans of its own in
+    /// [`Self::spans`].  Kept apart so that no lookup by position answers
+    /// with one.
+    pub invocations: Vec<SymbolSpan>,
     /// References gated by cross-file function/class membership.
     /// Empty for ordinary PHP files and never consulted by request handlers.
     #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub conditional_string_key_spans: Vec<ConditionalSpan>,
-    /// Member-access span indices keyed by member name.
+    /// The indices [`Self::access`] takes, keyed by member name.
     ///
     /// This lets references/rename jump straight to relevant `->name` /
     /// `::name` spans without rescanning the full `spans` vec for each file.
@@ -432,7 +439,7 @@ impl SymbolMap {
     pub(crate) fn rebuild_span_indices(&mut self) {
         self.member_access_indices.clear();
         self.named_argument_indices.clear();
-        for (index, span) in self.spans.iter().enumerate() {
+        for (index, span) in self.spans.iter().chain(&self.invocations).enumerate() {
             match &span.kind {
                 SymbolKind::MemberAccess { member_name, .. } => {
                     self.member_access_indices
@@ -452,7 +459,22 @@ impl SymbolMap {
         }
     }
 
-    /// Indices into [`Self::spans`] for member accesses named `name`.
+    /// The member access at `index`: one of [`Self::spans`], or past their
+    /// end one of [`Self::invocations`].
+    pub fn access(&self, index: usize) -> &SymbolSpan {
+        match index.checked_sub(self.spans.len()) {
+            Some(invocation) => &self.invocations[invocation],
+            None => &self.spans[index],
+        }
+    }
+
+    /// Whether [`Self::access`] answers `index` with a call of a value,
+    /// which only the class of the value makes a use of `__invoke`.
+    pub fn is_invocation(&self, index: usize) -> bool {
+        index >= self.spans.len()
+    }
+
+    /// Indices for [`Self::access`] of the member accesses named `name`.
     pub fn member_access_indices(&self, name: &str) -> &[usize] {
         self.member_access_indices
             .get(&crate::atom::atom(name))

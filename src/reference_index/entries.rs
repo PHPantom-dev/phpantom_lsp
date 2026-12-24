@@ -34,7 +34,7 @@ impl Backend {
         }
 
         let mut entries: Vec<(ReferenceIndexKey, bool)> = Vec::new();
-        for span in &symbol_map.spans {
+        for span in symbol_map.spans.iter().chain(&symbol_map.invocations) {
             let is_declaration = matches!(
                 &span.kind,
                 SymbolKind::ClassDeclaration { .. }

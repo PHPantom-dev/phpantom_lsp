@@ -4421,6 +4421,57 @@ async fn test_this_method_references_excludes_unrelated() {
     );
 }
 
+/// The text each reference to `needle` in `source` covers, in order.
+async fn texts_referring_to(source: &str, needle: &str) -> Vec<String> {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    open_php(&backend, &uri, source).await;
+    let (line, character) = line_char_of(source, needle);
+    references_at(&backend, &uri, line, character, false)
+        .await
+        .iter()
+        .map(|found| {
+            assert_eq!(found.range.start.line, found.range.end.line);
+            let line = source.lines().nth(found.range.start.line as usize).unwrap();
+            line[found.range.start.character as usize..found.range.end.character as usize]
+                .to_string()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn calling_an_object_is_a_reference_to_its_invoke() {
+    let source = r#"<?php
+class Charge {
+    public function __invoke(int $n): int { return $n; }
+}
+class Job {
+    public function __construct(private Charge $charge) {}
+    public function run(Charge $do, Closure $other): int {
+        $other(1);
+        $make = $do(...);
+        return $do(1) + ($this->charge)(2) + $do->__invoke(3) + (new Charge)(4);
+    }
+}
+"#;
+    let calls = ["$do", "$do", "($this->charge)", "__invoke", "(new Charge)"];
+    assert_eq!(texts_referring_to(source, "__invoke(int").await, calls);
+    assert_eq!(texts_referring_to(source, "__invoke(3)").await, calls);
+    assert_eq!(
+        texts_referring_to(source, "$do(1)").await,
+        ["$do", "$do", "$do"],
+        "the variable that is called is still the variable"
+    );
+}
+
+/// The value may as well be a closure.
+#[tokio::test]
+async fn a_called_value_of_no_known_class_is_no_reference_to_an_invoke() {
+    let source =
+        "<?php\nfunction f($any, Closure $show): void { $any->__invoke(1); $any(2); $show(3); }\n";
+    assert_eq!(texts_referring_to(source, "__invoke").await, ["__invoke"]);
+}
+
 // ─── PHPDoc @property and @method References ────────────────────────────────
 
 #[tokio::test]

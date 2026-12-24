@@ -273,7 +273,7 @@ impl Backend {
                 if let Some(warm) = warm {
                     let mut matches = Vec::new();
                     for span_index in span_indices {
-                        let span = &symbol_map.spans[span_index];
+                        let span = symbol_map.access(span_index);
                         let SymbolKind::MemberAccess { member_name, .. } = &span.kind else {
                             continue;
                         };
@@ -332,7 +332,7 @@ impl Backend {
 
                 let mut matches = Vec::new();
                 for span_index in span_indices {
-                    let span = &symbol_map.spans[span_index];
+                    let span = symbol_map.access(span_index);
                     let SymbolKind::MemberAccess {
                         member_name,
                         is_static,
@@ -345,6 +345,7 @@ impl Backend {
                         continue;
                     };
 
+                    let is_invocation = symbol_map.is_invocation(span_index);
                     let resolved = resolved_file
                         .as_ref()
                         .and_then(|resolved| resolved.resolved_access(span_index));
@@ -365,7 +366,7 @@ impl Backend {
                             if !subject_fqns.iter().any(|fqn| hierarchy.contains(self, fqn)) {
                                 continue;
                             }
-                        } else if query.is_static != *is_static {
+                        } else if is_invocation || query.is_static != *is_static {
                             continue;
                         }
 
@@ -482,7 +483,7 @@ impl Backend {
                         .member_access_indices(target_member)
                         .iter()
                         .any(|&idx| {
-                            let span = &symbol_map.spans[idx];
+                            let span = symbol_map.access(idx);
                             match &span.kind {
                                 SymbolKind::MemberAccess { is_static, .. } => {
                                     (hierarchy.is_some() || *is_static == target_is_static)
@@ -625,8 +626,9 @@ impl Backend {
     /// `$x->method()` makes common names such as `find` unusably noisy in
     /// large projects.
     ///
-    /// Without one, every access of the right static-ness matches.  An
-    /// access of a kind the searched member's does not admit never does.
+    /// Without one, every access of the right static-ness matches, except
+    /// the calls of a value, which may as well be of a closure.  An access of
+    /// a kind the searched member's does not admit never does.
     fn push_member_access_matches(
         &self,
         file: &CandidateFile<'_>,
@@ -651,11 +653,14 @@ impl Backend {
 
         let Some(hierarchy) = hierarchy else {
             for &span_index in access_indices {
-                let span = &symbol_map.spans[span_index];
+                let span = symbol_map.access(span_index);
                 let SymbolKind::MemberAccess { is_static, .. } = &span.kind else {
                     continue;
                 };
-                if *is_static != target_is_static || !target_kind.admits_access(span) {
+                if *is_static != target_is_static
+                    || !target_kind.admits_access(span)
+                    || symbol_map.is_invocation(span_index)
+                {
                     continue;
                 }
                 let Some(location) = file.location(span.start, span.end) else {
@@ -673,7 +678,7 @@ impl Backend {
             return;
         };
         for &span_index in access_indices {
-            if !target_kind.admits_access(&symbol_map.spans[span_index]) {
+            if !target_kind.admits_access(symbol_map.access(span_index)) {
                 continue;
             }
             let Some((range, targets)) = resolved.resolved_access(span_index) else {
