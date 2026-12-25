@@ -415,12 +415,12 @@ impl Backend {
                     None if *is_fqn => name.to_string(),
                     None => self.file_context(uri).resolve_name_at(name, span_start),
                 };
-                self.find_class_references(&fqn, include_declaration)
+                self.find_class_references(&fqn, include_declaration, mode)
             }
             SymbolKind::ClassDeclaration { name } => {
                 let ctx = self.file_context(uri);
                 let fqn = build_fqn(name, ctx.namespace_at(span_start).as_deref());
-                self.find_class_references(&fqn, include_declaration)
+                self.find_class_references(&fqn, include_declaration, mode)
             }
             SymbolKind::MemberAccess {
                 subject_text,
@@ -625,7 +625,7 @@ impl Backend {
                 if let Some(fqn) =
                     crate::class_lookup::resolve_class_keyword(keyword, current_class)
                 {
-                    self.find_class_references(&fqn, include_declaration)
+                    self.find_class_references(&fqn, include_declaration, mode)
                 } else {
                     Vec::new()
                 }

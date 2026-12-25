@@ -31,6 +31,8 @@ impl Backend {
 
         let candidate_keys = class_candidate_keys(target, target_short);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&candidate_keys);
+        // After the snapshot, which waits for the index that finds an alias.
+        let alias = self.global_alias_of(target);
 
         let mut found: Vec<(Atom, String)> = Vec::new();
 
@@ -78,7 +80,7 @@ impl Backend {
                 // Re-resolving it would prefix the test's own namespace and
                 // produce `App\Tests\App\Calculator`.
                 let resolved = fqn_resolver.fqn(name, *is_fqn, span.start);
-                if !class_names_match(strip_fqn_prefix(&resolved), target, target_short) {
+                if !class_names_match(strip_fqn_prefix(&resolved), target, alias) {
                     continue;
                 }
 

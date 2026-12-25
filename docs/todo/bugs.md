@@ -82,7 +82,22 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1180. References leave out most uses of a class alias
+
+**Impact: Low · Complexity: Low**
+
+After `class_alias(App\Order::class, 'Sale')`, Find References on
+`App\Order` does not list `new \Sale()`. Only a global alias with the short
+name of its class is looked for (`global_alias_of` in
+`src/references/classes.rs`), so an alias with another short name, or one
+inside a namespace, is missed.
+
+Find References on a constructor matches the class's own name alone, so it
+leaves out `new \Order()` even for `class_alias(App\Order::class, 'Order')`.
+
+The search has to know every alias of the class it looks for, add their names
+to the candidate keys, and match them in both searches. A rename must keep
+leaving them alone.
 
 ## Code actions
 

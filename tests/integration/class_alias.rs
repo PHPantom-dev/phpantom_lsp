@@ -1,11 +1,13 @@
 //! A name `class_alias()` gives a class reads as that class in every
-//! feature: completion, hover, go-to-definition and diagnostics.
+//! feature: completion, hover, go-to-definition, references and diagnostics.
 
 use crate::common::{
-    complete_at, complete_labels_at, create_test_backend, goto_definition_at, hover_text_at,
-    open_php, write_file_at,
+    apply_edits, complete_at, complete_labels_at, create_test_backend, edits_for_uri,
+    find_references, goto_definition_at, hover_text_at, open_php, rename, rename_result,
+    write_file_at,
 };
 use std::path::Path;
+use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const URL_FILE: &str = concat!(
@@ -146,6 +148,74 @@ async fn hover_and_definition_on_an_alias_show_the_class_it_names() {
     };
     assert_eq!(location.uri, url_uri);
     assert_eq!(location.range.start.line, 3, "{location:?}");
+}
+
+/// A rename changes the class the alias names, and the alias keeps its own
+/// name, which the string that declares it still gives.
+#[tokio::test]
+async fn an_alias_with_the_short_name_of_its_class_is_a_reference_and_is_not_renamed() {
+    let backend = create_test_backend();
+    let class = Uri::parse("file:///src/Order.php").unwrap();
+    let declaration =
+        "<?php\nnamespace App;\nclass Order {}\nclass_alias(Order::class, 'Order');\n";
+    let shop = Uri::parse("file:///shop.php").unwrap();
+    let usage = "<?php\n$old = new Order();\n$new = new \\App\\Order();\n";
+    open_php(&backend, &class, declaration).await;
+    open_php(&backend, &shop, usage).await;
+
+    let lines: Vec<(String, u32)> = find_references(&backend, &class, Position::new(2, 6), false)
+        .await
+        .iter()
+        .map(|found| (found.uri.to_string(), found.range.start.line))
+        .collect();
+    assert_eq!(
+        lines,
+        [(&shop, 1), (&shop, 2), (&class, 3)].map(|(uri, line)| (uri.to_string(), line))
+    );
+
+    let edit = rename(&backend, &class, 2, 6, "Sale").await.unwrap();
+    assert_eq!(
+        apply_edits(usage, &edits_for_uri(&edit, &shop)),
+        usage.replace("App\\Order", "App\\Sale")
+    );
+    assert_eq!(
+        apply_edits(declaration, &edits_for_uri(&edit, &class)),
+        "<?php\nnamespace App;\nclass Sale {}\nclass_alias(Sale::class, 'Order');\n"
+    );
+}
+
+/// Rewriting the uses of an alias would leave the string that declares it
+/// behind, so neither the prompt nor the rename is offered there.
+#[tokio::test]
+async fn a_class_is_not_renamed_from_its_alias() {
+    for alias in ["Order", "Purchase"] {
+        let backend = create_test_backend();
+        let class = Uri::parse("file:///src/Order.php").unwrap();
+        let declaration = format!(
+            "<?php\nnamespace App;\nclass Order {{}}\nclass_alias(Order::class, '{alias}');\n"
+        );
+        let shop = Uri::parse("file:///shop.php").unwrap();
+        let usage = format!("<?php\n$old = new {alias}();\n$new = new \\App\\Order();\n");
+        open_php(&backend, &class, &declaration).await;
+        open_php(&backend, &shop, &usage).await;
+
+        let refusal = format!(
+            "`{alias}` is an alias of `App\\Order`, so it cannot be renamed here. \
+             Rename `App\\Order` instead."
+        );
+        let prompt = TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri: shop.clone() },
+            position: Position::new(1, 12),
+        };
+        let prompted = backend.prepare_rename(prompt).await.unwrap_err();
+        assert_eq!(prompted.message, refusal);
+        assert_eq!(
+            rename_result(&backend, &shop, 1, 12, "Sale").await,
+            Err(refusal)
+        );
+        // The class itself is still renamed from a use of its own name.
+        assert!(rename(&backend, &shop, 2, 18, "Sale").await.is_some());
+    }
 }
 
 #[tokio::test]

@@ -1387,6 +1387,47 @@ class Bar {
     );
 }
 
+/// A class of the global namespace is another class than the one a namespace
+/// declares under the same short name, whether the project declares it or not.
+#[test]
+fn class_references_leave_the_global_namesake_out() {
+    for backend in [create_test_backend(), create_test_backend_with_full_stubs()] {
+        let moment = "file:///src/Support/DateTime.php";
+        let declaration = "<?php\nnamespace App\\Support;\nclass DateTime extends \\DateTime {}\n";
+        let invoice = "file:///src/Invoice.php";
+        let usage = r#"<?php
+namespace App;
+use App\Support\DateTime as Moment;
+use DateTime;
+class Invoice {
+    /** @param Moment $due */
+    public function due($due): Moment { return new Moment(); }
+    /** @param DateTime $sent */
+    public function sent($sent): \DateTime { return new DateTime(); }
+}
+"#;
+        open_file(&backend, moment, declaration);
+        open_file(&backend, invoice, usage);
+        let lines = |uri: &str, content: &str, line, character| -> Vec<(String, u32)> {
+            backend
+                .find_references(uri, content, Position { line, character }, false)
+                .unwrap_or_default()
+                .iter()
+                .map(|found| (found.uri.to_string(), found.range.start.line))
+                .collect()
+        };
+        assert_eq!(
+            lines(moment, declaration, 2, 6),
+            [2, 5, 6, 6].map(|line| (invoice.to_string(), line))
+        );
+        let mut global = [3, 7, 8, 8]
+            .map(|line| (invoice.to_string(), line))
+            .to_vec();
+        global.push((moment.to_string(), 2));
+        assert_eq!(lines(invoice, usage, 3, 4), global);
+    }
+}
+
 // ─── Docblock type references ───────────────────────────────────────────────
 
 #[test]

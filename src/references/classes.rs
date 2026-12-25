@@ -22,15 +22,21 @@ impl Backend {
     /// Find all references to a class/interface/trait/enum across all files.
     ///
     /// Matches `ClassReference` spans whose resolved FQN equals `target_fqn`,
-    /// and optionally `ClassDeclaration` spans at the declaration site.
+    /// and optionally `ClassDeclaration` spans at the declaration site.  The
+    /// uses of its [global alias](Self::global_alias_of) are references too,
+    /// but not for a rename, which leaves the alias with its name.
     pub(crate) fn find_class_references(
         &self,
         target_fqn: &str,
         include_declaration: bool,
+        mode: ReferenceSearchMode,
     ) -> Vec<Location> {
         // Normalise: strip leading backslash if present.
         let target = strip_fqn_prefix(target_fqn);
         let target_short = crate::util::short_name(target);
+        let alias = (mode == ReferenceSearchMode::References)
+            .then(|| self.global_alias_of(target))
+            .flatten();
 
         let candidate_keys = class_candidate_keys(target, target_short);
         self.scan_reference_candidates(
@@ -55,7 +61,7 @@ impl Backend {
                             true
                         } else {
                             let resolved = fqn_resolver.fqn(name, false, span.start);
-                            class_names_match(strip_fqn_prefix(&resolved), target, target_short)
+                            class_names_match(strip_fqn_prefix(&resolved), target, alias)
                         }
                     }
                     SymbolKind::ClassDeclaration { name } => {
@@ -80,7 +86,7 @@ impl Backend {
                         } => {
                             let resolved =
                                 fqn_resolver.class_fqn(name, *is_fqn, *context, span.start);
-                            class_names_match(strip_fqn_prefix(&resolved), target, target_short)
+                            class_names_match(strip_fqn_prefix(&resolved), target, alias)
                         }
                         SymbolKind::ClassDeclaration { name } if include_declaration => {
                             if !name.eq_ignore_ascii_case(target_short) {
@@ -90,7 +96,7 @@ impl Backend {
                                     name,
                                     fqn_resolver.namespace_at(span.start).as_deref(),
                                 );
-                                class_names_match(&fqn, target, target_short)
+                                class_names_match(&fqn, target, alias)
                             }
                         }
                         SymbolKind::SelfStaticParent(ssp_kind)
@@ -99,7 +105,7 @@ impl Backend {
                             if let Some(fqn) =
                                 self.resolve_keyword_to_fqn(ssp_kind, file.uri(), span.start)
                             {
-                                class_names_match(&fqn, target, target_short)
+                                class_names_match(&fqn, target, alias)
                             } else {
                                 false
                             }
@@ -113,6 +119,18 @@ impl Backend {
                 }
             },
         )
+    }
+
+    /// The short name of the namespaced class `target`, when a class alias
+    /// gives the class that name in the global namespace, as Laravel does
+    /// with its facades.
+    pub(super) fn global_alias_of<'a>(&self, target: &'a str) -> Option<&'a str> {
+        let short = crate::util::short_name(target);
+        (short.len() < target.len()
+            && self
+                .find_or_load_class(short)
+                .is_some_and(|class| class.fqn().eq_ignore_ascii_case(target)))
+        .then_some(short)
     }
 
     /// Find all references to a constructor (`__construct`).
