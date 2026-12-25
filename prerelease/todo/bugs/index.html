@@ -1022,23 +1022,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Code actions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1176. An import with no <code>;</code> yet swallows the code below it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1690,23 +1673,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Code actions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1176. An import with no <code>;</code> yet swallows the code below it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1811,27 +1777,7 @@ name it writes, so its edge sits under <code>Sale</code>, where a walk down from
 <code>App\Order</code> never looks. Which class the alias names can be learned after the
 subclass is indexed, and can change, so the edge has to follow the alias.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<h3 id="b1176-an-import-with-no-yet-swallows-the-code-below-it">B1176. An import with no <code>;</code> yet swallows the code below it<a class="headerlink" href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<p><code>scan_use_statements</code> (<code>src/diagnostics/use_statements.rs</code>) follows a
-<code>use</code> until the next line with a <code>;</code>, whatever comes in between. While an
-import is still missing its <code>;</code>, the scan takes the next import, or the
-start of the class below, as part of it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">use App\Models\Order</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">class OrderController</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">{</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    private int $total = 0;</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>"Import class" for a name that sorts after <code>Order</code> then writes the new
-<code>use</code> inside the class. Namespace rename and import aliasing read the same
-scan.</p>
-<p><strong>Fix:</strong> end an unterminated import at the end of its own text: stop
-following it at a line that cannot continue an import list (a blank line
-followed by a declaration, another <code>use</code>, any other statement). Imports
-that wrap over several lines, with or without a group, have to keep
-working.</p>
+<p>No outstanding items.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
