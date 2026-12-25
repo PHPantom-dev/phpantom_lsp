@@ -954,10 +954,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1179-a-string-key-table-built-while-one-of-its-files-changes-is-kept-without-the-change" class="md-nav__link">
+  <a href="#b1182-a-string-key-table-built-while-an-edited-file-is-parsed-is-kept-with-the-old-classes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1179. A string-key table built while one of its files changes is kept without the change
+        B1182. A string-key table built while an edited file is parsed is kept with the old classes
       </span>
     </span>
   </a>
@@ -1656,10 +1656,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1179-a-string-key-table-built-while-one-of-its-files-changes-is-kept-without-the-change" class="md-nav__link">
+  <a href="#b1182-a-string-key-table-built-while-an-edited-file-is-parsed-is-kept-with-the-old-classes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1179. A string-key table built while one of its files changes is kept without the change
+        B1182. A string-key table built while an edited file is parsed is kept with the old classes
       </span>
     </span>
   </a>
@@ -1859,21 +1859,20 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
-<h3 id="b1179-a-string-key-table-built-while-one-of-its-files-changes-is-kept-without-the-change">B1179. A string-key table built while one of its files changes is kept without the change<a class="headerlink" href="#b1179-a-string-key-table-built-while-one-of-its-files-changes-is-kept-without-the-change" title="Permanent link">&para;</a></h3>
+<h3 id="b1182-a-string-key-table-built-while-an-edited-file-is-parsed-is-kept-with-the-old-classes">B1182. A string-key table built while an edited file is parsed is kept with the old classes<a class="headerlink" href="#b1182-a-string-key-table-built-while-an-edited-file-is-parsed-is-kept-with-the-old-classes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p><code>cached_laravel_enumeration</code> stores whatever its build returned. When a
-file the build already read changes before the build is stored, the edit
-clears an empty slot, and the stale table is then kept until the next edit
-that drops it. This affects config keys and trees, view names and roots,
-translations, gate abilities, validation rules and the rest. The rate
-limiters have it for the drops that do not go through
-<code>LaravelStringKeyCache::forget_routes</code> or name a file the catalog read:
-<code>forget_laravel_class_catalogs</code>, the provider list files, and a new file
-that registers a limiter. Found by reading the code, not reproduced.</p>
-<p>The route table is already covered: <code>cached_route_enumeration</code> compares a
-drop count taken before the build and checks the files edited meanwhile.
-The other tables need the same with a count of their own each, so that an
-edit to one table's files does not throw away the builds of all.</p>
+<p><code>invalidate_for_uri</code> drops the tables before the edited file is parsed. A
+table built after that drop, but before the parse is published, reads the
+classes of the previous parse and is kept until the next edit that drops it.
+This affects the tables read from parsed classes: gate abilities (policy
+methods, and <code>Gate::define()</code> through the gate index that
+<code>refresh_laravel_gates</code> updates last) and discovered event listeners. A
+component class or rule file that changed on disk has the same gap between
+<code>clear_file_maps</code> and its new parse. Found by reading the code, not
+reproduced.</p>
+<p>The routes are covered: <code>forget_routes_read_before</code> drops them again when
+the batch is published. The others need the same, without a class the build
+itself loads lazily counting as a change to it.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
