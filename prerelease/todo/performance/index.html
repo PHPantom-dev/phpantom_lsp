@@ -1108,17 +1108,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p115-analyze-reads-every-files-symbols-once-per-blade-template" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P115. <code>analyze</code> reads every file's symbols once per Blade template
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1439,17 +1428,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#p115-analyze-reads-every-files-symbols-once-per-blade-template" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P115. <code>analyze</code> reads every file's symbols once per Blade template
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1600,26 +1578,6 @@ against that bar.</p>
 </tr>
 </tbody>
 </table>
-<hr />
-<h2 id="p115-analyze-reads-every-files-symbols-once-per-blade-template">P115. <code>analyze</code> reads every file's symbols once per Blade template<a class="headerlink" href="#p115-analyze-reads-every-files-symbols-once-per-blade-template" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<p>Checking the variables a Blade template is given asks which component class
-renders it (<code>render_backing_class</code> in <code>src/blade/backing_class.rs</code>, reached
-through <code>blade_backing_class_vars</code> from the template's call-site
-diagnostics). The editor narrows the files to read with the reference
-index, but <code>analyze</code> runs without one (<code>Backend::new_headless</code> sets
-<code>skip_reference_index</code>), so <code>reference_candidate_uris_for_keys</code> answers
-<code>None</code> and every user file's spans are read, and its URI copied, once per
-template.</p>
-<p>On a Laravel application of about 6,600 analysed files and 1,160 templates
-(release build, 2026-12-24), 29% of the stacks sampled from the diagnostic
-workers were in this scan, and 33% in 1.1.0, so it is the largest single
-cost of the diagnose phase in both.</p>
-<p><strong>Direction:</strong> the view names the project's code renders are known once
-every file is parsed. Collect them once, the way <code>view_caller_snapshot</code>
-builds its <code>local_candidates</code> when there is no reference index, and look a
-template's names up there. The collection has to follow edits wherever
-the reference index is off.</p>
 <hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
