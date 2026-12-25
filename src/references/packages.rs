@@ -27,7 +27,7 @@ use super::*;
 use crate::HashMap;
 use crate::atom::{Atom, atom};
 use crate::classmap_scanner::IndexFilters;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 
 /// The files of each package root a search has read, with a filter of the
 /// words each file contains.
@@ -174,13 +174,17 @@ pub(super) struct PackageParsesGuard<'a>(&'a Backend);
 
 impl Drop for PackageParsesGuard<'_> {
     fn drop(&mut self) {
-        // Held to the end, so a search that starts now finds none of the
-        // files this lets go of.
         let mut parses = self.0.package_parses.inner.lock();
         parses.searches -= 1;
-        if parses.searches == 0 {
-            self.0
-                .release_package_files(&std::mem::take(&mut parses.uris));
+        // Each file goes with the count locked, so no search can start
+        // while its state is half gone.  One that wants to start gets its
+        // turn between two files, and the rest stay for it to read and let
+        // go of.
+        while parses.searches == 0
+            && let Some(uri) = parses.uris.pop()
+        {
+            self.0.release_package_file(&uri);
+            MutexGuard::bump(&mut parses);
         }
     }
 }
@@ -572,15 +576,19 @@ impl Backend {
             return maps;
         }
 
+        // Recorded before they are parsed, so that a panic on the way leaves
+        // none of them published for good.
+        self.package_parses
+            .inner
+            .lock()
+            .uris
+            .extend(unparsed.iter().map(|(uri, _)| uri.clone()));
         self.parse_paths_parallel_awake(&unparsed);
-        let mut parsed = Vec::with_capacity(unparsed.len());
         for (uri, _) in unparsed {
             if let Some(map) = published(&uri) {
-                maps.push((uri.clone(), map));
-                parsed.push(uri);
+                maps.push((uri, map));
             }
         }
-        self.package_parses.inner.lock().uris.extend(parsed);
         maps
     }
 
@@ -591,21 +599,22 @@ impl Backend {
         PackageParsesGuard(self)
     }
 
-    /// Let go of the package files searches parsed, the way the workspace
+    /// Let go of a package file a search parsed, the way the workspace
     /// index lets go of an installed package's files (see
     /// [`Self::put_to_sleep`]): one the editor has opened since, or that
     /// declares a name a framework index reads its symbol map for, stays.
-    fn release_package_files(&self, uris: &[String]) {
-        for uri in uris {
-            self.with_parse_lock(uri, || {
-                if self.open_files.read().contains_key(uri.as_str()) || self.is_declaring_uri(uri) {
-                    return;
-                }
-                self.files.write().remove(uri.as_str());
-                self.evict_typed_receiver_spans(uri);
-                self.evict_reference_index_uri(uri);
-            });
-        }
+    ///
+    /// Runs with [`PackageParses`] locked and takes the file's parse lock,
+    /// so nothing may start a search while it holds a parse lock.
+    fn release_package_file(&self, uri: &str) {
+        self.with_parse_lock(uri, || {
+            if self.open_files.read().contains_key(uri) || self.is_declaring_uri(uri) {
+                return;
+            }
+            self.files.write().remove(uri);
+            self.evict_typed_receiver_spans(uri);
+            self.evict_reference_index_uri(uri);
+        });
     }
 }
 
@@ -699,6 +708,31 @@ mod tests {
 
         search();
         assert!(!queue_is_parsed());
+
+        let running = backend.keep_package_parses();
+        search();
+        let buffer = Arc::new(QUEUE.to_string());
+        backend.open_files.write().insert(queue.clone(), buffer);
+        drop(running);
+        assert!(queue_is_parsed(), "the editor has opened it since");
+    }
+
+    /// Searches that start while another one lets go of its files, over and
+    /// over, each find everything and leave nothing parsed behind.
+    #[tokio::test]
+    async fn overlapping_package_searches_each_find_every_reference() {
+        const SEARCHES: usize = 200;
+        let (dir, backend) = mail_project().await;
+        let mailer = mail_uri(&dir, "Mailer.php");
+        let found =
+            crate::parallel::map_indexed_with_threads("test-search", SEARCHES, Some(4), |_, _| {
+                let found = backend.find_references(&mailer, MAILER, SEND, false);
+                Some(found.map_or(0, |found| found.len()))
+            });
+        assert_eq!(found.len(), SEARCHES);
+        assert!(found.iter().all(|&(_, count)| count == 1), "{found:?}");
+        let queue = mail_uri(&dir, "Queue.php");
+        assert!(backend.published_symbol_map(&queue).is_none());
     }
 
     #[test]
