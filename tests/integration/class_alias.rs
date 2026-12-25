@@ -3,9 +3,11 @@
 
 use crate::common::{
     apply_edits, complete_at, complete_labels_at, create_test_backend, edits_for_uri,
-    find_references, goto_definition_at, hover_text_at, open_php, rename, write_file_at,
+    find_references, goto_definition_at, hover_text_at, open_php, rename, rename_result,
+    write_file_at,
 };
 use std::path::Path;
+use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const URL_FILE: &str = concat!(
@@ -180,6 +182,40 @@ async fn an_alias_with_the_short_name_of_its_class_is_a_reference_and_is_not_ren
         apply_edits(declaration, &edits_for_uri(&edit, &class)),
         "<?php\nnamespace App;\nclass Sale {}\nclass_alias(Sale::class, 'Order');\n"
     );
+}
+
+/// Rewriting the uses of an alias would leave the string that declares it
+/// behind, so neither the prompt nor the rename is offered there.
+#[tokio::test]
+async fn a_class_is_not_renamed_from_its_alias() {
+    for alias in ["Order", "Purchase"] {
+        let backend = create_test_backend();
+        let class = Uri::parse("file:///src/Order.php").unwrap();
+        let declaration = format!(
+            "<?php\nnamespace App;\nclass Order {{}}\nclass_alias(Order::class, '{alias}');\n"
+        );
+        let shop = Uri::parse("file:///shop.php").unwrap();
+        let usage = format!("<?php\n$old = new {alias}();\n$new = new \\App\\Order();\n");
+        open_php(&backend, &class, &declaration).await;
+        open_php(&backend, &shop, &usage).await;
+
+        let refusal = format!(
+            "`{alias}` is an alias of `App\\Order`, so it cannot be renamed here. \
+             Rename `App\\Order` instead."
+        );
+        let prompt = TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri: shop.clone() },
+            position: Position::new(1, 12),
+        };
+        let prompted = backend.prepare_rename(prompt).await.unwrap_err();
+        assert_eq!(prompted.message, refusal);
+        assert_eq!(
+            rename_result(&backend, &shop, 1, 12, "Sale").await,
+            Err(refusal)
+        );
+        // The class itself is still renamed from a use of its own name.
+        assert!(rename(&backend, &shop, 2, 18, "Sale").await.is_some());
+    }
 }
 
 #[tokio::test]

@@ -28,10 +28,11 @@ impl Backend {
     pub(crate) fn find_covering_test_classes(&self, target_fqn: &str) -> Vec<(Atom, String)> {
         let target = strip_fqn_prefix(target_fqn);
         let target_short = crate::util::short_name(target);
-        let alias = self.global_alias_of(target);
 
         let candidate_keys = class_candidate_keys(target, target_short);
         let snapshot = self.user_file_symbol_maps_for_reference_keys(&candidate_keys);
+        // After the snapshot, which waits for the index that finds an alias.
+        let alias = self.global_alias_of(target);
 
         let mut found: Vec<(Atom, String)> = Vec::new();
 

@@ -119,6 +119,12 @@ impl Backend {
         let Some((span, response)) = self.prepare_rename_response(uri, content, position) else {
             return Ok(None);
         };
+        if let Some(refusal) = self
+            .resolve_class_rename_fqn(&span.kind, uri, span.start)
+            .and_then(|fqn| self.class_alias_rename_refusal(&fqn))
+        {
+            return Err(refusal);
+        }
         if let Some(refusal) = self.contract_rename_refusal(uri, content, &span) {
             return Err(refusal);
         }
@@ -233,6 +239,19 @@ impl Backend {
                 "Renaming this method would leave `{class}` without `{contract}`, \
                  which it has to implement. `{contract}` is declared outside the project, \
                  so it cannot be renamed."
+            )
+        })
+    }
+
+    /// Why a class cannot be renamed through `fqn`, when that is a name
+    /// `class_alias()` or a framework gives it: the string that declares the
+    /// alias would keep the old name, and the uses would name no class.
+    fn class_alias_rename_refusal(&self, fqn: &str) -> Option<String> {
+        let class = self.find_or_load_class(fqn)?.fqn();
+        (!class.eq_ignore_ascii_case(fqn)).then(|| {
+            format!(
+                "`{fqn}` is an alias of `{class}`, so it cannot be renamed here. \
+                 Rename `{class}` instead."
             )
         })
     }
@@ -388,6 +407,12 @@ impl Backend {
         }
 
         let class_rename_fqn = self.resolve_class_rename_fqn(&span.kind, uri, span.start);
+        if let Some(refusal) = class_rename_fqn
+            .as_deref()
+            .and_then(|fqn| self.class_alias_rename_refusal(fqn))
+        {
+            return Err(refusal);
+        }
 
         // Direct resource APIs spell only the child name while generic config
         // calls spell its full dotted key. Until Laravel string-key rename is
