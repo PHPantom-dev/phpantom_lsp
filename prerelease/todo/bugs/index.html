@@ -1005,6 +1005,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Code actions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1176. An import with no <code>;</code> yet swallows the code below it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1015,6 +1032,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Workspace indexing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1177-a-class-changed-on-disk-can-keep-resolving-to-its-old-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1177. A class changed on disk can keep resolving to its old version
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1639,6 +1673,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Code actions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1176. An import with no <code>;</code> yet swallows the code below it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1649,6 +1700,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Workspace indexing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1177-a-class-changed-on-disk-can-keep-resolving-to-its-old-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1177. A class changed on disk can keep resolving to its old version
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1733,9 +1801,43 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1176-an-import-with-no-yet-swallows-the-code-below-it">B1176. An import with no <code>;</code> yet swallows the code below it<a class="headerlink" href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<p><code>scan_use_statements</code> (<code>src/diagnostics/use_statements.rs</code>) follows a
+<code>use</code> until the next line with a <code>;</code>, whatever comes in between. While an
+import is still missing its <code>;</code>, the scan takes the next import, or the
+start of the class below, as part of it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">use App\Models\Order</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">class OrderController</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">{</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    private int $total = 0;</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
+</code></pre></div>
+<p>"Import class" for a name that sorts after <code>Order</code> then writes the new
+<code>use</code> inside the class. Namespace rename and import aliasing read the same
+scan.</p>
+<p><strong>Fix:</strong> end an unterminated import at the end of its own text: stop
+following it at a line that cannot continue an import list (a blank line
+followed by a declaration, another <code>use</code>, any other statement). Imports
+that wrap over several lines, with or without a group, have to keep
+working.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1177-a-class-changed-on-disk-can-keep-resolving-to-its-old-version">B1177. A class changed on disk can keep resolving to its old version<a class="headerlink" href="#b1177-a-class-changed-on-disk-can-keep-resolving-to-its-old-version" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>After <code>workspace/didChangeWatchedFiles</code> reports a changed file, a lookup
+of one of its classes sometimes still answers from the version before the
+change, and a member the new version adds is not found.
+<code>definition_codeception::rebuilt_actor_actions_are_read_again</code> shows it:
+run repeatedly with 48 copies at a time, 9 of 1,500 runs found no
+definition for the new method of the rebuilt trait.</p>
+<p>The likely cause, not confirmed yet: <code>reindex_files_batch</code> drops the
+file's parse and the caches built from it, but does not reach work
+already running on another thread, such as the diagnostics of an open
+file. A parse that read the old text, or a class merged from the old
+trait, is then published after the drop, and nothing drops it again.</p>
+<p><strong>Fix:</strong> confirm which of the two is published late, then discard a
+result that was started before the drop.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 

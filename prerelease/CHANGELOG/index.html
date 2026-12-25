@@ -8269,6 +8269,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h4 id="imports">Imports<a class="headerlink" href="#imports" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong>Imports of a file with a syntax error are left alone.</strong> "Remove all unused imports" and <code>fix --rule unused_import</code> deleted an import that only the broken part of a file uses, such as the type of a parameter that has no name yet, and "Sort use statements" moved imports into the class when the last one had no <code>;</code> yet. <code>fix</code> lists the files it skipped for this. Contributed by @whallysson.</li>
+<li><strong>Organizing imports on save reads the last edit.</strong> Changing the type of a parameter and saving at once could remove the import of the new type and keep the import of the old one. Contributed by @whallysson.</li>
 <li><strong>Importing a class after a multi-line group import.</strong> Adding an import to a file that has a <code>use App\Enums\{ … };</code> written over several lines now places it after the closing <code>};</code> instead of inside the braces. Contributed by @eric-hansen.</li>
 <li><strong><code>@var $item Item</code> with the variable first keeps its import.</strong> The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.</li>
 <li><strong>Class completion imports classes from namespaces below the file's.</strong> Completing a class from <code>App\Deep</code> in a file in <code>namespace App</code> adds its <code>use</code> statement instead of inserting a short name that points at <code>App\</code> instead.</li>
