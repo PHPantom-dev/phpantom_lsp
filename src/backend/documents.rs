@@ -280,6 +280,14 @@ impl Backend {
             self.refresh_resource_symbol_index(uri);
             return;
         }
+        let Some(path) = self.workspace_index_path(uri) else {
+            let tempest = self.affects_tempest_inference(uri);
+            self.let_go_of_closed_file(uri);
+            if tempest || self.affects_tempest_inference(uri) {
+                self.refresh_tempest_inference_after_edit(uri);
+            }
+            return;
+        };
         // Under the parse lock an edit's parse holds, so the parse of a
         // buffer edited just before closing it cannot publish over this
         // one, and a reopen parses after this one or makes it skip.
@@ -290,10 +298,7 @@ impl Backend {
                 return false;
             }
             let tempest = self.affects_tempest_inference(uri);
-            let content = self
-                .workspace_index_path(uri)
-                .and_then(|path| crate::util::read_php_source(&path));
-            match content {
+            match crate::util::read_php_source(&path) {
                 Some(content) => {
                     self.update_ast(uri, &content);
                 }

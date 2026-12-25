@@ -156,7 +156,8 @@ impl PackageScope {
 ///
 /// They are published for as long as any search runs, not only the one
 /// that parsed them: another one finds them published, reads their state
-/// too, and would lose the matches in the files that went under it.
+/// too, and would lose the matches in the files that went under it.  A
+/// package file the editor closes meanwhile stays for the same reason.
 #[derive(Default)]
 pub(crate) struct PackageParses {
     inner: Mutex<PackageParsesInner>,
@@ -166,6 +167,9 @@ pub(crate) struct PackageParses {
 struct PackageParsesInner {
     searches: usize,
     uris: Vec<String>,
+    /// The files the editor closed while a search ran, see
+    /// [`Backend::let_go_of_closed_file`].
+    closed: Vec<String>,
 }
 
 /// Keeps the package files searches parsed until it is dropped; see
@@ -180,10 +184,14 @@ impl Drop for PackageParsesGuard<'_> {
         // while its state is half gone.  One that wants to start gets its
         // turn between two files, and the rest stay for it to read and let
         // go of.
-        while parses.searches == 0
-            && let Some(uri) = parses.uris.pop()
-        {
-            self.0.release_package_file(&uri);
+        while parses.searches == 0 {
+            if let Some(uri) = parses.uris.pop() {
+                self.0.release_package_file(&uri);
+            } else if let Some(uri) = parses.closed.pop() {
+                self.0.forget_file_unless_open(&uri);
+            } else {
+                break;
+            }
             MutexGuard::bump(&mut parses);
         }
     }
@@ -616,6 +624,51 @@ impl Backend {
             self.evict_reference_index_uri(uri);
         });
     }
+
+    /// Forget a file the workspace index does not cover, which the editor
+    /// has closed.  A running package search may still be reading it, so
+    /// then it is published as it is on disk and goes with the last search.
+    ///
+    /// Takes the lock of [`PackageParses`] and then the file's parse lock,
+    /// so the caller must hold no parse lock.
+    pub(crate) fn let_go_of_closed_file(&self, uri: &str) {
+        let mut parses = self.package_parses.inner.lock();
+        if parses.searches == 0 {
+            // With the count locked, so no search starts while the file's
+            // state is half gone.
+            self.forget_file_unless_open(uri);
+            return;
+        }
+        // Counts as a search until the file is parsed, so that the last one
+        // cannot let go of it before that and leave the parse behind.
+        parses.searches += 1;
+        parses.closed.push(uri.to_owned());
+        drop(parses);
+        let _parses = PackageParsesGuard(self);
+        self.with_parse_lock(uri, || {
+            if self.open_files.read().contains_key(uri) {
+                return;
+            }
+            let content =
+                crate::util::uri_to_path(uri).and_then(|path| crate::util::read_php_source(&path));
+            match content {
+                Some(content) => {
+                    self.update_ast(uri, &content);
+                }
+                None => self.forget_closed_file(uri),
+            }
+        });
+    }
+
+    /// [`Self::forget_closed_file`], unless the editor has the file open
+    /// again.
+    fn forget_file_unless_open(&self, uri: &str) {
+        self.with_parse_lock(uri, || {
+            if !self.open_files.read().contains_key(uri) {
+                self.forget_closed_file(uri);
+            }
+        });
+    }
 }
 
 /// Whether `content` spells `name` anywhere, in any ASCII casing: PHP's
@@ -641,7 +694,9 @@ fn spells_name(content: &[u8], name: &[u8]) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use tower_lsp_server::gen_lsp_types::Position;
+    use tower_lsp_server::gen_lsp_types::{
+        DidCloseTextDocumentParams, Position, TextDocumentIdentifier,
+    };
 
     use super::{WordFilter, name_word_hash, spells_name};
     use crate::Backend;
@@ -715,6 +770,55 @@ mod tests {
         backend.open_files.write().insert(queue.clone(), buffer);
         drop(running);
         assert!(queue_is_parsed(), "the editor has opened it since");
+    }
+
+    /// A search that found an open package file still reads its state after
+    /// the editor closes it, so the file stays, as it is on disk, until the
+    /// last search ends.
+    #[tokio::test]
+    async fn a_package_file_closed_during_a_search_stays_until_it_ends() {
+        let (dir, backend) = mail_project().await;
+        let queue = mail_uri(&dir, "Queue.php");
+        let edited = QUEUE.replace("class Queue", "// unsaved\nclass Queue");
+        let open = || {
+            let buffer = Arc::new(edited.clone());
+            backend.open_files.write().insert(queue.clone(), buffer);
+            backend.update_ast(&queue, &edited);
+        };
+        let close = || {
+            backend.on_did_close(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: queue.parse().unwrap(),
+                },
+            })
+        };
+        let is_parsed = || backend.published_symbol_map(&queue).is_some();
+
+        open();
+        close().await;
+        assert!(!is_parsed(), "no search is running");
+
+        open();
+        let running = backend.keep_package_parses();
+        close().await;
+        assert!(
+            backend.symbol_map_source(&queue, QUEUE).is_some(),
+            "the file is published as it is on disk"
+        );
+        assert_eq!(
+            backend.first_file_namespace(&queue).as_deref(),
+            Some("Acme")
+        );
+        drop(running);
+        assert!(!is_parsed());
+        assert!(!backend.parsed_uris.read().contains(&queue));
+
+        open();
+        let running = backend.keep_package_parses();
+        close().await;
+        open();
+        drop(running);
+        assert!(is_parsed(), "the editor has opened it again");
     }
 
     /// Searches that start while another one lets go of its files, over and
