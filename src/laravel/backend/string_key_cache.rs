@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::laravel::virtual_members::is_route_file_uri;
+
 /// The Laravel string keys (routes, config keys, views, translations,
 /// abilities, …) enumerated from the workspace, each built on first use
 /// and dropped again when an edit could change it.
@@ -19,6 +21,14 @@ pub(crate) struct LaravelStringKeyCache {
     /// `Arc` because both the name list and the parameter names of one route
     /// are read from it, and cloning the whole table per read would be waste.
     pub routes: Option<std::sync::Arc<crate::laravel::virtual_members::RouteDiscovery>>,
+    /// How many times what the route files declare was dropped, so that a
+    /// table whose build began before a drop is not kept after it.
+    pub route_drops: u64,
+    /// The files edited since the build of `routes` under way began.
+    /// `None` when no build is under way.
+    pub routes_edited: Option<Vec<String>>,
+    /// The same for the build of `rate_limiters`.
+    pub rate_limiters_edited: Option<Vec<String>>,
     /// The config keys `config/` declares, sorted, so a lookup is a binary
     /// search rather than a set built per diagnostic pass.  Like the other
     /// key lists, shared behind an `Arc` so a read does not copy it.
@@ -103,6 +113,21 @@ pub(crate) struct LaravelStringKeyBuildLocks {
 }
 
 impl crate::Backend {
+    /// Drop the routes when `published` holds a route file.
+    ///
+    /// A file that changed on disk is in no list of files from the moment
+    /// its old parse goes until its new one is published, so routes read in
+    /// between are missing its own.  Library code is never listed: its route
+    /// files are read by path, so parsing one changes nothing.
+    pub(crate) fn forget_routes_read_before<'a>(
+        &self,
+        mut published: impl Iterator<Item = &'a str>,
+    ) {
+        if published.any(|uri| is_route_file_uri(uri) && !self.is_library_uri(uri)) {
+            self.laravel.string_key_cache.write().forget_routes();
+        }
+    }
+
     /// Drop the key lists and typed usages affected by an edited or removed file.
     pub(crate) fn invalidate_laravel_string_keys(&self, uri: &str, content: &str) {
         self.laravel
@@ -120,7 +145,21 @@ impl crate::Backend {
 }
 
 impl LaravelStringKeyCache {
+    /// Drop the routes and the rate limiters, which are read from the same
+    /// files, along with any build of either that is under way.
+    pub(crate) fn forget_routes(&mut self) {
+        self.routes = None;
+        self.rate_limiters = None;
+        self.route_drops += 1;
+    }
+
     pub(crate) fn invalidate_for_uri(&mut self, uri: &str, content: &str) {
+        for edited in [&mut self.routes_edited, &mut self.rate_limiters_edited]
+            .into_iter()
+            .flatten()
+        {
+            edited.push(uri.to_string());
+        }
         if let Some(catalog) = &self.rate_limiters
             && (catalog.reads(uri)
                 || uri.ends_with("/bootstrap/providers.php")
@@ -171,14 +210,15 @@ impl LaravelStringKeyCache {
         // it needs its own trigger rather than riding along with one.
         // Routes are also registered from files loaded outside `routes/`,
         // such as a module's route file a service provider loads, so an edit
-        // to any file the last scan read drops them too.
-        if uri.contains("/routes/")
+        // to any file the last scan read drops them too.  A scan still under way
+        // checks the files noted above once it is done.
+        if is_route_file_uri(uri)
             || uri.ends_with("/bootstrap/app.php")
             || (uri.ends_with(".blade.php")
                 && memchr::memmem::find(content.as_bytes(), b"Folio").is_some())
             || self.routes.as_ref().is_some_and(|routes| routes.reads(uri))
         {
-            self.routes = None;
+            self.forget_routes();
         }
         if uri.contains("/config/") {
             self.config_keys = None;

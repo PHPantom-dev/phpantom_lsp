@@ -73,10 +73,12 @@ impl Backend {
 
     /// Provider-defined rate limiters, rebuilt only after a relevant edit.
     pub(crate) fn cached_rate_limiters(&self) -> Arc<RateLimiterCatalog> {
-        self.cached_laravel_enumeration(
+        self.cached_route_enumeration(
             &self.laravel.string_key_build_locks.rate_limiters,
             |cache| cache.rate_limiters.clone(),
             |cache, catalog| cache.rate_limiters = Some(catalog),
+            |cache| &mut cache.rate_limiters_edited,
+            |catalog, uri| catalog.reads(uri),
             || Arc::new(discover(self)),
         )
     }

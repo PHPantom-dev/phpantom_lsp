@@ -49,15 +49,63 @@ impl Backend {
         value
     }
 
+    /// [`Self::cached_laravel_enumeration`] for what is read from the route
+    /// files.  A build that one of them changed under is handed to its
+    /// caller and not kept, so the next caller reads the files again.
+    ///
+    /// `edited` is where the table's build has the files edited meanwhile
+    /// noted, and `reads` tells whether the finished table read one.  Only
+    /// such an edit discards it: typing in any other file would otherwise
+    /// have every request build the table again.
+    pub(crate) fn cached_route_enumeration<T: Clone>(
+        &self,
+        build_lock: &parking_lot::Mutex<()>,
+        read: impl Fn(&crate::laravel::backend::LaravelStringKeyCache) -> Option<T>,
+        store: impl Fn(&mut crate::laravel::backend::LaravelStringKeyCache, T),
+        edited: impl Fn(&mut crate::laravel::backend::LaravelStringKeyCache) -> &mut Option<Vec<String>>,
+        reads: impl Fn(&T, &str) -> bool,
+        build: impl FnOnce() -> T,
+    ) -> T {
+        let drops_before = std::cell::Cell::new(0);
+        self.cached_laravel_enumeration(
+            build_lock,
+            read,
+            |cache, value| {
+                let edits = edited(cache).take().unwrap_or_default();
+                if cache.route_drops != drops_before.get() {
+                    return;
+                }
+                if edits.iter().any(|uri| reads(&value, uri)) {
+                    // The rate limiters may be under way from this table.
+                    cache.route_drops += 1;
+                    return;
+                }
+                store(cache, value);
+            },
+            || {
+                // The index publishes the route files, and the build would wait for it.
+                self.ensure_workspace_index_ready_for_request();
+                {
+                    let mut cache = self.laravel.string_key_cache.write();
+                    *edited(&mut cache) = Some(Vec::new());
+                    drops_before.set(cache.route_drops);
+                }
+                build()
+            },
+        )
+    }
+
     /// Every named route in the project, with the URI it was registered with,
     /// plus group prefixes whose full set of children is unknowable.
     pub(crate) fn cached_routes(
         &self,
     ) -> std::sync::Arc<crate::laravel::virtual_members::RouteDiscovery> {
-        self.cached_laravel_enumeration(
+        self.cached_route_enumeration(
             &self.laravel.string_key_build_locks.routes,
             |cache| cache.routes.clone(),
             |cache, routes| cache.routes = Some(routes),
+            |cache| &mut cache.routes_edited,
+            |routes, uri| routes.reads(uri),
             || std::sync::Arc::new(crate::laravel::virtual_members::enumerate_all_routes(self)),
         )
     }

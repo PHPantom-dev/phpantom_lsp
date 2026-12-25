@@ -122,7 +122,7 @@ impl Backend {
     /// entries in the same generation. Used after discovery-index rebuilds;
     /// normal AST batches fold refreshed maps into their existing reindex.
     pub(crate) fn refresh_all_published_laravel_candidates(&self) -> bool {
-        self.laravel.string_key_cache.write().routes = None;
+        self.laravel.string_key_cache.write().forget_routes();
         let refreshed = self.refreshed_laravel_candidate_maps(None, &HashSet::new());
         if refreshed.is_empty() {
             return false;
@@ -187,7 +187,7 @@ impl Backend {
             StringKeyDependency::root_facade(facade)
                 .is_some_and(|dependency| affected_laravel_dependencies.contains(&dependency))
         }) {
-            self.laravel.string_key_cache.write().routes = None;
+            self.laravel.string_key_cache.write().forget_routes();
         }
         for update in prepared.iter() {
             for fqn in update

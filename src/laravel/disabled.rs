@@ -803,6 +803,8 @@ impl Backend {
 
     pub(crate) fn invalidate_laravel_string_keys(&self, _uri: &str, _content: &str) {}
 
+    pub(crate) fn forget_routes_read_before<'a>(&self, _published: impl Iterator<Item = &'a str>) {}
+
     pub(crate) fn refresh_laravel_config_writes<'a>(
         &self,
         _maps: impl IntoIterator<Item = (&'a str, &'a SymbolMap)>,

@@ -1377,3 +1377,235 @@ fn concurrent_first_callers_build_the_enumeration_once() {
         assert_eq!(&names[..], &["home".to_string()]);
     }
 }
+
+/// When the tables read from the route files are kept, and when they are
+/// read again.
+mod route_tables {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use tower_lsp_server::gen_lsp_types::{
+        DidChangeWatchedFilesParams, FileChangeType, FileEvent, Uri,
+    };
+
+    use crate::Backend;
+    use crate::laravel::virtual_members::{RouteDiscovery, enumerate_all_routes};
+    use crate::test_fixtures::write_file;
+
+    const HOME: &str = "app/Home.php";
+    const WEB: &str = "routes/web.php";
+    const API: &str = "routes/api.php";
+    const PANEL: &str = "Route::get('/panel', fn () => 1)->name('panel.show');";
+    const LIST: &str = "Route::get('/list', fn () => 1)->name('api.list');";
+    const UPLOADS: &str = "RateLimiter::for('uploads', fn () => null);";
+
+    fn write_routes(root: &Path, path: &str, body: &str) {
+        let source = format!(
+            "<?php\nuse Illuminate\\Support\\Facades\\RateLimiter;\n\
+             use Illuminate\\Support\\Facades\\Route;\n{body}\n"
+        );
+        write_file(&root.join(path), &source);
+    }
+
+    fn unread(files: &[(&str, &str)]) -> (tempfile::TempDir, Backend) {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, body) in files {
+            write_routes(dir.path(), path, body);
+        }
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        backend.set_laravel_project(true);
+        (dir, backend)
+    }
+
+    fn project(files: &[(&str, &str)]) -> (tempfile::TempDir, Backend) {
+        let (dir, backend) = unread(files);
+        backend.ensure_workspace_indexed();
+        (dir, backend)
+    }
+
+    fn uri(root: &Path, path: &str) -> String {
+        crate::util::path_to_uri(&root.join(path))
+    }
+
+    fn open(backend: &Backend, root: &Path, path: &str, source: &str) {
+        let uri = uri(root, path);
+        let buffer = Arc::new(source.to_string());
+        backend.open_files.write().insert(uri.clone(), buffer);
+        backend.update_ast(&uri, source);
+    }
+
+    #[test]
+    fn a_table_asked_for_while_a_route_file_is_read_again_is_not_kept() {
+        let limited = format!("{LIST}\n{UPLOADS}");
+        let (dir, backend) = project(&[(WEB, PANEL), (API, &limited)]);
+        let api = uri(dir.path(), API);
+        backend.clear_file_maps(&api);
+        backend.cached_route_names();
+        backend.cached_rate_limiters();
+        backend.parse_paths_parallel_with_progress(&[(api, dir.path().join(API))], None);
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+        assert_eq!(backend.cached_rate_limiters().names[..], ["uploads"]);
+    }
+
+    /// The build under way has listed the files without the one being read
+    /// again, and waits for the provider registrations while it comes back.
+    #[test]
+    fn a_table_under_way_when_a_route_file_comes_back_is_not_kept() {
+        let limited = format!("{LIST}\n{UPLOADS}");
+        let (dir, backend) = project(&[(WEB, PANEL), (API, &limited)]);
+        let api = uri(dir.path(), API);
+        backend.clear_file_maps(&api);
+        std::thread::scope(|scope| {
+            let registrations = backend.laravel.provider_resources.write();
+            scope.spawn(|| backend.cached_rate_limiters());
+            while !backend.laravel.string_key_build_locks.routes.is_locked() {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            backend.parse_paths_parallel_with_progress(&[(api, dir.path().join(API))], None);
+            drop(registrations);
+        });
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+        assert_eq!(backend.cached_rate_limiters().names[..], ["uploads"]);
+    }
+
+    #[test]
+    fn a_rate_limiter_of_a_route_file_created_on_disk_is_found() {
+        let (dir, backend) = project(&[(WEB, UPLOADS)]);
+        assert_eq!(backend.cached_rate_limiters().names[..], ["uploads"]);
+        let limit = "RateLimiter::for('downloads', fn () => null);";
+        write_routes(dir.path(), API, limit);
+        let created = FileEvent {
+            uri: Uri::from_file_path(dir.path().join(API)).unwrap(),
+            kind: FileChangeType::Created,
+        };
+        backend.apply_watched_file_changes(
+            &DidChangeWatchedFilesParams {
+                changes: vec![created],
+            },
+            dir.path(),
+        );
+        assert_eq!(
+            backend.cached_rate_limiters().names[..],
+            ["downloads", "uploads"]
+        );
+    }
+
+    /// Whether a table read from the route files is kept when `change`
+    /// happens while it is being built.
+    fn kept_through(backend: &Backend, change: impl FnOnce()) -> bool {
+        let kept = std::cell::Cell::new(false);
+        let build_lock = parking_lot::Mutex::new(());
+        backend.cached_route_enumeration(
+            &build_lock,
+            |_| None,
+            |_, _| kept.set(true),
+            |cache| &mut cache.routes_edited,
+            |routes: &Arc<RouteDiscovery>, uri| routes.reads(uri),
+            || {
+                let routes = Arc::new(enumerate_all_routes(backend));
+                change();
+                routes
+            },
+        );
+        kept.get()
+    }
+
+    #[test]
+    fn a_table_is_not_kept_when_what_it_reads_changes_under_it() {
+        let (dir, backend) = project(&[(WEB, PANEL), ("shop.php", LIST)]);
+        let edit = |path: &str, source: &str| open(&backend, dir.path(), path, source);
+        let provider = |loaded: &str| {
+            format!(
+                "<?php\nnamespace App;\nclass Provider\n{{\n    public function boot(): void\n    \
+                 {{\n        $this->loadRoutesFrom(__DIR__ . '/../{loaded}.php');\n    }}\n}}\n"
+            )
+        };
+        write_file(&dir.path().join("app/Provider.php"), &provider("shop"));
+        let list = "<?php\nreturn [App\\Provider::class];\n";
+        write_file(&dir.path().join("bootstrap/providers.php"), list);
+        edit("app/Provider.php", &provider("shop"));
+        backend.build_laravel_provider_indexes();
+
+        assert!(kept_through(&backend, || edit(HOME, "<?php\n")));
+        // Outside `routes/`, but loaded by the provider.
+        assert!(!kept_through(&backend, || edit("shop.php", "<?php\n")));
+        assert!(!kept_through(&backend, || {
+            backend.refresh_all_published_laravel_candidates();
+        }));
+        let facade = "<?php\nclass Route {}\n";
+        assert!(!kept_through(&backend, || edit("app/Route.php", facade)));
+        let moved = provider("stock");
+        assert!(!kept_through(&backend, || edit("app/Provider.php", &moved)));
+        let bare = "<?php\nnamespace App;\nclass Provider {}\n";
+        assert!(!kept_through(&backend, || edit("app/Provider.php", bare)));
+    }
+
+    /// The rate limiters are read from the route table, so a table that is
+    /// not kept takes the limiters built from it along.
+    #[test]
+    fn rate_limiters_of_a_table_that_is_not_kept_are_not_kept() {
+        let (_dir, backend) = project(&[(WEB, UPLOADS)]);
+        let kept = std::cell::Cell::new(false);
+        backend.cached_route_enumeration(
+            &parking_lot::Mutex::new(()),
+            |_| None,
+            |_, ()| kept.set(true),
+            |cache| &mut cache.rate_limiters_edited,
+            |(), _| false,
+            || assert!(!kept_through_edit_of_web(&backend)),
+        );
+        assert!(!kept.get());
+    }
+
+    /// [`kept_through`] an edit that only the table's own list of files
+    /// ties to it.
+    fn kept_through_edit_of_web(backend: &Backend) -> bool {
+        kept_through(backend, || {
+            let mut cache = backend.laravel.string_key_cache.write();
+            let web = crate::util::path_to_uri(&backend.laravel_root().unwrap().join(WEB));
+            cache.routes_edited.as_mut().unwrap().push(web);
+        })
+    }
+
+    /// A package's route files are read by path, so parsing one while a
+    /// class of the package is looked up leaves the table alone.
+    #[test]
+    fn a_table_is_kept_when_a_package_route_file_is_parsed() {
+        let (dir, backend) = project(&[(WEB, PANEL)]);
+        let vendor = dir.path().join("vendor");
+        let prefix = crate::util::dir_uri_prefix(&vendor);
+        backend.workspace.vendor_uri_prefixes.lock().push(prefix);
+        let routes = backend.cached_routes();
+        let file = "vendor/acme/shop/routes/web.php";
+        write_routes(dir.path(), file, LIST);
+        let parse = |path: &str| {
+            let item = (uri(dir.path(), path), dir.path().join(path));
+            backend.parse_paths_parallel_with_progress(&[item], None);
+        };
+        parse(file);
+        assert!(Arc::ptr_eq(&routes, &backend.cached_routes()));
+        parse(WEB);
+        assert!(!Arc::ptr_eq(&routes, &backend.cached_routes()));
+    }
+
+    #[test]
+    fn a_table_that_waited_for_the_index_is_kept() {
+        let (_dir, backend) = unread(&[(WEB, PANEL)]);
+        let routes = backend.cached_routes();
+        assert!(Arc::ptr_eq(&routes, &backend.cached_routes()));
+        let (_dir, backend) = unread(&[(WEB, PANEL)]);
+        let limiters = backend.cached_rate_limiters();
+        assert!(Arc::ptr_eq(&limiters, &backend.cached_rate_limiters()));
+    }
+
+    #[test]
+    fn the_tables_are_kept_while_no_route_file_changes() {
+        let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
+        let routes = backend.cached_routes();
+        let limiters = backend.cached_rate_limiters();
+        open(&backend, dir.path(), HOME, "<?php\nroute('api.list');\n");
+        assert!(Arc::ptr_eq(&routes, &backend.cached_routes()));
+        assert!(Arc::ptr_eq(&limiters, &backend.cached_rate_limiters()));
+    }
+}

@@ -110,15 +110,20 @@ impl Backend {
         &self,
         resources: crate::laravel::virtual_members::ProviderResources,
     ) {
-        let has_string_key_sources = resources.config_files.len()
-            + resources.view_dirs.len()
-            + resources.trans_dirs.len()
-            + resources.route_files.len()
-            + resources.class_component_namespaces.len()
-            + resources.folio_mounts.len()
-            > 0;
+        let registers_sources = |resources: &crate::laravel::virtual_members::ProviderResources| {
+            resources.config_files.len()
+                + resources.view_dirs.len()
+                + resources.trans_dirs.len()
+                + resources.route_files.len()
+                + resources.class_component_namespaces.len()
+                + resources.folio_mounts.len()
+                > 0
+        };
+        let mut has_string_key_sources = registers_sources(&resources);
         let bindings_changed = {
             let mut published = self.laravel.provider_resources.write();
+            // The last registration going away changes the keys as well.
+            has_string_key_sources |= registers_sources(&published);
             let changed = published.bindings != resources.bindings;
             *published = resources;
             changed
@@ -147,7 +152,7 @@ impl Backend {
             cache.config_keys = None;
             cache.config_trees = None;
             cache.view_names = None;
-            cache.routes = None;
+            cache.forget_routes();
             cache.blade_discovery = None;
         }
 
