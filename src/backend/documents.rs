@@ -290,6 +290,18 @@ impl Backend {
         self.batch_reads.supersede([uri]);
         let Some(path) = self.workspace_index_path(uri) else {
             let tempest = self.affects_tempest_inference(uri);
+            // Forgetting a file keeps the classes last parsed from it, so
+            // they are read from disk once more first.
+            let disk = crate::util::uri_to_path(uri)
+                .filter(|path| path.is_file())
+                .and_then(|path| crate::util::read_php_source(&path));
+            if let Some(disk) = disk {
+                self.with_parse_lock(uri, || {
+                    if !self.open_files.read().contains_key(uri) {
+                        self.update_ast(uri, &disk);
+                    }
+                });
+            }
             self.let_go_of_closed_file(uri);
             if tempest || self.affects_tempest_inference(uri) {
                 self.refresh_tempest_inference_after_edit(uri);

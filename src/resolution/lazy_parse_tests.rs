@@ -256,3 +256,42 @@ async fn a_function_and_a_constant_renamed_in_the_editor_go_by_their_new_names()
     );
     assert_eq!([function("sum"), constant("TAX")], [true, true]);
 }
+
+/// A lookup that read a file before the editor opened it can publish what it
+/// read after the parse of the buffer.
+#[tokio::test]
+async fn a_function_lookup_overtaken_by_an_edit_ends_with_the_buffer() {
+    let (_dir, root) = project();
+    let backend = discover(&root, "full").await;
+    let text = HELPERS.replace("total", "sum");
+    let helpers = open(&backend, &root.join("src/helpers.php"), &text).await;
+
+    backend.update_ast_to_buffer(helpers.as_str(), Arc::new(HELPERS.to_string()));
+
+    let functions = backend.symbols.global_functions.read();
+    assert!(functions.get("sum").is_some());
+    assert!(functions.get("total").is_none());
+}
+
+/// The workspace index does not cover a package's file, so closing one
+/// forgets most of its parse, but not the classes it declares.
+#[tokio::test]
+async fn a_package_class_renamed_in_the_editor_is_back_once_the_file_is_closed() {
+    let (_dir, root) = project();
+    let path = root.join("vendor/acme/pkg/src/Thing.php");
+    write_file(&path, "<?php\nnamespace App;\nclass Thing {}\n");
+    write_file(
+        &root.join("vendor/composer/autoload_classmap.php"),
+        "<?php\n$vendorDir = dirname(__DIR__);\nreturn array(\n    \
+         'App\\\\Thing' => $vendorDir . '/acme/pkg/src/Thing.php',\n);\n",
+    );
+    let backend = discover(&root, "composer").await;
+    assert_eq!(known(&backend, &["Thing"]), ["Thing"]);
+
+    let thing = open(&backend, &path, &renamed("Thing")).await;
+    edit(&backend, &thing, &renamed("Other")).await;
+    assert_eq!(known(&backend, &["Thing", "Other"]), ["Other"]);
+
+    close(&backend, &thing).await;
+    assert_eq!(known(&backend, &["Thing", "Other"]), ["Thing"]);
+}

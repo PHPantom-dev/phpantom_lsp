@@ -53,8 +53,25 @@ impl Backend {
             LookupSource::Buffer(uri, buffer) => (uri, buffer),
             LookupSource::Disk(uri) => (uri, Arc::new(crate::util::read_php_source(path)?)),
         };
-        self.update_ast(&uri, &content);
+        self.update_ast_to_buffer(&uri, content);
         Some(uri)
+    }
+
+    /// [`update_ast`](Self::update_ast) with what a lookup read, and again
+    /// with the buffer when the file was opened or edited meanwhile.
+    ///
+    /// The parse of that edit may have been published first and replaced by
+    /// this one.  The file's parse lock would order the two, but a lookup
+    /// can run while another file's is held.
+    fn update_ast_to_buffer(&self, uri: &str, mut content: Arc<String>) {
+        loop {
+            self.update_ast(uri, &content);
+            let buffer = self.open_files.read().get(uri).cloned();
+            match buffer {
+                Some(buffer) if buffer != content => content = buffer,
+                _ => return,
+            }
+        }
     }
 
     /// Try to load a class from the embedded stub index only.
