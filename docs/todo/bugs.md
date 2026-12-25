@@ -49,7 +49,24 @@ No outstanding items.
 
 ## Laravel
 
-No outstanding items.
+### B1179. A string-key table built while one of its files changes is kept without the change
+
+**Impact: Low · Complexity: Medium**
+
+`cached_laravel_enumeration` stores whatever its build returned. When a
+file the build already read changes before the build is stored, the edit
+clears an empty slot, and the stale table is then kept until the next edit
+that drops it. This affects config keys and trees, view names and roots,
+translations, gate abilities, validation rules and the rest. The rate
+limiters have it for the drops that do not go through
+`LaravelStringKeyCache::forget_routes` or name a file the catalog read:
+`forget_laravel_class_catalogs`, the provider list files, and a new file
+that registers a limiter. Found by reading the code, not reproduced.
+
+The route table is already covered: `cached_route_enumeration` compares a
+drop count taken before the build and checks the files edited meanwhile.
+The other tables need the same with a count of their own each, so that an
+edit to one table's files does not throw away the builds of all.
 
 ## Blade
 

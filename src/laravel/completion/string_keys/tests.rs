@@ -1389,6 +1389,7 @@ mod route_tables {
     };
 
     use crate::Backend;
+    use crate::laravel::virtual_members::{RouteDiscovery, enumerate_all_routes};
     use crate::test_fixtures::write_file;
 
     const HOME: &str = "app/Home.php";
@@ -1495,13 +1496,24 @@ mod route_tables {
     fn kept_through(backend: &Backend, change: impl FnOnce()) -> bool {
         let kept = std::cell::Cell::new(false);
         let build_lock = parking_lot::Mutex::new(());
-        backend.cached_route_enumeration(&build_lock, |_| None, |_, ()| kept.set(true), change);
+        backend.cached_route_enumeration(
+            &build_lock,
+            |_| None,
+            |_, _| kept.set(true),
+            |cache| &mut cache.routes_edited,
+            |routes: &Arc<RouteDiscovery>, uri| routes.reads(uri),
+            || {
+                let routes = Arc::new(enumerate_all_routes(backend));
+                change();
+                routes
+            },
+        );
         kept.get()
     }
 
     #[test]
     fn a_table_is_not_kept_when_what_it_reads_changes_under_it() {
-        let (dir, backend) = project(&[(WEB, PANEL)]);
+        let (dir, backend) = project(&[(WEB, PANEL), ("shop.php", LIST)]);
         let edit = |path: &str, source: &str| open(&backend, dir.path(), path, source);
         let provider = |loaded: &str| {
             format!(
@@ -1515,20 +1527,66 @@ mod route_tables {
         edit("app/Provider.php", &provider("shop"));
         backend.build_laravel_provider_indexes();
 
-        // With no table kept, any file may be one that the build reads.
-        assert!(!kept_through(&backend, || edit(HOME, "<?php\n")));
-
-        backend.cached_routes();
-        assert!(kept_through(&backend, || edit(HOME, "<?php\n\n")));
+        assert!(kept_through(&backend, || edit(HOME, "<?php\n")));
+        // Outside `routes/`, but loaded by the provider.
+        assert!(!kept_through(&backend, || edit("shop.php", "<?php\n")));
         assert!(!kept_through(&backend, || {
             backend.refresh_all_published_laravel_candidates();
         }));
-        backend.cached_routes();
         let facade = "<?php\nclass Route {}\n";
         assert!(!kept_through(&backend, || edit("app/Route.php", facade)));
-        backend.cached_routes();
         let moved = provider("stock");
         assert!(!kept_through(&backend, || edit("app/Provider.php", &moved)));
+        let bare = "<?php\nnamespace App;\nclass Provider {}\n";
+        assert!(!kept_through(&backend, || edit("app/Provider.php", bare)));
+    }
+
+    /// The rate limiters are read from the route table, so a table that is
+    /// not kept takes the limiters built from it along.
+    #[test]
+    fn rate_limiters_of_a_table_that_is_not_kept_are_not_kept() {
+        let (_dir, backend) = project(&[(WEB, UPLOADS)]);
+        let kept = std::cell::Cell::new(false);
+        backend.cached_route_enumeration(
+            &parking_lot::Mutex::new(()),
+            |_| None,
+            |_, ()| kept.set(true),
+            |cache| &mut cache.rate_limiters_edited,
+            |(), _| false,
+            || assert!(!kept_through_edit_of_web(&backend)),
+        );
+        assert!(!kept.get());
+    }
+
+    /// [`kept_through`] an edit that only the table's own list of files
+    /// ties to it.
+    fn kept_through_edit_of_web(backend: &Backend) -> bool {
+        kept_through(backend, || {
+            let mut cache = backend.laravel.string_key_cache.write();
+            let web = crate::util::path_to_uri(&backend.laravel_root().unwrap().join(WEB));
+            cache.routes_edited.as_mut().unwrap().push(web);
+        })
+    }
+
+    /// A package's route files are read by path, so parsing one while a
+    /// class of the package is looked up leaves the table alone.
+    #[test]
+    fn a_table_is_kept_when_a_package_route_file_is_parsed() {
+        let (dir, backend) = project(&[(WEB, PANEL)]);
+        let vendor = dir.path().join("vendor");
+        let prefix = crate::util::dir_uri_prefix(&vendor);
+        backend.workspace.vendor_uri_prefixes.lock().push(prefix);
+        let routes = backend.cached_routes();
+        let file = "vendor/acme/shop/routes/web.php";
+        write_routes(dir.path(), file, LIST);
+        let parse = |path: &str| {
+            let item = (uri(dir.path(), path), dir.path().join(path));
+            backend.parse_paths_parallel_with_progress(&[item], None);
+        };
+        parse(file);
+        assert!(Arc::ptr_eq(&routes, &backend.cached_routes()));
+        parse(WEB);
+        assert!(!Arc::ptr_eq(&routes, &backend.cached_routes()));
     }
 
     #[test]

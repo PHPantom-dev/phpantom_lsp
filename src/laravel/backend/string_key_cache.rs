@@ -24,6 +24,11 @@ pub(crate) struct LaravelStringKeyCache {
     /// How many times what the route files declare was dropped, so that a
     /// table whose build began before a drop is not kept after it.
     pub route_drops: u64,
+    /// The files edited since the build of `routes` under way began.
+    /// `None` when no build is under way.
+    pub routes_edited: Option<Vec<String>>,
+    /// The same for the build of `rate_limiters`.
+    pub rate_limiters_edited: Option<Vec<String>>,
     /// The config keys `config/` declares, sorted, so a lookup is a binary
     /// search rather than a set built per diagnostic pass.  Like the other
     /// key lists, shared behind an `Arc` so a read does not copy it.
@@ -112,12 +117,13 @@ impl crate::Backend {
     ///
     /// A file that changed on disk is in no list of files from the moment
     /// its old parse goes until its new one is published, so routes read in
-    /// between are missing its own.
+    /// between are missing its own.  Library code is never listed: its route
+    /// files are read by path, so parsing one changes nothing.
     pub(crate) fn forget_routes_read_before<'a>(
         &self,
         mut published: impl Iterator<Item = &'a str>,
     ) {
-        if published.any(is_route_file_uri) {
+        if published.any(|uri| is_route_file_uri(uri) && !self.is_library_uri(uri)) {
             self.laravel.string_key_cache.write().forget_routes();
         }
     }
@@ -148,6 +154,12 @@ impl LaravelStringKeyCache {
     }
 
     pub(crate) fn invalidate_for_uri(&mut self, uri: &str, content: &str) {
+        for edited in [&mut self.routes_edited, &mut self.rate_limiters_edited]
+            .into_iter()
+            .flatten()
+        {
+            edited.push(uri.to_string());
+        }
         if let Some(catalog) = &self.rate_limiters
             && (catalog.reads(uri)
                 || uri.ends_with("/bootstrap/providers.php")
@@ -198,13 +210,13 @@ impl LaravelStringKeyCache {
         // it needs its own trigger rather than riding along with one.
         // Routes are also registered from files loaded outside `routes/`,
         // such as a module's route file a service provider loads, so an edit
-        // to any file the last scan read drops them too.  With no scan kept,
-        // the one under way may be reading the file.
+        // to any file the last scan read drops them too.  A scan still under way
+        // checks the files noted above once it is done.
         if is_route_file_uri(uri)
             || uri.ends_with("/bootstrap/app.php")
             || (uri.ends_with(".blade.php")
                 && memchr::memmem::find(content.as_bytes(), b"Folio").is_some())
-            || self.routes.as_ref().is_none_or(|routes| routes.reads(uri))
+            || self.routes.as_ref().is_some_and(|routes| routes.reads(uri))
         {
             self.forget_routes();
         }
