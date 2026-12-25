@@ -102,6 +102,9 @@ struct FileFixResult {
     changed: bool,
     /// Individual fixes applied.
     fixes: Vec<AppliedFix>,
+    /// Whether imports that look unused were kept because of a syntax
+    /// error.
+    imports_held_back: bool,
 }
 
 /// All native rule identifiers that have automated fixers.
@@ -290,12 +293,14 @@ fn fix_phpstan_rules(
 /// Apply unused-import fixes to a single file, which `backend` has
 /// already parsed.
 ///
-/// Returns the modified content and a list of fixes applied.
+/// Returns the modified content and a list of fixes applied, or `None`
+/// when imports look unused but the file has a syntax error, so the code
+/// the parser could not read may be what uses them.
 pub fn fix_unused_imports(
     backend: &Backend,
     uri: &str,
     content: &str,
-) -> (String, Vec<AppliedFix>) {
+) -> Option<(String, Vec<AppliedFix>)> {
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     // A template is analysed as the virtual PHP it lowers to (the text its
     // symbol map was extracted from), exactly as `analyse` and the LSP do.
@@ -305,7 +310,10 @@ pub fn fix_unused_imports(
     backend.collect_unused_import_diagnostics(uri, &analysable, &mut diagnostics);
 
     if diagnostics.is_empty() {
-        return (content.to_string(), Vec::new());
+        return Some((content.to_string(), Vec::new()));
+    }
+    if !backend.parsed_without_errors(uri, &analysable) {
+        return None;
     }
 
     // Collect which import lines are being removed (for blank-line
@@ -356,7 +364,7 @@ pub fn fix_unused_imports(
 
     let new_content = apply_text_edits(content, &edits);
 
-    (new_content, fixes)
+    Some((new_content, fixes))
 }
 
 /// Remove every `@method` tag that widens the method it redeclares when
@@ -593,6 +601,7 @@ pub async fn run(options: FixOptions) -> i32 {
                 all_fixes.extend(fixes);
             }
 
+            let mut imports_held_back = false;
             let mut parsed = current_content == *content;
             for rule in native_rules.iter() {
                 // A rule reads the file through its parse, which has to be
@@ -605,7 +614,13 @@ pub async fn run(options: FixOptions) -> i32 {
                     "incompatible_method_tag" => {
                         fix_incompatible_method_tags(&backend, uri, &current_content)
                     }
-                    "unused_import" => fix_unused_imports(&backend, uri, &current_content),
+                    "unused_import" => match fix_unused_imports(&backend, uri, &current_content) {
+                        Some(fixed) => fixed,
+                        None => {
+                            imports_held_back = true;
+                            continue;
+                        }
+                    },
                     _ => continue,
                 };
                 parsed = fixes.is_empty();
@@ -614,7 +629,7 @@ pub async fn run(options: FixOptions) -> i32 {
             }
 
             let changed = current_content != *content;
-            if !changed {
+            if !changed && !imports_held_back {
                 return None;
             }
             let display_path = files[i]
@@ -628,6 +643,7 @@ pub async fn run(options: FixOptions) -> i32 {
                 new_content: current_content,
                 changed,
                 fixes: all_fixes,
+                imports_held_back,
             })
         })
         .into_iter()
@@ -642,14 +658,29 @@ pub async fn run(options: FixOptions) -> i32 {
     }
 
     // ── 4. Write results ────────────────────────────────────────────
-    let mut sorted_results: Vec<FileFixResult> =
-        results.into_iter().filter(|r| r.changed).collect();
+    let mut sorted_results = results;
     sorted_results.sort_by(|a, b| a.display_path.cmp(&b.display_path));
+    let held_back: Vec<&str> = sorted_results
+        .iter()
+        .filter(|r| r.imports_held_back)
+        .map(|r| r.display_path.as_str())
+        .collect();
+    let held_back_count = held_back.len();
+    if held_back_count > 0 {
+        eprintln!("{}", held_back_note(&held_back));
+    }
+    sorted_results.retain(|r| r.changed);
 
     if sorted_results.is_empty() {
         dispatch_report(
             output_format,
-            || print_success_box(" [OK] No fixable issues found ", use_colour),
+            || {
+                if held_back_count > 0 {
+                    print_held_back_box(held_back_count, use_colour);
+                } else {
+                    print_success_box(" [OK] No fixable issues found ", use_colour);
+                }
+            },
             || {}, // no output on success
             || print_fix_json(&[], 0, dry_run),
         );
@@ -710,6 +741,26 @@ fn print_fix_table(path: &str, fixes: &[AppliedFix], use_colour: bool) {
         })
         .collect();
     print_table(path, &rows, false, use_colour);
+}
+
+/// Name the files whose imports were left alone because of a syntax error.
+fn held_back_note(paths: &[&str]) -> String {
+    let files = if paths.len() == 1 { "a file" } else { "files" };
+    let mut note = format!("Note: kept imports that look unused in {files} with a syntax error:");
+    for path in paths {
+        note.push_str("\n  ");
+        note.push_str(path);
+    }
+    note
+}
+
+/// Print the summary box for a run that fixed nothing but held back on
+/// some files.
+fn print_held_back_box(files: usize, use_colour: bool) {
+    let file_label = if files == 1 { "file" } else { "files" };
+    let text =
+        format!(" [SKIPPED] Nothing fixed, {files} {file_label} skipped due to a syntax error ");
+    print_box(&text, Colour::Yellow, use_colour);
 }
 
 /// Print the dry-run summary box.
@@ -890,6 +941,18 @@ mod tests {
     fn position_to_byte_offset_past_end() {
         let content = "abc";
         assert_eq!(lsp_position_to_byte_offset(content, Position::new(5, 0)), 3);
+    }
+
+    #[test]
+    fn held_back_note_names_every_file() {
+        assert_eq!(
+            held_back_note(&["src/A.php"]),
+            "Note: kept imports that look unused in a file with a syntax error:\n  src/A.php"
+        );
+        assert_eq!(
+            held_back_note(&["src/A.php", "src/B.php"]),
+            "Note: kept imports that look unused in files with a syntax error:\n  src/A.php\n  src/B.php"
+        );
     }
 
     #[test]

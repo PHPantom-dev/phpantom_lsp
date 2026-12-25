@@ -69,11 +69,55 @@ No outstanding items.
 
 ## Code actions
 
-No outstanding items.
+### B1176. An import with no `;` yet swallows the code below it
+
+**Impact: Medium · Complexity: Low**
+
+`scan_use_statements` (`src/diagnostics/use_statements.rs`) follows a
+`use` until the next line with a `;`, whatever comes in between. While an
+import is still missing its `;`, the scan takes the next import, or the
+start of the class below, as part of it:
+
+```php
+use App\Models\Order
+
+class OrderController
+{
+    private int $total = 0;
+}
+```
+
+"Import class" for a name that sorts after `Order` then writes the new
+`use` inside the class. Namespace rename and import aliasing read the same
+scan.
+
+**Fix:** end an unterminated import at the end of its own text: stop
+following it at a line that cannot continue an import list (a blank line
+followed by a declaration, another `use`, any other statement). Imports
+that wrap over several lines, with or without a group, have to keep
+working.
 
 ## Workspace indexing
 
-No outstanding items.
+### B1177. A class changed on disk can keep resolving to its old version
+
+**Impact: Medium · Complexity: Medium**
+
+After `workspace/didChangeWatchedFiles` reports a changed file, a lookup
+of one of its classes sometimes still answers from the version before the
+change, and a member the new version adds is not found.
+`definition_codeception::rebuilt_actor_actions_are_read_again` shows it:
+run repeatedly with 48 copies at a time, 9 of 1,500 runs found no
+definition for the new method of the rebuilt trait.
+
+The likely cause, not confirmed yet: `reindex_files_batch` drops the
+file's parse and the caches built from it, but does not reach work
+already running on another thread, such as the diagnostics of an open
+file. A parse that read the old text, or a class merged from the old
+trait, is then published after the drop, and nothing drops it again.
+
+**Fix:** confirm which of the two is published late, then discard a
+result that was started before the drop.
 
 ## Miscellaneous
 

@@ -87,6 +87,17 @@ impl FileState {
             .is_some_and(|parsed| std::ptr::eq(parsed.as_ptr(), Arc::as_ptr(buffer)))
     }
 
+    /// The text this state's parse read, when `buffer` is the open file's
+    /// buffer it was parsed from: the buffer, or for a template the virtual
+    /// PHP that parse lowered it to.  `None` once an edit replaced the
+    /// buffer.
+    pub(crate) fn text_read_from<'a>(&'a self, buffer: &'a Arc<String>) -> Option<&'a Arc<String>> {
+        self.parsed_from(buffer).then_some(match &self.template {
+            Some(lowering) => &lowering.virtual_php,
+            None => buffer,
+        })
+    }
+
     /// The class imports in force at `offset`.
     pub(crate) fn use_map_at(&self, offset: u32) -> &HashMap<String, String> {
         self.import_block_at(offset)

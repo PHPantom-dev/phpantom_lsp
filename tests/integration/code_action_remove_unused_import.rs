@@ -6,10 +6,12 @@
 use crate::common::message_text;
 
 use crate::common::{
-    apply_edits, create_test_backend, extract_edits, find_action, get_code_actions_at,
-    get_code_actions_in_range, resolve_action,
+    absolute_uri, apply_edits, code_actions_via_server, create_psr4_workspace, create_test_backend,
+    extract_edits, find_action, get_code_actions_at, get_code_actions_in_range,
+    initialize_with_options, open_php, resolve_action,
 };
 use phpantom_lsp::Backend;
+use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const URI: &str = "file:///test.php";
@@ -299,6 +301,159 @@ fn an_import_used_by_a_static_access_at_the_end_of_the_file_is_used() {
             "{last:?}"
         );
     }
+}
+
+const CONTROLLER: &str = "<?php
+namespace App\\Http;
+
+use App\\Requests\\Another;
+use App\\Requests\\StoreOrder;
+
+class OrderController
+{
+    public function store(StoreOrder $order): void
+    {
+    }
+}
+";
+
+fn whole(content: &str) -> Range {
+    Range::new(
+        Position::new(0, 0),
+        Position::new(content.lines().count() as u32, 0),
+    )
+}
+
+/// The request an editor sends to organize the imports on save.
+async fn organize(backend: &Backend, uri: &Uri, content: &str) -> Vec<CodeAction> {
+    let offered = backend
+        .code_action(CodeActionParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            range: whole(content),
+            context: CodeActionContext {
+                diagnostics: Vec::new(),
+                only: Some(vec![CodeActionKind::SourceOrganizeImports]),
+                trigger_kind: None,
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await
+        .unwrap();
+    offered
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|action| match action {
+            CodeActionResponse::CodeAction(action) => Some(action),
+            CodeActionResponse::Command(_) => None,
+        })
+        .collect()
+}
+
+fn titles(actions: &[CodeAction]) -> Vec<&str> {
+    actions.iter().map(|action| action.title.as_str()).collect()
+}
+
+/// `content` after `action`, or `None` when it changes nothing.
+fn applied(backend: &Backend, action: &CodeAction, content: &str) -> Option<String> {
+    let (resolved, _) = backend.resolve_code_action(action.clone());
+    resolved.edit.as_ref()?;
+    Some(apply_edits(content, &extract_edits(&resolved)))
+}
+
+/// Replace the buffer of an open file without parsing it, as when a request
+/// arrives right behind an edit.
+fn edit_without_parsing(backend: &Backend, uri: &Uri, text: &str) {
+    backend
+        .open_files()
+        .write()
+        .insert(uri.to_string(), std::sync::Arc::new(text.to_string()));
+}
+
+/// The request on save arrives before the parse of the edit it has to see,
+/// here one that leaves the text as long as it was.
+#[tokio::test]
+async fn organizing_imports_sees_the_edit_right_before_it() {
+    let edited = CONTROLLER.replace("(StoreOrder $order)", "(Another    $order)");
+    assert_eq!(edited.len(), CONTROLLER.len());
+    let backend = create_test_backend();
+    let uri = absolute_uri("OrderController.php");
+    open_php(&backend, &uri, CONTROLLER).await;
+    let before = organize(&backend, &uri, CONTROLLER).await;
+    assert_eq!(titles(&before), [BULK]);
+
+    edit_without_parsing(&backend, &uri, &edited);
+    let kept = edited.replace("use App\\Requests\\StoreOrder;\n", "");
+    let after = organize(&backend, &uri, &edited).await;
+    assert_eq!(titles(&after), [BULK]);
+    assert_eq!(applied(&backend, &after[0], &edited).as_ref(), Some(&kept));
+
+    open_php(&backend, &uri, CONTROLLER).await;
+    edit_without_parsing(&backend, &uri, &edited);
+    assert_eq!(applied(&backend, &before[0], &edited), Some(kept));
+}
+
+/// A parameter that has no name yet is not kept by the parser, and with it
+/// goes the only use of its type.
+fn broken() -> String {
+    CONTROLLER.replace("StoreOrder $order", "StoreOrder ")
+}
+
+/// Whether the project shows its diagnostics or not, a file with a syntax
+/// error keeps its imports, and one without loses those it does not use.
+#[tokio::test]
+async fn unused_imports_are_removed_only_without_a_syntax_error() {
+    for config in [
+        "",
+        "[[diagnostics.ignore]]\npath = \"tests/**\"\n",
+        "[diagnostics]\nexclude = [\"tests/**\"]\n",
+        "[diagnostics]\nenabled = false\n",
+    ] {
+        let (backend, dir) = create_psr4_workspace("{}", &[(".phpantom.toml", config)]);
+        initialize_with_options(&backend, dir.path(), None).await;
+        let uri = Uri::from_file_path(dir.path().join("tests/OrderController.php")).unwrap();
+
+        open_php(&backend, &uri, &broken()).await;
+        assert!(
+            organize(&backend, &uri, &broken()).await.is_empty(),
+            "{config}"
+        );
+        let menu = code_actions_via_server(&backend, &uri, whole(&broken()))
+            .await
+            .unwrap_or_default();
+        assert!(find_action(&menu, BULK).is_none(), "{config}");
+
+        open_php(&backend, &uri, CONTROLLER).await;
+        let actions = organize(&backend, &uri, CONTROLLER).await;
+        assert_eq!(titles(&actions), [BULK], "{config}");
+        assert_eq!(
+            applied(&backend, &actions[0], CONTROLLER),
+            Some(CONTROLLER.replace("use App\\Requests\\Another;\n", "")),
+            "{config}"
+        );
+    }
+}
+
+/// An action offered on a valid file does nothing once the file is broken,
+/// and a menu that arrives before the parse of the edit that broke it is
+/// offered nothing taken from the text before.
+#[tokio::test]
+async fn an_edit_that_breaks_the_file_withdraws_the_removal() {
+    let backend = create_test_backend();
+    let uri = absolute_uri("OrderController.php");
+    open_php(&backend, &uri, CONTROLLER).await;
+    let actions = organize(&backend, &uri, CONTROLLER).await;
+    assert_eq!(titles(&actions), [BULK]);
+
+    edit_without_parsing(&backend, &uri, &broken());
+    let menu = code_actions_via_server(&backend, &uri, whole(&broken()))
+        .await
+        .unwrap_or_default();
+    assert!(find_action(&menu, BULK).is_none());
+    assert_eq!(applied(&backend, &actions[0], &broken()), None);
+
+    open_php(&backend, &uri, CONTROLLER).await;
+    assert!(applied(&backend, &actions[0], CONTROLLER).is_some());
 }
 
 /// The `Unused import …` messages for `content`.

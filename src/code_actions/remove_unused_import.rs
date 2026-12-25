@@ -36,7 +36,7 @@ impl Backend {
     /// For each unused-import diagnostic that overlaps with the request
     /// range, offer a quick-fix to remove it.  When there are two or more
     /// unused imports in the file, also offer a bulk "Remove all unused
-    /// imports" action.
+    /// imports" action, unless the file has a syntax error.
     ///
     /// Phase 1 only — edits are deferred to [`resolve_remove_unused_import`].
     ///
@@ -102,7 +102,7 @@ impl Backend {
             }
             None => range_touches_use_import(content, &params.range),
         };
-        if touches_import {
+        if touches_import && self.parsed_without_errors(uri, content) {
             out.push(CodeActionResponse::CodeAction(CodeAction {
                 title: "Remove all unused imports".to_string(),
                 kind: Some(CodeActionKind::SourceOrganizeImports),
@@ -163,6 +163,10 @@ impl Backend {
         let is_bulk = data.action_kind == "quickfix.removeAllUnusedImports";
 
         if is_bulk {
+            if !self.parsed_without_errors(&data.uri, content) {
+                return None;
+            }
+
             // For the bulk action, recompute all unused-import
             // diagnostics from the current content (the set may have
             // changed since Phase 1).
