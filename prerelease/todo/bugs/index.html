@@ -1011,6 +1011,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1180-references-leave-out-most-uses-of-a-class-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1180. References leave out most uses of a class alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1713,6 +1730,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1180-references-leave-out-most-uses-of-a-class-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1180. References leave out most uses of a class alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1881,7 +1915,18 @@ edit to one table's files does not throw away the builds of all.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1180-references-leave-out-most-uses-of-a-class-alias">B1180. References leave out most uses of a class alias<a class="headerlink" href="#b1180-references-leave-out-most-uses-of-a-class-alias" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>After <code>class_alias(App\Order::class, 'Sale')</code>, Find References on
+<code>App\Order</code> does not list <code>new \Sale()</code>. Only a global alias with the short
+name of its class is looked for (<code>global_alias_of</code> in
+<code>src/references/classes.rs</code>), so an alias with another short name, or one
+inside a namespace, is missed.</p>
+<p>Find References on a constructor matches the class's own name alone, so it
+leaves out <code>new \Order()</code> even for <code>class_alias(App\Order::class, 'Order')</code>.</p>
+<p>The search has to know every alias of the class it looks for, add their names
+to the candidate keys, and match them in both searches. A rename must keep
+leaving them alone.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <h3 id="b1176-an-import-with-no-yet-swallows-the-code-below-it">B1176. An import with no <code>;</code> yet swallows the code below it<a class="headerlink" href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
