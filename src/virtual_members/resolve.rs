@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::atom::atom;
-use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, reload_class};
 use crate::inheritance::{
     ClassRef, apply_substitution_to_method, apply_substitution_to_property, build_generic_subs,
     build_substitution_map, enrich_method_arc_from_ancestor, enrich_property_arc_from_ancestor,
@@ -403,6 +403,29 @@ fn declaration_key(
     resolved_key(class.fqn(), args)
 }
 
+/// `class` as the loader has it now, for a result about to be cached under
+/// its name, or `None` when `class` itself is the one to use.
+///
+/// The caller may have held `class` since before the cache generation was
+/// read, so an edit to it in between would go unnoticed and the result
+/// would be cached from the old copy.  Call this after reading the
+/// generation, and key the result by the class it returns.
+///
+/// A declaration that lost its name is never swapped for the winning one,
+/// which is a different class.
+fn reload_for_caching(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+    cache: &ResolvedClassCache,
+) -> Option<Arc<ClassInfo>> {
+    let current = reload_class(class, class_loader)?;
+    if std::ptr::eq(Arc::as_ptr(&current), class) {
+        return None;
+    }
+    let map = cache.read();
+    (!map.is_losing_declaration(class) || map.is_losing_declaration(&current)).then_some(current)
+}
+
 /// Reserved generic-args marker for [`resolve_class_base_cached`]'s cache
 /// key. Contains a NUL byte, which `PhpType::to_string()` never produces,
 /// so it can never collide with a real `(FQN, generic_args)` key.
@@ -440,14 +463,22 @@ pub(crate) fn resolve_class_base_cached(
     };
 
     let started = cache.generation();
-    let key = {
+    let key_for = |map: &ResolvedCacheInner, class: &ClassInfo| {
+        declaration_key(map, class, vec![BASE_RESOLUTION_MARKER.to_string()])
+    };
+    let mut key = {
         let map = cache.read();
-        let key = declaration_key(&map, class, vec![BASE_RESOLUTION_MARKER.to_string()]);
+        let key = key_for(&map, class);
         if let Some(cached) = map.get(&key) {
             return Arc::clone(cached);
         }
         key
     };
+    let reloaded = reload_for_caching(class, class_loader, cache);
+    if let Some(current) = &reloaded {
+        key = key_for(&cache.read(), current);
+    }
+    let class = reloaded.as_deref().unwrap_or(class);
 
     let mut merged = resolve_class_with_inheritance(class, class_loader);
     cache.read().share_members(&mut merged);
@@ -645,40 +676,50 @@ pub fn resolve_class_for_type_hint(
         class_loader,
         generic_arg_strings,
         generic_args,
-        || crate::drupal::field_items::field_type_hint(class, generic_args, class_loader),
+        |class| crate::drupal::field_items::field_type_hint(class, generic_args, class_loader),
     )
 }
 
 /// [`resolve_class_for_type_hint`] for a caller that has already asked
 /// what the hint says about a Drupal field (`drupal`), so it is asked only
-/// once, and only when the result is not cached.
+/// once, and only when the result is not cached.  `drupal` is handed the
+/// class the result is built from, which is not `class` when that was
+/// edited since the caller loaded it.
 pub(crate) fn resolve_class_for_field_type_hint(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
     generic_arg_strings: &[String],
     generic_args: &[PhpType],
-    drupal: impl FnOnce() -> Option<crate::drupal::field_items::FieldTypeHint>,
+    drupal: impl FnOnce(&ClassInfo) -> Option<crate::drupal::field_items::FieldTypeHint>,
 ) -> Arc<ClassInfo> {
     let cache = super::cache::active_resolved_class_cache();
     let started = cache.map(|c| c.generation());
     let fqn = class.fqn();
-    let mut args = generic_key_args(generic_arg_strings, generic_args);
-    args.push(TYPE_HINT_KEY_MARKER.to_string());
-    let key = match cache {
+    let key_args = || {
+        let mut args = generic_key_args(generic_arg_strings, generic_args);
+        args.push(TYPE_HINT_KEY_MARKER.to_string());
+        args
+    };
+    let mut key = match cache {
         Some(c) => {
             let map = c.read();
-            let key = declaration_key(&map, class, args);
+            let key = declaration_key(&map, class, key_args());
             if let Some(cached) = map.get(&key) {
                 return Arc::clone(cached);
             }
             key
         }
-        None => resolved_key(fqn, args),
+        None => resolved_key(fqn, key_args()),
     };
+    let reloaded = cache.and_then(|c| reload_for_caching(class, class_loader, c));
+    if let Some((c, current)) = cache.zip(reloaded.as_ref()) {
+        key = declaration_key(&c.read(), current, key_args());
+    }
+    let class = reloaded.as_deref().unwrap_or(class);
 
     // A Drupal field item list's template is its item, which carries the
     // reference field's target the list names after it.
-    let drupal = drupal();
+    let drupal = drupal(class);
     let drupal_args = drupal.as_ref().map(|hint| hint.specialisation());
     let drupal_arg_strings: Option<Vec<String>> = drupal_args
         .as_ref()
@@ -818,14 +859,9 @@ fn resolve_class_fully_inner(
     // template parameters.  Fall back to the passed-in `class` only
     // when the loader cannot find it (e.g. anonymous classes).
     //
-    // Guard against a same-short-name import hijacking the reload: a
-    // global class like `\Redis` has the bare FQN `Redis`, and a file
-    // that imports `use Illuminate\Support\Facades\Redis;` would make
-    // the import-aware `class_loader("Redis")` return the facade
-    // instead.  Only accept the reload when it names the same class;
-    // otherwise keep the already-resolved `class`.
-    let raw_class_arc = class_loader(Fqn::new(fqn.as_str()))
-        .filter(|raw| raw.fqn().eq_ignore_ascii_case(fqn.as_str()));
+    // The caller may also have loaded `class` before `started` was read,
+    // so an edit that landed in between is only seen by reloading.
+    let raw_class_arc = reload_class(class, class_loader);
     let effective_class: &ClassInfo = match &raw_class_arc {
         Some(raw) => raw,
         None => class,

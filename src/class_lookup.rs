@@ -91,6 +91,19 @@ pub type ResolvedClassLoader<'a> = dyn Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + '
 /// see the [module docs](self).
 pub type SourceClassLoader<'a> = dyn Fn(&str) -> Option<Arc<ClassInfo>> + 'a;
 
+/// `class` as `class_loader` has it now: unmerged, with its own templates
+/// unsubstituted, and including any edit made since the caller loaded its
+/// copy.  `None` when the loader has no class of that name, as for an
+/// anonymous class, or answers with one of another name.
+pub(crate) fn reload_class(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Arc<ClassInfo>> {
+    let fqn = class.fqn();
+    class_loader(Fqn::new(fqn.as_str()))
+        .filter(|current| current.fqn().eq_ignore_ascii_case(fqn.as_str()))
+}
+
 pub(crate) use compatibility::{
     ArrayMismatch, first_rejected_array_entry, first_rejected_callable_param, is_type_compatible,
     missing_required_shape_keys, shape_breaks_list_order, undeclared_shape_keys,

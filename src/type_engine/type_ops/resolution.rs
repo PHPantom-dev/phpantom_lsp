@@ -581,10 +581,11 @@ fn resolve_named_type(
                     class_loader,
                     &generic_arg_strings,
                     generic_args,
-                    || {
-                        drupal.or_else(|| {
+                    |current| {
+                        let asked = drupal.filter(|_| std::ptr::eq(current, Arc::as_ptr(&cls)));
+                        asked.or_else(|| {
                             crate::drupal::field_items::field_type_hint(
-                                &cls,
+                                current,
                                 generic_args,
                                 class_loader,
                             )

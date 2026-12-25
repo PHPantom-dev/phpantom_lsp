@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, atom};
-use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, reload_class};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::ClassInfo;
 
@@ -395,15 +395,16 @@ pub(crate) fn rebind_extends_only_generics(
     class_loader: &ResolvedClassLoader<'_>,
     new_args: &[PhpType],
 ) -> Option<(ClassInfo, ClassInfo)> {
+    // The ancestor is picked from the reloaded class too: the caller may
+    // still hold a copy from before an edit that gave it another parent.
+    let raw = reload_class(class, class_loader);
+    let class = raw.as_deref().unwrap_or(class);
     let RebindTarget {
         ancestor,
         intermediates,
         implemented,
     } = rebindable_parent(class, new_args.len(), class_loader)?;
-    let fqn = class.fqn();
-    let raw = class_loader(Fqn::new(fqn.as_str()))
-        .filter(|raw| raw.fqn().eq_ignore_ascii_case(fqn.as_str()));
-    let mut overridden = raw.as_deref().unwrap_or(class).clone();
+    let mut overridden = class.clone();
     if implemented {
         overridden.implements_generics = vec![(ancestor, new_args.to_vec())];
         let merged = resolve_class_with_inheritance(&overridden, class_loader);

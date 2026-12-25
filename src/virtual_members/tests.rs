@@ -2268,3 +2268,84 @@ fn a_class_merged_across_a_drop_is_not_cached() {
         );
     }
 }
+
+/// A caller may load a class, have it edited, and only then resolve it.
+/// What is cached must come from the class as it is now, since the drop for
+/// the edit has already run.
+#[test]
+fn a_base_resolved_from_an_old_copy_is_not_cached_from_it() {
+    let version = |method: &str| {
+        let mut class = make_class("App\\Post");
+        class
+            .methods
+            .push(Arc::new(make_method(method, Some("void"))));
+        Arc::new(class)
+    };
+    let (held, current) = (version("before"), version("after"));
+    let cache = new_resolved_class_cache();
+    let _active = with_active_resolved_class_cache(&cache);
+    let class_loader = |name: Fqn<'_>| (name.as_str() == "App\\Post").then(|| Arc::clone(&current));
+
+    resolve_class_base_cached(&held, &class_loader);
+    let resolved = resolve_class_base_cached(&current, &class_loader);
+    assert!(resolved.has_method("after"), "the old copy was cached");
+    assert!(!resolved.has_method("before"));
+}
+
+/// The same for a specialisation bound through `@extends`, whose edit gave
+/// the class another generic parent, and for the type hint built on it.
+#[test]
+fn a_specialisation_of_an_old_copy_is_not_cached_from_it() {
+    let parent = |name: &str| {
+        let mut class = make_class(name);
+        class.template_params = vec![atom("T")];
+        class
+            .methods
+            .push(Arc::new(make_method("first", Some("T"))));
+        Arc::new(class)
+    };
+    let extending = |parent: &str| {
+        let mut class = make_class("App\\Items");
+        class.parent_class = Some(atom(parent));
+        class.extends_generics = vec![(atom(parent), vec![PhpType::parse("int")])];
+        Arc::new(class)
+    };
+    let (old_parent, new_parent) = (parent("App\\OldList"), parent("App\\NewList"));
+    let (held, current) = (extending("App\\OldList"), extending("App\\NewList"));
+    let class_loader = |name: Fqn<'_>| match name.as_str() {
+        "App\\Items" => Some(Arc::clone(&current)),
+        "App\\OldList" => Some(Arc::clone(&old_parent)),
+        "App\\NewList" => Some(Arc::clone(&new_parent)),
+        _ => None,
+    };
+    let args = [PhpType::parse("string")];
+    let arg_strings = ["string".to_string()];
+    let first = |class: &ClassInfo| {
+        let method = class.methods.iter().find(|m| m.name == "first").unwrap();
+        method.return_type.as_ref().unwrap().to_string()
+    };
+
+    let cache = new_resolved_class_cache();
+    let _active = with_active_resolved_class_cache(&cache);
+    let specialise = |class: &ClassInfo| {
+        resolve_class_fully_with_generics(class, &class_loader, Some(&cache), &arg_strings, &args)
+    };
+    specialise(&held);
+    assert_eq!(first(&specialise(&current)), "string");
+
+    cache.write().clear();
+    let hint = |class: &ClassInfo| {
+        resolve::resolve_class_for_field_type_hint(
+            class,
+            &class_loader,
+            &arg_strings,
+            &args,
+            |seen| {
+                assert!(std::ptr::eq(seen, Arc::as_ptr(&current)));
+                None
+            },
+        )
+    };
+    hint(&held);
+    assert_eq!(first(&hint(&current)), "string");
+}
