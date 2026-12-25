@@ -994,23 +994,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1181. A class that extends another through an alias is not known as its subclass
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1645,23 +1628,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1181. A class that extends another through an alias is not known as its subclass
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1765,17 +1731,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass">B1181. A class that extends another through an alias is not known as its subclass<a class="headerlink" href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p>After <code>class_alias(App\Order::class, 'Sale')</code>, <code>class Rush extends \Sale</code> is
-left out wherever subclasses are searched for from <code>App\Order</code>: Go to
-Implementation does not list it, Find References on <code>Order::go()</code> leaves out
-<code>(new Rush())-&gt;go()</code>, and Find References on the constructor leaves out
-<code>new Rush()</code>.</p>
-<p><code>index_inheritance</code> in <code>src/symbol_index.rs</code> files a class under the parent
-name it writes, so its edge sits under <code>Sale</code>, where a walk down from
-<code>App\Order</code> never looks. Which class the alias names can be learned after the
-subclass is indexed, and can change, so the edge has to follow the alias.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
