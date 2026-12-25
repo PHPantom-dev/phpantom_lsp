@@ -161,10 +161,11 @@ pub(crate) enum DocblockMemberRef {
     /// addition to FQSENs, so a target that resolves to nothing is not an
     /// error.
     ///
-    /// `called` records the `()` that says the member is a method.  A `$`
-    /// says it is a property, and the span covers it.  With neither, the
-    /// target may be a constant, a method or a property.
-    See { called: bool },
+    /// A `()` after the name says the member is a method, and the span is
+    /// marked as a method call for it.  A `$` says it is a property, and the
+    /// span covers it.  With neither, the target may be a constant, a method
+    /// or a property.
+    See,
     /// PHPUnit metadata naming a member: coverage (a `@covers` / `@uses`
     /// tag, a `@covers ::name` under a `@coversDefaultClass`, or a
     /// `#[CoversMethod]` / `#[UsesMethod]` attribute) or a test dependency
@@ -173,7 +174,8 @@ pub(crate) enum DocblockMemberRef {
     ///
     /// Unlike `@see`, the target names a code unit that has to exist —
     /// PHPUnit errors out on metadata that names nothing — so it is still
-    /// checked.
+    /// checked.  A coverage tag's `()` and `$` say what they do for
+    /// [`Self::See`].
     PhpUnit,
     /// The method a PHPUnit data provider names: `@dataProvider`,
     /// `#[DataProvider]`, or `#[DataProviderExternal]`.  Checked like
@@ -300,10 +302,7 @@ impl DocblockMemberRef {
     /// Whether a target that resolves to nothing is acceptable rather than
     /// a diagnostic.
     pub(crate) fn tolerates_missing_target(self) -> bool {
-        matches!(
-            self,
-            Self::See { .. } | Self::PropertyPath | Self::YiiConstructor
-        )
+        matches!(self, Self::See | Self::PropertyPath | Self::YiiConstructor)
     }
 }
 

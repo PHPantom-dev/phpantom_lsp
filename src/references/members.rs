@@ -36,9 +36,10 @@ pub(crate) enum MemberRefKind {
     /// A class constant or an enum case.
     Constant,
     /// A reference that names a member without saying which kind: a
-    /// `@see` target, PHPUnit coverage metadata (which can name a property
-    /// hook), or a Symfony property path (which the property accessor
-    /// reaches through a getter as readily as through the property).
+    /// `@see` target or PHPUnit coverage metadata (which can name a property
+    /// hook) written with neither `()` nor `$`, or a Symfony property path
+    /// (which the property accessor reaches through a getter as readily as
+    /// through the property).
     Either,
 }
 
@@ -72,7 +73,8 @@ impl MemberRefKind {
     ///
     /// A static property read (`Foo::$bar`) and a constant read
     /// (`Foo::BAR`) are both static non-call accesses, but the property's
-    /// span covers the `$` its member name leaves out.
+    /// span covers the `$` its member name leaves out.  The `$` of a `@see`
+    /// or coverage target says the same.
     pub(crate) fn of_access(span: &SymbolSpan) -> Option<Self> {
         let SymbolKind::MemberAccess {
             member_name,
@@ -87,13 +89,12 @@ impl MemberRefKind {
         let is_bare = (span.end - span.start) as usize == member_name.len();
         Some(if *is_method_call {
             Self::Method
-        } else if let DocblockMemberRef::See { called } = docblock_ref {
-            match (called, is_bare) {
-                (true, _) => Self::Method,
-                (false, true) => Self::Either,
-                (false, false) => Self::Property,
-            }
-        } else if matches!(docblock_ref, DocblockMemberRef::YiiProperty { .. }) {
+        } else if matches!(docblock_ref, DocblockMemberRef::YiiProperty { .. })
+            || (matches!(
+                docblock_ref,
+                DocblockMemberRef::See | DocblockMemberRef::PhpUnit
+            ) && !is_bare)
+        {
             Self::Property
         } else if docblock_ref.is_reference() {
             Self::Either
@@ -590,8 +591,9 @@ impl Backend {
                     return;
                 }
                 if let Some(classes) = self.shared_classes_for_uri(file_uri) {
+                    let scope = declaration_scope.or(hierarchy);
                     for class in &classes {
-                        if let Some(hier) = declaration_scope.or(hierarchy)
+                        if let Some(hier) = scope
                             && !hier.contains(self, &class.fqn())
                         {
                             continue;
@@ -599,8 +601,11 @@ impl Backend {
 
                         for prop in &class.properties {
                             let prop_name = prop.name.strip_prefix('$').unwrap_or(&prop.name);
+                            // A comment names an instance property as
+                            // `Foo::$bar` too, so the static-ness only
+                            // counts where no scope tells the classes apart.
                             if prop_name == target_name
-                                && prop.is_static == target_is_static
+                                && (scope.is_some() || prop.is_static == target_is_static)
                                 && prop.name_offset != 0
                             {
                                 // `name_offset` points at the `$` sigil while

@@ -441,7 +441,11 @@ impl UnknownMemberPass<'_> {
             has_magic_method_for_access(&base_classes[i], is_static, true, report_magic)
                 || has_magic_method_for_access(&resolved_classes[i], is_static, true, report_magic)
         };
-        let has_magic_call = is_method_call && (0..base_classes.len()).any(has_magic_call_at);
+        // PHPUnit looks a coverage target up by reflection, which no magic
+        // method answers.
+        let has_magic_call = is_method_call
+            && !access.coverage_target
+            && (0..base_classes.len()).any(has_magic_call_at);
         if has_magic_call
             && (is_docblock_ref
                 || !(self.eloquent_rejects_call(

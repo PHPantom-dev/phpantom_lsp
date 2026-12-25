@@ -842,9 +842,6 @@ fn emit_covers_reference(
     default_class: Option<crate::atom::Atom>,
     spans: &mut Vec<SymbolSpan>,
 ) {
-    // PHPUnit accepts the target with or without a trailing `()`.
-    let reference = reference.strip_suffix("()").unwrap_or(reference);
-
     let Some(member) = reference.strip_prefix("::") else {
         // `Foo::<public>` and friends are PHPUnit 4's member-visibility
         // selectors, not member names.  Keep the class navigable and drop
@@ -859,6 +856,11 @@ fn emit_covers_reference(
         return;
     };
 
+    // PHPUnit accepts the target with or without a trailing `()`.
+    let (member, is_method_call) = match member.strip_suffix("()") {
+        Some(member) => (member, true),
+        None => (member, false),
+    };
     if member.is_empty() || member.starts_with('<') {
         return;
     }
@@ -876,7 +878,7 @@ fn emit_covers_reference(
             }),
             member_name: crate::atom::atom(member),
             is_static: true,
-            is_method_call: false,
+            is_method_call,
             docblock_ref: DocblockMemberRef::PhpUnit,
             is_array_callable: false,
             is_nullsafe: false,
@@ -1648,7 +1650,7 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
     }
 
     // Strip trailing `()` if present (used on both methods and functions).
-    let (reference, called) = match reference.strip_suffix("()") {
+    let (reference, is_method_call) = match reference.strip_suffix("()") {
         Some(reference) => (reference, true),
         None => (reference, false),
     };
@@ -1723,8 +1725,8 @@ fn emit_see_reference(reference: &str, file_offset: u32, spans: &mut Vec<SymbolS
                     subject_text: SubjectText::owned(class_part.to_string()),
                     member_name: crate::atom::atom(member_name),
                     is_static,
-                    is_method_call: false,
-                    docblock_ref: DocblockMemberRef::See { called },
+                    is_method_call,
+                    docblock_ref: DocblockMemberRef::See,
                     is_array_callable: false,
                     is_nullsafe: false,
                     usage: PropertyUse::Read,

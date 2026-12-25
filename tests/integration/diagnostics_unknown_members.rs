@@ -19193,3 +19193,28 @@ function f(string $either): void {
         "from()/tryFrom() of a known value should keep the enum's members, got: {diags:?}",
     );
 }
+
+/// PHPUnit looks a coverage target up by reflection, so `__callStatic` does
+/// not stand in for a method that is not there, with or without the `()`.
+#[test]
+fn coverage_target_is_not_answered_by_a_magic_method() {
+    let backend = create_test_backend();
+    let uri = "file:///covers_magic.php";
+    let text = r#"<?php
+class Gateway {
+    private function send(): void {}
+    public static function __callStatic(string $name, array $arguments): mixed { return null; }
+}
+/**
+ * @covers Gateway::send()
+ * @covers Gateway::missing()
+ * @covers Gateway::missing
+ */
+class GatewayTest {}
+"#;
+    let lines: Vec<u32> = unknown_member_diagnostics(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, [7, 8]);
+}

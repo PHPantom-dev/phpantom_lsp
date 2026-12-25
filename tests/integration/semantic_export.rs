@@ -576,3 +576,28 @@ fn invoking_a_returned_value_names_no_function_or_method() {
     assert!(calls.iter().any(|call| call.kind == CallKind::Method
         && call.resolved_symbol.as_deref() == Some("App\\Base::make")));
 }
+
+#[test]
+fn a_comment_names_a_method_or_a_property() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/see.php",
+            "<?php
+class Order { public int $total = 0; public function total(): int { return 0; } }
+/**
+ * @see Order::total()
+ * @see Order::$total
+ */
+function show(): void {}
+",
+        )])
+        .unwrap();
+
+    let kinds: Vec<OccurrenceKind> = document(&batch, "/see.php")
+        .occurrences
+        .iter()
+        .filter(|occurrence| occurrence.name == "total" && !occurrence.is_definition)
+        .map(|occurrence| occurrence.kind)
+        .collect();
+    assert_eq!(kinds, [OccurrenceKind::Method, OccurrenceKind::Property]);
+}

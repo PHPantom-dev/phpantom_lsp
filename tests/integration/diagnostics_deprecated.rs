@@ -2773,6 +2773,27 @@ class App {
 }
 
 #[test]
+fn a_comment_that_names_a_method_is_not_a_use_of_the_deprecated_property() {
+    let backend = create_test_backend();
+    let uri = "file:///see_same_name.php";
+    let text = r#"<?php
+class Order {
+    /** @deprecated */
+    public int $total = 0;
+    public function total(): int { return 0; }
+}
+/** @see Order::total() */
+function byMethod(): void {}
+/** @see Order::$total */
+function byProperty(): void {}
+"#;
+
+    let diags = deprecated_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [8], "got: {diags:?}");
+}
+
+#[test]
 fn deprecated_bare_with_see_shows_see_as_main_message() {
     let backend = create_test_backend();
     let uri = "file:///test_deprecated_bare_see.php";
