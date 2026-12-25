@@ -118,12 +118,9 @@ pub(crate) struct BladeScope {
 
 /// User files that render Blade views, with their symbol maps. Shared across
 /// a whole refresh pass so the workspace is walked once, not once per
-/// template. Headless analysis also carries a compact per-view candidate
-/// index because it deliberately does not build the workspace reference
-/// index used by the editor.
+/// template.
 pub(crate) struct ViewCallerSnapshot {
     files: Vec<(String, Arc<SymbolMap>)>,
-    local_candidates: Option<HashMap<String, Vec<usize>>>,
 }
 
 /// Every Blade file's raw source, snapshotted once per refresh pass.
@@ -429,29 +426,16 @@ impl Backend {
             }
         };
         // A shared snapshot holds every file in the workspace that renders
-        // any view. Use its compact local index during headless analysis and
-        // the workspace reference index in the editor, so each template only
-        // reads callers that can name it. Before editor indexing completes,
-        // `None` conservatively reads the parsed snapshot whole.
-        let local_candidates = shared.and_then(|snapshot| snapshot.local_candidates.as_ref());
-        let candidates = shared
-            .filter(|_| local_candidates.is_none())
-            .and_then(|_| self.reference_candidate_uris_for_keys(&keys));
+        // any view, so narrow it to the callers that can name this template.
+        // Before editor indexing completes, `None` conservatively reads the
+        // snapshot whole.
+        let candidates = shared.and_then(|_| self.reference_candidate_uris_for_keys(&keys));
 
         let mut found = Vec::new();
-        for (snapshot_index, (file_uri, snapshot_map)) in snapshot.iter().enumerate() {
+        for (file_uri, snapshot_map) in snapshot {
             // A template must not feed itself: a recursive `@include` names
             // the template the spans it would be read from belong to.
             if file_uri == uri {
-                continue;
-            }
-            if let Some(local_candidates) = local_candidates
-                && !view_names.iter().any(|name| {
-                    local_candidates
-                        .get(name)
-                        .is_some_and(|indices| indices.binary_search(&snapshot_index).is_ok())
-                })
-            {
                 continue;
             }
             if let Some(candidates) = &candidates
@@ -557,40 +541,7 @@ impl Backend {
         // the caller's `HashMap` iteration order.
         files.sort_by(|(a, _), (b, _)| a.cmp(b));
 
-        let local_candidates = self.skip_reference_index.then(|| {
-            let mut candidates: HashMap<String, Vec<usize>> = HashMap::new();
-            for (index, (_, map)) in files.iter().enumerate() {
-                let mut names: Vec<&str> = map
-                    .spans
-                    .iter()
-                    .filter_map(|span| match &span.kind {
-                        SymbolKind::StringKey {
-                            kind: StringKeyKind::View,
-                            key,
-                            ..
-                        } => Some(key.as_str()),
-                        _ => None,
-                    })
-                    .chain(
-                        map.typed_receiver_sites
-                            .iter()
-                            .filter(|site| site.receiver.names_views())
-                            .map(|site| site.key.as_str()),
-                    )
-                    .collect();
-                names.sort_unstable();
-                names.dedup();
-                for name in names {
-                    candidates.entry(name.to_string()).or_default().push(index);
-                }
-            }
-            candidates
-        });
-
-        ViewCallerSnapshot {
-            files,
-            local_candidates,
-        }
+        ViewCallerSnapshot { files }
     }
 
     /// Every known Blade file's raw source, for the component-tag scan in

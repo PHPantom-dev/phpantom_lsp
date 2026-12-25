@@ -1,25 +1,55 @@
 use crate::Backend;
+use crate::reference_index::{ReferenceIndexKey, string_key_reference_key};
+use crate::symbol_map::StringKeyKind;
 use tower_lsp_server::gen_lsp_types::Uri;
 
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 
+/// The files a backend without a reference index finds for one view name.
+fn view_candidates(backend: &Backend, name: &str) -> Vec<String> {
+    let key = string_key_reference_key(StringKeyKind::View, name);
+    let mut uris: Vec<String> = backend
+        .reference_candidate_uris_for_keys(&[key])
+        .expect("view names are indexed without the reference index")
+        .iter()
+        .map(|uri| uri.to_string())
+        .collect();
+    uris.sort();
+    uris
+}
+
 #[test]
-fn headless_view_snapshot_builds_local_candidates() {
+fn headless_view_names_follow_edits_and_removal() {
     let mut backend = Backend::new_test();
     backend.state_mut().skip_reference_index = true;
-    let uri = "file:///project/app/Controller.php";
-    backend.update_ast(uri, "<?php\nview('shop', ['item' => new Item()]);\n");
+    let caller = "file:///project/app/Controller.php";
+    let page = "file:///project/app/Page.php";
+    backend.update_ast(caller, "<?php\nview('shop'); new Item();\n");
+    // Only the receiver's type settles this one, so it is a candidate.
+    backend.update_ast(
+        page,
+        "<?php\nclass Page extends \\Filament\\Pages\\Page { protected string $view = 'shop'; }\n",
+    );
+    assert_eq!(view_candidates(&backend, "shop"), vec![caller, page]);
+    assert!(view_candidates(&backend, "cart").is_empty());
 
-    let snapshot = backend.view_caller_snapshot();
-    let candidates = snapshot
-        .local_candidates
-        .as_ref()
-        .and_then(|by_view| by_view.get("shop"))
-        .expect("headless refresh should index the view caller locally");
+    backend.update_ast(caller, "<?php\nview('cart');\n");
+    assert_eq!(view_candidates(&backend, "shop"), vec![page]);
+    assert_eq!(view_candidates(&backend, "cart"), vec![caller]);
 
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(snapshot.files[candidates[0]].0, uri);
+    backend.update_ast(caller, "<?php\n");
+    assert!(view_candidates(&backend, "cart").is_empty());
+
+    backend.clear_file_maps(page);
+    assert!(view_candidates(&backend, "shop").is_empty());
+
+    // Everything else still has no index to answer from.
+    assert!(
+        backend
+            .reference_candidate_uris_for_keys(&[ReferenceIndexKey::class("Item")])
+            .is_none()
+    );
 }
 
 #[test]
@@ -48,13 +78,9 @@ fn headless_inference_skips_non_candidate_callers() {
     }
 
     let snapshot = backend.view_caller_snapshot();
-    let by_view = snapshot
-        .local_candidates
-        .as_ref()
-        .expect("headless snapshot should carry local candidates");
     assert_eq!(snapshot.files.len(), 2);
-    assert_eq!(by_view.get("shop").map(Vec::len), Some(1));
-    assert_eq!(by_view.get("other").map(Vec::len), Some(1));
+    assert_eq!(view_candidates(&backend, "shop").len(), 1);
+    assert_eq!(view_candidates(&backend, "other").len(), 1);
 
     let target_uri = Uri::from_file_path(target).expect("target path should become a file URI");
     assert_eq!(

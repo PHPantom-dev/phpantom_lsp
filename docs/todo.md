@@ -32,7 +32,6 @@ contributor even though it's short.
 
 | #    | Item                                                                                                                                                                                           | Impact      | Complexity  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| P115 | [`analyze` reads every file's symbols once per Blade template](todo/performance.md#p115-analyze-reads-every-files-symbols-once-per-blade-template)                                             | Medium-High | Medium      |
 |      | **Release 1.2.0**                                                                                                                                                                              |             |             |
 
 ## Sprint 10 — Refactorings

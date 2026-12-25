@@ -145,6 +145,16 @@ impl ReferenceIndexKey {
         Self::Function(name)
     }
 
+    fn is_view(&self) -> bool {
+        matches!(
+            self,
+            Self::StringKey {
+                kind: StringKeyKind::View,
+                ..
+            }
+        )
+    }
+
     /// Memory-audit tooling: heap bytes held by the key's name string.
     #[cfg(feature = "mem-audit")]
     pub(crate) fn audit_heap(&self) -> usize {
@@ -248,11 +258,22 @@ impl Backend {
         self.forget_class_shape(uri);
     }
 
+    /// The files that may name one of `keys`.
+    ///
+    /// `None` means the index cannot answer: the workspace is still being
+    /// indexed, or this backend skips the index and `keys` asks for more
+    /// than the view names it files regardless.  Those are complete for
+    /// every file parsed so far, so they need no finished workspace index.
     pub(crate) fn reference_candidate_uris_for_keys(
         &self,
         keys: &[ReferenceIndexKey],
     ) -> Option<HashSet<Arc<str>>> {
-        if self.skip_reference_index || !self.workspace_index.indexed.load(Ordering::Acquire) {
+        let answers = if self.skip_reference_index {
+            cfg!(feature = "laravel") && keys.iter().all(ReferenceIndexKey::is_view)
+        } else {
+            self.workspace_index.indexed.load(Ordering::Acquire)
+        };
+        if !answers {
             return None;
         }
 
@@ -358,7 +379,7 @@ impl Backend {
         keys: &[ReferenceIndexKey],
         uris: &mut Vec<String>,
     ) -> bool {
-        if !self.workspace_index.indexed.load(Ordering::Acquire) {
+        if self.skip_reference_index || !self.workspace_index.indexed.load(Ordering::Acquire) {
             return false;
         }
 
@@ -393,7 +414,12 @@ impl Backend {
         &self,
         items: Vec<(String, Arc<SymbolMap>, Option<ReferenceEntries>)>,
     ) {
-        if items.is_empty() || self.skip_reference_index {
+        if items.is_empty() {
+            return;
+        }
+        if self.skip_reference_index {
+            #[cfg(feature = "laravel")]
+            self.reindex_view_names(&items);
             return;
         }
 
@@ -478,28 +504,7 @@ impl Backend {
                 );
             }
 
-            if entries.is_empty() {
-                continue;
-            }
-            let uri: Arc<str> = Arc::from(uri.as_str());
-            // The file was evicted above and names each key once, so every
-            // entry is a fresh (key, file) pair.  A key already in the index
-            // is moved into the reverse map rather than cloned.
-            let mut keys: Vec<ReferenceIndexKey> = Vec::with_capacity(entries.len());
-            for (key, count) in entries {
-                match index.by_key.get_mut(&key) {
-                    Some(per_uri) => {
-                        per_uri.insert(Arc::clone(&uri), count);
-                    }
-                    None => {
-                        let mut per_uri = FxMap::default();
-                        per_uri.insert(Arc::clone(&uri), count);
-                        index.by_key.insert(key.clone(), per_uri);
-                    }
-                }
-                keys.push(key);
-            }
-            index.uri_keys.insert(uri, keys);
+            insert_reference_entries_locked(&mut index, &uri, entries);
         }
         drop(index);
 
@@ -507,6 +512,59 @@ impl Backend {
             self.member_ref_counts.invalidate_member(name, &reparsed);
         }
     }
+
+    /// File the view names each file renders, for a backend that skips the
+    /// rest of the index.
+    #[cfg(feature = "laravel")]
+    fn reindex_view_names(&self, items: &[(String, Arc<SymbolMap>, Option<ReferenceEntries>)]) {
+        for (uri, symbol_map, _) in items {
+            let entries = self.view_entries_for_symbol_map(uri, symbol_map);
+            // Most files render nothing and never did, so parse workers
+            // publishing them do not contend for the write lock.
+            if entries.is_empty()
+                && !self
+                    .reference_index
+                    .read()
+                    .uri_keys
+                    .contains_key(uri.as_str())
+            {
+                continue;
+            }
+            let mut index = self.reference_index.write();
+            evict_reference_index_uri_locked(&mut index, uri);
+            insert_reference_entries_locked(&mut index, uri, entries);
+        }
+    }
+}
+
+/// File `entries` under `uri`, whose previous entries were evicted.
+fn insert_reference_entries_locked(
+    index: &mut ReferenceIndexInner,
+    uri: &str,
+    entries: ReferenceEntries,
+) {
+    if entries.is_empty() {
+        return;
+    }
+    let uri: Arc<str> = Arc::from(uri);
+    // The file was evicted before and names each key once, so every entry
+    // is a fresh (key, file) pair.  A key already in the index is moved
+    // into the reverse map rather than cloned.
+    let mut keys: Vec<ReferenceIndexKey> = Vec::with_capacity(entries.len());
+    for (key, count) in entries {
+        match index.by_key.get_mut(&key) {
+            Some(per_uri) => {
+                per_uri.insert(Arc::clone(&uri), count);
+            }
+            None => {
+                let mut per_uri = FxMap::default();
+                per_uri.insert(Arc::clone(&uri), count);
+                index.by_key.insert(key.clone(), per_uri);
+            }
+        }
+        keys.push(key);
+    }
+    index.uri_keys.insert(uri, keys);
 }
 
 /// How many references to each member name a file currently contributes.

@@ -131,6 +131,42 @@ impl Backend {
         aggregate_entries(entries)
     }
 
+    /// The view names a file renders, which is all a backend that skips
+    /// the reference index files (see
+    /// [`Backend::skip_reference_index`]).
+    ///
+    /// A candidate behind a typed receiver joins unconfirmed, as it does in
+    /// [`Self::reference_entries_for_symbol_map`].
+    #[cfg(feature = "laravel")]
+    pub(super) fn view_entries_for_symbol_map(
+        &self,
+        uri: &str,
+        symbol_map: &SymbolMap,
+    ) -> ReferenceEntries {
+        if !symbol_map.renders_named_view() || !self.is_reference_indexable_uri(uri) {
+            return Vec::new();
+        }
+        let named = symbol_map.spans.iter().filter_map(|span| match &span.kind {
+            SymbolKind::StringKey {
+                kind: StringKeyKind::View,
+                key,
+                ..
+            } => Some((key, true)),
+            _ => None,
+        });
+        let candidates = symbol_map
+            .typed_receiver_sites
+            .iter()
+            .filter(|site| site.receiver.names_views())
+            .map(|site| (&site.key, false));
+        aggregate_entries(
+            named
+                .chain(candidates)
+                .map(|(key, counts)| (string_key_reference_key(StringKeyKind::View, key), counts))
+                .collect(),
+        )
+    }
+
     /// The keys a span joins the index under, each paired with whether the
     /// span counts as a reference to that key (see
     /// [`reference_entries_for_symbol_map`]).

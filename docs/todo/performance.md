@@ -20,32 +20,6 @@ against that bar.
 
 ---
 
-## P115. `analyze` reads every file's symbols once per Blade template
-
-**Impact: Medium-High · Complexity: Medium**
-
-Checking the variables a Blade template is given asks which component class
-renders it (`render_backing_class` in `src/blade/backing_class.rs`, reached
-through `blade_backing_class_vars` from the template's call-site
-diagnostics). The editor narrows the files to read with the reference
-index, but `analyze` runs without one (`Backend::new_headless` sets
-`skip_reference_index`), so `reference_candidate_uris_for_keys` answers
-`None` and every user file's spans are read, and its URI copied, once per
-template.
-
-On a Laravel application of about 6,600 analysed files and 1,160 templates
-(release build, 2026-12-24), 29% of the stacks sampled from the diagnostic
-workers were in this scan, and 33% in 1.1.0, so it is the largest single
-cost of the diagnose phase in both.
-
-**Direction:** the view names the project's code renders are known once
-every file is parsed. Collect them once, the way `view_caller_snapshot`
-builds its `local_candidates` when there is no reference index, and look a
-template's names up there. The collection has to follow edits wherever
-the reference index is off.
-
----
-
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

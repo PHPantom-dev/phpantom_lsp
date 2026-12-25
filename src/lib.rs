@@ -516,6 +516,8 @@ pub struct BackendState {
     /// subcommands, which parse every file but never issue a
     /// find-references, rename, or CodeLens request, so populating
     /// the index would be pure wasted CPU and short-lived allocation.
+    /// Only the Blade view names files render are still recorded, since
+    /// checking a template asks which files render it.
     pub(crate) skip_reference_index: bool,
     /// Per-URI locks for background `didChange` parses and for every update
     /// of a resource document.
