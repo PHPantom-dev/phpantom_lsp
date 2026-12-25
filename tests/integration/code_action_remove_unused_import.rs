@@ -618,34 +618,64 @@ fn a_name_that_only_appears_as_text_does_not_keep_its_import() {
     assert!(find_action(&actions, SINGLE).is_some());
 }
 
-/// An `@see` tag in a plain `//`, `#` or `/* */` comment references the
-/// class it names, as one in a docblock does; prose in a comment does not.
+/// A tag is only read in a docblock: in a plain `//`, `#` or `/* */` comment
+/// it is text, whichever tag it is.
 #[test]
-fn an_import_named_by_a_see_tag_in_a_plain_comment_is_used() {
+fn an_import_named_by_a_tag_in_a_plain_comment_is_unused() {
     let content = r#"<?php
 namespace App;
 
-use Http\UsersController;
-use Http\OrdersController;
-use Http\Invoice;
-use Http\Mentioned;
-use Http\Emailed;
+use Http\InDocblock;
+use Http\SeenInBlock;
+use Http\SeenInHash;
+use Http\SeenInLine;
+use Http\LinkedInLine;
 
 final class SanctumSession {
     public function handle(): void {
-        // @see UsersController::impersonate()
-        # see also {@see OrdersController}.
-        /* @see Invoice */
-        // The Mentioned controller is not a reference.
-        // mail@seemail Emailed is not either.
+        // @see SeenInLine::impersonate()
+        // {@link LinkedInLine::impersonate()}
+        # see also {@see SeenInHash}.
+        /* @see SeenInBlock */
+        /** @see InDocblock::impersonate() */
     }
 }
 "#;
     assert_eq!(
         unused_imports(content),
         [
-            "Unused import Http\\Emailed",
-            "Unused import Http\\Mentioned",
+            r"Unused import Http\LinkedInLine",
+            r"Unused import Http\SeenInBlock",
+            r"Unused import Http\SeenInHash",
+            r"Unused import Http\SeenInLine",
+        ]
+    );
+}
+
+/// An `@link` tag in a docblock uses the import of the class it names; the
+/// address or the label of one does not.
+#[test]
+fn an_import_named_by_a_link_tag_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Http\OrdersController;
+use Http\Invoice;
+use Http\Addressed;
+use Http\Labelled;
+
+/**
+ * Runs {@link OrdersController::index()} for {@link Invoice an invoice}.
+ *
+ * @link https://example.com/Addressed::index() Labelled
+ */
+final class SanctumSession {}
+"#;
+    assert_eq!(
+        unused_imports(content),
+        [
+            "Unused import Http\\Addressed",
+            "Unused import Http\\Labelled",
         ]
     );
 }

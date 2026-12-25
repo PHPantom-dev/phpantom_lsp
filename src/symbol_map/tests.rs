@@ -3518,7 +3518,15 @@ fn link_tag_address_names_nothing() {
         "localhost",
         "api",
         "../docs/Order.md",
+        "docs/Order.php",
         "#getTotal",
+        "Issue#123",
+        "fe80::1",
+        "C:\\docs\\Order",
+        "\\\\server\\docs",
+        "https://en.wikipedia.org/wiki/Order_(business)",
+        "[Order](https://example.com)",
+        "Order::getTotal(true)",
     ] {
         for tag in [
             format!("@link {address} Order"),

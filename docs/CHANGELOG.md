@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remove members PHPStan reports unused.** A private property, method or constant PHPStan reports as unused can be removed with a quick fix, docblock and attributes included.
 - **Function names in callable strings.** A function named in a string that PHP calls, such as `array_map('App\format_price', $prices)`, `usort($rows, 'by_name')` or WordPress's `add_action('init', 'my_boot')` and `'permission_callback' => 'my_boot'`, now goes to the function, is listed among its references, follows a rename, and is reported when no such function exists. The name `is_callable('my_boot')` asks about does the same, without being reported. A string passed where a parameter takes a callable completes the function names, and after `Class::` the class's static methods. An array callable whose object is a `new` expression completes its methods too.
 - **Find References on code a package declares.** A class, function, constant or member declared in a Composer package now finds its uses inside that package and in every installed package built on it, including their XML and YAML configuration, not only the project's. This makes reading a Sylius or Magento module from `vendor/` work as it does for project code.
-- **`@link` tags that name code.** A class, member or function named in a `@link` tag, such as `{@link Order::total()}`, now goes to its declaration, shows up in its references and is renamed with it, as in a `@see` tag. An address is left alone. Contributed by @whallysson.
+- **`@link` tags that name code.** A class, member or function named in a `@link` tag, such as `{@link Order::total()}`, now goes to its declaration, shows up in its references, is renamed with it and counts as a use of its import, as in a `@see` tag. A hover links to the declaration. An address is left alone. Contributed by @whallysson.
 
 #### Type inference
 
@@ -162,6 +162,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Static closures show as `static-Closure`.** Hover shows a closure that takes no `$this`, such as a `static` closure or the first-class callable of a static method, as `static-Closure(…)`, as PHPStan does. Docblocks PHPantom writes keep the plain `Closure(…)`, which PHPDoc reads.
 - **Narrower docblock types are asked for their `null` too.** The hint on a `@param` or `@return` tag that leaves out the `null` its nullable native type allows now also covers a tag that narrows the type, such as `@param list<int> $items` on `?array $items`, and "Update docblock" adds the `|null`.
 - **A refused file watcher is logged.** When the editor refuses PHPantom's request to watch files, after which changes made outside the editor can go unnoticed, the log now says so and why.
+- **Tags in a plain comment are no longer read.** A `// @see Foo::bar()` is ordinary text again, as it is to PHPStan. It no longer navigates or keeps the import of `Foo` in use. Write it as `/** @see Foo::bar() */` to keep the reference.
 
 #### Performance and memory
 

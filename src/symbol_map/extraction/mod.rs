@@ -9,9 +9,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::docblock::{
-    DocblockSymbols, InlineDocblock, class_ref_span, class_ref_span_ctx,
-    extract_comment_see_symbols, extract_docblock_symbols, extract_docblock_symbols_covering,
-    get_docblock_text_with_offset, inline_docblocks_above, is_navigable_type,
+    DocblockSymbols, InlineDocblock, class_ref_span, class_ref_span_ctx, extract_docblock_symbols,
+    extract_docblock_symbols_covering, get_docblock_text_with_offset, inline_docblocks_above,
+    is_navigable_type,
 };
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
@@ -803,8 +803,8 @@ fn extract_symbol_map_inner(
     // inside array literals or after expressions) are never visited.
     // Scan every docblock trivia entry the walk did not reach, and every
     // plain comment that is one `@var` tag, which is read as the docblock
-    // it stands for.  Other plain comments are never attached to a node,
-    // so their `@see` tags are only found here.
+    // it stands for.  Any other plain comment is prose: as in PHPStan, no
+    // tag in it is read.
     ctx.walked_docblocks.sort_unstable();
     for t in program.trivia.iter() {
         if !t.kind.is_comment()
@@ -815,16 +815,8 @@ fn extract_symbol_map_inner(
         {
             continue;
         }
-        match InlineDocblock::read(t) {
-            Some(docblock) => {
-                let _found =
-                    extract_docblock_symbols(&docblock.text, docblock.offset, &mut ctx.spans);
-            }
-            None => extract_comment_see_symbols(
-                bytes_to_str(t.value),
-                t.span.start.offset,
-                &mut ctx.spans,
-            ),
+        if let Some(docblock) = InlineDocblock::read(t) {
+            let _found = extract_docblock_symbols(&docblock.text, docblock.offset, &mut ctx.spans);
         }
     }
 

@@ -3169,11 +3169,12 @@ async fn test_goto_definition_see_tag_inline_in_expression() {
     }
 }
 
+/// A plain comment is not a docblock, so a tag in one names nothing.
 #[tokio::test]
-async fn test_goto_definition_see_tag_in_line_comment() {
+async fn test_goto_definition_tag_in_line_comment_names_nothing() {
     let backend = create_test_backend();
 
-    let uri = Uri::parse("file:///test_see_line_comment.php").unwrap();
+    let uri = Uri::parse("file:///test_tag_line_comment.php").unwrap();
     let text = concat!(
         "<?php\n",
         "class Config {\n",
@@ -3181,28 +3182,20 @@ async fn test_goto_definition_see_tag_in_line_comment() {
         "}\n",
         "function f(): void {\n",
         "    // @see Config::load()\n",
+        "    // @link Config::load()\n",
+        "    /** @see Config::load() */\n",
         "}\n",
     );
 
     open_php(&backend, &uri, text).await;
 
-    // On "Config" in the comment.
-    let result = goto_definition_at(&backend, &uri, 5, 13).await;
-    match result {
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
-            assert_eq!(location.range.start.line, 1, "Config is defined on line 1");
+    for (line, class, method) in [(5, 13, 21), (6, 14, 22)] {
+        for character in [class, method] {
+            let result = goto_definition_at(&backend, &uri, line, character).await;
+            assert!(result.is_none(), "{line}:{character} went to {result:?}");
         }
-        other => panic!("Expected Scalar location, got: {:?}", other),
     }
-
-    // On "load" in the comment.
-    let result = goto_definition_at(&backend, &uri, 5, 21).await;
-    match result {
-        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
-            assert_eq!(location.range.start.line, 2, "load is defined on line 2");
-        }
-        other => panic!("Expected Scalar location, got: {:?}", other),
-    }
+    assert!(goto_definition_at(&backend, &uri, 7, 14).await.is_some());
 }
 
 #[tokio::test]

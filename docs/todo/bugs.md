@@ -129,6 +129,4 @@ comment changes only the comment.
 
 `@see Order::total().` in a docblock keeps the full stop as part of the
 name (`emit_see_tag_symbol` in `src/symbol_map/docblock.rs`), so nothing
-resolves on it and a rename misses it. The same tag in a `//` comment
-works, because `extract_comment_see_symbols` drops trailing `.`, `,`, `;`
-and `:` first.
+resolves on it and a rename misses it.
