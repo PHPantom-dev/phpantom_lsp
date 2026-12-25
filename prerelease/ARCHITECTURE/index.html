@@ -4351,6 +4351,10 @@ resolved names, parse errors, a template's lowering), replaced as a whole.</p>
 <p><strong><code>parse_and_cache_content_versioned</code></strong> (lazy loading): writes only
 <code>uri_classes_index</code>, <code>fqn_class_index</code>, <code>fqn_uri_index</code>. The editor-only
 <code>FileState</code> is skipped for lazily loaded files to reduce memory usage.</p>
+<p><strong><code>parse_batch_parallel</code></strong> (workspace index, package searches): publishes
+many files' parses together, long after reading some of them. A file that
+changed on disk or was closed in the editor meanwhile is left out
+(<code>BatchReads</code>), since whoever reported that indexes it again.</p>
 <p><strong><code>clear_file_maps</code></strong> (<code>didClose</code>): removes <code>uri_classes_index</code> and the
 file's <code>FileState</code>.
 Keeps <code>fqn_class_index</code> and <code>fqn_uri_index</code> so cross-file resolution
