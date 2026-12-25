@@ -252,14 +252,13 @@ impl Backend {
         scan: impl Fn(&CandidateFile<'_>, &Arc<SymbolMap>, &mut Vec<Location>) + Sync,
     ) -> Vec<Location> {
         let mut snapshot = self.user_file_symbol_maps_for_reference_keys(candidate_keys);
-        let mut parsed = Vec::new();
+        let _parses = packages.is_some().then(|| self.keep_package_parses());
         if let Some(scope) = packages {
             let found = {
                 let known: HashSet<&str> = snapshot.iter().map(|(uri, _)| uri.as_str()).collect();
                 self.package_symbol_maps(&scope, &known)
             };
-            snapshot.extend(found.maps);
-            parsed = found.parsed;
+            snapshot.extend(found);
         }
         let mut locations =
             self.scan_candidate_snapshot(snapshot, progress_label, |file, symbol_map| {
@@ -267,7 +266,6 @@ impl Backend {
                 scan(file, symbol_map, &mut found);
                 found
             });
-        self.release_package_files(&parsed);
         sort_locations_for_references(&mut locations);
         locations
     }

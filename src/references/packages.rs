@@ -27,7 +27,7 @@ use super::*;
 use crate::HashMap;
 use crate::atom::{Atom, atom};
 use crate::classmap_scanner::IndexFilters;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 
 /// The files of each package root a search has read, with a filter of the
 /// words each file contains.
@@ -152,12 +152,41 @@ impl PackageScope {
     }
 }
 
-/// What [`Backend::package_symbol_maps`] found: the symbol maps to scan,
-/// and the files it parsed for them, which the search lets go of once it
-/// is done.
-pub(super) struct PackageSnapshot {
-    pub(super) maps: Vec<(String, Arc<SymbolMap>)>,
-    pub(super) parsed: Vec<String>,
+/// The package files the running searches parsed.
+///
+/// They are published for as long as any search runs, not only the one
+/// that parsed them: another one finds them published, reads their state
+/// too, and would lose the matches in the files that went under it.
+#[derive(Default)]
+pub(crate) struct PackageParses {
+    inner: Mutex<PackageParsesInner>,
+}
+
+#[derive(Default)]
+struct PackageParsesInner {
+    searches: usize,
+    uris: Vec<String>,
+}
+
+/// Keeps the package files searches parsed until it is dropped; see
+/// [`Backend::keep_package_parses`].
+pub(super) struct PackageParsesGuard<'a>(&'a Backend);
+
+impl Drop for PackageParsesGuard<'_> {
+    fn drop(&mut self) {
+        let mut parses = self.0.package_parses.inner.lock();
+        parses.searches -= 1;
+        // Each file goes with the count locked, so no search can start
+        // while its state is half gone.  One that wants to start gets its
+        // turn between two files, and the rest stay for it to read and let
+        // go of.
+        while parses.searches == 0
+            && let Some(uri) = parses.uris.pop()
+        {
+            self.0.release_package_file(&uri);
+            MutexGuard::bump(&mut parses);
+        }
+    }
 }
 
 impl Backend {
@@ -475,13 +504,13 @@ impl Backend {
     ///
     /// A file the editor has open, or that some earlier parse kept, is read
     /// from its published state.  Any other PHP file is parsed and
-    /// published here, and named in [`PackageSnapshot::parsed`] for
-    /// [`Self::release_package_files`].
+    /// published here, until the last search is done with it.  The caller
+    /// [keeps](Self::keep_package_parses) them for as long as it reads them.
     pub(super) fn package_symbol_maps(
         &self,
         scope: &PackageScope,
         known: &HashSet<&str>,
-    ) -> PackageSnapshot {
+    ) -> Vec<(String, Arc<SymbolMap>)> {
         let lists = self.package_file_lists(&scope.roots);
         let files: Vec<&PackageFile> = lists
             .iter()
@@ -544,38 +573,48 @@ impl Backend {
             }
         }
         if unparsed.is_empty() {
-            return PackageSnapshot {
-                maps,
-                parsed: Vec::new(),
-            };
+            return maps;
         }
 
+        // Recorded before they are parsed, so that a panic on the way leaves
+        // none of them published for good.
+        self.package_parses
+            .inner
+            .lock()
+            .uris
+            .extend(unparsed.iter().map(|(uri, _)| uri.clone()));
         self.parse_paths_parallel_awake(&unparsed);
-        let mut parsed = Vec::with_capacity(unparsed.len());
         for (uri, _) in unparsed {
             if let Some(map) = published(&uri) {
-                maps.push((uri.clone(), map));
-                parsed.push(uri);
+                maps.push((uri, map));
             }
         }
-        PackageSnapshot { maps, parsed }
+        maps
     }
 
-    /// Let go of the package files a search parsed, the way the workspace
+    /// Hold off letting go of the package files searches parse for as long
+    /// as the guard lives.
+    pub(super) fn keep_package_parses(&self) -> PackageParsesGuard<'_> {
+        self.package_parses.inner.lock().searches += 1;
+        PackageParsesGuard(self)
+    }
+
+    /// Let go of a package file a search parsed, the way the workspace
     /// index lets go of an installed package's files (see
     /// [`Self::put_to_sleep`]): one the editor has opened since, or that
     /// declares a name a framework index reads its symbol map for, stays.
-    pub(super) fn release_package_files(&self, uris: &[String]) {
-        for uri in uris {
-            self.with_parse_lock(uri, || {
-                if self.open_files.read().contains_key(uri.as_str()) || self.is_declaring_uri(uri) {
-                    return;
-                }
-                self.files.write().remove(uri.as_str());
-                self.evict_typed_receiver_spans(uri);
-                self.evict_reference_index_uri(uri);
-            });
-        }
+    ///
+    /// Runs with [`PackageParses`] locked and takes the file's parse lock,
+    /// so nothing may start a search while it holds a parse lock.
+    fn release_package_file(&self, uri: &str) {
+        self.with_parse_lock(uri, || {
+            if self.open_files.read().contains_key(uri) || self.is_declaring_uri(uri) {
+                return;
+            }
+            self.files.write().remove(uri);
+            self.evict_typed_receiver_spans(uri);
+            self.evict_reference_index_uri(uri);
+        });
     }
 }
 
@@ -600,7 +639,101 @@ fn spells_name(content: &[u8], name: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use tower_lsp_server::gen_lsp_types::Position;
+
     use super::{WordFilter, name_word_hash, spells_name};
+    use crate::Backend;
+    use crate::test_fixtures::write_file;
+
+    const MAILER: &str =
+        "<?php\nnamespace Acme;\nclass Mailer {\n    public function send(): void {}\n}\n";
+    const QUEUE: &str = "<?php\nnamespace Acme;\nclass Queue extends Mailer {\n    public function flush(): void { $this->send(); }\n}\n";
+    /// On `send` in [`MAILER`].
+    const SEND: Position = Position::new(3, 21);
+
+    /// A project that installs a package with [`MAILER`], which is open, and
+    /// [`QUEUE`].
+    async fn mail_project() -> (tempfile::TempDir, Backend) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (path, content) in [
+            ("composer.json", r#"{"require": {"acme/mail": "^1.0"}}"#),
+            (
+                "vendor/composer/installed.json",
+                r#"{"packages": [{"name": "acme/mail", "install-path": "../acme/mail", "autoload": {"psr-4": {"Acme\\": "src/"}}}]}"#,
+            ),
+            ("vendor/acme/mail/src/Mailer.php", MAILER),
+            ("vendor/acme/mail/src/Queue.php", QUEUE),
+        ] {
+            write_file(&root.join(path), content);
+        }
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(root.to_path_buf());
+        let package = crate::composer::read_composer_package(root);
+        backend
+            .discover_workspace_symbols(root, Default::default(), package, None)
+            .await;
+        backend.ensure_workspace_indexed();
+        let mailer = mail_uri(&dir, "Mailer.php");
+        let buffer = Arc::new(MAILER.to_string());
+        (backend.open_files.write()).insert(mailer.clone(), buffer);
+        backend.update_ast(&mailer, MAILER);
+        (dir, backend)
+    }
+
+    fn mail_uri(dir: &tempfile::TempDir, name: &str) -> String {
+        crate::util::path_to_uri(&dir.path().join("vendor/acme/mail/src").join(name))
+    }
+
+    /// A search that finds a file another one published reads its state too,
+    /// so the file goes with the last of them.
+    #[tokio::test]
+    async fn a_package_file_stays_parsed_until_the_last_search_ends() {
+        let (dir, backend) = mail_project().await;
+        let mailer = mail_uri(&dir, "Mailer.php");
+        let queue = mail_uri(&dir, "Queue.php");
+        let search = || {
+            let found = backend.find_references(&mailer, MAILER, SEND, false);
+            assert_eq!(found.map(|found| found.len()), Some(1));
+        };
+        let queue_is_parsed = || backend.published_symbol_map(&queue).is_some();
+
+        let running = backend.keep_package_parses();
+        search();
+        assert!(queue_is_parsed(), "the running search may be reading it");
+        drop(running);
+        assert!(!queue_is_parsed());
+
+        search();
+        assert!(!queue_is_parsed());
+
+        let running = backend.keep_package_parses();
+        search();
+        let buffer = Arc::new(QUEUE.to_string());
+        backend.open_files.write().insert(queue.clone(), buffer);
+        drop(running);
+        assert!(queue_is_parsed(), "the editor has opened it since");
+    }
+
+    /// Searches that start while another one lets go of its files, over and
+    /// over, each find everything and leave nothing parsed behind.
+    #[tokio::test]
+    async fn overlapping_package_searches_each_find_every_reference() {
+        const SEARCHES: usize = 200;
+        let (dir, backend) = mail_project().await;
+        let mailer = mail_uri(&dir, "Mailer.php");
+        let found =
+            crate::parallel::map_indexed_with_threads("test-search", SEARCHES, Some(4), |_, _| {
+                let found = backend.find_references(&mailer, MAILER, SEND, false);
+                Some(found.map_or(0, |found| found.len()))
+            });
+        assert_eq!(found.len(), SEARCHES);
+        assert!(found.iter().all(|&(_, count)| count == 1), "{found:?}");
+        let queue = mail_uri(&dir, "Queue.php");
+        assert!(backend.published_symbol_map(&queue).is_none());
+    }
 
     #[test]
     fn word_filter_holds_every_word_in_any_ascii_case() {
