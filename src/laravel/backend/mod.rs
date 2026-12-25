@@ -32,7 +32,8 @@ pub(crate) use class_loading::CLASS_LOAD_HOOKS;
 pub(crate) use startup::discover_laravel_resources;
 pub(crate) use state::LaravelState;
 pub(crate) use string_key_cache::{
-    LaravelStringKeyBuildLocks, LaravelStringKeyCache, has_validation_registration,
+    KeyTable, LaravelStringKeyBuildLocks, LaravelStringKeyCache, has_validation_registration,
+    view_roots_miss,
 };
 pub(crate) use watch::{LaravelWatchClassifier, LaravelWatchedChanges};
 

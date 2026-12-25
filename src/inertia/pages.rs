@@ -282,8 +282,9 @@ impl Backend {
         };
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.inertia_pages,
-            |cache| cache.inertia_pages.clone(),
-            |cache, pages| cache.inertia_pages = Some(pages),
+            |cache| &cache.inertia_pages,
+            |cache| &mut cache.inertia_pages,
+            |_, _| {},
             || {
                 let config_uri = crate::util::path_to_uri(&root.join("config/inertia.php"));
                 let config = self.get_file_content_arc(&config_uri);

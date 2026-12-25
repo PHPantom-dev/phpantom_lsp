@@ -5,7 +5,11 @@
 //! memoized in the backend's string-key cache and rebuilt only when a file
 //! that feeds them changes.
 
+use std::sync::Arc;
+
 use crate::Backend;
+use crate::laravel::backend::{KeyTable, LaravelStringKeyCache};
+use crate::laravel::virtual_members::RouteDiscovery;
 
 impl Backend {
     /// Enumerate all config keys the merged configuration holds: the
@@ -21,92 +25,110 @@ impl Backend {
         keys
     }
 
-    /// Read one slot of [`LaravelStringKeyCache`], building it under
+    /// Read one table of [`LaravelStringKeyCache`], building it under
     /// `build_lock` when empty.
     ///
     /// The build is guarded rather than raced because every enumeration
     /// walks the workspace from disk: the parallel diagnostic pass
-    /// otherwise has all N workers miss the same empty slot at once and
-    /// each repeat the identical walk. Waiters re-check the slot after
+    /// otherwise has all N workers miss the same empty table at once and
+    /// each repeat the identical walk. Waiters re-check the table after
     /// acquiring the guard, so exactly one walk happens per
     /// invalidation.
+    ///
+    /// A build that the table was dropped under is handed to its caller and
+    /// not kept, so the next caller reads the files again.
+    ///
+    /// `settle` accounts for a file edited during the build, as an edit to
+    /// it would for the built table: it drops the table, brings the value up
+    /// to date, or does nothing when the file does not matter to it. Only
+    /// the tables that
+    /// [`invalidate_for_uri`](LaravelStringKeyCache::invalidate_for_uri)
+    /// notes edits for need one. It runs without the cache lock, since it
+    /// can read other tables.
     pub(crate) fn cached_laravel_enumeration<T: Clone>(
         &self,
         build_lock: &parking_lot::Mutex<()>,
-        read: impl Fn(&crate::laravel::backend::LaravelStringKeyCache) -> Option<T>,
-        store: impl Fn(&mut crate::laravel::backend::LaravelStringKeyCache, T),
+        table: impl Fn(&LaravelStringKeyCache) -> &KeyTable<T>,
+        table_mut: impl Fn(&mut LaravelStringKeyCache) -> &mut KeyTable<T>,
+        settle: impl Fn(&T, &str),
         build: impl FnOnce() -> T,
     ) -> T {
-        if let Some(cached) = read(&self.laravel.string_key_cache.read()) {
-            return cached;
+        let cache = &self.laravel.string_key_cache;
+        if let Some(cached) = table(&cache.read()).get() {
+            return cached.clone();
         }
         let _build_guard = build_lock.lock();
-        if let Some(cached) = read(&self.laravel.string_key_cache.read()) {
-            return cached;
+        if let Some(cached) = table(&cache.read()).get() {
+            return cached.clone();
         }
+        let drops = table_mut(&mut cache.write()).begin_build();
         let value = build();
-        store(&mut self.laravel.string_key_cache.write(), value.clone());
-        value
+        #[cfg(test)]
+        {
+            let before_store = self
+                .laravel
+                .string_key_build_locks
+                .before_store
+                .lock()
+                .take();
+            if let Some(before_store) = before_store {
+                before_store(self);
+            }
+        }
+        let mut settled = 0;
+        loop {
+            let edited = table_mut(&mut cache.write()).finish_build(drops, settled, &value);
+            let Some(edited) = edited else {
+                return value;
+            };
+            settled += edited.len();
+            for uri in &edited {
+                settle(&value, uri);
+            }
+        }
     }
 
-    /// [`Self::cached_laravel_enumeration`] for what is read from the route
-    /// files.  A build that one of them changed under is handed to its
-    /// caller and not kept, so the next caller reads the files again.
-    ///
-    /// `edited` is where the table's build has the files edited meanwhile
-    /// noted, and `reads` tells whether the finished table read one.  Only
-    /// such an edit discards it: typing in any other file would otherwise
-    /// have every request build the table again.
-    pub(crate) fn cached_route_enumeration<T: Clone>(
+    /// [`Self::cached_laravel_enumeration`] for a table read from the parsed
+    /// files of the workspace.  The index is waited for before the build
+    /// begins, as the files it publishes would count as edits made during it.
+    pub(crate) fn cached_indexed_enumeration<T: Clone>(
         &self,
         build_lock: &parking_lot::Mutex<()>,
-        read: impl Fn(&crate::laravel::backend::LaravelStringKeyCache) -> Option<T>,
-        store: impl Fn(&mut crate::laravel::backend::LaravelStringKeyCache, T),
-        edited: impl Fn(&mut crate::laravel::backend::LaravelStringKeyCache) -> &mut Option<Vec<String>>,
-        reads: impl Fn(&T, &str) -> bool,
+        table: impl Fn(&LaravelStringKeyCache) -> &KeyTable<T>,
+        table_mut: impl Fn(&mut LaravelStringKeyCache) -> &mut KeyTable<T>,
+        settle: impl Fn(&T, &str),
         build: impl FnOnce() -> T,
     ) -> T {
-        let drops_before = std::cell::Cell::new(0);
-        self.cached_laravel_enumeration(
-            build_lock,
-            read,
-            |cache, value| {
-                let edits = edited(cache).take().unwrap_or_default();
-                if cache.route_drops != drops_before.get() {
-                    return;
-                }
-                if edits.iter().any(|uri| reads(&value, uri)) {
-                    // The rate limiters may be under way from this table.
-                    cache.route_drops += 1;
-                    return;
-                }
-                store(cache, value);
-            },
-            || {
-                // The index publishes the route files, and the build would wait for it.
-                self.ensure_workspace_index_ready_for_request();
-                {
-                    let mut cache = self.laravel.string_key_cache.write();
-                    *edited(&mut cache) = Some(Vec::new());
-                    drops_before.set(cache.route_drops);
-                }
-                build()
-            },
-        )
+        if let Some(cached) = table(&self.laravel.string_key_cache.read()).get() {
+            return cached.clone();
+        }
+        self.ensure_workspace_index_ready_for_request();
+        self.cached_laravel_enumeration(build_lock, table, table_mut, settle, build)
     }
 
     /// Every named route in the project, with the URI it was registered with,
     /// plus group prefixes whose full set of children is unknowable.
-    pub(crate) fn cached_routes(
+    pub(crate) fn cached_routes(&self) -> Arc<RouteDiscovery> {
+        self.cached_routes_built_by(|| {
+            Arc::new(crate::laravel::virtual_members::enumerate_all_routes(self))
+        })
+    }
+
+    pub(super) fn cached_routes_built_by(
         &self,
-    ) -> std::sync::Arc<crate::laravel::virtual_members::RouteDiscovery> {
-        self.cached_route_enumeration(
+        build: impl FnOnce() -> Arc<RouteDiscovery>,
+    ) -> Arc<RouteDiscovery> {
+        self.cached_indexed_enumeration(
             &self.laravel.string_key_build_locks.routes,
-            |cache| cache.routes.clone(),
-            |cache, routes| cache.routes = Some(routes),
-            |cache| &mut cache.routes_edited,
-            |routes, uri| routes.reads(uri),
-            || std::sync::Arc::new(crate::laravel::virtual_members::enumerate_all_routes(self)),
+            |cache| &cache.routes,
+            |cache| &mut cache.routes,
+            |routes, uri| {
+                if routes.reads(uri) {
+                    // The rate limiters may be under way from this table.
+                    self.laravel.string_key_cache.write().forget_routes();
+                }
+            },
+            build,
         )
     }
 
@@ -119,8 +141,9 @@ impl Backend {
     pub(crate) fn cached_config_keys(&self) -> std::sync::Arc<[String]> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.config_keys,
-            |cache| cache.config_keys.clone(),
-            |cache, keys| cache.config_keys = Some(keys),
+            |cache| &cache.config_keys,
+            |cache| &mut cache.config_keys,
+            |_, _| {},
             || self.enumerate_all_config_keys().into(),
         )
     }
@@ -129,8 +152,9 @@ impl Backend {
     pub(crate) fn cached_view_names(&self) -> std::sync::Arc<[String]> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.view_names,
-            |cache| cache.view_names.clone(),
-            |cache, names| cache.view_names = Some(names),
+            |cache| &cache.view_names,
+            |cache| &mut cache.view_names,
+            |_, _| {},
             || self.blade_view_names().into(),
         )
     }
@@ -140,8 +164,9 @@ impl Backend {
     pub(crate) fn cached_gate_abilities(&self) -> std::sync::Arc<[String]> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.gate_abilities,
-            |cache| cache.gate_abilities.clone(),
-            |cache, names| cache.gate_abilities = Some(names),
+            |cache| &cache.gate_abilities,
+            |cache| &mut cache.gate_abilities,
+            |_, _| {},
             || crate::laravel::virtual_members::enumerate_gate_abilities(self).into(),
         )
     }

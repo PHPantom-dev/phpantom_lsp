@@ -444,8 +444,9 @@ impl Backend {
     fn cached_discovered_listeners(&self) -> Arc<[DiscoveredListener]> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.discovered_listeners,
-            |cache| cache.discovered_listeners.clone(),
-            |cache, listeners| cache.discovered_listeners = Some(listeners),
+            |cache| &cache.discovered_listeners,
+            |cache| &mut cache.discovered_listeners,
+            |_, _| {},
             || self.discover_listeners().into(),
         )
     }

@@ -628,7 +628,7 @@ pub(crate) fn is_route_file_uri(uri: &str) -> bool {
 /// that routes in sub-files inherit the parent group's prefixes.
 ///
 /// The workspace index has to be ready, as
-/// [`Backend::cached_route_enumeration`] leaves it.
+/// [`Backend::cached_indexed_enumeration`] leaves it.
 pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let mut collector = RouteCollector::default();
     let mut scanned: HashSet<PathBuf> = HashSet::new();

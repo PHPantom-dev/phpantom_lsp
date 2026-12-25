@@ -160,8 +160,9 @@ impl Backend {
         };
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.livewire_views,
-            |cache| cache.livewire_views.clone(),
-            |cache, views| cache.livewire_views = Some(views),
+            |cache| &cache.livewire_views,
+            |cache| &mut cache.livewire_views,
+            |_, _| {},
             || Arc::new(self.read_livewire_views(&root)),
         )
     }

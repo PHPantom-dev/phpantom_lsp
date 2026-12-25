@@ -259,8 +259,9 @@ impl Backend {
     pub(crate) fn blade_discovery(&self) -> Arc<BladeDiscovery> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.blade_discovery,
-            |cache| cache.blade_discovery.clone(),
-            |cache, discovery| cache.blade_discovery = Some(discovery),
+            |cache| &cache.blade_discovery,
+            |cache| &mut cache.blade_discovery,
+            |discovery, uri| self.drop_blade_discovery_missing(discovery, uri),
             || Arc::new(self.build_blade_discovery()),
         )
     }
@@ -370,39 +371,41 @@ impl Backend {
             || uri.contains("/Components/")
             || uri.contains("/Livewire/");
         if !structural {
-            if !uri.ends_with(".blade.php") && !uri.contains("/views/") {
-                return;
+            // Nothing built yet means nothing to drop, and a build under way
+            // looks at the edit once it is done.
+            if let Some(discovery) = self.built_blade_discovery() {
+                self.drop_blade_discovery_missing(&discovery, uri);
             }
-            // Nothing built yet means nothing to drop.
-            if self
-                .laravel
-                .string_key_cache
-                .read()
-                .blade_discovery
-                .is_none()
-            {
-                return;
-            }
-            // Worked out before the cache guard is taken: the view roots are
-            // cached in the same lock, and a second read taken while a writer
-            // is queued parks behind that writer, which in turn waits on the
-            // first read.
-            let names = self.view_names_for_blade_uri(uri);
-            let Some(discovery) = self.built_blade_discovery() else {
-                return;
-            };
-            // A template outside every view root contributes no name at
-            // all, so the index is as correct without it as with it.
-            let known =
-                names.is_empty() || names.iter().all(|name| discovery.views.contains_key(name));
-            if known && !self.livewire_component_status_changed(uri, &discovery) {
-                return;
-            }
+            return;
         }
+        self.forget_blade_discovery();
+    }
+
+    /// Drop the index when it lacks a name the template at `uri` has.
+    ///
+    /// Not to be called with the cache locked: the view roots are cached in
+    /// the same lock, and a second read taken while a writer is queued parks
+    /// behind that writer, which in turn waits on the first read.
+    fn drop_blade_discovery_missing(&self, discovery: &BladeDiscovery, uri: &str) {
+        if !uri.ends_with(".blade.php") && !uri.contains("/views/") {
+            return;
+        }
+        // A template outside every view root contributes no name at
+        // all, so the index is as correct without it as with it.
+        let known = self
+            .view_names_for_blade_uri(uri)
+            .iter()
+            .all(|name| discovery.views.contains_key(name));
+        if !known || self.livewire_component_status_changed(uri, discovery) {
+            self.forget_blade_discovery();
+        }
+    }
+
+    fn forget_blade_discovery(&self) {
         let mut cache = self.laravel.string_key_cache.write();
-        cache.blade_discovery = None;
+        cache.blade_discovery.forget();
         // The block index is keyed by the very names that just changed.
-        cache.blade_blocks = None;
+        cache.blade_blocks.forget();
     }
 
     /// Whether an edit to the template at `uri` made it a view-based
@@ -532,7 +535,12 @@ impl Backend {
     /// parallel index worker, which invalidates the index as it goes) must
     /// not pay for.
     fn built_blade_discovery(&self) -> Option<Arc<BladeDiscovery>> {
-        self.laravel.string_key_cache.read().blade_discovery.clone()
+        self.laravel
+            .string_key_cache
+            .read()
+            .blade_discovery
+            .get()
+            .cloned()
     }
 
     /// Resolve every component tag `content` references to the class
@@ -1201,6 +1209,7 @@ mod tests {
                 .string_key_cache
                 .read()
                 .blade_discovery
+                .get()
                 .is_some()
         };
         let uri_of = |relative: &str| {
@@ -1236,7 +1245,7 @@ mod tests {
 
         let backend = backend_at(&root);
         backend.blade_discovery();
-        backend.laravel.string_key_cache.write().view_roots = None;
+        backend.laravel.string_key_cache.write().view_roots.forget();
         write_file_at(&root, "resources/views/about.blade.php", "");
         let uri = tower_lsp_server::gen_lsp_types::Uri::from_file_path(
             root.join("resources/views/about.blade.php"),
@@ -1259,6 +1268,7 @@ mod tests {
                 .string_key_cache
                 .read()
                 .blade_discovery
+                .get()
                 .is_none(),
             "a template the index has never seen drops it"
         );

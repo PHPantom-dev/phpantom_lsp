@@ -49,6 +49,9 @@ pub(crate) struct LaravelWatchClassifier {
     config: LaravelConfig,
     migration_discovery: MigrationDiscovery,
     translations: Option<Arc<TranslationCatalog>>,
+    /// Whether `translations` is being built, so that which files it reads
+    /// is not known yet.
+    translations_building: bool,
 }
 
 impl LaravelWatchClassifier {
@@ -58,12 +61,18 @@ impl LaravelWatchClassifier {
         if !backend.resolved_class_cache.read().is_laravel_enabled() {
             return None;
         }
+        let (translations, translations_building) = {
+            let cache = backend.laravel.string_key_cache.read();
+            let table = &cache.translations;
+            (table.get().cloned(), table.is_building())
+        };
         Some(Self {
             root: root.to_path_buf(),
             app_root: backend.laravel_root().unwrap_or_else(|| root.to_path_buf()),
             config: backend.config().laravel,
             migration_discovery: MigrationDiscovery::default(),
-            translations: backend.laravel.string_key_cache.read().translations.clone(),
+            translations,
+            translations_building,
         })
     }
 
@@ -126,6 +135,7 @@ impl LaravelWatchClassifier {
         let uri_str = change.uri.to_string();
         if !is_open
             && (path_str.contains("/lang/")
+                || (self.translations_building && path_str.ends_with(".json"))
                 || self
                     .translations
                     .as_ref()
@@ -206,7 +216,7 @@ impl Backend {
     /// translation file.
     pub(crate) fn forget_watched_laravel_translations(&self, changes: &LaravelWatchedChanges) {
         if changes.translations_changed {
-            self.laravel.string_key_cache.write().translations = None;
+            self.laravel.string_key_cache.write().translations.forget();
         }
     }
 

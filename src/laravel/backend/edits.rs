@@ -80,8 +80,8 @@ impl Backend {
     /// signature change.
     pub(crate) fn forget_laravel_class_catalogs(&self) {
         let mut cache = self.laravel.string_key_cache.write();
-        cache.validation_rules = None;
-        cache.rate_limiters = None;
+        cache.validation_rules.forget();
+        cache.rate_limiters.forget();
     }
 
     /// Whether the project's models reject reading an attribute they do not

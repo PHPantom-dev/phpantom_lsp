@@ -2093,16 +2093,16 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
 fn laravel_key_bytes(backend: &Backend) -> Sz {
     let mut laravel_keys = Sz::default();
     let c = backend.laravel.string_key_cache.read();
-    if let Some(keys) = &c.config_keys {
+    if let Some(keys) = c.config_keys.get() {
         laravel_keys += vs(keys);
     }
-    if let Some(names) = &c.view_names {
+    if let Some(names) = c.view_names.get() {
         laravel_keys += vs(names);
     }
-    if let Some(catalog) = &c.translations {
+    if let Some(catalog) = c.translations.get() {
         laravel_keys += vs(&catalog.keys);
     }
-    if let Some(discovery) = &c.routes {
+    if let Some(discovery) = c.routes.get() {
         if let Some(first) = discovery.routes.first() {
             laravel_keys.add(discovery.routes.capacity() * size_of_val(first));
         }
@@ -2123,14 +2123,14 @@ fn laravel_key_bytes(backend: &Backend) -> Sz {
             laravel_keys.add(suffix.capacity());
         }
     }
-    if let Some(trees) = &c.config_trees {
+    if let Some(trees) = c.config_trees.get() {
         // ConfigNode is recursive; count the spine only.
         laravel_keys.add(trees.capacity() * 64);
         for (k, _) in trees.iter() {
             laravel_keys.add(k.capacity());
         }
     }
-    if let Some(discovery) = &c.blade_discovery {
+    if let Some(discovery) = c.blade_discovery.get() {
         for (name, path) in &discovery.views {
             laravel_keys.add(name.capacity() + path.as_os_str().len() + 48);
         }
@@ -2140,7 +2140,7 @@ fn laravel_key_bytes(backend: &Backend) -> Sz {
             }
         }
     }
-    if let Some(groups) = &c.shared_view_vars {
+    if let Some(groups) = c.shared_view_vars.get() {
         laravel_keys
             .add(groups.capacity() * size_of::<crate::blade::shared_vars::SharedVarGroup>());
         for group in groups.iter() {

@@ -41,11 +41,12 @@ fn the_kinds_completed_elsewhere_offer_no_candidates() {
 #[test]
 fn configured_resource_candidates_include_database_roles_and_null_drivers() {
     let backend = crate::test_fixtures::make_backend();
-    backend.laravel.string_key_cache.write().config_keys = Some(Arc::from([
-        "cache.stores.redis".to_string(),
-        "database.connections.mysql".to_string(),
-        "queue.connections.sync".to_string(),
-    ]));
+    backend.laravel.string_key_cache.write().config_keys =
+        crate::laravel::backend::KeyTable::built(Arc::from([
+            "cache.stores.redis".to_string(),
+            "database.connections.mysql".to_string(),
+            "queue.connections.sync".to_string(),
+        ]));
 
     assert_eq!(
         backend
@@ -906,7 +907,7 @@ fn detects_every_forget_disk_array_value_and_spelling() {
 #[test]
 fn forget_disk_array_completion_filters_and_edits_the_current_value() {
     let backend = crate::Backend::new_test();
-    backend.laravel.string_key_cache.write().config_keys = Some(
+    backend.laravel.string_key_cache.write().config_keys = crate::laravel::backend::KeyTable::built(
         vec![
             "cache.stores.archive".to_string(),
             "filesystems.disks.archive".to_string(),
@@ -1352,8 +1353,9 @@ fn concurrent_first_callers_build_the_enumeration_once() {
                 scope.spawn(move || {
                     backend.cached_laravel_enumeration(
                         build_lock,
-                        |cache| cache.view_names.clone(),
-                        |cache, names| cache.view_names = Some(names),
+                        |cache| &cache.view_names,
+                        |cache| &mut cache.view_names,
+                        |_, _| {},
                         || {
                             builds.fetch_add(1, Ordering::SeqCst);
                             // Long enough that an unguarded
@@ -1389,7 +1391,7 @@ mod route_tables {
     };
 
     use crate::Backend;
-    use crate::laravel::virtual_members::{RouteDiscovery, enumerate_all_routes};
+    use crate::laravel::virtual_members::enumerate_all_routes;
     use crate::test_fixtures::write_file;
 
     const HOME: &str = "app/Home.php";
@@ -1494,21 +1496,14 @@ mod route_tables {
     /// Whether a table read from the route files is kept when `change`
     /// happens while it is being built.
     fn kept_through(backend: &Backend, change: impl FnOnce()) -> bool {
-        let kept = std::cell::Cell::new(false);
-        let build_lock = parking_lot::Mutex::new(());
-        backend.cached_route_enumeration(
-            &build_lock,
-            |_| None,
-            |_, _| kept.set(true),
-            |cache| &mut cache.routes_edited,
-            |routes: &Arc<RouteDiscovery>, uri| routes.reads(uri),
-            || {
-                let routes = Arc::new(enumerate_all_routes(backend));
-                change();
-                routes
-            },
-        );
-        kept.get()
+        backend.laravel.string_key_cache.write().forget_routes();
+        backend.cached_routes_built_by(|| {
+            let routes = Arc::new(enumerate_all_routes(backend));
+            change();
+            routes
+        });
+        let cache = backend.laravel.string_key_cache.read();
+        cache.routes.get().is_some()
     }
 
     #[test]
@@ -1546,16 +1541,18 @@ mod route_tables {
     #[test]
     fn rate_limiters_of_a_table_that_is_not_kept_are_not_kept() {
         let (_dir, backend) = project(&[(WEB, UPLOADS)]);
-        let kept = std::cell::Cell::new(false);
-        backend.cached_route_enumeration(
-            &parking_lot::Mutex::new(()),
-            |_| None,
-            |_, ()| kept.set(true),
-            |cache| &mut cache.rate_limiters_edited,
-            |(), _| false,
-            || assert!(!kept_through_edit_of_web(&backend)),
+        backend.cached_indexed_enumeration(
+            &backend.laravel.string_key_build_locks.rate_limiters,
+            |cache| &cache.rate_limiters,
+            |cache| &mut cache.rate_limiters,
+            |_, _| {},
+            || {
+                assert!(!kept_through_edit_of_web(&backend));
+                Arc::default()
+            },
         );
-        assert!(!kept.get());
+        let cache = backend.laravel.string_key_cache.read();
+        assert!(cache.rate_limiters.get().is_none());
     }
 
     /// [`kept_through`] an edit that only the table's own list of files
@@ -1564,7 +1561,7 @@ mod route_tables {
         kept_through(backend, || {
             let mut cache = backend.laravel.string_key_cache.write();
             let web = crate::util::path_to_uri(&backend.laravel_root().unwrap().join(WEB));
-            cache.routes_edited.as_mut().unwrap().push(web);
+            cache.routes.note_edit(&web);
         })
     }
 
@@ -1607,5 +1604,203 @@ mod route_tables {
         open(&backend, dir.path(), HOME, "<?php\nroute('api.list');\n");
         assert!(Arc::ptr_eq(&routes, &backend.cached_routes()));
         assert!(Arc::ptr_eq(&limiters, &backend.cached_rate_limiters()));
+    }
+}
+
+/// What becomes of a table when a file changes after its build read it and
+/// before the result is stored.
+mod tables_under_way {
+    use std::sync::Arc;
+
+    use crate::Backend;
+    use crate::test_fixtures::write_file;
+
+    struct Project {
+        dir: tempfile::TempDir,
+        backend: Backend,
+    }
+
+    fn project(files: &[(&str, &str)]) -> Project {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, source) in files {
+            write_file(&dir.path().join(path), source);
+        }
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        backend.set_laravel_project(true);
+        backend.ensure_workspace_indexed();
+        Project { dir, backend }
+    }
+
+    /// Ask for a table that is not built, with `path` edited to `source`
+    /// before the first build to end is stored.
+    fn edited_under<T>(
+        Project { dir, backend }: &Project,
+        (path, source): (&str, &str),
+        table: impl Fn(&Backend) -> T,
+    ) -> T {
+        let path = dir.path().join(path);
+        let source = source.to_string();
+        let before_store = &backend.laravel.string_key_build_locks.before_store;
+        *before_store.lock() = Some(Box::new(move |backend: &Backend| {
+            write_file(&path, &source);
+            let uri = crate::util::path_to_uri(&path);
+            let buffer = Arc::new(source.clone());
+            backend.open_files.write().insert(uri.clone(), buffer);
+            backend.update_ast(&uri, &source);
+        }));
+        let built = table(backend);
+        assert!(before_store.lock().is_none(), "nothing was built");
+        built
+    }
+
+    #[test]
+    fn config_keys_edited_under_the_build_are_read_again() {
+        let project = project(&[("config/shop.php", "<?php return ['old' => 1];")]);
+        project.backend.cached_config_trees();
+        let edit = "<?php return ['new' => 1];";
+        edited_under(&project, ("config/shop.php", edit), |b| {
+            b.cached_config_keys()
+        });
+        let keys = project.backend.cached_config_keys();
+        assert!(keys.contains(&"shop.new".to_string()), "{keys:?}");
+        assert!(!keys.contains(&"shop.old".to_string()), "{keys:?}");
+    }
+
+    #[test]
+    fn translations_edited_under_the_build_are_read_again() {
+        let project = project(&[("lang/en/shop.php", "<?php return ['old' => 'a'];")]);
+        let edit = "<?php return ['new' => 'a'];";
+        edited_under(&project, ("lang/en/shop.php", edit), |b| {
+            b.cached_trans_keys()
+        });
+        assert_eq!(project.backend.cached_trans_keys()[..], ["shop.new"]);
+    }
+
+    #[test]
+    fn an_ability_defined_under_the_build_is_found() {
+        let path = "app/Policies/PostPolicy.php";
+        let policy = |method: &str| {
+            format!(
+                "<?php\nnamespace App\\Policies;\nclass PostPolicy {{ \
+                 public function {method}($user) {{ return true; }} }}\n"
+            )
+        };
+        let project = project(&[(path, &policy("publish"))]);
+        edited_under(&project, (path, &policy("archive")), |b| {
+            b.cached_gate_abilities()
+        });
+        assert_eq!(project.backend.cached_gate_abilities()[..], ["archive"]);
+    }
+
+    #[test]
+    fn a_validation_rule_registered_under_the_build_is_found() {
+        let path = "app/Rules.php";
+        let project = project(&[(path, "<?php\n")]);
+        let edit = "<?php\nuse Illuminate\\Support\\Facades\\Validator;\n\
+                    Validator::extend('sku', fn () => true);\n";
+        let before = edited_under(&project, (path, edit), |b| b.cached_validation_rules());
+        assert!(!Arc::ptr_eq(
+            &before,
+            &project.backend.cached_validation_rules()
+        ));
+    }
+
+    /// Neither a route file nor one the catalog read, so only its content
+    /// says that it matters.
+    #[test]
+    fn a_new_file_registering_a_limiter_under_the_build_drops_the_limiters() {
+        let project = project(&[("routes/web.php", "<?php\n")]);
+        let edit = "<?php\nuse Illuminate\\Support\\Facades\\RateLimiter;\n\
+                    RateLimiter::for('uploads', fn () => null);\n";
+        project.backend.cached_routes();
+        let before = edited_under(&project, ("app/Limits.php", edit), |b| {
+            b.cached_rate_limiters()
+        });
+        assert!(!Arc::ptr_eq(
+            &before,
+            &project.backend.cached_rate_limiters()
+        ));
+    }
+
+    #[test]
+    fn view_roots_configured_under_the_build_are_read_again() {
+        let config = |dir: &str| format!("<?php return ['paths' => [base_path('{dir}')]];");
+        let project = project(&[
+            ("config/view.php", &config("old")),
+            ("old/a.blade.php", ""),
+            ("new/b.blade.php", ""),
+        ]);
+        // Indexing the templates has read them.
+        project
+            .backend
+            .laravel
+            .string_key_cache
+            .write()
+            .view_roots
+            .forget();
+        edited_under(&project, ("config/view.php", &config("new")), |b| {
+            b.laravel_view_roots()
+        });
+        let roots = project.backend.laravel_view_roots();
+        assert_eq!(roots.len(), 1);
+        assert!(roots[0].path.ends_with("new"), "{:?}", roots[0].path);
+    }
+
+    const PAGE: &str = "resources/views/page.blade.php";
+
+    #[test]
+    fn a_template_created_under_the_build_is_found() {
+        let project = project(&[(PAGE, "")]);
+        project.backend.laravel_view_roots();
+        let added = "resources/views/added.blade.php";
+        // The first build to end is the discovery the other two read.
+        edited_under(&project, (added, ""), |b| b.blade_block_index());
+        assert_eq!(project.backend.cached_view_names()[..], ["added", "page"]);
+        let uri = crate::util::path_to_uri(&project.dir.path().join(added));
+        assert!(project.backend.blade_block_index().knows(&uri));
+    }
+
+    #[test]
+    fn a_known_template_edited_under_the_build_keeps_the_discovery() {
+        let project = project(&[(PAGE, "")]);
+        project.backend.laravel_view_roots();
+        let discovery = edited_under(&project, (PAGE, "<p></p>"), |b| b.blade_discovery());
+        assert!(Arc::ptr_eq(&discovery, &project.backend.blade_discovery()));
+    }
+
+    #[test]
+    fn blocks_of_a_template_edited_under_the_build_are_rescanned_in_place() {
+        let project = project(&[(PAGE, "@extends('old')")]);
+        project.backend.blade_discovery();
+        let index = edited_under(&project, (PAGE, "@extends('new')"), |b| {
+            b.blade_block_index()
+        });
+        assert!(Arc::ptr_eq(&index, &project.backend.blade_block_index()));
+        let uri = crate::util::path_to_uri(&project.dir.path().join(PAGE));
+        assert_eq!(index.extends_of(&uri), ["new"]);
+    }
+
+    #[test]
+    fn an_unrelated_edit_under_the_build_keeps_the_table() {
+        fn kept<T: ?Sized>(project: &Project, table: impl Fn(&Backend) -> Arc<T>) -> bool {
+            let edit = ("app/Home.php", "<?php\nroute('home');\n");
+            let built = edited_under(project, edit, &table);
+            Arc::ptr_eq(&built, &table(&project.backend))
+        }
+        let project = project(&[(PAGE, ""), ("lang/en/shop.php", "<?php return [];")]);
+        project
+            .backend
+            .laravel
+            .string_key_cache
+            .write()
+            .view_roots
+            .forget();
+        assert!(kept(&project, |b| b.cached_translations()));
+        assert!(kept(&project, |b| b.laravel_view_roots()));
+        assert!(kept(&project, |b| b.blade_discovery()));
+        assert!(kept(&project, |b| b.blade_block_index()));
+        assert!(kept(&project, |b| b.cached_validation_rules()));
+        assert!(kept(&project, |b| b.cached_gate_abilities()));
+        assert!(kept(&project, |b| b.cached_config_trees()));
     }
 }

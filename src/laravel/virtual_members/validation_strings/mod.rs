@@ -81,10 +81,19 @@ pub(crate) fn might_contain_site(
 impl Backend {
     /// Installed validation declarations, rebuilt when a contributing file changes.
     pub(crate) fn cached_validation_rules(&self) -> Arc<catalog::RuleCatalog> {
-        self.cached_laravel_enumeration(
+        self.cached_indexed_enumeration(
             &self.laravel.string_key_build_locks.validation_rules,
-            |cache| cache.validation_rules.clone(),
-            |cache, rules| cache.validation_rules = Some(rules),
+            |cache| &cache.validation_rules,
+            |cache| &mut cache.validation_rules,
+            |catalog, uri| {
+                if catalog.reads(uri) {
+                    self.laravel
+                        .string_key_cache
+                        .write()
+                        .validation_rules
+                        .forget();
+                }
+            },
             || Arc::new(catalog::discover(self)),
         )
     }

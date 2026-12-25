@@ -49,24 +49,23 @@ No outstanding items.
 
 ## Laravel
 
-### B1179. A string-key table built while one of its files changes is kept without the change
+### B1182. A string-key table built while an edited file is parsed is kept with the old classes
 
 **Impact: Low · Complexity: Medium**
 
-`cached_laravel_enumeration` stores whatever its build returned. When a
-file the build already read changes before the build is stored, the edit
-clears an empty slot, and the stale table is then kept until the next edit
-that drops it. This affects config keys and trees, view names and roots,
-translations, gate abilities, validation rules and the rest. The rate
-limiters have it for the drops that do not go through
-`LaravelStringKeyCache::forget_routes` or name a file the catalog read:
-`forget_laravel_class_catalogs`, the provider list files, and a new file
-that registers a limiter. Found by reading the code, not reproduced.
+`invalidate_for_uri` drops the tables before the edited file is parsed. A
+table built after that drop, but before the parse is published, reads the
+classes of the previous parse and is kept until the next edit that drops it.
+This affects the tables read from parsed classes: gate abilities (policy
+methods, and `Gate::define()` through the gate index that
+`refresh_laravel_gates` updates last) and discovered event listeners. A
+component class or rule file that changed on disk has the same gap between
+`clear_file_maps` and its new parse. Found by reading the code, not
+reproduced.
 
-The route table is already covered: `cached_route_enumeration` compares a
-drop count taken before the build and checks the files edited meanwhile.
-The other tables need the same with a count of their own each, so that an
-edit to one table's files does not throw away the builds of all.
+The routes are covered: `forget_routes_read_before` drops them again when
+the batch is published. The others need the same, without a class the build
+itself loads lazily counting as a change to it.
 
 ## Blade
 

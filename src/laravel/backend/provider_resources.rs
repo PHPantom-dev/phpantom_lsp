@@ -128,32 +128,39 @@ impl Backend {
             *published = resources;
             changed
         };
-        self.laravel.string_key_cache.write().translations = None;
+        self.laravel.string_key_cache.write().translations.forget();
 
         // The shared and composed template variables are resolved from these
         // registrations, so the previous scan's set is stale whether or not
         // any other resource count moved.
-        self.laravel.string_key_cache.write().shared_view_vars = None;
+        self.laravel
+            .string_key_cache
+            .write()
+            .shared_view_vars
+            .forget();
 
         // Livewire's own config is found through the scan, and its view
         // directories feed the view roots and the template index.
         {
             let mut cache = self.laravel.string_key_cache.write();
-            if cache.livewire_views.take().is_some() {
-                cache.view_roots = None;
-                cache.view_names = None;
-                cache.blade_discovery = None;
-                cache.blade_blocks = None;
+            if cache.livewire_views.is_built_or_building() {
+                cache.livewire_views.forget();
+                cache.view_roots.forget();
+                cache.view_names.forget();
+                cache.blade_discovery.forget();
+                cache.blade_blocks.forget();
             }
         }
 
         if has_string_key_sources {
             let mut cache = self.laravel.string_key_cache.write();
-            cache.config_keys = None;
-            cache.config_trees = None;
-            cache.view_names = None;
+            cache.config_keys.forget();
+            cache.config_trees.forget();
+            cache.view_names.forget();
             cache.forget_routes();
-            cache.blade_discovery = None;
+            cache.blade_discovery.forget();
+            // Keyed by the view names the discovery found.
+            cache.blade_blocks.forget();
         }
 
         // The provider bindings overlay the core container alias table, which

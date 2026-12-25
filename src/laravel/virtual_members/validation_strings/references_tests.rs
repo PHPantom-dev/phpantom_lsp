@@ -431,7 +431,8 @@ fn message_candidates_only_expand_fields_matching_the_selected_prefix() {
     let uri = "file:///validation-message-fields.php";
     let content = "<?php class ProfileRequest { function rules() { return ['email' => 'required', 'name' => 'string']; } function messages() { return ['email.req' => 'Required']; } }";
     backend.update_ast(uri, content);
-    backend.laravel.string_key_cache.write().validation_rules = Some(Arc::new(catalog()));
+    backend.laravel.string_key_cache.write().validation_rules =
+        crate::laravel::backend::KeyTable::built(Arc::new(catalog()));
     let ctx = backend.file_context(uri);
     let site = super::super::collect(content)
         .into_iter()
@@ -497,7 +498,8 @@ fn model_table_candidates_do_not_invent_unknown_connections_or_source_locations(
             .collect::<Vec<_>>(),
         ["customers"]
     );
-    backend.laravel.string_key_cache.write().validation_rules = Some(Arc::new(catalog));
+    backend.laravel.string_key_cache.write().validation_rules =
+        crate::laravel::backend::KeyTable::built(Arc::new(catalog));
     for kind in [
         SelectionKind::Table,
         SelectionKind::Column("customers".to_string()),

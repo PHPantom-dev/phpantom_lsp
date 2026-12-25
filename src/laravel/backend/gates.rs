@@ -29,7 +29,11 @@ impl Backend {
         index.rebuild();
         let ability_count = index.definition_names().len();
         *self.laravel.gates.write() = index;
-        self.laravel.string_key_cache.write().gate_abilities = None;
+        self.laravel
+            .string_key_cache
+            .write()
+            .gate_abilities
+            .forget();
 
         tracing::info!(
             "PHPantom: scanned {} Laravel provider files, indexed {} gate abilities",

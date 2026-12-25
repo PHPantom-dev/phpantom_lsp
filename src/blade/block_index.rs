@@ -120,6 +120,17 @@ impl BladeBlockIndex {
         self.templates.read().view_by_uri.get(uri).cloned()
     }
 
+    #[cfg(test)]
+    pub(crate) fn knows(&self, uri: &str) -> bool {
+        self.view_of(uri).is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn extends_of(&self, uri: &str) -> Vec<String> {
+        let entry = self.view_of(uri).and_then(|view| self.get(&view));
+        entry.map_or_else(Vec::new, |entry| entry.blocks.extends.clone())
+    }
+
     /// Whether some template of the project renders the one at `uri`
     /// inline, which makes it part of that one's render tree rather than
     /// the root of its own.
@@ -167,8 +178,13 @@ impl Backend {
     pub(crate) fn blade_block_index(&self) -> Arc<BladeBlockIndex> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.blade_blocks,
-            |cache| cache.blade_blocks.clone(),
-            |cache, index| cache.blade_blocks = Some(index),
+            |cache| &cache.blade_blocks,
+            |cache| &mut cache.blade_blocks,
+            |index, uri| {
+                if let Some(content) = self.get_file_content(uri) {
+                    self.rescan_blade_blocks(index, uri, &content);
+                }
+            },
             || Arc::new(self.build_blade_block_index()),
         )
     }
@@ -217,9 +233,20 @@ impl Backend {
         if !self.is_blade_file(uri) {
             return;
         }
-        let Some(index) = self.laravel.string_key_cache.read().blade_blocks.clone() else {
+        let Some(index) = self
+            .laravel
+            .string_key_cache
+            .read()
+            .blade_blocks
+            .get()
+            .cloned()
+        else {
             return;
         };
+        self.rescan_blade_blocks(&index, uri, content);
+    }
+
+    fn rescan_blade_blocks(&self, index: &BladeBlockIndex, uri: &str, content: &str) {
         // A template the index has never seen is one the discovery
         // refresh above has already dropped the whole index for, or one no
         // view root holds and so no name addresses.

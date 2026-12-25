@@ -220,7 +220,12 @@ fn translation_catalog_handles_missing_and_unreadable_files() {
     std::fs::create_dir_all(dir.path().join("lang/en/bad.php")).unwrap();
     std::fs::write(dir.path().join("lang/en/invalid.php"), [0xff]).unwrap();
     *backend.workspace.workspace_root.write() = Some(dir.path().to_path_buf());
-    backend.laravel.string_key_cache.write().translations = None;
+    backend
+        .laravel
+        .string_key_cache
+        .write()
+        .translations
+        .forget();
     assert!(backend.cached_translations().entries.is_empty());
 }
 

@@ -213,8 +213,13 @@ impl Backend {
     pub(crate) fn cached_translations(&self) -> Arc<TranslationCatalog> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.translations,
-            |cache| cache.translations.clone(),
-            |cache, translations| cache.translations = Some(translations),
+            |cache| &cache.translations,
+            |cache| &mut cache.translations,
+            |catalog, uri| {
+                if catalog.contains_uri(uri) {
+                    self.laravel.string_key_cache.write().translations.forget();
+                }
+            },
             || Arc::new(self.build_translation_catalog()),
         )
     }

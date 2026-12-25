@@ -86,8 +86,13 @@ impl crate::Backend {
         };
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.view_roots,
-            |cache| cache.view_roots.clone(),
-            |cache, roots| cache.view_roots = Some(roots),
+            |cache| &cache.view_roots,
+            |cache| &mut cache.view_roots,
+            |roots, uri| {
+                if crate::laravel::backend::view_roots_miss(roots, uri) {
+                    self.laravel.string_key_cache.write().view_roots.forget();
+                }
+            },
             || {
                 let config_uri = crate::util::path_to_uri(&root.join("config/view.php"));
                 let config = self.get_file_content_arc(&config_uri);

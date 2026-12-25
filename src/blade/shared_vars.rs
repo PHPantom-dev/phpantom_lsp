@@ -69,30 +69,15 @@ impl Backend {
 
     /// The resolved registrations, built once per provider scan.
     fn blade_shared_var_groups(&self) -> Arc<Vec<SharedVarGroup>> {
-        if let Some(cached) = self
-            .laravel
-            .string_key_cache
-            .read()
-            .shared_view_vars
-            .clone()
-        {
-            return cached;
-        }
         // One builder resolves while the rest wait, rather than every
         // diagnostic worker repeating the same parse of the same providers.
-        let _guard = self.laravel.string_key_build_locks.shared_view_vars.lock();
-        if let Some(cached) = self
-            .laravel
-            .string_key_cache
-            .read()
-            .shared_view_vars
-            .clone()
-        {
-            return cached;
-        }
-        let groups = Arc::new(self.build_shared_var_groups());
-        self.laravel.string_key_cache.write().shared_view_vars = Some(Arc::clone(&groups));
-        groups
+        self.cached_laravel_enumeration(
+            &self.laravel.string_key_build_locks.shared_view_vars,
+            |cache| &cache.shared_view_vars,
+            |cache| &mut cache.shared_view_vars,
+            |_, _| {},
+            || Arc::new(self.build_shared_var_groups()),
+        )
     }
 
     fn build_shared_var_groups(&self) -> Vec<SharedVarGroup> {
