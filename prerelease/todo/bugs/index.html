@@ -1015,10 +1015,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1180-references-leave-out-most-uses-of-a-class-alias" class="md-nav__link">
+  <a href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1180. References leave out most uses of a class alias
+        B1181. A class that extends another through an alias is not known as its subclass
       </span>
     </span>
   </a>
@@ -1717,10 +1717,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1180-references-leave-out-most-uses-of-a-class-alias" class="md-nav__link">
+  <a href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1180. References leave out most uses of a class alias
+        B1181. A class that extends another through an alias is not known as its subclass
       </span>
     </span>
   </a>
@@ -1881,18 +1881,17 @@ edit to one table's files does not throw away the builds of all.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1180-references-leave-out-most-uses-of-a-class-alias">B1180. References leave out most uses of a class alias<a class="headerlink" href="#b1180-references-leave-out-most-uses-of-a-class-alias" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p>After <code>class_alias(App\Order::class, 'Sale')</code>, Find References on
-<code>App\Order</code> does not list <code>new \Sale()</code>. Only a global alias with the short
-name of its class is looked for (<code>global_alias_of</code> in
-<code>src/references/classes.rs</code>), so an alias with another short name, or one
-inside a namespace, is missed.</p>
-<p>Find References on a constructor matches the class's own name alone, so it
-leaves out <code>new \Order()</code> even for <code>class_alias(App\Order::class, 'Order')</code>.</p>
-<p>The search has to know every alias of the class it looks for, add their names
-to the candidate keys, and match them in both searches. A rename must keep
-leaving them alone.</p>
+<h3 id="b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass">B1181. A class that extends another through an alias is not known as its subclass<a class="headerlink" href="#b1181-a-class-that-extends-another-through-an-alias-is-not-known-as-its-subclass" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p>After <code>class_alias(App\Order::class, 'Sale')</code>, <code>class Rush extends \Sale</code> is
+left out wherever subclasses are searched for from <code>App\Order</code>: Go to
+Implementation does not list it, Find References on <code>Order::go()</code> leaves out
+<code>(new Rush())-&gt;go()</code>, and Find References on the constructor leaves out
+<code>new Rush()</code>.</p>
+<p><code>index_inheritance</code> in <code>src/symbol_index.rs</code> files a class under the parent
+name it writes, so its edge sits under <code>Sale</code>, where a walk down from
+<code>App\Order</code> never looks. Which class the alias names can be learned after the
+subclass is indexed, and can change, so the edge has to follow the alias.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <h3 id="b1176-an-import-with-no-yet-swallows-the-code-below-it">B1176. An import with no <code>;</code> yet swallows the code below it<a class="headerlink" href="#b1176-an-import-with-no-yet-swallows-the-code-below-it" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
