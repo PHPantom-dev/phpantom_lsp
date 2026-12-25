@@ -1084,6 +1084,32 @@ mod tests {
         assert!(lists_triangle());
     }
 
+    /// A class both a PSR-4 and a classmap directory declare resolves to the
+    /// PSR-4 file, and to the other one once that is deleted.
+    #[tokio::test]
+    async fn a_classmap_directory_copy_takes_over_from_a_deleted_file() {
+        use tower_lsp_server::gen_lsp_types::FileChangeType;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        write_project(&root);
+        let copy = root.join("shapes/Round.php");
+        write_file(&copy, "<?php\nnamespace App;\ninterface Round {}\n");
+        let backend = discover(&root, "composer").await;
+        let declared_in = || {
+            let uris = backend.symbols.fqn_uri_index.read();
+            uris.get("App\\Round")
+                .and_then(|uri| crate::util::uri_to_path(uri))
+        };
+        let winner = root.join("src/Round.php");
+        assert_eq!(declared_in().as_ref(), Some(&winner));
+
+        std::fs::remove_file(&winner).unwrap();
+        let uri = crate::util::path_to_uri(&winner);
+        backend.reindex_files_batch(&[(uri, winner, FileChangeType::Deleted)]);
+        assert_eq!(declared_in(), Some(copy));
+    }
+
     /// A file that changes between discovery and the first build is read
     /// again, and one that is deleted leaves no edge.
     #[tokio::test]
