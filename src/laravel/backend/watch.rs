@@ -68,8 +68,8 @@ impl LaravelWatchClassifier {
     }
 
     /// Record what `change` means for the project in `batch`.  Returns
-    /// `true` for a cache artifact of the running application, an event
-    /// to ignore.
+    /// `true` for a cache artifact of the running application, whose event
+    /// is to be ignored; every other event still goes on to be indexed.
     pub(crate) fn classify(
         &mut self,
         change: &FileEvent,

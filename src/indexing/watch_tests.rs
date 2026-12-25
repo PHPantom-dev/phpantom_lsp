@@ -363,7 +363,8 @@ fn config_file_events_still_clear_the_resolved_class_cache() {
 }
 
 /// A migration and `config/database.php` say what the database holds, and
-/// are indexed for what they use like any other PHP file.
+/// are indexed for what they use like any other PHP file.  A schema dump is
+/// not PHP, and an excluded migration stays out of the index.
 #[cfg(feature = "laravel")]
 #[test]
 fn schema_file_events_still_index_the_php_files() {
@@ -371,20 +372,67 @@ fn schema_file_events_still_index_the_php_files() {
     let root = dunce::canonicalize(dir.path()).unwrap();
     let backend = Backend::new_test();
     *backend.workspace.workspace_root.write() = Some(root.clone());
+    std::fs::write(
+        root.join(crate::config::CONFIG_FILE_NAME),
+        "[indexing]\nexclude = [\"legacy\"]\n",
+    )
+    .unwrap();
+    backend.reload_config(&root);
     backend.set_laravel_project(true);
     backend.ensure_workspace_indexed();
+
+    let apply = |path: &std::path::Path, kind: FileChangeType| {
+        let mut params = created_event(path);
+        params.changes[0].kind = kind;
+        backend.apply_watched_file_changes(&params, &root)
+    };
+    let write = |path: &std::path::Path, text: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let is_indexed = |path: &std::path::Path| {
+        backend
+            .published_symbol_map(&crate::util::path_to_uri(path))
+            .is_some()
+    };
+    let uses = |constant: &str| {
+        backend
+            .indexed_member_reference_count(constant)
+            .unwrap_or_default()
+    };
 
     for relative in [
         "database/migrations/2026_01_01_000000_add_total.php",
         "config/database.php",
     ] {
         let path = root.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "<?php return [App\\Invoice::TABLE];").unwrap();
-        backend.apply_watched_file_changes(&created_event(&path), &root);
+        write(&path, "<?php return [App\\Invoice::TABLE];");
+        assert!(apply(&path, FileChangeType::Created));
+        assert!(is_indexed(&path), "{relative}");
+        assert_eq!((uses("TABLE"), uses("TOTAL")), (1, 0), "{relative}");
 
-        let uri = crate::util::path_to_uri(&path);
-        assert!(backend.published_symbol_map(&uri).is_some(), "{relative}");
+        write(&path, "<?php return [App\\Invoice::TOTAL];");
+        assert!(apply(&path, FileChangeType::Changed));
+        assert_eq!((uses("TABLE"), uses("TOTAL")), (0, 1), "{relative}");
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(apply(&path, FileChangeType::Deleted));
+        assert!(!is_indexed(&path), "{relative}");
+        assert_eq!((uses("TABLE"), uses("TOTAL")), (0, 0), "{relative}");
+    }
+
+    for relative in [
+        "database/schema/mysql-schema.sql",
+        "legacy/database/migrations/2026_01_01_000000_add_total.php",
+    ] {
+        let path = root.join(relative);
+        write(&path, "<?php return [App\\Invoice::TABLE];");
+        assert!(
+            apply(&path, FileChangeType::Created),
+            "{relative} is still read for the schema"
+        );
+        assert!(!is_indexed(&path), "{relative}");
+        assert_eq!(uses("TABLE"), 0, "{relative}");
     }
 }
 
