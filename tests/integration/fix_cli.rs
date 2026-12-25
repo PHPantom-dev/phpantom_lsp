@@ -8,10 +8,11 @@ use crate::common::create_test_backend;
 use phpantom_lsp::Backend;
 
 /// Parse a PHP file into the backend and run the unused-import fixer,
-/// returning the fixed content.
+/// returning the fixed content (the original when the fixer held back).
 fn fix_unused_imports(backend: &Backend, uri: &str, content: &str) -> String {
     backend.update_ast(uri, content);
-    phpantom_lsp::fix::fix_unused_imports(backend, uri, content).0
+    phpantom_lsp::fix::fix_unused_imports(backend, uri, content)
+        .map_or_else(|| content.to_string(), |(fixed, _)| fixed)
 }
 
 // ── Single unused import ────────────────────────────────────────────────────
@@ -278,7 +279,7 @@ fn collapses_blank_lines_after_removing_all_imports() {
     );
 }
 
-// ── Static method reference keeps import ────────────────────────────────────
+// ── Syntax errors ───────────────────────────────────────────────────────────
 
 /// An import that only the broken code uses looks unused, so nothing is
 /// removed until the file parses.
@@ -288,7 +289,8 @@ fn leaves_the_imports_of_a_file_with_a_syntax_error_alone() {
     let broken =
         "<?php\nuse App\\StoreOrder;\nuse App\\Another;\n\nfunction store(StoreOrder ) {}\n";
     let uri = "file:///broken.php";
-    assert_eq!(fix_unused_imports(&backend, uri, broken), broken);
+    backend.update_ast(uri, broken);
+    assert!(phpantom_lsp::fix::fix_unused_imports(&backend, uri, broken).is_none());
 
     let valid = broken.replace("StoreOrder )", "StoreOrder $order)");
     assert_eq!(
@@ -296,6 +298,8 @@ fn leaves_the_imports_of_a_file_with_a_syntax_error_alone() {
         valid.replace("use App\\Another;\n", "")
     );
 }
+
+// ── Static method reference keeps import ────────────────────────────────────
 
 #[test]
 fn preserves_import_used_in_static_call() {
@@ -477,7 +481,7 @@ class Foo extends AbstractCallableNode {
 ";
     let uri = "file:///test.php";
     backend.update_ast(uri, content);
-    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content);
+    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content).unwrap();
 
     assert_eq!(fixes.len(), 1, "should fix exactly one unused import");
     assert!(
@@ -520,7 +524,7 @@ class Foo {
 ";
     let uri = "file:///test.php";
     backend.update_ast(uri, content);
-    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content);
+    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content).unwrap();
 
     assert_eq!(fixes.len(), 1);
     assert!(fixes[0].description.contains("AbstractCallableNode"));
@@ -559,7 +563,7 @@ class Foo {
 ";
     let uri = "file:///test.php";
     backend.update_ast(uri, content);
-    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content);
+    let (result, fixes) = phpantom_lsp::fix::fix_unused_imports(&backend, uri, content).unwrap();
 
     assert_eq!(fixes.len(), 1);
     assert!(fixes[0].description.contains("Rule"));
