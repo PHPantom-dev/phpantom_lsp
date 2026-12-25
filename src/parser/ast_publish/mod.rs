@@ -421,7 +421,8 @@ impl Backend {
             };
             files.insert(update.uri.clone(), Arc::new(state));
         }
-        drop(files);
+        // Still under the file lock: a file put to sleep between the two
+        // steps would be taken out of both.
         if !self.dormant_files.read().is_empty() {
             let mut dormant = self.dormant_files.write();
             for update in prepared.iter() {

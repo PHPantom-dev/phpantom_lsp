@@ -282,7 +282,8 @@ impl Backend {
         // engine, so it is safe under the build lock.
         if let Some(root) = app_root {
             let root_uri = crate::util::path_to_uri(&root);
-            for uri in self.user_file_uris_unconfirmed() {
+            let is_group = |uri: &str| app_lang_locale_and_group(&root_uri, uri).is_some();
+            for uri in self.user_file_uris_unconfirmed(is_group) {
                 let Some((locale, group)) = app_lang_locale_and_group(&root_uri, &uri) else {
                     continue;
                 };

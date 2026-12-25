@@ -634,7 +634,7 @@ pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let mut scanned: HashSet<PathBuf> = HashSet::new();
     // Only the paths are needed, and the caller holds the build lock, so
     // nothing is confirmed about the files.
-    let user_files = backend.user_file_uris_unconfirmed();
+    let user_files = backend.user_file_uris_unconfirmed(is_route_file_uri);
     let workspace_root = backend.laravel_root();
     let macros = MacroScope::for_backend(backend);
     let mut subdirectory_files = Vec::new();
@@ -657,9 +657,6 @@ pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
     let bootstrap_loaded: HashSet<PathBuf> = collector.sources.iter().cloned().collect();
 
     for file_uri in user_files {
-        if !is_route_file_uri(&file_uri) {
-            continue;
-        }
         if !bootstrap_loaded.is_empty()
             && crate::util::uri_to_path(&file_uri).is_some_and(|path| {
                 bootstrap_loaded.contains(&dunce::canonicalize(&path).unwrap_or(path))
@@ -715,10 +712,7 @@ pub(crate) fn enumerate_all_routes(backend: &Backend) -> RouteDiscovery {
                 Some(backend),
                 &mut collector,
             );
-            if route_path
-                .components()
-                .any(|part| part.as_os_str() == "vendor")
-            {
+            if is_package_uri(backend, uri.as_str()) {
                 mark_from_vendor(&mut collector.routes[before..]);
             }
         }
@@ -790,9 +784,21 @@ fn walk_workspace_route_file(
         Some(backend),
         collector,
     );
-    if file_uri.contains("/vendor/") {
+    if is_package_uri(backend, file_uri) {
         mark_from_vendor(&mut collector.routes[before..]);
     }
+}
+
+/// Whether `uri` lies in a package Composer installed, in a vendor directory
+/// or where a custom installer put it.
+fn is_package_uri(backend: &Backend, uri: &str) -> bool {
+    uri.contains("/vendor/")
+        || backend
+            .workspace
+            .installed_package_uri_prefixes
+            .lock()
+            .iter()
+            .any(|prefix| uri.starts_with(prefix.as_str()))
 }
 
 fn mark_from_vendor(routes: &mut [RouteEntry]) {

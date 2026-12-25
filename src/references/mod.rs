@@ -115,15 +115,19 @@ impl Backend {
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
     }
 
-    /// The URIs of the user files that have been parsed, those the index
-    /// let go of since included, without confirming what their DQL names,
-    /// waking any or waiting for the workspace index.  Sorted, so that what
-    /// a table is built from does not depend on which files are open.
+    /// The URIs `wanted` picks among the user files that have been parsed,
+    /// those the index let go of since included, without confirming what
+    /// their DQL names, waking any or waiting for the workspace index.
+    /// Sorted, so that what a table is built from does not depend on which
+    /// files are open.
+    ///
+    /// `wanted` runs for every parsed file with the file table locked, so it
+    /// is a test of the URI's text, and only what it picks is copied.
     ///
     /// For a build that holds a lock and needs no symbol map: confirming
     /// runs the type engine, which may ask for the very thing being built.
     #[cfg(feature = "laravel")]
-    pub(crate) fn user_file_uris_unconfirmed(&self) -> Vec<String> {
+    pub(crate) fn user_file_uris_unconfirmed(&self, wanted: impl Fn(&str) -> bool) -> Vec<String> {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let mut uris: Vec<String> = {
             // Both locks at once, in the order that moving a file between
@@ -134,11 +138,15 @@ impl Backend {
                 .iter()
                 .filter(|(_, state)| state.symbol_map.is_some())
                 .map(|(uri, _)| uri);
-            // A file that has just woken is in both for a moment.
-            let asleep = dormant.iter().filter(|uri| !files.contains_key(*uri));
+            // One whose latest parse failed is in both, without a map.
+            let asleep = dormant.iter().filter(|uri| {
+                files
+                    .get(*uri)
+                    .is_none_or(|state| state.symbol_map.is_none())
+            });
             resident
                 .chain(asleep)
-                .filter(|uri| self.is_user_file_uri(uri, &vendor_prefixes))
+                .filter(|uri| wanted(uri) && self.is_user_file_uri(uri, &vendor_prefixes))
                 .cloned()
                 .collect()
         };

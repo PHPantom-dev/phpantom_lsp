@@ -222,7 +222,7 @@ impl Backend {
                 }
             }
         }
-        for uri in self.user_file_uris_unconfirmed() {
+        for uri in self.user_file_uris_unconfirmed(|uri| uri.contains("/config/")) {
             if laravel_config_prefix_from_uri(&uri).is_some() && !config_uris.contains(&uri) {
                 config_uris.push(uri);
             }

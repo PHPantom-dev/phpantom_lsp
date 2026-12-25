@@ -465,6 +465,15 @@ mod closed_route_files {
         backend.apply_watched_file_changes(&DidChangeWatchedFilesParams { changes }, root);
     }
 
+    /// The lines of the route names reported as unknown.
+    fn unknown_routes(backend: &Backend, uri: &str, source: &str) -> Vec<u32> {
+        let mut found = Vec::new();
+        backend.collect_slow_diagnostics(uri, source, &mut found);
+        let unknown = Some(Code::String("invalid_laravel_route".into()));
+        found.retain(|diagnostic| diagnostic.code == unknown);
+        found.iter().map(|it| it.range.start.line).collect()
+    }
+
     #[test]
     fn a_route_of_a_sleeping_file_is_found_and_the_file_sleeps_on() {
         let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
@@ -475,12 +484,7 @@ mod closed_route_files {
 
         assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
 
-        let mut found = Vec::new();
-        backend.collect_slow_diagnostics(&home, source, &mut found);
-        let unknown = Some(Code::String("invalid_laravel_route".into()));
-        found.retain(|diagnostic| diagnostic.code == unknown);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].range.start.line, 3);
+        assert_eq!(unknown_routes(&backend, &home, source), [3]);
 
         let api = uri(dir.path(), API);
         let declared = backend.resolve_definition(&home, source, Position::new(2, 8));
@@ -547,6 +551,40 @@ mod closed_route_files {
         assert_asleep(&backend, &uri(dir.path(), "routes/v1/users.php"));
     }
 
+    #[test]
+    fn a_sleeping_route_file_the_settings_now_exclude_leaves_the_table() {
+        let (dir, backend) = project(&[(WEB, PANEL), (API, LIST)]);
+        assert_eq!(backend.cached_route_names()[..], ["api.list", "panel.show"]);
+        let previous = backend.discovery_inputs();
+        let excluded = "[indexing]\nsleep-workspace-files = true\nexclude = [\"routes/api.php\"]\n";
+        backend.set_config(toml::from_str(excluded).unwrap());
+        backend.reconcile_index_for_input_change(&previous);
+        assert_eq!(backend.cached_route_names()[..], ["panel.show"]);
+        assert!(!backend.dormant_files.read().contains(&uri(dir.path(), API)));
+    }
+
+    /// Whichever of the two finishes last, the file is held in one place.
+    #[test]
+    fn a_file_put_to_sleep_while_it_is_published_is_not_lost() {
+        let (dir, backend) = project(&[(API, LIST)]);
+        let api = uri(dir.path(), API);
+        let source = std::fs::read_to_string(dir.path().join(API)).unwrap();
+        let publishing = std::sync::atomic::AtomicBool::new(true);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while publishing.load(std::sync::atomic::Ordering::Acquire) {
+                    backend.put_to_sleep([api.as_str()]);
+                }
+            });
+            let kept = (0..2_000).all(|_| {
+                backend.update_ast(&api, &source);
+                backend.user_file_uris_unconfirmed(|_| true) == [api.as_str()]
+            });
+            publishing.store(false, std::sync::atomic::Ordering::Release);
+            assert!(kept);
+        });
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_sleeping_route_file_that_cannot_be_read_loses_only_its_own_routes() {
@@ -582,6 +620,17 @@ mod closed_route_files {
         backend.ensure_workspace_indexed();
         assert_eq!(backend.cached_route_names()[..], ["api.list"]);
         assert_asleep(&backend, &uri(dir.path(), path));
+
+        // The project registers no route of its own, so the package's do not
+        // make its table complete.
+        assert!(backend.cached_routes().routes[0].from_vendor);
+        let source = "<?php\nroute('no.such');\n";
+        let home = open(&backend, dir.path(), HOME, source);
+        assert!(unknown_routes(&backend, &home, source).is_empty());
+
+        write_routes(dir.path(), WEB, PANEL);
+        watched(&backend, dir.path(), WEB, FileChangeType::Created);
+        assert_eq!(unknown_routes(&backend, &home, source), [1]);
     }
 
     #[test]
@@ -596,7 +645,17 @@ mod closed_route_files {
         let stub = "phpantom-stub://routes/web.php".to_string();
         backend.dormant_files.write().extend([library, stub]);
         backend.publish_parse_failure(&uri(dir.path(), HOME), Vec::new());
-        assert_eq!(backend.user_file_uris_unconfirmed(), [api, web]);
+        assert_eq!(
+            backend.user_file_uris_unconfirmed(|_| true),
+            [api.as_str(), web.as_str()]
+        );
+        // A sleeping file whose latest parse failed has a state without a map.
+        backend.publish_parse_failure(&api, Vec::new());
+        assert_eq!(
+            backend.user_file_uris_unconfirmed(|_| true),
+            [api.as_str(), web.as_str()]
+        );
+        assert_eq!(backend.user_file_uris_unconfirmed(|uri| *uri == web), [web]);
     }
 
     #[test]
@@ -613,7 +672,7 @@ mod closed_route_files {
                 moving.store(false, std::sync::atomic::Ordering::Release);
             });
             while moving.load(std::sync::atomic::Ordering::Acquire) {
-                assert_eq!(backend.user_file_uris_unconfirmed(), [api.as_str()]);
+                assert_eq!(backend.user_file_uris_unconfirmed(|_| true), [api.as_str()]);
             }
         });
     }
