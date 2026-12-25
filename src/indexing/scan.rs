@@ -623,7 +623,7 @@ impl Backend {
         }
         let filters = self.index_filters();
         let vendor_dir_paths = vec![project_root.join(vendor_dir)];
-        let project_scan = classmap_scanner::scan_psr4_directories_with_skip(
+        let mut project_scan = classmap_scanner::scan_psr4_directories_with_skip(
             &psr4_dirs,
             &classmap_dirs,
             &vendor_dir_paths,
@@ -648,17 +648,9 @@ impl Backend {
             Some(self.followed_links()),
         );
 
-        let mut result = WorkspaceScanResult {
-            classmap: project_scan.classmap,
-            class_aliases: project_scan.class_aliases,
-            headers: project_scan.headers,
-            package_roots: std::mem::take(&mut vendor_scan.package_roots),
-            ..Default::default()
-        };
-
-        result.absorb_missing(vendor_scan);
-
-        result
+        project_scan.package_roots = std::mem::take(&mut vendor_scan.package_roots);
+        project_scan.absorb_missing(vendor_scan);
+        project_scan
     }
 }
 

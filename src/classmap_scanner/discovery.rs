@@ -107,7 +107,7 @@ pub fn scan_psr4_directories(
 /// the Composer classmap already covers.
 ///
 /// Returns the classmap together with the names the scanned files'
-/// `class_alias()` calls declare.
+/// `class_alias()` calls declare and the files' headers.
 pub fn scan_psr4_directories_with_skip(
     psr4: &[(String, PathBuf)],
     classmap_dirs: &[PathBuf],
@@ -145,13 +145,7 @@ pub fn scan_psr4_directories_with_skip(
     // ── Scan all files in parallel ──────────────────────────────────
     progress_add_total(progress, psr4_pairs.len() + plain_paths.len());
     let mut scan = scan_files_parallel_psr4(&psr4_pairs, progress);
-    let plain = scan_files_parallel_classes(&plain_paths, progress);
-    for (fqcn, path) in plain.classmap {
-        scan.classmap.entry(fqcn).or_insert(path);
-    }
-    for (alias, path) in plain.class_aliases {
-        scan.class_aliases.entry(alias).or_insert(path);
-    }
+    scan.absorb_missing(scan_files_parallel_classes(&plain_paths, progress));
     scan
 }
 

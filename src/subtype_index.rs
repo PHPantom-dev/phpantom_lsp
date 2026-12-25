@@ -150,8 +150,8 @@ pub(crate) struct DiscoveredHeaders {
     names: String,
     edges: Vec<HeaderEdge>,
     methods: Vec<u64>,
-    /// The paths of `files`, end to end, as their encoded bytes.
-    paths: Vec<u8>,
+    /// The paths of `files`, end to end.
+    paths: String,
     /// The files gathered.  The last entry of a file gathered twice is the
     /// one that counts.
     files: Vec<GatheredFile>,
@@ -166,8 +166,11 @@ struct GatheredFile {
 
 impl DiscoveredHeaders {
     /// Add what a scan read from `path`, in place of what an earlier one
-    /// did.
+    /// did.  A path that is not UTF-8 is left for the build to read.
     fn add(&mut self, path: &Path, HeaderRecord(file): &HeaderRecord) {
+        let Some(path) = path.to_str() else {
+            return;
+        };
         let offset = self.names.len() as u32;
         self.names.push_str(&file.names);
         let edges_start = self.edges.len();
@@ -177,8 +180,7 @@ impl DiscoveredHeaders {
         }));
         self.methods.extend_from_slice(&file.methods);
         let path_start = self.paths.len();
-        self.paths
-            .extend_from_slice(path.as_os_str().as_encoded_bytes());
+        self.paths.push_str(path);
         self.files.push(GatheredFile {
             path: path_start..self.paths.len(),
             edges: edges_start..self.edges.len(),
@@ -188,24 +190,25 @@ impl DiscoveredHeaders {
     /// The headers of those of `paths` that were gathered, and the rest of
     /// `paths`, which the build has to read.  A gathered file the class
     /// index no longer names is not among `paths` and leaves no edge.
+    ///
+    /// The two are matched as paths, not as text: a scan spells a file
+    /// after the mapping that led to it, `./` and, on Windows, `/` included.
     fn split(self, paths: Vec<PathBuf>) -> (HeaderBlock, Vec<PathBuf>) {
-        let gathered: HashMap<&[u8], &Range<usize>> = self
+        let gathered: HashMap<&Path, &Range<usize>> = self
             .files
             .iter()
-            .map(|file| (&self.paths[file.path.clone()], &file.edges))
+            .map(|file| (Path::new(&self.paths[file.path.clone()]), &file.edges))
             .collect();
         let mut edges = Vec::with_capacity(self.edges.len());
         let unread = paths
             .into_iter()
-            .filter(
-                |path| match gathered.get(path.as_os_str().as_encoded_bytes()) {
-                    Some(range) => {
-                        edges.extend_from_slice(&self.edges[(*range).clone()]);
-                        false
-                    }
-                    None => true,
-                },
-            )
+            .filter(|path| match gathered.get(path.as_path()) {
+                Some(range) => {
+                    edges.extend_from_slice(&self.edges[(*range).clone()]);
+                    false
+                }
+                None => true,
+            })
             .collect();
         let block = HeaderBlock {
             names: self.names,
@@ -216,16 +219,9 @@ impl DiscoveredHeaders {
     }
 
     fn forget(&mut self, paths: &HashSet<PathBuf>) {
-        if self.files.is_empty() {
-            return;
-        }
-        let gone: HashSet<&[u8]> = paths
-            .iter()
-            .map(|path| path.as_os_str().as_encoded_bytes())
-            .collect();
         let all = &self.paths;
         self.files
-            .retain(|file| !gone.contains(&all[file.path.clone()]));
+            .retain(|file| !paths.contains(Path::new(&all[file.path.clone()])));
     }
 }
 
@@ -822,24 +818,27 @@ mod tests {
     }
 
     /// Each class's parents, as the files below declare them.
-    const EDGES: [(&str, &str); 4] = [
+    const EDGES: [(&str, &str); 6] = [
         ("Acme\\Shapes\\Shape", "App\\Circle"),
         ("App\\Round", "App\\Circle"),
         ("Acme\\Shapes\\Shape", "App\\Legacy\\Square"),
         ("Acme\\Shapes\\Shape", "Polygon"),
+        ("Acme\\Shapes\\Shape", "Triangle"),
+        ("Acme\\Shapes\\Shape", "Acme\\Shapes\\Oval"),
     ];
 
     /// A Composer project with a class reaching the class index through
     /// each source discovery reads: an installed package, the project's
-    /// PSR-4 directory, Composer's classmap and an autoload file.  The
-    /// package also declares a copy of `App\Circle` with another parent,
-    /// which the project's own declaration wins.  Returns the class files.
+    /// PSR-4 and classmap directories, Composer's classmap and an autoload
+    /// file.  The package also declares a copy of `App\Circle` with another
+    /// parent, which the project's own declaration wins.  Returns the class
+    /// files.
     fn write_project(root: &Path) -> Vec<PathBuf> {
         write_file(
             &root.join("composer.json"),
             r#"{
                 "require": { "acme/shapes": "*" },
-                "autoload": { "psr-4": { "App\\": "src/" } }
+                "autoload": { "psr-4": { "App\\": "src/" }, "classmap": ["./shapes/"] }
             }"#,
         );
         write_file(
@@ -871,6 +870,14 @@ mod tests {
             (
                 "vendor/acme/shapes/src/Circle.php",
                 "<?php\nnamespace App;\nclass Circle extends \\Acme\\Shapes\\Oval {\n    public function ovalOnly(): void {}\n}\n",
+            ),
+            (
+                "vendor/acme/shapes/src/Oval.php",
+                "<?php\nnamespace Acme\\Shapes;\nabstract class Oval extends Shape {}\n",
+            ),
+            (
+                "shapes/Triangle.php",
+                "<?php\nclass Triangle extends Acme\\Shapes\\Shape {\n    public function area(): float { return 0.5; }\n}\n",
             ),
             (
                 "src/Round.php",
@@ -974,6 +981,35 @@ mod tests {
         }
     }
 
+    /// Nor does the first build open the class files outside the project:
+    /// those of another workspace folder, which `full` walks with the
+    /// project and `composer` on its own, and those under a stub path.
+    #[tokio::test]
+    async fn the_first_build_does_not_read_files_outside_the_project_again() {
+        for strategy in ["full", "composer"] {
+            let dir = tempfile::tempdir().unwrap();
+            let base = dunce::canonicalize(dir.path()).unwrap();
+            let (folder, stubs) = (base.join("folder"), base.join("stubs"));
+            let files = [folder.join("Cone.php"), stubs.join("Disc.php")];
+            write_file(&files[0], "<?php\nclass Cone extends Solid {}\n");
+            write_file(&files[1], "<?php\nclass Disc extends Solid {}\n");
+            let root = base.join("app");
+            write_file(&root.join("composer.json"), "{}");
+
+            let backend = discover(&root, strategy).await;
+            *backend.workspace.workspace_folders.write() = vec![folder];
+            backend.workspace.client_stubs.write().path = Some(stubs);
+            backend.rediscover_workspace().await;
+            for file in &files {
+                std::fs::write(file, "<?php\n").unwrap();
+            }
+
+            let built = backend.header_subtypes();
+            let solids: Vec<&str> = built.children("Solid").collect();
+            assert_eq!(solids, ["Cone", "Disc"], "{strategy}");
+        }
+    }
+
     /// A class file no discovery scan read, such as one the `none` strategy
     /// takes from Composer's classmap, is read for its edges.
     #[tokio::test]
@@ -1020,6 +1056,58 @@ mod tests {
         for (parent, child) in EDGES {
             assert!(built.has_edge(parent, child), "{child}");
         }
+    }
+
+    /// So are the classes of the project's own classmap directory, once a
+    /// settings change stops excluding it.
+    #[tokio::test]
+    async fn a_classmap_directory_no_longer_excluded_adds_its_edges() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        write_project(&root);
+        let backend = discover(&root, "composer").await;
+        let exclude = |patterns: &str| {
+            let previous = backend.discovery_inputs();
+            let config = format!("[indexing]\nstrategy = \"composer\"\nexclude = [{patterns}]\n");
+            backend.set_config(toml::from_str(&config).unwrap());
+            backend.reconcile_index_for_input_change(&previous);
+        };
+        let lists_triangle = || {
+            let subtypes = backend.all_subtypes("Acme\\Shapes\\Shape");
+            subtypes.iter().any(|fqn| fqn == "Triangle")
+        };
+
+        exclude("\"/shapes\"");
+        assert!(!lists_triangle());
+        exclude("");
+        backend.rediscover_workspace().await;
+        assert!(lists_triangle());
+    }
+
+    /// A class both a PSR-4 and a classmap directory declare resolves to the
+    /// PSR-4 file, and to the other one once that is deleted.
+    #[tokio::test]
+    async fn a_classmap_directory_copy_takes_over_from_a_deleted_file() {
+        use tower_lsp_server::gen_lsp_types::FileChangeType;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        write_project(&root);
+        let copy = root.join("shapes/Round.php");
+        write_file(&copy, "<?php\nnamespace App;\ninterface Round {}\n");
+        let backend = discover(&root, "composer").await;
+        let declared_in = || {
+            let uris = backend.symbols.fqn_uri_index.read();
+            uris.get("App\\Round")
+                .and_then(|uri| crate::util::uri_to_path(uri))
+        };
+        let winner = root.join("src/Round.php");
+        assert_eq!(declared_in().as_ref(), Some(&winner));
+
+        std::fs::remove_file(&winner).unwrap();
+        let uri = crate::util::path_to_uri(&winner);
+        backend.reindex_files_batch(&[(uri, winner, FileChangeType::Deleted)]);
+        assert_eq!(declared_in(), Some(copy));
     }
 
     /// A file that changes between discovery and the first build is read
