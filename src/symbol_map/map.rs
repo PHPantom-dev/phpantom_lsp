@@ -474,6 +474,18 @@ impl SymbolMap {
         index >= self.spans.len()
     }
 
+    /// Where the receiver of the access at `index` is resolved: after the
+    /// receiver, as it can be what assigns the variable it is read from
+    /// (`($action = new Action())(1)`).
+    pub fn receiver_offset(&self, index: usize) -> u32 {
+        let span = self.access(index);
+        if self.is_invocation(index) {
+            span.end
+        } else {
+            span.start
+        }
+    }
+
     /// Indices for [`Self::access`] of the member accesses named `name`.
     pub fn member_access_indices(&self, name: &str) -> &[usize] {
         self.member_access_indices

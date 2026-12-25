@@ -327,7 +327,7 @@ impl Backend {
                         member: AccessedMember::of(member_name, *is_method_call, *is_static),
                     },
                     file_ctx,
-                    span.start,
+                    symbol_map.receiver_offset(span_index),
                     "",
                 );
                 if subject_fqns.iter().any(|fqn| hierarchy.contains(self, fqn)) {
@@ -476,7 +476,7 @@ impl Backend {
                 ReceiverWalk::Names(_) => {
                     let scope_offsets: Vec<u32> = access_indices
                         .iter()
-                        .map(|&span_index| symbol_map.access(span_index).start)
+                        .map(|&span_index| symbol_map.receiver_offset(span_index))
                         .collect();
                     crate::type_engine::variable::forward_walk::build_diagnostic_scopes_for_offsets(
                         content,
@@ -538,7 +538,7 @@ impl Backend {
                 settled_receiver_text(symbol_map, span_index).is_some()
                     || (walked_regions_are_ours
                         && crate::type_engine::variable::forward_walk::scope_snapshots_cover(
-                            symbol_map.access(span_index).start,
+                            symbol_map.receiver_offset(span_index),
                         ))
             });
             if answerable {
@@ -584,7 +584,7 @@ impl Backend {
                             member: AccessedMember::of(member_name, *is_method_call, *is_static),
                         },
                         &file_ctx,
-                        span.start,
+                        symbol_map.receiver_offset(span_index),
                         content,
                     )
                     .into_iter()

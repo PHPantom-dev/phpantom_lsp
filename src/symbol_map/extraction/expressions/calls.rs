@@ -331,9 +331,14 @@ fn record_invocation<'a>(callee: &'a Expression<'a>, ctx: &mut ExtractionCtx<'a>
         return;
     }
     let subject_text = ctx.spine_texts.subject_text_of(callee, ctx.content);
+    // A value with no representation, such as a callable string, never
+    // resolves to a class.
+    if subject_text.synthesised() == Some("") {
+        return;
+    }
     ctx.invocations.push(SymbolSpan {
         start: ctx.spine_texts.start_of(callee),
-        end: callee.span().end.offset,
+        end: end_of(callee),
         kind: SymbolKind::MemberAccess {
             subject_text,
             member_name: crate::atom::atom("__invoke"),

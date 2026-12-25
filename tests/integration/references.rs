@@ -4464,6 +4464,67 @@ class Job {
     );
 }
 
+/// The called values a class can be told for, however they are written.
+#[tokio::test]
+async fn an_object_called_through_any_expression_is_a_reference() {
+    let source = r#"<?php
+trait Runs { public function __invoke(int $n = 0): static { return $this; } }
+class Base { use Runs; public ?Base $next = null; public static Base $shared; }
+class Child extends Base {
+    public function again(): void { $this(1); parent::__invoke(2); }
+}
+enum Mode { case On; public function __invoke(): int { return 1; } }
+function make(): Child { return new Child(); }
+/** @param array{k: Child} $map */
+function run(array $map, ?Base $maybe, Mode $mode): void {
+    $map['k'](1);
+    make()(2);
+    (Base::$shared)(3);
+    ($maybe?->next)(4);
+    ($made = new Child())(5);
+    $mode(6);
+    (Mode::On)(7);
+    'strtolower'('A');
+    Base::$maybe(8);
+}
+"#;
+    assert_eq!(
+        texts_referring_to(source, "__invoke(int").await,
+        [
+            "$this",
+            "__invoke",
+            "$map['k']",
+            "make()",
+            "(Base::$shared)",
+            "($maybe?->next)",
+            "($made = new Child())",
+        ]
+    );
+    assert_eq!(
+        texts_referring_to(source, "__invoke():").await,
+        ["$mode", "(Mode::On)"]
+    );
+}
+
+#[cfg(feature = "laravel")]
+#[tokio::test]
+async fn calling_an_object_in_a_template_is_a_reference_to_its_invoke() {
+    let backend = create_test_backend();
+    let class_uri = Uri::parse("file:///Charge.php").unwrap();
+    let class = "<?php\nclass Charge { public function __invoke(int $n): int { return $n; } }\n";
+    open_php(&backend, &class_uri, class).await;
+    let view_uri = Uri::parse("file:///resources/views/pay.blade.php").unwrap();
+    let view = "@php /** @var Charge $charge */ @endphp\n<b>📚 {{ $charge(1) }}</b>\n";
+    open_php(&backend, &view_uri, view).await;
+
+    let (line, character) = line_char_of(class, "__invoke");
+    let found = references_at(&backend, &class_uri, line, character, false).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].uri, view_uri);
+    assert_eq!(found[0].range.start, Position::new(1, 9));
+    assert_eq!(found[0].range.end, Position::new(1, 16));
+}
+
 /// The value may as well be a closure.
 #[tokio::test]
 async fn a_called_value_of_no_known_class_is_no_reference_to_an_invoke() {

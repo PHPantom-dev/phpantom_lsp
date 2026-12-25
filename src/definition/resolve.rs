@@ -271,7 +271,7 @@ impl Backend {
     /// Each [`SymbolKind`] variant maps directly to existing resolution
     /// logic — the symbol map replaces the former text-scanning step
     /// with an O(log n) binary search.
-    fn resolve_from_symbol(
+    pub(crate) fn resolve_from_symbol(
         &self,
         symbol: &SymbolSpan,
         uri: &str,

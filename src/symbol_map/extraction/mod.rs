@@ -885,6 +885,8 @@ fn extract_symbol_map_inner(
     // synthesised subjects in one allocation.
     ctx.spans.shrink_to_fit();
     SubjectText::pool(&mut ctx.spans);
+    ctx.invocations.shrink_to_fit();
+    SubjectText::pool(&mut ctx.invocations);
     ctx.var_defs.shrink_to_fit();
 
     // Sort var_defs by (scope_start, offset) for efficient lookup.
@@ -921,7 +923,6 @@ fn extract_symbol_map_inner(
     ctx.typed_receiver_sites.sort_by_key(|s| s.start);
     ctx.morph_column_sites.sort_by_key(|s| s.start);
     ctx.routes.shrink_to_fit();
-    ctx.invocations.shrink_to_fit();
 
     let mut map = SymbolMap {
         spans: ctx.spans,
