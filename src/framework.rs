@@ -652,20 +652,16 @@ impl Backend {
 
     /// Every class the inheritance index records as a Doctrine repository.
     fn doctrine_repository_classes(&self) -> Vec<String> {
-        let gti = self.symbols.gti_index.read();
-        let mut pending: Vec<&str> = DOCTRINE_REPOSITORY_BASES.to_vec();
+        let mut pending: Vec<String> = DOCTRINE_REPOSITORY_BASES.map(str::to_string).to_vec();
         let mut seen: HashSet<String> = HashSet::new();
         let mut out = Vec::new();
         while let Some(parent) = pending.pop() {
-            let Some(children) = gti.get(parent) else {
-                continue;
-            };
-            for child in children {
+            self.for_each_indexed_child(&parent, |child| {
                 if seen.insert(child.to_ascii_lowercase()) {
-                    out.push(child.clone());
-                    pending.push(child.as_str());
+                    out.push(child.to_string());
+                    pending.push(child.to_string());
                 }
-            }
+            });
         }
         out
     }

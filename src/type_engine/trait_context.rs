@@ -333,10 +333,9 @@ fn trait_users(
         // edited is re-indexed asynchronously and may not be in the index
         // yet.
         if let Some(backend) = backend {
-            let gti = backend.symbols.gti_index.read();
-            if let Some(children) = gti.get(trait_fqn.as_str()) {
-                candidates.extend(children.iter().cloned());
-            }
+            backend.for_each_indexed_child(trait_fqn.as_str(), |child| {
+                candidates.push(child.to_string());
+            });
         }
 
         for candidate in candidates {

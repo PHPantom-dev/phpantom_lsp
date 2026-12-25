@@ -553,6 +553,7 @@ impl SymbolIndex {
                 aliases.note_discovered(alias, crate::util::path_to_uri(&path));
             }
         }
+        self.note_subtype_change();
         {
             let mut tags = self.global_tags.write();
             tags.withdraw(|path| tree.iter().any(|dir| path.starts_with(dir)));
@@ -608,6 +609,8 @@ impl SymbolIndex {
             for (alias, path) in class_aliases {
                 aliases.note_discovered(alias, class_uri(&path));
             }
+            drop(aliases);
+            self.note_subtype_change();
         }
         if !globals.is_empty() {
             let mut tags = self.global_tags.write();

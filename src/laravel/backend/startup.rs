@@ -142,6 +142,8 @@ impl Backend {
     /// be read again.
     pub(crate) fn clear_laravel_config_facts(&self) {
         self.laravel.clear_config_facts();
+        // A class can extend another by its facade alias.
+        self.symbols.note_subtype_change();
     }
 }
 

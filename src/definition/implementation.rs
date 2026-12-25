@@ -51,9 +51,28 @@ use crate::util::short_name;
 struct ImplementorQuery<'a> {
     target_short: &'a str,
     target_fqn: &'a str,
+    /// The other names the target goes by.  Only filled for a search that
+    /// reads sources, since the indexes follow aliases themselves.
+    target_aliases: Vec<String>,
     class_loader: &'a ResolvedClassLoader<'a>,
     include_abstract: bool,
     direct_only: bool,
+}
+
+impl ImplementorQuery<'_> {
+    /// Whether `written`, from an `extends` or `implements` clause, names
+    /// the target.
+    fn names_target(&self, written: &str) -> bool {
+        written == self.target_fqn
+            // The short name only settles it for a global target.  Two
+            // classes in different namespaces can share one (`App\Logger`
+            // and `Vendor\Logger`).
+            || (!self.target_fqn.contains('\\') && short_name(written) == self.target_short)
+            || self
+                .target_aliases
+                .iter()
+                .any(|alias| alias.eq_ignore_ascii_case(written))
+    }
 }
 
 /// The implementors found so far, tracked by FQN to avoid short-name
@@ -652,9 +671,10 @@ impl Backend {
         direct_only: bool,
         project_only: bool,
     ) -> Vec<Arc<ClassInfo>> {
-        let query = ImplementorQuery {
+        let mut query = ImplementorQuery {
             target_short,
             target_fqn,
+            target_aliases: Vec::new(),
             class_loader,
             include_abstract,
             direct_only,
@@ -662,6 +682,18 @@ impl Backend {
         let workspace_index_ready = self.workspace_index.indexed.load(Ordering::Acquire);
 
         let mut found = FoundImplementors::default();
+
+        // A class can extend the target by an alias.  The sources searched
+        // below while the index is incomplete can hold any, and otherwise
+        // only the ones the index has a class under matter.
+        if workspace_index_ready || project_only {
+            self.read_extended_aliases();
+        } else {
+            self.read_discovered_aliases();
+        }
+        if !workspace_index_ready {
+            query.target_aliases = self.known_aliases_of(target_fqn);
+        }
 
         // A target that ships in a Composer package is answered from the
         // subtype index rather than from the project-only workspace index,
@@ -788,23 +820,19 @@ impl Backend {
     /// only the direct children in `direct_only` mode, otherwise every
     /// transitive descendant.
     pub(crate) fn gti_descendants(&self, target_fqn: &str, direct_only: bool) -> Vec<String> {
-        let gti = self.symbols.gti_index.read();
-        if direct_only {
-            return gti.get(target_fqn).cloned().unwrap_or_default();
-        }
         let mut all_children: Vec<String> = Vec::new();
         let mut queue: Vec<String> = vec![target_fqn.to_string()];
         let mut visited: HashSet<String> = HashSet::new();
         visited.insert(target_fqn.to_string());
         while let Some(parent) = queue.pop() {
-            if let Some(children) = gti.get(&parent) {
-                for child in children {
-                    if visited.insert(child.clone()) {
-                        all_children.push(child.clone());
-                        queue.push(child.clone());
+            self.for_each_indexed_child(&parent, |child| {
+                if visited.insert(child.to_string()) {
+                    all_children.push(child.to_string());
+                    if !direct_only {
+                        queue.push(child.to_string());
                     }
                 }
-            }
+            });
         }
         all_children
     }
@@ -951,12 +979,22 @@ impl Backend {
         let mut descendants: HashSet<String> = gti_candidates.iter().cloned().collect();
         let mut searched: HashSet<String> = HashSet::new();
         let mut needles: Vec<String> = Vec::new();
-        for name in std::iter::once(query.target_short)
-            .chain(gti_candidates.iter().map(|fqn| short_name(fqn)))
-            .take(if direct_only { 1 } else { usize::MAX })
-        {
-            if searched.insert(name.to_string()) {
-                needles.push(name.to_string());
+        let mut search_for = |needles: &mut Vec<String>, name: &str| {
+            let short = short_name(name);
+            if searched.insert(short.to_string()) {
+                needles.push(short.to_string());
+            }
+        };
+        search_for(&mut needles, query.target_short);
+        for alias in &query.target_aliases {
+            search_for(&mut needles, alias);
+        }
+        if !direct_only {
+            for fqn in gti_candidates {
+                search_for(&mut needles, fqn);
+                for alias in self.known_aliases_of(fqn) {
+                    search_for(&mut needles, &alias);
+                }
             }
         }
 
@@ -1016,13 +1054,7 @@ impl Backend {
 
             needles = Vec::new();
             while let Some(cls) = candidates.pop() {
-                if !self.class_descends_from(
-                    &cls,
-                    query.target_short,
-                    query.target_fqn,
-                    class_loader,
-                    direct_only,
-                ) {
+                if !Self::class_descends_from(&cls, query) {
                     continue;
                 }
                 let cls_fqn = cls.fqn().to_string();
@@ -1038,19 +1070,22 @@ impl Backend {
                 if direct_only {
                     continue;
                 }
-                let short = short_name(&cls_fqn);
-                if searched.insert(short.to_string()) {
-                    needles.push(short.to_string());
+                search_for(&mut needles, &cls_fqn);
+                for alias in self.known_aliases_of(&cls_fqn) {
+                    search_for(&mut needles, &alias);
                 }
                 // Subtypes of this class that are already parsed are in
                 // the reverse index, but Phase 1 could not reach them
                 // while this class was unparsed.
-                let children = self.symbols.gti_index.read().get(&cls_fqn).cloned();
+                let mut children: Vec<String> = Vec::new();
+                self.for_each_indexed_child(&cls_fqn, |child| {
+                    if !descendants.contains(child) {
+                        children.push(child.to_string());
+                    }
+                });
                 candidates.extend(
                     children
                         .iter()
-                        .flatten()
-                        .filter(|child| !descendants.contains(*child))
                         .filter_map(|child| class_loader(Fqn::new(child))),
                 );
             }
@@ -1073,44 +1108,27 @@ impl Backend {
     ///
     /// Comparisons use fully-qualified names to avoid false positives when
     /// two interfaces in different namespaces share the same short name.
-    fn class_descends_from(
-        &self,
-        cls: &ClassInfo,
-        target_short: &str,
-        target_fqn: &str,
-        class_loader: &ResolvedClassLoader<'_>,
-        direct_only: bool,
-    ) -> bool {
+    fn class_descends_from(cls: &ClassInfo, query: &ImplementorQuery<'_>) -> bool {
         // Skip the target class itself — compare by FQN so that
         // classes in different namespaces that share the same short
         // name are not incorrectly excluded.
-        if cls.fqn() == target_fqn {
+        if cls.fqn() == query.target_fqn {
             return false;
         }
 
-        // Whether the target has a known FQN (contains a namespace
-        // separator).  When it does, short-name comparison is skipped
-        // to avoid false positives between identically-named classes in
-        // different namespaces (e.g. App\Logger vs Vendor\Logger).
-        let has_fqn = target_fqn.contains('\\');
-
-        // Direct `implements` match (interfaces are FQN after resolution).
-        for iface in &cls.interfaces {
-            if *iface == target_fqn || (!has_fqn && short_name(iface) == target_short) {
-                return true;
-            }
-        }
-
-        // Direct `extends` match (for abstract class implementations).
-        if let Some(parent) = cls.parent_class
-            && (&*parent == target_fqn || (!has_fqn && short_name(&parent) == target_short))
+        // Direct `implements` or `extends` match.
+        if cls
+            .interfaces
+            .iter()
+            .chain(cls.parent_class.iter())
+            .any(|parent| query.names_target(parent))
         {
             return true;
         }
 
         // In direct_only mode we only care about the immediate
         // extends/implements/use clauses checked above.
-        if direct_only {
+        if query.direct_only {
             return false;
         }
 
@@ -1119,70 +1137,40 @@ impl Backend {
         // InterfaceA, a go-to-implementation on InterfaceA should find
         // ClassC.  Load each directly-implemented interface and
         // recursively check whether it extends the target.
-        for iface in &cls.interfaces {
-            if Self::interface_extends_target(
-                iface,
-                target_short,
-                target_fqn,
-                has_fqn,
-                class_loader,
-                0,
-            ) {
-                return true;
-            }
+        if cls
+            .interfaces
+            .iter()
+            .any(|iface| Self::interface_extends_target(iface, query, 0))
+        {
+            return true;
         }
 
         // ── Transitive check: walk the parent class chain ───────────────
         // A class might extend another class that implements the target
         // interface.  Walk up to a bounded depth to find it.
-        for (_, parent_cls) in crate::inheritance::ancestors(cls, class_loader) {
-            // Check if the parent implements the target interface.
-            for iface in &parent_cls.interfaces {
-                if *iface == target_fqn || (!has_fqn && short_name(iface) == target_short) {
-                    return true;
-                }
-                // Also walk the interface's own extends chain.
-                if Self::interface_extends_target(
-                    iface,
-                    target_short,
-                    target_fqn,
-                    has_fqn,
-                    class_loader,
-                    0,
-                ) {
-                    return true;
-                }
-            }
-
-            // Check if the parent IS the target (for abstract class chains).
-            let parent_fqn =
-                crate::util::build_fqn(&parent_cls.name, parent_cls.file_namespace.as_deref());
-            if parent_fqn == target_fqn {
-                return true;
-            }
-        }
-
-        false
+        crate::inheritance::ancestors(cls, query.class_loader).any(|(_, parent_cls)| {
+            parent_cls.fqn() == query.target_fqn
+                || parent_cls.interfaces.iter().any(|iface| {
+                    query.names_target(iface) || Self::interface_extends_target(iface, query, 0)
+                })
+        })
     }
 
     /// Check whether `iface_name` transitively extends the target interface.
     ///
-    /// Loads the interface via `class_loader`, then checks its
+    /// Loads the interface via the query's class loader, then checks its
     /// `parent_class` (single-extends) and `interfaces` (multi-extends)
     /// lists recursively up to [`MAX_INHERITANCE_DEPTH`].
     fn interface_extends_target(
         iface_name: &str,
-        target_short: &str,
-        target_fqn: &str,
-        has_fqn: bool,
-        class_loader: &ResolvedClassLoader<'_>,
+        query: &ImplementorQuery<'_>,
         depth: u32,
     ) -> bool {
         if depth >= MAX_INHERITANCE_DEPTH {
             return false;
         }
 
-        let Some(iface_cls) = class_loader(Fqn::new(iface_name)) else {
+        let Some(iface_cls) = (query.class_loader)(Fqn::new(iface_name)) else {
             return false;
         };
 
@@ -1192,20 +1180,10 @@ impl Backend {
         iface_cls
             .parent_class
             .iter()
-            .copied()
-            .chain(iface_cls.interfaces.iter().copied())
-            .any(|parent_iface| {
-                let parent_short = short_name(&parent_iface);
-                parent_iface == target_fqn
-                    || (!has_fqn && parent_short == target_short)
-                    || Self::interface_extends_target(
-                        &parent_iface,
-                        target_short,
-                        target_fqn,
-                        has_fqn,
-                        class_loader,
-                        depth + 1,
-                    )
+            .chain(iface_cls.interfaces.iter())
+            .any(|parent| {
+                query.names_target(parent)
+                    || Self::interface_extends_target(parent, query, depth + 1)
             })
     }
 

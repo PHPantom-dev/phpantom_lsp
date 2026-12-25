@@ -49,7 +49,7 @@ pub(crate) const CONFIGURED_DATE_CLASS_FQN: &str = "phpantom-configured-laravel-
 pub(crate) const CLASS_LOAD_HOOKS: ClassLoadHooks = ClassLoadHooks {
     claim_name: |_, _| None,
     fallback: |_, _| None,
-    aliases: |_| Vec::new(),
+    aliases_of: |_, _| Vec::new(),
     refine: |_, class| class,
     refine_generation: |_| 0,
 };

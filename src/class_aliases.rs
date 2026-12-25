@@ -18,6 +18,7 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
 use crate::ci_map::{CiMap, fold};
+use crate::symbol_index::SymbolIndex;
 
 /// A `class_alias()` call: `alias` is made a name of `class`.  Both are
 /// fully qualified, without a leading `\`.
@@ -50,6 +51,8 @@ pub(crate) struct ClassAliasIndex {
     sites: CiMap<AliasSite>,
     /// The aliases each file holds in `sites`.
     by_uri: HashMap<String, Vec<String>>,
+    /// The aliases in `sites` that name each class, by its folded name.
+    by_class: HashMap<String, Vec<String>>,
 }
 
 impl Default for ClassAliasIndex {
@@ -57,6 +60,7 @@ impl Default for ClassAliasIndex {
         Self {
             sites: CiMap::new(),
             by_uri: HashMap::new(),
+            by_class: HashMap::new(),
         }
     }
 }
@@ -69,6 +73,42 @@ impl ClassAliasIndex {
     /// Every alias, with where it is declared.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &AliasSite)> {
         self.sites.iter()
+    }
+
+    /// The aliases that name `class` itself, not through another alias.
+    pub(crate) fn naming(&self, class: &str) -> &[String] {
+        if self.by_class.is_empty() {
+            return &[];
+        }
+        self.by_class
+            .get(fold(class).as_ref())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Drop the entry for `alias`, and return whether it named a class.
+    fn remove(&mut self, alias: &str) -> bool {
+        let Some(class) = self.sites.remove(alias).and_then(|site| site.class) else {
+            return false;
+        };
+        self.forget_name(&class, alias);
+        true
+    }
+
+    fn forget_name(&mut self, class: &str, alias: &str) {
+        let class = fold(class);
+        if let Some(names) = self.by_class.get_mut(class.as_ref()) {
+            names.retain(|name| !name.eq_ignore_ascii_case(alias));
+            if names.is_empty() {
+                self.by_class.remove(class.as_ref());
+            }
+        }
+    }
+
+    fn record_name(&mut self, class: &str, alias: &str) {
+        self.by_class
+            .entry(fold(class).into_owned())
+            .or_default()
+            .push(alias.to_owned());
     }
 
     /// Whether `uri` holds any alias.
@@ -100,8 +140,7 @@ impl ClassAliasIndex {
             if let Some(site) = self.sites.get(&old)
                 && site.uri == uri
             {
-                let was_resolved = site.class.is_some();
-                self.sites.remove(&old);
+                let was_resolved = self.remove(&old);
                 changed.push(ChangedAlias {
                     alias: old,
                     was_resolved,
@@ -118,11 +157,15 @@ impl ClassAliasIndex {
                         .as_deref()
                         .is_some_and(|old| old.eq_ignore_ascii_case(&class))
                     {
+                        let old = site.class.replace(class.clone());
                         changed.push(ChangedAlias {
                             alias: alias.clone(),
-                            was_resolved: site.class.is_some(),
+                            was_resolved: old.is_some(),
                         });
-                        site.class = Some(class);
+                        if let Some(old) = old {
+                            self.forget_name(&old, &alias);
+                        }
+                        self.record_name(&class, &alias);
                     }
                 }
                 None => {
@@ -130,6 +173,7 @@ impl ClassAliasIndex {
                         alias: alias.clone(),
                         was_resolved: false,
                     });
+                    self.record_name(&class, &alias);
                     self.sites.insert(
                         alias.clone(),
                         AliasSite {
@@ -152,24 +196,21 @@ impl ClassAliasIndex {
     /// Drop the aliases of every file `gone` accepts, and return them.
     pub(crate) fn withdraw(&mut self, gone: impl Fn(&str) -> bool) -> Vec<ChangedAlias> {
         let mut changed = Vec::new();
-        self.by_uri.retain(|uri, aliases| {
-            if !gone(uri) {
-                return true;
-            }
-            for alias in aliases.drain(..) {
-                if let Some(site) = self.sites.get(&alias)
-                    && site.uri == *uri
-                {
-                    let was_resolved = site.class.is_some();
-                    self.sites.remove(&alias);
+        for (uri, aliases) in self
+            .by_uri
+            .extract_if(|uri, _| gone(uri))
+            .collect::<Vec<_>>()
+        {
+            for alias in aliases {
+                if self.sites.get(&alias).is_some_and(|site| site.uri == uri) {
+                    let was_resolved = self.remove(&alias);
                     changed.push(ChangedAlias {
                         alias,
                         was_resolved,
                     });
                 }
             }
-            false
-        });
+        }
         changed
     }
 }
@@ -209,6 +250,9 @@ impl Backend {
             }
         }
         self.symbols.note_class_lookup_change();
+        if self.symbols.any_names_a_parent(changed) {
+            self.symbols.note_subtype_change();
+        }
         if stale.is_empty() {
             return;
         }
@@ -231,34 +275,12 @@ impl Backend {
         self.ensure_workspace_index_ready_for_request();
         self.read_discovered_aliases();
 
-        let framework = crate::resolution::framework_aliases(self);
-
-        let mut found: Vec<String> = Vec::new();
-        {
-            let index = self.symbols.class_aliases.read();
-            let mut names = targets.clone();
-            // An alias may name another alias, so go on until a pass adds
-            // nothing.
-            loop {
-                let before = found.len();
-                let declared = index
-                    .iter()
-                    .filter_map(|(alias, site)| Some((alias, site.class.as_deref()?)));
-                let given = framework
-                    .iter()
-                    .map(|a| (a.alias.as_str(), a.class.as_str()));
-                for (alias, class) in declared.chain(given) {
-                    if names.contains(fold(class).as_ref())
-                        && names.insert(fold(alias).into_owned())
-                    {
-                        found.push(alias.to_owned());
-                    }
-                }
-                if found.len() == before {
-                    break;
-                }
-            }
-        }
+        let mut names = targets.clone();
+        let mut found: Vec<String> = targets
+            .iter()
+            .flat_map(|target| self.known_aliases_of(target))
+            .filter(|alias| names.insert(fold(alias).into_owned()))
+            .collect();
         // A class declared under the name wins over the alias.
         found.retain(|alias| {
             self.find_or_load_class(alias)
@@ -267,21 +289,89 @@ impl Backend {
         found
     }
 
+    /// The other names `class` goes by, through `class_alias()` calls that
+    /// have been read or a framework's own alias table, those that name it
+    /// through another alias included.  A name a class is declared under is
+    /// that class's, as it is when the name is looked up.
+    ///
+    /// Loads no class, so it can be asked while one is being loaded.
+    pub(crate) fn known_aliases_of(&self, class: &str) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        let mut next = 0;
+        let mut name = class.to_owned();
+        loop {
+            let mut aliases = self.symbols.class_aliases.read().naming(&name).to_vec();
+            aliases.extend(crate::resolution::framework_aliases_of(self, &name));
+            for alias in aliases {
+                if !alias.eq_ignore_ascii_case(class)
+                    && !found.iter().any(|f| f.eq_ignore_ascii_case(&alias))
+                    && !self.symbols.fqn_uri_index.read().contains_key(&alias)
+                    && !self.stub_index.read().contains_key(&alias)
+                {
+                    found.push(alias);
+                }
+            }
+            let Some(alias) = found.get(next) else {
+                return found;
+            };
+            name.clone_from(alias);
+            next += 1;
+        }
+    }
+
+    /// Call `visit` with each class the reverse inheritance index lists
+    /// directly below `parent`, whichever of its names the class extends,
+    /// implements or uses it by.  A class that spells it two ways comes up
+    /// twice.
+    ///
+    /// The index is locked while `visit` runs, so it must not load a class.
+    pub(crate) fn for_each_indexed_child(&self, parent: &str, mut visit: impl FnMut(&str)) {
+        let aliases = self.known_aliases_of(parent);
+        let gti = self.symbols.gti_index.read();
+        for name in std::iter::once(parent).chain(aliases.iter().map(String::as_str)) {
+            for child in gti.get(name).into_iter().flatten() {
+                visit(child);
+            }
+        }
+    }
+
     /// Read the class each alias names in the files only a discovery scan
     /// has seen, such as those of installed packages.
     ///
     /// Each file is read once: publishing leaves none of its aliases
     /// without a class.
-    fn read_discovered_aliases(&self) {
-        let uris: Vec<String> = {
-            let index = self.symbols.class_aliases.read();
-            let unread: HashSet<&str> = index
-                .iter()
-                .filter(|(_, site)| site.class.is_none())
-                .map(|(_, site)| site.uri.as_str())
-                .collect();
-            unread.into_iter().map(str::to_owned).collect()
-        };
+    pub(crate) fn read_discovered_aliases(&self) {
+        let unread: HashSet<String> = self
+            .symbols
+            .class_aliases
+            .read()
+            .iter()
+            .filter(|(_, site)| site.class.is_none())
+            .map(|(_, site)| site.uri.clone())
+            .collect();
+        self.read_aliases_in(unread.into_iter().collect());
+    }
+
+    /// [`read_discovered_aliases`](Self::read_discovered_aliases) for the
+    /// aliases a class extends, implements or uses, which are the ones a
+    /// walk down the inheritance index has to know the class of.  A package
+    /// can declare thousands that nothing does.
+    pub(crate) fn read_extended_aliases(&self) {
+        loop {
+            let unread = self.symbols.unread_parent_aliases();
+            if unread.is_empty() {
+                return;
+            }
+            self.read_aliases_in(unread.iter().cloned().collect());
+            // An alias just read may name another one.  Files that could
+            // not be read are still there, and are not tried again.
+            if self.symbols.unread_parent_aliases().is_subset(&unread) {
+                return;
+            }
+        }
+    }
+
+    fn read_aliases_in(&self, uris: Vec<String>) {
         if uris.is_empty() {
             return;
         }
@@ -305,6 +395,49 @@ impl Backend {
             }
             None::<()>
         });
+    }
+}
+
+impl SymbolIndex {
+    /// Whether a class is known to name `alias` as its parent, interface or
+    /// trait.
+    fn names_a_parent(&self, alias: &str) -> bool {
+        self.gti_index.read().contains_key(alias)
+            || self
+                .header_subtypes
+                .get()
+                .is_some_and(|headers| headers.has_children(alias))
+    }
+
+    /// Whether what `changed` names can have changed the subtypes of a
+    /// class: something extends one of the aliases, or one of them is what
+    /// another alias names.
+    fn any_names_a_parent(&self, changed: &[ChangedAlias]) -> bool {
+        changed.iter().any(|change| {
+            !self.class_aliases.read().naming(&change.alias).is_empty()
+                || self.names_a_parent(&change.alias)
+        })
+    }
+
+    /// The files declaring the aliases that only a discovery scan has seen
+    /// and that a class names as a parent, or that another alias names.
+    fn unread_parent_aliases(&self) -> HashSet<String> {
+        let unread: Vec<(String, String, bool)> = {
+            let index = self.class_aliases.read();
+            index
+                .iter()
+                .filter(|(_, site)| site.class.is_none())
+                .map(|(alias, site)| {
+                    let named = !index.naming(alias).is_empty();
+                    (alias.to_owned(), site.uri.clone(), named)
+                })
+                .collect()
+        };
+        unread
+            .into_iter()
+            .filter(|(alias, _, named)| *named || self.names_a_parent(alias))
+            .map(|(_, uri, _)| uri)
+            .collect()
     }
 }
 

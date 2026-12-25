@@ -9,8 +9,8 @@
 use crate::common::{
     BLADE_COMPONENT_COMPOSER, ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB,
     complete_labels_at_opened, complete_labels_at_opened_with_trigger, create_psr4_workspace,
-    definition_locations, find_references, goto_definition_at, open_document, open_php_at,
-    position_after, workspace_uri,
+    definition_locations, find_references, goto_definition_at, implementation_at, open_document,
+    open_php_at, position_after, workspace_uri,
 };
 
 const COMPOSER_JSON: &str = r#"{
@@ -618,5 +618,33 @@ async fn a_nested_multi_word_component_answers_to_its_dotted_kebab_tag() {
     assert!(
         has_member(&labels, "rows"),
         "<x-admin.user-list> should resolve to Admin\\UserList, got: {labels:?}"
+    );
+}
+
+/// `class Kit extends \Toolkit` extends the class the global alias names.
+#[tokio::test]
+async fn a_class_extending_a_facade_alias_is_a_subclass_of_the_class_it_names() {
+    let mut files = base_files();
+    files.push(("config/app.php", CONFIG_APP_PHP));
+    files.push((
+        "src/Kit.php",
+        "<?php\nnamespace App;\nclass Kit extends \\Toolkit {}\n",
+    ));
+    let (backend, dir) = create_psr4_workspace(COMPOSER_JSON, &files);
+    open_php_at(
+        &backend,
+        &dir,
+        "src/Kit.php",
+        "<?php\nnamespace App;\nclass Kit extends \\Toolkit {}\n",
+    )
+    .await;
+    let uri = open_php_at(&backend, &dir, "src/Support/Toolkit.php", TOOLKIT_PHP).await;
+    let at = position_after(TOOLKIT_PHP, "class T");
+    let found = implementation_at(&backend, &uri, at.line, at.character).await;
+    assert!(
+        found
+            .iter()
+            .any(|l| l.uri.as_str().ends_with("/src/Kit.php")),
+        "{found:?}"
     );
 }

@@ -1,43 +1,12 @@
 use crate::common::{
-    create_psr4_workspace, create_test_backend, initialize_with_options, open_php, open_php_file,
-    position_of, relative_path, write_file_at,
+    create_psr4_workspace, create_test_backend, implementation_at, initialize_with_options,
+    open_php, open_php_file, position_of, relative_path, write_file_at,
 };
 use phpantom_lsp::Backend;
 use phpantom_lsp::composer::parse_autoload_classmap;
 use std::fs;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
-
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-async fn implementation_at(
-    backend: &phpantom_lsp::Backend,
-    uri: &Uri,
-    line: u32,
-    character: u32,
-) -> Vec<Location> {
-    let params = ImplementationParams {
-        text_document_position_params: TextDocumentPositionParams {
-            text_document: TextDocumentIdentifier { uri: uri.clone() },
-            position: Position { line, character },
-        },
-        work_done_progress_params: WorkDoneProgressParams::default(),
-        partial_result_params: PartialResultParams::default(),
-    };
-
-    match backend.goto_implementation(params).await.unwrap() {
-        Some(ImplementationResponse::Definition(Definition::Location(loc))) => vec![loc],
-        Some(ImplementationResponse::Definition(Definition::LocationList(locs))) => locs,
-        Some(ImplementationResponse::DefinitionLinkList(links)) => links
-            .into_iter()
-            .map(|l| Location {
-                uri: l.target_uri,
-                range: l.target_selection_range,
-            })
-            .collect(),
-        None => vec![],
-    }
-}
 
 // ─── Interface name → implementing classes ──────────────────────────────────
 

@@ -4,7 +4,7 @@
 use crate::common::{
     apply_edits, complete_at, complete_labels_at, create_initialized_psr4_workspace,
     create_test_backend, edits_for_uri, file_uri, find_references, goto_definition_at,
-    hover_text_at, open_php, rename, rename_result, write_file_at,
+    hover_text_at, implementation_at, open_php, rename, rename_result, write_file_at,
 };
 use std::path::Path;
 use tower_lsp_server::LanguageServer;
@@ -510,4 +510,186 @@ async fn aliases_in_files_composer_lists_resolve_under_the_composer_strategy() {
 async fn a_missing_member_on_a_composer_listed_alias_is_still_reported() {
     let dir = composer_project("$drive->missing();");
     assert_eq!(analyze(dir.path()).await, 1);
+}
+
+/// The line each location in `uri` starts on, sorted.
+fn lines_in(locations: &[Location], uri: &Uri) -> Vec<u32> {
+    let mut lines: Vec<u32> = locations
+        .iter()
+        .filter(|l| l.uri == *uri)
+        .map(|l| l.range.start.line)
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+const ORDER: &str = concat!(
+    "<?php\n",                                // 0
+    "namespace App;\n",                       // 1
+    "class Order {\n",                        // 2
+    "    public function __construct() {}\n", // 3
+    "    public function go(): void {}\n",    // 4
+    "}\n",                                    // 5
+);
+
+const RUSH: &str = concat!(
+    "<?php\n",                                    // 0
+    "namespace App;\n",                           // 1
+    "class Rush extends \\Sale {}\n",             // 2
+    "class Rusher extends Rush {}\n",             // 3
+    "class Late extends \\Legacy\\Purchase {}\n", // 4
+    "class Other extends \\Taken {}\n",           // 5
+    "function run(): void {\n",                   // 6
+    "    (new Rush())->go();\n",                  // 7
+    "    (new Rusher())->go();\n",                // 8
+    "    (new Late())->go();\n",                  // 9
+    "    (new Other())->go();\n",                 // 10
+    "}\n",                                        // 11
+);
+
+const ORDER_ALIASES: &str = concat!(
+    "<?php\n",
+    "class_alias('App\\Order', 'Sale');\n",
+    "class_alias('Sale', 'Legacy\\Purchase');\n",
+    "class_alias('App\\Order', 'Taken');\n",
+    "class Taken { public function go(): void {} }\n",
+);
+
+/// The subclasses are found whichever of the three files is read last, and
+/// a class that extends a declared class of an alias's name is not one.
+#[tokio::test]
+async fn a_class_extending_an_alias_is_a_subclass_of_the_class_it_names() {
+    let order = Uri::parse("file:///src/Order.php").unwrap();
+    let rush = Uri::parse("file:///src/Rush.php").unwrap();
+    let compat = Uri::parse("file:///compat.php").unwrap();
+    let files = [(&order, ORDER), (&rush, RUSH), (&compat, ORDER_ALIASES)];
+    for open_order in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+        let backend = create_test_backend();
+        for i in open_order {
+            open_php(&backend, files[i].0, files[i].1).await;
+        }
+
+        let found = implementation_at(&backend, &order, 2, 7).await;
+        assert_eq!(lines_in(&found, &rush), [2, 3, 4], "{open_order:?}");
+
+        let calls = find_references(&backend, &order, Position::new(4, 21), false).await;
+        assert_eq!(lines_in(&calls, &rush), [7, 8, 9], "{open_order:?}");
+
+        let made = find_references(&backend, &order, Position::new(3, 21), false).await;
+        assert_eq!(lines_in(&made, &rush), [7, 8, 9], "{open_order:?}");
+
+        // The same search from a call on the subclass.
+        let from_call = find_references(&backend, &rush, Position::new(7, 19), true).await;
+        assert_eq!(lines_in(&from_call, &rush), [7, 8, 9], "{open_order:?}");
+        assert_eq!(lines_in(&from_call, &order), [4], "{open_order:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_subclasses_follow_an_alias_pointed_at_another_class() {
+    let backend = create_test_backend();
+    let classes = Uri::parse("file:///classes.php").unwrap();
+    let compat = Uri::parse("file:///compat.php").unwrap();
+    open_php(
+        &backend,
+        &classes,
+        "<?php\nclass First {}\nclass Second {}\nclass Child extends Old {}\n",
+    )
+    .await;
+    let subclasses = async || {
+        let first = implementation_at(&backend, &classes, 1, 7).await;
+        let second = implementation_at(&backend, &classes, 2, 7).await;
+        // A class nothing implements answers with itself or nothing.
+        [&first, &second].map(|found| lines_in(found, &classes).contains(&3))
+    };
+    for (alias, expected) in [
+        ("class_alias('First', 'Old');", [true, false]),
+        ("class_alias('Second', 'Old');", [false, true]),
+        ("", [false, false]),
+    ] {
+        open_php(&backend, &compat, &format!("<?php\n{alias}\n")).await;
+        assert_eq!(subclasses().await, expected, "{alias}");
+    }
+}
+
+/// Discovery only finds the names an unopened file declares, so the search
+/// reads which class each one names, through another alias if need be.
+#[tokio::test]
+async fn a_class_extending_an_alias_an_installed_package_declares_is_a_subclass() {
+    for strategy in ["full", "composer", "self"] {
+        let config = format!("[indexing]\nstrategy = \"{strategy}\"\n");
+        let (backend, dir, order) = create_initialized_psr4_workspace(
+            r#"{"require": {"acme/compat": "*"}, "autoload": {"psr-4": {"App\\": "src/"}}}"#,
+            &[
+                (".phpantom.toml", config.as_str()),
+                ("src/Order.php", ORDER),
+                (
+                    "src/Rush.php",
+                    "<?php\nnamespace App;\nclass Rush extends \\Purchase {}\n",
+                ),
+                (
+                    "vendor/composer/installed.json",
+                    r#"{"packages": [{
+                        "name": "acme/compat",
+                        "install-path": "../acme/compat",
+                        "autoload": {"files": ["aliases.php", "more.php"]}
+                    }]}"#,
+                ),
+                (
+                    "vendor/acme/compat/aliases.php",
+                    "<?php\nclass_alias('App\\Order', 'Sale');\n",
+                ),
+                (
+                    "vendor/acme/compat/more.php",
+                    "<?php\nclass_alias('Sale', 'Purchase');\n",
+                ),
+            ],
+            "src/Order.php",
+        )
+        .await;
+        let rush = Uri::parse(&file_uri(&dir.path().join("src/Rush.php"))).unwrap();
+        let found = implementation_at(&backend, &order, 2, 7).await;
+        assert_eq!(lines_in(&found, &rush), [2], "{strategy}: {found:?}");
+    }
+}
+
+/// A package's class, whose subclasses are read from the class headers.
+#[tokio::test]
+async fn a_class_extending_an_alias_of_a_package_class_is_a_subclass() {
+    let (backend, dir, shop) = create_initialized_psr4_workspace(
+        r#"{"require": {"acme/lib": "*"}, "autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            (
+                "src/Shop.php",
+                "<?php\nnamespace App;\nfunction f(\\Acme\\Base $b): void {}\n",
+            ),
+            (
+                "src/Child.php",
+                "<?php\nnamespace App;\nclass Child extends \\Acme_Base {}\n",
+            ),
+            (
+                "vendor/composer/installed.json",
+                r#"{"packages": [{
+                    "name": "acme/lib",
+                    "install-path": "../acme/lib",
+                    "autoload": {"psr-4": {"Acme\\": "src/"}}
+                }]}"#,
+            ),
+            (
+                "vendor/acme/lib/src/Base.php",
+                "<?php\nnamespace Acme;\nclass Base {}\nclass_alias(Base::class, 'Acme_Base');\n",
+            ),
+            (
+                "vendor/acme/lib/src/Inner.php",
+                "<?php\nnamespace Acme;\nclass Inner extends \\Acme_Base {}\n",
+            ),
+        ],
+        "src/Shop.php",
+    )
+    .await;
+    let found = implementation_at(&backend, &shop, 2, 18).await;
+    for file in ["src/Child.php", "vendor/acme/lib/src/Inner.php"] {
+        let uri = Uri::parse(&file_uri(&dir.path().join(file))).unwrap();
+        assert_eq!(lines_in(&found, &uri), [2], "{file}: {found:?}");
+    }
 }

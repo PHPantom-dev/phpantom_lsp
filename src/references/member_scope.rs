@@ -146,6 +146,16 @@ fn declared_visibility(class: &ClassInfo, name: &str, kind: MemberRefKind) -> Op
         })
 }
 
+/// The name of the class `written` names in an inheritance clause: its own
+/// where the clause names it by an alias, and `written` otherwise.
+fn declared_fqn(written: &str, class_loader: &ResolvedClassLoader<'_>) -> String {
+    let written = normalize_fqn(written);
+    match class_loader(Fqn::new(&written)) {
+        Some(class) if !class.fqn().eq_ignore_ascii_case(&written) => normalize_fqn(&class.fqn()),
+        _ => written,
+    }
+}
+
 /// Whether a `@property` or `@method` tag of `class` names the member.
 fn documents_member(class: &ClassInfo, name: &str, kind: MemberRefKind) -> bool {
     let name = name.strip_prefix('$').unwrap_or(name);
@@ -733,6 +743,7 @@ impl Backend {
     /// The classes [`collect_hierarchy_for_fqns`](Self::collect_hierarchy_for_fqns)
     /// scopes to, after the ones among them whose descendants belong as well.
     fn hierarchy_closure(&self, seed_fqns: &[String]) -> (HashSet<String>, HashSet<String>) {
+        self.read_extended_aliases();
         let mut hierarchy = HashSet::new();
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
@@ -801,6 +812,7 @@ impl Backend {
 
     /// The scope of the classes that inherit the member from `roots`.
     pub(crate) fn descendant_scope(&self, roots: HashSet<String>) -> MemberScope {
+        self.read_extended_aliases();
         let indexed = self.descendants_closure(roots.iter().cloned());
         MemberScope::descendants_of(roots, indexed)
     }
@@ -866,16 +878,13 @@ impl Backend {
                 queue.push_back(seed);
             }
         }
-        let gti = self.symbols.gti_index.read();
         while let Some(fqn) = queue.pop_front() {
-            if let Some(descendants) = gti.get(&fqn) {
-                for desc in descendants {
-                    let normalized = normalize_fqn(desc);
-                    if closure.insert(normalized.clone()) {
-                        queue.push_back(normalized);
-                    }
+            self.for_each_indexed_child(&fqn, |child| {
+                let normalized = normalize_fqn(child);
+                if closure.insert(normalized.clone()) {
+                    queue.push_back(normalized);
                 }
-            }
+            });
         }
         closure
     }
@@ -897,6 +906,7 @@ impl Backend {
         kind: MemberRefKind,
         include_declaring_interfaces: bool,
     ) -> Option<MemberScope> {
+        self.read_extended_aliases();
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
         let mut roots = HashSet::new();
@@ -1006,7 +1016,7 @@ impl Backend {
         };
 
         for iface in &cls.interfaces {
-            let iface_fqn = normalize_fqn(iface).to_string();
+            let iface_fqn = declared_fqn(iface, class_loader);
             if self.defines_member(&iface_fqn, member_name, is_static, class_loader) {
                 roots.insert(iface_fqn.clone());
             }
@@ -1090,7 +1100,7 @@ impl Backend {
             .chain(cls.interfaces.iter())
             .chain(cls.used_traits.iter())
             .chain(cls.mixins.iter())
-            .map(|name| normalize_fqn(name).to_string())
+            .map(|name| declared_fqn(name, class_loader))
             .collect::<Vec<_>>();
 
         for ancestor in ancestors {
@@ -1174,28 +1184,28 @@ impl Backend {
         };
 
         if let Some(ref parent) = cls.parent_class {
-            let parent_fqn = normalize_fqn(parent);
+            let parent_fqn = declared_fqn(parent, class_loader);
             if hierarchy.insert(parent_fqn.clone()) {
                 self.collect_ancestors(&parent_fqn, class_loader, hierarchy);
             }
         }
 
         for iface in &cls.interfaces {
-            let iface_fqn = normalize_fqn(iface);
+            let iface_fqn = declared_fqn(iface, class_loader);
             if hierarchy.insert(iface_fqn.clone()) {
                 self.collect_ancestors(&iface_fqn, class_loader, hierarchy);
             }
         }
 
         for trait_name in &cls.used_traits {
-            let trait_fqn = normalize_fqn(trait_name);
+            let trait_fqn = declared_fqn(trait_name, class_loader);
             if hierarchy.insert(trait_fqn.clone()) {
                 self.collect_ancestors(&trait_fqn, class_loader, hierarchy);
             }
         }
 
         for mixin in &cls.mixins {
-            let mixin_fqn = normalize_fqn(mixin);
+            let mixin_fqn = declared_fqn(mixin, class_loader);
             if hierarchy.insert(mixin_fqn.clone()) {
                 self.collect_ancestors(&mixin_fqn, class_loader, hierarchy);
             }

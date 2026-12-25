@@ -65,20 +65,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1181. A class that extends another through an alias is not known as its subclass
-
-**Impact: Low · Complexity: Medium**
-
-After `class_alias(App\Order::class, 'Sale')`, `class Rush extends \Sale` is
-left out wherever subclasses are searched for from `App\Order`: Go to
-Implementation does not list it, Find References on `Order::go()` leaves out
-`(new Rush())->go()`, and Find References on the constructor leaves out
-`new Rush()`.
-
-`index_inheritance` in `src/symbol_index.rs` files a class under the parent
-name it writes, so its edge sits under `Sale`, where a walk down from
-`App\Order` never looks. Which class the alias names can be learned after the
-subclass is indexed, and can change, so the edge has to follow the alias.
+No outstanding items.
 
 ## Code actions
 

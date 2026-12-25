@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use crate::Backend;
-use crate::class_aliases::ClassAlias;
 use crate::class_loader_memo;
 use crate::class_lookup::Fqn;
 use crate::composer;
@@ -24,8 +23,8 @@ pub(crate) struct ClassLoadHooks {
     pub(crate) claim_name: fn(&Backend, &str) -> Option<Option<Arc<ClassInfo>>>,
     /// The class for a name every ordinary phase missed.
     pub(crate) fallback: fn(&Backend, &str) -> Option<Arc<ClassInfo>>,
-    /// Every alias the framework's own table gives a class.
-    pub(crate) aliases: fn(&Backend) -> Vec<ClassAlias>,
+    /// The aliases the framework's own table gives the class named.
+    pub(crate) aliases_of: fn(&Backend, &str) -> Vec<String>,
     /// A loaded class with what the framework's project facts add to it.
     ///
     /// Memoised per class, so it must depend on nothing but the class and
@@ -44,11 +43,11 @@ const CLASS_LOAD_HOOKS: &[ClassLoadHooks] = &[
     crate::magento::CLASS_LOAD_HOOKS,
 ];
 
-/// Every alias a framework's own table gives a class.
-pub(crate) fn framework_aliases(backend: &Backend) -> Vec<ClassAlias> {
+/// The aliases a framework's own table gives `class`.
+pub(crate) fn framework_aliases_of(backend: &Backend, class: &str) -> Vec<String> {
     CLASS_LOAD_HOOKS
         .iter()
-        .flat_map(|hooks| (hooks.aliases)(backend))
+        .flat_map(|hooks| (hooks.aliases_of)(backend, class))
         .collect()
 }
 

@@ -28,7 +28,7 @@ use crate::types::{ClassInfo, ClassLikeKind};
 pub(crate) const CLASS_LOAD_HOOKS: ClassLoadHooks = ClassLoadHooks {
     claim_name: |_, _| None,
     fallback: Backend::magento_generated_class,
-    aliases: |_| Vec::new(),
+    aliases_of: |_, _| Vec::new(),
     refine: |_, class| class,
     refine_generation: |_| 0,
 };

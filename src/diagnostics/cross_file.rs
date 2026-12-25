@@ -236,16 +236,14 @@ impl Backend {
         }
         let mut seen: HashSet<String> = queue.iter().cloned().collect();
         let mut descendant_keys = HashSet::new();
-        let gti = self.symbols.gti_index.read();
         while let Some(fqn) = queue.pop_front() {
-            for child in gti.get(&fqn).into_iter().flatten() {
-                if seen.insert(child.clone()) {
+            self.for_each_indexed_child(&fqn, |child| {
+                if seen.insert(child.to_string()) {
                     push_class_keys(&mut descendant_keys, child);
-                    queue.push_back(child.clone());
+                    queue.push_back(child.to_string());
                 }
-            }
+            });
         }
-        drop(gti);
         keys.extend(descendant_keys);
     }
 

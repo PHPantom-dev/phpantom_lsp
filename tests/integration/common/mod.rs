@@ -1538,6 +1538,37 @@ pub async fn goto_definition_at(
         .unwrap()
 }
 
+/// Send `textDocument/implementation` for a document that is already open,
+/// and return the locations, or none when the server answers with nothing.
+pub async fn implementation_at(
+    backend: &Backend,
+    uri: &Uri,
+    line: u32,
+    character: u32,
+) -> Vec<Location> {
+    let params = ImplementationParams {
+        text_document_position_params: TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            position: Position { line, character },
+        },
+        work_done_progress_params: WorkDoneProgressParams::default(),
+        partial_result_params: PartialResultParams::default(),
+    };
+
+    match backend.goto_implementation(params).await.unwrap() {
+        Some(ImplementationResponse::Definition(Definition::Location(loc))) => vec![loc],
+        Some(ImplementationResponse::Definition(Definition::LocationList(locs))) => locs,
+        Some(ImplementationResponse::DefinitionLinkList(links)) => links
+            .into_iter()
+            .map(|l| Location {
+                uri: l.target_uri,
+                range: l.target_selection_range,
+            })
+            .collect(),
+        None => vec![],
+    }
+}
+
 /// Send `textDocument/references` at `position` in a document that is
 /// already open, and return the locations, or none when the server answers
 /// with nothing.

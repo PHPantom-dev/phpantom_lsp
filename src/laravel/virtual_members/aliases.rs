@@ -38,7 +38,6 @@ use mago_syntax::parser::parse_file_content;
 
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
-use crate::class_aliases::ClassAlias;
 use crate::names::OwnedResolvedNames;
 use crate::parser::{find_node, walk_nodes};
 use crate::types::{ClassInfo, FacadeAccessor};
@@ -216,15 +215,13 @@ impl Backend {
         self.find_or_load_class(fqn)
     }
 
-    /// Every global facade alias, with the class it names.
-    pub(crate) fn facade_class_aliases(&self) -> Vec<ClassAlias> {
+    /// The global facade aliases that name `class`.
+    pub(crate) fn facade_aliases_of(&self, class: &str) -> Vec<String> {
         self.laravel_aliases()
             .facade
             .iter()
-            .map(|(alias, class)| ClassAlias {
-                alias: strip_fqn_prefix(alias).to_owned(),
-                class: strip_fqn_prefix(class).to_owned(),
-            })
+            .filter(|(_, named)| strip_fqn_prefix(named).eq_ignore_ascii_case(class))
+            .map(|(alias, _)| strip_fqn_prefix(alias).to_owned())
             .collect()
     }
 

@@ -342,6 +342,11 @@ impl HeaderSubtypes {
             .map(|edge| edge.child.of(&self.names))
     }
 
+    /// Whether any class names `parent` in its header.
+    pub(crate) fn has_children(&self, parent: &str) -> bool {
+        self.children(parent).next().is_some()
+    }
+
     fn has_edge(&self, parent: &str, child: &str) -> bool {
         self.children(parent).any(|c| c.eq_ignore_ascii_case(child))
     }
@@ -439,6 +444,9 @@ pub(crate) struct SubtypeCache {
     generation: u64,
     subtypes: HashMap<String, Arc<OnceLock<Arc<[String]>>>>,
     members: HashMap<String, Arc<SubtypeEntry>>,
+    /// Whether the aliases classes extend have been read
+    /// ([`Backend::read_extended_aliases`]).
+    aliases_read: bool,
 }
 
 /// The members loaded so far for the subtypes of one class, and the lock
@@ -629,6 +637,7 @@ impl Backend {
     /// Classes at the same distance are in FQN order, so the list does not
     /// depend on the order anything was parsed in.
     pub(crate) fn all_subtypes(&self, target_fqn: &str) -> Arc<[String]> {
+        self.read_aliases_for_subtypes();
         let cell = Arc::clone(
             self.symbols
                 .subtype_cache()
@@ -639,9 +648,28 @@ impl Backend {
         Arc::clone(cell.get_or_init(|| self.walk_subtypes(target_fqn).into()))
     }
 
+    /// Read the aliases a walk has to follow, once per state of the
+    /// inheritance graph.
+    fn read_aliases_for_subtypes(&self) {
+        if self.symbols.subtype_cache().aliases_read {
+            return;
+        }
+        // The headers name the parents of the classes nothing has parsed.
+        self.header_subtypes();
+        let generation = self.symbols.subtype_generation.load(Ordering::Acquire);
+        self.read_extended_aliases();
+        let mut cache = self.symbols.subtype_cache();
+        // Reading an alias moves the generation on, and the next walk finds
+        // nothing left to read.
+        if cache.generation == generation {
+            cache.aliases_read = true;
+        }
+    }
+
     /// The classes and interfaces whose `extends` or `implements` clause
     /// names `target_fqn`, in FQN order.
     pub(crate) fn direct_subtypes(&self, target_fqn: &str) -> Vec<String> {
+        self.read_aliases_for_subtypes();
         let headers = self.header_subtypes();
         let mut seen: HashSet<String> = HashSet::new();
         seen.insert(fold(target_fqn).into_owned());
@@ -670,10 +698,15 @@ impl Backend {
         level: &[String],
         seen: &mut HashSet<String>,
     ) -> Vec<String> {
+        // Every name a class can extend one of `level` by.
+        let parents: Vec<String> = level
+            .iter()
+            .flat_map(|parent| std::iter::once(parent.clone()).chain(self.known_aliases_of(parent)))
+            .collect();
         let mut found: Vec<String> = Vec::new();
         {
             let gti = self.symbols.gti_index.read();
-            for parent in level {
+            for parent in &parents {
                 found.extend(gti.get(parent.as_str()).into_iter().flatten().cloned());
             }
         }
@@ -681,7 +714,7 @@ impl Backend {
             // A parsed class's edges are the ones `gti_index` holds: its
             // header may predate an edit.
             let parsed = self.symbols.fqn_class_index.read();
-            for parent in level {
+            for parent in &parents {
                 found.extend(
                     headers
                         .children(parent)

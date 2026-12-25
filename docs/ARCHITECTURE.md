@@ -800,6 +800,13 @@ The index derived from the class index (`gti_index`) is keyed by FQN,
 so it is repopulated from whichever declaration won rather than from the
 classes the current parse produced.
 
+`gti_index` files a class under the parent name it writes, which may be an
+alias. What an alias names can be learned after the class is indexed, and
+can change, so the edge stays under the alias and a walk follows it when it
+runs: read the index through `Backend::for_each_indexed_child`, not
+directly. A request that walks it calls `Backend::read_extended_aliases`
+first, which reads the aliases only discovery has seen that a class extends.
+
 ### Lifecycle Invariants
 
 1. Every class in `uri_classes_index` has a corresponding entry in

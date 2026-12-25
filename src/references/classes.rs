@@ -315,6 +315,7 @@ impl Backend {
     /// spelling, because the GTI index is keyed by the name each child
     /// writes in its `extends`/`implements` clause.
     fn collect_constructor_hierarchy(&self, owner_fqns: &[String]) -> HashSet<String> {
+        self.read_extended_aliases();
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
         let declares_ctor = |fqn: &str| -> bool {
@@ -331,12 +332,10 @@ impl Backend {
         let mut queue: std::collections::VecDeque<String> = owners.iter().cloned().collect();
         let mut seen: HashSet<String> = owners.iter().map(|f| fold_class_fqn(f)).collect();
         while let Some(fqn) = queue.pop_front() {
-            // Copied out rather than read under a guard held across the
-            // loop: loading a descendant can parse a file, and publishing
-            // that parse writes this index.
-            let Some(descendants) = self.symbols.gti_index.read().get(&fqn).cloned() else {
-                continue;
-            };
+            // Collected first: loading a descendant can parse a file, and
+            // publishing that parse writes the index.
+            let mut descendants = Vec::new();
+            self.for_each_indexed_child(&fqn, |child| descendants.push(child.to_string()));
             for desc in descendants {
                 let normalized = normalize_fqn(&desc);
                 if !seen.insert(fold_class_fqn(&normalized)) {
