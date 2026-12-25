@@ -7,7 +7,12 @@
 //! `code_actions::range_touches_use_import` tells whether a code action
 //! request touches one.
 
+use std::iter::Peekable;
+
 use super::helpers::ByteRange;
+use crate::text_scan::{
+    CodeOffsets, find_byte, is_ident_byte, skip_php_comment, skip_php_trivia, skip_string_forward,
+};
 
 /// One `use` import statement.
 pub(crate) struct UseStatementScan {
@@ -17,7 +22,8 @@ pub(crate) struct UseStatementScan {
     /// Byte offset of the `use` keyword itself.
     pub(crate) keyword_start: usize,
     /// Byte offset of the end of the statement's last line, excluding a
-    /// CRLF file's `\r`.
+    /// CRLF file's `\r`.  A statement with no `;` yet ends with its own
+    /// text instead.
     pub(crate) end: usize,
     /// Whether the statement sits at import depth: brace depth 0, or depth
     /// 1 inside a `namespace Foo { … }` block.  A trait `use` in a class
@@ -26,12 +32,26 @@ pub(crate) struct UseStatementScan {
     pub(crate) top_level: bool,
 }
 
+/// How far a `use` statement reaches.
+#[derive(Debug, PartialEq)]
+enum UseExtent {
+    /// To the `;` at this offset.
+    Terminated(usize),
+    /// It has no `;` yet, and its own text ends at this offset.
+    Open(usize),
+    /// It names nothing, or it is no import: a closure's `use (…)`, a trait
+    /// `use` with an empty conflict block.
+    None,
+}
+
 /// Scan `content` for `use` imports.
 ///
 /// A statement may wrap over several lines: a group import (`use Foo\{`
 /// through its closing `};`), or a plain import split across lines without
-/// braces.  Either way it is followed until its terminating `;`.
+/// braces.  Either way it is followed until its terminating `;`, or, while
+/// that is still missing, until the code that cannot be part of it.
 pub(crate) fn scan_use_statements(content: &str) -> Vec<UseStatementScan> {
+    let bytes = content.as_bytes();
     let mut statements = Vec::new();
     let mut offset: usize = 0;
     // Track brace depth so we can distinguish namespace-level `use`
@@ -40,8 +60,13 @@ pub(crate) fn scan_use_statements(content: &str) -> Vec<UseStatementScan> {
     // or >= 2 under a braced namespace).
     let mut brace_depth: usize = 0;
     let mut namespace_brace_depth: Option<usize> = None;
-    let mut pending: Option<(usize, usize, bool)> = None;
-    let mut pending_is_group = false;
+    // Where the last statement ended: a line before it is part of it.
+    let mut statement_end: usize = 0;
+    // Tells an unterminated import from prose in a comment.  Built for the
+    // first one, since a complete file has none.
+    // Kept with the offset its stretch of PHP starts at.
+    let mut code_offsets: Option<(usize, Peekable<CodeOffsets>)> = None;
+    let mut markup: Option<Vec<ByteRange>> = None;
 
     for line in content.split('\n') {
         let line_brace_depth = brace_depth;
@@ -79,42 +104,45 @@ pub(crate) fn scan_use_statements(content: &str) -> Vec<UseStatementScan> {
             }
         }
 
-        let top_level_depth = namespace_brace_depth.map_or(0, |d| d + 1);
-        // A CRLF file's line still carries its `\r`; the statement ends
-        // before it.
-        let line_end = offset + line.trim_end_matches('\r').len();
-
-        if let Some((line_start, keyword_start, top_level)) = pending {
-            if trimmed.contains(';') {
-                statements.push(UseStatementScan {
-                    line_start,
-                    keyword_start,
-                    end: line_end,
-                    top_level,
-                });
-                pending = None;
-            } else if pending_is_group && trimmed.contains('}') {
-                // A group import closes on `};`.  A `}` on its own means
-                // the `use … {` we latched onto was a trait import with a
-                // conflict-resolution block, so stop following it rather
-                // than running on to some later statement's semicolon.
-                pending = None;
-            } else if trimmed.contains('{') {
-                pending_is_group = true;
-            }
-        } else if trimmed.starts_with("use ") || trimmed.starts_with("use\t") {
+        if offset >= statement_end && (trimmed.starts_with("use ") || trimmed.starts_with("use\t"))
+        {
             let keyword_start = offset + (line.len() - trimmed.len());
-            let top_level = line_brace_depth == top_level_depth;
-            if trimmed.contains(';') {
+            let top_level = line_brace_depth == namespace_brace_depth.map_or(0, |d| d + 1);
+            let markup = markup.get_or_insert_with(|| markup_ranges(content));
+            let before = markup.partition_point(|&(start, _)| start <= keyword_start);
+            let php_start = before.checked_sub(1).map_or(0, |last| markup[last].1);
+            let extent = if keyword_start < php_start {
+                UseExtent::None
+            } else {
+                use_extent(bytes, keyword_start + "use".len(), top_level)
+            };
+            let end = match extent {
+                UseExtent::Terminated(semicolon) => {
+                    let line_end = find_byte(bytes, semicolon, b'\n').unwrap_or(bytes.len());
+                    // A CRLF file's line still carries its `\r`; the
+                    // statement ends before it.
+                    Some(semicolon + content[semicolon..line_end].trim_end_matches('\r').len())
+                }
+                UseExtent::Open(end) => {
+                    if code_offsets.as_ref().is_none_or(|(at, _)| *at != php_start) {
+                        let mut offsets = CodeOffsets::new(bytes);
+                        offsets.skip_to(php_start);
+                        code_offsets = Some((php_start, offsets.peekable()));
+                    }
+                    let (_, offsets) = code_offsets.as_mut().expect("set above");
+                    while offsets.next_if(|&at| at < keyword_start).is_some() {}
+                    (offsets.peek() == Some(&keyword_start)).then_some(end)
+                }
+                UseExtent::None => None,
+            };
+            if let Some(end) = end {
                 statements.push(UseStatementScan {
                     line_start: offset,
                     keyword_start,
-                    end: line_end,
+                    end,
                     top_level,
                 });
-            } else {
-                pending = Some((offset, keyword_start, top_level));
-                pending_is_group = trimmed.contains('{');
+                statement_end = end;
             }
         }
 
@@ -122,6 +150,244 @@ pub(crate) fn scan_use_statements(content: &str) -> Vec<UseStatementScan> {
     }
 
     statements
+}
+
+/// The parts of `content` that are page text rather than PHP: what comes
+/// before the first opening tag, and what lies between a `?>` and the next
+/// one.
+///
+/// Text with no opening tag at all is taken for a piece of PHP.  Blade's
+/// `@php` counts as an opening tag, since templates are scanned as written.
+fn markup_ranges(content: &str) -> Vec<ByteRange> {
+    let bytes = content.as_bytes();
+    let mut ranges = Vec::new();
+    let Some(mut at) = php_opener(content, 0) else {
+        return ranges;
+    };
+    if at > 0 {
+        ranges.push((0, at));
+    }
+    // Most files never leave PHP, and need no walk to tell.
+    if !content[at..].contains("?>") {
+        return ranges;
+    }
+    while at < bytes.len() {
+        if bytes[at..].starts_with(b"?>") {
+            let end = php_opener(content, at).unwrap_or(bytes.len());
+            ranges.push((at, end));
+            at = end;
+        } else if matches!(bytes[at], b'\'' | b'"') {
+            at = skip_string_forward(bytes, at);
+        } else if let Some(end) = skip_php_comment(bytes, at) {
+            // Unlike a block comment, a line comment ends at a `?>`.
+            at = if bytes[at..].starts_with(b"/*") {
+                end
+            } else {
+                content[at..end].find("?>").map_or(end, |close| at + close)
+            };
+        } else {
+            at += 1;
+        }
+    }
+    ranges
+}
+
+/// The offset of the first tag at or after `from` that opens PHP.
+fn php_opener(content: &str, from: usize) -> Option<usize> {
+    let rest = &content[from..];
+    let tag = rest
+        .match_indices("<?")
+        .map(|(at, _)| at)
+        .find(|&at| !rest[at..].starts_with("<?xml"));
+    // Only a directive ahead of the tag matters.
+    let directive = rest[..tag.unwrap_or(rest.len())]
+        .match_indices("@php")
+        .map(|(at, _)| at)
+        .find(|&at| {
+            !rest
+                .as_bytes()
+                .get(at + "@php".len())
+                .is_some_and(|&byte| byte == b'(' || is_name_byte(byte))
+        });
+    directive.or(tag).map(|at| from + at)
+}
+
+/// Follow the `use` statement whose keyword ends at `from`, for as long as
+/// each token can continue an import list.
+fn use_extent(bytes: &[u8], from: usize, top_level: bool) -> UseExtent {
+    /// What the statement needs next.
+    #[derive(PartialEq)]
+    enum Expect {
+        Name,
+        /// The name after an `as`.
+        Alias,
+        /// A `,`, an `as`, or the end of the list or statement.
+        Separator,
+    }
+
+    let mut expect = Expect::Name;
+    let mut at = from;
+    // The end of the text known to belong to the statement.
+    let mut end = None;
+    // Set while the last token is a name that starts a line: where the
+    // statement ends should that line turn out to be a statement of its own.
+    let mut end_before_line: Option<Option<usize>> = None;
+    let mut in_group = false;
+    // A `function` or `const` modifier came before the name, and whether it
+    // started a line.
+    let mut modifier: Option<bool> = None;
+
+    loop {
+        let start = skip_php_trivia(bytes, at);
+        let on_new_line = bytes[at.min(start)..start].contains(&b'\n');
+        let token_end = start
+            + bytes[start..]
+                .iter()
+                .take_while(|&&byte| is_name_byte(byte))
+                .count();
+        let token = &bytes[start..token_end];
+
+        match bytes.get(start) {
+            Some(b';') => return UseExtent::Terminated(start),
+            Some(b',') if expect == Expect::Separator => {
+                expect = Expect::Name;
+                modifier = None;
+                end_before_line = None;
+                at = start + 1;
+                end = Some(at);
+            }
+            Some(b'{') if expect == Expect::Separator && !in_group && bytes[at - 1] == b'\\' => {
+                in_group = true;
+                end_before_line = None;
+                at = start + 1;
+                // A group that is closed is read as a whole, so that a comma
+                // missing between two members does not end it early.
+                if let Some(close) = closed_group_end(bytes, at) {
+                    at = close;
+                } else {
+                    expect = Expect::Name;
+                }
+                end = Some(at);
+            }
+            // A trait `use` opening its conflict-resolution block.
+            Some(b'{') if expect == Expect::Separator && !in_group && !top_level => {
+                let mut offsets = CodeOffsets::new(bytes);
+                offsets.skip_to(start + 1);
+                return match offsets.find(|&at| matches!(bytes[at], b';' | b'}')) {
+                    Some(at) if bytes[at] == b';' => UseExtent::Terminated(at),
+                    _ => UseExtent::None,
+                };
+            }
+            Some(_) if !token.is_empty() => {
+                match expect {
+                    _ if on_new_line && is_bare_statement(token) => {
+                        return open(end, end_before_line, on_new_line);
+                    }
+                    Expect::Name
+                        if modifier.is_none()
+                            && (in_group || end.is_none())
+                            && (token.eq_ignore_ascii_case(b"function")
+                                || token.eq_ignore_ascii_case(b"const")) =>
+                    {
+                        modifier = Some(on_new_line);
+                        at = token_end;
+                        continue;
+                    }
+                    Expect::Name | Expect::Alias => {
+                        let starts_line = on_new_line || modifier == Some(true);
+                        end_before_line = starts_line.then_some(end);
+                        expect = Expect::Separator;
+                    }
+                    Expect::Separator if token.eq_ignore_ascii_case(b"as") => {
+                        end_before_line = None;
+                        expect = Expect::Alias;
+                    }
+                    // The `\` of a group set off from its prefix.
+                    Expect::Separator if token == b"\\" => {}
+                    // The comma before this name is still missing.
+                    Expect::Separator if on_new_line && list_goes_on(bytes, token_end) => {
+                        end_before_line = None;
+                    }
+                    Expect::Separator => return open(end, end_before_line, on_new_line),
+                }
+                at = token_end;
+                end = Some(at);
+            }
+            _ => return open(end, end_before_line, on_new_line),
+        }
+    }
+}
+
+/// The extent of a statement that runs into a token it cannot continue with.
+///
+/// `end_before_line` is set when the token before that one is a name that
+/// starts a line.  With the offending token on the same line, the line is a
+/// statement of its own (`class Order`, `foo()`) that only looked like the
+/// next name after a trailing comma, so the import ends ahead of it.
+fn open(
+    end: Option<usize>,
+    end_before_line: Option<Option<usize>>,
+    on_new_line: bool,
+) -> UseExtent {
+    let end = match end_before_line {
+        Some(before) if !on_new_line => before,
+        _ => end,
+    };
+    end.map_or(UseExtent::None, UseExtent::Open)
+}
+
+/// Whether `token` is a keyword that can be a statement all by itself, and
+/// so is followed by a `;` just as the last name of an import list is.
+fn is_bare_statement(token: &[u8]) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "return",
+        "exit",
+        "die",
+        "break",
+        "continue",
+        "yield",
+        "endif",
+        "endfor",
+        "endforeach",
+        "endwhile",
+        "endswitch",
+        "enddeclare",
+    ];
+    KEYWORDS
+        .iter()
+        .any(|keyword| token.eq_ignore_ascii_case(keyword.as_bytes()))
+}
+
+/// Whether what follows the name ending at `name_end` is what follows a
+/// name in an import list: a `,`, a `;`, an `as`, or the `{` of a group.
+fn list_goes_on(bytes: &[u8], name_end: usize) -> bool {
+    let next = skip_php_trivia(bytes, name_end);
+    match bytes.get(next) {
+        Some(b',' | b';') => true,
+        Some(b'{') => bytes[name_end - 1] == b'\\',
+        _ => {
+            let word = bytes[next..].iter().take_while(|&&byte| is_name_byte(byte));
+            word.count() == 2 && bytes[next..next + 2].eq_ignore_ascii_case(b"as")
+        }
+    }
+}
+
+/// The offset just past the `}` of the import group whose members start at
+/// `at`, or `None` when something other than members comes first.
+fn closed_group_end(bytes: &[u8], mut at: usize) -> Option<usize> {
+    loop {
+        at = skip_php_trivia(bytes, at);
+        match *bytes.get(at)? {
+            b'}' => return Some(at + 1),
+            byte if byte == b',' || is_name_byte(byte) => at += 1,
+            _ => return None,
+        }
+    }
+}
+
+/// Whether `byte` can appear in a name, qualified or not.
+fn is_name_byte(byte: u8) -> bool {
+    byte == b'\\' || byte >= 0x80 || is_ident_byte(byte)
 }
 
 /// Which byte ranges of the file are occupied by its namespace-level `use`
@@ -382,7 +648,149 @@ pub(crate) fn find_use_statement<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{compute_use_line_ranges, compute_use_statement_spans, find_use_statement};
+    use super::{
+        compute_use_line_ranges, compute_use_statement_spans, find_use_statement,
+        scan_use_statements,
+    };
+
+    /// The text of each statement the scan finds in `body`, a file's code
+    /// after its opening tag.
+    fn scanned(body: &str) -> Vec<String> {
+        let content = format!("<?php\n{body}");
+        scan_use_statements(&content)
+            .iter()
+            .map(|stmt| content[stmt.keyword_start..stmt.end].to_string())
+            .collect()
+    }
+
+    /// An import with no `;` yet ends with its own text, whatever follows.
+    #[test]
+    fn an_unterminated_import_ends_before_the_code_below_it() {
+        for next in [
+            "class Order\n{\n    private int $total = 0;\n}\n",
+            "final class Order { public $a; }\n",
+            "enum Suit: string { case A = 'a'; }\n",
+            "#[Attr]\nclass Order { public $a; }\n",
+            "/** Doc; */\nclass Order { public $a; }\n",
+            "function total() { return 1; }\n",
+            "const TOTAL = 1;\n",
+            "const int TOTAL = 1;\n",
+            "total();\n",
+            "return;\n",
+            "endif;\n",
+            "$total = 1;\n",
+            "",
+        ] {
+            for import in [
+                "use App\\Order",
+                "use App\\Order,",
+                "use App\\Order as",
+                "use App\\Order as Sale",
+                "use App\\",
+                "use App\\Order,\n    App\\Item",
+                "use App\\Order,\n    App\\Item,",
+                "use App\\{Order, Item}",
+                "use App\\{\n    Order",
+                "use App\\{\n    Order,",
+                "use function App\\order",
+            ] {
+                for gap in ["\n", "\n\n", "\r\n\r\n", " // note;\n"] {
+                    let body = format!("{import}{gap}{next}");
+                    assert_eq!(scanned(&body), [import], "{body}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_unterminated_import_leaves_the_next_one_alone() {
+        assert_eq!(
+            scanned("use App\\Order\nuse App\\Item;\n"),
+            ["use App\\Order", "use App\\Item;"]
+        );
+        assert_eq!(
+            scanned("use App\\Order,\nuse App\\{\n    Item,\n};\n"),
+            ["use App\\Order,", "use App\\{\n    Item,\n};"]
+        );
+        assert_eq!(scanned("use \nuse App\\Item;\n"), ["use App\\Item;"]);
+    }
+
+    #[test]
+    fn a_wrapped_import_is_followed_to_its_semicolon() {
+        for import in [
+            "use App\\Order\n    as Sale;",
+            "use App\\Order as\n    Sale;",
+            "use App\\Order\n    , App\\Item\n    ;",
+            "use App\\Order, // one; two\n\n    # three\n    App\\Item;",
+            "use function\n    App\\order;",
+            "use App\\\n{\n    Order,\n    function total,\n    const MAX,\n};",
+            "use App\\{\n    Order as Sale, /* a } */\n    Sub\\Item\n}\n;",
+            // A comma still missing between two names.
+            "use App\\Order\n    App\\Item;",
+            "use App\\Order\n    App\\Item as Thing,\n    App\\Sale;",
+            "use App\\Order\n    App\\Sub\\{Item};",
+            "use App\\{\n    Order\n    Item,\n};",
+        ] {
+            let body = format!("{import}\nclass X {{ public $a; }}\n");
+            assert_eq!(scanned(&body), [import], "{body}");
+        }
+    }
+
+    #[test]
+    fn a_trait_use_is_scanned_like_an_import() {
+        assert_eq!(
+            scanned("class X {\n    use A,\n        B {\n        A::go insteadof B;\n    }\n}\n"),
+            ["use A,\n        B {\n        A::go insteadof B;"]
+        );
+        assert_eq!(
+            scanned("class X {\n    use A {}\n    use B\n    public $a;\n}\n"),
+            ["use B"]
+        );
+    }
+
+    /// Page text is no import, with or without a `;` further on, and an
+    /// apostrophe in it does not hide the imports of the PHP after it.
+    #[test]
+    fn page_text_is_not_an_import() {
+        for (content, expected) in [
+            (
+                "Don't\nuse this;\n<?php\nuse App\\Order;\nuse App\\Item\n?>\n<p>\nuse it, don't\nuse that;\n</p>\n<?php\nuse App\\Sale\n\nclass X {}\n",
+                &["use App\\Order;", "use App\\Item", "use App\\Sale"][..],
+            ),
+            ("<?php // note ?>\nuse this;\n<?= $a ?>\nuse that;\n", &[]),
+            (
+                "<?php\n$a = '?>'; /* ?> */\nuse App\\Order;\n",
+                &["use App\\Order;"],
+            ),
+            (
+                "<?xml version=\"1.0\" ?>\nuse this;\n<?php\nuse App\\Order;\n",
+                &["use App\\Order;"],
+            ),
+            // A Blade template, scanned as written.
+            (
+                "<?php $a = 1; ?>\nuse this;\n@php\nuse App\\Order;\n@endphp\n",
+                &["use App\\Order;"],
+            ),
+            ("use App\\Order;\n", &["use App\\Order;"]),
+        ] {
+            let found: Vec<&str> = scan_use_statements(content)
+                .iter()
+                .map(|stmt| &content[stmt.keyword_start..stmt.end])
+                .collect();
+            assert_eq!(found, expected, "{content}");
+        }
+    }
+
+    /// A line of a comment that starts with the word is no import, and
+    /// neither are the variables a closure captures.
+    #[test]
+    fn prose_and_closures_are_not_unterminated_imports() {
+        assert_eq!(
+            scanned("/*\n use this file\n use it\n*/\nuse App\\Order\n\nclass X {}\n"),
+            ["use App\\Order"]
+        );
+        assert!(scanned("$f = function ()\n    use ($a) {\n    go();\n};\n").is_empty());
+    }
 
     #[test]
     fn use_line_ranges_lf() {

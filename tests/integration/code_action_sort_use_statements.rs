@@ -53,8 +53,8 @@ fn no_action_when_already_sorted() {
     );
 }
 
-/// An import with no `;` yet reads as going on to the next `;`.  Sorted, it
-/// took the start of the class along and left the other import inside it.
+/// Sorting would move an import that has no `;` yet ahead of another one,
+/// which PHP then reads as part of it.
 #[test]
 fn a_file_with_a_syntax_error_is_not_sorted() {
     let backend = create_test_backend();

@@ -1446,13 +1446,11 @@ fn pint_failure_is_an_error_not_an_edit() {
 fn blade_formatter_workspace(body: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("node_modules/.bin")).unwrap();
-    let binary = dir.path().join("node_modules/.bin").join(BINARY);
-    std::fs::write(&binary, format!("#!/bin/sh\n{body}\n")).unwrap();
+    let bin = dir.path().join("node_modules/.bin");
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    crate::formatting::tests::write_fake_tool(&bin, BINARY, body);
+    #[cfg(not(unix))]
+    std::fs::write(bin.join(BINARY), format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::write(
         dir.path().join("package.json"),
         r#"{"devDependencies": {"blade-formatter": "^1.42.4"}}"#,

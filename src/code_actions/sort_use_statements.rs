@@ -38,8 +38,8 @@ impl Backend {
     /// Only offered when the request touches a top-level `use` import
     /// and the file has no syntax error (mirroring the bulk "Remove all
     /// unused imports" action), and when the block isn't already sorted.
-    /// An import with no `;` yet reads as going on to the next one, so
-    /// the code in between would move along with it.
+    /// Moved, an import that has no `;` yet would swallow the one it is
+    /// put ahead of.
     ///
     /// Phase 1 only — edits are deferred to [`resolve_sort_use_statements`].
     pub(crate) fn collect_sort_use_statements_action(

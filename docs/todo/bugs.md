@@ -82,33 +82,7 @@ subclass is indexed, and can change, so the edge has to follow the alias.
 
 ## Code actions
 
-### B1176. An import with no `;` yet swallows the code below it
-
-**Impact: Medium · Complexity: Low**
-
-`scan_use_statements` (`src/diagnostics/use_statements.rs`) follows a
-`use` until the next line with a `;`, whatever comes in between. While an
-import is still missing its `;`, the scan takes the next import, or the
-start of the class below, as part of it:
-
-```php
-use App\Models\Order
-
-class OrderController
-{
-    private int $total = 0;
-}
-```
-
-"Import class" for a name that sorts after `Order` then writes the new
-`use` inside the class. Namespace rename and import aliasing read the same
-scan.
-
-**Fix:** end an unterminated import at the end of its own text: stop
-following it at a line that cannot continue an import list (a blank line
-followed by a declaration, another `use`, any other statement). Imports
-that wrap over several lines, with or without a group, have to keep
-working.
+No outstanding items.
 
 ## Workspace indexing
 

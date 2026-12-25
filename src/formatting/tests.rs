@@ -1062,7 +1062,7 @@ fn execute_disabled_returns_none() {
 /// Writes an executable shell script standing in for a stdin-driven
 /// formatter (Pint) and returns its path.
 #[cfg(unix)]
-fn write_fake_tool(dir: &std::path::Path, name: &str, script_body: &str) -> PathBuf {
+pub(crate) fn write_fake_tool(dir: &std::path::Path, name: &str, script_body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
     let path = dir.join(name);

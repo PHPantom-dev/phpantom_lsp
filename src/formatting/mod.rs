@@ -83,7 +83,7 @@ pub(crate) mod mago;
 pub(crate) mod pint;
 mod range;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use range::compute_range_edits;
 

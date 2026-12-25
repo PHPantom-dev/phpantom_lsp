@@ -821,6 +821,35 @@ fn end_to_end_insert_after_all_existing() {
     );
 }
 
+/// An import that sorts after one with no `;` yet goes right below it, not
+/// inside the class that follows.
+#[test]
+fn end_to_end_insert_after_an_unterminated_import() {
+    let content = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "\n",
+        "use App\\Models\\Order\n",
+        "\n",
+        "class OrderController\n",
+        "{\n",
+        "    private int $total = 0;\n",
+        "}\n",
+    );
+    let info = analyze_use_block(content);
+    let edits =
+        build_use_edit("Zoo\\Zebra", &info, &Some("App".to_string())).expect("should produce edit");
+
+    assert_eq!(edits[0].new_text, "use Zoo\\Zebra;\n");
+    assert_eq!(
+        edits[0].range.start,
+        Position {
+            line: 4,
+            character: 0,
+        }
+    );
+}
+
 /// An import that sorts after a group import spanning several lines goes
 /// after the group's closing `};`, not inside its braces.
 #[test]
