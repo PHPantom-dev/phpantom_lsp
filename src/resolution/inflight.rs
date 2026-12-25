@@ -65,7 +65,7 @@ impl ParseInflight {
     /// while holding a lock the parsing thread needs), the waiter
     /// degrades to a loudly-logged stale read instead of hanging the
     /// analyzer forever.
-    pub(super) fn wait_until_released(&self, uri: &str) {
+    pub(crate) fn wait_until_released(&self, uri: &str) {
         const ESCAPE_HATCH: std::time::Duration = std::time::Duration::from_secs(10);
         let deadline = std::time::Instant::now() + ESCAPE_HATCH;
         let mut entries = self.entries.lock();

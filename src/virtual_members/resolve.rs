@@ -439,6 +439,7 @@ pub(crate) fn resolve_class_base_cached(
         return Arc::new(resolve_class_with_inheritance(class, class_loader));
     };
 
+    let started = cache.generation();
     let key = {
         let map = cache.read();
         let key = declaration_key(&map, class, vec![BASE_RESOLUTION_MARKER.to_string()]);
@@ -451,7 +452,9 @@ pub(crate) fn resolve_class_base_cached(
     let mut merged = resolve_class_with_inheritance(class, class_loader);
     cache.read().share_members(&mut merged);
     let result = Arc::new(merged);
-    cache.write().insert(key, Arc::clone(&result));
+    cache
+        .write()
+        .insert_resolved(key, Arc::clone(&result), started);
     result
 }
 
@@ -485,6 +488,7 @@ pub fn resolve_class_fully_with_generics(
     }
 
     // Check the cache for (FQN, generic_args).
+    let generation = cache.map(|c| c.generation());
     let fqn = class.fqn();
     let key_args = || generic_key_args(generic_arg_strings, generic_args);
     let cache_key = match cache {
@@ -562,7 +566,7 @@ pub fn resolve_class_fully_with_generics(
         result = Arc::new(proxy);
     }
 
-    if let Some(c) = cache
+    if let Some((c, generation)) = cache.zip(generation)
         && !post_merge_skipped
     {
         // `result` is still `base` when nothing was substituted, and
@@ -570,7 +574,8 @@ pub fn resolve_class_fully_with_generics(
         if let Some(specialised) = Arc::get_mut(&mut result) {
             c.read().share_members(specialised);
         }
-        c.write().insert(cache_key, Arc::clone(&result));
+        c.write()
+            .insert_resolved(cache_key, Arc::clone(&result), generation);
     }
 
     let elapsed = started.elapsed();
@@ -655,6 +660,7 @@ pub(crate) fn resolve_class_for_field_type_hint(
     drupal: impl FnOnce() -> Option<crate::drupal::field_items::FieldTypeHint>,
 ) -> Arc<ClassInfo> {
     let cache = super::cache::active_resolved_class_cache();
+    let started = cache.map(|c| c.generation());
     let fqn = class.fqn();
     let mut args = generic_key_args(generic_arg_strings, generic_args);
     args.push(TYPE_HINT_KEY_MARKER.to_string());
@@ -742,10 +748,10 @@ pub(crate) fn resolve_class_for_field_type_hint(
     }
 
     let result = Arc::new(result);
-    if let Some(c) = cache
+    if let Some((c, started)) = cache.zip(started)
         && cacheable
     {
-        c.write().insert(key, Arc::clone(&result));
+        c.write().insert_resolved(key, Arc::clone(&result), started);
     }
     result
 }
@@ -794,6 +800,7 @@ fn resolve_class_fully_inner(
     // `.await`.
     let _active_guard = super::cache::with_active_resolved_class_cache(cache);
 
+    let started = cache.generation();
     let fqn = class.fqn();
 
     // ── Reload raw class from class_loader ──────────────────────────
@@ -892,7 +899,9 @@ fn resolve_class_fully_inner(
     merged.rebuild_method_index();
     cache.read().share_members(&mut merged);
     let result = Arc::new(merged);
-    cache.write().insert(cache_key, Arc::clone(&result));
+    cache
+        .write()
+        .insert_resolved(cache_key, Arc::clone(&result), started);
     drop(pending_guard);
 
     result

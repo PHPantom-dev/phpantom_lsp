@@ -128,25 +128,21 @@ working.
 
 ## Workspace indexing
 
-### B1177. A class changed on disk can keep resolving to its old version
+### B1181. A file changed on disk while the project is indexed can keep its old contents
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
-After `workspace/didChangeWatchedFiles` reports a changed file, a lookup
-of one of its classes sometimes still answers from the version before the
-change, and a member the new version adds is not found.
-`definition_codeception::rebuilt_actor_actions_are_read_again` shows it:
-run repeatedly with 48 copies at a time, 9 of 1,500 runs found no
-definition for the new method of the rebuilt trait.
+The workspace index parses a batch of files and publishes the results
+together at the end. When one of them changes on disk in between,
+`reindex_files_batch` purges it and parses it again, and the batch can
+then publish the older parse over the new one. The purge waits for
+lookups that are parsing a changed file (`parse_inflight`), but
+`parse_batch_parallel` takes no claim there. Found by reading the code,
+not reproduced yet.
 
-The likely cause, not confirmed yet: `reindex_files_batch` drops the
-file's parse and the caches built from it, but does not reach work
-already running on another thread, such as the diagnostics of an open
-file. A parse that read the old text, or a class merged from the old
-trait, is then published after the drop, and nothing drops it again.
-
-**Fix:** confirm which of the two is published late, then discard a
-result that was started before the drop.
+**Fix:** have `apply_ast_index_parse_results_batch` drop the result of a
+file that was purged after the batch read it, as it already does for a
+file that is open in the editor.
 
 ## Miscellaneous
 

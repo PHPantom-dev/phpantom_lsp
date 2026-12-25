@@ -153,6 +153,10 @@ pub(crate) struct SymbolIndex {
     /// lookup records a miss only if it is unchanged since the lookup
     /// began.
     function_index_generation: Arc<AtomicU64>,
+    /// The same for `class_not_found_cache`: bumped, under its write lock,
+    /// each time [`retire_class_misses`](Self::retire_class_misses) clears
+    /// it.
+    class_miss_generation: Arc<AtomicU64>,
 }
 
 impl SymbolIndex {
@@ -162,6 +166,7 @@ impl SymbolIndex {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             class_lookup_generation: Arc::new(AtomicU64::new(0)),
             function_index_generation: Arc::new(AtomicU64::new(0)),
+            class_miss_generation: Arc::new(AtomicU64::new(0)),
             uri_classes_index: Arc::new(RwLock::new(HashMap::new())),
             global_functions: Arc::new(RwLock::new(CiMap::new())),
             duplicate_functions: Arc::new(RwLock::new(CiMap::new())),
@@ -226,6 +231,30 @@ impl SymbolIndex {
         let mut nf_cache = self.function_not_found_cache.write();
         self.function_index_generation
             .fetch_add(1, Ordering::Release);
+        nf_cache.clear();
+    }
+
+    /// The generation to hand to [`note_class_miss`](Self::note_class_miss),
+    /// read before the search that missed.
+    pub(crate) fn class_miss_generation(&self) -> u64 {
+        self.class_miss_generation.load(Ordering::Acquire)
+    }
+
+    /// Remember that nothing declares `class_name`, unless the misses were
+    /// retired since the search for it began at `generation`: it may have
+    /// read the class index while a changed file was withdrawn from it.
+    pub(crate) fn note_class_miss(&self, class_name: &str, generation: u64) {
+        let mut nf_cache = self.class_not_found_cache.write();
+        if self.class_miss_generation() == generation {
+            nf_cache.insert(class_name);
+        }
+    }
+
+    /// Clear the class negative cache, along with the misses of searches
+    /// still running.
+    pub(crate) fn retire_class_misses(&self) {
+        let mut nf_cache = self.class_not_found_cache.write();
+        self.class_miss_generation.fetch_add(1, Ordering::Release);
         nf_cache.clear();
     }
 

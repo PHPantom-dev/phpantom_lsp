@@ -393,3 +393,56 @@ fn lazy_parse_promotes_the_runner_up_when_the_winner_drops_the_name() {
         "the promoted declaration's members must be the ones indexed"
     );
 }
+
+/// A lookup that read a file before it changed can still be parsing it
+/// when the change is indexed.  What it publishes must not outlive that.
+#[test]
+fn a_parse_overtaken_by_a_change_on_disk_does_not_keep_the_old_class() {
+    use super::inflight::InflightGuard;
+    use tower_lsp_server::gen_lsp_types::FileChangeType;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dunce::canonicalize(dir.path()).unwrap().join("Actions.php");
+    let uri = crate::util::path_to_uri(&path);
+    let before = "<?php namespace App; trait Actions { function before() {} }";
+    std::fs::write(&path, before.replace("before", "after")).unwrap();
+
+    let backend = Backend::new_test();
+    assert!(backend.parse_inflight.try_claim(&uri));
+    let parsing = InflightGuard {
+        inflight: &backend.parse_inflight,
+        uri: uri.clone(),
+    };
+    std::thread::scope(|scope| {
+        let change = (uri.clone(), path.clone(), FileChangeType::Changed);
+        let reindex = scope.spawn(|| backend.reindex_files_batch(&[change]));
+        // Long enough for a re-index that does not wait to finish.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        backend.parse_and_cache_content(before, &uri);
+        drop(parsing);
+        reindex.join().unwrap();
+    });
+
+    let class = backend.find_or_load_class("App\\Actions").unwrap();
+    assert!(
+        class.has_method("after"),
+        "the old parse outlived the change"
+    );
+}
+
+/// A search that began before the misses were cleared may have read the
+/// index while a changed file was withdrawn from it.
+#[test]
+fn a_miss_from_before_the_misses_were_cleared_is_not_recorded() {
+    let backend = Backend::new_test();
+    let missed = |name: &str| backend.symbols.class_not_found_cache.read().contains(name);
+
+    let started = backend.symbols.class_miss_generation();
+    backend.clear_not_found_caches();
+    backend.symbols.note_class_miss("App\\Foo", started);
+    assert!(!missed("App\\Foo"));
+
+    let started = backend.symbols.class_miss_generation();
+    backend.symbols.note_class_miss("App\\Foo", started);
+    assert!(missed("App\\Foo"));
+}

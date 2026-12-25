@@ -9,6 +9,7 @@
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use parking_lot::RwLock;
@@ -170,6 +171,9 @@ pub struct ResolvedCacheInner {
     /// Behind its own lock so classes can be pooled under a read guard
     /// of the cache, without blocking lookups.
     member_pool: parking_lot::Mutex<MemberPool>,
+    /// Moved by every [`clear`](Self::clear) and [`evict_fqn`], under the
+    /// cache's write lock.  See [`SharedResolvedCache::generation`].
+    generation: Arc<AtomicU64>,
 }
 
 /// One class as linked.  See [`ResolvedCacheInner::linked_classes`].
@@ -510,12 +514,38 @@ impl ResolvedCacheInner {
         self.map.insert(key, value);
     }
 
+    /// [`insert`](Self::insert) a class resolved from what was loaded since
+    /// [`SharedResolvedCache::generation`] was `started`, unless something
+    /// was dropped from the cache meanwhile: the class may be merged from
+    /// what the drop was for, and nothing would drop it again.
+    pub(crate) fn insert_resolved(
+        &mut self,
+        key: ResolvedClassCacheKey,
+        value: Arc<ClassInfo>,
+        started: u64,
+    ) {
+        if self.is_current(started) {
+            self.insert(key, value);
+        }
+    }
+
+    /// Whether nothing was dropped since the generation was `started`.
+    pub(crate) fn is_current(&self, started: u64) -> bool {
+        self.generation.load(Ordering::Acquire) == started
+    }
+
+    /// Keep whatever is being resolved right now from being cached.
+    fn retire_running_resolutions(&self) {
+        self.generation.fetch_add(1, Ordering::Release);
+    }
+
     /// Remove all entries and indices.
     ///
     /// `in_flight`, `pending` and `pending_waits` are left untouched:
     /// their entries belong to resolution call trees currently running on other
     /// threads, not to the cached contents being invalidated.
     pub fn clear(&mut self) {
+        self.retire_running_resolutions();
         self.map.clear();
         self.fqn_keys.clear();
         self.reverse_deps.clear();
@@ -674,11 +704,40 @@ impl ResolvedCacheInner {
 /// during resolution (lookups vastly outnumber inserts), so concurrent
 /// requests under a sustained keystroke barrage can read in parallel
 /// instead of serializing on a single lock.
-pub type ResolvedClassCache = Arc<RwLock<ResolvedCacheInner>>;
+pub type ResolvedClassCache = Arc<SharedResolvedCache>;
+
+/// The lock behind a [`ResolvedClassCache`], with the cache's generation
+/// readable without taking it.
+pub struct SharedResolvedCache {
+    inner: RwLock<ResolvedCacheInner>,
+    /// The same counter as [`ResolvedCacheInner::generation`].
+    generation: Arc<AtomicU64>,
+}
+
+impl SharedResolvedCache {
+    /// The generation to hand to [`ResolvedCacheInner::insert_resolved`].
+    /// Read it *before* loading the classes a result is computed from, so
+    /// that a drop landing meanwhile keeps the result out of the cache.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+}
+
+impl std::ops::Deref for SharedResolvedCache {
+    type Target = RwLock<ResolvedCacheInner>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
 
 /// Create a new, empty [`ResolvedClassCache`].
 pub fn new_resolved_class_cache() -> ResolvedClassCache {
-    Arc::new(RwLock::new(ResolvedCacheInner::default()))
+    let inner = ResolvedCacheInner::default();
+    Arc::new(SharedResolvedCache {
+        generation: Arc::clone(&inner.generation),
+        inner: RwLock::new(inner),
+    })
 }
 
 // ─── Thread-local resolved-class cache access ───────────────────────────────
@@ -950,6 +1009,9 @@ pub(crate) fn intern_transformed_property(
 /// The returned vector lists the seed FQN followed by every transitively
 /// evicted dependent, or is empty when nothing matched.
 pub fn evict_fqn(cache: &mut ResolvedCacheInner, fqn: &str) -> Vec<String> {
+    // Even when nothing cached depends on `fqn`: a class being merged from
+    // it is not in the cache yet.
+    cache.retire_running_resolutions();
     // A class whose linking read `fqn` (an imported type alias, or the
     // ancestors of a docblock class) changed along with `fqn`, and its
     // dependents go too.

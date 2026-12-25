@@ -173,6 +173,7 @@ impl Backend {
         // Read before the classes are, so that one indexed meanwhile
         // retires the result.
         let generation = self.symbols.class_lookup_generation();
+        let started = self.resolved_class_cache.generation();
         if let Some((linked, sources)) = self
             .resolved_class_cache
             .read()
@@ -207,12 +208,16 @@ impl Backend {
         let mut sources = sources.into_inner();
         sources.sort_unstable();
         sources.dedup();
-        self.resolved_class_cache.write().insert_linked_class(
-            &class,
-            changed.clone(),
-            sources,
-            (!complete).then_some(generation),
-        );
+        let mut cache = self.resolved_class_cache.write();
+        if cache.is_current(started) {
+            cache.insert_linked_class(
+                &class,
+                changed.clone(),
+                sources,
+                (!complete).then_some(generation),
+            );
+        }
+        drop(cache);
         changed.unwrap_or(class)
     }
 
@@ -263,6 +268,7 @@ impl Backend {
         };
 
         // ── Negative cache: skip the full multi-phase search ──
+        let miss_generation = self.symbols.class_miss_generation();
         if self
             .symbols
             .class_not_found_cache
@@ -278,18 +284,22 @@ impl Backend {
         }
 
         // ── Then the override stubs PHPantom ships, over the code ──
-        let found = self.find_declared_class(class_name, last_segment, expected_ns)?;
+        let found =
+            self.find_declared_class(class_name, last_segment, expected_ns, miss_generation)?;
         Some(self.with_bundled_override(found))
     }
 
     /// The declaration of `class_name` in the project, its dependencies, or
     /// the embedded stubs, as [`find_or_load_class_inner`] searches them
-    /// once the stub paths have nothing.
+    /// once the stub paths have nothing.  `miss_generation` is the
+    /// [`class_miss_generation`](crate::symbol_index::SymbolIndex::class_miss_generation)
+    /// from before the search.
     fn find_declared_class(
         &self,
         class_name: &str,
         last_segment: &str,
         expected_ns: Option<&str>,
+        miss_generation: u64,
     ) -> Option<Arc<ClassInfo>> {
         // ── Another Composer project's dependency ───────────────────
         // The index holds one declaration per name for the whole
@@ -417,10 +427,7 @@ impl Backend {
 
         // Cache the negative result so subsequent lookups for the same
         // unknown class skip the expensive multi-phase search.
-        self.symbols
-            .class_not_found_cache
-            .write()
-            .insert(class_name);
+        self.symbols.note_class_miss(class_name, miss_generation);
         None
     }
 
@@ -567,8 +574,8 @@ impl Backend {
     /// [`class_loader_memo`](crate::class_loader_memo), which would
     /// otherwise keep answering from the negatives just cleared.
     pub(crate) fn clear_not_found_caches(&self) {
-        self.symbols.class_not_found_cache.write().clear();
-        self.symbols.function_not_found_cache.write().clear();
+        self.symbols.retire_class_misses();
+        self.symbols.retire_function_misses();
         self.symbols.note_class_lookup_change();
     }
 }

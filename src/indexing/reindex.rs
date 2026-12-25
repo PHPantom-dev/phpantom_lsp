@@ -68,6 +68,14 @@ impl Backend {
             path_set.insert(path.clone());
         }
 
+        // A lookup may have read one of these files before it changed and
+        // still be parsing it.  Let it publish first, so that the purge
+        // below takes the old declarations with it.  A parse that starts
+        // later reads the file as it is now.
+        for uri in &uri_set {
+            self.parse_inflight.wait_until_released(uri);
+        }
+
         let mut classes_changed = self.withdraw_declarations(&uri_set, &path_set);
         self.symbols.forget_gathered_headers(&path_set);
         let mut functions_retired = false;

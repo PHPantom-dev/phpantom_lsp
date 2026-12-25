@@ -2211,3 +2211,60 @@ fn a_write_to_a_field_without_magic_set_is_not_magic() {
     let loader = |_: Fqn<'_>| None;
     assert!(!property_write_is_magic(&class, "title", &loader, None));
 }
+
+/// A class merged while something it reads was dropped from the cache may
+/// be built from what the drop was for.  The drop has already run by the
+/// time the merge finishes, so caching the class would keep it for good.
+#[test]
+fn a_class_merged_across_a_drop_is_not_cached() {
+    let drops: [fn(&mut cache::ResolvedCacheInner); 2] = [
+        |cache| cache.clear(),
+        |cache| {
+            evict_fqn(cache, "App\\Actions");
+        },
+    ];
+    for drop_cached in drops {
+        let trait_with = |method: &str| {
+            let mut class = make_class("App\\Actions");
+            class.kind = ClassLikeKind::Trait;
+            class
+                .methods
+                .push(Arc::new(make_method(method, Some("void"))));
+            Arc::new(class)
+        };
+        let mut user = make_class("App\\Tester");
+        user.used_traits = vec![atom("App\\Actions")];
+        let user = Arc::new(user);
+
+        let cache = new_resolved_class_cache();
+        let current = std::cell::RefCell::new(trait_with("before"));
+        let changing = std::cell::Cell::new(true);
+        let class_loader = |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
+            match name.as_str() {
+                "App\\Tester" => Some(Arc::clone(&user)),
+                "App\\Actions" => {
+                    let read = Arc::clone(&current.borrow());
+                    if changing.replace(false) {
+                        // The trait changes right after the merge read it.
+                        *current.borrow_mut() = trait_with("after");
+                        drop_cached(&mut cache.write());
+                    }
+                    Some(read)
+                }
+                _ => None,
+            }
+        };
+
+        let overtaken = resolve_class_fully_cached(&user, &class_loader, &cache);
+        assert!(overtaken.has_method("before"));
+        let resolved = resolve_class_fully_cached(&user, &class_loader, &cache);
+        assert!(resolved.has_method("after"), "the old merge was cached");
+        assert!(
+            Arc::ptr_eq(
+                &resolved,
+                &resolve_class_fully_cached(&user, &class_loader, &cache)
+            ),
+            "a merge no drop overtook is cached"
+        );
+    }
+}

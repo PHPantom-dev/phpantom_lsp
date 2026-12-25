@@ -51,6 +51,9 @@ impl Backend {
             String::new()
         };
 
+        // Read before any class is, so that a change landing meanwhile keeps
+        // the items out of the cache.
+        let classes_generation = self.resolved_class_cache.generation();
         let loaders = self.file_loaders(ctx);
         let resolved_class_loader = loaders.resolved_class_loader();
 
@@ -162,6 +165,9 @@ impl Backend {
             .inspect(|items| {
                 if !items.is_empty() {
                     let mut cache = self.member_completion_cache.lock();
+                    if self.resolved_class_cache.generation() != classes_generation {
+                        return;
+                    }
                     // Simple size limit: evict everything if the cache gets too big.
                     // This is crude but effective at preventing memory leaks
                     // in long-running sessions.
