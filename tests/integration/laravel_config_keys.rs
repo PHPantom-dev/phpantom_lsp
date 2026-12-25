@@ -13,7 +13,7 @@ use crate::common::message_text;
 use crate::common::{
     LARAVEL_APP_COMPOSER, LARAVEL_SRC_COMPOSER, complete_at_opened,
     create_initialized_psr4_workspace, create_psr4_workspace, find_references, open_document,
-    open_php, position_after,
+    open_php, position_after, slow_diagnostic_messages,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -505,4 +505,51 @@ async fn config_reads_in_blade_are_checked_and_referenced() {
             .any(|location| location.uri.as_str().ends_with("/app/Settings.php")),
         "the PHP read should be a reference: {found:?}"
     );
+}
+
+/// `config/database.php` is read for the schema as well, and declares keys
+/// like any other config file.
+#[tokio::test]
+async fn a_key_added_on_disk_is_known_in_every_config_file() {
+    let consumer = "<?php\nconfig('database.added');\nconfig('app.added');\n";
+    let config = "<?php\nreturn ['name' => 1];\n";
+    let (backend, dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("config/database.php", config),
+            ("config/app.php", config),
+            ("src/consumer.php", consumer),
+        ],
+        "src/consumer.php",
+    )
+    .await;
+    let unknown =
+        || slow_diagnostic_messages(&backend, uri.as_str(), consumer, "invalid_laravel_config");
+    assert_eq!(
+        unknown(),
+        [
+            "Unknown config key 'database.added'",
+            "Unknown config key 'app.added'"
+        ]
+    );
+
+    for (file, left) in [
+        (
+            "config/database.php",
+            &["Unknown config key 'app.added'"][..],
+        ),
+        ("config/app.php", &[]),
+    ] {
+        let path = dir.path().join(file);
+        std::fs::write(&path, "<?php\nreturn ['name' => 1, 'added' => 1];\n").unwrap();
+        backend
+            .did_change_watched_files(DidChangeWatchedFilesParams {
+                changes: vec![FileEvent {
+                    uri: Uri::from_file_path(&path).unwrap(),
+                    kind: FileChangeType::Changed,
+                }],
+            })
+            .await;
+        assert_eq!(unknown(), left, "after a change to {file}");
+    }
 }
