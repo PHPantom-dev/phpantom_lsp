@@ -752,6 +752,11 @@ resolved names, parse errors, a template's lowering), replaced as a whole.
 `uri_classes_index`, `fqn_class_index`, `fqn_uri_index`. The editor-only
 `FileState` is skipped for lazily loaded files to reduce memory usage.
 
+**`parse_batch_parallel`** (workspace index, package searches): publishes
+many files' parses together, long after reading some of them. A file that
+changed on disk or was closed in the editor meanwhile is left out
+(`BatchReads`), since whoever reported that indexes it again.
+
 **`clear_file_maps`** (`didClose`): removes `uri_classes_index` and the
 file's `FileState`.
 Keeps `fqn_class_index` and `fqn_uri_index` so cross-file resolution

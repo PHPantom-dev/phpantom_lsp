@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
+use super::batch_reads::ReadAt;
 use super::preload::index_progress_weight_for_path;
 use crate::Backend;
 use crate::parser::AstIndexParseResult;
@@ -106,6 +107,10 @@ impl Backend {
     /// previous one merges rather than leaving the workers idle.  At most
     /// two chunks of parses are alive at a time: the one merging and the
     /// one being parsed.
+    ///
+    /// A file that changes on disk after a worker read it is left out of
+    /// the merge (see [`BatchReads`](super::batch_reads::BatchReads)):
+    /// whoever reports the change indexes the file again.
     fn parse_batch_parallel<T: Sync>(
         &self,
         items: &[T],
@@ -118,6 +123,7 @@ impl Backend {
         if items.is_empty() {
             return;
         }
+        let _batch = self.batch_reads.begin();
         let weights: Vec<u64> = items.iter().map(&weight_of).collect();
         let counter = ParseCounter {
             parsed: AtomicUsize::new(0),
@@ -141,8 +147,10 @@ impl Backend {
         let parse = |batch: &[usize]| {
             self.parse_chunk(batch, &weights, &counter, progress, |idx| {
                 let item = &items[idx];
-                content_of(item)
-                    .map(|content| self.parse_ast_index_update_for_index(uri_of(item), &content))
+                let read_at = self.batch_reads.now();
+                let content = content_of(item)?;
+                let result = self.parse_ast_index_update_for_index(uri_of(item), &content);
+                Some((read_at, result))
             })
         };
         let Some(&(first, _)) = chunks.first() else {
@@ -185,8 +193,8 @@ impl Backend {
         weights: &[u64],
         counter: &ParseCounter,
         progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-        parse_item: impl Fn(usize) -> Option<AstIndexParseResult> + Sync,
-    ) -> Vec<AstIndexParseResult> {
+        parse_item: impl Fn(usize) -> Option<(ReadAt, AstIndexParseResult)> + Sync,
+    ) -> Vec<(ReadAt, AstIndexParseResult)> {
         let report = |idx: usize| {
             report_weighted_parse_progress(
                 progress,
@@ -227,7 +235,7 @@ impl Backend {
     /// batch complete first when it is the last one.
     fn publish_parsed(
         &self,
-        results: Vec<AstIndexParseResult>,
+        mut results: Vec<(ReadAt, AstIndexParseResult)>,
         is_last: bool,
         counter: &ParseCounter,
         progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
@@ -235,7 +243,11 @@ impl Backend {
         if is_last {
             report_weighted_merge_progress(progress, counter.total, counter.total_units);
         }
-        self.apply_ast_index_parse_results_batch(results);
+        let publishing = self.batch_reads.publish();
+        publishing.retain_current(&mut results, AstIndexParseResult::uri);
+        self.apply_ast_index_parse_results_batch(
+            results.into_iter().map(|(_, result)| result).collect(),
+        );
     }
 }
 
@@ -299,3 +311,7 @@ pub(crate) fn largest_first_work_order(weights: &[u64]) -> Vec<usize> {
     order.sort_by_key(|&idx| std::cmp::Reverse(weights[idx]));
     order
 }
+
+#[cfg(test)]
+#[path = "parse_batch_tests.rs"]
+mod tests;

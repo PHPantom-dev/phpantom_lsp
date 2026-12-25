@@ -53,6 +53,11 @@ impl ParseInflight {
         }
     }
 
+    /// Whether a thread is parsing `uri`.
+    pub(crate) fn is_claimed(&self, uri: &str) -> bool {
+        self.entries.lock().contains_key(uri)
+    }
+
     /// Block until no thread holds a claim on `uri`.
     ///
     /// If the current thread itself holds the claim (re-entrant parse),

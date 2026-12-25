@@ -128,6 +128,7 @@ impl BackendState {
             parsed_uris: Arc::new(RwLock::new(HashSet::new())),
             dormant_files: RwLock::new(HashSet::new()),
             parse_inflight: Arc::new(resolution::ParseInflight::new()),
+            batch_reads: Default::default(),
             stub_index: Arc::new(RwLock::new(stubs.classes)),
             stub_function_index: Arc::new(RwLock::new(blade::with_marker_stubs(stubs.functions))),
             stub_constant_index: Arc::new(RwLock::new(stubs.constants)),

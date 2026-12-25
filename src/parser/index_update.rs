@@ -80,6 +80,16 @@ pub(crate) enum AstIndexParseResult {
     },
 }
 
+impl AstIndexParseResult {
+    /// The file that was parsed.
+    pub(crate) fn uri(&self) -> &str {
+        match self {
+            Self::Update(update) => &update.uri,
+            Self::ParseFailed { uri, .. } => uri,
+        }
+    }
+}
+
 pub(crate) struct AstIndexUpdate {
     pub(super) uri: String,
     pub(super) parse_errors: Vec<ParseErrorEntry>,

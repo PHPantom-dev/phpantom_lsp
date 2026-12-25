@@ -589,6 +589,9 @@ pub struct BackendState {
     /// thread blocks until that parse completes and then reads the result
     /// from `uri_classes_index` instead of re-parsing.
     pub(crate) parse_inflight: Arc<resolution::ParseInflight>,
+    /// The files that changed while a parse batch may already have read
+    /// them.
+    pub(crate) batch_reads: indexing::batch_reads::BatchReads,
     /// Embedded PHP stubs for built-in classes/interfaces (e.g. `UnitEnum`,
     /// `BackedEnum`, `Iterator`, `Countable`, …).
     /// Maps class short name → raw PHP source code.

@@ -75,6 +75,10 @@ impl Backend {
         for uri in &uri_set {
             self.parse_inflight.wait_until_released(uri);
         }
+        // A batch may hold them for much longer, so what it read is dropped
+        // rather than waited for.
+        self.batch_reads
+            .supersede(uri_set.iter().map(String::as_str));
 
         let mut classes_changed = self.withdraw_declarations(&uri_set, &path_set);
         self.symbols.forget_gathered_headers(&path_set);
@@ -188,12 +192,13 @@ impl Backend {
         // counting what a changed file references and never see a created
         // one.  Re-parse them now.  An index that has not started yet picks
         // them up in its own walk, but one in flight may already be past
-        // them.
-        if self
-            .workspace_index
-            .indexed
-            .load(std::sync::atomic::Ordering::Acquire)
-            || self.workspace_index.lock.is_locked()
+        // them.  The lock is looked at first: an index that finishes between
+        // the two checks is then seen as finished.
+        if self.workspace_index.lock.is_locked()
+            || self
+                .workspace_index
+                .indexed
+                .load(std::sync::atomic::Ordering::Acquire)
         {
             let reparse: Vec<(String, PathBuf)> = changes
                 .iter()

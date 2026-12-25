@@ -406,8 +406,16 @@ impl Backend {
                 // the canonical `file://` URI for lazily loaded ones;
                 // check both spellings.
                 let canonical_uri = crate::util::path_to_uri(&file_path);
+                // A file being parsed for the first time is not recorded
+                // yet, but may have been read before it changed.  Checked
+                // first, so that one published meanwhile is found recorded.
+                let being_parsed = self.batch_reads.any_under_way()
+                    || self.parse_inflight.is_claimed(&uri_str)
+                    || self.parse_inflight.is_claimed(&canonical_uri);
                 let parsed = self.parsed_uris.read();
-                let loaded = parsed.contains(&uri_str) || parsed.contains(canonical_uri.as_str());
+                let loaded = being_parsed
+                    || parsed.contains(&uri_str)
+                    || parsed.contains(canonical_uri.as_str());
                 drop(parsed);
                 if !loaded {
                     // Only a file already known to name globals is read again,

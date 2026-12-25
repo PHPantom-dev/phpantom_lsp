@@ -280,6 +280,10 @@ impl Backend {
             self.refresh_resource_symbol_index(uri);
             return;
         }
+        // A parse batch may have read the file before it was last saved, or
+        // read the buffer, and publishes it now that the file is not open.
+        // Not under the parse lock below, since this can wait for a batch.
+        self.batch_reads.supersede([uri]);
         let Some(path) = self.workspace_index_path(uri) else {
             let tempest = self.affects_tempest_inference(uri);
             self.let_go_of_closed_file(uri);

@@ -20,6 +20,8 @@
 //!   pipeline.
 //! - [`parse_batch`] — the parallel batch parser that pipeline and the
 //!   reference search parse files with.
+//! - [`batch_reads`] — keeping that parser from publishing a file as it was
+//!   before it changed on disk.
 //! - [`watch`] — applying `didChangeWatchedFiles` batches to the indexes.
 //! - [`reconcile`] — realigning the indexes with the file filters when
 //!   those change mid-session.
@@ -30,6 +32,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub(crate) mod batch_reads;
 mod dormant;
 mod extra_roots;
 mod init;

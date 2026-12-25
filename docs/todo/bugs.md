@@ -128,21 +128,7 @@ working.
 
 ## Workspace indexing
 
-### B1181. A file changed on disk while the project is indexed can keep its old contents
-
-**Impact: Low · Complexity: Medium**
-
-The workspace index parses a batch of files and publishes the results
-together at the end. When one of them changes on disk in between,
-`reindex_files_batch` purges it and parses it again, and the batch can
-then publish the older parse over the new one. The purge waits for
-lookups that are parsing a changed file (`parse_inflight`), but
-`parse_batch_parallel` takes no claim there. Found by reading the code,
-not reproduced yet.
-
-**Fix:** have `apply_ast_index_parse_results_batch` drop the result of a
-file that was purged after the batch read it, as it already does for a
-file that is open in the editor.
+No outstanding items.
 
 ## Miscellaneous
 
