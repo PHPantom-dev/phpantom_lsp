@@ -139,10 +139,11 @@ pub(crate) enum CallbackOrigin {
     /// a function takes a callable, or an entry a framework calls.  Only a
     /// function name is callable this way.
     Callable,
-    /// A function that only compares the string with the callbacks it
-    /// holds (WordPress's `remove_action()`), so the function it names may
-    /// not exist: unhooking a plugin's callback is how code supports a
-    /// plugin that may not be installed.
+    /// A function that never calls the string, so the function it names may
+    /// not exist: `is_callable()` asks whether it does, and WordPress's
+    /// `remove_action()` only compares it with the callbacks it holds, where
+    /// unhooking a plugin's callback is how code supports a plugin that may
+    /// not be installed.
     Compared,
     /// A Drupal form or render callback key, which also takes the name of
     /// an invokable class or a service.

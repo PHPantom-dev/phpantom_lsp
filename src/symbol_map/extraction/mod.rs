@@ -473,6 +473,7 @@ pub(crate) mod prelude {
 mod class_like;
 mod codeception;
 mod expressions;
+pub(crate) use expressions::callable_parameters;
 #[cfg(feature = "wordpress")]
 pub(crate) use expressions::{callable_function_span, callable_parameters_in};
 mod keywords;

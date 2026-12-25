@@ -197,6 +197,20 @@ function j(string $haystack): bool {
 }
 
 #[test]
+fn asking_whether_a_function_is_callable_is_not_reported() {
+    let php = r#"<?php
+function f(array $rows): bool {
+    array_map('str_contains', $rows, $rows);
+    return is_callable('str_contains');
+}
+"#;
+    assert_eq!(
+        collect_74(php),
+        ["Function str_contains() requires PHP 8.0, the project targets PHP 7.4"]
+    );
+}
+
+#[test]
 fn guard_for_another_symbol_does_not_cover_the_call() {
     let php = r#"<?php
 function f(string $haystack): bool {
