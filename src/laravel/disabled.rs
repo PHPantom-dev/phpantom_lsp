@@ -804,7 +804,23 @@ impl Backend {
 
     pub(crate) fn invalidate_laravel_string_keys(&self, _uri: &str, _content: &str) {}
 
-    pub(crate) fn forget_routes_read_before<'a>(&self, _published: impl Iterator<Item = &'a str>) {}
+    pub(crate) fn forget_laravel_keys_read_before(
+        &self,
+        _published: &[crate::parser::ast_publish::PreparedAstIndexUpdate],
+        _evicted: &[String],
+    ) {
+    }
+
+    pub(crate) fn refresh_laravel_after_reindex(
+        &self,
+        _changes: &[(
+            String,
+            std::path::PathBuf,
+            tower_lsp_server::gen_lsp_types::FileChangeType,
+        )],
+        _classes_changed: bool,
+    ) {
+    }
 
     pub(crate) fn refresh_laravel_config_writes<'a>(
         &self,

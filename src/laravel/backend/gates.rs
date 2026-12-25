@@ -54,8 +54,17 @@ impl Backend {
         let bytes = content.as_bytes();
         let has_token = memchr::memmem::find(bytes, b"Gate").is_some()
             || memchr::memmem::find(bytes, b"$policies").is_some();
-        refresh_file(&self.laravel.gates, uri, has_token, || {
+        let refreshed = refresh_file(&self.laravel.gates, uri, has_token, || {
             scan_gate_registrations(content)
         });
+        // Abilities enumerated since the edit were read from the index as it
+        // was before this.
+        if refreshed {
+            self.laravel
+                .string_key_cache
+                .write()
+                .gate_abilities
+                .forget();
+        }
     }
 }

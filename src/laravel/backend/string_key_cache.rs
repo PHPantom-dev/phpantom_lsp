@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::laravel::virtual_members::is_route_file_uri;
+use crate::parser::ast_publish::PreparedAstIndexUpdate;
 
 /// One enumeration of [`LaravelStringKeyCache`]: what the last build
 /// returned, and what happened to the files behind it while a build is under
@@ -211,18 +212,118 @@ pub(crate) struct LaravelStringKeyBuildLocks {
 pub(crate) type BeforeStore = Box<dyn FnOnce(&crate::Backend) + Send>;
 
 impl crate::Backend {
-    /// Drop the routes when `published` holds a route file.
+    /// Drop the tables that may have been read from what the files of
+    /// `published` declared before this publication.
     ///
-    /// A file that changed on disk is in no list of files from the moment
-    /// its old parse goes until its new one is published, so routes read in
-    /// between are missing its own.  Library code is never listed: its route
-    /// files are read by path, so parsing one changes nothing.
-    pub(crate) fn forget_routes_read_before<'a>(
+    /// An edit drops them before the file is parsed, so a table built since
+    /// then was still read from the previous parse.  `evicted` names the
+    /// classes whose resolution the publication changed, which includes the
+    /// ones inheriting from a class it holds.
+    ///
+    /// Only a file whose classes differ from its previous parse counts:
+    /// reading a table can itself wake a dormant file, which publishes the
+    /// classes it already had, and a table dropped by its own build would
+    /// never be kept.  Library code is in none of these tables, except for
+    /// its route files, which are read by path.
+    pub(crate) fn forget_laravel_keys_read_before(
         &self,
-        mut published: impl Iterator<Item = &'a str>,
+        published: &[PreparedAstIndexUpdate],
+        evicted: &[String],
     ) {
-        if published.any(|uri| is_route_file_uri(uri) && !self.is_library_uri(uri)) {
+        // A file that changed on disk is in no list of files from the moment
+        // its old parse goes until its new one is published, so routes read
+        // in between are missing its own.
+        if published
+            .iter()
+            .any(|update| is_route_file_uri(&update.uri) && !self.is_library_uri(&update.uri))
+        {
             self.laravel.string_key_cache.write().forget_routes();
+        }
+
+        // A build that begins after this check reads what was published.
+        let (abilities, listeners, components, rules) = {
+            let cache = self.laravel.string_key_cache.read();
+            (
+                cache.gate_abilities.is_built_or_building(),
+                cache.discovered_listeners.is_built_or_building(),
+                cache.blade_discovery.is_built_or_building(),
+                cache.validation_rules.is_built_or_building(),
+            )
+        };
+        if !(abilities || listeners || components || rules) {
+            return;
+        }
+
+        let registered_policies = if abilities {
+            self.laravel.gates.read().registered_policy_fqns()
+        } else {
+            Vec::new()
+        };
+        let is_policy = |fqn: &String| {
+            abilities && (fqn.ends_with("Policy") || registered_policies.contains(fqn))
+        };
+        let is_listener = |fqn: &String| listeners && fqn.contains("\\Listeners\\");
+
+        let mut policy_changed = evicted.iter().any(is_policy);
+        let mut listener_changed = evicted.iter().any(is_listener);
+        let mut component_changed = false;
+        let mut rule_appeared = false;
+        for update in published {
+            let declared = || update.old_fqns.iter().chain(&update.new_fqns);
+            let names_policy = !policy_changed && declared().any(is_policy);
+            let names_listener = !listener_changed && declared().any(is_listener);
+            // The index holds the names of the component classes only.
+            let names_component = components
+                && !component_changed
+                && update.old_fqns != update.new_fqns
+                && crate::blade::discovery::is_component_class_uri(&update.uri);
+            // A changed signature drops the rules on its own, which leaves
+            // the classes of a file that had no previous parse.
+            let first_parse = rules && !rule_appeared && update.old_classes.is_empty();
+            if !(names_policy || names_listener || names_component || first_parse)
+                || self.is_library_uri(&update.uri)
+            {
+                continue;
+            }
+            component_changed |= names_component;
+            if !(names_policy || names_listener || first_parse) {
+                continue;
+            }
+            let classes = self
+                .symbols
+                .uri_classes_index
+                .read()
+                .get(&update.uri)
+                .cloned()
+                .unwrap_or_default();
+            rule_appeared |= first_parse
+                && classes
+                    .iter()
+                    .any(|class| class.parent_class.is_some() || !class.interfaces.is_empty());
+            let unchanged = update.old_classes.len() == classes.len()
+                && update
+                    .old_classes
+                    .iter()
+                    .zip(&classes)
+                    .all(|(old, new)| old.signature_eq(new));
+            policy_changed |= names_policy && !unchanged;
+            listener_changed |= names_listener && !unchanged;
+        }
+
+        if component_changed {
+            self.forget_blade_discovery();
+        }
+        if policy_changed || listener_changed || rule_appeared {
+            let mut cache = self.laravel.string_key_cache.write();
+            if policy_changed {
+                cache.gate_abilities.forget();
+            }
+            if listener_changed {
+                cache.discovered_listeners.forget();
+            }
+            if rule_appeared {
+                cache.validation_rules.forget();
+            }
         }
     }
 

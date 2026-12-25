@@ -216,6 +216,7 @@ impl Backend {
                 .collect();
             self.parse_paths_parallel_with_progress(&reparse, None);
         }
+        self.refresh_laravel_after_reindex(changes, classes_changed);
         classes_changed
     }
 

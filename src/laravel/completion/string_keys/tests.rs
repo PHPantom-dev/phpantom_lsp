@@ -1803,4 +1803,157 @@ mod tables_under_way {
         assert!(kept(&project, |b| b.cached_gate_abilities()));
         assert!(kept(&project, |b| b.cached_config_trees()));
     }
+
+    /// Ask for `table` after `path` was edited to `source` and before its
+    /// new parse is published, and return it with what is answered once the
+    /// parse is.
+    fn read_before_the_parse<T>(
+        Project { dir, backend }: &Project,
+        (path, source): (&str, &str),
+        table: impl Fn(&Backend) -> T,
+    ) -> (T, T) {
+        let path = dir.path().join(path);
+        write_file(&path, source);
+        let uri = crate::util::path_to_uri(&path);
+        backend.refresh_laravel_before_parse(&uri, source);
+        let before = table(backend);
+        backend.parse_paths_parallel_with_progress(&[(uri, path)], None);
+        (before, table(backend))
+    }
+
+    fn policy(name: &str, body: &str) -> String {
+        format!("<?php\nnamespace App\\Policies;\nclass {name} {{ {body} }}\n")
+    }
+
+    const POLICY: &str = "app/Policies/PostPolicy.php";
+    const PUBLISH: &str = "public function publish($user) { return true; }";
+    const ARCHIVE: &str = "public function archive($user) { return true; }";
+
+    #[test]
+    fn abilities_read_before_the_parse_of_a_policy_are_read_again() {
+        let project = project(&[(POLICY, &policy("PostPolicy", PUBLISH))]);
+        let edit = policy("PostPolicy", ARCHIVE);
+        let (before, after) =
+            read_before_the_parse(&project, (POLICY, &edit), |b| b.cached_gate_abilities());
+        assert_eq!(before[..], ["publish"]);
+        assert_eq!(after[..], ["archive"]);
+    }
+
+    #[test]
+    fn abilities_a_policy_inherits_follow_an_edit_to_the_trait() {
+        let path = "app/Policies/Publishes.php";
+        let source = |body: &str| policy("x", body).replace("class x", "trait Publishes");
+        let project = project(&[
+            (POLICY, &policy("PostPolicy", "use Publishes;")),
+            (path, &source(PUBLISH)),
+        ]);
+        let (before, after) = read_before_the_parse(&project, (path, &source(ARCHIVE)), |b| {
+            b.cached_gate_abilities()
+        });
+        assert_eq!(before[..], ["publish"]);
+        assert_eq!(after[..], ["archive"]);
+    }
+
+    #[test]
+    fn abilities_read_before_the_gate_index_is_refreshed_are_read_again() {
+        let Project { dir, backend } = project(&[]);
+        let uri = crate::util::path_to_uri(&dir.path().join("app/AuthProvider.php"));
+        let source = "<?php\nuse Illuminate\\Support\\Facades\\Gate;\n\
+                      Gate::define('ship', fn () => true);\n";
+        backend.refresh_laravel_before_parse(&uri, source);
+        assert!(backend.cached_gate_abilities().is_empty());
+        backend.refresh_laravel_after_parse(&uri, source);
+        assert_eq!(backend.cached_gate_abilities()[..], ["ship"]);
+    }
+
+    const LISTENER: &str = "app/Listeners/Notify.php";
+
+    fn listener(event: &str) -> String {
+        format!(
+            "<?php\nnamespace App\\Listeners;\nclass Notify {{ \
+             public function handle(\\App\\Events\\{event} $event): void {{}} }}\n"
+        )
+    }
+
+    #[test]
+    fn listeners_read_before_the_parse_are_read_again() {
+        let project = project(&[(LISTENER, &listener("Placed"))]);
+        let edit = listener("Shipped");
+        let (before, after) = read_before_the_parse(&project, (LISTENER, &edit), |b| {
+            b.cached_discovered_listeners()
+        });
+        assert!(!Arc::ptr_eq(&before, &after));
+    }
+
+    #[test]
+    fn components_read_before_the_parse_of_a_renamed_class_are_read_again() {
+        let path = "app/View/Components/Alert.php";
+        let source =
+            |name: &str| format!("<?php\nnamespace App\\View\\Components;\nclass {name} {{}}\n");
+        let project = project(&[(path, &source("Alert"))]);
+        let (before, after) = read_before_the_parse(&project, (path, &source("Banner")), |b| {
+            b.blade_component_fqn("banner")
+        });
+        assert_eq!(before, None);
+        assert_eq!(after.as_deref(), Some("App\\View\\Components\\Banner"));
+    }
+
+    const RULE: &str = "<?php\nnamespace App\\Rules;\nclass Sku implements \
+                        \\Illuminate\\Contracts\\Validation\\ValidationRule {}\n";
+
+    #[test]
+    fn rules_read_before_the_first_parse_of_a_rule_class_are_read_again() {
+        let project = project(&[]);
+        let (before, after) = read_before_the_parse(&project, ("app/Rules/Sku.php", RULE), |b| {
+            b.cached_validation_rules()
+        });
+        assert!(!Arc::ptr_eq(&before, &after));
+    }
+
+    /// Reading a table can wake a dormant file, which publishes the classes
+    /// it already had.
+    #[test]
+    fn publishing_unchanged_classes_keeps_the_tables() {
+        let policy = policy("PostPolicy", PUBLISH);
+        let listener = listener("Placed");
+        let rule = "app/Rules/Sku.php";
+        let project = project(&[(POLICY, &policy), (LISTENER, &listener), (rule, RULE)]);
+        let backend = &project.backend;
+        let abilities = backend.cached_gate_abilities();
+        let listeners = backend.cached_discovered_listeners();
+        let rules = backend.cached_validation_rules();
+        let discovery = backend.blade_discovery();
+        let files = [POLICY, LISTENER, rule].map(|path| {
+            let path = project.dir.path().join(path);
+            (crate::util::path_to_uri(&path), path)
+        });
+        backend.parse_paths_parallel_with_progress(&files, None);
+        assert!(Arc::ptr_eq(&abilities, &backend.cached_gate_abilities()));
+        assert!(Arc::ptr_eq(
+            &listeners,
+            &backend.cached_discovered_listeners()
+        ));
+        assert!(Arc::ptr_eq(&rules, &backend.cached_validation_rules()));
+        assert!(Arc::ptr_eq(&discovery, &backend.blade_discovery()));
+    }
+
+    #[test]
+    fn a_component_created_or_deleted_on_disk_changes_the_discovery() {
+        use tower_lsp_server::gen_lsp_types::FileChangeType;
+
+        let Project { dir, backend } = project(&[]);
+        assert_eq!(backend.blade_component_fqn("alert"), None);
+        let path = dir.path().join("app/View/Components/Alert.php");
+        write_file(
+            &path,
+            "<?php\nnamespace App\\View\\Components;\nclass Alert {}\n",
+        );
+        let uri = crate::util::path_to_uri(&path);
+        let change = |kind| [(uri.clone(), path.clone(), kind)];
+        backend.reindex_files_batch(&change(FileChangeType::Created));
+        assert!(backend.blade_component_fqn("alert").is_some());
+        std::fs::remove_file(&path).unwrap();
+        backend.reindex_files_batch(&change(FileChangeType::Deleted));
+        assert_eq!(backend.blade_component_fqn("alert"), None);
+    }
 }

@@ -30,9 +30,9 @@ mod invalidation;
 pub(crate) struct PreparedAstIndexUpdate {
     pub(crate) uri: String,
     parse_errors: Vec<ParseErrorEntry>,
-    old_classes: Vec<Arc<ClassInfo>>,
-    old_fqns: Vec<String>,
-    new_fqns: Vec<String>,
+    pub(crate) old_classes: Vec<Arc<ClassInfo>>,
+    pub(crate) old_fqns: Vec<String>,
+    pub(crate) new_fqns: Vec<String>,
     /// The anonymous classes this file declared on its *previous*
     /// parse, which `old_fqns` deliberately leaves out because they
     /// never reach the declaration index.  They do occupy the
@@ -332,7 +332,7 @@ impl Backend {
             )
             .collect();
         self.publish_file_states(&mut prepared);
-        self.forget_routes_read_before(prepared.iter().map(|update| update.uri.as_str()));
+        self.forget_laravel_keys_read_before(&prepared, &evicted_fqns);
         self.publish_symbol_maps(refreshed_existing.iter().cloned());
 
         self.repopulate_resolved_classes(&evicted_fqns);

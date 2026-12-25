@@ -2286,8 +2286,8 @@ fn a_base_resolved_from_an_old_copy_is_not_cached_from_it() {
     let _active = with_active_resolved_class_cache(&cache);
     let class_loader = |name: Fqn<'_>| (name.as_str() == "App\\Post").then(|| Arc::clone(&current));
 
-    resolve_class_base_cached(&held, &class_loader);
-    let resolved = resolve_class_base_cached(&current, &class_loader);
+    resolve::resolve_class_base_cached(&held, &class_loader);
+    let resolved = resolve::resolve_class_base_cached(&current, &class_loader);
     assert!(resolved.has_method("after"), "the old copy was cached");
     assert!(!resolved.has_method("before"));
 }

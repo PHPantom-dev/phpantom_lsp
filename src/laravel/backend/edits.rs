@@ -1,5 +1,9 @@
 //! Keeping the Laravel indexes coherent with an edit to a file.
 
+use std::path::PathBuf;
+
+use tower_lsp_server::gen_lsp_types::FileChangeType;
+
 use super::ProvidersOnce;
 use crate::Backend;
 
@@ -60,6 +64,35 @@ impl Backend {
         // coherent with edits to the providers that register them.  Cheap
         // no-op for every file that is not a registered service provider.
         self.refresh_laravel_provider_resources(uri, content, &providers);
+    }
+
+    /// Drop the string keys read while the files of `changes` were being
+    /// indexed again after a change on disk.
+    ///
+    /// Between the purge of a file and its new parse no index knows what it
+    /// declares, so a table built in that time lacks it.
+    pub(crate) fn refresh_laravel_after_reindex(
+        &self,
+        changes: &[(String, PathBuf, FileChangeType)],
+        classes_changed: bool,
+    ) {
+        if classes_changed {
+            self.forget_laravel_class_catalogs();
+            let mut cache = self.laravel.string_key_cache.write();
+            cache.gate_abilities.forget();
+            cache.discovered_listeners.forget();
+        }
+        let is_laravel = self.resolved_class_cache.read().is_laravel_enabled();
+        for (_, path, change_type) in changes {
+            let uri = crate::util::path_to_uri(path);
+            if *change_type == FileChangeType::Deleted {
+                self.forget_deleted_blade_source(&uri);
+            } else if is_laravel && let Some(content) = self.get_file_content(&uri) {
+                self.refresh_laravel_before_parse(&uri, &content);
+            } else {
+                self.refresh_blade_discovery(&uri);
+            }
+        }
     }
 
     /// Forget the config keys `uri` declared at runtime

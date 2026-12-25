@@ -49,23 +49,7 @@ No outstanding items.
 
 ## Laravel
 
-### B1182. A string-key table built while an edited file is parsed is kept with the old classes
-
-**Impact: Low · Complexity: Medium**
-
-`invalidate_for_uri` drops the tables before the edited file is parsed. A
-table built after that drop, but before the parse is published, reads the
-classes of the previous parse and is kept until the next edit that drops it.
-This affects the tables read from parsed classes: gate abilities (policy
-methods, and `Gate::define()` through the gate index that
-`refresh_laravel_gates` updates last) and discovered event listeners. A
-component class or rule file that changed on disk has the same gap between
-`clear_file_maps` and its new parse. Found by reading the code, not
-reproduced.
-
-The routes are covered: `forget_routes_read_before` drops them again when
-the batch is published. The others need the same, without a class the build
-itself loads lazily counting as a change to it.
+No outstanding items.
 
 ## Blade
 

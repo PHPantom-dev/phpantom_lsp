@@ -441,7 +441,7 @@ impl Backend {
 
     /// The listeners Laravel's event discovery registers, built on first
     /// use and kept until a listener file changes.
-    fn cached_discovered_listeners(&self) -> Arc<[DiscoveredListener]> {
+    pub(crate) fn cached_discovered_listeners(&self) -> Arc<[DiscoveredListener]> {
         self.cached_laravel_enumeration(
             &self.laravel.string_key_build_locks.discovered_listeners,
             |cache| &cache.discovered_listeners,

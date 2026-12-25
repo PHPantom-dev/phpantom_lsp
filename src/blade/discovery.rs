@@ -202,6 +202,13 @@ fn has_new_class(php: &str) -> bool {
     false
 }
 
+/// Whether `uri` is where a component class lives: both conventions put
+/// those files under a `Components/` or `Livewire/` directory, whatever root
+/// namespace maps them.
+pub(crate) fn is_component_class_uri(uri: &str) -> bool {
+    uri.contains("/Components/") || uri.contains("/Livewire/")
+}
+
 /// Whether the text after a `new` keyword continues it as `new class`.
 pub(crate) fn class_follows_new(after: &str) -> bool {
     if !after.starts_with(char::is_whitespace) {
@@ -363,13 +370,10 @@ impl Backend {
     /// never seen, a component class, or a change to where the roots and
     /// namespaces are does change it.
     pub(crate) fn refresh_blade_discovery(&self, uri: &str) {
-        // A component class is addressable the moment its file exists, and
-        // both conventions put those files under a `Components/` or
-        // `Livewire/` directory whatever root namespace maps them.
+        // A component class is addressable the moment its file exists.
         let structural = uri.contains("/config/view.php")
             || uri.contains("/config/livewire.php")
-            || uri.contains("/Components/")
-            || uri.contains("/Livewire/");
+            || is_component_class_uri(uri);
         if !structural {
             // Nothing built yet means nothing to drop, and a build under way
             // looks at the edit once it is done.
@@ -401,9 +405,19 @@ impl Backend {
         }
     }
 
-    fn forget_blade_discovery(&self) {
+    /// Drop the index when the file deleted at `uri` could have given it a
+    /// name.
+    pub(crate) fn forget_deleted_blade_source(&self, uri: &str) {
+        if uri.ends_with(".blade.php") || is_component_class_uri(uri) {
+            self.forget_blade_discovery();
+        }
+    }
+
+    pub(crate) fn forget_blade_discovery(&self) {
         let mut cache = self.laravel.string_key_cache.write();
         cache.blade_discovery.forget();
+        // Listed from the index.
+        cache.view_names.forget();
         // The block index is keyed by the very names that just changed.
         cache.blade_blocks.forget();
     }
