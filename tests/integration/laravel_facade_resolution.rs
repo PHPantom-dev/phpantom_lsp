@@ -9,8 +9,8 @@
 use crate::common::{
     BLADE_COMPONENT_COMPOSER, ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB,
     complete_labels_at_opened, complete_labels_at_opened_with_trigger, create_psr4_workspace,
-    definition_locations, goto_definition_at, open_document, open_php_at, position_after,
-    workspace_uri,
+    definition_locations, find_references, goto_definition_at, open_document, open_php_at,
+    position_after, workspace_uri,
 };
 
 const COMPOSER_JSON: &str = r#"{
@@ -291,6 +291,33 @@ class Svc {
     assert!(
         offers(&labels, "sharpen"),
         "the config/app.php alias should reach its class, got: {labels:?}"
+    );
+}
+
+/// The class an alias names lists the uses of the alias, whatever its name.
+#[tokio::test]
+async fn a_config_app_alias_is_a_reference_to_its_class() {
+    let mut files = base_files();
+    files.push((
+        "config/app.php",
+        "<?php\nreturn ['aliases' => ['Tools' => App\\Support\\Toolkit::class]];\n",
+    ));
+    let (backend, dir) = create_psr4_workspace(COMPOSER_JSON, &files);
+    let content = "<?php\n\\Tools::sharpen();\n";
+    let usage = open_php_at(&backend, &dir, "src/legacy.php", content).await;
+    let class = open_php_at(&backend, &dir, "src/Support/Toolkit.php", TOOLKIT_PHP).await;
+    let found = find_references(
+        &backend,
+        &class,
+        position_after(TOOLKIT_PHP, "class T"),
+        false,
+    )
+    .await;
+    assert!(
+        found
+            .iter()
+            .any(|l| l.uri == usage && l.range.start.line == 1),
+        "{found:?}"
     );
 }
 

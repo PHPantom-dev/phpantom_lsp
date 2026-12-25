@@ -64,6 +64,7 @@ pub(crate) const TEMPLATE_EXTENSION: &str = "phtml";
 pub(crate) const CLASS_LOAD_HOOKS: ClassLoadHooks = ClassLoadHooks {
     claim_name: |_, _| None,
     fallback: |_, _| None,
+    aliases: |_| Vec::new(),
     refine: |_, class| class,
     refine_generation: |_| 0,
 };

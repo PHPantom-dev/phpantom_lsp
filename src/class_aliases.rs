@@ -11,13 +11,13 @@
 //! records the class each alias names and replaces whatever the scan found
 //! there.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mago_syntax::cst::*;
 
 use crate::Backend;
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
-use crate::ci_map::CiMap;
+use crate::ci_map::{CiMap, fold};
 
 /// A `class_alias()` call: `alias` is made a name of `class`.  Both are
 /// fully qualified, without a leading `\`.
@@ -220,6 +220,91 @@ impl Backend {
         }
         self.static_writes.clear();
         self.diag.epoch.note_change();
+    }
+
+    /// Every other name the classes in `targets` go by, through
+    /// `class_alias()` or a framework's own alias table.  `targets` holds
+    /// case-folded names, and the aliases are returned as declared.
+    ///
+    /// Waits for the workspace index, which finds the aliases.
+    pub(crate) fn class_aliases_of(&self, targets: &HashSet<String>) -> Vec<String> {
+        self.ensure_workspace_index_ready_for_request();
+        self.read_discovered_aliases();
+
+        let framework = crate::resolution::framework_aliases(self);
+
+        let mut found: Vec<String> = Vec::new();
+        {
+            let index = self.symbols.class_aliases.read();
+            let mut names = targets.clone();
+            // An alias may name another alias, so go on until a pass adds
+            // nothing.
+            loop {
+                let before = found.len();
+                let declared = index
+                    .iter()
+                    .filter_map(|(alias, site)| Some((alias, site.class.as_deref()?)));
+                let given = framework
+                    .iter()
+                    .map(|a| (a.alias.as_str(), a.class.as_str()));
+                for (alias, class) in declared.chain(given) {
+                    if names.contains(fold(class).as_ref())
+                        && names.insert(fold(alias).into_owned())
+                    {
+                        found.push(alias.to_owned());
+                    }
+                }
+                if found.len() == before {
+                    break;
+                }
+            }
+        }
+        // A class declared under the name wins over the alias.
+        found.retain(|alias| {
+            self.find_or_load_class(alias)
+                .is_some_and(|class| targets.contains(fold(&class.fqn()).as_ref()))
+        });
+        found
+    }
+
+    /// Read the class each alias names in the files only a discovery scan
+    /// has seen, such as those of installed packages.
+    ///
+    /// Each file is read once: publishing leaves none of its aliases
+    /// without a class.
+    fn read_discovered_aliases(&self) {
+        let uris: Vec<String> = {
+            let index = self.symbols.class_aliases.read();
+            let unread: HashSet<&str> = index
+                .iter()
+                .filter(|(_, site)| site.class.is_none())
+                .map(|(_, site)| site.uri.as_str())
+                .collect();
+            unread.into_iter().map(str::to_owned).collect()
+        };
+        if uris.is_empty() {
+            return;
+        }
+        crate::parallel::map_indexed("class-aliases", uris.len(), |_, i| {
+            let uri = &uris[i];
+            match self.get_file_content_arc(uri) {
+                // The classes the file declares are not needed, so they are
+                // not kept.
+                Some(content) => {
+                    let aliases = crate::parser::with_parsed_program(
+                        &content,
+                        "class_aliases",
+                        |program, _| extract_class_aliases(program.statements.iter()),
+                    );
+                    self.publish_class_aliases(uri, aliases);
+                }
+                // An entry of a phar archive is only read by its parse.
+                None => {
+                    self.parse_and_cache_uri(uri);
+                }
+            }
+            None::<()>
+        });
     }
 }
 

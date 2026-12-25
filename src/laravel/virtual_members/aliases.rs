@@ -38,9 +38,11 @@ use mago_syntax::parser::parse_file_content;
 
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
+use crate::class_aliases::ClassAlias;
 use crate::names::OwnedResolvedNames;
 use crate::parser::{find_node, walk_nodes};
 use crate::types::{ClassInfo, FacadeAccessor};
+use crate::util::strip_fqn_prefix;
 
 /// FQN of the framework class that declares the core container aliases.
 const APPLICATION_FQN: &str = "Illuminate\\Foundation\\Application";
@@ -212,6 +214,18 @@ impl Backend {
             .get(name)
             .or_else(|| aliases.facade.get(name))?;
         self.find_or_load_class(fqn)
+    }
+
+    /// Every global facade alias, with the class it names.
+    pub(crate) fn facade_class_aliases(&self) -> Vec<ClassAlias> {
+        self.laravel_aliases()
+            .facade
+            .iter()
+            .map(|(alias, class)| ClassAlias {
+                alias: strip_fqn_prefix(alias).to_owned(),
+                class: strip_fqn_prefix(class).to_owned(),
+            })
+            .collect()
     }
 
     /// The concrete class FQN a container string alias (e.g. `'app'`, as

@@ -17,6 +17,7 @@ use crate::types::{ClassInfo, FacadeAccessor};
 pub(crate) const CLASS_LOAD_HOOKS: ClassLoadHooks = ClassLoadHooks {
     claim_name: claim_laravel_name,
     fallback: laravel_fallback,
+    aliases: Backend::facade_class_aliases,
     refine: refine_laravel_class,
     refine_generation: laravel_refine_generation,
 };

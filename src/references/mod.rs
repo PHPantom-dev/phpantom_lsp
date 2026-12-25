@@ -489,17 +489,30 @@ pub(crate) fn sort_locations_for_references(locations: &mut Vec<Location>) {
     });
 }
 
-/// Check whether a resolved class name is the target FQN, or the target's
-/// [global alias](Backend::global_alias_of) when its uses count too.
+/// Check whether a resolved class name is the target FQN, or one of the
+/// target's [aliases](Backend::class_aliases_of) when their uses count too.
 ///
 /// PHP resolves class names case-insensitively, so `WIDGET` and `Widget`
 /// are the same class and the comparisons here fold case.
-pub(super) fn class_names_match(resolved: &str, target: &str, alias: Option<&str>) -> bool {
+pub(super) fn class_names_match(resolved: &str, target: &str, aliases: &[String]) -> bool {
     resolved.eq_ignore_ascii_case(target)
-        || alias.is_some_and(|alias| resolved.eq_ignore_ascii_case(alias))
+        || aliases
+            .iter()
+            .any(|alias| resolved.eq_ignore_ascii_case(alias))
 }
 
-pub(super) fn class_candidate_keys(target: &str, target_short: &str) -> Vec<ReferenceIndexKey> {
+/// The keys of the files that name `target` or one of its `aliases`.
+pub(super) fn aliased_class_candidate_keys(
+    target: &str,
+    aliases: &[String],
+) -> Vec<ReferenceIndexKey> {
+    std::iter::once(target)
+        .chain(aliases.iter().map(String::as_str))
+        .flat_map(|name| class_candidate_keys(name, crate::util::short_name(name)))
+        .collect()
+}
+
+fn class_candidate_keys(target: &str, target_short: &str) -> Vec<ReferenceIndexKey> {
     symbol_candidate_names(target, target_short)
         .into_iter()
         .map(ReferenceIndexKey::class_owned)

@@ -2,9 +2,9 @@
 //! feature: completion, hover, go-to-definition, references and diagnostics.
 
 use crate::common::{
-    apply_edits, complete_at, complete_labels_at, create_test_backend, edits_for_uri,
-    find_references, goto_definition_at, hover_text_at, open_php, rename, rename_result,
-    write_file_at,
+    apply_edits, complete_at, complete_labels_at, create_initialized_psr4_workspace,
+    create_test_backend, edits_for_uri, file_uri, find_references, goto_definition_at,
+    hover_text_at, open_php, rename, rename_result, write_file_at,
 };
 use std::path::Path;
 use tower_lsp_server::LanguageServer;
@@ -181,6 +181,98 @@ async fn an_alias_with_the_short_name_of_its_class_is_a_reference_and_is_not_ren
     assert_eq!(
         apply_edits(declaration, &edits_for_uri(&edit, &class)),
         "<?php\nnamespace App;\nclass Sale {}\nclass_alias(Sale::class, 'Order');\n"
+    );
+}
+
+/// An alias may be in a namespace, name another alias, or be declared in
+/// another file than the class. One that a class of the same name takes over
+/// is not a name of the aliased class.
+#[tokio::test]
+async fn every_alias_of_a_class_is_a_reference_to_it_and_its_constructor() {
+    let backend = create_test_backend();
+    let class = Uri::parse("file:///src/Order.php").unwrap();
+    let declaration = concat!(
+        "<?php\n",                                // 0
+        "namespace App;\n",                       // 1
+        "class Order {\n",                        // 2
+        "    public function __construct() {}\n", // 3
+        "}\n",                                    // 4
+        "class_alias(Order::class, 'Order');\n",  // 5
+        "class Rush extends Order {}\n",          // 6
+    );
+    let compat = Uri::parse("file:///compat.php").unwrap();
+    let aliases = concat!(
+        "<?php\n",
+        "class_alias('App\\Order', 'Sale');\n",
+        "class_alias('Sale', 'Legacy\\Purchase');\n",
+        "class_alias('App\\Order', 'Taken');\n",
+        "class_alias('App\\Rush', 'Hurry');\n",
+        "class Taken {}\n",
+    );
+    let shop = Uri::parse("file:///shop.php").unwrap();
+    let usage = concat!(
+        "<?php\n",                        // 0
+        "namespace Shop;\n",              // 1
+        "use Legacy\\Purchase as Buy;\n", // 2
+        "new \\Sale();\n",                // 3
+        "new \\SALE();\n",                // 4
+        "new Buy();\n",                   // 5
+        "new \\Order();\n",               // 6
+        "new \\Taken();\n",               // 7
+        "new Sale();\n",                  // 8
+        "new \\Hurry();\n",               // 9
+    );
+    open_php(&backend, &class, declaration).await;
+    open_php(&backend, &compat, aliases).await;
+    open_php(&backend, &shop, usage).await;
+
+    let in_shop = async |position| -> Vec<u32> {
+        find_references(&backend, &class, position, false)
+            .await
+            .iter()
+            .filter(|found| found.uri == shop)
+            .map(|found| found.range.start.line)
+            .collect()
+    };
+    assert_eq!(in_shop(Position::new(2, 6)).await, [2, 3, 4, 5, 6]);
+    assert_eq!(in_shop(Position::new(3, 21)).await, [3, 4, 5, 6, 9]);
+
+    let edit = rename(&backend, &class, 2, 6, "Ticket").await.unwrap();
+    assert!(edits_for_uri(&edit, &shop).is_empty());
+}
+
+/// Discovery only finds the names an unopened file declares, so the search
+/// reads which class each one names.
+#[tokio::test]
+async fn an_alias_an_installed_package_declares_is_a_reference() {
+    let (backend, dir, class) = create_initialized_psr4_workspace(
+        r#"{"require": {"acme/compat": "*"}, "autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            ("src/Order.php", "<?php\nnamespace App;\nclass Order {}\n"),
+            ("src/Shop.php", "<?php\nnamespace App;\nnew \\Sale();\n"),
+            (
+                "vendor/composer/installed.json",
+                r#"{"packages": [{
+                    "name": "acme/compat",
+                    "install-path": "../acme/compat",
+                    "autoload": {"files": ["aliases.php"]}
+                }]}"#,
+            ),
+            (
+                "vendor/acme/compat/aliases.php",
+                "<?php\nclass_alias('App\\Order', 'Sale');\n",
+            ),
+        ],
+        "src/Order.php",
+    )
+    .await;
+    let shop = Uri::parse(&file_uri(&dir.path().join("src/Shop.php"))).unwrap();
+    let found = find_references(&backend, &class, Position::new(2, 6), false).await;
+    assert!(
+        found
+            .iter()
+            .any(|l| l.uri == shop && l.range.start.line == 2),
+        "{found:?}"
     );
 }
 
