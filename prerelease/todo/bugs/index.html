@@ -1061,6 +1061,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1178-closing-a-package-file-during-a-find-references-drops-its-matches" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1178. Closing a package file during a Find References drops its matches
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1729,6 +1746,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1178-closing-a-package-file-during-a-find-references-drops-its-matches" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1178. Closing a package file during a Find References drops its matches
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1839,7 +1873,17 @@ trait, is then published after the drop, and nothing drops it again.</p>
 <p><strong>Fix:</strong> confirm which of the two is published late, then discard a
 result that was started before the drop.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1178-closing-a-package-file-during-a-find-references-drops-its-matches">B1178. Closing a package file during a Find References drops its matches<a class="headerlink" href="#b1178-closing-a-package-file-during-a-find-references-drops-its-matches" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>A search in the installed packages reads an open package file from its
+published state: the symbol map first, and the namespace, imports and
+resolved names when the scan reaches the file. Closing it in the editor in
+between runs <code>forget_closed_file</code>, which removes that state, so the search
+finds none of the file's references. Repeating the search is right again.
+Found by reading the code, not reproduced.</p>
+<p><strong>Fix:</strong> when a library file is closed while a package search runs, leave its
+state published as it is on disk and add the file to <code>PackageParses</code>, so the
+last search lets go of it.</p>
 
 
 
