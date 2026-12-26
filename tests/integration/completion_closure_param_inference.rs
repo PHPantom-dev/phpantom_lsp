@@ -2823,3 +2823,146 @@ async fn test_method_callable_param_inference_via_named_args_out_of_order() {
         names,
     );
 }
+
+/// Completes at the `<>` marker in `src` and returns the method names.
+async fn methods_at_marker(src: &str) -> Vec<String> {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test/parent_closure.php").unwrap();
+    let offset = src.find("<>").expect("a cursor marker");
+    let text = src.replacen("<>", "", 1);
+    let position = crate::common::offset_position(&text, offset);
+    let items = complete_at(&backend, &uri, &text, position.line, position.character).await;
+    method_names(&items).into_iter().map(String::from).collect()
+}
+
+/// A closure passed to `parent::method()` reads the parent's template as
+/// the argument `@extends` gives it.
+#[tokio::test]
+async fn test_parent_call_closure_param_uses_extends_argument() {
+    let names = methods_at_marker(
+        r#"<?php
+class Model { public function exists(): bool { return true; } }
+/** @template TValue */
+class Base {
+    /** @param callable(TValue): bool $test */
+    public function only($test): bool { return true; }
+}
+/**
+ * @template TModel of Model
+ * @extends Base<TModel>
+ */
+class Items extends Base {
+    public function check(): bool {
+        return parent::only(fn ($model) => $model-><>);
+    }
+}
+"#,
+    )
+    .await;
+    assert_eq!(names, ["exists"]);
+}
+
+/// The child's templates may carry the parent's names in another order, so
+/// the arguments are substituted once.
+#[tokio::test]
+async fn test_parent_call_closure_param_with_swapped_template_names() {
+    let names = methods_at_marker(
+        r#"<?php
+class Cat { public function meow(): void {} }
+class Dog { public function bark(): void {} }
+/**
+ * @template A
+ * @template B
+ */
+class Base {
+    /** @param callable(A, B): void $test */
+    public function each($test): void {}
+}
+/**
+ * @template A of Cat
+ * @template B of Dog
+ * @extends Base<B, A>
+ */
+class Swapped extends Base {
+    public function check(): void {
+        parent::each(function ($first, $second) { $first-><>; });
+    }
+}
+"#,
+    )
+    .await;
+    assert_eq!(names, ["bark"]);
+}
+
+/// Inside a trait, `parent::` is the parent of the class using it.
+#[tokio::test]
+async fn test_parent_call_closure_param_inside_trait() {
+    let names = methods_at_marker(
+        r#"<?php
+class Dog { public function bark(): void {} }
+/** @template T */
+class Base {
+    /** @param callable(T): void $test */
+    public function each($test): void {}
+}
+/** @extends Base<Dog> */
+class Dogs extends Base { use Walks; }
+trait Walks {
+    public function walk(): void {
+        parent::each(function ($dog) { $dog-><>; });
+    }
+}
+"#,
+    )
+    .await;
+    assert_eq!(names, ["bark"]);
+}
+
+/// `parent::` forwards late static binding, so a `callable(static)` is
+/// handed the class the call is made from.
+#[tokio::test]
+async fn test_parent_call_closure_param_static_is_the_calling_class() {
+    let names = methods_at_marker(
+        r#"<?php
+class Base {
+    /** @param callable(static): void $test */
+    public function tap($test): void {}
+}
+class Child extends Base {
+    public function own(): void {
+        parent::tap(function ($self) { $self-><>; });
+    }
+}
+"#,
+    )
+    .await;
+    assert!(names.iter().any(|name| name == "own"), "got: {names:?}");
+}
+
+/// A method template bound from an earlier closure of the same `parent::`
+/// call follows what that closure's own parameter was typed as.
+#[tokio::test]
+async fn test_parent_call_method_template_bound_from_earlier_closure() {
+    let names = methods_at_marker(
+        r#"<?php
+class Dog { public function bark(): void {} }
+/** @template T */
+class Base {
+    /**
+     * @template R
+     * @param callable(T): R $map
+     * @param callable(R): void $then
+     */
+    public function map($map, $then): void {}
+}
+/** @extends Base<Dog> */
+class Dogs extends Base {
+    public function check(): void {
+        parent::map(fn ($dog) => $dog, function ($mapped) { $mapped-><>; });
+    }
+}
+"#,
+    )
+    .await;
+    assert_eq!(names, ["bark"]);
+}

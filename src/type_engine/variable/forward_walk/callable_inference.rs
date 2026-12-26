@@ -633,34 +633,43 @@ pub(crate) fn infer_callable_params_from_static_receiver_fw(
         Some(scope.proofs()),
     );
     let rctx = var_ctx.as_resolution_ctx();
+    let callback = StaticCallback {
+        class_expr,
+        method_name,
+        arg_idx,
+        argument_list,
+    };
     super::super::closure_resolution::resolve_static_receiver_classes(class_expr, &rctx)
         .iter()
-        .map(|owner| {
-            callable_params_on_static_owner(
-                owner,
-                method_name,
-                arg_idx,
-                argument_list,
-                scope,
-                &rctx,
-                ctx,
-            )
-        })
+        .map(|owner| callable_params_on_static_owner(owner, &callback, scope, &rctx, ctx))
         .find(|params| !params.is_empty())
         .unwrap_or_default()
+}
+
+/// A closure passed at position `arg_idx` to the static method call
+/// `class_expr::method_name(argument_list)`.
+struct StaticCallback<'a, 'b> {
+    class_expr: &'a Expression<'b>,
+    method_name: &'a str,
+    arg_idx: usize,
+    argument_list: &'a ArgumentList<'b>,
 }
 
 /// [`infer_callable_params_from_static_receiver_fw`] for `owner`, one of
 /// the classes the static call's receiver names.
 fn callable_params_on_static_owner(
     owner: &Arc<ClassInfo>,
-    method_name: &str,
-    arg_idx: usize,
-    argument_list: &ArgumentList<'_>,
+    callback: &StaticCallback<'_, '_>,
     scope: &ScopeState,
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<PhpType> {
+    let &StaticCallback {
+        class_expr,
+        method_name,
+        arg_idx,
+        argument_list,
+    } = callback;
     let private_owner = ctx
         .private_member_owner(owner, AccessedMember::method(method_name, true))
         .and_then(|private| private.class_info);
@@ -680,44 +689,76 @@ fn callable_params_on_static_owner(
         return override_params;
     }
 
-    let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
-        owner,
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
-    );
+    // `parent::each()` (or `Foo::each()` written out) from inside a class
+    // that `@extends Foo<Dog>` hands the closure the `Dog` the child bound,
+    // just as `$this->each()` does.  Inside a trait the call is made from
+    // the class using it.
+    let host = ctx.file.trait_host(ctx.current_class);
+    let caller = host.as_deref().unwrap_or(ctx.current_class);
+    let extends_args = (!owner.template_params.is_empty())
+        .then(|| crate::inheritance::extends_type_args(caller, owner))
+        .flatten();
+
+    let (resolved, receiver_type, template_subs) = match extends_args {
+        // The arguments are applied to the whole class here.  Substituting
+        // them again would swap the names of a child declaring
+        // `@extends Foo<B, A>` over templates `A` and `B` back.
+        Some(args) => (
+            crate::virtual_members::resolve_class_fully_with_type_args(
+                owner,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+                &args,
+            ),
+            PhpType::generic_atom(owner.fqn(), args),
+            HashMap::new(),
+        ),
+        None => {
+            // Build a template substitution map from the owner class.
+            // When the owner is a generic class (e.g. `Builder<Customer>`
+            // via `@extends`), reconstruct its full generic type and pair
+            // the args with the class's @template params so that callable
+            // params like `Closure(Collection<int, TModel>)` become
+            // `Closure(Collection<int, Customer>)`.
+            let receiver_type = super::super::closure_resolution::build_receiver_self_type(
+                owner,
+                ctx.file.class_loader,
+            );
+            let template_subs = match receiver_type.kind() {
+                TypeKind::Generic(g) if !g.args.is_empty() => {
+                    crate::inheritance::build_generic_subs(owner, &g.args)
+                }
+                _ => HashMap::new(),
+            };
+            let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
+                owner,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            (resolved, receiver_type, template_subs)
+        }
+    };
     let params =
         find_callable_params_on_method_fw(&resolved, method_name, arg_idx, argument_list, ctx);
-
-    // Build a template substitution map from the owner class.
-    // When the owner is a generic class (e.g. `Builder<Customer>`
-    // via `@extends`), reconstruct its full generic type and pair
-    // the args with the class's @template params so that callable
-    // params like `Closure(Collection<int, TModel>)` become
-    // `Closure(Collection<int, Customer>)`.
-    let receiver_type =
-        super::super::closure_resolution::build_receiver_self_type(owner, ctx.file.class_loader);
-    let template_subs = if let TypeKind::Generic(g) = receiver_type.kind()
-        && !g.args.is_empty()
-        && !owner.template_params.is_empty()
-    {
-        crate::inheritance::build_generic_subs(owner, &g.args)
-    } else {
-        HashMap::new()
-    };
-
     let params = substitute_call_templates(
         params,
         template_subs,
-        Some(owner),
+        Some(&resolved),
         method_name,
         argument_list,
         rctx,
         ctx,
     );
 
+    // `parent::` forwards late static binding, so `static` is the class the
+    // call is made from while `self` stays the parent.
+    let forwarded_from = matches!(class_expr, Expression::Parent(_)).then(|| caller.fqn());
     let params = params
         .into_iter()
-        .map(|p| p.replace_self_with_type(&receiver_type))
+        .map(|p| match &forwarded_from {
+            Some(called) => p.replace_self_forwarded(&receiver_type, called),
+            None => p.replace_self_with_type(&receiver_type),
+        })
         .collect();
     handed_to_callback(params, ctx)
 }

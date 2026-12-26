@@ -1220,6 +1220,13 @@ impl PhpType {
         self.replace_self_inner(&PhpType::named(atom(self_class)), lsb)
     }
 
+    /// Like [`replace_self_bound`](Self::replace_self_bound), but with the
+    /// class `self` names as a full type, so `self` keeps the arguments a
+    /// `parent::` call reads from the child's `@extends`.
+    pub fn replace_self_forwarded(&self, self_type: &PhpType, lsb_class: &str) -> PhpType {
+        self.replace_self_inner(self_type, LsbBinding::Over(lsb_class))
+    }
+
     /// Like [`replace_self_bound`](Self::replace_self_bound) with no
     /// `lsb_class`, for a call on a receiver typed `self_class`: `static`
     /// collapses to that class, but a `static::NAME` constant is read as one

@@ -57,32 +57,7 @@ No outstanding items.
 
 ## Templates
 
-### B1192. A closure passed to `parent::method()` gets the parent's bare template
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @template TValue */
-class Base {
-    /** @param callable(TValue): bool $test */
-    public function only($test): bool { return true; }
-}
-/**
- * @template TModel of Model
- * @extends Base<TModel>
- */
-class Items extends Base {
-    public function check(): bool {
-        $this->only(fn ($model) => $model->exists());         // TModel of Model
-        return parent::only(fn ($model) => $model->exists()); // TValue
-    }
-}
-```
-
-Through `$this->` the closure parameter reads the argument `@extends` gives.
-Through `parent::` it stays `TValue`, so members do not complete and the call
-is reported as "Cannot check method exists(), because type TValue could not be
-resolved". Laravel's own `Eloquent\Collection::contains()` is written this way.
+No outstanding items.
 
 ## Framework names in strings
 
