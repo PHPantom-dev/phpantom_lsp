@@ -1041,6 +1041,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1182. A name that does not say its kind counts for every member of that name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1183-renaming-a-method-misses-an-unqualified-see-total" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1183. Renaming a method misses an unqualified <code>{@see total()}</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1184-a-see-target-followed-by-punctuation-names-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1184. A <code>@see</code> target followed by punctuation names nothing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1692,6 +1725,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1182. A name that does not say its kind counts for every member of that name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1183-renaming-a-method-misses-an-unqualified-see-total" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1183. Renaming a method misses an unqualified <code>{@see total()}</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1184-a-see-target-followed-by-punctuation-names-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1184. A <code>@see</code> target followed by punctuation names nothing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1786,6 +1852,30 @@ and <code>typed_string_argument()</code> should find the parameter by that name.
 The strategies that read <code>arg_index</code> themselves need the name mapped to
 a position as well, or a named argument would be read as the parameter
 at the position it is written in.</p>
+<h3 id="b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name">B1182. A name that does not say its kind counts for every member of that name<a class="headerlink" href="#b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p>Where a class has a property, a method or a constant of the same name, a
+bare <code>@see Order::total</code>, <code>@covers Order::total</code> or
+<code>#[CoversMethod(Order::class, 'total')]</code> is a reference to all of them
+(<code>MemberRefKind::Either</code>), though go-to-definition and hover pick one.
+Renaming the property <code>$total</code> therefore rewrites the attribute, which can
+only mean the method (a hook is spelled <code>$total::get</code>), and a rename
+started on the bare name renames every member of that name at once.</p>
+<p>Settle an <code>Either</code> access to the one member go-to-definition picks before
+the search compares kinds, and take a coverage attribute's name without a
+<code>$</code> as a method.</p>
+<h3 id="b1183-renaming-a-method-misses-an-unqualified-see-total">B1183. Renaming a method misses an unqualified <code>{@see total()}</code><a class="headerlink" href="#b1183-renaming-a-method-misses-an-unqualified-see-total" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>A bare <code>name()</code> in a <code>@see</code> tag goes to the method of the documented class
+in go-to-definition and hover, but it is recorded as a <code>FunctionCall</code>, so
+Find References on the method does not list it and renaming the method
+leaves the comment naming a method that is gone. A rename started on the
+comment changes only the comment.</p>
+<h3 id="b1184-a-see-target-followed-by-punctuation-names-nothing">B1184. A <code>@see</code> target followed by punctuation names nothing<a class="headerlink" href="#b1184-a-see-target-followed-by-punctuation-names-nothing" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>@see Order::total().</code> in a docblock keeps the full stop as part of the
+name (<code>emit_see_tag_symbol</code> in <code>src/symbol_map/docblock.rs</code>), so nothing
+resolves on it and a rename misses it.</p>
 
 
 
