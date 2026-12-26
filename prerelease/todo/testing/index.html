@@ -1483,6 +1483,10 @@ its members, which is what the property holds. Do the same when a
 docblock type is resolved. Inside the method that assigns the mock the
 assignment already narrows it, so the reports are on the other test
 methods.</p>
+<p>A property typed natively as well, <code>/** @var Product|MockObject */</code> on
+<code>private MockObject $product</code>, loses <code>Product</code> altogether: <code>Product</code> is
+not a <code>MockObject</code>, so <code>resolve_effective_type_typed</code> keeps the native
+type. Read as an intersection, the docblock refines it.</p>
 <p>PHPStan's Mockery extension reads <code>MockInterface|Foo</code> the same way. The
 ported fixtures mark both with this item's gap:
 <code>tests/phpstan_phpunit/data/PHPUnit/mock-object-type-node.php</code> and the
