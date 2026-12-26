@@ -212,6 +212,7 @@ impl FieldSlot {
         crate::Backend {
             state,
             request_progress: None,
+            read_laravel_tables: std::sync::atomic::AtomicBool::new(false),
         }
         .drupal_field_index()
     }

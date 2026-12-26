@@ -1190,6 +1190,16 @@ When resolving a standalone function call (e.g. `app()`, `date_create()`), the l
 
 This ensures that user-defined overrides or polyfills always win over stubs.
 
+## Requests During Startup
+
+Editors send requests the moment the handshake ends and do not repeat the ones that answer empty, so a request waits for what it needs. `WorkspaceIndexState` holds three gates, each closed at the start of `initialized` and opened by dropping its `StartupGuard`:
+
+- `discovered`: the class index. Every request that resolves a symbol waits for it.
+- `templates_indexed`: what the Laravel service providers register, and the Blade index. Built by `build_template_index` as soon as the class index is ready, beside the slower macro and schema work.
+- `templates_inferred`: the background index has parsed the workspace and re-inferred the templates' scopes.
+
+`run_indexed_request` in `src/server.rs` decides what to wait for. A request against a Blade template waits for `templates_indexed`, and one that finds nothing runs again once `templates_inferred` opens. Any other request runs straight away, and runs again once `templates_indexed` opens only if it read a Laravel string-key table too early (`Backend::read_laravel_tables`). A new handler that resolves names should go through it or one of the `wait_for_*` helpers.
+
 ## Go-to-Implementation: `find_implementors`
 
 When the user invokes go-to-implementation on an interface or abstract class, PHPantom scans for concrete classes that implement or extend it. When invoked on a method definition in a concrete class, it performs a reverse jump to the interface or abstract method that declares the prototype. The forward scan runs five phases, each progressively wider:

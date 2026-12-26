@@ -236,6 +236,7 @@ impl Backend {
         Self {
             state: Arc::new(state),
             request_progress: None,
+            read_laravel_tables: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -371,6 +372,7 @@ impl Backend {
         Self {
             state: Arc::clone(&self.state),
             request_progress: None,
+            read_laravel_tables: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }

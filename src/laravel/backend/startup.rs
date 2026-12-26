@@ -7,6 +7,7 @@ use std::path::Path;
 use tower_lsp_server::gen_lsp_types::MessageType;
 
 use crate::Backend;
+use crate::backend::StartupGuard;
 use crate::progress::ScanProgress;
 use crate::server::{run_background_pass, run_blocking_cancel_safe};
 
@@ -81,27 +82,30 @@ impl Backend {
         }
     }
 
-    /// Scan project source for the remaining Laravel indexes, once the
-    /// workspace is indexed.  The macros were scanned by
-    /// [`Backend::run_laravel_startup`], before the schema index load, so
-    /// `Blueprint` macro columns are present from the first load.
-    pub(crate) async fn build_laravel_indexes(&self) {
+    /// Read what the service providers register and build the Blade index
+    /// on it, then let the requests that need either proceed by dropping
+    /// `indexing`.
+    ///
+    /// Needs only the class index, so it runs beside
+    /// [`Self::run_laravel_startup`] rather than after it: requests against
+    /// a template wait for this.
+    pub(crate) async fn build_template_index(&self, indexing: StartupGuard) {
         if !self.resolved_class_cache.read().is_laravel_enabled() {
             return;
         }
         // Each of these parses the project's provider and Blade files, so
         // they run on the blocking pool: `initialized` is a notification
         // and tower-lsp cannot dispatch anything else while it runs.
-        let index_backend = self.clone_for_blocking();
-        let discovered = run_background_pass("build_laravel_indexes", move || {
-            index_backend.build_laravel_provider_indexes();
-            index_backend.build_laravel_command_index();
-            index_backend.load_laravel_pivot_sources();
-
-            // Build the Blade index now that the view roots and component
-            // namespaces providers register are known, so the first
-            // view-name completion in a template does not pay for the walk.
-            let discovery = index_backend.blade_discovery();
+        let backend = self.clone_for_blocking();
+        let discovered = run_blocking_cancel_safe("build_template_index", move || {
+            let _indexing = indexing;
+            // A file opened before the class index was complete can have
+            // recorded a provider's class as missing.
+            backend.clear_not_found_caches();
+            backend.build_laravel_provider_indexes();
+            let discovery = backend.blade_discovery();
+            // The templates lowered before now were lowered without either.
+            backend.refresh_blade_injected_vars();
             (
                 discovery.views.len(),
                 discovery.components.len(),
@@ -117,6 +121,21 @@ impl Backend {
                 livewire,
             );
         }
+    }
+
+    /// Scan project source for the remaining Laravel indexes, once the
+    /// workspace is indexed: the Artisan commands and the pivot sources,
+    /// which no request at startup waits for.
+    pub(crate) async fn build_laravel_indexes(&self) {
+        if !self.resolved_class_cache.read().is_laravel_enabled() {
+            return;
+        }
+        let index_backend = self.clone_for_blocking();
+        run_background_pass("build_laravel_indexes", move || {
+            index_backend.build_laravel_command_index();
+            index_backend.load_laravel_pivot_sources();
+        })
+        .await;
     }
 
     /// Record whether the project is a Laravel application, which turns

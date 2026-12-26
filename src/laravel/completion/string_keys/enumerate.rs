@@ -6,6 +6,7 @@
 //! that feeds them changes.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::Backend;
 use crate::laravel::backend::{KeyTable, LaravelStringKeyCache};
@@ -53,6 +54,11 @@ impl Backend {
         settle: impl Fn(&T, &str),
         build: impl FnOnce() -> T,
     ) -> T {
+        // Loaded first: the workers of one pass share the flag, and a store
+        // each would have them contend for it.
+        if !self.read_laravel_tables.load(Ordering::Relaxed) {
+            self.read_laravel_tables.store(true, Ordering::Relaxed);
+        }
         let cache = &self.laravel.string_key_cache;
         if let Some(cached) = table(&cache.read()).get() {
             return cached.clone();

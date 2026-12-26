@@ -124,6 +124,14 @@ where
     });
 }
 
+/// Wait until a startup gate of
+/// [`WorkspaceIndexState`](crate::backend::WorkspaceIndexState) is open.
+async fn wait_for_gate(gate: &tokio::sync::watch::Sender<bool>) {
+    // An error means the sender is gone, which happens only with the
+    // backend itself.
+    let _ = gate.subscribe().wait_for(|open| *open).await;
+}
+
 impl Backend {
     /// Whether `uri` is a resource document (a Twig template, a YAML or XML
     /// file), which the client serves with another extension.  PHPantom
@@ -136,6 +144,90 @@ impl Backend {
         self.is_resource_uri(uri.as_str())
     }
 
+    /// Wait until the `initialized` handshake has built the class index.
+    ///
+    /// Every request that resolves a symbol calls this first: vendor
+    /// classes are found only through that index, so a request answered
+    /// before it is built finds nothing and answers empty.
+    async fn wait_for_discovery(&self) {
+        wait_for_gate(&self.workspace_index.discovered).await;
+    }
+
+    /// [`Self::wait_for_discovery`], and until what the project's service
+    /// providers register and the Blade index are in place too.
+    async fn wait_for_template_index(&self) {
+        self.wait_for_discovery().await;
+        wait_for_gate(&self.workspace_index.templates_indexed).await;
+    }
+
+    /// Wait for the indexes a request about `uri` always needs: the class
+    /// index, and for a template the Blade index, since the view names and
+    /// components in it decide the PHP it is read as.
+    async fn wait_for_indexes(&self, uri: &str) {
+        if self.is_blade_file(uri) {
+            self.wait_for_template_index().await;
+        } else {
+            self.wait_for_discovery().await;
+        }
+    }
+
+    /// Run a request about `uri` on the blocking pool, once the indexes it
+    /// needs are in place.
+    ///
+    /// The editor does not ask again for an answer that came too early, so
+    /// one the rest of startup would change is worked out a second time
+    /// once that is done.  Any other request is answered straight away:
+    ///
+    /// - Outside a template, only one that read a Laravel string-key table
+    ///   (a view name, a config key) before the tables were complete.
+    /// - In a template, only one that found nothing (`is_empty`): what
+    ///   `$this` is there can depend on a class the background index has
+    ///   yet to parse.
+    ///
+    /// `None` only if `body` panicked.
+    async fn run_indexed_request<R, F>(
+        &self,
+        name: &'static str,
+        uri: &str,
+        is_empty: impl FnOnce(&R) -> bool,
+        body: F,
+    ) -> Option<R>
+    where
+        R: Send + 'static,
+        F: Fn(&Backend) -> R + Send + 'static,
+    {
+        self.wait_for_indexes(uri).await;
+        let is_template = self.is_blade_file(uri);
+        let gate = if is_template {
+            &self.workspace_index.templates_inferred
+        } else {
+            &self.workspace_index.templates_indexed
+        };
+        // Read before the work starts: the gate may open while it runs.
+        let early = !*gate.borrow();
+
+        let backend = self.clone_for_blocking();
+        let (answer, read_tables, body) = run_blocking_cancel_safe(name, move || {
+            let answer = body(&backend);
+            let read_tables = backend.read_laravel_tables.load(Ordering::Relaxed);
+            (answer, read_tables, body)
+        })
+        .await?;
+        let incomplete = early
+            && if is_template {
+                is_empty(&answer)
+            } else {
+                read_tables
+            };
+        if !incomplete {
+            return Some(answer);
+        }
+
+        wait_for_gate(gate).await;
+        let backend = self.clone_for_blocking();
+        run_blocking_cancel_safe(name, move || body(&backend)).await
+    }
+
     /// Run a position-based request handler on the blocking pool.
     ///
     /// Wires up the `Backend` clone, URI clone, and cancel-safe dispatch
@@ -144,19 +236,8 @@ impl Backend {
     /// progress-token wrapping. `body` receives the cloned backend, the
     /// URI, and the position, and is responsible for calling
     /// [`Backend::handle_with_position`] itself (some handlers run
-    /// Blade-specific checks first).
-    /// Wait until the `initialized` handshake has built the class index.
-    ///
-    /// Every request that resolves a symbol calls this first: vendor
-    /// classes are found only through that index, so a request answered
-    /// before it is built finds nothing and answers empty.
-    async fn wait_for_discovery(&self) {
-        let mut discovered = self.workspace_index.discovered.subscribe();
-        // An error means the sender is gone, which happens only with the
-        // backend itself.
-        let _ = discovered.wait_for(|done| *done).await;
-    }
-
+    /// Blade-specific checks first). It can run twice, see
+    /// [`Self::run_indexed_request`].
     async fn run_position_request<T, F>(
         &self,
         name: &'static str,
@@ -166,14 +247,17 @@ impl Backend {
     ) -> Result<Option<T>>
     where
         T: Send + 'static,
-        F: FnOnce(&Backend, &str, Position) -> Result<Option<T>> + Send + 'static,
+        F: Fn(&Backend, &str, Position) -> Result<Option<T>> + Send + 'static,
     {
-        self.wait_for_discovery().await;
-        let backend = self.clone_for_blocking();
         let uri_clone = uri.clone();
-        run_blocking_cancel_safe(name, move || body(&backend, &uri_clone, position))
-            .await
-            .unwrap_or(Ok(None))
+        self.run_indexed_request(
+            name,
+            &uri,
+            |answer| matches!(answer, Ok(None)),
+            move |backend| body(backend, &uri_clone, position),
+        )
+        .await
+        .unwrap_or(Ok(None))
     }
 
     /// Answer `phpantom.symbolReference`: the reference of the symbol at
@@ -598,6 +682,7 @@ impl LanguageServer for Backend {
             .uri
             .to_string();
         let position = params.text_document_position_params.position;
+        self.wait_for_indexes(&uri).await;
         self.run_with_progress(
             "goto_implementation",
             "Go to Implementation",
@@ -713,7 +798,12 @@ impl LanguageServer for Backend {
     }
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
-        self.wait_for_discovery().await;
+        let uri = params
+            .text_document_position_params
+            .text_document
+            .uri
+            .to_string();
+        self.wait_for_indexes(&uri).await;
         let started = std::time::Instant::now();
 
         // Run the (CPU-bound) resolution on a blocking thread so it does not
@@ -722,18 +812,23 @@ impl LanguageServer for Backend {
         // lens, …); keeping completion off the async runtime lets those — and
         // the cancellations that supersede stale completions — make progress
         // instead of queueing behind a synchronous resolution.
-        let backend = self.clone_for_blocking();
-        let result =
-            run_blocking_cancel_safe("completion", move || backend.handle_completion(params))
-                .await
-                .unwrap_or(Ok(None));
-
-        let elapsed = started.elapsed();
-        let item_count = match &result {
+        let count_items = |result: &Result<Option<CompletionResponse>>| match result {
             Ok(Some(CompletionResponse::CompletionItemList(items))) => items.len(),
             Ok(Some(CompletionResponse::CompletionList(list))) => list.items.len(),
             _ => 0,
         };
+        let result = self
+            .run_indexed_request(
+                "completion",
+                &uri,
+                |result: &Result<_>| result.is_ok() && count_items(result) == 0,
+                move |backend| backend.handle_completion(params.clone()),
+            )
+            .await
+            .unwrap_or(Ok(None));
+
+        let elapsed = started.elapsed();
+        let item_count = count_items(&result);
         tracing::debug!(
             target: "performance",
             "PHPantom: completion took {:?}, returned {} items",
@@ -767,6 +862,8 @@ impl LanguageServer for Backend {
             .to_string();
         let position = params.text_document_position_params.position;
         let include_declaration = params.context.include_declaration;
+        // A view or component is referenced by the names the index gives it.
+        self.wait_for_template_index().await;
         self.run_with_progress(
             "find_references",
             "Find References",
@@ -797,24 +894,29 @@ impl LanguageServer for Backend {
     ) -> Result<Option<Vec<CodeActionResponse>>> {
         let uri = params.text_document.uri.to_string();
 
-        self.wait_for_discovery().await;
-        let backend = self.clone_for_blocking();
         let uri_clone = uri.clone();
-        run_blocking_cancel_safe("code_action", move || {
-            // Organizing imports on save is asked once, right behind the
-            // last edit, and has to see it.  A menu asks again.
-            if crate::code_actions::asks_to_organize_imports(&params) {
-                backend.parse_pending_edit(&uri_clone);
-            }
-            backend.handle_with_uri("code_action", &uri_clone, |content| {
-                let actions = backend.handle_code_action(&uri_clone, content, &params);
-                if actions.is_empty() {
-                    None
-                } else {
-                    Some(actions)
+        // A menu without an action is an answer, not a sign of a template
+        // that is still missing something.
+        self.run_indexed_request(
+            "code_action",
+            &uri,
+            |_| false,
+            move |backend| {
+                // Organizing imports on save is asked once, right behind the
+                // last edit, and has to see it.  A menu asks again.
+                if crate::code_actions::asks_to_organize_imports(&params) {
+                    backend.parse_pending_edit(&uri_clone);
                 }
-            })
-        })
+                backend.handle_with_uri("code_action", &uri_clone, |content| {
+                    let actions = backend.handle_code_action(&uri_clone, content, &params);
+                    if actions.is_empty() {
+                        None
+                    } else {
+                        Some(actions)
+                    }
+                })
+            },
+        )
         .await
         .unwrap_or(Ok(None))
     }
@@ -955,7 +1057,7 @@ impl LanguageServer for Backend {
             .uri
             .to_string();
         let position = params.text_document_position_params.position;
-        self.wait_for_discovery().await;
+        self.wait_for_template_index().await;
         let new_name = params.new_name.clone();
 
         let backend = self.clone_for_blocking();
@@ -1003,7 +1105,7 @@ impl LanguageServer for Backend {
     }
 
     async fn will_rename_files(&self, params: RenameFilesParams) -> Result<Option<WorkspaceEdit>> {
-        self.wait_for_discovery().await;
+        self.wait_for_template_index().await;
         let backend = self.clone_for_blocking();
         let outcome = run_blocking_cancel_safe("will_rename_files", move || {
             // The move reaches every reference in the workspace, so the
@@ -1084,8 +1186,8 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
-        self.wait_for_discovery().await;
         let uri = params.text_document.uri.to_string();
+        self.wait_for_indexes(&uri).await;
         let backend = self.clone_for_blocking();
         let u = uri.clone();
         let lenses = self
@@ -1194,8 +1296,8 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
-        self.wait_for_discovery().await;
         let uri = params.text_document.uri.to_string();
+        self.wait_for_indexes(&uri).await;
         // Highlighting is requested on every keystroke, re-serializes the whole
         // token array, and is one of the most expensive whole-file requests.
         // Coalesce it so a typing burst cannot pile up scans that saturate the
@@ -1214,7 +1316,8 @@ impl LanguageServer for Backend {
         if self.is_foreign_document(&params.text_document.uri) {
             return Ok(None);
         }
-        self.wait_for_discovery().await;
+        self.wait_for_indexes(params.text_document.uri.as_str())
+            .await;
         self.inlay_hint_request(params).await
     }
 
@@ -1254,7 +1357,7 @@ impl LanguageServer for Backend {
         &self,
         params: CallHierarchyIncomingCallsParams,
     ) -> Result<Option<Vec<CallHierarchyIncomingCall>>> {
-        self.wait_for_discovery().await;
+        self.wait_for_template_index().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("incoming_calls", move || {
             // Ahead of reading the file: a refresh that parses new files can
@@ -1618,7 +1721,7 @@ mod tests {
             "a backend that never ran the handshake made a request wait"
         );
 
-        let discovery = crate::backend::DiscoveryGuard::close(&backend.workspace_index.discovered);
+        let discovery = crate::backend::StartupGuard::close(&backend.workspace_index.discovered);
         let waiting = tokio::spawn(request(&backend));
         tokio::time::sleep(short).await;
         assert!(!waiting.is_finished(), "the request ran during discovery");
@@ -1633,5 +1736,64 @@ mod tests {
             .expect("the request kept waiting after discovery ended")
             .unwrap();
         assert!(matches!(answer, Ok(Some(()))));
+    }
+
+    /// While the Laravel tables are being built, a request waits for them
+    /// only when they matter to it: every request against a template, and
+    /// elsewhere one that read a table before it was complete, which then
+    /// runs again.
+    #[cfg(feature = "laravel")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn only_requests_that_need_the_laravel_tables_wait_for_them() {
+        use std::sync::atomic::AtomicUsize;
+
+        let backend = Backend::new_test();
+        let run = |uri: &str, reads_table: bool, empty: bool| {
+            let (backend, uri) = (backend.clone_for_blocking(), uri.to_string());
+            let runs = Arc::new(AtomicUsize::new(0));
+            let counter = Arc::clone(&runs);
+            let request = tokio::spawn(async move {
+                backend
+                    .run_position_request("test", uri, Position::default(), move |backend, _, _| {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                        if reads_table {
+                            backend.cached_config_keys();
+                        }
+                        Ok((!empty).then_some(()))
+                    })
+                    .await
+            });
+            (request, runs)
+        };
+        let settle = || tokio::time::sleep(std::time::Duration::from_millis(200));
+        let (php, blade) = ("file:///a.php", "file:///a.blade.php");
+
+        let index = &backend.workspace_index;
+        let indexing = crate::backend::StartupGuard::close(&index.templates_indexed);
+        let inferring = crate::backend::StartupGuard::close(&index.templates_inferred);
+
+        let (plain, plain_runs) = run(php, false, true);
+        let (reader, reader_runs) = run(php, true, false);
+        let (template, template_runs) = run(blade, false, false);
+        let (unresolved, unresolved_runs) = run(blade, false, true);
+        settle().await;
+        assert!(plain.is_finished(), "a request reading no table waited");
+        assert!(!reader.is_finished(), "an early read was answered");
+        assert!(!template.is_finished(), "a template was answered early");
+
+        drop(indexing);
+        settle().await;
+        assert!(reader.is_finished() && template.is_finished());
+        assert!(
+            !unresolved.is_finished(),
+            "nothing found in a template was final before the index was"
+        );
+
+        drop(inferring);
+        settle().await;
+        assert!(unresolved.is_finished());
+        let runs = [plain_runs, reader_runs, template_runs, unresolved_runs]
+            .map(|runs| runs.load(Ordering::SeqCst));
+        assert_eq!(runs, [1, 2, 1, 2]);
     }
 }

@@ -10,7 +10,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use tower_lsp_server::jsonrpc::Result;
 
 use crate::Backend;
-use crate::backend::ClientCaps;
+use crate::backend::{ClientCaps, StartupGuard};
 use crate::composer;
 use crate::config::IndexingStrategy;
 use crate::server::{run_background_pass, type_hierarchy_registration};
@@ -299,9 +299,11 @@ impl Backend {
         // Closed before the first `.await`: each one lets the serve loop
         // start the requests that arrived since, which would otherwise
         // resolve against a class index still being built.
-        let discovery = workspace_root
-            .is_some()
-            .then(|| crate::backend::DiscoveryGuard::close(&self.workspace_index.discovered));
+        let index = &self.workspace_index;
+        let close = |gate| workspace_root.is_some().then(|| StartupGuard::close(gate));
+        let discovery = close(&index.discovered);
+        let templates_indexing = close(&index.templates_indexed);
+        let templates_inferring = close(&index.templates_inferred);
 
         if !crate::stubs::has_embedded_stubs()
             && let Some(client) = &self.client
@@ -397,7 +399,11 @@ impl Backend {
             // set by the init pass above from composer.json, so it has to
             // run after it: a Symfony workspace must never pay for the
             // whole-tree migration walk, let alone hang in it.
-            self.run_laravel_startup(&root, &progress).await;
+            tokio::join!(self.run_laravel_startup(&root, &progress), async {
+                if let Some(indexing) = templates_indexing {
+                    self.build_template_index(indexing).await;
+                }
+            });
 
             if let Some(poller) = poller {
                 poller.finish().await;
@@ -428,7 +434,7 @@ impl Backend {
             header_backend.warm_header_subtypes();
         }));
 
-        self.start_full_background_index().await;
+        self.start_full_background_index(templates_inferring).await;
 
         // Spawn the background diagnostic worker. We build a shallow
         // clone of `self` that shares every `Arc`-wrapped field (maps,
@@ -603,7 +609,10 @@ impl Backend {
         }
     }
 
-    pub(crate) async fn start_full_background_index(&self) {
+    /// Parse the whole workspace in the background, when the project is
+    /// configured to.  `inferring` is let go once the templates have been
+    /// brought up to date with it, or at once when nothing is to run.
+    pub(crate) async fn start_full_background_index(&self, inferring: Option<StartupGuard>) {
         // Headless test backends have no client; skip so integration tests
         // stay deterministic instead of racing a background index thread.
         if self.client.is_none() {
@@ -655,6 +664,7 @@ impl Backend {
             })
             .await
             .unwrap_or(0);
+            drop(inferring);
 
             if let Some(poller) = poller {
                 poller.finish().await;

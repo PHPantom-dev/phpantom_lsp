@@ -384,3 +384,113 @@ async fn test_did_change_incremental_multiple_edits() {
     assert!(names.contains(&"gamma"));
     assert!(!names.contains(&"alpha"));
 }
+
+/// Requests sent the moment the server is up are answered from the finished
+/// Laravel indexes, since the editor does not ask again: a component and a
+/// view a package registers, and `$this` in a view only the widget's `$view`
+/// property links to its class.
+#[cfg(feature = "laravel")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn requests_during_startup_see_what_packages_register() {
+    use crate::common::lsp_transport::serve_backend;
+    use crate::common::{LIVEWIRE_COMPONENT_STUB, create_psr4_workspace};
+
+    const VIEW: &str = "<x-widgets::badge />\n{{ $this->total() }}\n";
+    const CONTROLLER: &str = "<?php\nnamespace App;\n\
+        class Home { public function show() { return view('widgets::panel'); } }\n";
+    let (_, dir) = create_psr4_workspace(
+        r#"{
+            "require": { "laravel/framework": "^11.0" },
+            "autoload": { "psr-4": {
+                "App\\": "app/",
+                "Filament\\": "stubs/Filament/",
+                "Illuminate\\": "stubs/Illuminate/",
+                "Livewire\\": "stubs/Livewire/"
+            } }
+        }"#,
+        &[
+            ("stubs/Livewire/Component.php", LIVEWIRE_COMPONENT_STUB),
+            (
+                "stubs/Filament/Widgets/Widget.php",
+                "<?php\nnamespace Filament\\Widgets;\n\
+                 abstract class Widget extends \\Livewire\\Component {\n\
+                 \x20   protected string $view;\n}\n",
+            ),
+            (
+                "stubs/Illuminate/Support/ServiceProvider.php",
+                "<?php\nnamespace Illuminate\\Support;\nabstract class ServiceProvider {}\n",
+            ),
+            (
+                "bootstrap/providers.php",
+                "<?php\nreturn [App\\Providers\\WidgetServiceProvider::class];\n",
+            ),
+            (
+                "app/Providers/WidgetServiceProvider.php",
+                "<?php\nnamespace App\\Providers;\n\
+                 class WidgetServiceProvider extends \\Illuminate\\Support\\ServiceProvider {\n\
+                 \x20   public function boot(): void {\n\
+                 \x20       $this->loadViewsFrom(__DIR__.'/../../package/views', 'widgets');\n\
+                 \x20   }\n}\n",
+            ),
+            ("package/views/components/badge.blade.php", "<b></b>\n"),
+            ("package/views/panel.blade.php", "<i></i>\n"),
+            (
+                "app/Widgets/Stats.php",
+                "<?php\nnamespace App\\Widgets;\n\
+                 class Stats extends \\Filament\\Widgets\\Widget {\n\
+                 \x20   protected string $view = 'stats';\n\
+                 \x20   public function total(): int { return 1; }\n}\n",
+            ),
+            ("resources/views/stats.blade.php", VIEW),
+            ("app/Home.php", CONTROLLER),
+        ],
+    );
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let uri_of = |relative: &str| {
+        Uri::from_file_path(root.join(relative))
+            .unwrap()
+            .to_string()
+    };
+
+    let mut client = serve_backend();
+    client
+        .initialize_with(serde_json::json!({
+            "rootUri": Uri::from_file_path(&root).unwrap().to_string(),
+            "capabilities": {}
+        }))
+        .await;
+
+    let column = CONTROLLER.lines().nth(2).unwrap().find("panel").unwrap();
+    for (id, file, line, character, target) in [
+        (
+            10,
+            "resources/views/stats.blade.php",
+            0,
+            12,
+            "badge.blade.php",
+        ),
+        (11, "resources/views/stats.blade.php", 1, 12, "Stats.php"),
+        (12, "app/Home.php", 2, column, "panel.blade.php"),
+    ] {
+        client
+            .send(
+                "a definition request",
+                serde_json::json!({
+                    "jsonrpc": "2.0", "id": id, "method": "textDocument/definition",
+                    "params": {
+                        "textDocument": { "uri": uri_of(file) },
+                        "position": { "line": line, "character": character }
+                    }
+                }),
+            )
+            .await;
+        let answer = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            client.read_until(target, |msg| msg["id"] == id && msg.get("method").is_none()),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("no answer for {target}"));
+        let found = answer["result"]["uri"].as_str().unwrap_or_default();
+        assert!(found.ends_with(target), "expected {target}, got {answer}");
+    }
+}

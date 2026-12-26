@@ -20,4 +20,4 @@ mod workspace_index_state;
 pub(crate) use client_caps::ClientCaps;
 #[cfg(feature = "laravel")]
 pub(crate) use gated_index::GatedIndex;
-pub(crate) use workspace_index_state::{DiscoveryGuard, RefreshWalk, WorkspaceIndexState};
+pub(crate) use workspace_index_state::{RefreshWalk, StartupGuard, WorkspaceIndexState};

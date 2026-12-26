@@ -784,6 +784,8 @@ impl Backend {
     ) {
     }
 
+    pub(crate) async fn build_template_index(&self, _indexing: crate::backend::StartupGuard) {}
+
     pub(crate) async fn build_laravel_indexes(&self) {}
 
     pub(crate) fn set_laravel_project(&self, _is_laravel: bool) {}

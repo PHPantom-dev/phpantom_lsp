@@ -451,6 +451,10 @@ pub struct Backend {
     /// callback through every signature.  The shared `Backend`
     /// instance (and every fresh clone) keeps `None`.
     pub(crate) request_progress: Option<Arc<progress::ScanProgress>>,
+    /// Whether this clone has read one of the Laravel string-key tables,
+    /// which a request answered during startup reads before they are
+    /// complete.  Every fresh clone starts at `false`.
+    pub(crate) read_laravel_tables: std::sync::atomic::AtomicBool,
 }
 
 impl std::ops::Deref for Backend {

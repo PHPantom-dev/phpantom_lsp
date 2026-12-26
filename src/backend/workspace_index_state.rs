@@ -40,6 +40,18 @@ pub(crate) struct WorkspaceIndexState {
     /// Requests wait on this instead. It starts `true`, so a backend that
     /// never runs the handshake (the CLI, tests) never waits.
     pub(crate) discovered: tokio::sync::watch::Sender<bool>,
+    /// Whether the tables read from a Laravel project's service providers,
+    /// and the Blade index built on them, are in place. They follow the
+    /// class index, so a request that reads them earlier misses every view
+    /// and component a package registers. Opens and closes like
+    /// [`discovered`](Self::discovered).
+    pub(crate) templates_indexed: tokio::sync::watch::Sender<bool>,
+    /// Whether the background index has parsed the workspace and brought
+    /// the templates' scopes up to date with it. Until then a template
+    /// lacks what only another file says about it: the class whose
+    /// `$view` property names it, and the variables a caller passes.
+    /// Opens and closes like [`discovered`](Self::discovered).
+    pub(crate) templates_inferred: tokio::sync::watch::Sender<bool>,
     /// Whether the client's file watchers report what a refresh walk of
     /// the finished index would find. See [`WatcherCoverage`].
     watchers: Mutex<WatcherCoverage>,
@@ -86,6 +98,8 @@ impl Default for WorkspaceIndexState {
             full_in_progress: AtomicBool::default(),
             status: Mutex::default(),
             discovered: tokio::sync::watch::Sender::new(true),
+            templates_indexed: tokio::sync::watch::Sender::new(true),
+            templates_inferred: tokio::sync::watch::Sender::new(true),
             watchers: Mutex::default(),
         }
     }
@@ -128,19 +142,19 @@ impl WorkspaceIndexState {
     }
 }
 
-/// Holds [`WorkspaceIndexState::discovered`] at `false` while alive, so
-/// the requests waiting on it resume when discovery ends, even when it
-/// ends in a panic.
-pub(crate) struct DiscoveryGuard<'a>(&'a tokio::sync::watch::Sender<bool>);
+/// Holds one of the startup gates of [`WorkspaceIndexState`] at `false`
+/// while alive, so the requests waiting on it resume when the work behind
+/// it ends, even when it ends in a panic.
+pub(crate) struct StartupGuard(tokio::sync::watch::Sender<bool>);
 
-impl<'a> DiscoveryGuard<'a> {
-    pub(crate) fn close(gate: &'a tokio::sync::watch::Sender<bool>) -> Self {
+impl StartupGuard {
+    pub(crate) fn close(gate: &tokio::sync::watch::Sender<bool>) -> Self {
         gate.send_replace(false);
-        Self(gate)
+        Self(gate.clone())
     }
 }
 
-impl Drop for DiscoveryGuard<'_> {
+impl Drop for StartupGuard {
     fn drop(&mut self) {
         self.0.send_replace(true);
     }
