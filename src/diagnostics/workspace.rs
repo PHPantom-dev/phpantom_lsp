@@ -22,8 +22,9 @@
 //! 1. **Native pass** — the same fast + slow collectors that diagnose
 //!    open files run over every unopened user file, on a throttled
 //!    worker pool (half the cores) so interactive requests stay
-//!    responsive.  Results stream to the editor as files finish.  A
-//!    file whose analysis never returns is given up on and reported
+//!    responsive.  The same walk of each file resolves the receivers Find
+//!    References reads, so the pass stands in for the separate warm-up.
+//!    Results stream to the editor as files finish.  A file whose analysis never returns is given up on and reported
 //!    rather than stalling every file queued behind it, and the worker
 //!    it wedged is replaced so the pool keeps its throughput; the pass
 //!    is driven by `drive_native_pass`, which is where that happens.
@@ -51,9 +52,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use tower_lsp_server::gen_lsp_types::{Diagnostic, MessageType};
+use tower_lsp_server::gen_lsp_types::{Diagnostic, MessageType, ProgressToken};
 
 use crate::Backend;
+use crate::backend::eager_population::WarmUpUntil;
 use crate::diagnostics::ignore_rules::{self, CompiledIgnoreRule};
 use crate::progress::ScanProgress;
 
@@ -287,6 +289,25 @@ impl Backend {
 
         let outcome = self.run_native_workspace_pass(&progress).await;
 
+        // The pass recorded the receivers of the files it diagnosed.  This
+        // takes the ones it left out: open files, excluded ones, and any it
+        // was stopped before reaching.  Every native diagnostic is in by
+        // now, so neither the external tools nor the end of the progress
+        // bar wait for it.
+        let catch_up = self.warm_member_reference_layer(WarmUpUntil::Done);
+        let finish = self.finish_workspace_pass(outcome, &progress, poller, progress_token);
+        tokio::join!(catch_up, finish);
+    }
+
+    /// What is left of the pass once the native collectors are done: say so
+    /// if they stopped short, run the external tools, and end the progress.
+    async fn finish_workspace_pass(
+        &self,
+        outcome: NativePassOutcome,
+        progress: &ScanProgress,
+        poller: Option<crate::progress::ProgressPoller>,
+        progress_token: Option<ProgressToken>,
+    ) {
         // Stopping short of the whole project is worth saying out loud:
         // the files it gave up on were logged as they happened, but the
         // ones behind them in the queue were never looked at, and a
@@ -309,7 +330,7 @@ impl Backend {
 
         if self.config().diagnostics.workspace_external_enabled() && !self.workspace_pass_stopping()
         {
-            self.run_workspace_external_tools(&progress).await;
+            self.run_workspace_external_tools(progress).await;
         }
 
         if let Some(poller) = poller {
@@ -403,16 +424,20 @@ impl Backend {
     /// suppression, `@phpantom-ignore` comments, config ignore rules).
     /// Returns `None` when the file cannot be read or the collectors
     /// panic.
+    ///
+    /// The receivers of the file's member accesses are resolved and
+    /// recorded for Find References on the way, from the scopes the
+    /// collectors walked, so nothing has to walk the file again for them.
     pub(crate) fn collect_workspace_file_diagnostics(
         &self,
         uri: &str,
         ignore_rules: &[CompiledIgnoreRule],
     ) -> Option<Vec<Diagnostic>> {
-        let content = self.get_file_content(uri)?;
         // Blade files are diagnosed on their preprocessed virtual PHP
         // content (produced by `update_ast` during indexing).
-        let content_view = self.analysable_content_or(uri, &content);
-        let effective: &str = &content_view;
+        let content = self.analysable_content(uri)?;
+        let effective: &str = &content;
+        let generation = self.diag.epoch.generation();
 
         crate::util::catch_panic_unwind_safe("workspace_diagnostics", uri, None, || {
             let _project_guard = self.enter_project_scope(uri);
@@ -423,7 +448,21 @@ impl Backend {
 
             let mut out = Vec::new();
             self.collect_fast_diagnostics(uri, effective, &mut out);
+            let _scope_guard =
+                crate::type_engine::variable::forward_walk::with_consulted_scope_cache();
             self.collect_slow_diagnostics(uri, effective, &mut out);
+
+            // An edit published since the scopes were walked has already
+            // dropped the entries it affects, so one built from those scopes
+            // would outlive it.  The warm-up behind the pass takes the file.
+            if generation.is_some()
+                && generation == self.diag.epoch.generation()
+                && let Some(symbol_map) = self.symbol_map_awaiting_receivers(uri)
+            {
+                crate::util::catch_panic_unwind_safe("member_warmup", uri, None, || {
+                    self.warm_member_receivers_in(uri, &symbol_map, &content)
+                });
+            }
 
             super::suppression::suppress_imprecise_overlaps(&mut out);
             super::suppression::filter_ignored_by_comment(&mut out, effective);
@@ -966,6 +1005,119 @@ mod tests {
         backend.reload_config(dir.path());
         assert!(!tracked("lib/Broken.php"));
         assert!(tracked("src/Broken.php"));
+    }
+
+    const SERVICE: &str =
+        "<?php\nclass Service {\n    public function part(): Part { return new Part(); }\n}\n";
+    const PART: &str = "<?php\nclass Part {\n    public function save(): void {}\n}\n";
+    const CONSUMER: &str = "<?php\nclass Consumer {\n    public function run(Service $service): void {\n        $part = $service->part();\n        $part->save();\n        missing();\n    }\n}\n";
+
+    /// An indexed workspace of [`SERVICE`], [`PART`] and [`CONSUMER`], and
+    /// the consumer's URI.
+    fn receiver_workspace() -> (tempfile::TempDir, Backend, String) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for (name, text) in [
+            ("Service.php", SERVICE),
+            ("Part.php", PART),
+            ("Consumer.php", CONSUMER),
+        ] {
+            std::fs::write(dir.path().join(name), text).expect("file");
+        }
+        let backend = Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
+        backend.ensure_workspace_indexed();
+        let uri = crate::util::path_to_uri(&dir.path().join("Consumer.php"));
+        (dir, backend, uri)
+    }
+
+    /// The receivers recorded for `uri`, if any.
+    fn recorded(
+        backend: &Backend,
+        uri: &str,
+    ) -> Option<Arc<crate::reference_index::ResolvedMemberFile>> {
+        backend.resolved_member_file(uri, &backend.symbol_map_for(uri)?)
+    }
+
+    /// Diagnosing a file records what the separate warm-up would have, the
+    /// names it depends on included, without walking the file again.
+    #[test]
+    fn diagnosing_a_file_records_its_receivers_from_the_same_walk() {
+        use crate::type_engine::variable::forward_walk::{reset_test_body_walks, test_body_walks};
+        let (_dir, warmed, uri) = receiver_workspace();
+        reset_test_body_walks();
+        assert!(warmed.warm_member_receivers(&uri));
+        let walks = test_body_walks();
+        assert!(walks > 0);
+        let expected = recorded(&warmed, &uri).expect("the warm-up left an entry");
+
+        let (_dir, backend, uri) = receiver_workspace();
+        reset_test_body_walks();
+        let diagnostics = backend
+            .collect_workspace_file_diagnostics(&uri, &[])
+            .expect("diagnostics");
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert_eq!(test_body_walks(), walks, "one walk serves both");
+
+        let entry = recorded(&backend, &uri).expect("the pass left an entry");
+        assert_eq!(entry.covered(), expected.covered());
+        assert_eq!(
+            entry.resolutions().collect::<Vec<_>>(),
+            expected.resolutions().collect::<Vec<_>>()
+        );
+        for name in ["service", "part"] {
+            assert!(entry.deps().contains(&crate::atom::atom(name)), "{name}");
+        }
+        assert_eq!(entry.deps(), expected.deps());
+        assert!(
+            !backend.warm_member_receivers(&uri),
+            "nothing is left to do"
+        );
+
+        // `Service` is only named by the scopes the collectors walked, and
+        // no receiver of `save` mentions it once they answer.
+        backend.retain_resolved_member_files(&[crate::atom::atom("service")]);
+        assert!(recorded(&backend, &uri).is_none());
+    }
+
+    /// The pass leaves open files to the live pipeline, and their receivers
+    /// are recorded all the same.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_pass_records_the_receivers_of_open_files_too() {
+        let (_dir, backend, uri) = receiver_workspace();
+        backend.set_config(toml::from_str("[diagnostics]\nworkspace = true\n").unwrap());
+        backend.init_complete.store(true, Ordering::Release);
+        backend
+            .open_files
+            .write()
+            .insert(uri.clone(), Arc::new(CONSUMER.to_string()));
+
+        backend.run_workspace_diagnostics().await;
+
+        assert!(backend.diag.workspace_diags.lock().merged(&uri).is_empty());
+        assert!(recorded(&backend, &uri).is_some());
+    }
+
+    /// A pull client's first workspace pull starts the pass, which records
+    /// the receivers itself, so the warm-up running until then stops.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_first_workspace_pull_ends_the_separate_warm_up() {
+        let (_dir, backend, uri) = receiver_workspace();
+        backend
+            .diag
+            .workspace_pull_seen
+            .store(true, Ordering::Release);
+        backend
+            .warm_member_reference_layer(WarmUpUntil::FirstWorkspacePull)
+            .await;
+        assert!(recorded(&backend, &uri).is_none());
+
+        backend
+            .diag
+            .workspace_pull_seen
+            .store(false, Ordering::Release);
+        backend
+            .warm_member_reference_layer(WarmUpUntil::FirstWorkspacePull)
+            .await;
+        assert!(recorded(&backend, &uri).is_some());
     }
 
     /// A config reload that switches `[diagnostics] workspace` off while

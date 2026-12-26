@@ -10,6 +10,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use tower_lsp_server::jsonrpc::Result;
 
 use crate::Backend;
+use crate::backend::eager_population::WarmUpUntil;
 use crate::backend::{ClientCaps, StartupGuard};
 use crate::composer;
 use crate::config::IndexingStrategy;
@@ -714,6 +715,8 @@ impl Backend {
             // Populating before `initialized` finishes would be wasted
             // work: it clears the resolution caches after the startup
             // scan.
+            let diagnoses_workspace = progress_backend.config().diagnostics.workspace_enabled();
+            let pulls = progress_backend.caps().pull_diagnostics;
             if progress_backend.wait_for_init_complete().await {
                 progress_backend.eager_populate_resolved_classes().await;
 
@@ -721,8 +724,18 @@ impl Backend {
                 // which the warm class cache above makes far cheaper.  This
                 // is what the session's first Find References or reference
                 // CodeLens reads instead of walking every file that happens
-                // to mention the name it is after.
-                progress_backend.warm_member_reference_layer().await;
+                // to mention the name it is after.  The diagnostics pass
+                // below does it from its own walk of each file, so this only
+                // runs while that pass has no reason to start.
+                if !diagnoses_workspace {
+                    progress_backend
+                        .warm_member_reference_layer(WarmUpUntil::Done)
+                        .await;
+                } else if pulls {
+                    progress_backend
+                        .warm_member_reference_layer(WarmUpUntil::FirstWorkspacePull)
+                        .await;
+                }
             }
 
             // Then run the background workspace diagnostics pass
@@ -735,10 +748,10 @@ impl Backend {
             // never pulls never pays for the scan.  Check the toggle
             // before that wait, which otherwise parks this task until
             // shutdown on a pull client that has the pass switched off.
-            if !progress_backend.config().diagnostics.workspace_enabled() {
+            if !diagnoses_workspace {
                 return;
             }
-            if progress_backend.caps().pull_diagnostics {
+            if pulls {
                 progress_backend.wait_for_first_workspace_pull().await;
                 if progress_backend.shutdown_flag.load(Ordering::Acquire) {
                     return;

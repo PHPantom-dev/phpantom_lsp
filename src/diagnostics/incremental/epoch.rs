@@ -127,6 +127,14 @@ impl PublicationEpoch {
         state.active == 0 && state.generation == snapshot.generation
     }
 
+    /// Where the counters stand for a file that is not open, whose own
+    /// publications are not worth telling apart.  `None` while a
+    /// publication is writing.
+    pub(crate) fn generation(&self) -> Option<u64> {
+        let state = self.state.lock();
+        (state.active == 0).then_some(state.generation)
+    }
+
     /// Stop tracking `uri` (the file was closed).
     pub(crate) fn forget(&self, uri: &str) {
         self.state.lock().own.remove(uri);

@@ -34,6 +34,18 @@ use crate::class_lookup::Fqn;
 /// one where finishing was never going to happen in time anyway.
 const RECEIVER_WARMUP_BUDGET: Duration = Duration::from_secs(30);
 
+/// When [`Backend::warm_member_reference_layer`] stops.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WarmUpUntil {
+    /// Once every file is recorded.
+    Done,
+    /// Once every file is recorded, or the client sends its first
+    /// `workspace/diagnostic` pull: the diagnostics pass that starts then
+    /// records the receivers of each file it walks, so walking the rest
+    /// here first would only delay it.
+    FirstWorkspacePull,
+}
+
 impl Backend {
     /// Wait until `initialized` has finished, returning `false` when
     /// the server shuts down first.
@@ -99,18 +111,18 @@ impl Backend {
     /// Entries survive edits elsewhere in the workspace: each one records
     /// the classes and functions its resolution consulted, and only the
     /// entries an edit can have changed are dropped.
-    pub(crate) async fn warm_member_reference_layer(&self) {
+    pub(crate) async fn warm_member_reference_layer(&self, until: WarmUpUntil) {
         if self.skip_reference_index {
             return;
         }
         let backend = self.clone_for_blocking();
         crate::server::run_background_pass("warm_member_reference_layer", move || {
-            backend.warm_member_reference_layer_blocking();
+            backend.warm_member_reference_layer_blocking(until);
         })
         .await;
     }
 
-    fn warm_member_reference_layer_blocking(&self) {
+    fn warm_member_reference_layer_blocking(&self, until: WarmUpUntil) {
         // A file with no member access has no receiver to resolve, and
         // claiming it would cost a worker a symbol-map lookup to find that
         // out.
@@ -142,6 +154,8 @@ impl Backend {
             |_, index| {
                 if self.shutdown_flag.load(Ordering::Acquire)
                     || started.elapsed() > RECEIVER_WARMUP_BUDGET
+                    || (until == WarmUpUntil::FirstWorkspacePull
+                        && self.diag.workspace_pull_seen.load(Ordering::Acquire))
                 {
                     return None;
                 }
@@ -167,6 +181,7 @@ impl Backend {
 mod tests {
     use std::sync::atomic::Ordering;
 
+    use super::WarmUpUntil;
     use crate::Backend;
 
     fn parse_file(backend: &Backend, uri: &str, text: &str) {
@@ -202,7 +217,7 @@ mod tests {
         );
         parse_file(&backend, EMPTY_URI, "<?php\nclass Empty_ {}\n");
 
-        backend.warm_member_reference_layer_blocking();
+        backend.warm_member_reference_layer_blocking(WarmUpUntil::Done);
 
         let symbol_map = backend
             .symbol_map_for(CONSUMER_URI)

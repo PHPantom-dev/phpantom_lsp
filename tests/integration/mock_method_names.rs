@@ -477,6 +477,43 @@ async fn references_include_mock_expectations() {
     assert_eq!(in_test, vec![expectation_line], "{locations:?}");
 }
 
+/// A mock kept in a property is known by what `setUp()` assigned to it, not
+/// by the property's declared class, also in a file where every receiver
+/// starts at `$this`.
+#[tokio::test]
+async fn references_include_expectations_on_a_mock_property() {
+    let (backend, dir) = workspace();
+    let source = r#"<?php
+use App\OrderRepository;
+use PHPUnit\Framework\TestCase;
+
+final class OrderTest extends TestCase
+{
+    /** @var OrderRepository */
+    private $repo;
+
+    protected function setUp(): void
+    {
+        $this->repo = $this->createMock(OrderRepository::class);
+        $this->repo->expects($this->once())->method('findOpen');
+    }
+}
+"#;
+    let uri = open_test(&backend, &dir, source).await;
+    let repo_uri = file_uri(&dir, "src/OrderRepository.php");
+    open_php(&backend, &repo_uri, ORDER_REPOSITORY_PHP).await;
+
+    let (line, character) = line_char_of(ORDER_REPOSITORY_PHP, "findOpen");
+    let position = Position::new(line, character + 1);
+    let locations = find_references(&backend, &repo_uri, position, false).await;
+    let found: Vec<(&Uri, u32)> = locations
+        .iter()
+        .map(|location| (&location.uri, location.range.start.line))
+        .collect();
+    let (expectation_line, _) = line_char_of(source, "'findOpen'");
+    assert_eq!(found, vec![(&uri, expectation_line)]);
+}
+
 #[tokio::test]
 async fn references_from_the_expectation() {
     let (backend, dir) = workspace();

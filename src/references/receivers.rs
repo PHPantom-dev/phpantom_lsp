@@ -441,9 +441,11 @@ impl Backend {
         let _resolver_guard = crate::type_engine::call_resolution::activate_type_engine_caches();
 
         // Build variable scopes once, then resolve every access while those
-        // snapshots are hot.  A file whose accesses all have a `$this` or
-        // static receiver never needs them, which is most of the
-        // scope-building cost of a workspace scan.
+        // snapshots are hot.  A receiver the file settles by itself, or one
+        // that reads no variable and no property (`Foo::make()`, `now()`),
+        // is the same wherever it is written, so a file holding only those
+        // skips the walk.  `$this->prop` is not one of them: it holds
+        // whatever the body last assigned to it.
         let _scope_guard =
             crate::type_engine::variable::forward_walk::with_diagnostic_scope_cache();
         let needs_variable_scopes = access_indices.iter().any(|&span_index| {
@@ -451,8 +453,9 @@ impl Backend {
             else {
                 return false;
             };
-            let subject = subject_text.as_str(source).trim_start();
-            subject.starts_with('$') && !subject.starts_with("$this")
+            let subject = subject_text.as_str(source);
+            (subject.contains('$') || subject.contains("->"))
+                && settled_receiver_text(symbol_map, span_index).is_none()
         });
         if needs_variable_scopes {
             let class_loaders = self.resolved_class_loaders(&file_ctx);
@@ -598,6 +601,9 @@ impl Backend {
             }))
             .collect();
         let mut deps = recording.consulted();
+        // When the caller's pass had already walked the file, the walk
+        // above was skipped and the recording missed what it consulted.
+        deps.extend(crate::type_engine::variable::forward_walk::scope_consulted_names());
         deps.extend(carried_deps);
         self.cache_resolved_member_file(uri, Arc::clone(symbol_map), covered, resolved, deps)
     }
@@ -614,37 +620,58 @@ impl Backend {
     /// Returns whether the file was walked, so a caller driving a whole
     /// workspace can report how much of it it actually had to do.
     pub(crate) fn warm_member_receivers(&self, uri: &str) -> bool {
-        if self.skip_reference_index {
-            return false;
-        }
-        let Some(symbol_map) = self.symbol_map_for(uri) else {
+        let Some(symbol_map) = self.symbol_map_awaiting_receivers(uri) else {
             return false;
         };
-        if symbol_map.member_access_indices.is_empty() {
-            return false;
-        }
-        if self
-            .resolved_member_file(uri, &symbol_map)
-            .is_some_and(|file| file.covers(symbol_map.member_access_indices.keys().copied()))
-        {
-            return false;
-        }
         let Some(content) = self.reference_file_content_arc(uri) else {
             return false;
         };
-        let Some(source) = symbol_map.source(&content) else {
+        self.warm_member_receivers_in(uri, &symbol_map, &content)
+    }
+
+    /// The symbol map of `uri`, when it holds a member access whose receiver
+    /// nothing has recorded yet.
+    pub(crate) fn symbol_map_awaiting_receivers(&self, uri: &str) -> Option<Arc<SymbolMap>> {
+        if self.skip_reference_index {
+            return None;
+        }
+        let symbol_map = self.symbol_map_for(uri)?;
+        let names = &symbol_map.member_access_indices;
+        let recorded = names.is_empty()
+            || self
+                .resolved_member_file(uri, &symbol_map)
+                .is_some_and(|file| file.covers(names.keys().copied()));
+        (!recorded).then_some(symbol_map)
+    }
+
+    /// [`Self::warm_member_receivers`] for a caller that holds the file's
+    /// text.
+    ///
+    /// Reads the scope snapshots of a pass that has already walked the file
+    /// instead of walking it again.  Such a pass has to have activated them
+    /// with [`with_consulted_scope_cache`], or the entry would not know what
+    /// they depend on.
+    ///
+    /// [`with_consulted_scope_cache`]: crate::type_engine::variable::forward_walk::with_consulted_scope_cache
+    pub(crate) fn warm_member_receivers_in(
+        &self,
+        uri: &str,
+        symbol_map: &Arc<SymbolMap>,
+        content: &Arc<String>,
+    ) -> bool {
+        let Some(source) = symbol_map.source(content) else {
             return false;
         };
         let lines = OnceCell::new();
         let position = |offset: u32| {
             lines
-                .get_or_init(|| LineIndex::new(&content))
+                .get_or_init(|| LineIndex::new(content))
                 .position(offset as usize)
         };
         self.resolve_member_receivers(
             uri,
-            &symbol_map,
-            &content,
+            symbol_map,
+            content,
             source,
             &position,
             ReceiverWalk::WholeFile,

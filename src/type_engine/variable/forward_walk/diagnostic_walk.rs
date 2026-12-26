@@ -169,6 +169,7 @@ fn walk_file_for_scopes(
     // from the partially-populated cache.
     BUILDING_SCOPES.with(|cell: &Cell<bool>| cell.set(true));
     let _building_guard = BuildingScopesGuard;
+    let recording = record_scope_consulted_names();
 
     let default_class = crate::class_lookup::placeholder_in_namespace(None);
     let flow = WalkFlow::collecting_unreachable();
@@ -199,6 +200,9 @@ fn walk_file_for_scopes(
     let (unreachable, catch_types) = flow.into_unreachable();
     record_scope_unreachable(unreachable);
     record_scope_catch_types(catch_types);
+    if let Some(recording) = recording {
+        add_scope_consulted_names(recording.consulted());
+    }
 }
 
 /// Walk a sequence of top-level (or namespace-level) statements,

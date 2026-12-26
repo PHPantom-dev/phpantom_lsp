@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
-use crate::atom::existing_atom;
+use crate::atom::{Atom, existing_atom};
 use crate::types::ResolvedType;
 
 // ─── Diagnostic scope cache ─────────────────────────────────────────────────
@@ -65,6 +65,11 @@ thread_local! {
     /// The classes `catch` clauses name, as the same walks found them,
     /// kept beside [`SCOPE_UNREACHABLE`] for the same reason.
     static SCOPE_CATCH_TYPES: RefCell<Vec<CatchTypeReach>> = const { RefCell::new(Vec::new()) };
+
+    /// The class and function names the walks that recorded
+    /// [`DIAGNOSTIC_SCOPE`] consulted, or `None` when the pass did not ask
+    /// for them (see [`with_consulted_scope_cache`]).
+    static SCOPE_CONSULTED: RefCell<Option<Vec<Atom>>> = const { RefCell::new(None) };
 
     /// Set to `true` while `build_diagnostic_scopes` is populating the
     /// scope cache.  Code that would normally read from the cache should
@@ -132,6 +137,7 @@ impl Drop for DiagnosticScopeGuard {
             set_whole_scope_coverage();
             SCOPE_UNREACHABLE.with(|cell| cell.borrow_mut().clear());
             SCOPE_CATCH_TYPES.with(|cell| cell.borrow_mut().clear());
+            SCOPE_CONSULTED.with(|cell| *cell.borrow_mut() = None);
         }
     }
 }
@@ -172,6 +178,43 @@ pub(crate) fn with_diagnostic_scope_cache() -> DiagnosticScopeGuard {
     SCOPE_UNREACHABLE.with(|cell| cell.borrow_mut().clear());
     SCOPE_CATCH_TYPES.with(|cell| cell.borrow_mut().clear());
     DiagnosticScopeGuard { owns: true }
+}
+
+/// [`with_diagnostic_scope_cache`] for a pass that keeps answers read from
+/// the snapshots after it ends, and so has to know what they depend on.
+///
+/// Reading a snapshot consults nothing, so the names behind it have to be
+/// noted while it is walked.  [`scope_consulted_names`] hands them out.
+pub(crate) fn with_consulted_scope_cache() -> DiagnosticScopeGuard {
+    let guard = with_diagnostic_scope_cache();
+    if guard.owns {
+        SCOPE_CONSULTED.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
+    }
+    guard
+}
+
+/// Start recording what a scope-building walk consults, when the pass that
+/// activated the cache asked for it.
+pub(crate) fn record_scope_consulted_names() -> Option<crate::resolution_deps::Recording> {
+    SCOPE_CONSULTED
+        .with(|cell| cell.borrow().is_some())
+        .then(crate::resolution_deps::record_consulted_names)
+}
+
+/// Add the names a scope-building walk consulted.
+pub(crate) fn add_scope_consulted_names(names: Vec<Atom>) {
+    SCOPE_CONSULTED.with(|cell| {
+        if let Some(consulted) = cell.borrow_mut().as_mut() {
+            consulted.extend(names);
+        }
+    });
+}
+
+/// The names the walks behind the active snapshots consulted, keyed by
+/// [`dep_key`](crate::resolution_deps::dep_key).  Empty unless
+/// [`with_consulted_scope_cache`] activated the cache.
+pub(crate) fn scope_consulted_names() -> Vec<Atom> {
+    SCOPE_CONSULTED.with(|cell| cell.borrow().clone().unwrap_or_default())
 }
 
 /// Add the ranges a scope-building walk proved cannot run.
