@@ -6187,6 +6187,34 @@ function demo(): void {
 }
 
 #[test]
+fn hover_link_tag_that_names_code_links_to_its_declaration() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Order {
+    public function total(): int { return 1; }
+}
+/**
+ * @link Order::total() for the sum
+ * @link https://example.com/Order::total
+ */
+function show(): void {}
+show();
+"#;
+    let hover = hover_at(&backend, uri, content, 9, 1).expect("expected hover on show");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("[`Order::total()`](file:///test.php#L3) for the sum"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[https://example.com/Order::total](https://example.com/Order::total)"),
+        "{text}"
+    );
+    assert!(!text.contains("](Order::total())"), "{text}");
+}
+
+#[test]
 fn hover_function_shows_see_symbol_reference() {
     let backend = create_test_backend();
     let uri = "file:///test.php";

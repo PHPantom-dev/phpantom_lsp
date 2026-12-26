@@ -20,7 +20,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::atom;
-use crate::symbol_map::docblock::get_docblock_text_with_offset;
+use crate::symbol_map::docblock::{get_docblock_text_with_offset, is_spelled_like_php};
 use crate::types::{
     AssertionKind, CallableInvocation, DocReadonly, ParameterInfo, PhpVersion, TypeAssertion,
 };
@@ -307,10 +307,21 @@ pub fn extract_see_references_from_info(info: &DocblockInfo) -> Vec<String> {
 }
 
 /// [`extract_see_references_from_info`] as the [`SeeRef`]s a declaration
-/// stores, their classes still to be qualified.
+/// stores, their classes still to be qualified.  A `@link` tag that names
+/// code instead of an address is one of them.
 pub fn extract_see_refs_from_info(info: &DocblockInfo) -> Vec<crate::types::SeeRef> {
+    let code_links = info
+        .tags_by_kind(TagKind::Link)
+        .map(|tag| tag.description.trim())
+        .filter(|desc| {
+            desc.split_whitespace()
+                .next()
+                .is_some_and(is_spelled_like_php)
+        })
+        .map(str::to_owned);
     extract_see_references_from_info(info)
         .into_iter()
+        .chain(code_links)
         .map(crate::types::SeeRef::from)
         .collect()
 }
@@ -1159,6 +1170,7 @@ pub fn extract_link_urls(docblock: &str) -> Vec<String> {
 }
 
 /// Like [`extract_link_urls`], but operates on a pre-parsed [`DocblockInfo`].
+/// A tag that names code is left to [`extract_see_refs_from_info`].
 pub fn extract_link_urls_from_info(info: &DocblockInfo) -> Vec<String> {
     let mut urls = Vec::new();
 
@@ -1166,7 +1178,7 @@ pub fn extract_link_urls_from_info(info: &DocblockInfo) -> Vec<String> {
         let desc = tag.description.trim();
         // Take the first whitespace-delimited token as the URL.
         if let Some(url) = desc.split_whitespace().next()
-            && !url.is_empty()
+            && !is_spelled_like_php(url)
         {
             urls.push(url.to_string());
         }
