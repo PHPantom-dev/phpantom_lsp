@@ -859,6 +859,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Calls on a property the method has just assigned.** Find References and rename missed `$this->data->getData()` after `$this->data = new DataObject()`, and a PHPUnit expectation such as `$this->repository->method('find')`, when the property's declared type is less exact than what was assigned and every call in the file starts at `$this`.
 - **Methods called on a template's `$this` are references.** In a template outside any class, such as a Magento `.phtml` file, a call on the `$this` that a `/** @var Block $this */` tag types now shows up in Find References and in the method's reference count. Contributed by @tim-bezhashvyly.
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
+- **Calling an object is a reference to its `__invoke()`.** Find References and the reference count of an `__invoke()` method now include the places that call the object, such as `$action(1)`, `($this->action)(1)` and `$action(...)`, not only `$action->__invoke(1)`. Contributed by @whallysson.
 
 #### Indexing and configuration
 

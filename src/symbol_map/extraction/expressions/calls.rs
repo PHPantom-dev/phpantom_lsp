@@ -324,6 +324,29 @@ fn emit_clone_with_spans(func_call: &FunctionCall<'_>, ctx: &mut ExtractionCtx<'
     }
 }
 
+/// Record that `callee`, a value, is called, or made a callable of with
+/// `(...)`.  A closure written on the spot has no `__invoke` to look for.
+fn record_invocation<'a>(callee: &'a Expression<'a>, ctx: &mut ExtractionCtx<'a>) {
+    if is_closure_literal(callee) {
+        return;
+    }
+    let subject_text = ctx.spine_texts.subject_text_of(callee, ctx.content);
+    ctx.invocations.push(SymbolSpan {
+        start: ctx.spine_texts.start_of(callee),
+        end: callee.span().end.offset,
+        kind: SymbolKind::MemberAccess {
+            subject_text,
+            member_name: crate::atom::atom("__invoke"),
+            is_static: false,
+            is_method_call: true,
+            docblock_ref: DocblockMemberRef::No,
+            is_array_callable: false,
+            is_nullsafe: false,
+            usage: PropertyUse::Read,
+        },
+    });
+}
+
 fn extract_function_call<'a>(
     func_call: &'a FunctionCall<'a>,
     ctx: &mut ExtractionCtx<'a>,
@@ -394,6 +417,7 @@ fn extract_function_call<'a>(
             emit_drupal_function_permission_spans(raw, &func_call.argument_list, ctx);
         }
         _ => {
+            record_invocation(func_call.function, ctx);
             extract_from_expression(func_call.function, ctx, scope_start);
         }
     }
@@ -663,6 +687,7 @@ pub(super) fn extract_partial_application_expr<'a>(
                 });
             }
             _ => {
+                record_invocation(func_pa.function, ctx);
                 extract_from_expression(func_pa.function, ctx, scope_start);
             }
         },
