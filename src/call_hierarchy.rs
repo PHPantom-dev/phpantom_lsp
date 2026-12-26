@@ -107,7 +107,14 @@ impl Backend {
             // Find References answers for the whole member, so a same-named
             // property read and a `@see` tag naming the method come back
             // alongside the calls.  Only the calls belong in a hierarchy.
-            if !symbol_map.lookup(offset).is_some_and(is_call_site) {
+            // A call of a value has no span of its own at the value.
+            let end = position_to_offset(&ref_content, reference.range.end);
+            if !symbol_map.lookup(offset).is_some_and(is_call_site)
+                && !symbol_map
+                    .invocations
+                    .iter()
+                    .any(|call| call.start == offset && call.end == end)
+            {
                 continue;
             }
             let Some(caller) = self.php_callable_at(uri, &ref_content, &symbol_map, offset) else {
@@ -144,15 +151,14 @@ impl Backend {
         let uri = callable.item.uri.as_str();
         let (content, symbol_map) = self.cached_file(&mut cache, uri)?;
 
-        let call_sites: Vec<SymbolSpan> = symbol_map
-            .spans
-            .iter()
-            .filter(|span| span.start >= body_start && span.start <= body_end && is_call_site(span))
-            .cloned()
-            .collect();
+        let spans = symbol_map.spans.iter().map(|span| (span, false));
+        let invocations = symbol_map.invocations.iter().map(|span| (span, true));
+        let call_sites = spans.chain(invocations).filter(|(span, _)| {
+            span.start >= body_start && span.start <= body_end && is_call_site(span)
+        });
 
         let mut grouped: HashMap<String, (CallHierarchyItem, Vec<Range>)> = HashMap::new();
-        for span in call_sites {
+        for (span, is_invocation) in call_sites {
             let position = offset_to_position(&content, span.start as usize);
             let from_range = Range::new(position, offset_to_position(&content, span.end as usize));
 
@@ -160,11 +166,19 @@ impl Backend {
             // hierarchy wants, so the constructor is looked up directly.
             let callees: Vec<PhpCallable> =
                 if matches!(span.kind, SymbolKind::ClassReference { .. }) {
-                    self.constructor_callable(&mut cache, uri, &span)
+                    self.constructor_callable(&mut cache, uri, span)
                         .into_iter()
                         .collect()
                 } else {
-                    self.resolve_definition(uri, &content, position)
+                    // Where a called value starts, Go to Definition answers
+                    // for the value rather than for the call.
+                    let locations = if is_invocation {
+                        self.resolve_from_symbol(span, uri, &content, position)
+                            .unwrap_or_default()
+                    } else {
+                        self.resolve_definition(uri, &content, position)
+                    };
+                    locations
                         .into_iter()
                         .filter_map(|location| self.php_callable_at_location(&mut cache, &location))
                         .collect()
@@ -703,6 +717,37 @@ class Worker {
         let outgoing = backend.outgoing_calls_impl(&run).unwrap();
         assert_eq!(outgoing.len(), 1);
         assert_eq!(outgoing[0].from_ranges.len(), 1);
+    }
+
+    #[test]
+    fn calling_an_object_is_a_call_of_its_invoke() {
+        let content = r#"<?php
+class Charge {
+    public function __invoke(int $n): int { return $n; }
+}
+class Job {
+    private Charge $charge;
+    public function run(Charge $do, \Closure $other, callable $any): void {
+        $other(1);
+        $any(1);
+        $do(1);
+        ($this->charge)(2);
+        (new Charge)(3);
+    }
+}
+"#;
+        let backend = parse(content);
+        let invoke = prepare_at(&backend, content, "function __invoke");
+        let incoming = backend.incoming_calls_impl(&invoke).unwrap();
+        assert_eq!(incoming.len(), 1);
+        assert_eq!(incoming[0].from.name, "run");
+        assert_eq!(incoming[0].from_ranges.len(), 3);
+
+        let run = prepare_at(&backend, content, "function run");
+        assert_eq!(outgoing_names(&backend, &run), ["__invoke"]);
+        let outgoing = backend.outgoing_calls_impl(&run).unwrap();
+        assert_eq!(outgoing[0].to.detail.as_deref(), Some("Charge"));
+        assert_eq!(outgoing[0].from_ranges.len(), 3);
     }
 
     #[test]

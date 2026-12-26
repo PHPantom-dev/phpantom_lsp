@@ -181,7 +181,7 @@ impl Backend {
             for name in &names {
                 for &span_index in symbol_map.member_access_indices(name) {
                     let SymbolKind::MemberAccess { is_method_call, .. } =
-                        &symbol_map.spans[span_index].kind
+                        &symbol_map.access(span_index).kind
                     else {
                         continue;
                     };
@@ -249,7 +249,7 @@ impl Backend {
         span_index: usize,
         file_ctx: &OnceCell<FileContext>,
     ) -> Vec<String> {
-        let span = &symbol_map.spans[span_index];
+        let span = symbol_map.access(span_index);
         let SymbolKind::MemberAccess {
             subject_text,
             is_static,

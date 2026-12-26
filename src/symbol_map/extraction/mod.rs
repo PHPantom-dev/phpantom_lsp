@@ -91,6 +91,8 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) value_calls: Vec<(u32, u32)>,
     /// `args_start` of each call whose value nothing reads.
     pub(crate) unused_result_calls: Vec<u32>,
+    /// Each call of a value, as an access to its `__invoke`.
+    pub(crate) invocations: Vec<SymbolSpan>,
     /// Ranges where `break` is valid (loops and `switch`).
     pub(crate) breakable_scopes: Vec<(u32, u32)>,
     /// Ranges where `continue` is valid (loops only).
@@ -737,6 +739,7 @@ fn extract_symbol_map_inner(
         discarded_calls: Vec::new(),
         value_calls: Vec::new(),
         unused_result_calls: Vec::new(),
+        invocations: Vec::new(),
         breakable_scopes: Vec::new(),
         loop_scopes: Vec::new(),
         switch_scopes: Vec::new(),
@@ -883,6 +886,8 @@ fn extract_symbol_map_inner(
     // synthesised subjects in one allocation.
     ctx.spans.shrink_to_fit();
     SubjectText::pool(&mut ctx.spans);
+    ctx.invocations.shrink_to_fit();
+    SubjectText::pool(&mut ctx.invocations);
     ctx.var_defs.shrink_to_fit();
 
     // Sort var_defs by (scope_start, offset) for efficient lookup.
@@ -922,6 +927,7 @@ fn extract_symbol_map_inner(
 
     let mut map = SymbolMap {
         spans: ctx.spans,
+        invocations: ctx.invocations,
         conditional_string_key_spans: ctx.conditional_string_key_spans,
         member_access_indices: crate::atom::AtomMap::default(),
         named_argument_indices: crate::atom::AtomMap::default(),

@@ -402,7 +402,7 @@ pub(super) fn invoked_callee_text(callee: &Expression<'_>) -> String {
 /// Whether `expr` is a closure or arrow-function literal, possibly in
 /// parentheses.  Invoking one immediately yields what its body returns,
 /// not a `Closure`, so a call on it has no name-based subject.
-fn is_closure_literal(expr: &Expression<'_>) -> bool {
+pub(super) fn is_closure_literal(expr: &Expression<'_>) -> bool {
     matches!(
         crate::parser::unwrap_parens(expr),
         Expression::Closure(_) | Expression::ArrowFunction(_)

@@ -4462,6 +4462,118 @@ async fn test_this_method_references_excludes_unrelated() {
     );
 }
 
+/// The text each reference to `needle` in `source` covers, in order.
+async fn texts_referring_to(source: &str, needle: &str) -> Vec<String> {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    open_php(&backend, &uri, source).await;
+    let (line, character) = line_char_of(source, needle);
+    references_at(&backend, &uri, line, character, false)
+        .await
+        .iter()
+        .map(|found| {
+            assert_eq!(found.range.start.line, found.range.end.line);
+            let line = source.lines().nth(found.range.start.line as usize).unwrap();
+            line[found.range.start.character as usize..found.range.end.character as usize]
+                .to_string()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn calling_an_object_is_a_reference_to_its_invoke() {
+    let source = r#"<?php
+class Charge {
+    public function __invoke(int $n): int { return $n; }
+}
+class Job {
+    public function __construct(private Charge $charge) {}
+    public function run(Charge $do, Closure $other): int {
+        $other(1);
+        $make = $do(...);
+        return $do(1) + ($this->charge)(2) + $do->__invoke(3) + (new Charge)(4);
+    }
+}
+"#;
+    let calls = ["$do", "$do", "($this->charge)", "__invoke", "(new Charge)"];
+    assert_eq!(texts_referring_to(source, "__invoke(int").await, calls);
+    assert_eq!(texts_referring_to(source, "__invoke(3)").await, calls);
+    assert_eq!(
+        texts_referring_to(source, "$do(1)").await,
+        ["$do", "$do", "$do"],
+        "the variable that is called is still the variable"
+    );
+}
+
+/// The called values a class can be told for, however they are written.
+#[tokio::test]
+async fn an_object_called_through_any_expression_is_a_reference() {
+    let source = r#"<?php
+trait Runs { public function __invoke(int $n = 0): static { return $this; } }
+class Base { use Runs; public ?Base $next = null; public static Base $shared; }
+class Child extends Base {
+    public function again(): void { $this(1); parent::__invoke(2); }
+}
+enum Mode { case On; public function __invoke(): int { return 1; } }
+function make(): Child { return new Child(); }
+/** @param array{k: Child} $map */
+function run(array $map, ?Base $maybe, Mode $mode): void {
+    $map['k'](1);
+    make()(2);
+    (Base::$shared)(3);
+    ($maybe?->next)(4);
+    ($made = new Child())(5);
+    $mode(6);
+    (Mode::On)(7);
+    'strtolower'('A');
+    Base::$maybe(8);
+}
+"#;
+    assert_eq!(
+        texts_referring_to(source, "__invoke(int").await,
+        [
+            "$this",
+            "__invoke",
+            "$map['k']",
+            "make()",
+            "(Base::$shared)",
+            "($maybe?->next)",
+            "($made = new Child())",
+        ]
+    );
+    assert_eq!(
+        texts_referring_to(source, "__invoke():").await,
+        ["$mode", "(Mode::On)"]
+    );
+}
+
+#[cfg(feature = "laravel")]
+#[tokio::test]
+async fn calling_an_object_in_a_template_is_a_reference_to_its_invoke() {
+    let backend = create_test_backend();
+    let class_uri = Uri::parse("file:///Charge.php").unwrap();
+    let class = "<?php\nclass Charge { public function __invoke(int $n): int { return $n; } }\n";
+    open_php(&backend, &class_uri, class).await;
+    let view_uri = Uri::parse("file:///resources/views/pay.blade.php").unwrap();
+    let view = "@php /** @var Charge $charge */ @endphp\n<b>📚 {{ $charge(1) }}</b>\n";
+    open_php(&backend, &view_uri, view).await;
+
+    let (line, character) = line_char_of(class, "__invoke");
+    let found = references_at(&backend, &class_uri, line, character, false).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].uri, view_uri);
+    assert_eq!(found[0].range.start, Position::new(1, 9));
+    assert_eq!(found[0].range.end, Position::new(1, 16));
+}
+
+/// The value may as well be a closure.
+#[tokio::test]
+async fn a_called_value_of_no_known_class_is_no_reference_to_an_invoke() {
+    let source =
+        "<?php\nfunction f($any, Closure $show): void { $any->__invoke(1); $any(2); $show(3); }\n";
+    assert_eq!(texts_referring_to(source, "__invoke").await, ["__invoke"]);
+}
+
 // ─── PHPDoc @property and @method References ────────────────────────────────
 
 #[tokio::test]
