@@ -1430,3 +1430,38 @@ fn dropping_a_shared_chain_keeps_the_shared_part() {
     known.clear();
     assert_eq!(inner.to_subject_text(), "$start->a()");
 }
+
+#[test]
+fn constructor_arguments_survive_a_round_trip() {
+    for text in [
+        "(new Box(new Post()))",
+        "(new Box($a->b, 'x) -> y'))->get()->title",
+        "(new Box(Foo::class))->get()",
+        "((new Action()))($x)",
+        "((new Action(1)))($x)->id",
+    ] {
+        assert_eq!(SubjectExpr::parse(text).to_subject_text(), text);
+    }
+    assert_eq!(
+        SubjectExpr::parse("(new Box(1))"),
+        SubjectExpr::parse("new Box(1)")
+    );
+    assert_eq!(
+        SubjectExpr::parse("(new Box(Foo::class))::LIMIT"),
+        SubjectExpr::StaticAccess {
+            class: "(new Box(Foo::class))".to_string(),
+            member: "LIMIT".to_string(),
+        }
+    );
+}
+
+/// `(new Action())($x)` calls the object, `new Action($x)` builds it.
+#[test]
+fn invoking_a_new_object_is_not_its_constructor_call() {
+    let invoked = SubjectExpr::parse("(new Action())($x)");
+    assert_eq!(invoked.built_class(), None);
+    assert_eq!(
+        SubjectExpr::parse("new Action($x)").built_class(),
+        Some("Action")
+    );
+}

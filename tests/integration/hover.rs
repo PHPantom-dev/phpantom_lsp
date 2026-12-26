@@ -20629,3 +20629,100 @@ function f(): void {
     let text = hover_text(&hover);
     assert!(text.contains("$j = 1"), "{text}");
 }
+
+const GENERIC_BOX: &str = r#"<?php
+namespace App;
+
+class Post { public string $title = ''; }
+class Tag { public int $weight = 0; }
+
+/** @template T */
+class Box {
+    const LIMIT = 1;
+    /** @param T $value */
+    public function __construct(public mixed $value, string $note = '') {}
+    /** @return T */
+    public function get(): mixed { return $this->value; }
+}
+
+/**
+ * @template T
+ * @param Box<T> $box
+ * @return T
+ */
+function unbox(Box $box): mixed { return $box->get(); }
+
+class Maker {
+    public function __construct(private int $seed = 0) {}
+    public function __invoke(int $size): Post { return new Post(); }
+}
+"#;
+
+/// An instance used without a variable binds its class's templates from the
+/// constructor arguments, as it does once assigned to one.
+#[test]
+fn hover_member_of_an_unassigned_generic_instance() {
+    let backend = create_test_backend();
+    for (expression, member, expected) in [
+        ("(new Box(new Post()))->get()->title", "title", "string"),
+        ("(new Box(new Post))->value->title", "title", "string"),
+        ("new Box(new Post())->get()->title", "title", "string"),
+        (
+            "(new Box(value: new Post()))->get()->title",
+            "title",
+            "string",
+        ),
+        ("(new Box($post))->get()->title", "title", "string"),
+        ("(new Box($post->title))->get()", "get", "string"),
+        (
+            "(new Box(new Box(new Tag())))->get()->get()->weight",
+            "weight",
+            "int",
+        ),
+        (
+            "(new Box(new Post(), 'a) b->c'))->get()->title",
+            "title",
+            "string",
+        ),
+        ("unbox(new Box(new Post()))->title", "title", "string"),
+        ("unbox((new Box(new Tag())))->weight", "weight", "int"),
+        ("(new Box(Box::LIMIT))->get()", "get", "int"),
+        // Invoking the object is not calling its constructor.
+        ("(new Maker())(3)->title", "title", "string"),
+        ("(new Maker(1))(3)->title", "title", "string"),
+    ] {
+        let content =
+            format!("{GENERIC_BOX}\nfunction demo(Post $post): void {{\n    {expression};\n}}\n");
+        let start = content.rfind(member).unwrap();
+        let position = crate::common::offset_position(&content, start);
+        let hover = hover_at(
+            &backend,
+            "file:///test.php",
+            &content,
+            position.line,
+            position.character,
+        )
+        .unwrap_or_else(|| panic!("no hover: {expression}"));
+        let text = hover_text(&hover);
+        assert!(text.contains(expected), "{expression}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn definition_of_a_member_of_an_unassigned_generic_instance() {
+    use crate::common::{definition_locations, goto_definition_at, open_php, position_of_last};
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    for expression in [
+        "(new Box(new Post()))->get()->title",
+        "unbox(new Box(new Post()))->title",
+    ] {
+        let content = format!("{GENERIC_BOX}\n{expression};\n");
+        open_php(&backend, &uri, &content).await;
+        let at = position_of_last(&content, "title");
+        let locations =
+            definition_locations(goto_definition_at(&backend, &uri, at.line, at.character).await);
+        assert_eq!(locations.len(), 1, "{expression}: {locations:?}");
+        assert_eq!(locations[0].range.start.line, 3, "{expression}");
+    }
+}

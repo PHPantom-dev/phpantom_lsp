@@ -88,18 +88,3 @@ open file is not waited for. Adding a method to an open base class and
 completing `$this->` in an open subclass straight away leaves the new method
 out, or offers the one from the edit before. The same request 0.2 s later is
 right.
-
-### B1186. Constructor arguments are lost when `new` is used without a variable
-
-**Impact: Medium · Complexity: Medium**
-
-With a generic `Box` whose constructor binds `T`, hover and go to definition
-find nothing on the last member of `(new Box(new Post()))->get()->title`, or
-of `unbox(new Box(new Post()))->title` where `unbox()` takes a `Box<T>` and
-returns `T`. Completion at the same place is right, and so is everything once
-the box is assigned to a variable first.
-
-The receiver is kept as text, and that text has no constructor arguments:
-`expr_to_subject_expr` in `src/symbol_map/extraction/subject_text.rs` lowers
-an instantiation to its class name alone, and an instantiation used as an
-argument is written as `new Box()`. `T` then has nothing to bind to.

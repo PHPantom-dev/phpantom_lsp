@@ -563,7 +563,7 @@ impl Backend {
                                     // `new Foo` is exactly its class; any
                                     // other receiver may be a subclass that
                                     // redeclares a `static::NAME` constant.
-                                    None if builds_new_object(base) => {
+                                    None if base.built_class().is_some() => {
                                         s.replace_self_bound(&called_class.fqn(), None)
                                     }
                                     None => s.replace_self_declared(&called_class.fqn()),
@@ -1611,17 +1611,6 @@ impl Backend {
         }
 
         callee_classes
-    }
-}
-
-/// Whether `base` is a `new Foo`, with or without constructor arguments.
-fn builds_new_object(base: &SubjectExpr) -> bool {
-    match base {
-        SubjectExpr::NewExpr { .. } => true,
-        SubjectExpr::CallExpr { callee, .. } => {
-            matches!(callee.as_ref(), SubjectExpr::NewExpr { .. })
-        }
-        _ => false,
     }
 }
 

@@ -402,6 +402,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Generics and templates
 
+- **Generic objects used without a variable.** `(new Box(new Post()))->get()->title` and `unbox(new Box(new Post()))->title` now hover, navigate and are checked with the types the constructor arguments give the object, as they already were once it was assigned to a variable first.
 - **An empty array is a `list{}`.** A conditional return type asking whether an argument is `list{}` now takes its branch for `[]`, so a Mockery mock's `allows()` returns the message proxy when called without arguments.
 - **A template beside a literal keeps the literal.** `$c ? $value : 5` with `$value` typed by `@template T of int` is now `T|5` instead of `T`, since the caller may bind `T` to something that leaves out `5`.
 - **A template bound through a conditional `@param`.** With `@param ($wrap is true ? list<T> : T) $value`, the argument binds `T` through the branch the condition picks, whether the condition tests another argument, a parameter's default, or a template bound from another parameter.

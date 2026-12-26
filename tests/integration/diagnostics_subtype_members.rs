@@ -131,6 +131,7 @@ class Child extends Base {
 function f(): void {
     Base::hook();
     (new Base())->extra();
+    (new Base(1))->extra();
 }
 "#;
     assert_eq!(
@@ -140,6 +141,7 @@ function f(): void {
             unknown("Method Base::hook() not found"),
             subtype("Method Base::hook() not found, but subtype Child declares it"),
             unknown("Method Base::hook() not found"),
+            unknown("Method Base::extra() not found"),
             unknown("Method Base::extra() not found"),
         ]
     );

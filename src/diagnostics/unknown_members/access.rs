@@ -256,7 +256,11 @@ impl<'a> MemberAccessSite<'a> {
         if self.is_static {
             return subject.starts_with('$') || subject.eq_ignore_ascii_case("static");
         }
-        crate::type_engine::subject_expr::parse_new_expression_class(subject)
+        if !subject.trim_start_matches('(').starts_with("new ") {
+            return true;
+        }
+        crate::type_engine::subject_expr::SubjectExpr::parse(subject)
+            .built_class()
             .is_none_or(|class| class.starts_with('$'))
     }
 

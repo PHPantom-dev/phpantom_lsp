@@ -2103,4 +2103,33 @@ $control();
         let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
         assert_eq!(lines, vec![7], "{diags:?}");
     }
+
+    /// The same call text names another method when a variable or class
+    /// keyword among the constructor arguments stands for another type.
+    #[test]
+    fn a_call_on_a_new_object_is_checked_where_it_is_written() {
+        let php = r#"<?php
+class One { public function run(int $a): void {} }
+class Two { public function run(int $a, int $b): void {} }
+/** @template T */
+class Box {
+    /** @param T $value */
+    public function __construct(private mixed $value) {}
+    /** @return T */
+    public function get(): mixed { return $this->value; }
+}
+function one(One $x): void { (new Box($x))->get()->run(1); }
+function two(Two $x): void { (new Box($x))->get()->run(1); }
+class A {
+    public function m(int $a): void {}
+    public function go(): void { (new self())->m(1); }
+}
+class B {
+    public function m(int $a, int $b): void {}
+    public function go(): void { (new self())->m(1); }
+}
+"#;
+        let lines: Vec<u32> = collect(php).iter().map(|d| d.range.start.line).collect();
+        assert_eq!(lines, vec![11, 18]);
+    }
 }

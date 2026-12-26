@@ -317,12 +317,12 @@ fn find_method_name_in_members<'a>(
 /// it is safe to memoize by expression text alone in a per-file cache.
 ///
 /// Excludes:
-/// - Variable-based calls (`$subject->method`) — the receiver
+/// - Calls reading a variable (`$subject->method`, `(new Box($x))->get`) — the
 ///   variable's type comes from the assignments visible at the cursor
 ///   and can differ between call sites that share the same text (e.g.
 ///   two methods that each assign a different type to `$parser`).
-/// - `self::`, `static::`, `parent::`, `new self`, `new static`, and
-///   `new parent` — resolved via the enclosing class at the cursor
+/// - Calls naming `self`, `static` or `parent` anywhere (`self::make`,
+///   `(new self)->run`) — resolved via the enclosing class at the cursor
 ///   offset (`find_class_at_offset`), which differs between call sites
 ///   in different classes within the same file.
 ///
@@ -336,13 +336,16 @@ pub(crate) fn is_position_independent_call_expression(expr: &str) -> bool {
     // An invoked value (`($this->handler)`) depends on its inner expression.
     let expr = expr.trim_start_matches('(');
     // So does an array callable (`[$object, 'method']`).
-    if expr.starts_with(['$', '[']) || expr.starts_with("new $") {
+    if expr.starts_with('[') || expr.contains('$') {
         return false;
     }
-    if expr.starts_with("self::") || expr.starts_with("static::") || expr.starts_with("parent::") {
-        return false;
-    }
-    !matches!(expr, "new self" | "new static" | "new parent")
+    !expr
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|word| {
+            ["self", "static", "parent"]
+                .iter()
+                .any(|keyword| word.eq_ignore_ascii_case(keyword))
+        })
 }
 
 /// The callable each call expression in a file resolves to, memoized by

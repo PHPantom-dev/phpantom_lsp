@@ -550,7 +550,15 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
                     args_text,
                 });
             }
-            let callee = expr_to_subject_expr(fc.function)?;
+            let mut callee = expr_to_subject_expr(fc.function)?;
+            // `(new Action())($x)` invokes the object, where a call whose
+            // callee is the bare `new` is the constructor call.
+            if matches!(callee, SubjectExpr::NewExpr { .. }) {
+                callee = SubjectExpr::CallExpr {
+                    callee: std::rc::Rc::new(callee),
+                    args_text: String::new(),
+                };
+            }
             // `SubjectExpr::to_subject_text` wraps callees that are not
             // callable-by-name (property chains, array access, nested calls)
             // in parentheses, so `($this->formatter)()` round-trips through
@@ -571,20 +579,30 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             .then(|| SubjectExpr::ClassName(name.to_string()))
         }
 
-        // `new Foo(...)` as a subject keeps the `new` but not the
-        // constructor arguments, which the instance's class does not depend
-        // on.  Without the `new`, `(new Foo)->bar` would read as a member of
-        // the constant `Foo`, and `(new $class)->bar` as one of whatever the
-        // variable itself holds.
-        Expression::Instantiation(inst) => match inst.class {
-            Expression::Variable(Variable::Direct(dv)) => Some(SubjectExpr::NewExpr {
-                class_name: bytes_to_str(dv.name).to_string(),
-            }),
-            Expression::Identifier(ident) => Some(SubjectExpr::NewExpr {
-                class_name: bytes_to_str(ident.value()).to_string(),
-            }),
-            class => expr_to_subject_expr(class),
-        },
+        // `new Foo(...)` as a subject keeps the `new`: without it,
+        // `(new Foo)->bar` would read as a member of the constant `Foo`, and
+        // `(new $class)->bar` as one of whatever the variable itself holds.
+        // It keeps the constructor arguments too, which bind the class's
+        // templates.
+        Expression::Instantiation(inst) => {
+            let class_name = match inst.class {
+                Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name),
+                Expression::Identifier(ident) => bytes_to_str(ident.value()),
+                class => return expr_to_subject_expr(class),
+            };
+            let built = SubjectExpr::NewExpr {
+                class_name: class_name.to_string(),
+            };
+            let args_text = constructor_args_text(inst);
+            Some(if args_text.is_empty() {
+                built
+            } else {
+                SubjectExpr::CallExpr {
+                    callee: std::rc::Rc::new(built),
+                    args_text,
+                }
+            })
+        }
 
         Expression::Parenthesized(paren) => expr_to_subject_expr(paren.expression),
 
@@ -879,21 +897,14 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
         Expression::Literal(Literal::False(_)) => "false".to_string(),
         // $variable
         Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name).to_string(),
-        // new ClassName(…) → "new ClassName()"
-        Expression::Instantiation(inst) => {
-            let class_text = expr_to_subject_text(inst.class);
-            if class_text.is_empty() {
-                "...".to_string()
-            } else {
-                format!("new {}()", class_text)
-            }
-        }
+        // new ClassName(…)
+        Expression::Instantiation(inst) => format_instantiation(inst, &constructor_args_text(inst)),
         // Arrow function: fn(Type $a, Type $b): ReturnType => …
         // Serialize the signature so template inference can extract
         // parameter types and the return type annotation.
         Expression::ArrowFunction(arrow) => {
             let params = format_callable_params(&arrow.parameter_list);
-            let body = inline_closure_body(format_arg_expr(arrow.expression));
+            let body = inline_closure_body(arrow.expression);
             match &arrow.return_type_hint {
                 Some(rth) => format!(
                     "fn({}): {} => {}",
@@ -917,7 +928,7 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
                     "function({}){} {{ return {}; }}",
                     params,
                     ret,
-                    inline_closure_body(format_arg_expr(value))
+                    inline_closure_body(value)
                 ),
                 None => format!("function({}){} {{ ... }}", params, ret),
             }
@@ -935,14 +946,40 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
     }
 }
 
-/// Keep a rendered closure body only while it stays short, falling back to
-/// the `...` placeholder otherwise.
-fn inline_closure_body(body: String) -> String {
-    if body.len() > MAX_INLINE_CLOSURE_BODY {
+/// The arguments `new Foo(…)` passes, formatted as a call's are.
+fn constructor_args_text(inst: &Instantiation<'_>) -> String {
+    inst.argument_list
+        .as_ref()
+        .map(|list| format_all_call_args(&list.arguments))
+        .unwrap_or_default()
+}
+
+/// `new Foo(args_text)` as an argument, or the `...` placeholder when the
+/// class has no representation.
+fn format_instantiation(inst: &Instantiation<'_>, args_text: &str) -> String {
+    let class_text = expr_to_subject_text(inst.class);
+    if class_text.is_empty() {
         "...".to_string()
     } else {
-        body
+        format!("new {class_text}({args_text})")
     }
+}
+
+/// Render a closure body, keeping it only while it stays short.  A longer
+/// one falls back to the `...` placeholder, except that an object it builds
+/// still names its class without the constructor arguments.
+fn inline_closure_body(body: &Expression<'_>) -> String {
+    let text = format_arg_expr(body);
+    if text.len() <= MAX_INLINE_CLOSURE_BODY {
+        return text;
+    }
+    if let Expression::Instantiation(inst) = crate::parser::unwrap_parens(body) {
+        let text = format_instantiation(inst, "");
+        if text.len() <= MAX_INLINE_CLOSURE_BODY {
+            return text;
+        }
+    }
+    "...".to_string()
 }
 
 /// The value of a closure body's first top-level `return`.

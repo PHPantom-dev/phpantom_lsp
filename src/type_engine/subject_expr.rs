@@ -397,6 +397,20 @@ impl SubjectExpr {
         out
     }
 
+    /// The class a `new Foo` names, with or without constructor arguments,
+    /// or `None` when this is anything else.  `new $class` names the
+    /// variable.
+    pub(crate) fn built_class(&self) -> Option<&str> {
+        let built = match self {
+            SubjectExpr::CallExpr { callee, .. } => callee.as_ref(),
+            other => other,
+        };
+        match built {
+            SubjectExpr::NewExpr { class_name } => Some(class_name),
+            _ => None,
+        }
+    }
+
     /// The link below this one when the expression is rendered as a
     /// forward-walker scope key, or `None` when this node is the base of
     /// the key.
@@ -872,7 +886,13 @@ fn subject_step<'a>(
     if !subject.starts_with('$')
         && subject.contains("::")
         && !subject.ends_with(')')
-        && let Some((class_part, member)) = subject.split_once("::")
+        && let Some((class_part, member)) = if subject.starts_with('(') {
+            // The class is a parenthesised object, whose own text may
+            // hold a `::` (`(new Box(Foo::class))::LIMIT`).
+            subject.rsplit_once("::")
+        } else {
+            subject.split_once("::")
+        }
         && !member.contains("->")
         && !(member.contains('[') && subject.ends_with(']'))
     {
@@ -955,6 +975,13 @@ fn subject_head_step<'a>(
         return done(leaf, SubjectExpr::NewExpr { class_name });
     }
 
+    // ── `(new ClassName(args))`: the call inside the parentheses ─
+    if subject.starts_with("(new ")
+        && find_matching_forward(subject, 0, b'(', b')') == Some(subject.len() - 1)
+    {
+        return Some(ChainStep::Subject(&subject[1..subject.len() - 1]));
+    }
+
     // ── Inline array literal with index: `[expr][0]` ───────────
     if subject.starts_with('[')
         && subject.contains("][")
@@ -1008,6 +1035,15 @@ fn callee_step<'a>(
         let inner = &call_body[1..call_body.len() - 1];
         if crate::completion::source::helpers::closure_literal_parts(inner).is_some() {
             *leaf = Some(SubjectExpr::Closure(inner.trim().to_string()));
+            return ChainStep::Done;
+        }
+        // The value being invoked is the object a `new` built, not the
+        // `new` itself, whose call is the constructor's.
+        if let Some(class_name) = parse_new_expression_class(inner) {
+            *leaf = Some(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::NewExpr { class_name }),
+                args_text: String::new(),
+            });
             return ChainStep::Done;
         }
         return ChainStep::Subject(inner);
