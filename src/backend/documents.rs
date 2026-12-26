@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::diagnostics::cross_file::DeclarationChange;
 use crate::server::{run_blocking_cancel_safe, spawn_blocking_detached};
 
 impl Backend {
@@ -246,7 +247,7 @@ impl Backend {
         let uri = params.text_document.uri.to_string();
         self.note_tempest_php_change(&uri);
 
-        self.open_files.write().remove(&uri);
+        let buffer = self.open_files.write().remove(&uri);
         self.clear_declaration_baseline(&uri);
 
         // Drop coalescing state for this file so the maps don't grow unbounded
@@ -259,11 +260,13 @@ impl Backend {
         // `did_change` does, so closing a file, or waiting for the scan of
         // its last edit, does not stall the service loop.
         if self.sync_ast_updates {
-            self.index_closed_file(&uri);
+            self.index_closed_file(&uri, buffer.as_deref());
         } else {
             let backend = self.clone_for_blocking();
             let uri = uri.clone();
-            spawn_blocking_detached("did_close parse", move || backend.index_closed_file(&uri));
+            spawn_blocking_detached("did_close parse", move || {
+                backend.index_closed_file(&uri, buffer.as_deref());
+            });
         }
 
         // Clear diagnostics so stale warnings don't linger after the file is closed
@@ -275,7 +278,8 @@ impl Backend {
 
     /// Index a file that was just closed as it is on disk, or forget it
     /// when there is no such file or the workspace index does not cover it.
-    fn index_closed_file(&self, uri: &str) {
+    /// `buffer` is the text the editor held for it.
+    fn index_closed_file(&self, uri: &str, buffer: Option<&String>) {
         if self.is_resource_uri(uri) {
             self.refresh_resource_symbol_index(uri);
             return;
@@ -295,6 +299,7 @@ impl Backend {
         // Under the parse lock an edit's parse holds, so the parse of a
         // buffer edited just before closing it cannot publish over this
         // one, and a reopen parses after this one or makes it skip.
+        let mut discarded = None;
         let tempest = self.with_parse_lock(uri, || {
             // The file was reopened before this ran; its buffer is the truth
             // now and `did_open` and `did_change` own the parse.
@@ -302,7 +307,16 @@ impl Backend {
                 return false;
             }
             let tempest = self.affects_tempest_inference(uri);
-            match crate::util::read_php_source(&path) {
+            let content = crate::util::read_php_source(&path);
+            // Closed files may have been diagnosed against the buffer.
+            if self.keeps_closed_files_diagnosed() {
+                let mut before = self.diag.closed_files.take_unsaved_seen(uri);
+                if content.as_ref() != buffer {
+                    before.push(Arc::new(self.declarations_for_uri(uri)));
+                }
+                discarded = (!before.is_empty()).then_some(before);
+            }
+            match content {
                 Some(content) => {
                     self.update_ast(uri, &content);
                 }
@@ -310,6 +324,10 @@ impl Backend {
             }
             tempest || self.affects_tempest_inference(uri)
         });
+        if let Some(before) = discarded {
+            let after = Arc::new(self.declarations_for_uri(uri));
+            self.refresh_closed_files_after(uri, DeclarationChange { before, after });
+        }
         // Republishing a view takes its parse lock, so not under this one.
         if tempest {
             self.refresh_tempest_inference_after_edit(uri);
@@ -373,7 +391,7 @@ impl Backend {
         // pass rather than one built on the last.
         self.request_full_slow_pass(std::slice::from_ref(&uri));
         self.schedule_diagnostics(uri.clone());
-        self.schedule_diagnostics_for_open_files(&uri);
+        self.schedule_diagnostics_after_save(&uri);
 
         // If the saved file passes data to Blade templates, re-run
         // call-site inference for those templates so a changed `view()`

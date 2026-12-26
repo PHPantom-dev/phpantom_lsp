@@ -56,6 +56,13 @@ impl WorkspaceDiagnostics {
         true
     }
 
+    /// [`Self::set_native`] for a file the editor already has the stored
+    /// set of, which it need not be sent again.
+    pub(crate) fn update_native(&mut self, uri: &str, diags: Vec<Diagnostic>) -> bool {
+        let stored = self.native.get(uri).map_or(&[][..], Vec::as_slice);
+        stored != diags.as_slice() && self.set_native(uri, diags)
+    }
+
     /// Replace one external tool's entire result set.  Returns the URIs
     /// whose diagnostics actually changed (old entries cleared by the new
     /// run are included so the editor drops them); URIs whose diagnostics
@@ -256,6 +263,19 @@ mod tests {
         assert!(ws.set_native("file:///a.php", Vec::new()));
         let second_id = ws.result_id("file:///a.php").expect("still tracked");
         assert_ne!(first_id, second_id);
+        assert!(ws.merged("file:///a.php").is_empty());
+    }
+
+    #[test]
+    fn update_native_leaves_an_unchanged_set_alone() {
+        let mut ws = WorkspaceDiagnostics::default();
+        let set = || vec![diag("unknown_class", 1)];
+        assert!(!ws.update_native("file:///a.php", Vec::new()));
+        assert!(ws.update_native("file:///a.php", set()));
+        let id = ws.result_id("file:///a.php");
+        assert!(!ws.update_native("file:///a.php", set()));
+        assert_eq!(ws.result_id("file:///a.php"), id);
+        assert!(ws.update_native("file:///a.php", Vec::new()));
         assert!(ws.merged("file:///a.php").is_empty());
     }
 

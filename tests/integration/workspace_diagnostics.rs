@@ -172,3 +172,95 @@ async fn the_pass_diagnoses_unopened_files_and_pulls_deliver_the_results() {
     assert_eq!(report["kind"], "unchanged", "{report}");
     assert_eq!(report["resultId"], result_id);
 }
+
+/// Saving a file sends the new problems of the files it breaks, although
+/// they are not open, and an empty set once a second save fixes them.  Each
+/// save follows its edit at once, as format-on-save does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn saving_a_file_updates_the_closed_files_that_use_it() {
+    let shape = |method: &str| {
+        format!("<?php\nnamespace App;\ninterface Shape {{ public function {method}(): int; }}\n")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    write_file_at(
+        dir.path(),
+        ".phpantom.toml",
+        "[diagnostics]\nworkspace = true\nworkspace-external = false\n",
+    );
+    write_file_at(dir.path(), "src/Shape.php", &shape("area"));
+    write_file_at(
+        dir.path(),
+        "src/Caller.php",
+        "<?php\nnamespace App;\nclass Caller { public function run(Shape $s): int { return $s->area(); } }\n",
+    );
+
+    let mut client = serve_backend();
+    client
+        .initialize_with(json!({
+            "rootUri": Uri::from_file_path(dir.path()).unwrap().as_str(),
+            "capabilities": { "window": { "workDoneProgress": true } }
+        }))
+        .await;
+    let begin = read_answering(&mut client, "the pass to begin", |message| {
+        message["method"] == "$/progress"
+            && message["params"]["value"]["title"] == "PHPantom: Workspace diagnostics"
+    })
+    .await;
+    let token = begin["params"]["token"].clone();
+    read_answering(&mut client, "the pass to end", |message| {
+        message["method"] == "$/progress"
+            && message["params"]["token"] == token
+            && message["params"]["value"]["kind"] == "end"
+    })
+    .await;
+
+    let shape_uri = uri_for(&dir, "src/Shape.php").to_string();
+    client
+        .send(
+            "didOpen",
+            json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": shape_uri, "languageId": "php", "version": 1, "text": shape("area")
+                }}
+            }),
+        )
+        .await;
+    for (version, method, expected) in [(2, "size", vec!["unknown_member"]), (3, "area", vec![])] {
+        client
+            .send(
+                "didChange",
+                json!({
+                    "jsonrpc": "2.0", "method": "textDocument/didChange",
+                    "params": {
+                        "textDocument": { "uri": shape_uri, "version": version },
+                        "contentChanges": [{ "text": shape(method) }]
+                    }
+                }),
+            )
+            .await;
+        client
+            .send(
+                "didSave",
+                json!({
+                    "jsonrpc": "2.0", "method": "textDocument/didSave",
+                    "params": { "textDocument": { "uri": shape_uri } }
+                }),
+            )
+            .await;
+        let published = read_answering(&mut client, "the caller's diagnostics", |message| {
+            message["method"] == "textDocument/publishDiagnostics"
+                && message["params"]["uri"]
+                    .as_str()
+                    .is_some_and(|uri| uri.ends_with("/src/Caller.php"))
+        })
+        .await;
+        let codes: Vec<&str> = published["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|diagnostic| diagnostic["code"].as_str())
+            .collect();
+        assert_eq!(codes, expected, "after renaming to {method}: {published}");
+    }
+}

@@ -15,7 +15,7 @@ pub(crate) struct ClientCaps {
     /// `textDocument.diagnostic` capability.  When `true`, the server
     /// uses pull diagnostics (`textDocument/diagnostic`) as the primary
     /// path and sends `workspace/diagnostic/refresh` instead of
-    /// `schedule_diagnostics_for_open_files`.  When `false`, the server
+    /// `schedule_diagnostics_after_save`.  When `false`, the server
     /// falls back to the push model (`textDocument/publishDiagnostics`).
     pub(crate) pull_diagnostics: bool,
     /// Whether the client supports file rename operations in workspace edits.

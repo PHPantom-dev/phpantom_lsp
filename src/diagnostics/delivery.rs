@@ -625,6 +625,13 @@ impl Backend {
             return;
         }
 
+        // A template is scheduled when the data passed to it changes,
+        // whether it is open or not.
+        if !self.open_files.read().contains_key(&uri) {
+            self.queue_closed_files([uri]);
+            return;
+        }
+
         // In pull mode we deliberately KEEP the previously cached full set.
         // A document pull waits for the pass queued here (see
         // `await_fresh_diagnostics`), but the workspace pull answers at
@@ -677,16 +684,20 @@ impl Backend {
     /// queued a pass, found a newer edit, or failed.  A newer edit's entry
     /// is left to that edit's own parse.
     pub(crate) fn edit_parsed(&self, uri: &str, text: &Arc<String>) {
-        {
+        let saved = {
             let mut awaiting = self.diag.edits_awaiting_parse.lock();
-            if awaiting
+            let latest = awaiting
                 .get(uri)
-                .is_some_and(|latest| Arc::ptr_eq(latest, text))
-            {
+                .is_some_and(|latest| Arc::ptr_eq(latest, text));
+            if latest {
                 awaiting.remove(uri);
             }
-        }
+            latest && self.diag.saves_awaiting_parse.lock().remove(uri)
+        };
         self.diag.pass_done.notify_waiters();
+        if saved {
+            self.schedule_diagnostics_after_save(uri);
+        }
     }
 
     /// Schedule all external tool runs (PHPStan, PHPCS, PHPMD, Mago) for a
@@ -743,38 +754,62 @@ impl Backend {
         requested.extend(uris.iter().map(|uri| uri.as_ref().to_string()));
     }
 
-    /// Invalidate diagnostics for the open files a save can affect.
+    /// Invalidate diagnostics for the files a save can affect.
     ///
-    /// Diagnostics in other open files (unknown member, unknown class,
+    /// Diagnostics in other files (unknown member, unknown class,
     /// deprecated usage, argument checks) can depend on the saved file, so
     /// they have to be recomputed — but only for the files that reference
-    /// something the save changed.  [`open_files_affected_by_save`] works
-    /// out which those are, and falls back to every open file when it
-    /// cannot tell.  The saved file itself is excluded (it is already
-    /// scheduled by the caller).
+    /// something the save changed.  [`narrow_to_affected`] works out which
+    /// those are, and falls back to every file when it cannot tell.  The
+    /// saved file itself is excluded (it is already scheduled by the
+    /// caller).
     ///
-    /// Queues those files for the debounced background worker in both
-    /// modes.  The cached full diagnostic set for each file is also
-    /// invalidated up front (its resultId is kept) so a
-    /// pull that lands before the worker finishes triggers a fresh
-    /// computation instead of returning diagnostics from before the
-    /// save.
+    /// The closed ones are left to the workspace diagnostics (see
+    /// [`refresh_closed_files_after`]).  The open ones are queued for the
+    /// debounced background worker in both modes.  The cached full
+    /// diagnostic set for each of them is also invalidated up front (its
+    /// resultId is kept) so a pull that lands before the worker finishes
+    /// triggers a fresh computation instead of returning diagnostics from
+    /// before the save.
     ///
-    /// [`open_files_affected_by_save`]: Backend::open_files_affected_by_save
-    pub(crate) fn schedule_diagnostics_for_open_files(&self, exclude_uri: &str) {
+    /// [`narrow_to_affected`]: Backend::narrow_to_affected
+    /// [`refresh_closed_files_after`]: Backend::refresh_closed_files_after
+    pub(crate) fn schedule_diagnostics_after_save(&self, saved_uri: &str) {
         if !self.init_complete.load(Ordering::Acquire) {
             return;
         }
 
-        let uris = self.open_files_affected_by_save(exclude_uri);
+        {
+            let awaiting = self.diag.edits_awaiting_parse.lock();
+            if awaiting.contains_key(saved_uri) {
+                // The index still describes the text before the edit;
+                // `edit_parsed` calls this again.
+                self.diag
+                    .saves_awaiting_parse
+                    .lock()
+                    .insert(saved_uri.to_string());
+                return;
+            }
+        }
+
+        let mut change = self.take_saved_change(saved_uri);
+        let uris = self.open_files_affected_by_save(saved_uri, &change);
         self.rediagnose_open_files(uris);
+
+        let unsaved = self.diag.closed_files.take_unsaved_seen(saved_uri);
+        if !change.before.is_empty() {
+            change.before.extend(unsaved);
+        }
+        self.refresh_closed_files_after(saved_uri, change);
     }
 
-    /// [`Self::rediagnose_open_files`] for every open file, after a change
-    /// that cannot be narrowed to the files naming what it touched.
-    pub(crate) fn rediagnose_all_open_files(&self) {
+    /// Re-diagnose every open file, and every closed one that workspace
+    /// diagnostics cover, after a change that cannot be narrowed to the
+    /// files naming what it touched.
+    pub(crate) fn rediagnose_all_files(&self) {
         let uris: Vec<String> = self.open_files.read().keys().cloned().collect();
         self.rediagnose_open_files(uris);
+        self.queue_every_closed_file();
     }
 
     /// Re-diagnose `uris`, open files that something they depend on changed

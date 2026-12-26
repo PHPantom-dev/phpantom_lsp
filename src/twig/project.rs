@@ -197,7 +197,7 @@ impl Backend {
             .then(|| self.declared_names(StringKeyKind::TwigTemplate))
     }
 
-    /// Re-diagnose the open files that name a template the project
+    /// Re-diagnose the files that name a template the project
     /// declared in `before` and no longer does, or one it declares now and
     /// did not: whether such a name is reported has changed.
     pub(crate) fn rediagnose_template_namers(&self, before: Option<Vec<String>>) {
@@ -212,10 +212,8 @@ impl Backend {
             before.binary_search_by(|n| n.as_str().cmp(name)).is_ok()
                 != after.binary_search_by(|n| n.as_str().cmp(name)).is_ok()
         };
-        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
-        let namers: Vec<String> = open
-            .into_iter()
-            .filter(|uri| {
+        let namers = |mut uris: Vec<String>| {
+            uris.retain(|uri| {
                 let Some(map) = self.symbol_map_for(uri) else {
                     return false;
                 };
@@ -231,9 +229,14 @@ impl Backend {
                         } if changed(key)
                     )
                 })
-            })
-            .collect();
-        self.rediagnose_open_files(namers);
+            });
+            uris
+        };
+        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
+        self.rediagnose_open_files(namers(open));
+        if self.keeps_closed_files_diagnosed() {
+            self.queue_closed_files(namers(self.workspace_diagnostic_target_uris()));
+        }
     }
 
     /// Rediscover the roots from `files`, and say whether they moved.

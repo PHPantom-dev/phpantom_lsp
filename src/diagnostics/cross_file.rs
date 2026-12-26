@@ -1,4 +1,8 @@
-//! Which other open files a save can change the diagnostics of.
+//! Which other files a save can change the diagnostics of.
+//!
+//! What follows is about the open files.  With workspace diagnostics on,
+//! the closed ones are narrowed the same way and diagnosed in the
+//! background (see [`crate::diagnostics::workspace`]).
 //!
 //! Saving a file is the point at which PHPantom re-diagnoses the other
 //! open files, because an edit to one file can invalidate diagnostics in
@@ -27,11 +31,9 @@
 //! a workspace whose reference index is not built yet.
 //!
 //! The diff reads the last committed parse, and `didChange` parses run in
-//! the background, so a save that lands in the few milliseconds before the
-//! newest keystroke has been parsed diffs against a marginally older
-//! revision.  Nothing is lost: the new baseline is exactly what was
-//! diffed, so whatever the save did not see is still part of the next
-//! save's diff.
+//! the background, so a save that lands before the newest keystroke has
+//! been parsed is diffed once that parse is in the index (see
+//! `saves_awaiting_parse` on `DiagnosticState`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -61,6 +63,27 @@ impl FileDeclarations {
     fn is_empty(&self) -> bool {
         self.classes.is_empty() && self.functions.is_empty() && self.constants.is_empty()
     }
+
+    /// Whether `other` declares the same, as far as signatures tell.
+    pub(crate) fn same_as(&self, other: &Self) -> bool {
+        self.mentions_unguard == other.mentions_unguard
+            && self.functions == other.functions
+            && self.constants == other.constants
+            && self.classes.len() == other.classes.len()
+            && self
+                .classes
+                .iter()
+                .zip(&other.classes)
+                .all(|(a, b)| Arc::ptr_eq(a, b) || a.signature_eq(b))
+    }
+}
+
+/// How what one or more files declare changed.
+pub(crate) struct DeclarationChange {
+    /// Every earlier state something may have been diagnosed against, or
+    /// empty when none is known, in which case any file can be affected.
+    pub(crate) before: Vec<Arc<FileDeclarations>>,
+    pub(crate) after: Arc<FileDeclarations>,
 }
 
 /// Per-file declaration baselines, keyed by document URI.
@@ -85,9 +108,44 @@ impl Backend {
         self.diag.decl_baselines.lock().remove(uri);
     }
 
+    /// Take how what `uri` declares changed since it was last opened or
+    /// saved, and re-baseline it for the next save.
+    pub(crate) fn take_saved_change(&self, uri: &str) -> DeclarationChange {
+        let after = Arc::new(self.declarations_for_uri(uri));
+        let before = self
+            .diag
+            .decl_baselines
+            .lock()
+            .insert(uri.to_string(), Arc::clone(&after));
+        DeclarationChange {
+            before: before.into_iter().collect(),
+            after,
+        }
+    }
+
+    /// Remember what open files declare in their buffers, where that is not
+    /// what they declared when last opened or saved: the closed files about
+    /// to be diagnosed, or just diagnosed, are judged by it.
+    pub(crate) fn note_unsaved_declarations(&self) {
+        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
+        for uri in open {
+            let now = self.declarations_for_uri(&uri);
+            let baseline = self.diag.decl_baselines.lock().get(&uri).cloned();
+            if !baseline.is_some_and(|saved| saved.same_as(&now)) {
+                self.diag
+                    .closed_files
+                    .note_unsaved_seen(&uri, Arc::new(now));
+            }
+        }
+    }
+
     /// The open files whose diagnostics can be affected by the save of
     /// `saved_uri` (which is itself excluded — the caller schedules it).
-    pub(crate) fn open_files_affected_by_save(&self, saved_uri: &str) -> Vec<String> {
+    pub(crate) fn open_files_affected_by_save(
+        &self,
+        saved_uri: &str,
+        change: &DeclarationChange,
+    ) -> Vec<String> {
         let uris: Vec<String> = self
             .open_files
             .read()
@@ -95,22 +153,8 @@ impl Backend {
             .filter(|u| u.as_str() != saved_uri)
             .cloned()
             .collect();
-        if uris.is_empty() {
-            return uris;
-        }
-
-        // Diff against the baseline and re-baseline for the next save.
-        let current = Arc::new(self.declarations_for_uri(saved_uri));
-        let baseline = self
-            .diag
-            .decl_baselines
-            .lock()
-            .insert(saved_uri.to_string(), Arc::clone(&current));
-
-        let Some(baseline) = baseline else {
-            return uris;
-        };
-        self.narrow_to_affected(uris, &[saved_uri], &baseline, &current)
+        let readers = self.open_files_that_read_bodies_in(&[saved_uri]);
+        self.narrow_to_affected(uris, &readers, change)
     }
 
     /// What the files a watched-file batch names declare right now, read
@@ -130,37 +174,34 @@ impl Backend {
         merged
     }
 
-    /// The open files whose diagnostics files changed on disk can affect,
-    /// given what those files declared before the change (see
-    /// [`Self::declarations_for_uris`]).
+    /// The open files whose diagnostics files changed on disk can affect.
     ///
     /// The same narrowing a save gets, applied to the whole batch at once.
     /// A file that was never parsed has no declarations to diff, so a batch
     /// of only such files falls back to every open file.
     pub(crate) fn open_files_affected_by_reindex(
         &self,
-        changed_uris: &[String],
-        baseline: &FileDeclarations,
+        changed_uris: &[&str],
+        change: &DeclarationChange,
     ) -> Vec<String> {
         let uris: Vec<String> = self.open_files.read().keys().cloned().collect();
-        if uris.is_empty() {
-            return uris;
-        }
-        let current = self.declarations_for_uris(changed_uris);
-        let changed: Vec<&str> = changed_uris.iter().map(String::as_str).collect();
-        self.narrow_to_affected(uris, &changed, baseline, &current)
+        let readers = self.open_files_that_read_bodies_in(changed_uris);
+        self.narrow_to_affected(uris, &readers, change)
     }
 
-    /// Keep the open files of `uris` that a change to `changed_uris`, from
-    /// declaring `baseline` to declaring `current`, can affect.
-    fn narrow_to_affected(
+    /// Keep the files of `uris` that `change` can affect.  `readers` are the
+    /// files whose diagnostics read a body in a changed file.
+    pub(crate) fn narrow_to_affected(
         &self,
         uris: Vec<String>,
-        changed_uris: &[&str],
-        baseline: &FileDeclarations,
-        current: &FileDeclarations,
+        readers: &HashSet<String>,
+        change: &DeclarationChange,
     ) -> Vec<String> {
-        if baseline.is_empty() && current.is_empty() {
+        let DeclarationChange { before, after } = change;
+        if uris.is_empty() || before.is_empty() {
+            return uris;
+        }
+        if after.is_empty() && before.iter().all(|before| before.is_empty()) {
             // Nothing is declared here, so there is nothing to diff.  The
             // file may still be one whose *contents* other files depend on
             // (a Laravel config, translation, or route file), so keep the
@@ -168,11 +209,11 @@ impl Backend {
             return uris;
         }
 
+        // A service provider can change the guard state without changing its signature.
+        let guards_may_change =
+            after.mentions_unguard || before.iter().any(|before| before.mentions_unguard);
         // A file that read a body declared here depends on it whether or
         // not it names anything the diff turned up.
-        let readers = self.open_files_that_read_bodies_in(changed_uris);
-        // A service provider can change the guard state without changing its signature.
-        let guards_may_change = baseline.mentions_unguard || current.mentions_unguard;
         let (mut affected, mut others): (Vec<String>, Vec<String>) =
             uris.into_iter().partition(|uri| {
                 readers.contains(uri.as_str())
@@ -182,12 +223,19 @@ impl Backend {
                             .is_some_and(|map| crate::laravel::mentions_assignment(&map)))
             });
 
-        let mut keys = affected_reference_keys(baseline, current);
+        let mut keys = HashSet::new();
+        for before in before {
+            let mut changed = affected_reference_keys(before, after);
+            if !changed.is_empty() {
+                self.push_descendant_class_keys(before, after, &mut changed);
+                keys.extend(changed);
+            }
+        }
         if keys.is_empty() {
             return affected;
         }
-        self.push_descendant_class_keys(baseline, current, &mut keys);
 
+        let keys: Vec<ReferenceIndexKey> = keys.into_iter().collect();
         self.retain_reference_candidates(&keys, &mut others);
         affected.extend(others);
         affected
@@ -249,7 +297,7 @@ impl Backend {
 
     /// Collect the classes, functions, and constants `uri` currently
     /// contributes to the workspace indexes.
-    fn declarations_for_uri(&self, uri: &str) -> FileDeclarations {
+    pub(crate) fn declarations_for_uri(&self, uri: &str) -> FileDeclarations {
         let classes = self
             .symbols
             .uri_classes_index
@@ -504,7 +552,8 @@ mod tests {
             .write()
             .insert(uri.to_string(), Arc::new(content.to_string()));
         backend.update_ast(uri, content);
-        let mut affected = backend.open_files_affected_by_save(uri);
+        let mut affected =
+            backend.open_files_affected_by_save(uri, &backend.take_saved_change(uri));
         affected.sort();
         affected
     }
@@ -562,7 +611,7 @@ mod tests {
             .write()
             .insert(SERVICE.to_string(), Arc::new(service("")));
         backend.update_ast(SERVICE, &service(""));
-        backend.schedule_diagnostics_for_open_files(SERVICE);
+        backend.schedule_diagnostics_after_save(SERVICE);
 
         let pending = backend.diag.pending_uris.lock().clone();
         assert_eq!(

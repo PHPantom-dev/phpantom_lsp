@@ -9,7 +9,7 @@
 //! command it runs — plus its schedule function.
 //!
 //! Native diagnostic scheduling (`schedule_diagnostics`,
-//! `schedule_external_diagnostics`, `schedule_diagnostics_for_open_files`)
+//! `schedule_external_diagnostics`, `schedule_diagnostics_after_save`)
 //! stays in `diagnostics::mod` — it orchestrates these pipelines but is
 //! not itself an external-tool pipeline.
 

@@ -87,7 +87,7 @@ impl Backend {
         // A removed folder's files are gone from the index already.  An
         // added folder is walked in the background, and that walk
         // re-diagnoses the open files again once it is done.
-        self.rediagnose_all_open_files();
+        self.rediagnose_all_files();
         self.request_diagnostic_refresh().await;
     }
 

@@ -36,6 +36,9 @@
 //!    decides which paths to analyse.  Tools run sequentially to avoid
 //!    saturating the machine.
 //!
+//! After the pass, the closed files a save or a change on disk can affect
+//! are diagnosed again (see [`refresh`]).
+//!
 //! ## Delivery
 //!
 //! Results for unopened files are stored in [`WorkspaceDiagnostics`]
@@ -59,9 +62,11 @@ use crate::backend::eager_population::WarmUpUntil;
 use crate::diagnostics::ignore_rules::{self, CompiledIgnoreRule};
 use crate::progress::ScanProgress;
 
+mod refresh;
 mod results;
 mod workers;
 
+pub(crate) use refresh::ClosedFileRefresh;
 pub(crate) use results::WorkspaceDiagnostics;
 use workers::{FileWatchdog, NativePass, NativePassOutcome};
 
@@ -165,6 +170,9 @@ impl Backend {
     /// Drop the workspace diagnostics of deleted files and tell the editor
     /// to drop what it was shown for them.
     pub(crate) fn forget_workspace_diagnostics(&self, uris: &[&str]) {
+        for uri in uris {
+            self.diag.closed_files.forget(uri);
+        }
         let changed: Vec<String> = {
             let mut ws = self.diag.workspace_diags.lock();
             uris.iter()
@@ -187,9 +195,9 @@ impl Backend {
     /// Drop the workspace diagnostics of files a `[diagnostics] exclude`
     /// edit has just put out of scope.
     ///
-    /// Only this direction is reconciled mid-session: a file a removed
-    /// pattern brings back is diagnosed when it is opened, or by the next
-    /// session's pass, rather than by a second project-wide sweep.
+    /// The other direction needs nothing here: an edit to the project's
+    /// `.phpantom.toml` queues every closed file, those a removed pattern
+    /// brings back included.
     pub(crate) fn forget_newly_excluded_workspace_diagnostics(&self) {
         let excludes = self.diagnostic_excludes();
         if excludes.is_empty() {
@@ -205,6 +213,7 @@ impl Backend {
     /// drop what it was shown.  Used when the setting is switched off
     /// mid-session; see [`Self::stop_workspace_diagnostics_on_reload`].
     async fn clear_workspace_diagnostics(&self) {
+        self.diag.closed_files.clear();
         let changed = self.diag.workspace_diags.lock().clear_all();
         self.flush_workspace_diag_updates(changed).await;
     }
@@ -260,6 +269,7 @@ impl Backend {
         {
             return;
         }
+        let running = self.diag.closed_files.running.lock().await;
         // A previous run may have been cancelled by the setting being
         // switched off mid-pass; clear that before this fresh one starts.
         self.diag
@@ -288,6 +298,8 @@ impl Backend {
             .map(|tok| self.spawn_progress_poller(tok.clone(), Arc::clone(&progress)));
 
         let outcome = self.run_native_workspace_pass(&progress).await;
+        drop(running);
+        self.start_closed_file_refresh();
 
         // The pass recorded the receivers of the files it diagnosed.  This
         // takes the ones it left out: open files, excluded ones, and any it
@@ -359,17 +371,28 @@ impl Backend {
         progress.set_percentage(1, "Resolving classes");
         self.eager_populate_resolved_classes().await;
 
-        let mut uris = self.workspace_diagnostic_target_uris();
+        // What is queued so far is in the index, so the pass covers it.
+        self.diag.closed_files.forget_queue();
+        self.diagnose_closed_files(self.workspace_diagnostic_target_uris(), progress)
+            .await
+    }
+
+    /// Run the native collectors over `uris`, files that are not open, and
+    /// store and deliver the results.
+    async fn diagnose_closed_files(
+        &self,
+        mut uris: Vec<String>,
+        progress: &ScanProgress,
+    ) -> NativePassOutcome {
         uris.sort();
         if uris.is_empty() {
             return NativePassOutcome::default();
         }
+        self.note_unsaved_declarations();
 
         let ignore_rules = ignore_rules::compile_ignore_rules(&self.config().diagnostics.ignore);
         let backend = self.clone_for_blocking();
-        let work = Arc::new(move |uri: &str| {
-            backend.collect_workspace_file_diagnostics(uri, &ignore_rules)
-        });
+        let work = Arc::new(move |uri: &str| backend.diagnose_closed_file(uri, &ignore_rules));
 
         // Half the available cores, so interactive requests (hover,
         // completion) stay responsive while the pass runs in the
@@ -389,14 +412,18 @@ impl Backend {
         );
         pass.spawn_workers(workers);
 
-        self.drive_native_pass(&mut pass, FileWatchdog::default(), progress)
-            .await
+        let outcome = self
+            .drive_native_pass(&mut pass, FileWatchdog::default(), progress)
+            .await;
+        // Again for the edits typed while the files were being checked.
+        self.note_unsaved_declarations();
+        outcome
     }
 
     /// The URIs the workspace pass should diagnose: every parsed user
     /// file that is not currently open in the editor and that
     /// [`Self::retain_workspace_diagnostic_uris`] keeps.
-    fn workspace_diagnostic_target_uris(&self) -> Vec<String> {
+    pub(crate) fn workspace_diagnostic_target_uris(&self) -> Vec<String> {
         let open_uris: HashSet<String> = self.open_files.read().keys().cloned().collect();
         let mut uris = self.uris_with_symbol_maps();
         uris.retain(|uri| !open_uris.contains(uri.as_str()));
@@ -446,11 +473,16 @@ impl Backend {
                 &self.resolved_class_cache,
             );
 
+            let reads = crate::type_engine::body_reads::record_body_reads();
             let mut out = Vec::new();
             self.collect_fast_diagnostics(uri, effective, &mut out);
             let _scope_guard =
                 crate::type_engine::variable::forward_walk::with_consulted_scope_cache();
             self.collect_slow_diagnostics(uri, effective, &mut out);
+            self.diag
+                .closed_files
+                .record_bodies_read(uri, reads.files_other_than(uri));
+            drop(reads);
 
             // An edit published since the scopes were walked has already
             // dropped the entries it affects, so one built from those scopes
@@ -552,11 +584,12 @@ impl Backend {
             crate::server::run_blocking_cancel_safe("workspace file diagnostics", move || {
                 let rules =
                     ignore_rules::compile_ignore_rules(&backend.config().diagnostics.ignore);
-                backend.collect_workspace_file_diagnostics(&uri_owned, &rules)
+                backend.diagnose_closed_file(&uri_owned, &rules)
             })
             .await
             .flatten()
             .unwrap_or_default();
+        self.start_closed_file_refresh();
 
         // The file may have been reopened while we were computing; the
         // live pipeline owns it again in that case.

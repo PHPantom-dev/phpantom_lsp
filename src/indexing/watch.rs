@@ -7,12 +7,14 @@
 //! (see [`Backend::global_config_watcher`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::diagnostics::cross_file::DeclarationChange;
 
 /// How often [`Backend::global_config_watcher`] stats the global config
 /// file. A single `stat` call is cheap enough that sub-second polling
@@ -59,12 +61,12 @@ impl WatchedChangeBatch {
             && !self.stubs_changed
     }
 
-    /// Whether the batch changed something any open file can depend on
+    /// Whether the batch changed something any file can depend on
     /// without naming a symbol it declares: settings, packages, stubs, the
     /// database schema, translations, `@global` tags, `Pest.php`, or a
     /// resource file other than a template (which
     /// [`Backend::rediagnose_template_namers`] follows by name).
-    fn affects_every_open_file(&self) -> bool {
+    fn affects_every_file(&self) -> bool {
         !self.composer_changes.is_empty()
             || self.config_changed
             || !self.laravel.is_empty()
@@ -158,7 +160,7 @@ impl Backend {
         let mut batch = self.classify_watched_changes(&changes, root);
         if batch.is_empty() {
             if theme_hooks_changed {
-                self.rediagnose_all_open_files();
+                self.rediagnose_all_files();
             }
             return theme_hooks_changed;
         }
@@ -180,13 +182,13 @@ impl Backend {
         }
 
         // What the changed PHP files declared before the batch, to diff
-        // against afterwards for the open files the change can reach.
+        // against afterwards for the files the change can reach.
         let php_uris: Vec<String> = batch
             .php_changes
             .iter()
             .flat_map(|(uri, path, _)| [uri.clone(), crate::util::path_to_uri(path)])
             .collect();
-        let php_baseline = self.declarations_for_uris(&php_uris);
+        let php_baseline = Arc::new(self.declarations_for_uris(&php_uris));
 
         if !batch.php_changes.is_empty() {
             self.reindex_watched_php_files(&batch.php_changes);
@@ -256,15 +258,27 @@ impl Backend {
             self.forget_wordpress_template_variables();
         }
 
-        // Open files are diagnosed only when something queues them, and
-        // none of the above did, so the client would otherwise keep being
-        // served their sets from before the batch.
-        if batch.affects_every_open_file() {
-            self.rediagnose_all_open_files();
+        // Files are diagnosed only when something queues them, and none of
+        // the above did, so the client would otherwise keep being served
+        // their sets from before the batch.
+        if batch.affects_every_file() {
+            self.rediagnose_all_files();
         } else if !batch.php_changes.is_empty() {
-            let affected = self.open_files_affected_by_reindex(&php_uris, &php_baseline);
-            self.rediagnose_open_files(affected);
+            let change = DeclarationChange {
+                before: vec![php_baseline],
+                after: Arc::new(self.declarations_for_uris(&php_uris)),
+            };
+            let changed: Vec<&str> = php_uris.iter().map(String::as_str).collect();
+            self.rediagnose_open_files(self.open_files_affected_by_reindex(&changed, &change));
+            self.queue_closed_files_affected_by(&changed, &change);
         }
+        // The changed files themselves, whatever they declare.
+        let resource_uris = batch
+            .resource_changes
+            .iter()
+            .flat_map(|(uri, path, _)| [uri.clone(), crate::util::path_to_uri(path)]);
+        let changed: Vec<String> = php_uris.into_iter().chain(resource_uris).collect();
+        self.queue_changed_closed_files(&changed);
         true
     }
 

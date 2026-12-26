@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tower_lsp_server::gen_lsp_types::Diagnostic;
 
-use crate::diagnostics::workspace::WorkspaceDiagnostics;
+use crate::diagnostics::workspace::{ClosedFileRefresh, WorkspaceDiagnostics};
 
 /// Diagnostic debouncing state and the pull-model diagnostic caches.
 #[derive(Clone)]
@@ -34,6 +34,10 @@ pub(crate) struct DiagnosticState {
     /// yet.  The entry is removed only after the pass is queued, and only
     /// by the parse of the text it holds.
     pub(crate) edits_awaiting_parse: Arc<Mutex<HashMap<String, Arc<String>>>>,
+    /// Files saved while their latest edit was still being parsed.  What
+    /// the save affects is worked out once the parse is in the index.
+    /// Locked after `edits_awaiting_parse`.
+    pub(crate) saves_awaiting_parse: Arc<Mutex<HashSet<String>>>,
     /// File URIs the worker has drained from `pending_uris` and is still
     /// diagnosing.  A URI moves here under the `pending_uris` guard, so
     /// it is never missing from both while its pass is outstanding.
@@ -101,6 +105,9 @@ pub(crate) struct DiagnosticState {
     /// config reload switches `[diagnostics] workspace` off mid-pass.
     /// Cleared again before a later pass starts.
     pub(crate) workspace_diag_cancel: Arc<AtomicBool>,
+    /// Which closed files are owed new workspace diagnostics.  See
+    /// [`ClosedFileRefresh`].
+    pub(crate) closed_files: Arc<ClosedFileRefresh>,
     /// Wakes the diagnostic-refresh pump (see
     /// [`crate::Backend::request_diagnostic_refresh`]).  `Notify` holds at
     /// most one stored permit, so refresh requests signalled while one is
@@ -117,7 +124,7 @@ pub(crate) struct DiagnosticState {
     /// `workspace/diagnostic` pull arrives.
     pub(crate) workspace_pull_notify: Arc<Notify>,
     /// What each open file declared when it was last opened or saved, used
-    /// to work out which other open files a save can affect.  See
+    /// to work out which other files a save can affect.  See
     /// [`crate::diagnostics::cross_file`].
     pub(crate) decl_baselines: Arc<Mutex<crate::diagnostics::cross_file::DeclarationBaselines>>,
     /// For each open file, the other files whose function or method
@@ -143,6 +150,7 @@ impl DiagnosticState {
             skip_debounce: Arc::new(AtomicBool::new(false)),
             pending_uris: Arc::new(Mutex::new(HashSet::new())),
             edits_awaiting_parse: Arc::new(Mutex::new(HashMap::new())),
+            saves_awaiting_parse: Arc::new(Mutex::new(HashSet::new())),
             in_flight_uris: Arc::new(Mutex::new(HashSet::new())),
             fast_delivered: Arc::new(Mutex::new(HashSet::new())),
             pass_done: Arc::new(Notify::new()),
@@ -162,6 +170,7 @@ impl DiagnosticState {
             workspace_diags: Arc::new(Mutex::new(WorkspaceDiagnostics::default())),
             workspace_diag_pass_started: Arc::new(AtomicBool::new(false)),
             workspace_diag_cancel: Arc::new(AtomicBool::new(false)),
+            closed_files: Arc::default(),
             refresh_notify: Arc::new(Notify::new()),
             refresh_pump_started: Arc::new(AtomicBool::new(false)),
             workspace_pull_seen: Arc::new(AtomicBool::new(false)),

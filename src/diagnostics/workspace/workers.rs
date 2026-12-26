@@ -435,6 +435,7 @@ impl Backend {
                     )
                     .await;
                     outcome.skipped.push(name);
+                    self.diag.closed_files.give_up_on(&pass.uris[file]);
                 } else {
                     // The worker finished the file as the deadline
                     // passed, so it is not a file the pass gave up on.
@@ -507,7 +508,7 @@ impl Backend {
             if open.contains_key(&uri) {
                 continue;
             }
-            if ws.set_native(&uri, diags) {
+            if ws.update_native(&uri, diags) {
                 updated.push(uri);
             }
         }

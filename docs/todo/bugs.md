@@ -102,35 +102,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1188. Workspace diagnostics of closed files go stale after an edit
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-With `[diagnostics] workspace = true`, the pass runs once per session. Saving
-a file re-diagnoses the open files the change can reach
-(`open_files_affected_by_save`), and a closed file is only diagnosed again
-once it has been opened and closed. Renaming a method of an interface leaves
-every closed caller without an error, and fixing the callers' errors from the
-declaring side leaves the errors standing. Files changed on disk (a branch
-switch) have the same gap: `apply_watched_file_changes` re-diagnoses open
-files only.
-
-`narrow_to_affected` already works for any list of files. A prototype ran it
-over the closed project files on save and put the result through the native
-pass (release build, 32 cores, 2026-12-26):
-
-| Renamed method | Files checked | Time | Checking every file instead |
-| --- | --- | --- | --- |
-| `PHPStan\Type\Type::describe()` | 920 of 2,438 | 0.7 s | 0.8 s |
-| Magento's `ResourceConnection::getConnection()` | 8,986 of 38,030 | 1.2 s | 5.6 s |
-
-Both ways gave the same diagnostics. What the prototype leaves out:
-
-- An edit to a body only. The bodies a pass read are kept for open files
-  alone (`bodies_read_from`), so closed files need them recorded too.
-- A save while the pass, or an earlier refresh, is still running.
-- Files changed on disk, and the changed files themselves.
-
 ### B1190. A mock helper that returns a bare `MockObject` loses the mocked class
 
 **Impact: Low · Complexity: Medium**
