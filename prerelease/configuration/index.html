@@ -3061,7 +3061,9 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="n">preset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"psr-12"</span>
 <a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="n">print-width</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
 <a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="n">use-tabs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="n">single-quote</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </code></pre></div>
+<p>Strings use single quotes by default, except where double quotes are needed (interpolation, escapes such as <code>"\n"</code>) or save escaping (<code>"it's"</code>). Set <code>single-quote = false</code> to prefer double quotes.</p>
 <p>For the full list of <code>[formatter]</code> options (presets, brace placement, blank-line handling, casing, and the rest), refer to the upstream Mago documentation: <a href="https://mago.carthage.software/latest/en/tools/formatter/configuration-reference">Formatter configuration reference</a>.</p>
 <h2 id="indexing-strategy">Indexing Strategy<a class="headerlink" href="#indexing-strategy" title="Permanent link">&para;</a></h2>
 <p>By default, PHPantom builds a full workspace index: it discovers PHP files, then background-parses user files to populate symbol maps and the reference candidate index. This gives complete cross-file references, implementation lookup, and workspace-wide navigation without per-feature scanning.</p>

@@ -4366,6 +4366,8 @@ file that declares it.</p>
 <li>Phase 3 (stubs) are parsed once, then found via Phase 0.</li>
 <li>Files opened in the editor are parsed on <code>didOpen</code>/<code>didChange</code> and always in Phase 0.</li>
 </ul>
+<p>What an open file declares comes from its buffer. Every lazy parse of a path asks <code>lookup_source</code> (<code>src/resolution/lazy_parse.rs</code>) where to read it: nothing to read when the buffer's parse is published, the buffer when it has no parse yet, and the disk only when the file is closed. The file may be open under another URI than its path gives (a symbolic link, a client that escapes the drive letter), which <code>open_file_at_path</code> recognizes. A lookup that started before the file was opened or edited must not leave its parse in place of the buffer's, so it checks the buffer once it has published and parses it when that differs.</p>
+<p>A half-typed buffer can hide a declaration from the parser: an unclosed <code>/**</code>, <code>#[</code> or string swallows the code below it, and a class without a name or a body is dropped. Such a declaration is held (<code>src/parser/held_declarations.rs</code>) instead of withdrawn, as long as the open file's text is broken and still writes it. Held classes live in <code>SymbolIndex::held_classes</code>, apart from <code>uri_classes_index</code>, because their offsets describe an earlier text. <code>SymbolIndex::classes_declared_by</code> gives both, for whoever asks what a file declares to the rest of the project. A renamed, moved or deleted declaration is withdrawn even while the file is broken elsewhere.</p>
 <h3 id="index-write-sites">Index Write Sites<a class="headerlink" href="#index-write-sites" title="Permanent link">&para;</a></h3>
 <p><strong><code>update_ast_inner</code></strong> (<code>didOpen</code>/<code>didChange</code>): writes all three class
 maps plus the file's <code>FileState</code> (symbol map, imports, namespaces,
@@ -4376,7 +4378,10 @@ resolved names, parse errors, a template's lowering), replaced as a whole.</p>
 <p><strong><code>parse_batch_parallel</code></strong> (workspace index, package searches): publishes
 many files' parses together, long after reading some of them. A file that
 changed on disk or was closed in the editor meanwhile is left out
-(<code>BatchReads</code>), since whoever reported that indexes it again.</p>
+(<code>BatchReads</code>), since whoever reported that indexes it again. A lookup
+that parses a whole file for a function or constant counts as a batch of
+one and reads the file again. A class lookup holds a claim in
+<code>parse_inflight</code>, which the re-index waits for.</p>
 <p><strong><code>clear_file_maps</code></strong> (<code>didClose</code>): removes <code>uri_classes_index</code> and the
 file's <code>FileState</code>.
 Keeps <code>fqn_class_index</code> and <code>fqn_uri_index</code> so cross-file resolution
@@ -4399,8 +4404,8 @@ it (rename, deletion, or an edit that removes it) instead of vanishing.</p>
 names in more than one file before anything parses them (two Composer
 projects of a workspace installing the same package), and a merge that
 keeps one location records the others in <code>class_alternates</code>, again only
-for names found more than once. A name whose indexed file goes away
-passes to one of them.</p>
+for names found more than once. A name whose indexed file goes away, or
+stops declaring it, passes to one of them.</p>
 <p>Both class indexing paths (<code>apply_ast_index_updates_batch</code> for editor
 files, <code>parse_and_cache_content_versioned</code> for lazily loaded ones) and the
 watched-file purge record declarations through
