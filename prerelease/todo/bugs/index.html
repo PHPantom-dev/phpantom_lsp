@@ -1031,17 +1031,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1185-a-request-can-miss-an-edit-just-made-in-another-open-file" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1185. A request can miss an edit just made in another open file
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1715,17 +1704,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1185-a-request-can-miss-an-edit-just-made-in-another-open-file" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1185. A request can miss an edit just made in another open file
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1837,15 +1815,6 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1185-a-request-can-miss-an-edit-just-made-in-another-open-file">B1185. A request can miss an edit just made in another open file<a class="headerlink" href="#b1185-a-request-can-miss-an-edit-just-made-in-another-open-file" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p><code>did_change</code> parses on a background task, and a request brings only its own
-document up to date first (<code>parse_pending_edit</code> in
-<code>src/backend/requests.rs</code>). An edit still waiting to be parsed in another
-open file is not waited for. Adding a method to an open base class and
-completing <code>$this-&gt;</code> in an open subclass straight away leaves the new method
-out, or offers the one from the edit before. The same request 0.2 s later is
-right.</p>
 <h3 id="b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit">B1188. Workspace diagnostics of closed files go stale after an edit<a class="headerlink" href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
 <p>With <code>[diagnostics] workspace = true</code>, the pass runs once per session. Saving
