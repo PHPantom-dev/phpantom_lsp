@@ -3070,10 +3070,11 @@ string naming a function that no longer exists, and Ctrl+Click on the
 string goes nowhere. <code>'Class::method'</code> strings already carry a span for
 the method (<code>src/symbol_map/extraction/expressions/string_names.rs</code>), and
 a name a callable parameter takes (<code>array_map('my_helper', $rows)</code>) has
-one (<code>callable_strings.rs</code> beside it). A name <code>function_exists()</code> or
-<code>is_callable()</code> asks about needs one too: neither takes a callable, so
-the name is not checked as one, and a guard naming a function that does
-not exist yet is not an error. <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
+one (<code>callable_strings.rs</code> beside it), as has the name <code>is_callable()</code>
+asks about. A name <code>function_exists()</code> asks about needs one too. It is
+not a callable, so <code>'Class::method'</code> names nothing there, and a guard
+naming a function that does not exist yet is not an error, as for
+<code>is_callable()</code> (<code>CallbackOrigin::Compared</code>). <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
 is ignored for this.</p>
 <hr />
 <h2 id="f94-hover-prints-a-long-constant-initializer-in-full">F94. Hover prints a long constant initializer in full<a class="headerlink" href="#f94-hover-prints-a-long-constant-initializer-in-full" title="Permanent link">&para;</a></h2>
