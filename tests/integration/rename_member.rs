@@ -308,6 +308,47 @@ async fn rename_method_leaves_the_property_of_the_same_name() {
     );
 }
 
+const TOTAL_NAMED_IN_COMMENTS: &str = r#"<?php
+class Order {
+    public int $total = 0;
+    public function total(): int { return $this->total; }
+}
+/**
+ * Adds {@see Order::total()} to {@see Order::$total}.
+ *
+ * @see Order::total()
+ * @see Order::$total
+ */
+function show(Order $order): int { return $order->total() + $order->total; }
+"#;
+
+/// `()` and `$` are how a comment tells a method from a property.
+#[tokio::test]
+async fn a_comment_that_names_the_other_member_does_not_stop_or_join_a_rename() {
+    for (needle, offset, from, to) in [
+        ("total(): int", 0, "total()", "sum()"),
+        ("$total = 0", 1, "$total", "$sum"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        let text = TOTAL_NAMED_IN_COMMENTS;
+        open_php(&backend, &uri, text).await;
+
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character + offset, "sum")
+            .await
+            .unwrap_or_else(|| panic!("no rename of {from}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        let mut expected = text.replace(from, to);
+        if from == "$total" {
+            expected = expected
+                .replace("$this->total;", "$this->sum;")
+                .replace("$order->total;", "$order->sum;");
+        }
+        assert_eq!(updated, expected);
+    }
+}
+
 // ─── Class-Aware Member Rename ──────────────────────────────────────────────
 
 #[tokio::test]

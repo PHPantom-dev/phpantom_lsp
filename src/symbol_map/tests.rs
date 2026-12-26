@@ -3682,7 +3682,7 @@ fn see_tag_self_member_spans_emitted() {
             assert_eq!(subject_text.as_str(mapped(&map, php)), "self");
             assert_eq!(member_name, "bar");
             assert!(*is_static);
-            assert_eq!(*docblock_ref, DocblockMemberRef::See);
+            assert_eq!(*docblock_ref, DocblockMemberRef::See { called: true });
         }
         other => panic!("Expected MemberAccess for bar, got {:?}", other),
     }
