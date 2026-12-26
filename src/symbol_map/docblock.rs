@@ -28,7 +28,7 @@ use crate::docblock::{TagKind, VarComment, tag_kind};
 
 use crate::docblock::parser::{type_text, with_docblock_cst};
 use crate::php_type::PhpType;
-use crate::types::TemplateVariance;
+use crate::types::{TemplateVariance, trim_see_punctuation};
 
 use super::{
     ClassRefContext, DocblockMemberRef, PropertyUse, SelfStaticParentKind, SubjectText, SymbolKind,
@@ -572,7 +572,8 @@ fn template_tag_value_parts(
 /// Emit the symbol an `@see` or `@link` tag references.
 ///
 /// The PHPDoc grammar keeps both as free text, so the reference is the first
-/// whitespace-delimited token of it; the text node supplies the file offset.
+/// whitespace-delimited token of it, less the punctuation of the sentence it
+/// stands in; the text node supplies the file offset.
 /// `@link` is first of all the tag for an address, which may leave its scheme
 /// out (`example.com/docs`), so there only a token spelled like PHP counts.
 fn emit_see_tag_symbol(
@@ -594,12 +595,14 @@ fn emit_see_tag_symbol(
     if tag == TagKind::Link && !is_spelled_like_php(reference) {
         return;
     }
+    let reference = trim_see_punctuation(reference);
 
     let offset = text.span.start.offset + (raw.len() - trimmed.len()) as u32;
     emit_see_reference(reference, offset, spans);
 }
 
-/// Whether `reference` is written as a class, a member or a function is.
+/// Whether `reference` is written as a class, a member or a function is,
+/// leaving aside the punctuation of the sentence it stands in.
 ///
 /// Anything with other punctuation is an address, a path or a host with a
 /// port, a part that starts with a digit is an issue number (`Issue#12`) or
@@ -613,6 +616,7 @@ pub(crate) fn is_spelled_like_php(reference: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || !b.is_ascii())
     };
 
+    let reference = trim_see_punctuation(reference);
     let name = reference.strip_suffix("()").unwrap_or(reference);
     let (path, member) = match name.split_once("::").or_else(|| name.split_once('#')) {
         Some((path, member)) => (path, Some(member)),

@@ -85,12 +85,21 @@ pub struct SeeRef {
     pub class: Option<Atom>,
 }
 
+/// Drop the punctuation that ends a sentence or clause from an `@see` target
+/// (`Order::total().`), which belongs to the prose and not to the name.
+pub(crate) fn trim_see_punctuation(target: &str) -> &str {
+    target.trim_end_matches(['.', ',', ';', ':'])
+}
+
 impl SeeRef {
-    /// The symbol or URL the reference points at, without its description.
+    /// The symbol or URL the reference points at, without its description or
+    /// the punctuation after it.
     pub fn target(&self) -> &str {
-        self.text
+        let target = self
+            .text
             .split_once(char::is_whitespace)
-            .map_or(self.text.as_str(), |(target, _)| target)
+            .map_or(self.text.as_str(), |(target, _)| target);
+        trim_see_punctuation(target)
     }
 
     /// The class name as written in the target, or `None` for a URL or a

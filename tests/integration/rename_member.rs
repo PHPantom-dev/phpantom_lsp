@@ -380,6 +380,38 @@ async fn a_rename_started_in_a_comment_reaches_only_the_member_it_names() {
     }
 }
 
+/// The punctuation of the sentence around a `@see` target is not part of it.
+#[tokio::test]
+async fn a_rename_reaches_a_see_target_followed_by_punctuation() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = r#"<?php
+class Order {
+    public function total(): int { return 0; }
+}
+/**
+ * Not {@see Order::total().} but close.
+ *
+ * @see Order::total().
+ * @see Order::total(), which adds it up
+ * @see Order::total; or not
+ * @see Order::total():
+ * @link Order::total().
+ */
+function show(Order $order): int { return $order->total(); }
+"#;
+    open_php(&backend, &uri, text).await;
+
+    for needle in ["total(): int", "total(), which"] {
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character, "sum")
+            .await
+            .unwrap_or_else(|| panic!("no rename from {needle}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        assert_eq!(updated, text.replace("total", "sum"), "{needle}");
+    }
+}
+
 /// `self` and `static` name the class the comment is written in.
 #[tokio::test]
 async fn a_rename_follows_self_and_static_in_a_comment() {

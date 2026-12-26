@@ -6293,6 +6293,30 @@ class Formatter {
 }
 
 #[test]
+fn hover_links_a_see_reference_followed_by_punctuation() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+class Order {
+    public function total(): int { return 0; }
+    public int $count = 0;
+}
+/**
+ * @see Order::total().
+ * @see Order, which holds it
+ * @link Order::$count.
+ */
+function show(): void {}
+show();
+"#;
+
+    let hover = hover_at(&backend, "file:///test.php", content, 11, 1).expect("expected hover");
+    let text = hover_text(&hover);
+    assert!(text.contains("(file:///test.php#L4)"), "got: {text}");
+    assert!(text.contains("(file:///test.php#L3)"), "got: {text}");
+    assert!(text.contains("(file:///test.php#L2)"), "got: {text}");
+}
+
+#[test]
 fn hover_on_unqualified_see_reference_describes_own_method() {
     // A bare `name()` in @see is the documented class's own member, so
     // hovering it must describe that method rather than report nothing.

@@ -122,11 +122,3 @@ in go-to-definition and hover, but it is recorded as a `FunctionCall`, so
 Find References on the method does not list it and renaming the method
 leaves the comment naming a method that is gone. A rename started on the
 comment changes only the comment.
-
-### B1184. A `@see` target followed by punctuation names nothing
-
-**Impact: Low · Complexity: Low**
-
-`@see Order::total().` in a docblock keeps the full stop as part of the
-name (`emit_see_tag_symbol` in `src/symbol_map/docblock.rs`), so nothing
-resolves on it and a rename misses it.
