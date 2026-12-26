@@ -94,6 +94,9 @@ pub(crate) struct AstIndexUpdate {
     pub(super) uri: String,
     pub(super) parse_errors: Vec<ParseErrorEntry>,
     pub(crate) classes: Vec<Arc<ClassInfo>>,
+    /// The classes an open file declared until now that `classes` lacks only
+    /// because the text is half typed (see [`super::held_declarations`]).
+    pub(super) held_classes: Vec<Arc<ClassInfo>>,
     pub(super) use_map: HashMap<String, String>,
     pub(super) symbol_imports: crate::types::SymbolImports,
     pub(super) resolved_names: Arc<OwnedResolvedNames>,
@@ -374,6 +377,7 @@ impl Backend {
             uri: uri.to_string(),
             parse_errors,
             classes,
+            held_classes: Vec::new(),
             use_map: decls.use_map,
             symbol_imports: decls.symbol_imports,
             resolved_names: Arc::new(owned_resolved),

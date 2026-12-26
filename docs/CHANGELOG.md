@@ -819,6 +819,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deleted files drop out of workspace diagnostics.** With workspace diagnostics on, every file that once had a problem was sent to the editor again on each update for the rest of the session, even after it was fixed or deleted. It is now cleared once and then left out.
 - **Closing a file without saving clears its unsaved problems.** With workspace diagnostics on, an editor that requests diagnostics could keep listing a problem that only existed in the discarded edit.
 - **Array keys of a function declared further down the file.** Typing `$x['` or `later()['` without the closing quote now offers the keys when the function that returns the array is declared below the cursor.
+- **Unsaved edits are not replaced by the file on disk.** Looking up a class, function or constant could read an open file from disk and put that version over the one being edited, so a class renamed in the editor was unknown under its new name until the next keystroke. Such a lookup now reads the open file from the editor, also when it was opened through a symbolic link. A name that another file declares too is found there once the open file gives it up, and one whose own file is only half typed, below an unclosed comment for example, stays known. Closing a package's file without saving brings back the classes it has on disk. Contributed by @whallysson.
 
 #### Code actions
 

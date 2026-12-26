@@ -742,6 +742,10 @@ Every phase that successfully parses a file caches the result in `uri_classes_in
 - Phase 3 (stubs) are parsed once, then found via Phase 0.
 - Files opened in the editor are parsed on `didOpen`/`didChange` and always in Phase 0.
 
+What an open file declares comes from its buffer. Every lazy parse of a path asks `lookup_source` (`src/resolution/lazy_parse.rs`) where to read it: nothing to read when the buffer's parse is published, the buffer when it has no parse yet, and the disk only when the file is closed. The file may be open under another URI than its path gives (a symbolic link, a client that escapes the drive letter), which `open_file_at_path` recognizes. A lookup that started before the file was opened or edited must not leave its parse in place of the buffer's, so it checks the buffer once it has published and parses it when that differs.
+
+A half-typed buffer can hide a declaration from the parser: an unclosed `/**`, `#[` or string swallows the code below it, and a class without a name or a body is dropped. Such a declaration is held (`src/parser/held_declarations.rs`) instead of withdrawn, as long as the open file's text is broken and still writes it. Held classes live in `SymbolIndex::held_classes`, apart from `uri_classes_index`, because their offsets describe an earlier text. `SymbolIndex::classes_declared_by` gives both, for whoever asks what a file declares to the rest of the project. A renamed, moved or deleted declaration is withdrawn even while the file is broken elsewhere.
+
 ### Index Write Sites
 
 **`update_ast_inner`** (`didOpen`/`didChange`): writes all three class
@@ -755,7 +759,10 @@ resolved names, parse errors, a template's lowering), replaced as a whole.
 **`parse_batch_parallel`** (workspace index, package searches): publishes
 many files' parses together, long after reading some of them. A file that
 changed on disk or was closed in the editor meanwhile is left out
-(`BatchReads`), since whoever reported that indexes it again.
+(`BatchReads`), since whoever reported that indexes it again. A lookup
+that parses a whole file for a function or constant counts as a batch of
+one and reads the file again. A class lookup holds a claim in
+`parse_inflight`, which the re-index waits for.
 
 **`clear_file_maps`** (`didClose`): removes `uri_classes_index` and the
 file's `FileState`.
@@ -783,8 +790,8 @@ it (rename, deletion, or an edit that removes it) instead of vanishing.
 names in more than one file before anything parses them (two Composer
 projects of a workspace installing the same package), and a merge that
 keeps one location records the others in `class_alternates`, again only
-for names found more than once. A name whose indexed file goes away
-passes to one of them.
+for names found more than once. A name whose indexed file goes away, or
+stops declaring it, passes to one of them.
 
 Both class indexing paths (`apply_ast_index_updates_batch` for editor
 files, `parse_and_cache_content_versioned` for lazily loaded ones) and the

@@ -72,6 +72,7 @@ impl Backend {
                     let new_cls = update
                         .classes
                         .iter()
+                        .chain(&update.held_classes)
                         .find(|class| class.fqn().as_str() == fqn);
 
                     match (old_cls, new_cls) {

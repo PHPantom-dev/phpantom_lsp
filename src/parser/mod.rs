@@ -20,6 +20,8 @@
 //! - [`file_declarations`]: The top-level walk for a file's class-likes,
 //!   imports, namespace blocks and functions
 //! - [`ast_publish`]: Publishing a batch of parsed files to the indexes
+//! - [`held_declarations`]: Keeping what an open file declares while it is
+//!   half typed
 //! - [`name_resolution`]: Qualifying the names a parsed declaration spells
 //! - [`initializers`]: Qualifying the classes a constant initializer names
 //! - [`parse_cache`]: The thread-local cache that shares one parse per pass
@@ -46,6 +48,7 @@ mod define_wrappers;
 pub(crate) mod error_format;
 mod file_declarations;
 mod functions;
+mod held_declarations;
 mod index_update;
 mod initializers;
 #[cfg(feature = "tempest")]
@@ -65,6 +68,7 @@ pub(crate) use ast_helpers::*;
 pub(crate) use ast_update::TemplateLowering;
 pub(crate) use define_wrappers::{DefineWrapper, find_define_wrappers, wrapper_define};
 pub(crate) use functions::scope_body_reads_func_args;
+pub(crate) use held_declarations::held_class_offset;
 pub(crate) use index_update::{AstIndexParseResult, AstIndexUpdate};
 pub(crate) use params::*;
 pub(crate) use parse_cache::*;

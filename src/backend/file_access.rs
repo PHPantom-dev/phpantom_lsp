@@ -119,7 +119,7 @@ impl Backend {
         crate::util::read_php_source(&path).map(Arc::new)
     }
 
-    /// The editor's buffer for the file at `path`, when it is open.
+    /// The URI the editor has the file at `path` open under, and its buffer.
     ///
     /// A buffer is keyed by the URI the client sent, which need not spell
     /// the file the way [`path_to_uri`](crate::util::path_to_uri) does: on
@@ -127,18 +127,16 @@ impl Backend {
     /// canonical path expands an 8.3 short directory name the client kept.
     /// So when the rebuilt URI misses, an open file with the same name is
     /// compared by canonical path.
-    #[cfg(any(
-        feature = "doctrine",
-        feature = "laravel",
-        feature = "magento",
-        feature = "twig"
-    ))]
-    pub(crate) fn open_buffer_at_path(&self, path: &std::path::Path) -> Option<Arc<String>> {
+    pub(crate) fn open_file_at_path(
+        &self,
+        path: &std::path::Path,
+    ) -> Option<(String, Arc<String>)> {
         let uri = crate::util::path_to_uri(path);
         let candidates: Vec<(String, Arc<String>)> = {
             let open = self.open_files.read();
             if let Some(content) = open.get(&uri) {
-                return Some(Arc::clone(content));
+                let content = Arc::clone(content);
+                return Some((uri, content));
             }
             let name = last_uri_segment(&uri);
             open.iter()
@@ -150,10 +148,22 @@ impl Backend {
             return None;
         }
         let wanted = crate::util::canonical_path_for_comparison(path);
-        candidates.into_iter().find_map(|(open_uri, content)| {
-            let open_path = crate::util::uri_to_path(&open_uri)?;
-            (crate::util::canonical_path_for_comparison(&open_path) == wanted).then_some(content)
+        candidates.into_iter().find(|(open_uri, _)| {
+            crate::util::uri_to_path(open_uri)
+                .is_some_and(|open| crate::util::canonical_path_for_comparison(&open) == wanted)
         })
+    }
+
+    /// The editor's buffer for the file at `path`, when it is open (see
+    /// [`open_file_at_path`](Self::open_file_at_path)).
+    #[cfg(any(
+        feature = "doctrine",
+        feature = "laravel",
+        feature = "magento",
+        feature = "twig"
+    ))]
+    pub(crate) fn open_buffer_at_path(&self, path: &std::path::Path) -> Option<Arc<String>> {
+        self.open_file_at_path(path).map(|(_, content)| content)
     }
 
     /// The content of the file at `path`: its open buffer (see
@@ -534,6 +544,7 @@ impl Backend {
         // is complete — GTD falls back to fqn_uri_index + parse_and_cache_file
         // when the uri_classes_index entry is missing.
         self.symbols.uri_classes_index.write().remove(uri);
+        self.symbols.held_classes.write().remove(uri);
         // The symbol map, imports, namespaces, resolved names, Pest
         // bindings, parse errors, and a template's lowered PHP and source
         // map.  Parse errors in particular are otherwise kept for every
@@ -771,12 +782,6 @@ fn namespace_and_spans(spans: &[NamespaceSpan]) -> (Option<String>, Option<Vec<N
 }
 
 /// The file name a URI ends in, still percent-encoded.
-#[cfg(any(
-    feature = "doctrine",
-    feature = "laravel",
-    feature = "magento",
-    feature = "twig"
-))]
 fn last_uri_segment(uri: &str) -> &str {
     uri.rsplit('/').next().unwrap_or(uri)
 }

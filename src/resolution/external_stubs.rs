@@ -201,10 +201,9 @@ impl Backend {
             self.parse_inflight.wait_until_released(&uri);
             None
         };
-        if !parsed() {
-            let content = crate::util::read_php_source(path)?;
-            self.update_ast(&uri, &content);
+        if parsed() {
+            return Some(uri);
         }
-        Some(uri)
+        self.update_ast_from_path(path)
     }
 }

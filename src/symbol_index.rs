@@ -30,6 +30,10 @@ pub(crate) type DuplicateDeclarations<V> = CiMap<BTreeMap<String, V>>;
 pub(crate) struct SymbolIndex {
     /// Maps a file URI to a list of `ClassInfo` extracted from that file.
     pub(crate) uri_classes_index: Arc<RwLock<HashMap<String, Vec<Arc<ClassInfo>>>>>,
+    /// The classes an open file still counts as declaring while its text is
+    /// too broken for the parse to find them, by the file's URI.  Kept out of
+    /// `uri_classes_index` because their offsets describe an earlier text.
+    pub(crate) held_classes: Arc<RwLock<HashMap<String, Vec<Arc<ClassInfo>>>>>,
     /// Global function definitions indexed by (case-insensitive) name.
     pub(crate) global_functions: Arc<RwLock<CiMap<(String, FunctionInfo)>>>,
     /// Every declaration of a function name that more than one file
@@ -168,6 +172,7 @@ impl SymbolIndex {
             function_index_generation: Arc::new(AtomicU64::new(0)),
             class_miss_generation: Arc::new(AtomicU64::new(0)),
             uri_classes_index: Arc::new(RwLock::new(HashMap::new())),
+            held_classes: Arc::default(),
             global_functions: Arc::new(RwLock::new(CiMap::new())),
             duplicate_functions: Arc::new(RwLock::new(CiMap::new())),
             global_defines: Arc::new(RwLock::new(HashMap::new())),
@@ -221,6 +226,21 @@ impl SymbolIndex {
             .retain(|name, _| idx.contains_key(name));
     }
 
+    /// The classes the file at `uri` declares as other files see it: those
+    /// of its last parse and those it [holds](Self::held_classes).
+    pub(crate) fn classes_declared_by(&self, uri: &str) -> Vec<Arc<ClassInfo>> {
+        let mut classes = self
+            .uri_classes_index
+            .read()
+            .get(uri)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(held) = self.held_classes.read().get(uri) {
+            classes.extend(held.iter().cloned());
+        }
+        classes
+    }
+
     pub(crate) fn function_index_generation(&self) -> u64 {
         self.function_index_generation.load(Ordering::Acquire)
     }
@@ -243,9 +263,15 @@ impl SymbolIndex {
     /// Remember that nothing declares `class_name`, unless the misses were
     /// retired since the search for it began at `generation`: it may have
     /// read the class index while a changed file was withdrawn from it.
+    ///
+    /// Nor when a parse has declared it meanwhile.  A parse indexes its
+    /// classes before it removes their misses, so under the write lock
+    /// either the class is visible here or the removal is yet to come.
     pub(crate) fn note_class_miss(&self, class_name: &str, generation: u64) {
         let mut nf_cache = self.class_not_found_cache.write();
-        if self.class_miss_generation() == generation {
+        if self.class_miss_generation() == generation
+            && !self.fqn_class_index.read().contains_key(class_name)
+        {
             nf_cache.insert(class_name);
         }
     }
@@ -1280,7 +1306,8 @@ impl ClassDeclarations<'_> {
     }
 
     /// Drop `uri`'s declaration of `fqn`, handing the name to the
-    /// next-lowest file that still declares it.
+    /// next-lowest file that still declares it, or else to one discovery
+    /// found declaring it too.
     pub(crate) fn withdraw(&mut self, fqn: &str, uri: &str) {
         if !self.dupes.is_empty()
             && let Some(decls) = self.dupes.get_mut(fqn)
@@ -1292,7 +1319,21 @@ impl ClassDeclarations<'_> {
         if self.uris.get(fqn).is_some_and(|owner| owner == uri) {
             self.uris.remove(fqn);
             self.classes.remove(fqn);
+            if let Some(alternates) = self.alternates.get_mut(fqn) {
+                alternates.retain(|other| other != uri);
+            }
+            self.promote_alternate(fqn);
         }
+    }
+
+    /// Hand `fqn`, which no parsed file declares any more, to a file
+    /// discovery found declaring it too.  Returns whether there is one.
+    fn promote_alternate(&mut self, fqn: &str) -> bool {
+        let Some(uri) = pop_alternate(self.alternates, fqn) else {
+            return false;
+        };
+        self.uris.insert(fqn, uri);
+        true
     }
 
     /// Record that `uri` is where `fqn` is expected to live, without
@@ -1370,13 +1411,12 @@ impl ClassDeclarations<'_> {
                 alternates.retain(|uri| !uris.contains(uri.as_str()));
                 !alternates.is_empty()
             });
-            dropped.retain(|fqn| match pop_alternate(self.alternates, fqn) {
-                Some(uri) => {
-                    self.uris.insert(fqn.as_str(), uri);
+            dropped.retain(|fqn| {
+                let handed_over = self.promote_alternate(fqn);
+                if handed_over {
                     promoted.push(fqn.clone());
-                    false
                 }
-                None => true,
+                !handed_over
             });
         }
 
@@ -1610,6 +1650,22 @@ mod tests {
             index.alternate_class_uris("Foo"),
             vec![uri("/a/vendor/Foo.php").unwrap()]
         );
+    }
+
+    #[test]
+    fn a_file_that_gives_up_a_name_hands_it_to_another_declaration() {
+        let index = SymbolIndex::new();
+        index.merge_scan(class_scan(&[("Foo", "/a/Foo.php", VendorExplicit)]));
+        index.merge_scan(class_scan(&[("Foo", "/b/Foo.php", VendorExplicit)]));
+        let edited = uri("/b/Foo.php").unwrap();
+        index.with_class_declarations(|decls| {
+            let class = Arc::new(crate::test_fixtures::make_class("Foo"));
+            decls.declare("Foo", &edited, &class);
+            decls.withdraw("Foo", &edited);
+        });
+
+        assert_eq!(class_entry(&index, "Foo").0, uri("/a/Foo.php"));
+        assert!(index.alternate_class_uris("Foo").is_empty());
     }
 
     #[test]

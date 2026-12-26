@@ -14,11 +14,14 @@ PHPantom is supported directly by Zed's official PHP extension, no separate PHPa
 {
   "languages": {
     "PHP": {
-      "language_servers": ["phpantom", "!intelephense", "!phpactor", "!phptools", "..."]
+      "language_servers": ["phpantom", "!intelephense", "!phpactor", "!phptools", "..."],
+      "formatter": "language_server"
     }
   }
 }
 ```
+
+The `formatter` line makes Zed format PHP through PHPantom, which uses [your project's own formatter or the built-in one](configuration.md#code-formatting). Without it, Zed formats PHP with Prettier, which has its own style and settings. Leave it out if Prettier is what your project uses.
 
 #### File filters
 

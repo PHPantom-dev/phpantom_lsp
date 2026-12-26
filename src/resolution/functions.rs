@@ -85,11 +85,8 @@ impl Backend {
                 .get(name)
                 .cloned();
             if let Some(path) = path
-                && let Some(content) = crate::util::read_php_source(&path)
+                && self.update_ast_from_path(&path).is_some()
             {
-                let uri = crate::util::path_to_uri(&path);
-                self.update_ast(&uri, &content);
-
                 // The file may declare an earlier candidate the scan missed.
                 let fmap = self.symbols.global_functions.read();
                 if let Some((_, info)) = candidates[..=i].iter().find_map(|&c| fmap.get(c)) {
@@ -128,9 +125,7 @@ impl Backend {
                     continue;
                 }
 
-                if let Some(content) = crate::util::read_php_source(path) {
-                    self.update_ast(&uri, &content);
-
+                if self.update_ast_from_path(path).is_some() {
                     let fmap = self.symbols.global_functions.read();
                     for &name in candidates {
                         if let Some((_, info)) = fmap.get(name) {

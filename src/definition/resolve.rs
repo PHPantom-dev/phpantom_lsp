@@ -754,7 +754,8 @@ impl Backend {
     ///
     /// Reads the file content and class list from the caches, finds the
     /// matching `ClassInfo`, and returns a `Location` using the stored
-    /// `keyword_offset`.
+    /// `keyword_offset`.  A file open under another URI is answered as the
+    /// editor has it.
     fn find_definition_in_uri_classes_index_cross_file(
         &self,
         fqn: &str,
@@ -763,6 +764,9 @@ impl Backend {
         if crate::stubs::is_embedded_stub_uri(target_uri) {
             return None;
         }
+        let open =
+            crate::util::uri_to_path(target_uri).and_then(|path| self.open_file_at_path(&path));
+        let target_uri = open.as_ref().map_or(target_uri, |(uri, _)| uri.as_str());
         // Look up classes from uri_classes_index first, then fall back
         // to fqn_class_index and disk.  Each lock is dropped before
         // calling parse_and_cache_file (which takes write locks).
@@ -789,9 +793,18 @@ impl Backend {
             },
         };
 
-        let class_info = find_class_by_fqn(&classes, fqn)?;
         let content = self.get_file_content(target_uri)?;
-        class_keyword_location(class_info, target_uri, &content)
+        if let Some(class_info) = find_class_by_fqn(&classes, fqn) {
+            return class_keyword_location(class_info, target_uri, &content);
+        }
+        // Not in the parse of a half-typed file, which still declares it.
+        indexed()?;
+        let offset = crate::parser::held_class_offset(&content, fqn)?;
+        let position = crate::text_position::offset_to_position(&content, offset as usize);
+        Some(point_location(
+            crate::util::parse_url(target_uri)?,
+            position,
+        ))
     }
 
     /// Try to find the definition of a class in the current file by checking

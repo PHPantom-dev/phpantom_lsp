@@ -60,7 +60,9 @@ fn types_assigned_in(
     scope: GlobalWriteScope,
     left: &mut usize,
 ) -> Option<AssignedTypes> {
-    let uri = crate::util::path_to_uri(path);
+    let uri = backend
+        .open_file_at_path(path)
+        .map_or_else(|| crate::util::path_to_uri(path), |(uri, _)| uri);
     let Some(content) = backend.get_file_content_arc(&uri) else {
         return Some(AssignedTypes::default());
     };

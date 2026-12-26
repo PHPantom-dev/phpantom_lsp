@@ -69,11 +69,7 @@ impl Backend {
         }
 
         crate::parallel::map_indexed("autoload-preload", file_count, |_, i| {
-            let path = pending[i];
-            if let Some(content) = crate::util::read_php_source(path) {
-                let uri = crate::util::path_to_uri(path);
-                self.update_ast(&uri, &content);
-            }
+            self.update_ast_from_path(pending[i]);
             if let Some(p) = progress {
                 p.add_done(1);
             }
