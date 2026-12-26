@@ -30,6 +30,10 @@ pub(crate) type DuplicateDeclarations<V> = CiMap<BTreeMap<String, V>>;
 pub(crate) struct SymbolIndex {
     /// Maps a file URI to a list of `ClassInfo` extracted from that file.
     pub(crate) uri_classes_index: Arc<RwLock<HashMap<String, Vec<Arc<ClassInfo>>>>>,
+    /// The classes an open file still counts as declaring while its text is
+    /// too broken for the parse to find them, by the file's URI.  Kept out of
+    /// `uri_classes_index` because their offsets describe an earlier text.
+    pub(crate) held_classes: Arc<RwLock<HashMap<String, Vec<Arc<ClassInfo>>>>>,
     /// Global function definitions indexed by (case-insensitive) name.
     pub(crate) global_functions: Arc<RwLock<CiMap<(String, FunctionInfo)>>>,
     /// Every declaration of a function name that more than one file
@@ -168,6 +172,7 @@ impl SymbolIndex {
             function_index_generation: Arc::new(AtomicU64::new(0)),
             class_miss_generation: Arc::new(AtomicU64::new(0)),
             uri_classes_index: Arc::new(RwLock::new(HashMap::new())),
+            held_classes: Arc::default(),
             global_functions: Arc::new(RwLock::new(CiMap::new())),
             duplicate_functions: Arc::new(RwLock::new(CiMap::new())),
             global_defines: Arc::new(RwLock::new(HashMap::new())),
@@ -219,6 +224,21 @@ impl SymbolIndex {
         self.autoload_constant_origin_index
             .write()
             .retain(|name, _| idx.contains_key(name));
+    }
+
+    /// The classes the file at `uri` declares as other files see it: those
+    /// of its last parse and those it [holds](Self::held_classes).
+    pub(crate) fn classes_declared_by(&self, uri: &str) -> Vec<Arc<ClassInfo>> {
+        let mut classes = self
+            .uri_classes_index
+            .read()
+            .get(uri)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(held) = self.held_classes.read().get(uri) {
+            classes.extend(held.iter().cloned());
+        }
+        classes
     }
 
     pub(crate) fn function_index_generation(&self) -> u64 {

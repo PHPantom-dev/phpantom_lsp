@@ -544,6 +544,7 @@ impl Backend {
         // is complete — GTD falls back to fqn_uri_index + parse_and_cache_file
         // when the uri_classes_index entry is missing.
         self.symbols.uri_classes_index.write().remove(uri);
+        self.symbols.held_classes.write().remove(uri);
         // The symbol map, imports, namespaces, resolved names, Pest
         // bindings, parse errors, and a template's lowered PHP and source
         // map.  Parse errors in particular are otherwise kept for every

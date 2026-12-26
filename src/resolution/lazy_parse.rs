@@ -197,7 +197,7 @@ impl Backend {
     pub(crate) fn parse_and_cache_file(&self, file_path: &Path) -> Option<Vec<Arc<ClassInfo>>> {
         let (uri, buffer) = match self.lookup_source(file_path) {
             LookupSource::Published(uri) => {
-                return Some(self.shared_classes_for_uri(&uri).unwrap_or_default());
+                return Some(self.symbols.classes_declared_by(&uri));
             }
             LookupSource::Buffer(uri, buffer) => (uri, Some(buffer)),
             LookupSource::Disk(uri) => (uri, None),

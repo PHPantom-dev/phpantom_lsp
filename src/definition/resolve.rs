@@ -793,9 +793,18 @@ impl Backend {
             },
         };
 
-        let class_info = find_class_by_fqn(&classes, fqn)?;
         let content = self.get_file_content(target_uri)?;
-        class_keyword_location(class_info, target_uri, &content)
+        if let Some(class_info) = find_class_by_fqn(&classes, fqn) {
+            return class_keyword_location(class_info, target_uri, &content);
+        }
+        // Not in the parse of a half-typed file, which still declares it.
+        indexed()?;
+        let offset = crate::parser::held_class_offset(&content, fqn)?;
+        let position = crate::text_position::offset_to_position(&content, offset as usize);
+        Some(point_location(
+            crate::util::parse_url(target_uri)?,
+            position,
+        ))
     }
 
     /// Try to find the definition of a class in the current file by checking

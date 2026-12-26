@@ -123,7 +123,7 @@ impl Backend {
                 parse_errors = errors;
                 program
             });
-            let update = with_reusable_arena(parsed.content().len(), |arena| {
+            let mut update = with_reusable_arena(parsed.content().len(), |arena| {
                 self.ast_index_update_from(
                     arena,
                     uri,
@@ -132,6 +132,7 @@ impl Backend {
                     parsed.program(),
                 )
             });
+            self.hold_half_typed_declarations(parsed.content(), &mut update);
             (update, Some(parsed))
         } else {
             (self.build_ast_index_update(uri, &content), None)

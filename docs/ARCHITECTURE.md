@@ -744,6 +744,8 @@ Every phase that successfully parses a file caches the result in `uri_classes_in
 
 What an open file declares comes from its buffer. Every lazy parse of a path asks `lookup_source` (`src/resolution/lazy_parse.rs`) where to read it: nothing to read when the buffer's parse is published, the buffer when it has no parse yet, and the disk only when the file is closed. The file may be open under another URI than its path gives (a symbolic link, a client that escapes the drive letter), which `open_file_at_path` recognizes. A lookup that started before the file was opened or edited must not leave its parse in place of the buffer's: a class parse is discarded, and a full parse is followed by one of the buffer.
 
+A half-typed buffer can hide a declaration from the parser: an unclosed `/**`, `#[` or string swallows the code below it, and a class without a name or a body is dropped. Such a declaration is held (`src/parser/held_declarations.rs`) instead of withdrawn, as long as the open file's text is broken and still writes it. Held classes live in `SymbolIndex::held_classes`, apart from `uri_classes_index`, because their offsets describe an earlier text. `SymbolIndex::classes_declared_by` gives both, for whoever asks what a file declares to the rest of the project. A renamed, moved or deleted declaration is withdrawn even while the file is broken elsewhere.
+
 ### Index Write Sites
 
 **`update_ast_inner`** (`didOpen`/`didChange`): writes all three class

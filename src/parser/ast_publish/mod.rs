@@ -40,6 +40,9 @@ pub(crate) struct PreparedAstIndexUpdate {
     /// Empty on a first parse, where nothing can be cached yet.
     old_anon_fqns: Vec<String>,
     classes: Vec<Arc<ClassInfo>>,
+    /// Still declared, though the parse lacks them (see
+    /// [`AstIndexUpdate::held_classes`]).
+    held_classes: Vec<Arc<ClassInfo>>,
     use_map: HashMap<String, String>,
     symbol_imports: crate::types::SymbolImports,
     resolved_names: Arc<OwnedResolvedNames>,
@@ -100,13 +103,10 @@ impl Backend {
             }
         }
 
-        let old_classes_by_update: Vec<Vec<Arc<ClassInfo>>> = {
-            let uri_classes = self.symbols.uri_classes_index.read();
-            updates
-                .iter()
-                .map(|update| uri_classes.get(&update.uri).cloned().unwrap_or_default())
-                .collect()
-        };
+        let old_classes_by_update: Vec<Vec<Arc<ClassInfo>>> = updates
+            .iter()
+            .map(|update| self.symbols.classes_declared_by(&update.uri))
+            .collect();
 
         // Recall the standalone functions and defines each file contributed
         // on its previous parse so that symbols an edit deleted or renamed
@@ -141,6 +141,7 @@ impl Backend {
             let classes: Vec<Arc<ClassInfo>> = update.classes;
             let new_fqns: Vec<String> = classes
                 .iter()
+                .chain(&update.held_classes)
                 .filter(|class| !class.name.starts_with("__anonymous@"))
                 .map(|class| class.fqn().to_string())
                 .collect();
@@ -163,6 +164,7 @@ impl Backend {
                 new_fqns,
                 old_anon_fqns,
                 classes,
+                held_classes: update.held_classes,
                 use_map: update.use_map,
                 symbol_imports: update.symbol_imports,
                 resolved_names: update.resolved_names,
@@ -217,7 +219,7 @@ impl Backend {
             // last deciding the members the name resolves to (and the
             // diagnostics that follow) anew on every run.
             for update in &prepared {
-                for class in &update.classes {
+                for class in update.classes.iter().chain(&update.held_classes) {
                     if class.name.starts_with("__anonymous@") {
                         continue;
                     }
@@ -304,8 +306,14 @@ impl Backend {
 
         {
             let mut uri_classes = self.symbols.uri_classes_index.write();
+            let mut held = self.symbols.held_classes.write();
             let mut parsed_uris = self.parsed_uris.write();
             for update in &mut prepared {
+                if !update.held_classes.is_empty() {
+                    held.insert(update.uri.clone(), std::mem::take(&mut update.held_classes));
+                } else if !held.is_empty() {
+                    held.remove(&update.uri);
+                }
                 uri_classes.insert(update.uri.clone(), std::mem::take(&mut update.classes));
                 parsed_uris.insert(update.uri.clone());
             }
