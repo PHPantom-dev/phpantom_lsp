@@ -63,6 +63,8 @@ pub(super) fn export_span(
         start: span.start,
         end: span.end,
     };
+    let own_member = backend.docblock_member_access(context, span);
+    let span = own_member.as_ref().unwrap_or(span);
     match &span.kind {
         SymbolKind::ClassReference {
             name,

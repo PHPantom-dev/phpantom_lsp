@@ -2712,3 +2712,122 @@ async fn prepare_rename_of_a_label_that_binds_no_declaration_declines() {
         "a label at a call of a closure value names no declaration the engine reads"
     );
 }
+
+/// What renaming the symbol at the first `needle` to `new_name` makes of `text`.
+async fn renamed(uri: &str, text: &str, needle: &str, new_name: &str) -> String {
+    let backend = create_test_backend();
+    let uri = Uri::parse(uri).unwrap();
+    open_php(&backend, &uri, text).await;
+    let before = &text[..text.find(needle).expect("the needle is in the text")];
+    let line = before.matches('\n').count() as u32;
+    let character = (before.len() - before.rfind('\n').map_or(0, |at| at + 1)) as u32;
+    let edit = rename(&backend, &uri, line, character, new_name)
+        .await
+        .unwrap_or_else(|| panic!("no rename at {needle}"));
+    apply_edits(text, &edits_for_uri(&edit, &uri))
+}
+
+/// An unqualified `@see name()` names the documented class's own member, so
+/// it is renamed with the method, from the declaration and from the comment,
+/// while a comment that names a function of that name stays with the function.
+#[tokio::test]
+async fn rename_method_renames_an_unqualified_see() {
+    let text = r#"<?php
+namespace App;
+
+function total(): int { return 1; }
+
+/** Adds up, see {@see total()}. */
+class Order
+{
+    public function total(): int { return total(); }
+
+    /** @see total() */
+    public function tax(): int { return $this->total(); }
+}
+
+class Special extends Order
+{
+    /** Like {@see total()}. */
+    public function rebate(): int { return 0; }
+}
+
+class Other
+{
+    /** @see total() */
+    public function run(): int { return 0; }
+}
+"#;
+    let method_renamed = text
+        .replace("see {@see total()}", "see {@see sum()}")
+        .replace("public function total()", "public function sum()")
+        .replace(
+            "@see total() */\n    public function tax",
+            "@see sum() */\n    public function tax",
+        )
+        .replace("$this->total()", "$this->sum()")
+        .replace("Like {@see total()}", "Like {@see sum()}");
+    for needle in [
+        "total(): int { return total",
+        "total()}. */\nclass Order",
+        "total() */\n    public function tax",
+        "total()}. */\n    public function rebate",
+    ] {
+        assert_eq!(
+            renamed("file:///own_see.php", text, needle, "sum").await,
+            method_renamed,
+            "started at {needle}"
+        );
+    }
+
+    let function_renamed = text
+        .replace(
+            "function total(): int { return 1",
+            "function sum(): int { return 1",
+        )
+        .replace("return total()", "return sum()")
+        .replace(
+            "@see total() */\n    public function run",
+            "@see sum() */\n    public function run",
+        );
+    for needle in [
+        "total(): int { return 1",
+        "total() */\n    public function run",
+    ] {
+        assert_eq!(
+            renamed("file:///own_see.php", text, needle, "sum").await,
+            function_renamed,
+            "started at {needle}"
+        );
+    }
+}
+
+/// A `@see` in a subclass's file follows a rename of the inherited method,
+/// and one in an anonymous class the rename of its own.
+#[tokio::test]
+async fn rename_method_renames_an_unqualified_see_elsewhere() {
+    let backend = create_test_backend();
+    let base_uri = Uri::parse("file:///Base.php").unwrap();
+    let base = "<?php\nclass Base\n{\n    public function total(): int { return 1; }\n}\n";
+    let child_uri = Uri::parse("file:///Child.php").unwrap();
+    let child = "<?php\n/** @see total() */\nclass Child extends Base {}\n";
+    open_php(&backend, &base_uri, base).await;
+    open_php(&backend, &child_uri, child).await;
+    let (line, character) = line_char_of(base, "total");
+    let edit = rename(&backend, &base_uri, line, character, "sum")
+        .await
+        .expect("the method renames");
+    assert_eq!(
+        apply_edits(child, &edits_for_uri(&edit, &child_uri)),
+        child.replace("total", "sum")
+    );
+
+    let anonymous = "<?php\n$order = new class {\n    public function total(): int { return 1; }\n    /** @see total() */\n    public function tax(): int { return 0; }\n};\n";
+    for needle in ["total(): int", "total() */"] {
+        assert_eq!(
+            renamed("file:///anonymous.php", anonymous, needle, "sum").await,
+            anonymous.replace("total", "sum"),
+            "started at {needle}"
+        );
+    }
+}

@@ -336,7 +336,7 @@ fn record_invocation<'a>(callee: &'a Expression<'a>, ctx: &mut ExtractionCtx<'a>
     if subject_text.synthesised() == Some("") {
         return;
     }
-    ctx.invocations.push(SymbolSpan {
+    ctx.implicit_accesses.push(SymbolSpan {
         start: ctx.spine_texts.start_of(callee),
         end: end_of(callee),
         kind: SymbolKind::MemberAccess {

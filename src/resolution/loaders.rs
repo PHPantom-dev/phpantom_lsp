@@ -8,6 +8,7 @@ use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, SourceClassLoader};
 use crate::definition::member::MemberKind;
 use crate::php_type::PhpType;
+use crate::symbol_map::{DocblockMemberRef, PropertyUse, SubjectText, SymbolKind, SymbolSpan};
 use crate::type_engine::resolver::{CtxLoaders, FileCtx, Loaders, ResolutionCtx, VarResolutionCtx};
 use crate::types::{ClassInfo, FileContext, FunctionInfo, PerBlock, ReparsedFile, ResolvedType};
 
@@ -677,6 +678,39 @@ impl Backend {
             return None;
         };
         Some((resolved, kind))
+    }
+
+    /// `span` as the access to a member of the documented class, when it is
+    /// an unqualified `@see` reference that names one (see
+    /// [`docblock_scope_member`](Self::docblock_scope_member)).
+    pub(crate) fn docblock_member_access(
+        &self,
+        file: &FileContext,
+        span: &SymbolSpan,
+    ) -> Option<SymbolSpan> {
+        let SymbolKind::FunctionCall {
+            name,
+            is_docblock_reference: true,
+            ..
+        } = &span.kind
+        else {
+            return None;
+        };
+        let (class, kind) = self.docblock_scope_member(file, span.start, name)?;
+        Some(SymbolSpan {
+            start: span.start,
+            end: span.end,
+            kind: SymbolKind::MemberAccess {
+                subject_text: SubjectText::owned(format!("\\{}", class.fqn())),
+                member_name: *name,
+                is_static: true,
+                is_method_call: kind == MemberKind::Method,
+                docblock_ref: DocblockMemberRef::SeeOwnMember,
+                is_array_callable: false,
+                is_nullsafe: false,
+                usage: PropertyUse::Read,
+            },
+        })
     }
 }
 

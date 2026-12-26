@@ -111,9 +111,9 @@ impl Backend {
             let end = position_to_offset(&ref_content, reference.range.end);
             if !symbol_map.lookup(offset).is_some_and(is_call_site)
                 && !symbol_map
-                    .invocations
+                    .implicit_accesses
                     .iter()
-                    .any(|call| call.start == offset && call.end == end)
+                    .any(|call| call.start == offset && call.end == end && is_call_site(call))
             {
                 continue;
             }
@@ -152,7 +152,7 @@ impl Backend {
         let (content, symbol_map) = self.cached_file(&mut cache, uri)?;
 
         let spans = symbol_map.spans.iter().map(|span| (span, false));
-        let invocations = symbol_map.invocations.iter().map(|span| (span, true));
+        let invocations = symbol_map.implicit_accesses.iter().map(|span| (span, true));
         let call_sites = spans.chain(invocations).filter(|(span, _)| {
             span.start >= body_start && span.start <= body_end && is_call_site(span)
         });

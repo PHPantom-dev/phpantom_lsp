@@ -267,6 +267,35 @@ function show(): void {}
     }
 }
 
+#[test]
+fn highlight_reads_an_unqualified_see_as_the_documented_class_member() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+function total(): int { return 1; }
+class Order {
+    public function total(): int { return total(); }
+    /** @see total() */
+    public function tax(): int { return 0; }
+}
+/** @see total() */
+function show(): void {}
+"#;
+
+    for (line, character, expected) in [
+        (3, 21, vec![3, 4]),
+        (4, 14, vec![3, 4]),
+        (1, 10, vec![1, 3, 7]),
+        (7, 10, vec![1, 3, 7]),
+    ] {
+        let mut lines: Vec<u32> = highlight_at(&backend, "file:///test.php", php, line, character)
+            .iter()
+            .map(|h| h.range.start.line)
+            .collect();
+        lines.sort_unstable();
+        assert_eq!(lines, expected, "cursor at {line}:{character}");
+    }
+}
+
 // ─── Function highlighting ──────────────────────────────────────────────────
 
 #[test]

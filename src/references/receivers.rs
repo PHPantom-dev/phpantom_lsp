@@ -169,6 +169,14 @@ impl Backend {
         {
             return self.magento_subject_classes(subject_text.trim_start_matches('\\'));
         }
+        // A class without the member leaves the name to a function.
+        if docblock_ref == DocblockMemberRef::SeeOwnMember {
+            return self
+                .docblock_scope_member(ctx, access_offset, member.kind_and_name().1)
+                .map(|(class, _)| class.fqn().to_string())
+                .into_iter()
+                .collect();
+        }
         // A repository's entity can be bound by a type argument
         // (`EntityRepository<User>`), which a class name loses.
         if docblock_ref == DocblockMemberRef::EntityField {

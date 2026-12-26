@@ -112,13 +112,3 @@ started on the bare name renames every member of that name at once.
 Settle an `Either` access to the one member go-to-definition picks before
 the search compares kinds, and take a coverage attribute's name without a
 `$` as a method.
-
-### B1183. Renaming a method misses an unqualified `{@see total()}`
-
-**Impact: Low-Medium · Complexity: Medium**
-
-A bare `name()` in a `@see` tag goes to the method of the documented class
-in go-to-definition and hover, but it is recorded as a `FunctionCall`, so
-Find References on the method does not list it and renaming the method
-leaves the comment naming a method that is gone. A rename started on the
-comment changes only the comment.

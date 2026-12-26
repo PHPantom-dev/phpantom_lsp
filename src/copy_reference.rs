@@ -108,20 +108,8 @@ impl Backend {
                 };
                 Some(qualify(&fqn))
             }
-            SymbolKind::FunctionCall {
-                name,
-                is_docblock_reference,
-                ..
-            } => {
+            SymbolKind::FunctionCall { name, .. } => {
                 let file = self.file_context(uri);
-                // A bare `name()` in `@see` names the documented class's own
-                // member before a function, as go-to-definition reads it.
-                if *is_docblock_reference
-                    && let Some((class, kind)) = self.docblock_scope_member(&file, span.start, name)
-                {
-                    let class_loader = self.resolved_class_loader(&file);
-                    return self.class_member_reference(&class, name, kind.into(), &class_loader);
-                }
                 let function = self.resolve_function_name_at(
                     name,
                     file.resolved_names.as_deref(),

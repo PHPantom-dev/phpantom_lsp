@@ -166,6 +166,10 @@ pub(crate) enum DocblockMemberRef {
     /// span covers it.  With neither, the target may be a constant, a method
     /// or a property.
     See,
+    /// The target of a `@see name()` that names no class, as the member of
+    /// the documented class it is when that class has one, and a function
+    /// otherwise (see `Backend::docblock_scope_member`).
+    SeeOwnMember,
     /// PHPUnit metadata naming a member: coverage (a `@covers` / `@uses`
     /// tag, a `@covers ::name` under a `@coversDefaultClass`, or a
     /// `#[CoversMethod]` / `#[UsesMethod]` attribute) or a test dependency
@@ -302,7 +306,10 @@ impl DocblockMemberRef {
     /// Whether a target that resolves to nothing is acceptable rather than
     /// a diagnostic.
     pub(crate) fn tolerates_missing_target(self) -> bool {
-        matches!(self, Self::See | Self::PropertyPath | Self::YiiConstructor)
+        matches!(
+            self,
+            Self::See | Self::SeeOwnMember | Self::PropertyPath | Self::YiiConstructor
+        )
     }
 }
 

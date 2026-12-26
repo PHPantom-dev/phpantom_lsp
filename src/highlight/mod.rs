@@ -388,7 +388,16 @@ impl Backend {
         } else {
             Vec::new()
         };
+        let ctx = std::cell::OnceCell::new();
         collect_highlights(symbol_map, content, |span| match &span.kind {
+            SymbolKind::FunctionCall {
+                name,
+                is_docblock_reference: true,
+                ..
+            } if name == target_name => self
+                .docblock_scope_member(ctx.get_or_init(|| self.file_context(uri)), span.start, name)
+                .is_some_and(|(_, kind)| target_kind.admits(kind.into()))
+                .then_some(DocumentHighlightKind::Read),
             SymbolKind::MemberAccess { member_name, .. }
                 if member_name == target_name && target_kind.admits_access(span) =>
             {
@@ -440,6 +449,7 @@ impl Backend {
             let SymbolKind::FunctionCall {
                 name,
                 is_definition,
+                is_docblock_reference,
                 ..
             } = &span.kind
             else {
@@ -453,7 +463,10 @@ impl Backend {
                     .eq_ignore_ascii_case(target_fqn)
             } else {
                 name == target_name
-            };
+            } && !(*is_docblock_reference
+                && self
+                    .docblock_scope_member(ctx(), span.start, name)
+                    .is_some());
             same.then_some(DocumentHighlightKind::Read)
         })
     }

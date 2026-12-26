@@ -192,13 +192,18 @@ pub(crate) enum VarDefKind {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SymbolMap {
     pub spans: Vec<SymbolSpan>,
-    /// Each call of a value (`$action(1)`, `($this->action)(1)`), as the
-    /// access to `__invoke` it is when the value is an object.
+    /// The accesses that text recorded as something else in [`Self::spans`]
+    /// makes when it resolves to a class with the member:
     ///
-    /// Such a span covers the value, which has spans of its own in
-    /// [`Self::spans`].  Kept apart so that no lookup by position answers
-    /// with one.
-    pub invocations: Vec<SymbolSpan>,
+    /// - each call of a value (`$action(1)`, `($this->action)(1)`), as the
+    ///   access to `__invoke` it is when the value is an object.  The span
+    ///   covers the value.
+    /// - each unqualified `@see name()`, as the access to the documented
+    ///   class's own member it is when the class has one
+    ///   ([`DocblockMemberRef::SeeOwnMember`](super::DocblockMemberRef::SeeOwnMember)).
+    ///
+    /// Kept apart so that no lookup by position answers with one.
+    pub implicit_accesses: Vec<SymbolSpan>,
     /// References gated by cross-file function/class membership.
     /// Empty for ordinary PHP files and never consulted by request handlers.
     #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
@@ -439,7 +444,7 @@ impl SymbolMap {
     pub(crate) fn rebuild_span_indices(&mut self) {
         self.member_access_indices.clear();
         self.named_argument_indices.clear();
-        for (index, span) in self.spans.iter().chain(&self.invocations).enumerate() {
+        for (index, span) in self.spans.iter().chain(&self.implicit_accesses).enumerate() {
             match &span.kind {
                 SymbolKind::MemberAccess { member_name, .. } => {
                     self.member_access_indices
@@ -460,17 +465,18 @@ impl SymbolMap {
     }
 
     /// The member access at `index`: one of [`Self::spans`], or past their
-    /// end one of [`Self::invocations`].
+    /// end one of [`Self::implicit_accesses`].
     pub fn access(&self, index: usize) -> &SymbolSpan {
         match index.checked_sub(self.spans.len()) {
-            Some(invocation) => &self.invocations[invocation],
+            Some(implicit) => &self.implicit_accesses[implicit],
             None => &self.spans[index],
         }
     }
 
-    /// Whether [`Self::access`] answers `index` with a call of a value,
-    /// which only the class of the value makes a use of `__invoke`.
-    pub fn is_invocation(&self, index: usize) -> bool {
+    /// Whether [`Self::access`] answers `index` with one of
+    /// [`Self::implicit_accesses`], which only the class it resolves to
+    /// makes a use of the member.
+    pub fn is_implicit_access(&self, index: usize) -> bool {
         index >= self.spans.len()
     }
 
@@ -479,7 +485,7 @@ impl SymbolMap {
     /// (`($action = new Action())(1)`).
     pub fn receiver_offset(&self, index: usize) -> u32 {
         let span = self.access(index);
-        if self.is_invocation(index) {
+        if self.is_implicit_access(index) {
             span.end
         } else {
             span.start

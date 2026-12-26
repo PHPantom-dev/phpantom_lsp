@@ -17,14 +17,14 @@
 use crate::symbol_map::VarDefKind;
 use tower_lsp_server::gen_lsp_types::*;
 
-use super::member::{MemberAccessHint, MemberDefinitionCtx, MemberKind};
+use super::member::{MemberAccessHint, MemberDefinitionCtx};
 use super::{class_keyword_location, point_location};
 use crate::Backend;
 use crate::class_lookup::find_class_by_fqn;
 use crate::composer;
 use crate::laravel;
 use crate::references::MemberRefKind;
-use crate::symbol_map::{DocblockMemberRef, SelfStaticParentKind, SymbolKind, SymbolSpan};
+use crate::symbol_map::{SelfStaticParentKind, SymbolKind, SymbolSpan};
 use crate::text_position::position_to_offset;
 use crate::types::AccessKind;
 
@@ -175,6 +175,9 @@ impl Backend {
     /// Look up the symbol span at a cursor position, handling end-of-token
     /// edge cases by retrying one byte earlier when the exact offset
     /// produces no result.
+    ///
+    /// An unqualified `@see name()` comes back as the access to the
+    /// documented class's own member it is, when the class has one.
     pub(crate) fn lookup_symbol_at_position(
         &self,
         uri: &str,
@@ -182,13 +185,24 @@ impl Backend {
         position: Position,
     ) -> Option<crate::symbol_map::SymbolSpan> {
         let offset = crate::text_position::position_to_offset(content, position);
-        self.lookup_symbol_map(uri, offset).or_else(|| {
+        let span = self.lookup_symbol_map(uri, offset).or_else(|| {
             if offset > 0 {
                 self.lookup_symbol_map(uri, offset - 1)
             } else {
                 None
             }
-        })
+        })?;
+        if matches!(
+            span.kind,
+            SymbolKind::FunctionCall {
+                is_docblock_reference: true,
+                ..
+            }
+        ) && let Some(access) = self.docblock_member_access(&self.file_context(uri), &span)
+        {
+            return Some(access);
+        }
+        Some(span)
     }
 
     /// Look up the most recent variable definition before `cursor_offset`
@@ -432,7 +446,6 @@ impl Backend {
             SymbolKind::FunctionCall {
                 name,
                 is_definition,
-                is_docblock_reference,
                 ..
             } => {
                 // The cursor is on the function's own name at its
@@ -448,31 +461,6 @@ impl Backend {
                 // Build FQN candidates: the resolved name, the raw name,
                 // and (if namespaced) the namespace-qualified version.
                 let ctx = self.file_context_at(uri, cursor_offset);
-
-                // An unqualified `@see name()` names the documented class's
-                // own member first, as phpDocumentor reads it, and only
-                // falls through to a global function when it has none.
-                if *is_docblock_reference
-                    && let Some((class, kind)) =
-                        self.docblock_scope_member(&ctx, cursor_offset, name)
-                {
-                    let subject = class.fqn();
-                    let mctx = MemberDefinitionCtx {
-                        member_name: name,
-                        subject: &subject,
-                        access_kind: AccessKind::DoubleColon,
-                        access_hint: match kind {
-                            MemberKind::Method => MemberAccessHint::MethodCall,
-                            _ => MemberAccessHint::PropertyAccess,
-                        },
-                        docblock_ref: DocblockMemberRef::No,
-                    };
-                    if let Some(locations) =
-                        self.resolve_member_definition_with(uri, content, position, &mctx)
-                    {
-                        return Some(locations);
-                    }
-                }
 
                 let fqn = ctx.resolve_name_at(name, cursor_offset);
                 let mut candidates = vec![fqn];

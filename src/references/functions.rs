@@ -29,6 +29,7 @@ impl Backend {
             "Scanning for function references",
             |file, symbol_map, locations| {
                 let fqn_resolver = SpanFqnResolver::new(self, file.uri());
+                let file_ctx = std::cell::OnceCell::new();
 
                 // Function imports can be aliased (`use function Foo\bar as
                 // baz; baz()`), so the call-site text alone is not enough to
@@ -64,6 +65,7 @@ impl Backend {
                     if let SymbolKind::FunctionCall {
                         name,
                         is_definition,
+                        is_docblock_reference,
                         ..
                     } = &span.kind
                     {
@@ -71,7 +73,17 @@ impl Backend {
                             continue;
                         }
 
+                        // An unqualified `@see name()` names the documented
+                        // class's own member before a function.
                         if function_matches(name, span.start)
+                            && !(*is_docblock_reference
+                                && self
+                                    .docblock_scope_member(
+                                        file_ctx.get_or_init(|| self.file_context(file.uri())),
+                                        span.start,
+                                        name,
+                                    )
+                                    .is_some())
                             && let Some(location) = file.location(span.start, span.end)
                         {
                             locations.push(location);

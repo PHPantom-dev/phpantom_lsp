@@ -353,7 +353,7 @@ impl Backend {
                         continue;
                     };
 
-                    let is_invocation = symbol_map.is_invocation(span_index);
+                    let is_invocation = symbol_map.is_implicit_access(span_index);
                     let resolved = resolved_file
                         .as_ref()
                         .and_then(|resolved| resolved.resolved_access(span_index));
@@ -671,7 +671,7 @@ impl Backend {
                 };
                 if *is_static != target_is_static
                     || !target_kind.admits_access(span)
-                    || symbol_map.is_invocation(span_index)
+                    || symbol_map.is_implicit_access(span_index)
                 {
                     continue;
                 }

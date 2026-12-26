@@ -1585,8 +1585,8 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
             for sp in &sm.spans {
                 sym.add(sp.kind.audit_heap());
             }
-            sym.add(sm.invocations.capacity() * size_of::<crate::symbol_map::SymbolSpan>());
-            for sp in &sm.invocations {
+            sym.add(sm.implicit_accesses.capacity() * size_of::<crate::symbol_map::SymbolSpan>());
+            for sp in &sm.implicit_accesses {
                 sym.add(sp.kind.audit_heap());
             }
             sym.add(

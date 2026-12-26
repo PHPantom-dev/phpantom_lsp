@@ -91,8 +91,8 @@ pub(crate) struct ExtractionCtx<'a> {
     pub(crate) value_calls: Vec<(u32, u32)>,
     /// `args_start` of each call whose value nothing reads.
     pub(crate) unused_result_calls: Vec<u32>,
-    /// Each call of a value, as an access to its `__invoke`.
-    pub(crate) invocations: Vec<SymbolSpan>,
+    /// See [`SymbolMap::implicit_accesses`].
+    pub(crate) implicit_accesses: Vec<SymbolSpan>,
     /// Ranges where `break` is valid (loops and `switch`).
     pub(crate) breakable_scopes: Vec<(u32, u32)>,
     /// Ranges where `continue` is valid (loops only).
@@ -739,7 +739,7 @@ fn extract_symbol_map_inner(
         discarded_calls: Vec::new(),
         value_calls: Vec::new(),
         unused_result_calls: Vec::new(),
-        invocations: Vec::new(),
+        implicit_accesses: Vec::new(),
         breakable_scopes: Vec::new(),
         loop_scopes: Vec::new(),
         switch_scopes: Vec::new(),
@@ -878,8 +878,9 @@ fn extract_symbol_map_inner(
     // synthesised subjects in one allocation.
     ctx.spans.shrink_to_fit();
     SubjectText::pool(&mut ctx.spans);
-    ctx.invocations.shrink_to_fit();
-    SubjectText::pool(&mut ctx.invocations);
+    record_own_member_references(&mut ctx);
+    ctx.implicit_accesses.shrink_to_fit();
+    SubjectText::pool(&mut ctx.implicit_accesses);
     ctx.var_defs.shrink_to_fit();
 
     // Sort var_defs by (scope_start, offset) for efficient lookup.
@@ -919,7 +920,7 @@ fn extract_symbol_map_inner(
 
     let mut map = SymbolMap {
         spans: ctx.spans,
-        invocations: ctx.invocations,
+        implicit_accesses: ctx.implicit_accesses,
         conditional_string_key_spans: ctx.conditional_string_key_spans,
         member_access_indices: crate::atom::AtomMap::default(),
         named_argument_indices: crate::atom::AtomMap::default(),
@@ -971,4 +972,40 @@ fn used_result_calls(mut value_calls: Vec<(u32, u32)>, mut unused: Vec<u32>) -> 
     });
     value_calls.shrink_to_fit();
     value_calls
+}
+
+/// Record each unqualified `@see name()` as the access to a member of the
+/// documented class it may be, beside its function span.
+fn record_own_member_references(ctx: &mut ExtractionCtx<'_>) {
+    for span in &ctx.spans {
+        let SymbolKind::FunctionCall {
+            name,
+            is_docblock_reference: true,
+            ..
+        } = &span.kind
+        else {
+            continue;
+        };
+        if name.contains('\\') {
+            continue;
+        }
+        let is_method_call = ctx
+            .content
+            .get(span.end as usize..)
+            .is_some_and(|rest| rest.starts_with("()"));
+        ctx.implicit_accesses.push(SymbolSpan {
+            start: span.start,
+            end: span.end,
+            kind: SymbolKind::MemberAccess {
+                subject_text: SubjectText::owned("self".to_string()),
+                member_name: *name,
+                is_static: true,
+                is_method_call,
+                docblock_ref: DocblockMemberRef::SeeOwnMember,
+                is_array_callable: false,
+                is_nullsafe: false,
+                usage: PropertyUse::Read,
+            },
+        });
+    }
 }
