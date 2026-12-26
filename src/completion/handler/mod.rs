@@ -248,7 +248,7 @@ impl Backend {
         // variables against the text before the keystroke: the wait is that
         // parse, which this request would otherwise do again for its own
         // walk, and the parse it leaves behind is the one the walk reads.
-        self.parse_pending_edit(uri);
+        self.parse_pending_edits(Some(uri));
 
         if let Some(response) = self.tempest_source_completion(uri, position) {
             return Some(response);

@@ -212,6 +212,34 @@ async fn an_older_scan_does_not_overwrite_the_file_restored_by_closing() {
     fixture.assert_indexed("Disk", &["Held"]);
 }
 
+/// A request about another file reads what an edit still waiting for its
+/// scan holds, and the background task does not scan that edit again.
+#[test]
+fn a_request_indexes_an_edit_still_waiting_for_its_scan() {
+    let mut fixture = fixture("Disk");
+    let scans = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = Arc::clone(&scans);
+    fixture.backend.state_mut().resource_scan_hook = Some(Box::new(move |_, _| {
+        counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }));
+    let edited = Arc::new(services("Edited"));
+    fixture
+        .backend
+        .open_files
+        .write()
+        .insert(fixture.uri.clone(), Arc::clone(&edited));
+    fixture.backend.edit_awaiting_parse(&fixture.uri, &edited);
+
+    fixture
+        .backend
+        .parse_pending_edits(Some("file:///Other.php"));
+    fixture.assert_indexed("Edited", &["Disk"]);
+
+    // The background task still does what follows the scan.
+    assert!(fixture.backend.index_resource_edit(&fixture.uri, &edited));
+    assert_eq!(scans.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
 /// The file on disk is read under the lock as well, so a watched change
 /// held mid-scan gives way to the buffer opened and edited since.
 #[tokio::test(flavor = "multi_thread")]

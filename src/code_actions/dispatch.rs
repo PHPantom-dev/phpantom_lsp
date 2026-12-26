@@ -425,9 +425,8 @@ impl Backend {
             return (action, None);
         };
 
-        if action.kind == Some(CodeActionKind::SourceOrganizeImports) {
-            self.parse_pending_edit(&data.uri);
-        }
+        // The edit is computed once, and can reach into other files.
+        self.parse_pending_edits(Some(&data.uri));
 
         // A template's action was planned against its virtual PHP, so the
         // resolve reads the same text, and has nothing to resolve to once

@@ -279,6 +279,39 @@ impl Backend {
         }
     }
 
+    /// Bring every open file with an edit still waiting for its background
+    /// parse up to its buffer, and `uri`, the document a request is about,
+    /// with them.
+    ///
+    /// A one-shot request reads more than its own document: completing on
+    /// `$this` in a subclass reads the base class, which may be open and
+    /// edited a moment ago too.  See [`Self::parse_pending_edit`] for the
+    /// wait itself.
+    ///
+    /// Costs one more map lookup when no edit is waiting.  The files are
+    /// taken one at a time, since no two parse locks may be held at once,
+    /// and `uri` last, so that its parse is the one [`Self::keep_parse`]
+    /// leaves for the request.
+    pub(crate) fn parse_pending_edits(&self, uri: Option<&str>) {
+        let waiting: Vec<(String, Arc<String>)> = self
+            .diag
+            .edits_awaiting_parse
+            .lock()
+            .iter()
+            .map(|(waiting, text)| (waiting.clone(), Arc::clone(text)))
+            .collect();
+        for (waiting, text) in &waiting {
+            if self.is_resource_uri(waiting) {
+                self.index_resource_edit(waiting, text);
+            } else if uri != Some(waiting.as_str()) {
+                self.parse_pending_edit(waiting);
+            }
+        }
+        if let Some(uri) = uri {
+            self.parse_pending_edit(uri);
+        }
+    }
+
     /// Whether `map`, the symbol map published for `uri`, describes
     /// `content`, the text a request against `uri` analyses.
     ///
@@ -335,9 +368,9 @@ impl Backend {
     /// guard, and flattens the nested `Option`.
     ///
     /// Covers the majority of LSP handlers that take a
-    /// `TextDocumentPositionParams` and return `Option<T>`.  The file's
-    /// pending parse, if any, is waited for first (see
-    /// [`Self::parse_pending_edit`]).
+    /// `TextDocumentPositionParams` and return `Option<T>`.  The pending
+    /// parses of this file and the other open ones are waited for first
+    /// (see [`Self::parse_pending_edits`]).
     pub(crate) fn handle_with_position<T>(
         &self,
         handler_name: &str,
@@ -345,7 +378,7 @@ impl Backend {
         position: Position,
         f: impl FnOnce(&str, Position) -> Option<T>,
     ) -> Result<Option<T>> {
-        self.parse_pending_edit(uri);
+        self.parse_pending_edits(Some(uri));
         Ok(self
             .with_file_content(
                 handler_name,
@@ -835,6 +868,125 @@ mod current_symbol_map_tests {
         assert!(
             matches!(highlights, Ok(Some(ref h)) if h.len() == 2),
             "{highlights:?}"
+        );
+    }
+}
+
+/// Requests that read another open file whose last edit is still waiting
+/// for its background parse.
+#[cfg(test)]
+mod other_file_edit_tests {
+    use std::sync::Arc;
+
+    use tower_lsp_server::LanguageServer;
+    use tower_lsp_server::gen_lsp_types::*;
+
+    use crate::Backend;
+
+    const BASE: &str = "file:///test/Base.php";
+    const CHILD: &str = "file:///test/Child.php";
+    const BASE_SOURCE: &str = "<?php\nclass Base {\n    public function before(): void {}\n}\n";
+    const CHILD_SOURCE: &str = "<?php\nclass Child extends Base {\n    \
+                                public function run(): void {\n        $this->after();\n    }\n}\n";
+
+    /// Both files open and parsed, then the base class's method renamed
+    /// from `before` to `after` a line further down, with that edit's
+    /// parse pending.
+    fn backend_with_edited_base() -> Backend {
+        let backend = Backend::new_test();
+        for (uri, source) in [(BASE, BASE_SOURCE), (CHILD, CHILD_SOURCE)] {
+            backend
+                .open_files
+                .write()
+                .insert(uri.to_string(), Arc::new(source.to_string()));
+            backend.update_ast(uri, source);
+        }
+        backend.mark_workspace_indexed();
+        let edited = Arc::new(
+            BASE_SOURCE
+                .replace("class Base", "\nclass Base")
+                .replace("before", "after"),
+        );
+        backend
+            .open_files
+            .write()
+            .insert(BASE.to_string(), Arc::clone(&edited));
+        backend.edit_awaiting_parse(BASE, &edited);
+        backend
+    }
+
+    /// `$this->after()` in the child, `character` columns into its line.
+    fn at_call(character: u32) -> TextDocumentPositionParams {
+        TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier {
+                uri: Uri::parse(CHILD).unwrap(),
+            },
+            position: Position::new(3, character),
+        }
+    }
+
+    #[tokio::test]
+    async fn completion_offers_a_method_just_added_to_an_open_base_class() {
+        let backend = backend_with_edited_base();
+        let answer = backend
+            .completion(CompletionParams {
+                text_document_position_params: at_call(15),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: None,
+            })
+            .await
+            .expect("completion answers");
+        let items = match answer {
+            Some(CompletionResponse::CompletionItemList(items)) => items,
+            Some(CompletionResponse::CompletionList(list)) => list.items,
+            None => panic!("completion offered nothing"),
+        };
+        let offers = |name: &str| items.iter().any(|item| item.label.starts_with(name));
+        assert!(offers("after"), "{items:?}");
+        assert!(!offers("before"), "{items:?}");
+    }
+
+    #[tokio::test]
+    async fn definition_goes_to_where_an_open_base_class_now_declares_the_method() {
+        let backend = backend_with_edited_base();
+        let answer = backend
+            .goto_definition(DefinitionParams {
+                text_document_position_params: at_call(17),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await;
+        let Ok(Some(DefinitionResponse::Definition(Definition::Location(location)))) = answer
+        else {
+            panic!("expected one location, got {answer:?}");
+        };
+        assert_eq!(location.uri.as_str(), BASE);
+        assert_eq!(location.range.start.line, 3, "{location:?}");
+    }
+
+    /// A request about no document waits for the open files' edits too.
+    #[tokio::test]
+    async fn workspace_symbols_list_a_class_just_renamed() {
+        let backend = backend_with_edited_base();
+        let edited = Arc::new(BASE_SOURCE.replace("Base", "Foundation"));
+        backend
+            .open_files
+            .write()
+            .insert(BASE.to_string(), Arc::clone(&edited));
+        backend.edit_awaiting_parse(BASE, &edited);
+        let answer = backend
+            .symbol(WorkspaceSymbolParams {
+                query: "Foundation".to_string(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await
+            .expect("workspace symbols answer");
+        assert!(
+            matches!(&answer, Some(WorkspaceSymbolResponse::SymbolInformationList(symbols))
+                if symbols.iter().any(|symbol| symbol.base_symbol_information.name.contains("Foundation"))),
+            "{answer:?}"
         );
     }
 }

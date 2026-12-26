@@ -562,6 +562,7 @@ impl LanguageServer for Backend {
             uri,
             position,
             |backend, uri, position| {
+                backend.parse_pending_edits(Some(uri));
                 // YAML and XML may name PHP classes under any schema. Resolve
                 // fully-qualified class and Class::member tokens before entering
                 // the PHP-only symbol-map path below.
@@ -760,6 +761,7 @@ impl LanguageServer for Backend {
         let position = params.text_document_position_params.position;
 
         self.run_position_request("hover", uri, position, |backend, uri, position| {
+            backend.parse_pending_edits(Some(uri));
             if let Some(hover) = backend.tempest_source_hover(uri, position) {
                 return Ok(Some(hover));
             }
@@ -905,7 +907,7 @@ impl LanguageServer for Backend {
                 // Organizing imports on save is asked once, right behind the
                 // last edit, and has to see it.  A menu asks again.
                 if crate::code_actions::asks_to_organize_imports(&params) {
-                    backend.parse_pending_edit(&uri_clone);
+                    backend.parse_pending_edits(Some(&uri_clone));
                 }
                 backend.handle_with_uri("code_action", &uri_clone, |content| {
                     let actions = backend.handle_code_action(&uri_clone, content, &params);
@@ -1113,6 +1115,7 @@ impl LanguageServer for Backend {
             // rename.
             backend.ensure_workspace_index_ready_for_request();
             backend.ensure_workspace_indexed_for_request();
+            backend.parse_pending_edits(None);
             backend.handle_will_rename_files(&params.files)
         })
         .await;
@@ -1160,6 +1163,7 @@ impl LanguageServer for Backend {
         self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("symbol", move || {
+            backend.parse_pending_edits(None);
             backend.handle_workspace_symbol(&params.query)
         })
         .await
@@ -1206,6 +1210,7 @@ impl LanguageServer for Backend {
         let fallback = params.clone();
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("code_lens_resolve", move || {
+            backend.parse_pending_edits(None);
             backend.resolve_code_lens_item(params)
         })
         .await
@@ -1363,6 +1368,7 @@ impl LanguageServer for Backend {
             // Ahead of reading the file: a refresh that parses new files can
             // rewrite a template's virtual PHP (see `Backend::find_references`).
             backend.ensure_workspace_indexed_for_request();
+            backend.parse_pending_edits(None);
             backend.incoming_calls_impl(&params.item)
         })
         .await
@@ -1376,6 +1382,7 @@ impl LanguageServer for Backend {
         self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
         Ok(run_blocking_cancel_safe("outgoing_calls", move || {
+            backend.parse_pending_edits(None);
             backend.outgoing_calls_impl(&params.item)
         })
         .await
@@ -1435,11 +1442,12 @@ impl LanguageServer for Backend {
         // that are not indexed yet.
         self.wait_for_discovery().await;
         let backend = self.clone_for_blocking();
-        Ok(
-            run_blocking_cancel_safe("supertypes", move || backend.supertypes_impl(&params.item))
-                .await
-                .flatten(),
-        )
+        Ok(run_blocking_cancel_safe("supertypes", move || {
+            backend.parse_pending_edits(None);
+            backend.supertypes_impl(&params.item)
+        })
+        .await
+        .flatten())
     }
 
     async fn subtypes(
@@ -1453,7 +1461,10 @@ impl LanguageServer for Backend {
                 "Type Hierarchy",
                 "Scanning…",
                 params.work_done_progress_params.work_done_token,
-                move |backend| backend.subtypes_impl(&item),
+                move |backend| {
+                    backend.parse_pending_edits(None);
+                    backend.subtypes_impl(&item)
+                },
             )
             .await
             .flatten())

@@ -95,6 +95,10 @@ impl Backend {
     /// [`Self::refresh_resource_symbol_index`] for the edit that made `text`
     /// the buffer of `uri`.  Returns `false`, having done nothing, when the
     /// buffer has moved on: the update that moved it indexes it.
+    ///
+    /// An edit is scanned once, whether its background task or a request
+    /// that could not wait for that task gets to it first (see
+    /// [`Self::parse_pending_edits`]).
     pub(crate) fn index_resource_edit(&self, uri: &str, text: &Arc<String>) -> bool {
         let roots_moved = self.with_resource_lock(uri, || {
             let is_latest_text = self
@@ -102,7 +106,16 @@ impl Backend {
                 .read()
                 .get(uri)
                 .is_some_and(|current| Arc::ptr_eq(current, text));
-            is_latest_text.then(|| self.index_resource(uri, Some(text)))
+            is_latest_text.then(|| {
+                if self.parsed_from_buffer(uri, text) {
+                    return false;
+                }
+                let roots_moved = self.index_resource(uri, Some(text));
+                if let Some(state) = self.files.write().get_mut(uri) {
+                    Arc::make_mut(state).parsed_buffer = Some(Arc::downgrade(text));
+                }
+                roots_moved
+            })
         });
         if roots_moved == Some(true) {
             self.refresh_other_twig_templates(uri);

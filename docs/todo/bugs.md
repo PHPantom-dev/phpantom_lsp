@@ -77,18 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1185. A request can miss an edit just made in another open file
-
-**Impact: Low · Complexity: Medium**
-
-`did_change` parses on a background task, and a request brings only its own
-document up to date first (`parse_pending_edit` in
-`src/backend/requests.rs`). An edit still waiting to be parsed in another
-open file is not waited for. Adding a method to an open base class and
-completing `$this->` in an open subclass straight away leaves the new method
-out, or offers the one from the edit before. The same request 0.2 s later is
-right.
-
 ### B1188. Workspace diagnostics of closed files go stale after an edit
 
 **Impact: Medium-High · Complexity: Medium-High**
