@@ -244,6 +244,29 @@ function show(User $user): string { return $user->email(); }
     assert_eq!(lines(method), vec![3, 5]);
 }
 
+#[test]
+fn highlight_tells_the_members_a_comment_names_apart() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+class User {
+    public string $email = '';
+    public function email(): string { return ''; }
+}
+/** @see User::email() */
+/** @see User::$email */
+function show(): void {}
+"#;
+
+    for (line, character, expected) in [(5, 16, [3, 5]), (6, 16, [2, 6])] {
+        let mut lines: Vec<u32> = highlight_at(&backend, "file:///test.php", php, line, character)
+            .iter()
+            .map(|h| h.range.start.line)
+            .collect();
+        lines.sort_unstable();
+        assert_eq!(lines, expected);
+    }
+}
+
 // ─── Function highlighting ──────────────────────────────────────────────────
 
 #[test]

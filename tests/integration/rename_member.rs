@@ -308,6 +308,166 @@ async fn rename_method_leaves_the_property_of_the_same_name() {
     );
 }
 
+const TOTAL_NAMED_IN_COMMENTS: &str = r#"<?php
+class Order {
+    public int $total = 0;
+    public function total(): int { return $this->total; }
+}
+/**
+ * Adds {@see Order::total()} to {@see Order::$total}.
+ *
+ * @see Order::total()
+ * @see Order::$total
+ * @see \Order#total()
+ * @see \Order#$total
+ * @covers Order::total()
+ * @uses Order::$total
+ */
+function show(Order $order): int { return $order->total() + $order->total; }
+"#;
+
+/// `()` and `$` are how a comment tells a method from a property.
+#[tokio::test]
+async fn a_comment_that_names_the_other_member_does_not_stop_or_join_a_rename() {
+    for (needle, offset, from, to) in [
+        ("total(): int", 0, "total()", "sum()"),
+        ("$total = 0", 1, "$total", "$sum"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        let text = TOTAL_NAMED_IN_COMMENTS;
+        open_php(&backend, &uri, text).await;
+
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character + offset, "sum")
+            .await
+            .unwrap_or_else(|| panic!("no rename of {from}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        let mut expected = text.replace(from, to);
+        if from == "$total" {
+            expected = expected
+                .replace("$this->total;", "$this->sum;")
+                .replace("$order->total;", "$order->sum;");
+        }
+        assert_eq!(updated, expected);
+    }
+}
+
+/// The same rename started on the name in the comment.
+#[tokio::test]
+async fn a_rename_started_in_a_comment_reaches_only_the_member_it_names() {
+    for (needle, offset, new_name, kept, renamed) in [
+        ("@see Order::total()", 12, "sum", "$total", "total()"),
+        ("@see Order::$total", 13, "sum", "total()", "$total"),
+        ("@covers Order::total()", 15, "sum", "$total", "total()"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        let text = TOTAL_NAMED_IN_COMMENTS;
+        open_php(&backend, &uri, text).await;
+
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character + offset, new_name)
+            .await
+            .unwrap_or_else(|| panic!("no rename from {needle}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        assert!(!updated.contains(renamed), "{needle}: {updated}");
+        assert_eq!(
+            updated.matches(kept).count(),
+            text.matches(kept).count(),
+            "{needle}: {updated}"
+        );
+    }
+}
+
+/// `self` and `static` name the class the comment is written in.
+#[tokio::test]
+async fn a_rename_follows_self_and_static_in_a_comment() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = r#"<?php
+class Order {
+    public static int $total = 0;
+    /** @see static::$total */
+    public function total(): int { return self::$total; }
+    /** Not {@see self::$total} but {@see self::total()}. */
+    public function show(): int { return $this->total(); }
+}
+"#;
+    open_php(&backend, &uri, text).await;
+
+    let (line, character) = line_char_of(text, "total(): int");
+    let edit = rename(&backend, &uri, line, character, "sum")
+        .await
+        .expect("no rename of the method");
+    let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+    assert_eq!(updated, text.replace("total()", "sum()"));
+}
+
+/// A method only an `@method` tag declares is still told from the property.
+#[tokio::test]
+async fn a_comment_names_a_method_declared_by_a_tag() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = r#"<?php
+/** @method int total() */
+class Order {
+    public int $total = 0;
+    public function __call(string $name, array $arguments): int { return 0; }
+}
+/** @see Order::total() */
+function show(Order $order): int { return $order->total() + $order->total; }
+"#;
+    open_php(&backend, &uri, text).await;
+
+    let (line, character) = line_char_of(text, "$total = 0");
+    let edit = rename(&backend, &uri, line, character + 1, "sum")
+        .await
+        .expect("no rename of the property");
+    let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+    assert_eq!(
+        updated,
+        text.replace("$total", "$sum")
+            .replace("$order->total;", "$order->sum;")
+    );
+}
+
+/// A comment may name a member through a class that inherits it, and names
+/// an instance property the way code names a static one.
+#[tokio::test]
+async fn a_rename_started_in_a_comment_reaches_an_inherited_member() {
+    let text = r#"<?php
+class Base {
+    public int $total = 0;
+    public function total(): int { return $this->total; }
+}
+class Order extends Base {}
+/** Adds {@see Order::total()} to {@see Order::$total}. */
+function show(Order $order): int { return $order->total() + $order->total; }
+"#;
+    for (needle, from, to) in [
+        ("total()} to", "total()", "sum()"),
+        ("$total}", "$total", "$sum"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        open_php(&backend, &uri, text).await;
+
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character + 1, "sum")
+            .await
+            .unwrap_or_else(|| panic!("no rename of {from}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        let mut expected = text.replace(from, to);
+        if from == "$total" {
+            expected = expected
+                .replace("$this->total;", "$this->sum;")
+                .replace("$order->total;", "$order->sum;");
+        }
+        assert_eq!(updated, expected);
+    }
+}
+
 // ─── Class-Aware Member Rename ──────────────────────────────────────────────
 
 #[tokio::test]

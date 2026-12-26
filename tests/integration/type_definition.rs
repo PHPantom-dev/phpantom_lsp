@@ -192,6 +192,32 @@ async fn test_method_return_type_definition() {
 }
 
 #[tokio::test]
+async fn test_type_definition_of_the_member_a_comment_names() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///see.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                                  // 0
+        "class Money {}\n",                                         // 1
+        "class Rate {}\n",                                          // 2
+        "class Order {\n",                                          // 3
+        "    public Money $total;\n",                               // 4
+        "    public function total(): Rate { return new Rate; }\n", // 5
+        "}\n",                                                      // 6
+        "/** @see Order::total() */\n",                             // 7
+        "/** @see Order::$total */\n",                              // 8
+        "function show(): void {}\n",                               // 9
+    );
+    open_php(&backend, &uri, text).await;
+
+    for (line, declared) in [(7, 2), (8, 1)] {
+        let response = goto_type_definition(&backend, &uri, line, 18)
+            .await
+            .expect("no type definition");
+        assert_single_location(response, declared);
+    }
+}
+
+#[tokio::test]
 async fn test_property_type_definition() {
     let backend = create_test_backend();
     let uri = Uri::parse("file:///test.php").unwrap();
