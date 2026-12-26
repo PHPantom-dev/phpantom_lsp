@@ -11,6 +11,7 @@ use tower_lsp_server::gen_lsp_types::CompletionResponse;
 
 use crate::Backend;
 use crate::completion::comment_position::StringContext;
+use crate::php_type::PhpType;
 
 use super::CompletionSite;
 
@@ -476,7 +477,17 @@ impl Backend {
                 if let Some(response) = self.model_property_completion(&call, param_type, ctx) {
                     return Some(response);
                 }
+                // The string a method takes besides a callable is data, as
+                // the key in `sortBy('name')`. The one a function takes is a
+                // name, as in `remove_action()`, unless it takes any value at
+                // all, as `curl_setopt()` does.
+                let data = if call.subject.is_some() {
+                    PhpType::string()
+                } else {
+                    PhpType::mixed()
+                };
                 if param_type.accepts_callable_string()
+                    && (call.partial.contains("::") || !data.is_subtype_of(param_type))
                     && let Some(response) =
                         self.callable_string_completion(uri, &call, content, position, ctx)
                 {
