@@ -1041,6 +1041,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1188. Workspace diagnostics of closed files go stale after an edit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1190. A mock helper that returns a bare <code>MockObject</code> loses the mocked class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1191. A file's diagnostics can differ from one run to the next
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1692,6 +1725,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1188. Workspace diagnostics of closed files go stale after an edit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1190. A mock helper that returns a bare <code>MockObject</code> loses the mocked class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1191. A file's diagnostics can differ from one run to the next
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1780,6 +1846,86 @@ open file is not waited for. Adding a method to an open base class and
 completing <code>$this-&gt;</code> in an open subclass straight away leaves the new method
 out, or offers the one from the edit before. The same request 0.2 s later is
 right.</p>
+<h3 id="b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit">B1188. Workspace diagnostics of closed files go stale after an edit<a class="headerlink" href="#b1188-workspace-diagnostics-of-closed-files-go-stale-after-an-edit" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
+<p>With <code>[diagnostics] workspace = true</code>, the pass runs once per session. Saving
+a file re-diagnoses the open files the change can reach
+(<code>open_files_affected_by_save</code>), and a closed file is only diagnosed again
+once it has been opened and closed. Renaming a method of an interface leaves
+every closed caller without an error, and fixing the callers' errors from the
+declaring side leaves the errors standing. Files changed on disk (a branch
+switch) have the same gap: <code>apply_watched_file_changes</code> re-diagnoses open
+files only.</p>
+<p><code>narrow_to_affected</code> already works for any list of files. A prototype ran it
+over the closed project files on save and put the result through the native
+pass (release build, 32 cores, 2026-12-26):</p>
+<table>
+<thead>
+<tr>
+<th>Renamed method</th>
+<th>Files checked</th>
+<th>Time</th>
+<th>Checking every file instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PHPStan\Type\Type::describe()</code></td>
+<td>920 of 2,438</td>
+<td>0.7 s</td>
+<td>0.8 s</td>
+</tr>
+<tr>
+<td>Magento's <code>ResourceConnection::getConnection()</code></td>
+<td>8,986 of 38,030</td>
+<td>1.2 s</td>
+<td>5.6 s</td>
+</tr>
+</tbody>
+</table>
+<p>Both ways gave the same diagnostics. What the prototype leaves out:</p>
+<ul>
+<li>An edit to a body only. The bodies a pass read are kept for open files
+  alone (<code>bodies_read_from</code>), so closed files need them recorded too.</li>
+<li>A save while the pass, or an earlier refresh, is still running.</li>
+<li>Files changed on disk, and the changed files themselves.</li>
+</ul>
+<h3 id="b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class">B1190. A mock helper that returns a bare <code>MockObject</code> loses the mocked class<a class="headerlink" href="#b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @var Product|MockObject */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">private $product;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">protected function setUp(): void</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">{</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    // declared to return MockObject</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    $this-&gt;product = $this-&gt;createPartialMockWithReflection(Product::class, ['getId']);</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    $this-&gt;product-&gt;method('getId')-&gt;willReturn(1);</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">}</span>
+</code></pre></div>
+<p>After the assignment the property holds the helper's <code>MockObject</code>, so
+<code>'getId'</code> has no class to belong to: go-to-definition finds nothing, and Find
+References on <code>Product::getId()</code> leaves it out. In a method that does not
+assign the property, its declared type answers and both work. Magento's tests
+build many of their mocks this way (<code>MockCreationTrait</code>).</p>
+<p><code>Product|MockObject</code> on a property means a mock of <code>Product</code>, and
+phpstan-phpunit reads that union as <code>Product&amp;MockObject</code>. Read that way, a
+bare <code>MockObject</code> written to the property says less than its declaration does,
+and the declared type could stay (<code>record_property_write_at</code> in
+<code>src/type_engine/variable/forward_walk/property_writes.rs</code>).</p>
+<h3 id="b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next">B1191. A file's diagnostics can differ from one run to the next<a class="headerlink" href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>Workspace diagnostics of the same files with the same build gave 68,844
+problems in two of three runs on Magento core and 68,854 in the other
+(release build, 32 cores, 2026-12-26). The ten that come and go are all in one
+file, a copy of Laravel's <code>Illuminate\Database\Eloquent\Collection</code> without
+the rest of the framework beside it: <code>type_mismatch_return</code> on each
+<code>return $this-&gt;each-&gt;makeHidden(...)</code> and its siblings (got
+<code>HigherOrderCollectionProxy&lt;array-key, Model&gt;</code>), and <code>type_mismatch_argument</code>
+on two of the calls.</p>
+<p>The files are the same each time and only the order the workers take them in
+differs, so the likely cause is a class or a refinement cached under one
+order and not the other. Whether it happens in a complete Laravel project has
+not been checked.</p>
 
 
 
