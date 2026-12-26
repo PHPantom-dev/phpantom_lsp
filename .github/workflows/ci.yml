@@ -252,7 +252,7 @@ jobs:
           sudo apt-get install -y musl-tools mold
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-llvm-cov@0.9.1,cargo-nextest@0.9.151
+          tool: cargo-llvm-cov@0.9.4,cargo-nextest@0.9.151
       - name: Build instrumented tests once
         run: cargo llvm-cov nextest-archive --locked --archive-file coverage-tests.tar.zst --timings
       - uses: actions/upload-artifact@v4
@@ -287,7 +287,7 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-llvm-cov@0.9.1,cargo-nextest@0.9.151
+          tool: cargo-llvm-cov@0.9.4,cargo-nextest@0.9.151
       - uses: actions/download-artifact@v4
         with:
           name: coverage-tests
