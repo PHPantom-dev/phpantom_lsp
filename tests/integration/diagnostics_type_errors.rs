@@ -19483,3 +19483,68 @@ function f(string $enum, string $trait): void {
         ["Argument 1 ($s) expects array, got enum-string<Suit>"],
     );
 }
+
+/// `Proxy<TKey, TModel>` prints the same in both classes, but only the one
+/// whose `TModel` is bounded mixes in the members of `Model`.  Neither may
+/// be read as the other, whichever is checked first.
+#[test]
+fn a_mixin_of_a_bounded_template_does_not_depend_on_what_was_checked_first() {
+    let shared = r#"
+class Model {
+    /** @param array<string> $hidden */
+    public function hide(array $hidden): void {}
+}
+/**
+ * @template TKey
+ * @template TValue
+ * @mixin TValue
+ */
+class Proxy {
+    public function __call(string $name, array $arguments): mixed { return null; }
+}
+"#;
+    let bounded = r#"
+/**
+ * @template TKey of array-key
+ * @template TModel of Model
+ * @property-read Proxy<TKey, TModel> $each
+ */
+class Models {
+    /** @var array<int, Proxy<TKey, TModel>> */
+    public array $rows = [];
+    /** @return Proxy<TKey, TModel> */
+    public function proxy(): Proxy { return $this->rows[0]; }
+    public function __get(string $name): mixed { return null; }
+    public function check(int $bounded): void {
+        $this->each->hide($bounded);
+        $this->rows[0]->hide($bounded);
+        $this->proxy()->hide($bounded);
+        $each = $this->each;
+        $each->hide($bounded);
+        foreach ($this->rows as $row) { $row->hide($bounded); }
+    }
+}
+"#;
+    let unbounded = r#"
+/**
+ * @template TKey
+ * @template TModel
+ * @property-read Proxy<TKey, TModel> $each
+ */
+class Anything {
+    public function __get(string $name): mixed { return null; }
+    public function check(string $unbounded): void {
+        $this->each->hide($unbounded);
+        $each = $this->each;
+        $each->hide($unbounded);
+    }
+}
+"#;
+    for [first, second] in [[bounded, unbounded], [unbounded, bounded]] {
+        let diags = collect_slow(&format!("<?php\n{shared}{first}{second}"));
+        assert_eq!(
+            messages_with_code(&diags, "type_mismatch_argument"),
+            ["Argument 1 ($hidden) expects array<string>, got int"; 5],
+        );
+    }
+}

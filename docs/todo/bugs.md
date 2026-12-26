@@ -57,7 +57,32 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B1192. A closure passed to `parent::method()` gets the parent's bare template
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+/** @template TValue */
+class Base {
+    /** @param callable(TValue): bool $test */
+    public function only($test): bool { return true; }
+}
+/**
+ * @template TModel of Model
+ * @extends Base<TModel>
+ */
+class Items extends Base {
+    public function check(): bool {
+        $this->only(fn ($model) => $model->exists());         // TModel of Model
+        return parent::only(fn ($model) => $model->exists()); // TValue
+    }
+}
+```
+
+Through `$this->` the closure parameter reads the argument `@extends` gives.
+Through `parent::` it stays `TValue`, so members do not complete and the call
+is reported as "Cannot check method exists(), because type TValue could not be
+resolved". Laravel's own `Eloquent\Collection::contains()` is written this way.
 
 ## Framework names in strings
 
@@ -133,21 +158,3 @@ phpstan-phpunit reads that union as `Product&MockObject`. Read that way, a
 bare `MockObject` written to the property says less than its declaration does,
 and the declared type could stay (`record_property_write_at` in
 `src/type_engine/variable/forward_walk/property_writes.rs`).
-
-### B1191. A file's diagnostics can differ from one run to the next
-
-**Impact: Medium · Complexity: Medium**
-
-Workspace diagnostics of the same files with the same build gave 68,844
-problems in two of three runs on Magento core and 68,854 in the other
-(release build, 32 cores, 2026-12-26). The ten that come and go are all in one
-file, a copy of Laravel's `Illuminate\Database\Eloquent\Collection` without
-the rest of the framework beside it: `type_mismatch_return` on each
-`return $this->each->makeHidden(...)` and its siblings (got
-`HigherOrderCollectionProxy<array-key, Model>`), and `type_mismatch_argument`
-on two of the calls.
-
-The files are the same each time and only the order the workers take them in
-differs, so the likely cause is a class or a refinement cached under one
-order and not the other. Whether it happens in a complete Laravel project has
-not been checked.

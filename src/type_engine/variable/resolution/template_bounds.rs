@@ -94,7 +94,7 @@ fn bounded_template_markers(
 ///
 /// A template bounded by `mixed` is left out: its bound says nothing the
 /// bare name does not.
-pub(in crate::type_engine::variable) fn class_template_markers(
+pub(in crate::type_engine) fn class_template_markers(
     class: &ClassInfo,
 ) -> std::collections::HashMap<String, PhpType> {
     template_markers(class.template_params.iter().filter_map(|name| {

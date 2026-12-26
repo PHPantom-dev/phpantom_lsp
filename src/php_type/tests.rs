@@ -4433,3 +4433,58 @@ fn static_closure_is_written_as_a_plain_closure() {
         "array<(Closure(): void)|null>"
     );
 }
+
+/// Types that print alike without being equal must not share a cache entry,
+/// wherever in the type the difference is.
+#[test]
+fn cache_key_text_tells_apart_types_that_print_alike() {
+    let named = |name: &str| PhpType::named(atom(name));
+    let user = named("App\\User");
+    let list = PhpType::list(PhpType::int());
+    let alike = [
+        vec![
+            named("T"),
+            PhpType::template_param(atom("T"), user.clone()),
+            PhpType::template_param(atom("T"), named("App\\Post")),
+        ],
+        vec![
+            PhpType::never(),
+            PhpType::open_never(),
+            PhpType::open_never_within(user.clone()),
+        ],
+        vec![user.clone(), TypeKind::ExactClass(user).into()],
+        vec![
+            PhpType::parse("string|false"),
+            PhpType::parse("__benevolent<string|false>"),
+        ],
+        vec![
+            list.clone(),
+            TypeKind::KeyedList(list.clone(), PhpType::parse("0")).into(),
+            TypeKind::KeyedList(list, PhpType::parse("0|1")).into(),
+        ],
+    ];
+    for group in alike {
+        for (i, a) in group.iter().enumerate() {
+            for b in &group[i + 1..] {
+                assert_eq!(a.to_string(), b.to_string());
+                assert_ne!(a.cache_key_text(), b.cache_key_text(), "{a:?} {b:?}");
+                let pair = |x: &PhpType, y: &PhpType| {
+                    PhpType::generic("Pair", vec![x.clone(), y.clone()]).cache_key_text()
+                };
+                assert_ne!(pair(a, b), pair(b, a), "{a:?} {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn cache_key_text_names_the_bounds_of_its_templates() {
+    let bounded = PhpType::template_param(atom("T"), PhpType::parse("App\\User"));
+    let key = PhpType::generic("Items", vec![PhpType::int(), bounded]).cache_key_text();
+    assert_eq!(
+        PhpType::types_in_cache_key(&key).collect::<Vec<_>>(),
+        ["Items<int, T>", "App\\User"]
+    );
+    let plain = PhpType::parse("Items<int, App\\User>");
+    assert_eq!(plain.cache_key_text(), plain.to_string());
+}

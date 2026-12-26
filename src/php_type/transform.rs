@@ -2,10 +2,13 @@
 
 use super::*;
 
-/// Precedes the bound of each [`OpenNever`](TypeKind::OpenNever) in a type's
-/// [`PhpType::cache_key_text`].  The NUL byte keeps it apart from any
-/// type's display.
-const OPEN_NEVER_KEY_MARKER: &str = "\0open-never";
+/// Precedes each fact [`PhpType::cache_key_text`] adds to a type's display,
+/// which never contains it.
+const HIDDEN_KEY_MARKER: char = '\0';
+
+/// Introduces the bound of a [`TemplateParam`](TypeKind::TemplateParam) among
+/// those facts.
+const TEMPLATE_BOUND_KEY: &str = "template:";
 
 /// What `static` / `$this` in a return type bind to once the call they were
 /// read for is known.
@@ -283,32 +286,75 @@ impl PhpType {
             || self.any_child(&mut |child| child.contains_callable_type())
     }
 
-    /// The text a cache may key this type by: its display, plus a mark where
-    /// that alone would confuse it with a type it does not equal.
+    /// The text a cache may key this type by: its display, plus everything
+    /// the display leaves out that tells the type from one it does not
+    /// equal.
     ///
-    /// An [`OpenNever`](TypeKind::OpenNever) prints as the `never` it reads
-    /// as, but a class specialised with it accepts other arguments, which
-    /// depend on its bound.
+    /// A `TModel` known to be a `User` prints as the bare `TModel` that names
+    /// no class, and an [`OpenNever`](TypeKind::OpenNever) as the `never` it
+    /// reads as, yet a class specialised with one is not the class
+    /// specialised with the other.
     pub(crate) fn cache_key_text(&self) -> String {
         let mut text = self.to_string();
-        if text.contains("never") && self.contains_open_never() {
-            self.push_open_never_keys(&mut text);
-        }
+        self.push_hidden_key(&mut text);
         text
     }
 
-    /// Append a mark and the bound of every
-    /// [`OpenNever`](TypeKind::OpenNever) in this type to `text`.
-    fn push_open_never_keys(&self, text: &mut String) {
-        if let TypeKind::OpenNever(_, bound) = self.raw_kind() {
-            text.push_str(OPEN_NEVER_KEY_MARKER);
-            text.push_str(&bound.cache_key_text());
-            return;
+    /// Append to `text`, this type's display, what
+    /// [`cache_key_text`](Self::cache_key_text) adds to it.
+    pub(crate) fn push_hidden_key(&self, text: &mut String) {
+        self.push_hidden_key_from(text, &mut 0);
+    }
+
+    /// `position` counts the types visited, so that the same fact about two
+    /// different parts of a type reads differently.
+    fn push_hidden_key_from(&self, text: &mut String, position: &mut u32) {
+        use std::fmt::Write;
+
+        *position += 1;
+        let mut push = |fact: fmt::Arguments<'_>| {
+            let _ = write!(text, "{HIDDEN_KEY_MARKER}{position}:{fact}");
+        };
+        match self.raw_kind() {
+            TypeKind::TemplateParam(_, bound) => {
+                push(format_args!("{TEMPLATE_BOUND_KEY}{bound}"));
+                return bound.push_hidden_key_from(text, position);
+            }
+            TypeKind::OpenNever(_, bound) => {
+                push(format_args!("open-never:{bound}"));
+                return bound.push_hidden_key_from(text, position);
+            }
+            TypeKind::KeyedList(_, keys) => push(format_args!("keys:{keys}")),
+            TypeKind::NextIndexShape(_, index) => push(format_args!("next:{index}")),
+            TypeKind::DqlBuilder(_, state) => push(format_args!("dql:{state:?}")),
+            TypeKind::Benevolent(_) => push(format_args!("benevolent")),
+            TypeKind::ExactClass(_) => push(format_args!("exact")),
+            TypeKind::ClassNameLiteral(..) => push(format_args!("class-name")),
+            TypeKind::EnumCase(..) => push(format_args!("case")),
+            TypeKind::ArrayShape(_, KeyOrder::Unknown) => push(format_args!("unordered")),
+            TypeKind::Callable(c) if c.binding != ClosureBinding::Unknown => {
+                push(format_args!("binding:{:?}", c.binding));
+            }
+            TypeKind::Conditional(c) if c.undecided != UndecidedReading::BothBranches => {
+                push(format_args!("undecided:{:?}", c.undecided));
+            }
+            _ => {}
         }
         self.any_child(&mut |child| {
-            child.push_open_never_keys(text);
+            child.push_hidden_key_from(text, position);
             false
         });
+    }
+
+    /// The types whose classes a [`cache_key_text`](Self::cache_key_text)
+    /// names: the type itself, and the bound of each template in it.
+    pub(crate) fn types_in_cache_key(key: &str) -> impl Iterator<Item = &str> {
+        let mut parts = key.split(HIDDEN_KEY_MARKER);
+        let displayed = parts.next();
+        displayed.into_iter().chain(parts.filter_map(|part| {
+            let (_, fact) = part.split_once(':')?;
+            fact.strip_prefix(TEMPLATE_BOUND_KEY)
+        }))
     }
 
     /// The class or keyword names this type is made of, with no type
@@ -1035,7 +1081,7 @@ impl PhpType {
 
     /// Walk the type tree looking for a named type whose name satisfies
     /// `pred`.
-    fn contains_name_matching(&self, pred: &dyn Fn(&str) -> bool) -> bool {
+    pub(crate) fn contains_name_matching(&self, pred: &dyn Fn(&str) -> bool) -> bool {
         self.contains_name_where(&|name, _| pred(name))
     }
 

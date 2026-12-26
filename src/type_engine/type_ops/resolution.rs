@@ -13,13 +13,15 @@
 //!
 //! Type aliases themselves are expanded by [`super::aliases`].
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::aliases::resolve_type_alias_typed;
 use crate::atom::atom;
 use crate::class_lookup::{ResolvedClassLoader, find_or_load_resolved};
 use crate::laravel;
-use crate::php_type::{PhpType, TypeKind, is_builtin_non_class_type};
+use crate::php_type::{PhpType, TypeKind, is_builtin_non_class_type, is_keyword_type};
+use crate::type_engine::variable::resolution::class_template_markers;
 use crate::types::*;
 use crate::util::short_name;
 use crate::virtual_members;
@@ -115,6 +117,17 @@ pub(crate) fn resolved_types_for_hint(
         vec![crate::types::ResolvedType::from_type_string(hint)]
     } else {
         crate::types::ResolvedType::from_classes_with_hint(classes, hint)
+    }
+}
+
+/// `ty` with each template of `markers` it names by its bare name known by
+/// its bound.  One that already carries a bound keeps it: a check may have
+/// narrowed it, or it may be a method's own template of the same name.
+fn bind_bare_templates(ty: &PhpType, markers: &HashMap<String, PhpType>) -> PhpType {
+    match ty.raw_kind() {
+        TypeKind::TemplateParam(..) => ty.clone(),
+        TypeKind::Named(name) => markers.get(name.as_str()).unwrap_or(ty).clone(),
+        _ => ty.map_children(&|child| bind_bare_templates(child, markers)),
     }
 }
 
@@ -510,6 +523,28 @@ fn resolve_named_type(
             None => vec![],
         };
     }
+
+    // The same inside the arguments: a `Box<T>` read on the owner holds
+    // whatever the owner's `T` is known to be.
+    let bounded_args: Vec<PhpType>;
+    let may_name_template = |name: &str| !name.contains('\\') && !is_keyword_type(name);
+    let generic_args: &[PhpType] = if !owning_class_name.is_empty()
+        && generic_args
+            .iter()
+            .any(|arg| arg.contains_name_matching(&may_name_template))
+        && let Some(owner) = owner()
+        && !owner.template_params.is_empty()
+        && let markers = class_template_markers(owner)
+        && !markers.is_empty()
+    {
+        bounded_args = generic_args
+            .iter()
+            .map(|arg| bind_bare_templates(arg, &markers))
+            .collect();
+        &bounded_args
+    } else {
+        generic_args
+    };
 
     match lookup_class_declaration(name, all_classes, class_loader) {
         Some(cls) => {

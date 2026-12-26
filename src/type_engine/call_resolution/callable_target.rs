@@ -260,12 +260,8 @@ impl Backend {
             let key_str = if generic_arg_strings.is_empty() {
                 format!("{}::{}", fqn, method_lower)
             } else {
-                format!(
-                    "{}<{}>::{}",
-                    fqn,
-                    generic_arg_strings.join(","),
-                    method_lower
-                )
+                let args: Vec<String> = generic_args.iter().map(PhpType::cache_key_text).collect();
+                format!("{}<{}>::{}", fqn, args.join(","), method_lower)
             };
             Some(key_str)
         } else {

@@ -2349,3 +2349,75 @@ fn a_specialisation_of_an_old_copy_is_not_cached_from_it() {
     hint(&held);
     assert_eq!(first(&hint(&current)), "string");
 }
+
+/// `App\Proxy<T>`, which mixes in whatever `T` is, and `App\Model`.
+fn template_mixin_classes() -> [Arc<ClassInfo>; 2] {
+    let mut proxy = make_class("App\\Proxy");
+    proxy.template_params = vec![atom("T")];
+    proxy.mixins = vec![atom("T")];
+    let mut model = make_class("App\\Model");
+    model
+        .methods
+        .push(Arc::new(make_method("hide", Some("$this"))));
+    [Arc::new(proxy), Arc::new(model)]
+}
+
+/// Inside a class's own body a `TModel of Model` is known to be a `Model`,
+/// while a bare `TModel` names no class.  They print alike, but whichever is
+/// asked for first must not answer for the other.
+#[test]
+fn a_bounded_template_argument_is_cached_apart_from_its_bare_name() {
+    let [proxy, model] = template_mixin_classes();
+    let class_loader = |name: Fqn<'_>| match name.as_str() {
+        "App\\Proxy" => Some(Arc::clone(&proxy)),
+        "App\\Model" => Some(Arc::clone(&model)),
+        _ => None,
+    };
+    let bare = PhpType::named(atom("TModel"));
+    let bounded = PhpType::template_param(atom("TModel"), PhpType::parse("App\\Model"));
+    assert_eq!(bare.to_string(), bounded.to_string());
+
+    for order in [[&bare, &bounded], [&bounded, &bare]] {
+        let cache = new_resolved_class_cache();
+        let _active = with_active_resolved_class_cache(&cache);
+        for arg in order {
+            let hint = || {
+                resolve::resolve_class_for_field_type_hint(
+                    &proxy,
+                    &class_loader,
+                    &[arg.to_string()],
+                    std::slice::from_ref(arg),
+                    |_| None,
+                )
+            };
+            let resolved = hint();
+            assert_eq!(resolved.has_method("hide"), *arg == bounded, "{arg:?}");
+            assert!(Arc::ptr_eq(&resolved, &hint()), "{arg:?} is cached");
+        }
+    }
+}
+
+/// A specialisation for a bounded template carries the bound's members, so
+/// an edit to the bound drops it.
+#[test]
+fn editing_a_template_bound_drops_what_was_specialised_with_it() {
+    let [proxy, model] = template_mixin_classes();
+    let class_loader = |name: Fqn<'_>| match name.as_str() {
+        "App\\Proxy" => Some(Arc::clone(&proxy)),
+        "App\\Model" => Some(Arc::clone(&model)),
+        _ => None,
+    };
+    let bounded = PhpType::template_param(atom("TModel"), PhpType::parse("App\\Model"));
+    let cache = new_resolved_class_cache();
+    let _active = with_active_resolved_class_cache(&cache);
+    resolve::resolve_class_for_field_type_hint(
+        &proxy,
+        &class_loader,
+        &[bounded.to_string()],
+        std::slice::from_ref(&bounded),
+        |_| None,
+    );
+
+    let evicted = evict_fqn(&mut cache.write(), "App\\Model");
+    assert!(evicted.iter().any(|fqn| fqn == "App\\Proxy"), "{evicted:?}");
+}

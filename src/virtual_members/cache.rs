@@ -15,6 +15,7 @@ use std::sync::{Arc, Weak};
 use parking_lot::RwLock;
 
 use crate::atom::Atom;
+use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MethodInfo, PropertyInfo};
 use crate::virtual_members::member_pool::MemberPool;
 
@@ -27,9 +28,11 @@ use crate::virtual_members::member_pool::MemberPool;
 /// `Illuminate\Database\Eloquent\Builder<App\Models\User>`, the key
 /// would be `("Illuminate\\Database\\Eloquent\\Builder", vec!["App\\Models\\User"])`.
 ///
-/// Generic args are the display strings of the concrete type arguments
-/// in positional order; two lookups share an entry only when they spell
-/// the arguments identically.
+/// Generic args are the [`cache_key_text`] of the concrete type arguments
+/// in positional order, which spells apart arguments that merely print
+/// alike.
+///
+/// [`cache_key_text`]: crate::php_type::PhpType::cache_key_text
 pub type ResolvedClassCacheKey = (Atom, Vec<String>);
 
 /// The inner store behind a [`ResolvedClassCache`].
@@ -1090,8 +1093,10 @@ fn dependency_keys(key: &ResolvedClassCacheKey, cls: &ClassInfo) -> Vec<String> 
         if arg.starts_with('\0') {
             continue;
         }
-        if let Some(name) = crate::php_type::PhpType::parse(arg).base_name() {
-            keys.push(name.to_string());
+        for ty in PhpType::types_in_cache_key(arg) {
+            if let Some(name) = PhpType::parse(ty).base_name() {
+                keys.push(name.to_string());
+            }
         }
     }
 

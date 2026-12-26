@@ -376,15 +376,12 @@ fn resolved_key(fqn: crate::atom::Atom, mut args: Vec<String>) -> ResolvedClassC
     (fqn, args)
 }
 
-/// The arguments part of a specialisation's cache key: `strings`, the
-/// display of `args`, plus a mark when that display hides a difference
-/// [`PhpType::cache_key_text`] would show.
+/// The arguments part of a specialisation's cache key: the
+/// [`PhpType::cache_key_text`] of `args`, whose display is `strings`.
 fn generic_key_args(strings: &[String], args: &[PhpType]) -> Vec<String> {
     let mut key = strings.to_vec();
-    if strings.iter().any(|text| text.contains("never")) {
-        for (text, arg) in key.iter_mut().zip(args) {
-            *text = arg.cache_key_text();
-        }
+    for (text, arg) in key.iter_mut().zip(args) {
+        arg.push_hidden_key(text);
     }
     key
 }
@@ -742,7 +739,7 @@ pub(crate) fn resolve_class_for_field_type_hint(
         map.contains_key(&declaration_key(
             &map,
             class,
-            specialised_arg_strings.to_vec(),
+            generic_key_args(specialised_arg_strings, specialised_args),
         ))
     });
 
