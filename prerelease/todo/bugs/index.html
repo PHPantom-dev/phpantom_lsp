@@ -1063,17 +1063,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1184-a-see-target-followed-by-punctuation-names-nothing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1184. A <code>@see</code> target followed by punctuation names nothing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1747,17 +1736,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1184-a-see-target-followed-by-punctuation-names-nothing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1184. A <code>@see</code> target followed by punctuation names nothing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1871,11 +1849,6 @@ in go-to-definition and hover, but it is recorded as a <code>FunctionCall</code>
 Find References on the method does not list it and renaming the method
 leaves the comment naming a method that is gone. A rename started on the
 comment changes only the comment.</p>
-<h3 id="b1184-a-see-target-followed-by-punctuation-names-nothing">B1184. A <code>@see</code> target followed by punctuation names nothing<a class="headerlink" href="#b1184-a-see-target-followed-by-punctuation-names-nothing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>@see Order::total().</code> in a docblock keeps the full stop as part of the
-name (<code>emit_see_tag_symbol</code> in <code>src/symbol_map/docblock.rs</code>), so nothing
-resolves on it and a rename misses it.</p>
 
 
 
