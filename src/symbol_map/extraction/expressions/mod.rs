@@ -24,6 +24,7 @@ use string_names::*;
 
 use call_sites::emit_call_site;
 pub(crate) use call_sites::emit_partial_call_site;
+pub(crate) use callable_strings::callable_parameters;
 #[cfg(feature = "wordpress")]
 pub(crate) use callable_strings::{callable_function_span, callable_parameters_in};
 pub(crate) use string_names::merge_string_callable_spans;

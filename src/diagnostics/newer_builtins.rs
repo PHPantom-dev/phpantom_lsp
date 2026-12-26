@@ -16,7 +16,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::stubs::StubSymbolKind;
-use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SymbolKind};
+use crate::symbol_map::{CallbackOrigin, ClassRefContext, DocblockMemberRef, SymbolKind};
 use crate::types::{AccessKind, PhpVersion};
 use crate::virtual_members::resolve_class_fully_cached;
 
@@ -156,8 +156,14 @@ impl Backend {
                 SymbolKind::FunctionCall {
                     name,
                     is_definition: false,
+                    callback,
                     ..
                 } => {
+                    // `is_callable('json_validate')` asks whether the
+                    // function is there, and does not call it.
+                    if *callback == Some(CallbackOrigin::Compared) {
+                        continue;
+                    }
                     let written = name.trim_start_matches('\\');
                     if self
                         .newer_stub_version(StubSymbolKind::Function, written)

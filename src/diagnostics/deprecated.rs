@@ -25,7 +25,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::class_lookup::{ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::{AccessedMember, private_member_owner};
-use crate::symbol_map::{ClassRefContext, SymbolKind};
+use crate::symbol_map::{CallbackOrigin, ClassRefContext, SymbolKind};
 use crate::type_engine::resolver::{ResolutionCtx, SubjectOutcome, resolve_subject_outcome};
 use crate::types::AccessKind;
 use crate::types::{ClassInfo, ClassLikeKind, SeeRef};
@@ -331,10 +331,12 @@ impl Backend {
                 SymbolKind::FunctionCall {
                     name,
                     is_definition,
+                    callback,
                     ..
                 } => {
-                    // Skip the declaration site — only flag call sites.
-                    if *is_definition {
+                    // Skip the declaration site, and a string that is never
+                    // called (`is_callable('old')`): only flag call sites.
+                    if *is_definition || *callback == Some(CallbackOrigin::Compared) {
                         continue;
                     }
                     if let Some(func_info) = self.resolve_function_name_at(

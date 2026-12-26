@@ -4,7 +4,8 @@
 //! A string that names a static method (`'Foo::bar'`) is read wherever it
 //! is written (see [`super::string_names`]); a bare name is as often plain
 //! data, so it is read only in a parameter a built-in function declares
-//! `callable`, or one a framework calls (see `crate::wordpress`).
+//! `callable`, in the one `is_callable()` asks about, or in one a framework
+//! calls (see `crate::wordpress`).
 
 use std::cmp::Ordering;
 
@@ -13,9 +14,9 @@ use crate::call_args::argument_at;
 use crate::parser::resolved_string_literal;
 use crate::symbol_map::CallbackOrigin;
 
-/// The built-in functions with a `callable` parameter that takes a
-/// function's name, and the position and name of each such parameter,
-/// sorted by lowercase name for a binary search.
+/// The built-in functions with a parameter that takes a function's name as
+/// a callable, and the position and name of each such parameter, sorted by
+/// lowercase name for a binary search.
 const BUILTIN_CALLABLE_PARAMETERS: &[(&str, &[(usize, &str)])] = &[
     ("array_all", &[(1, "callback")]),
     ("array_any", &[(1, "callback")]),
@@ -31,6 +32,7 @@ const BUILTIN_CALLABLE_PARAMETERS: &[(&str, &[(usize, &str)])] = &[
     ("forward_static_call", &[(0, "callback")]),
     ("forward_static_call_array", &[(0, "callback")]),
     ("header_register_callback", &[(0, "callback")]),
+    ("is_callable", &[(0, "value")]),
     ("iterator_apply", &[(1, "callback")]),
     (
         "libxml_set_external_entity_loader",
@@ -66,6 +68,16 @@ const BUILTIN_CALLABLE_PARAMETERS: &[(&str, &[(usize, &str)])] = &[
     ("usort", &[(1, "callback")]),
 ];
 
+/// The parameters of the function `name` (without a leading `\`) in which a
+/// string names a function: those of PHP's own functions and of a
+/// framework's.
+pub(crate) fn callable_parameters(name: &str) -> &'static [(usize, &'static str)] {
+    match callable_parameters_in(BUILTIN_CALLABLE_PARAMETERS, name) {
+        [] => crate::wordpress::callable_parameters(name),
+        parameters => parameters,
+    }
+}
+
 /// The callable parameters of the function `name` (without a leading
 /// `\`) in a sorted `table` of lowercase names, matched without regard to
 /// case as PHP matches function names.
@@ -100,12 +112,9 @@ pub(super) fn emit_callable_argument_spans(
     if name.contains('\\') {
         return;
     }
-    let parameters = match callable_parameters_in(BUILTIN_CALLABLE_PARAMETERS, name) {
-        [] => crate::wordpress::callable_parameters(name),
-        parameters => parameters,
-    };
-    let compared = crate::wordpress::compares_callback(name);
-    for &(index, parameter) in parameters {
+    let compared =
+        name.eq_ignore_ascii_case("is_callable") || crate::wordpress::compares_callback(name);
+    for &(index, parameter) in callable_parameters(name) {
         if let Some(argument) = argument_at(argument_list, index, parameter.as_bytes())
             && let Some(mut span) = callable_function_span(argument, content)
         {

@@ -11,8 +11,32 @@ use tower_lsp_server::gen_lsp_types::CompletionResponse;
 
 use crate::Backend;
 use crate::completion::comment_position::StringContext;
+use crate::completion::source::string_call::StringCallContext;
+use crate::php_type::PhpType;
+use crate::symbol_map::extraction::callable_parameters;
 
 use super::CompletionSite;
+
+/// Whether a bare name in the string of `call`, given for a parameter of
+/// type `param_type` that takes a callable, is a function's.
+///
+/// Where the parameter takes other strings too, what those are is a guess
+/// by who declares it. A method's are data, as the key in
+/// `$orders->sortBy('name')`. A function's are names, as in
+/// `xml_set_element_handler()`, unless it takes any value at all, as
+/// `curl_setopt()` does. The parameters navigation reads as a function's
+/// name need no guess.
+fn names_a_function(call: &StringCallContext, param_type: &PhpType) -> bool {
+    if call.subject.is_some() {
+        // The narrowest type any ordinary text is of, so that a parameter
+        // taking a `non-empty-string` counts as well.
+        return !PhpType::non_falsy_string().is_subtype_of(param_type);
+    }
+    !PhpType::mixed().is_subtype_of(param_type)
+        || callable_parameters(&call.method_name)
+            .iter()
+            .any(|&(index, _)| index == call.arg_index)
+}
 
 impl Backend {
     /// Try the strategies that complete the contents of a string argument
@@ -477,6 +501,7 @@ impl Backend {
                     return Some(response);
                 }
                 if param_type.accepts_callable_string()
+                    && (call.partial.contains("::") || names_a_function(&call, param_type))
                     && let Some(response) =
                         self.callable_string_completion(uri, &call, content, position, ctx)
                 {

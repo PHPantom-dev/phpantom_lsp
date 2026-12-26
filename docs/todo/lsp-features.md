@@ -1562,10 +1562,11 @@ string naming a function that no longer exists, and Ctrl+Click on the
 string goes nowhere. `'Class::method'` strings already carry a span for
 the method (`src/symbol_map/extraction/expressions/string_names.rs`), and
 a name a callable parameter takes (`array_map('my_helper', $rows)`) has
-one (`callable_strings.rs` beside it). A name `function_exists()` or
-`is_callable()` asks about needs one too: neither takes a callable, so
-the name is not checked as one, and a guard naming a function that does
-not exist yet is not an error. `tests/fixtures/references/function_name_in_string_literal.fixture`
+one (`callable_strings.rs` beside it), as has the name `is_callable()`
+asks about. A name `function_exists()` asks about needs one too. It is
+not a callable, so `'Class::method'` names nothing there, and a guard
+naming a function that does not exist yet is not an error, as for
+`is_callable()` (`CallbackOrigin::Compared`). `tests/fixtures/references/function_name_in_string_literal.fixture`
 is ignored for this.
 
 ---

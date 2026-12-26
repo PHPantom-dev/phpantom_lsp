@@ -77,4 +77,22 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1181. Strings given to a named argument complete nothing
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+usort($rows, callback: 'by_|');
+```
+
+Completion inside a string that is a call's argument offers the functions
+a callable parameter takes, a model's columns, view names and so on, but
+only when the argument is positional. `detect_string_call_context()`
+(`src/completion/source/string_call.rs`) requires the byte of code before
+the literal to be `(`, `,` or `[`, so the `:` after an argument's name
+makes it return `None`, and `StringCallContext` holds only the position
+(`arg_index`) of the argument. It should record the argument's name too,
+and `typed_string_argument()` should find the parameter by that name.
+The strategies that read `arg_index` themselves need the name mapped to
+a position as well, or a named argument would be read as the parameter
+at the position it is written in.

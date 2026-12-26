@@ -4,7 +4,8 @@
 
 use crate::common::{
     apply_edits, collect_diagnostics_with, completion_response, create_psr4_workspace,
-    edits_for_uri, message_text, open_document, position_in, rename, response_items, uri_for,
+    create_test_backend_with_full_stubs, edits_for_uri, message_text, open_document, position_in,
+    rename, response_items, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -48,6 +49,7 @@ final class Report
         $closure = \Closure::fromCallable("App\\format_price");
         usort($rows, 'by_name');
         usort($rows, callback: 'App\format_price');
+        $known = is_callable('App\format_price');
         $data = 'format_price';
         $text = sprintf('App\format_price', 1);
     }
@@ -168,7 +170,7 @@ async fn the_references_of_a_function_list_the_callable_strings_naming_it() {
         &uses,
     )
     .await;
-    assert_eq!(found, vec![(7, 29), (8, 33), (9, 43), (11, 32)]);
+    assert_eq!(found, vec![(7, 29), (8, 33), (9, 43), (11, 32), (12, 30)]);
 }
 
 #[tokio::test]
@@ -205,6 +207,7 @@ function by_name(array $a, array $b): int { return 0; }
 function run(array $rows): void {
     usort($rows, 'by_name');
     usort($rows, 'by_title');
+    if (is_callable('by_plugin')) {}
     $data = 'by_author';
 }
 "#;
@@ -219,6 +222,28 @@ function run(array $rows): void {
         .filter(|m| m.contains("by_"))
         .collect();
     assert_eq!(messages, vec!["Function by_title() not found"]);
+}
+
+/// `is_callable()` only asks about the function, so a deprecated one is not
+/// used there, while `usort()` calls it.
+#[test]
+fn asking_whether_a_deprecated_function_is_callable_is_no_use_of_it() {
+    let php = r#"<?php
+/** @deprecated */
+function by_name(array $a, array $b): int { return 0; }
+function run(array $rows): void {
+    if (is_callable('by_name')) {
+        usort($rows, 'by_name');
+    }
+}
+"#;
+    let diagnostics = collect_diagnostics_with(
+        &Backend::new_test(),
+        php,
+        Backend::collect_deprecated_diagnostics,
+    );
+    let lines: Vec<u32> = diagnostics.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, vec![5]);
 }
 
 #[cfg(feature = "wordpress")]
@@ -321,6 +346,115 @@ function run(array $rows): void {
     let found = completions(&backend, &uri, COMPLETES, "c'];", 1).await;
     let methods: Vec<&str> = found.iter().map(|(_, written)| written.as_str()).collect();
     assert!(methods.contains(&"count"), "{methods:?}");
+}
+
+/// The key of `sortBy('name')` is no function, and neither is the URL given
+/// to `curl_setopt()`: the menu opened on the opening quote.
+#[tokio::test]
+async fn a_parameter_that_takes_plain_text_as_well_completes_no_function() {
+    const PAGE_PATH: &str = "src/Page.php";
+    const PAGE: &str = r#"<?php
+namespace App;
+
+/** @template TValue */
+final class Items
+{
+    /** @param (callable(mixed, int): mixed)|string|null $callback */
+    public function sortBy($callback): static { return $this; }
+
+    /** @param callable|non-empty-string $key */
+    public static function keyed($key): static { return new static(); }
+
+    /** @param TValue|(callable(TValue): bool) $value */
+    public function search($value): int { return 0; }
+
+    /** @param callable|null $callback */
+    public function each($callback): static { return $this; }
+}
+
+/** @param mixed|callable $value */
+function set_option(int $option, mixed $value): void {}
+
+/** @param callable|string|array $callback */
+function remove_hook(string $name, $callback): void {}
+
+/** @param Items<string> $items */
+function page(Items $items): void {
+    $items->sortBy('');
+    $items->sortBy('by_n');
+    $items->sortBy('App\Sorter::c');
+    set_option(1, '');
+    set_option(2, 'by_na');
+    remove_hook('init', 'by_nam');
+    Items::keyed('by_');
+    $items->search('b');
+    $items->each('by_name');
+}
+"#;
+    let (backend, dir) = workspace(&[
+        (FUNCTIONS_PATH, FUNCTIONS),
+        (GLOBAL_PATH, GLOBAL),
+        (PAGE_PATH, PAGE),
+    ])
+    .await;
+    let uri = uri_for(&dir, PAGE_PATH);
+
+    for (needle, inside) in [
+        ("sortBy('')", 8),
+        ("by_n'", 4),
+        ("set_option(1, '')", 15),
+        ("by_na'", 5),
+        ("by_');", 3),
+        ("'b');", 2),
+    ] {
+        let found = completions(&backend, &uri, PAGE, needle, inside).await;
+        assert!(found.is_empty(), "{needle}: {found:?}");
+    }
+    let found = completions(&backend, &uri, PAGE, "Sorter::c'", 9).await;
+    let labels: Vec<_> = found.iter().map(|(label, _)| label.as_str()).collect();
+    assert!(
+        labels.iter().any(|label| label.starts_with("create")),
+        "{labels:?}"
+    );
+
+    // What such a function takes besides a callable is still a name, and a
+    // method that takes no other string takes one too.
+    for (needle, inside) in [("init', 'by_nam')", 14), ("by_name')", 7)] {
+        let found = completions(&backend, &uri, PAGE, needle, inside).await;
+        assert!(
+            found.iter().any(|(_, written)| written == "by_name"),
+            "{needle}: {found:?}"
+        );
+    }
+}
+
+/// `is_callable()` takes any value, as `curl_setopt()` does, but a string
+/// given to it names a function.
+#[tokio::test]
+async fn is_callable_completes_the_functions_and_curl_setopt_none() {
+    const PHP: &str = r#"<?php
+function by_name(array $a, array $b): int { return 0; }
+function run(CurlHandle $curl): void {
+    is_callable('by_n');
+    curl_setopt($curl, CURLOPT_URL, 'by_na');
+    array_map('by_nam', []);
+}
+"#;
+    let backend = create_test_backend_with_full_stubs();
+    let uri: Uri = "file:///page.php".parse().unwrap();
+    open_document(&backend, &uri, "php", PHP).await;
+    for (needle, inside, names_function) in [
+        ("by_n'", 4, true),
+        ("by_na'", 5, false),
+        ("by_nam'", 6, true),
+    ] {
+        let found = completions(&backend, &uri, PHP, needle, inside).await;
+        assert_eq!(
+            found.iter().any(|(_, written)| written == "by_name"),
+            names_function,
+            "{needle}: {found:?}"
+        );
+    }
 }
 
 #[cfg(feature = "wordpress")]
