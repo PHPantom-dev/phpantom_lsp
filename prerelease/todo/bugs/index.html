@@ -972,6 +972,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Templates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1192-a-closure-passed-to-parentmethod-gets-the-parents-bare-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1192. A closure passed to <code>parent::method()</code> gets the parent's bare template
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1046,17 +1063,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1190. A mock helper that returns a bare <code>MockObject</code> loses the mocked class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1191. A file's diagnostics can differ from one run to the next
       </span>
     </span>
   </a>
@@ -1645,6 +1651,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Templates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1192-a-closure-passed-to-parentmethod-gets-the-parents-bare-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1192. A closure passed to <code>parent::method()</code> gets the parent's bare template
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1725,17 +1748,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1191. A file's diagnostics can differ from one run to the next
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1805,7 +1817,28 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1192-a-closure-passed-to-parentmethod-gets-the-parents-bare-template">B1192. A closure passed to <code>parent::method()</code> gets the parent's bare template<a class="headerlink" href="#b1192-a-closure-passed-to-parentmethod-gets-the-parents-bare-template" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template TValue */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">class Base {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    /** @param callable(TValue): bool $test */</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    public function only($test): bool { return true; }</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">/**</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x"> * @template TModel of Model</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x"> * @extends Base&lt;TModel&gt;</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x"> */</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">class Items extends Base {</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">    public function check(): bool {</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">        $this-&gt;only(fn ($model) =&gt; $model-&gt;exists());         // TModel of Model</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">        return parent::only(fn ($model) =&gt; $model-&gt;exists()); // TValue</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">    }</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">}</span>
+</code></pre></div>
+<p>Through <code>$this-&gt;</code> the closure parameter reads the argument <code>@extends</code> gives.
+Through <code>parent::</code> it stays <code>TValue</code>, so members do not complete and the call
+is reported as "Cannot check method exists(), because type TValue could not be
+resolved". Laravel's own <code>Eloquent\Collection::contains()</code> is written this way.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
@@ -1861,15 +1894,15 @@ pass (release build, 32 cores, 2026-12-26):</p>
 </ul>
 <h3 id="b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class">B1190. A mock helper that returns a bare <code>MockObject</code> loses the mocked class<a class="headerlink" href="#b1190-a-mock-helper-that-returns-a-bare-mockobject-loses-the-mocked-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @var Product|MockObject */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">private $product;</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">protected function setUp(): void</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">{</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    // declared to return MockObject</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    $this-&gt;product = $this-&gt;createPartialMockWithReflection(Product::class, ['getId']);</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    $this-&gt;product-&gt;method('getId')-&gt;willReturn(1);</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @var Product|MockObject */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">private $product;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">protected function setUp(): void</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">{</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    // declared to return MockObject</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    $this-&gt;product = $this-&gt;createPartialMockWithReflection(Product::class, ['getId']);</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">    $this-&gt;product-&gt;method('getId')-&gt;willReturn(1);</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">}</span>
 </code></pre></div>
 <p>After the assignment the property holds the helper's <code>MockObject</code>, so
 <code>'getId'</code> has no class to belong to: go-to-definition finds nothing, and Find
@@ -1881,20 +1914,6 @@ phpstan-phpunit reads that union as <code>Product&amp;MockObject</code>. Read th
 bare <code>MockObject</code> written to the property says less than its declaration does,
 and the declared type could stay (<code>record_property_write_at</code> in
 <code>src/type_engine/variable/forward_walk/property_writes.rs</code>).</p>
-<h3 id="b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next">B1191. A file's diagnostics can differ from one run to the next<a class="headerlink" href="#b1191-a-files-diagnostics-can-differ-from-one-run-to-the-next" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>Workspace diagnostics of the same files with the same build gave 68,844
-problems in two of three runs on Magento core and 68,854 in the other
-(release build, 32 cores, 2026-12-26). The ten that come and go are all in one
-file, a copy of Laravel's <code>Illuminate\Database\Eloquent\Collection</code> without
-the rest of the framework beside it: <code>type_mismatch_return</code> on each
-<code>return $this-&gt;each-&gt;makeHidden(...)</code> and its siblings (got
-<code>HigherOrderCollectionProxy&lt;array-key, Model&gt;</code>), and <code>type_mismatch_argument</code>
-on two of the calls.</p>
-<p>The files are the same each time and only the order the workers take them in
-differs, so the likely cause is a class or a refinement cached under one
-order and not the other. Whether it happens in a complete Laravel project has
-not been checked.</p>
 
 
 
