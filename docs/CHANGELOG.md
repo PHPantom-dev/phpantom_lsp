@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remove members PHPStan reports unused.** A private property, method or constant PHPStan reports as unused can be removed with a quick fix, docblock and attributes included.
 - **Function names in callable strings.** A function named in a string that PHP calls, such as `array_map('App\format_price', $prices)`, `usort($rows, 'by_name')` or WordPress's `add_action('init', 'my_boot')` and `'permission_callback' => 'my_boot'`, now goes to the function, is listed among its references, follows a rename, and is reported when no such function exists. A string passed where a parameter takes a callable completes the function names, and after `Class::` the class's static methods. An array callable whose object is a `new` expression completes its methods too.
 - **Find References on code a package declares.** A class, function, constant or member declared in a Composer package now finds its uses inside that package and in every installed package built on it, including their XML and YAML configuration, not only the project's. This makes reading a Sylius or Magento module from `vendor/` work as it does for project code.
+- **`@link` tags that name code.** A class, member or function named in a `@link` tag, such as `{@link Order::total()}`, now goes to its declaration, shows up in its references and is renamed with it, as in a `@see` tag. An address is left alone. Contributed by @whallysson.
 
 #### Type inference
 
