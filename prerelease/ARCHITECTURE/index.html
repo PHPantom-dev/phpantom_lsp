@@ -1342,6 +1342,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#requests-during-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Requests During Startup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#go-to-implementation-find_implementors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3089,6 +3100,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#requests-during-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Requests During Startup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#go-to-implementation-find_implementors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -4698,6 +4720,14 @@ first, which reads the aliases only discovery has seen that a class extends.</p>
 <li><strong>Embedded stubs</strong> (<code>stub_function_index</code> from phpstorm-stubs, parsed lazily)</li>
 </ol>
 <p>This ensures that user-defined overrides or polyfills always win over stubs.</p>
+<h2 id="requests-during-startup">Requests During Startup<a class="headerlink" href="#requests-during-startup" title="Permanent link">&para;</a></h2>
+<p>Editors send requests the moment the handshake ends and do not repeat the ones that answer empty, so a request waits for what it needs. <code>WorkspaceIndexState</code> holds three gates, each closed at the start of <code>initialized</code> and opened by dropping its <code>StartupGuard</code>:</p>
+<ul>
+<li><code>discovered</code>: the class index. Every request that resolves a symbol waits for it.</li>
+<li><code>templates_indexed</code>: what the Laravel service providers register, and the Blade index. Built by <code>build_template_index</code> as soon as the class index is ready, beside the slower macro and schema work.</li>
+<li><code>templates_inferred</code>: the background index has parsed the workspace and re-inferred the templates' scopes.</li>
+</ul>
+<p><code>run_indexed_request</code> in <code>src/server.rs</code> decides what to wait for. A request against a Blade template waits for <code>templates_indexed</code>, and one that finds nothing runs again once <code>templates_inferred</code> opens. Any other request runs straight away, and runs again once <code>templates_indexed</code> opens only if it read a Laravel string-key table too early (<code>Backend::read_laravel_tables</code>). A new handler that resolves names should go through it or one of the <code>wait_for_*</code> helpers.</p>
 <h2 id="go-to-implementation-find_implementors">Go-to-Implementation: <code>find_implementors</code><a class="headerlink" href="#go-to-implementation-find_implementors" title="Permanent link">&para;</a></h2>
 <p>When the user invokes go-to-implementation on an interface or abstract class, PHPantom scans for concrete classes that implement or extend it. When invoked on a method definition in a concrete class, it performs a reverse jump to the interface or abstract method that declares the prototype. The forward scan runs five phases, each progressively wider:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>find_implementors("Cacheable", "App\\Contracts\\Cacheable")
