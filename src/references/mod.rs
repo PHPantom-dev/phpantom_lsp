@@ -115,14 +115,49 @@ impl Backend {
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
     }
 
-    /// The URIs of the parsed user files, without confirming what their
-    /// DQL names and without waiting for the workspace index.
+    /// The URIs `wanted` picks among the user files that have been parsed,
+    /// those the index let go of since included, without confirming what
+    /// their DQL names, waking any or waiting for the workspace index.
+    /// Sorted, so that what a table is built from does not depend on which
+    /// files are open.
+    ///
+    /// `wanted` runs for every parsed file with the file table locked, so it
+    /// is a test of the URI's text, and only what it picks is copied.
     ///
     /// For a build that holds a lock and needs no symbol map: confirming
     /// runs the type engine, which may ask for the very thing being built.
     #[cfg(feature = "laravel")]
-    pub(crate) fn user_file_uris_unconfirmed(&self) -> Vec<String> {
-        uris_of(self.parsed_user_files(None))
+    pub(crate) fn user_file_uris_unconfirmed(&self, wanted: impl Fn(&str) -> bool) -> Vec<String> {
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        let mut uris: Vec<String> = {
+            // Both locks at once, in the order that moving a file between
+            // the two takes them, or a file on its way would be in neither.
+            let files = self.files.read();
+            let dormant = self.dormant_files.read();
+            let resident = files
+                .iter()
+                .filter(|(_, state)| state.symbol_map.is_some())
+                .map(|(uri, _)| uri);
+            // One whose latest parse failed is in both, without a map.
+            let asleep = dormant.iter().filter(|uri| {
+                files
+                    .get(*uri)
+                    .is_none_or(|state| state.symbol_map.is_none())
+            });
+            resident
+                .chain(asleep)
+                .filter(|uri| wanted(uri) && self.is_user_file_uri(uri, &vendor_prefixes))
+                .cloned()
+                .collect()
+        };
+        uris.sort_unstable();
+        uris
+    }
+
+    /// Whether `uri` is neither a stub nor library code, judged against a
+    /// copy of `vendor_uri_prefixes` the caller took once.
+    pub(crate) fn is_user_file_uri(&self, uri: &str, vendor_prefixes: &[String]) -> bool {
+        !crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, vendor_prefixes)
     }
 
     /// The URIs of the files [`user_file_symbol_maps_for_methods`] answers
@@ -135,7 +170,10 @@ impl Backend {
     pub(crate) fn user_file_uris_for_methods_unconfirmed(&self, names: &[&str]) -> Vec<String> {
         self.ensure_workspace_index_ready_for_request();
         let candidate_uris = self.reference_candidate_uris_for_methods(names);
-        uris_of(self.parsed_user_files(candidate_uris.as_ref()))
+        self.parsed_user_files(candidate_uris.as_ref())
+            .into_iter()
+            .map(|(uri, _)| uri)
+            .collect()
     }
 
     /// Like [`user_file_symbol_maps_for_reference_keys`], but never
@@ -184,7 +222,7 @@ impl Backend {
         let maps = self.files.read();
         let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
             let map = state.symbol_map.as_ref()?;
-            (!crate::stubs::is_stub_uri(uri) && !self.is_library_uri_under(uri, &vendor_prefixes))
+            self.is_user_file_uri(uri, &vendor_prefixes)
                 .then(|| (uri.clone(), Arc::clone(map)))
         };
         match candidate_uris {
@@ -308,11 +346,6 @@ impl Backend {
         }
         results
     }
-}
-
-#[cfg(feature = "laravel")]
-fn uris_of(files: Vec<(String, Arc<SymbolMap>)>) -> Vec<String> {
-    files.into_iter().map(|(uri, _)| uri).collect()
 }
 
 /// What one file needs to turn a class, function or constant reference

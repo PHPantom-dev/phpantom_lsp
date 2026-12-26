@@ -735,6 +735,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Routes come back after their file changes on disk.** When a route file changed on disk, after a branch switch for example, its routes could stay missing until the next change to a route file. Rate limiters declared in a route file created on disk are now found too. Contributed by @whallysson.
 - **Laravel names no longer miss an edit made while they are collected.** A config key, view, translation, gate ability, validation rule or rate limiter added while PHPantom was still reading the project's files could stay unknown until a later edit. The same goes for event listeners and Blade components, for files that change on disk, and for abilities a policy inherits.
 - **Service providers changed outside the editor.** Macros, gates, event listeners, middleware, the morph map and other registrations a provider adds now update when the provider changes on disk, after a `git pull` for example, instead of only after a restart. Reported by @niksteklo34.
+- **Routes of packages installed outside `vendor/`.** In a package that Composer installs outside `vendor/`, a named route or a rate limiter declared in a file that is not open was reported as unknown, and was missing from completion and go-to-definition. Contributed by @whallysson.
 
 #### Blade templates
 
