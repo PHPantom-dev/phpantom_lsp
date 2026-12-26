@@ -1052,17 +1052,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1183-renaming-a-method-misses-an-unqualified-see-total" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1183. Renaming a method misses an unqualified <code>{@see total()}</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1725,17 +1714,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1183-renaming-a-method-misses-an-unqualified-see-total" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1183. Renaming a method misses an unqualified <code>{@see total()}</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1842,13 +1820,6 @@ started on the bare name renames every member of that name at once.</p>
 <p>Settle an <code>Either</code> access to the one member go-to-definition picks before
 the search compares kinds, and take a coverage attribute's name without a
 <code>$</code> as a method.</p>
-<h3 id="b1183-renaming-a-method-misses-an-unqualified-see-total">B1183. Renaming a method misses an unqualified <code>{@see total()}</code><a class="headerlink" href="#b1183-renaming-a-method-misses-an-unqualified-see-total" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>A bare <code>name()</code> in a <code>@see</code> tag goes to the method of the documented class
-in go-to-definition and hover, but it is recorded as a <code>FunctionCall</code>, so
-Find References on the method does not list it and renaming the method
-leaves the comment naming a method that is gone. A rename started on the
-comment changes only the comment.</p>
 
 
 
