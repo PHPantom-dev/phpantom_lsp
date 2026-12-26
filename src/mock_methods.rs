@@ -20,11 +20,15 @@
 //!
 //! Which calls take a method name, and in which arguments, is listed here
 //! too, so the symbol map's spans and completion agree on it.
+//!
+//! [`with_declared_mocked_class`] supplies the mocked class where the value
+//! lost it but the property holding it declares it.
 
 use std::sync::Arc;
 
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
-use crate::types::ClassInfo;
+use crate::php_type::{PhpType, TypeKind};
+use crate::types::{ClassInfo, ResolvedType};
 
 /// How an expectation method names the methods it mocks.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -153,4 +157,55 @@ pub(crate) fn mocked_class_names(
         return Vec::new();
     }
     mocked
+}
+
+/// `types`, the value written to a property declared `declared`, with the
+/// mocked class the declaration names when the value is a mock of nothing
+/// in particular.
+///
+/// A helper declared to return a bare `MockObject` says less about the mock
+/// than a property declared `Product|MockObject` or `Product&MockObject`
+/// does.  PHPUnit's users write the union for a value that is both, so the
+/// property holds a `Product&MockObject`.
+pub(crate) fn with_declared_mocked_class(
+    types: Vec<ResolvedType>,
+    declared: &PhpType,
+    all_classes: &[Arc<ClassInfo>],
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Vec<ResolvedType> {
+    let [written] = types.as_slice() else {
+        return types;
+    };
+    if !names_mock_interface(&written.type_string) {
+        return types;
+    }
+    let (framework, mocked): (Vec<&PhpType>, Vec<&PhpType>) = declared
+        .unwrap_nullable()
+        .union_members()
+        .into_iter()
+        .flat_map(|member| member.intersection_members())
+        .filter(|member| member.is_object_like() && !member.is_named("object"))
+        .partition(|member| names_mock_interface(member));
+    if framework.is_empty() || mocked.is_empty() {
+        return types;
+    }
+    let mock = PhpType::intersection(
+        mocked
+            .into_iter()
+            .chain([&written.type_string])
+            .cloned()
+            .collect(),
+    );
+    crate::type_engine::type_resolution::resolved_types_for_hint(
+        mock,
+        "",
+        all_classes,
+        class_loader,
+    )
+}
+
+/// Whether `ty` is one of the mock interfaces and nothing more.
+fn names_mock_interface(ty: &PhpType) -> bool {
+    matches!(ty.kind(), TypeKind::Named(name)
+        if MOCK_INTERFACES.contains(&name.trim_start_matches('\\')))
 }

@@ -514,6 +514,111 @@ final class OrderTest extends TestCase
     assert_eq!(found, vec![(&uri, expectation_line)]);
 }
 
+/// A test class whose helper returns a bare `MockObject`, stored in a
+/// property declared with `declaration`.
+fn mock_helper_source(declaration: &str) -> String {
+    format!(
+        r#"<?php
+use App\OrderRepository;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\MockObject as Mock;
+use PHPUnit\Framework\TestCase;
+
+final class OrderTest extends TestCase
+{{
+    {declaration}
+
+    private function partialMock(string $class): MockObject {{}}
+
+    protected function setUp(): void
+    {{
+        $this->repo = $this->partialMock(OrderRepository::class);
+        $this->repo->method('findOpen')->willReturn([]);
+        $repo = $this->repo;
+    }}
+}}
+"#
+    )
+}
+
+/// A helper returning a bare `MockObject` says less than the property it is
+/// stored in, whose declaration names the mocked class.
+#[tokio::test]
+async fn bare_mock_written_to_a_property_keeps_the_declared_class() {
+    for declaration in [
+        "/** @var OrderRepository|MockObject */\n    private $repo;",
+        "/** @var \\PHPUnit\\Framework\\MockObject\\MockObject|OrderRepository|null */\n    private $repo;",
+        "/** @var OrderRepository|Mock */\n    private $repo;",
+        "/** @var OrderRepository&MockObject */\n    private $repo;",
+        "private OrderRepository&MockObject $repo;",
+    ] {
+        let (backend, dir) = workspace();
+        let source = mock_helper_source(declaration);
+        let uri = open_test(&backend, &dir, &source).await;
+        let target = definition_target(&backend, &uri, &source, "'findOpen'", 2).await;
+        let repo_uri = file_uri(&dir, "src/OrderRepository.php");
+        assert_eq!(target, Some((repo_uri.clone(), 4)), "{source}");
+
+        let (line, character) = line_char_of(&source, "$repo = $this->repo");
+        let hover = hover_text_at(&backend, &uri, line, character + 1)
+            .await
+            .expect("hover on the mock");
+        assert!(
+            hover.contains("OrderRepository&MockObject"),
+            "{hover}\n{source}"
+        );
+
+        open_php(&backend, &repo_uri, ORDER_REPOSITORY_PHP).await;
+        let (line, character) = line_char_of(ORDER_REPOSITORY_PHP, "findOpen");
+        let position = Position::new(line, character + 1);
+        let locations = find_references(&backend, &repo_uri, position, false).await;
+        let found: Vec<(&Uri, u32)> = locations
+            .iter()
+            .map(|location| (&location.uri, location.range.start.line))
+            .collect();
+        let (expectation_line, _) = line_char_of(&source, "'findOpen'");
+        assert_eq!(found, vec![(&uri, expectation_line)], "{source}");
+    }
+}
+
+/// An object of one of the classes is stored as it is, so what it holds is
+/// not lost to the property's native intersection.
+#[tokio::test]
+async fn object_written_to_a_native_intersection_property_is_kept() {
+    let (backend, dir) = workspace();
+    let source = r#"<?php
+use App\Gate;
+use App\Mailer;
+
+final class Holder
+{
+    private (Gate&Mailer)|null $both;
+
+    public function store(Gate $gate): void
+    {
+        $this->both = $gate;
+        $held = $this->both;
+    }
+}
+"#;
+    let uri = open_test(&backend, &dir, source).await;
+    let (line, character) = line_char_of(source, "$held");
+    let hover = hover_text_at(&backend, &uri, line, character + 1)
+        .await
+        .expect("hover on the stored object");
+    assert!(hover.contains("Gate"), "{hover}");
+}
+
+/// A property that names no mocked class has none to give.
+#[tokio::test]
+async fn bare_mock_written_to_a_bare_mock_property_names_no_class() {
+    let (backend, dir) = workspace();
+    let source = mock_helper_source("private MockObject $repo;");
+    let uri = open_test(&backend, &dir, &source).await;
+    let target = definition_target(&backend, &uri, &source, "'findOpen'", 2).await;
+    assert_eq!(target, None);
+}
+
 #[tokio::test]
 async fn references_from_the_expectation() {
     let (backend, dir) = workspace();

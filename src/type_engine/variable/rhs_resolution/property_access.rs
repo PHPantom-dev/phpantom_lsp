@@ -462,7 +462,13 @@ fn narrowed_property_read(
         {
             None
         }
-        _ => Some(narrowed),
+        Some(declared) => Some(crate::mock_methods::with_declared_mocked_class(
+            narrowed,
+            &declared,
+            ctx.file.all_classes,
+            class_loader,
+        )),
+        None => Some(narrowed),
     }
 }
 

@@ -77,30 +77,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1190. A mock helper that returns a bare `MockObject` loses the mocked class
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @var Product|MockObject */
-private $product;
-
-protected function setUp(): void
-{
-    // declared to return MockObject
-    $this->product = $this->createPartialMockWithReflection(Product::class, ['getId']);
-    $this->product->method('getId')->willReturn(1);
-}
-```
-
-After the assignment the property holds the helper's `MockObject`, so
-`'getId'` has no class to belong to: go-to-definition finds nothing, and Find
-References on `Product::getId()` leaves it out. In a method that does not
-assign the property, its declared type answers and both work. Magento's tests
-build many of their mocks this way (`MockCreationTrait`).
-
-`Product|MockObject` on a property means a mock of `Product`, and
-phpstan-phpunit reads that union as `Product&MockObject`. Read that way, a
-bare `MockObject` written to the property says less than its declaration does,
-and the declared type could stay (`record_property_write_at` in
-`src/type_engine/variable/forward_walk/property_writes.rs`).
+No outstanding items.

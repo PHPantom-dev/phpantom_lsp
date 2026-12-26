@@ -143,7 +143,10 @@ fn record_property_write_at(
         scope.invalidate_dependent_keys(&key);
         return;
     }
-    let types = match declaration.and_then(|p| p.native_type_hint.clone()) {
+    let native = declaration
+        .as_ref()
+        .and_then(|p| p.native_type_hint.clone());
+    let types = match native {
         Some(native) if !types.is_empty() && !native.contains_self_ref() => {
             match stored_property_types(types, &native, ctx) {
                 Some(stored) => stored,
@@ -158,6 +161,15 @@ fn record_property_write_at(
             }
         }
         _ => types,
+    };
+    let types = match declaration.as_ref().and_then(|p| p.type_hint.as_ref()) {
+        Some(declared) => crate::mock_methods::with_declared_mocked_class(
+            types,
+            declared,
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        ),
+        None => types,
     };
     if types.is_empty() {
         // Unlike a plain variable (`set_unknown`), a property's correct
@@ -307,6 +319,7 @@ fn stored_property_types(
             let holds_objects = native
                 .union_members()
                 .iter()
+                .flat_map(|m| m.unwrap_nullable().intersection_members())
                 .any(|m| m.is_object_like() || m.is_named("object"));
             if holds_objects {
                 stored.push(rt);

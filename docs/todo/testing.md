@@ -80,6 +80,11 @@ docblock type is resolved. Inside the method that assigns the mock the
 assignment already narrows it, so the reports are on the other test
 methods.
 
+A property typed natively as well, `/** @var Product|MockObject */` on
+`private MockObject $product`, loses `Product` altogether: `Product` is
+not a `MockObject`, so `resolve_effective_type_typed` keeps the native
+type. Read as an intersection, the docblock refines it.
+
 PHPStan's Mockery extension reads `MockInterface|Foo` the same way. The
 ported fixtures mark both with this item's gap:
 `tests/phpstan_phpunit/data/PHPUnit/mock-object-type-node.php` and the
