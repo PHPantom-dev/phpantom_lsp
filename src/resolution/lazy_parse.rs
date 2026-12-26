@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::Backend;
+use crate::indexing::batch_reads::ReadAt;
 use crate::types::{ClassInfo, PhpVersion};
 use crate::util::short_name;
 
@@ -48,13 +49,32 @@ impl Backend {
     /// Returns the URI what it declares is published under, or `None` when
     /// the file cannot be read.
     pub(crate) fn update_ast_from_path(&self, path: &Path) -> Option<String> {
-        let (uri, content) = match self.lookup_source(path) {
-            LookupSource::Published(uri) => return Some(uri),
-            LookupSource::Buffer(uri, buffer) => (uri, buffer),
-            LookupSource::Disk(uri) => (uri, Arc::new(crate::util::read_php_source(path)?)),
-        };
-        self.update_ast_to_buffer(&uri, content);
-        Some(uri)
+        let _batch = self.batch_reads.begin();
+        loop {
+            let read_at = self.batch_reads.now();
+            let (uri, content) = match self.lookup_source(path) {
+                LookupSource::Published(uri) => return Some(uri),
+                LookupSource::Buffer(uri, buffer) => (uri, buffer),
+                LookupSource::Disk(uri) => (uri, Arc::new(crate::util::read_php_source(path)?)),
+            };
+            if self.update_ast_if_current(&uri, content, read_at) {
+                return Some(uri);
+            }
+        }
+    }
+
+    /// Publish the parse of `content`, which a lookup read at `read_at`,
+    /// unless the file has changed on disk or was closed since.
+    ///
+    /// Whoever reports such a change withdraws what the file declared, and
+    /// a parse published after that would stay until the next change.
+    fn update_ast_if_current(&self, uri: &str, content: Arc<String>, read_at: ReadAt) -> bool {
+        let publishing = self.batch_reads.publish();
+        let current = publishing.is_current(read_at, uri);
+        if current {
+            self.update_ast_to_buffer(uri, content);
+        }
+        current
     }
 
     /// [`update_ast`](Self::update_ast) with what a lookup read, and again
@@ -219,7 +239,33 @@ impl Backend {
             Some(buffer) => buffer,
             None => Arc::new(crate::util::read_php_source(file_path)?),
         };
-        self.parse_and_cache_content_versioned(&content, &uri, php_version)
+        self.parse_and_cache_to_buffer(&uri, content, php_version)
+    }
+
+    /// Parse and cache the `content` a class lookup read, and again with the
+    /// buffer when the file was opened or edited meanwhile.
+    ///
+    /// As in [`update_ast_to_buffer`](Self::update_ast_to_buffer), the parse
+    /// of that edit may have been published first.  A change on disk needs
+    /// no such check: whoever reports it waits for this lookup's claim on
+    /// the file before withdrawing what it declared.
+    fn parse_and_cache_to_buffer(
+        &self,
+        uri: &str,
+        mut content: Arc<String>,
+        php_version: Option<PhpVersion>,
+    ) -> Option<Vec<Arc<ClassInfo>>> {
+        let mut replaced = Vec::new();
+        loop {
+            let classes =
+                self.parse_and_cache_content_replacing(&content, uri, php_version, &replaced)?;
+            let buffer = self.open_files.read().get(uri).cloned();
+            match buffer {
+                Some(buffer) if buffer != content => content = buffer,
+                _ => return Some(classes),
+            }
+            replaced.extend(classes);
+        }
     }
 
     /// Parse an embedded stub under its `phpantom-stub://` URI, sharing
@@ -317,6 +363,20 @@ impl Backend {
         content: &str,
         uri: &str,
         php_version: Option<PhpVersion>,
+    ) -> Option<Vec<Arc<ClassInfo>>> {
+        self.parse_and_cache_content_replacing(content, uri, php_version, &[])
+    }
+
+    /// [`parse_and_cache_content_versioned`](Self::parse_and_cache_content_versioned)
+    /// for a lookup that has already published `replaced` from an outdated
+    /// text of the file.  Another parse of the file may have overwritten the
+    /// record of those classes without withdrawing them.
+    fn parse_and_cache_content_replacing(
+        &self,
+        content: &str,
+        uri: &str,
+        php_version: Option<PhpVersion>,
+        replaced: &[Arc<ClassInfo>],
     ) -> Option<Vec<Arc<ClassInfo>>> {
         // The three helpers below each parse `content`; share one AST.
         let _parse_guard = crate::parser::with_parse_cache(content);
@@ -419,7 +479,7 @@ impl Backend {
 
         // Used below to decide whether resolved-class cache eviction
         // is needed (only on re-parse, not first load).
-        let was_already_parsed = self.parsed_uris.read().contains(uri);
+        let was_already_parsed = !replaced.is_empty() || self.parsed_uris.read().contains(uri);
 
         // When re-parsing a previously loaded URI, capture the prior FQN
         // set (still available in uri_classes_index before the overwrite
@@ -430,7 +490,7 @@ impl Backend {
         // change, phar refresh, re-open after did_close) leaves ghost
         // entries that keep resolving from stale state and pollute
         // find_implementors / type hierarchy.
-        let old_fqns: Vec<String> = if was_already_parsed {
+        let mut old_fqns: Vec<String> = if was_already_parsed {
             self.symbols
                 .uri_classes_index
                 .read()
@@ -445,6 +505,21 @@ impl Backend {
         } else {
             Vec::new()
         };
+
+        if !replaced.is_empty() {
+            // The parse of a half-typed buffer may hold one of them.
+            let held = self.symbols.held_classes.read();
+            let held = held.get(uri).map(Vec::as_slice).unwrap_or_default();
+            for class in replaced {
+                let fqn = class.fqn();
+                if !class.name.starts_with("__anonymous@")
+                    && !old_fqns.iter().any(|old| *old == fqn.as_str())
+                    && !held.iter().any(|held| held.fqn() == fqn)
+                {
+                    old_fqns.push(fqn.to_string());
+                }
+            }
+        }
 
         self.parsed_uris.write().insert(uri.to_owned());
 

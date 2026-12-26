@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    TextDocumentContentChangeEvent, TextDocumentContentChangeWholeDocument, TextDocumentIdentifier,
-    TextDocumentItem, Uri, VersionedTextDocumentIdentifier,
+    FileChangeType, TextDocumentContentChangeEvent, TextDocumentContentChangeWholeDocument,
+    TextDocumentIdentifier, TextDocumentItem, Uri, VersionedTextDocumentIdentifier,
 };
 
 use crate::Backend;
@@ -294,4 +294,92 @@ async fn a_package_class_renamed_in_the_editor_is_back_once_the_file_is_closed()
 
     close(&backend, &thing).await;
     assert_eq!(known(&backend, &["Thing", "Other"]), ["Thing"]);
+}
+
+/// Write `text` to `path` behind the editor's back and have the change
+/// handled as the editor's report of it is.
+fn change_on_disk(backend: &Backend, path: &Path, text: &str) {
+    write_file(path, text);
+    let uri = crate::util::path_to_uri(path);
+    backend.reindex_files_batch(&[(uri, path.to_path_buf(), FileChangeType::Changed)]);
+    backend.clear_not_found_caches();
+}
+
+/// The same for a class, whose lookup does not parse the whole file.
+#[tokio::test]
+async fn a_class_lookup_overtaken_by_an_edit_ends_with_the_buffer() {
+    let (_dir, root) = project();
+    let backend = discover(&root, "full").await;
+    let path = root.join("src/Order.php");
+    let uri = crate::util::path_to_uri(&path);
+    // The parse of the disk went out just before the buffer's, whose record
+    // of the file's classes replaced its own.
+    let outdated = backend.parse_and_cache_content(ORDER, &uri).unwrap();
+    backend.symbols.uri_classes_index.write().remove(&uri);
+    let buffer = Arc::new(renamed("Invoice"));
+    backend
+        .open_files
+        .write()
+        .insert(uri.clone(), Arc::clone(&buffer));
+    backend.update_ast(&uri, &buffer);
+    assert!(
+        backend
+            .symbols
+            .fqn_class_index
+            .read()
+            .contains_key("App\\Order")
+    );
+
+    backend.parse_and_cache_content_replacing(&buffer, &uri, None, &outdated);
+
+    assert_eq!(known(&backend, &["Order", "Invoice"]), ["Invoice"]);
+}
+
+/// A class lookup that read the disk before an edit parses the buffer.
+#[tokio::test]
+async fn a_class_lookup_with_the_text_of_the_disk_gives_the_classes_of_the_buffer() {
+    let (_dir, root) = project();
+    let backend = discover(&root, "full").await;
+    let order = open(&backend, &root.join("src/Order.php"), &renamed("Invoice")).await;
+
+    let classes = backend
+        .parse_and_cache_to_buffer(order.as_str(), Arc::new(ORDER.to_string()), None)
+        .unwrap();
+
+    assert_eq!(classes[0].name.as_str(), "Invoice");
+    assert_eq!(known(&backend, &["Order", "Invoice"]), ["Invoice"]);
+}
+
+/// A lookup that read a closed file just before it changed on disk does not
+/// publish what it read after the change was handled.
+#[tokio::test]
+async fn a_function_lookup_overtaken_by_a_change_on_disk_reads_the_file_again() {
+    let (_dir, root) = project();
+    let backend = discover(&root, "full").await;
+    let path = root.join("src/helpers.php");
+    let uri = crate::util::path_to_uri(&path);
+    let _batch = backend.batch_reads.begin();
+    let read_at = backend.batch_reads.now();
+    change_on_disk(&backend, &path, &HELPERS.replace("total", "sum"));
+
+    let outdated = Arc::new(HELPERS.to_string());
+    assert!(!backend.update_ast_if_current(&uri, outdated, read_at));
+    backend.update_ast_from_path(&path);
+
+    let functions = backend.symbols.global_functions.read();
+    assert!(functions.get("sum").is_some());
+    assert!(functions.get("total").is_none());
+}
+
+/// A search that misses a class can finish after a parse has declared it.
+#[tokio::test]
+async fn a_miss_of_a_class_declared_meanwhile_is_not_recorded() {
+    let (_dir, root) = project();
+    let backend = discover(&root, "full").await;
+    assert_eq!(known(&backend, &["Order"]), ["Order"]);
+
+    let generation = backend.symbols.class_miss_generation();
+    backend.symbols.note_class_miss("App\\Order", generation);
+
+    assert_eq!(known(&backend, &["Order"]), ["Order"]);
 }

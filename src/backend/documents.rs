@@ -287,6 +287,8 @@ impl Backend {
         // A parse batch may have read the file before it was last saved, or
         // read the buffer, and publishes it now that the file is not open.
         // Not under the parse lock below, since this can wait for a batch.
+        // A class lookup may be parsing the buffer too, and is waited for.
+        self.parse_inflight.wait_until_released(uri);
         self.batch_reads.supersede([uri]);
         let Some(path) = self.workspace_index_path(uri) else {
             let tempest = self.affects_tempest_inference(uri);

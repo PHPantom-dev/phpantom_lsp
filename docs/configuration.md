@@ -580,7 +580,10 @@ The built-in formatter defaults to the PER-CS 2.0 style. If a `mago.toml` is pre
 preset = "psr-12"
 print-width = 100
 use-tabs = false
+single-quote = true
 ```
+
+Strings use single quotes by default, except where double quotes are needed (interpolation, escapes such as `"\n"`) or save escaping (`"it's"`). Set `single-quote = false` to prefer double quotes.
 
 For the full list of `[formatter]` options (presets, brace placement, blank-line handling, casing, and the rest), refer to the upstream Mago documentation: [Formatter configuration reference](https://mago.carthage.software/latest/en/tools/formatter/configuration-reference).
 

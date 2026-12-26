@@ -4,7 +4,8 @@
 //! A batch publishes its parses together, long after it read some of the
 //! files.  A file that changes in between is purged and indexed again on
 //! its own, and what the batch still holds of it must not be published
-//! over that.
+//! over that.  A lookup that parses a whole file for one function counts as
+//! a batch of one.
 
 use std::collections::HashMap;
 
@@ -34,7 +35,7 @@ struct State {
 }
 
 /// Counts as a batch under way until it is dropped.
-pub(super) struct BatchGuard<'a>(&'a BatchReads);
+pub(crate) struct BatchGuard<'a>(&'a BatchReads);
 
 impl Drop for BatchGuard<'_> {
     fn drop(&mut self) {
@@ -48,10 +49,10 @@ impl Drop for BatchGuard<'_> {
 
 /// When a batch read a file, see [`BatchReads::now`].
 #[derive(Clone, Copy)]
-pub(super) struct ReadAt(u64);
+pub(crate) struct ReadAt(u64);
 
 /// Lets one batch publish until it is dropped.
-pub(super) struct Publishing<'a>(&'a BatchReads);
+pub(crate) struct Publishing<'a>(&'a BatchReads);
 
 impl Drop for Publishing<'_> {
     fn drop(&mut self) {
@@ -64,9 +65,18 @@ impl Drop for Publishing<'_> {
 }
 
 impl Publishing<'_> {
+    /// Whether the file at `uri` was not superseded since `read_at`.
+    pub(crate) fn is_current(&self, read_at: ReadAt, uri: &str) -> bool {
+        let state = self.0.state.lock();
+        state
+            .superseded
+            .get(uri)
+            .is_none_or(|&superseded| superseded <= read_at.0)
+    }
+
     /// Drop the entries of `parsed` whose file was superseded since it was
     /// read.
-    pub(super) fn retain_current<T>(
+    pub(crate) fn retain_current<T>(
         &self,
         parsed: &mut Vec<(ReadAt, T)>,
         uri_of: impl Fn(&T) -> &str,
@@ -86,19 +96,19 @@ impl Publishing<'_> {
 
 impl BatchReads {
     /// Begin a batch, before it reads its first file.
-    pub(super) fn begin(&self) -> BatchGuard<'_> {
+    pub(crate) fn begin(&self) -> BatchGuard<'_> {
         self.state.lock().batches += 1;
         BatchGuard(self)
     }
 
     /// Whether a batch is under way, and so may hold a file that no index
     /// knows to be parsed yet.
-    pub(super) fn any_under_way(&self) -> bool {
+    pub(crate) fn any_under_way(&self) -> bool {
         self.state.lock().batches > 0
     }
 
     /// The time to keep with a file, taken *before* reading it.
-    pub(super) fn now(&self) -> ReadAt {
+    pub(crate) fn now(&self) -> ReadAt {
         ReadAt(self.state.lock().clock)
     }
 
@@ -108,7 +118,7 @@ impl BatchReads {
     /// Never blocks on a waiting [`Self::supersede`], as a fair `RwLock`
     /// would: publishing can resolve a class, which can wake a dormant file
     /// and so publish another batch inside this one.
-    pub(super) fn publish(&self) -> Publishing<'_> {
+    pub(crate) fn publish(&self) -> Publishing<'_> {
         self.state.lock().publishing += 1;
         Publishing(self)
     }

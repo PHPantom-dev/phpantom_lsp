@@ -263,9 +263,15 @@ impl SymbolIndex {
     /// Remember that nothing declares `class_name`, unless the misses were
     /// retired since the search for it began at `generation`: it may have
     /// read the class index while a changed file was withdrawn from it.
+    ///
+    /// Nor when a parse has declared it meanwhile.  A parse indexes its
+    /// classes before it removes their misses, so under the write lock
+    /// either the class is visible here or the removal is yet to come.
     pub(crate) fn note_class_miss(&self, class_name: &str, generation: u64) {
         let mut nf_cache = self.class_not_found_cache.write();
-        if self.class_miss_generation() == generation {
+        if self.class_miss_generation() == generation
+            && !self.fqn_class_index.read().contains_key(class_name)
+        {
             nf_cache.insert(class_name);
         }
     }
