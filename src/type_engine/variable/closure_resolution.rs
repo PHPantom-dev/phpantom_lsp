@@ -135,6 +135,47 @@ pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
     )
 }
 
+/// `ty`, a type a closure literal's own signature declares, with the
+/// `self`, `static` and `parent` it spells bound to the class the closure is
+/// scoped to: the one a call binds it to (see [`find_closure_scope_types`]),
+/// else the class it is written in.
+///
+/// The type leaves the closure for the call it is passed to, where a keyword
+/// left bare would read as the called method's class.
+///
+/// `closure_end` finds the literal's end offset in the file, the last offset
+/// inside its body, and is only asked for a type that spells a keyword.
+pub(in crate::type_engine) fn bind_closure_signature_type(
+    ty: PhpType,
+    closure_end: impl FnOnce() -> Option<u32>,
+    ctx: &ResolutionCtx<'_>,
+) -> PhpType {
+    if ctx.preserve_static || !(ty.contains_self_ref() || ty.contains_bare_parent()) {
+        return ty;
+    }
+    let scope = closure_end().and_then(|end| {
+        find_closure_scope_types(&ResolutionCtx {
+            cursor_offset: end,
+            ..*ctx
+        })
+    });
+    if let Some(scope) = scope
+        && let Some(class) = scope.iter().find_map(|rt| rt.class_info.as_ref())
+    {
+        let bound = ty.replace_self_with_type(&ResolvedType::types_joined(&scope));
+        return match &class.parent_class {
+            Some(parent) => bound.replace_bare_parent(parent),
+            None => bound,
+        };
+    }
+    match ctx.current_class {
+        Some(class) if !class.name.is_empty() => {
+            ty.resolve_self_refs_bounded(&class.fqn(), class.parent_class.as_deref())
+        }
+        _ => ty,
+    }
+}
+
 /// [`find_closure_scope_types`] over an already parsed `program`.
 fn walk_program_for_closure_this(
     program: &Program<'_>,

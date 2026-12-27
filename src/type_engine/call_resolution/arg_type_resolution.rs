@@ -133,7 +133,7 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
             // carries the file's own spelling of the class (`Support\Pen`
             // behind a `use App\Support;`).  It is compared against types
             // that arrived fully qualified, so canonicalise it here.
-            .map(|ty| self.ctx.written_names().resolve_hint(&ty))
+            .map(|ty| super::closure_returns::closure_text_hint(&ty, text, self.ctx))
             .or_else(|| {
                 // See the AST counterpart: a callable string names a
                 // function whose declared return the call hands back.

@@ -14,6 +14,7 @@ use crate::atom::Atom;
 use crate::parser::ParsedFile;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{Loaders, ResolutionCtx, with_isolated_chain_cache};
+use crate::type_engine::variable::closure_resolution::bind_closure_signature_type;
 use crate::type_engine::variable::forward_walk::{
     ForwardWalkCtx, ScopeState, WalkFlow, suspend_diagnostic_scope, walk_closure_body_exits,
 };
@@ -164,7 +165,7 @@ impl Backend {
         // behind a `use App\Support;`).  A template bound from it is
         // compared against types that arrived fully qualified, so the
         // spelling has to be canonicalised before it is bound.
-        let declared = ctx.written_names().resolve_hint(&declared);
+        let declared = closure_text_hint(&declared, arg_text, ctx);
         // The declared type is what the closure promises; the body only
         // narrows it to a refinement, not to the one literal it happens to
         // return (`function (): string { return ''; }` is still a string).
@@ -289,7 +290,7 @@ impl Backend {
                     // the file's own spelling of the class name; canonicalise
                     // it so the seeded type matches one resolved any other
                     // way.
-                    let declared = declared.map(|t| ctx.written_names().resolve_hint(&t));
+                    let declared = declared.map(|t| closure_text_hint(&t, closure_text, ctx));
                     let ty = match (declared, seed) {
                         (Some(declared), Some(seed))
                             if crate::class_lookup::is_subtype_of_typed(
@@ -349,6 +350,31 @@ impl Backend {
         )
         .flatten()
     }
+}
+
+/// A native hint in the signature of the closure literal `closure_text`,
+/// with its class names qualified and its keywords bound (see
+/// [`bind_closure_text_type`]).
+pub(super) fn closure_text_hint(
+    hint: &PhpType,
+    closure_text: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> PhpType {
+    bind_closure_text_type(ctx.written_names().resolve_hint(hint), closure_text, ctx)
+}
+
+/// [`bind_closure_signature_type`] for a closure literal known by its text.
+pub(super) fn bind_closure_text_type(
+    ty: PhpType,
+    closure_text: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> PhpType {
+    let literal = closure_text.trim().trim_end_matches(';');
+    bind_closure_signature_type(
+        ty,
+        || Some(closure_offset_in_file(literal, ctx)? + literal.len() as u32),
+        ctx,
+    )
 }
 
 /// The type of a closure's return expression, read from its text.

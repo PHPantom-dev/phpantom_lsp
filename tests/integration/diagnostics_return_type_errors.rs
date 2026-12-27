@@ -5969,3 +5969,114 @@ class Second
         "the read should be typed from the users' declarations, got: {mismatches:?}"
     );
 }
+
+// ─── `self`, `static` and `parent` in a closure's signature ─────────────────
+
+/// A generic runner in one class, called from `Item` with `$body` as the
+/// class's methods.
+fn closure_signature_php(body: &str) -> String {
+    format!(
+        r#"<?php
+namespace Demo;
+
+class Runner
+{{
+    /**
+     * @template TReturn
+     * @param (\Closure(static): TReturn) $callback
+     * @return TReturn
+     */
+    public function run(\Closure $callback) {{ return $callback($this); }}
+
+    /**
+     * @template TReturn
+     * @param (\Closure(): TReturn) $callback
+     * @param-closure-this static $callback
+     * @return TReturn
+     */
+    public function bound(\Closure $callback) {{ return $callback->call($this); }}
+
+    /**
+     * @template T
+     * @param (\Closure(T): void) $callback
+     * @return T
+     */
+    public function accepts(\Closure $callback) {{ throw new \Exception(); }}
+}}
+
+class Base {{}}
+
+class Item extends Base
+{{
+{body}
+}}
+
+function make() {{ return unserialize(''); }}
+"#
+    )
+}
+
+#[test]
+fn closure_return_keywords_name_the_class_the_closure_is_written_in() {
+    let php = closure_signature_php(
+        r#"
+    public static function full(Runner $r): self {
+        return $r->run(function (): self { return new self(); });
+    }
+    public static function arrow(Runner $r): self {
+        return $r->run(fn (): self => new self());
+    }
+    public static function nullable(Runner $r): ?self {
+        return $r->run(fn (): ?self => make());
+    }
+    public static function late(Runner $r): static {
+        return $r->run(fn (): static => new static());
+    }
+    public static function lateUnknownBody(Runner $r): static {
+        return $r->run(fn (): static => make());
+    }
+    public static function up(Runner $r): Base {
+        return $r->run(fn (): parent => make());
+    }
+"#,
+    );
+    let mismatches = messages_with_code(&collect(&php), "type_mismatch_return");
+    assert!(mismatches.is_empty(), "got: {mismatches:?}");
+}
+
+/// Each method returns the bound type as an `int`, so the message says what
+/// the keyword was read as.
+#[test]
+fn closure_signature_keywords_are_bound_before_they_leave_the_closure() {
+    for (expression, expected) in [
+        ("$r->run(fn (): self => make())", r"Demo\Item"),
+        ("$r->run(fn (): static => make())", r"static(Demo\Item)"),
+        ("$r->run(fn (): parent => make())", r"Demo\Base"),
+        ("$r->accepts(function (self $x): void {})", r"Demo\Item"),
+        ("$r->accepts(function (parent $x): void {})", r"Demo\Base"),
+        (
+            "array_map(fn ($x): self => make(), [1])",
+            r"array{Demo\Item}",
+        ),
+        // A call that binds the closure scopes it to the class it binds.
+        ("$r->bound(fn (): self => make())", r"Demo\Runner"),
+        (
+            "$r->bound(function (): self { return make(); })",
+            r"Demo\Runner",
+        ),
+        (
+            "(function (): self { return make(); })->call($r)",
+            r"Demo\Runner",
+        ),
+    ] {
+        let php = closure_signature_php(&format!(
+            "    public function probe(Runner $r): int {{ return {expression}; }}"
+        ));
+        let mismatches = messages_with_code(&collect(&php), "type_mismatch_return");
+        assert_eq!(
+            mismatches,
+            [format!("Return expects int, got {expected}")],
+            "for {expression}"
+        );
+    }
+}

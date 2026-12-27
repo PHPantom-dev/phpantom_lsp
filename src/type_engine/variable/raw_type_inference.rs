@@ -995,8 +995,14 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         // class (`Support\Pen` behind a `use App\Support;`), and it is
         // compared against types that arrived fully qualified, so the
         // spelling is canonicalised on the way out.
-        let qualify = |ty: PhpType| self.ctx.written_names().resolve_hint(&ty);
         let expr = super::resolution::nth_arg_expr(self.args, index)?;
+        let qualify = |ty: PhpType| {
+            super::closure_resolution::bind_closure_signature_type(
+                self.ctx.written_names().resolve_hint(&ty),
+                || Some(expr.span().end.offset),
+                &self.ctx.as_resolution_ctx(),
+            )
+        };
         match expr {
             Expression::Closure(closure) => closure
                 .return_type_hint

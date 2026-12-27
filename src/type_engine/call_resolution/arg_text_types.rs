@@ -91,7 +91,7 @@ impl Backend {
                 .map(|(name, hint)| crate::php_type::CallableParam {
                     name: Some(crate::atom::atom(&name)),
                     type_hint: hint
-                        .map(|h| ctx.written_names().resolve_hint(&h))
+                        .map(|h| super::closure_returns::closure_text_hint(&h, trimmed, ctx))
                         .unwrap_or_else(PhpType::mixed),
                     optional: false,
                     variadic: false,

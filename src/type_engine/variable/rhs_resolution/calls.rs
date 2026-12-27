@@ -872,7 +872,7 @@ pub(crate) fn infer_closure_literal_type_seeded(
             .iter()
             .enumerate()
             .filter_map(|(idx, param)| {
-                let declared = closure_param_hint(param, ctx);
+                let declared = closure_param_hint(param, expr, ctx);
                 let seed = param_seeds
                     .get(idx)
                     .filter(|_| param.ellipsis.is_none())
@@ -1420,16 +1420,31 @@ fn invoke_parameters(
         .max_by_key(|params| params.len())
 }
 
-/// The type a closure parameter's hint gives it, qualified against the
-/// file's imports. A `null` default makes the hint nullable, the
+/// `hint`, written in the signature of the closure literal `closure`,
+/// qualified against the file's imports and with `self`, `static` and
+/// `parent` bound to the class the closure is scoped to.
+fn closure_signature_hint(
+    hint: &Hint<'_>,
+    closure: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> PhpType {
+    crate::type_engine::variable::closure_resolution::bind_closure_signature_type(
+        ctx.written_names()
+            .resolve_hint(&crate::parser::extract_hint_type(hint)),
+        || Some(closure.span().end.offset),
+        &ctx.as_resolution_ctx(),
+    )
+}
+
+/// The type a closure parameter's hint gives it (see
+/// [`closure_signature_hint`]). A `null` default makes the hint nullable, the
 /// implicit-nullable `Type $x = null` form PHP reads as `?Type`.
 fn closure_param_hint(
     param: &FunctionLikeParameter<'_>,
+    closure: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let ty = ctx
-        .written_names()
-        .resolve_hint(&crate::parser::extract_hint_type(param.hint.as_ref()?));
+    let ty = closure_signature_hint(param.hint.as_ref()?, closure, ctx);
     Some(if crate::parser::param_default_is_null(param) {
         ty.or_null()
     } else {
@@ -1463,7 +1478,7 @@ fn declared_closure_params(
         .iter()
         .map(|param| CallableParam {
             name: Some(atom(bytes_to_str(param.variable.name))),
-            type_hint: closure_param_hint(param, ctx).unwrap_or_else(PhpType::mixed),
+            type_hint: closure_param_hint(param, expr, ctx).unwrap_or_else(PhpType::mixed),
             optional: param.default_value.is_some(),
             variadic: param.ellipsis.is_some(),
             by_ref: param.ampersand.is_some(),
@@ -1473,7 +1488,7 @@ fn declared_closure_params(
 }
 
 /// The return type a closure or arrow function literal declares, e.g.
-/// `Foo` for `fn (): Foo => …`, qualified against the file's imports.
+/// `Foo` for `fn (): Foo => …` (see [`closure_signature_hint`]).
 ///
 /// `None` for any other expression, or a literal with no return type.
 pub(super) fn extract_closure_or_arrow_return_type(
@@ -1485,10 +1500,7 @@ pub(super) fn extract_closure_or_arrow_return_type(
         Expression::Closure(closure) => closure.return_type_hint.as_ref()?,
         _ => return None,
     };
-    Some(
-        ctx.written_names()
-            .resolve_hint(&crate::parser::extract_hint_type(&hint.hint)),
-    )
+    Some(closure_signature_hint(&hint.hint, expr, ctx))
 }
 
 /// Answer a call argument's type from the AST expression it was written

@@ -828,7 +828,10 @@ pub(crate) fn bind_callable_param_template(
     if let Some(param_type) =
         crate::completion::source::helpers::extract_closure_param_type_from_text(arg_text, position)
     {
-        return Some(ctx.written_names().resolve_type(&param_type));
+        let qualified = ctx.written_names().resolve_type(&param_type);
+        return Some(super::closure_returns::bind_closure_text_type(
+            qualified, arg_text, ctx,
+        ));
     }
     if crate::completion::source::helpers::is_closure_like_text(arg_text.trim()) {
         return None;

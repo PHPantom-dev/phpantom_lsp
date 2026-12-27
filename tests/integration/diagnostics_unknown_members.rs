@@ -19851,3 +19851,84 @@ final class K {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// A property read off a call is checked against what the call's receiver,
+/// the call, or the property itself holds there, not at the first read
+/// written the same way.
+#[test]
+fn property_of_a_call_is_checked_against_what_the_scope_holds_there() {
+    let backend = create_test_backend();
+    let uri = "file:///property_of_call_on_reassigned_receiver.php";
+    let text = r#"<?php
+final class A {
+    public A $self;
+    public function mk(int $i = 0): A { return $this; }
+}
+final class B {
+    public B $self;
+    public function mk(int $i = 0): B { return $this; }
+    public function b(): void {}
+}
+final class Box {
+    public A|B $item;
+}
+final class K {
+    public A|B $v;
+    public static A|B $s;
+    public Box $box;
+    public function either(): A|B { return $this->v; }
+    public function box(): Box { return $this->box; }
+    public function own(): void {
+        $this->v = new B();
+        $this->v->mk()->self->b();
+        $this->v->mk(1)->self->b();
+        $this->v->mk()->self->mk()->self->b();
+        $this->v = new A();
+        $this->v->mk()->self->b(); // reported
+        $this->v->mk(1)->self->b(); // reported
+        $this->v->mk()->self->mk()->self->b(); // reported
+    }
+    public function again(): void {
+        $this->v = new B();
+        $this->v->mk()->self->b();
+    }
+    public function other(K $x): void {
+        $x->v = new B();
+        $x->v->mk()->self->b();
+        $x->v = new A();
+        $x->v->mk()->self->b(); // reported
+    }
+    public function fixed(): void {
+        self::$s = new B();
+        self::$s->mk()->self->b();
+        self::$s = new A();
+        self::$s->mk()->self->b(); // reported
+    }
+    public function checkedCall(): void {
+        if ($this->either() instanceof B) {
+            $this->either()->self->b();
+        } else {
+            $this->either()->self->b(); // reported
+        }
+    }
+    public function checkedProperty(): void {
+        if ($this->box()->item instanceof B) {
+            $this->box()->item->b();
+        } else {
+            $this->box()->item->b(); // reported
+        }
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}
