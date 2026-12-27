@@ -1399,8 +1399,8 @@ impl Backend {
     }
 
     /// What calling a value of one of `types` returns: read from the
-    /// callable type it carries, the method an array callable names, or
-    /// its class's `__invoke()`.
+    /// callable type it carries, the function or method an array or string
+    /// callable names, or its class's `__invoke()`.
     fn return_types_of_invoked_value(
         resolved_var_types: Vec<ResolvedType>,
         ctx: &ResolutionCtx<'_>,
@@ -1420,28 +1420,19 @@ impl Backend {
             }
         }
 
-        // An array callable, `[$obj, 'method']`, calls the method.
-        let current_class_fqn = ctx.current_class.map(|c| c.fqn());
-        let current_class_fqn = current_class_fqn.as_deref().unwrap_or("");
-        for rt in &resolved_var_types {
-            if let Some(ret_type) = crate::type_engine::call_resolution::array_callable_return_type(
-                &rt.type_string,
-                &ctx.file,
-                current_class_fqn,
-                ctx.resolved_class_cache,
-            ) {
-                let classes =
-                    crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
-                        &ret_type,
-                        "",
-                        ctx.file.all_classes,
-                        ctx.file.class_loader,
-                    );
-                if let Some(ref mut hint_out) = return_type_hint_out {
-                    **hint_out = Some(ret_type);
-                }
-                return classes;
+        if let Some(ret_type) =
+            Self::named_callable_return(resolved_var_types.iter().map(|rt| &rt.type_string), ctx)
+        {
+            let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
+                &ret_type,
+                "",
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            );
+            if let Some(ref mut hint_out) = return_type_hint_out {
+                **hint_out = Some(ret_type);
             }
+            return classes;
         }
 
         // An object with an __invoke() method returns __invoke()'s
@@ -1468,6 +1459,33 @@ impl Backend {
         }
 
         vec![]
+    }
+
+    /// What calling a value of one of `types` returns when it names what it
+    /// calls: the method of an array callable (`[$obj, 'method']`), or the
+    /// function or static method of a callable string (`'Foo::bar'`).
+    fn named_callable_return<'t>(
+        types: impl IntoIterator<Item = &'t PhpType>,
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        let current_class_fqn = ctx.current_class.map(|c| c.fqn());
+        types.into_iter().find_map(|ty| {
+            crate::type_engine::call_resolution::array_callable_return_type(
+                ty,
+                &ctx.file,
+                current_class_fqn.as_deref().unwrap_or(""),
+                ctx.resolved_class_cache,
+            )
+            .or_else(|| {
+                crate::type_engine::call_resolution::string_callable_return_type(
+                    ty,
+                    &ctx.file,
+                    ctx.current_class,
+                    ctx.function_loader,
+                    ctx.resolved_class_cache,
+                )
+            })
+        })
     }
 
     /// `new ClassName(…)`: the constructor call arm.  The return type is
@@ -1596,6 +1614,24 @@ impl Backend {
                     return classes;
                 }
             }
+        }
+
+        if let Some(ret_type) = Self::named_callable_return(&callable_types, ctx) {
+            let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
+                &ret_type,
+                "",
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            );
+            if let Some(ref mut hint_out) = return_type_hint_out {
+                **hint_out = Some(ret_type);
+            }
+            return classes;
+        }
+        // What was resolved are the classes of the array's elements, and
+        // calling the array calls none of them.
+        if callee.is_array_literal() {
+            return vec![];
         }
 
         let callee_classes = ResolvedType::into_arced_classes(callee_resolved);

@@ -1393,3 +1393,75 @@ async fn test_member_access_on_a_partial_application_invoked_in_place() {
         );
     }
 }
+
+// ─── Array and string callables invoked in place ────────────────────────────
+
+/// The methods offered after `<call>->`, with `<setup>` run before it.
+async fn invoked_callable_methods(setup: &str, call: &str) -> Vec<String> {
+    let backend = create_test_backend_with_closure_stub();
+    let uri = Uri::parse("file:///test/invoked_callable.php").unwrap();
+    let src = format!(
+        concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "class User {{ public function getName(): string {{ return ''; }} }}\n",
+            "class Repo {{\n",
+            "    /** @var array{{Repo, 'find'}} */\n",
+            "    public array $finder;\n",
+            "    public function find(): User {{ return new User(); }}\n",
+            "    public static function make(): User {{ return new User(); }}\n",
+            "    public function __invoke(): User {{ return new User(); }}\n",
+            "}}\n",
+            "function makeUser(): User {{ return new User(); }}\n",
+            "function run(Repo $repo): void {{\n",
+            "    {}\n",
+            "    {}->\n",
+            "}}\n",
+        ),
+        setup, call
+    );
+    let column = 4 + call.len() as u32 + 2;
+    let items = complete_at(&backend, &uri, &src, 13, column).await;
+    method_names(&items)
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+#[tokio::test]
+async fn test_member_access_on_an_invoked_array_or_string_callable() {
+    for (setup, call) in [
+        ("", "[$repo, 'find']()"),
+        ("", "([$repo, 'find'])()"),
+        ("", "[new Repo(), 'find']()"),
+        ("", "array($repo, 'find')()"),
+        ("", "[Repo::class, 'make']()"),
+        ("", "'App\\Repo::make'()"),
+        ("", "('App\\makeUser')()"),
+        ("$c = 'App\\Repo::make';", "$c()"),
+        ("$c = 'App\\makeUser';", "$c()"),
+        ("$c = [$repo, 'find'];", "$c()"),
+        ("$c = ['x' => 'App\\Repo::make'];", "$c['x']()"),
+        ("$c = ['x' => [$repo, 'find']];", "$c['x']()"),
+        ("", "($repo->finder)()"),
+    ] {
+        let names = invoked_callable_methods(setup, call).await;
+        assert_eq!(names, ["getName"], "after `{setup} {call}->`");
+    }
+}
+
+#[tokio::test]
+async fn test_invoked_callable_that_names_nothing_callable_has_no_members() {
+    for (setup, call) in [
+        // PHP throws rather than call an instance method through the class.
+        ("", "[Repo::class, 'find']()"),
+        ("", "'App\\Repo::find'()"),
+        ("$c = 'App\\Repo::find';", "$c()"),
+        // Calling an array never invokes the objects in it.
+        ("", "[$repo, 'missing']()"),
+        ("", "[$repo]()"),
+    ] {
+        let names = invoked_callable_methods(setup, call).await;
+        assert!(names.is_empty(), "after `{setup} {call}->`: {names:?}");
+    }
+}

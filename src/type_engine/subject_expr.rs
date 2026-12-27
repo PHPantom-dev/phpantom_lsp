@@ -444,6 +444,12 @@ impl SubjectExpr {
         matches!(self, SubjectExpr::StaticAccess { member, .. } if member.starts_with('$'))
     }
 
+    /// Whether this is an array literal itself (`[$object, 'method']`)
+    /// rather than an element read off one.
+    pub(crate) fn is_array_literal(&self) -> bool {
+        matches!(self, SubjectExpr::InlineArray { index_segments, .. } if index_segments.is_empty())
+    }
+
     /// Whether the base of a scope key path is a variable, `$this`, one of
     /// the class keywords, a static property, or a global constant — the
     /// roots the forward walker tracks.
@@ -580,6 +586,22 @@ impl SubjectExpr {
     /// and bare function names.
     pub fn parse_callee(call_body: &str) -> SubjectExpr {
         parse_chain(ChainStep::Callee(call_body))
+    }
+
+    /// Parse the string literal `literal` as the callee it names when it is
+    /// called.  `'make'()` calls the function, and `'Foo::make'()` is
+    /// `['Foo', 'make']()`: unlike a written `Foo::make()`, neither may name
+    /// an instance method.
+    pub(crate) fn parse_string_callee(literal: &str) -> Option<SubjectExpr> {
+        let callee =
+            crate::type_engine::variable::array_func_rules::named_callable_callee(literal)?;
+        Some(match callee.trim_start_matches('\\').split_once("::") {
+            Some((class, method)) => SubjectExpr::InlineArray {
+                elements: vec![format!("'{class}'"), format!("'{method}'")],
+                index_segments: Vec::new(),
+            },
+            None => SubjectExpr::FunctionCall(callee),
+        })
     }
 }
 
@@ -1032,7 +1054,17 @@ fn callee_step<'a>(
             });
             return ChainStep::Done;
         }
+        if let Some(callable) = parse_callable_literal(inner) {
+            *leaf = Some(callable);
+            return ChainStep::Done;
+        }
         return ChainStep::Subject(inner);
+    }
+
+    // ── Array or string callable: `[$object, 'method']`, `'strlen'`
+    if let Some(callable) = parse_callable_literal(call_body) {
+        *leaf = Some(callable);
+        return ChainStep::Done;
     }
 
     // ── Instance method: `base->method` ─────────────────────────
@@ -1320,17 +1352,42 @@ fn split_call_array_access(subject: &str) -> Option<(&str, Vec<BracketSegment>)>
     Some((call_part, segments))
 }
 
+/// Parse a callee that is one array or string literal and nothing else.
+fn parse_callable_literal(text: &str) -> Option<SubjectExpr> {
+    let text = text.trim();
+    match text.as_bytes().first()? {
+        b'[' => parse_array_literal(text),
+        b'\'' | b'"' => SubjectExpr::parse_string_callee(text),
+        _ => None,
+    }
+}
+
+/// Parse a text that is one array literal and nothing else: `[expr1, expr2]`.
+fn parse_array_literal(text: &str) -> Option<SubjectExpr> {
+    if find_matching_forward(text, 0, b'[', b']')? != text.len() - 1 {
+        return None;
+    }
+    Some(SubjectExpr::InlineArray {
+        elements: inline_array_elements(&text[1..text.len() - 1]),
+        index_segments: Vec::new(),
+    })
+}
+
+/// The element texts between the brackets of an array literal.
+fn inline_array_elements(inner: &str) -> Vec<String> {
+    split_top_level_commas(inner.trim())
+        .into_iter()
+        .map(|e| e.trim().to_string())
+        .collect()
+}
+
 /// Parse an inline array literal with index access: `[expr1, expr2][0]`.
 fn parse_inline_array(subject: &str) -> Option<SubjectExpr> {
     let split_pos = find_matching_forward(subject, 0, b'[', b']')?;
     if !subject[split_pos + 1..].starts_with('[') {
         return None;
     }
-    let inner = subject[1..split_pos].trim();
-    let elements: Vec<String> = split_top_level_commas(inner)
-        .into_iter()
-        .map(|e| e.trim().to_string())
-        .collect();
+    let elements = inline_array_elements(&subject[1..split_pos]);
 
     // Parse the bracket segments after the literal.
     let index_part = &subject[split_pos + 1..];

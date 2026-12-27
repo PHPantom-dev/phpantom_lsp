@@ -555,7 +555,21 @@ fn extract_call_subject(chars: &[char], paren_end: usize) -> Option<String> {
                 let args = crate::call_args::bind_partial_text_arguments(bound, args_text);
                 return Some(format!("{}({})", wrapped, args));
             }
+            // `array($obj, 'method')()` invokes the array, not a function.
+            if inner_call
+                .get(..6)
+                .is_some_and(|name| name.eq_ignore_ascii_case("array("))
+            {
+                let elements = &inner_call[6..inner_call.len() - 1];
+                return Some(format!("([{}])({})", elements, args_text));
+            }
             return Some(format!("({})({})", inner_call, args_text));
+        }
+
+        // ── Array and string callables: `[$obj, 'method']()`,
+        //    `$handlers['x']()`, `'Foo::make'()` ────────────────
+        if let Some(callee) = extract_literal_or_element_callee(chars, open) {
+            return Some(format!("({})({})", callee, args_text));
         }
 
         // ── Parenthesized expression invocation: `(expr)()` ─────
@@ -663,6 +677,36 @@ fn extract_call_subject(chars: &[char], paren_end: usize) -> Option<String> {
     // Standalone function call: preserve arguments for conditional
     // return-type resolution (e.g. `app(A::class)` instead of `app()`).
     Some(rhs)
+}
+
+/// The callee ending at `end` (exclusive) when it is an array literal, an
+/// array element or a string literal, or `None` for anything else.
+fn extract_literal_or_element_callee(chars: &[char], end: usize) -> Option<String> {
+    let last = *chars.get(end.checked_sub(1)?)?;
+    let start = match last {
+        ']' => {
+            let start = skip_balanced_brackets_back(chars, end)?;
+            // Directly after a value the brackets index it.
+            if start > 0
+                && (chars[start - 1].is_alphanumeric()
+                    || matches!(chars[start - 1], '_' | ']' | ')' | '}'))
+            {
+                let element = extract_arrow_subject(chars, end);
+                return (!element.is_empty()).then_some(element);
+            }
+            start
+        }
+        '\'' | '"' => {
+            // Only a name can be called, so nothing in it is escaped but
+            // its namespace separators.
+            chars[..end - 1]
+                .iter()
+                .rposition(|&c| !(c.is_alphanumeric() || matches!(c, '_' | '\\' | ':')))
+                .filter(|&open| chars[open] == last)?
+        }
+        _ => return None,
+    };
+    Some(chars[start..end].iter().collect())
 }
 
 /// Split a partial application with bound arguments (`$r->find(?, 1)`) into

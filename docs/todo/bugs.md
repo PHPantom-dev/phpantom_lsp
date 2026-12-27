@@ -382,21 +382,3 @@ class Provider {
 
 The closure runs in the scope of `Bound`, which sees the private method.
 `$this->hidden()` in the same closure is right.
-
-### B1224. A member access straight on what an array or string callable returns does not resolve
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Book { public function title(): string { return ''; } }
-class Shelf {
-    public function first(): Book { return new Book(); }
-    public static function make(): Book { return new Book(); }
-}
-
-[new Shelf(), 'first']()->title();   // unresolved, should be Book::title()
-$make = 'Shelf::make';
-$make()->title();                    // unresolved, should be Book::title()
-```
-
-Assigning the result to a variable first resolves it.

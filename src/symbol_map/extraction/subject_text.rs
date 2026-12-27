@@ -550,6 +550,16 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
                     args_text,
                 });
             }
+            if let Expression::Literal(Literal::String(name)) =
+                crate::parser::unwrap_parens(fc.function)
+            {
+                return Some(SubjectExpr::CallExpr {
+                    callee: std::rc::Rc::new(SubjectExpr::parse_string_callee(bytes_to_str(
+                        name.raw,
+                    ))?),
+                    args_text,
+                });
+            }
             let mut callee = expr_to_subject_expr(fc.function)?;
             // `(new Action())($x)` invokes the object, where a call whose
             // callee is the bare `new` is the constructor call.
@@ -633,9 +643,9 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         // element that cannot be represented is elided as `...` so that
         // callers (especially conditional return-type resolution) can see
         // that an argument was provided and is not null.
-        Expression::Array(array) => {
-            let parts = array
-                .elements
+        Expression::Array(Array { elements, .. })
+        | Expression::LegacyArray(LegacyArray { elements, .. }) => {
+            let parts = elements
                 .iter()
                 .map(|element| match element {
                     ArrayElement::KeyValue(kv) => {

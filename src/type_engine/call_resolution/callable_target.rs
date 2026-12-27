@@ -1328,12 +1328,19 @@ fn unreachable_method_target(
 ///
 /// Subject resolution keeps only class-typed results, so a property whose
 /// type is a bare `callable(…): T` comes back empty; its declared hint is
-/// read from the owning class instead.
+/// read from the owning class instead.  An array literal resolves to the
+/// classes of its elements, which are not what is being invoked, so it is
+/// typed as the array it is.
 pub(crate) fn invoked_value_types(
     value: &SubjectExpr,
     resolved: &[ResolvedType],
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<PhpType> {
+    if value.is_array_literal() {
+        return Backend::resolve_arg_text_to_type(&value.to_subject_text(), ctx)
+            .into_iter()
+            .collect();
+    }
     let mut types: Vec<PhpType> = resolved.iter().map(|rt| rt.type_string.clone()).collect();
     if types.is_empty()
         && let SubjectExpr::PropertyChain { base, property } = value
