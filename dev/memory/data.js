@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798377990838,
+  "lastUpdate": 1798381129099,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -51323,6 +51323,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 118,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "0b9c539dedc9fc00187453297558a7482b9d2b46",
+          "message": "Updated embedded phpstorm-stubs",
+          "timestamp": "2026-12-27T15:10:08+01:00",
+          "tree_id": "adca3a445d9b8b5eb7bc0ec893a7e59124b330d9",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/0b9c539dedc9fc00187453297558a7482b9d2b46"
+        },
+        "date": 1798381108530,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 322.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 82,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 76.9,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 86.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 87.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 76,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 113.2,
             "unit": "MiB"
           }
         ]
