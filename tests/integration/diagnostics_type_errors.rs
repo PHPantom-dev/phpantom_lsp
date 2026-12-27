@@ -12179,6 +12179,48 @@ acceptsBoundEnumString(OtherEnum::class);
     );
 }
 
+/// PHP lets only an enum implement `UnitEnum`, so a class-string bounded by
+/// it, or by an interface extending it, can only name an enum.
+#[test]
+fn a_class_string_of_an_enum_interface_is_an_enum_string() {
+    let php = r#"<?php
+namespace App;
+
+interface HasLabel extends \BackedEnum {}
+interface Plain {}
+
+/** @param enum-string<\BackedEnum> $e */
+function takesBacked(string $e): void {}
+/** @param enum-string<\UnitEnum> $e */
+function takesUnit(string $e): void {}
+/** @param enum-string<Plain> $e */
+function takesPlain(string $e): void {}
+
+/**
+ * @param class-string<\BackedEnum> $backed
+ * @param class-string<HasLabel> $label
+ * @param class-string<\UnitEnum> $unit
+ * @param class-string<Plain> $plain
+ */
+function f(string $backed, string $label, string $unit, string $plain): void {
+    takesBacked($backed);
+    takesBacked($label);
+    takesUnit($backed);
+    takesUnit($unit);
+    takesBacked($unit);
+    takesPlain($plain);
+}
+"#;
+    let diags = collect_with_enum_stubs(php);
+    assert_eq!(
+        messages_with_code(&diags, "type_mismatch_argument"),
+        [
+            "Argument 1 ($e) expects enum-string<BackedEnum>, got class-string<UnitEnum>",
+            "Argument 1 ($e) expects enum-string<App\\Plain>, got class-string<App\\Plain>",
+        ],
+    );
+}
+
 #[test]
 fn only_a_trait_name_is_a_trait_string() {
     let php = r#"<?php

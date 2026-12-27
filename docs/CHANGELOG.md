@@ -673,6 +673,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Arguments are held to the native type as well as the docblock.** With `@param T $animal` on `add(Animal $animal)`, passing anything but an `Animal` is now reported even on a `Pen<object>`, since PHP throws a `TypeError` for it. With `docblock-type-mismatches = false`, passing `null` to a `Type $x = null` parameter is no longer reported, and neither is a sibling class passed to an inherited method's `self` parameter.
 - **An `enum-string<Suit>` is a string.** Passing one, or a `trait-string<…>` or `model-property<…>`, to a `string` parameter is no longer reported.
+- **`class-string<BackedEnum>` is an `enum-string<BackedEnum>`.** Only an enum can implement `BackedEnum`, so passing one where the other is expected is no longer reported. The same goes for an interface that extends `UnitEnum` or `BackedEnum`.
 - **A closure passed where a string is expected is reported.** A closure handed to a `string` parameter, native or documented, or to a union holding `string`, is now reported, since PHP cannot convert it.
 - **An unknown property on an object shape names the shape.** The diagnostic now reads `object{id: string}::$emial` instead of naming an internal class.
 - **Classes declared inside an `if`.** The methods of a class declared under a guard such as `if (!class_exists('Foo'))` are now checked like any other class's, and no longer see the variables of the file's top level.

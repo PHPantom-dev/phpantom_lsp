@@ -531,8 +531,10 @@ pub(crate) fn is_subtype_of_typed(
 
     // ── class-string <: enum-string / trait-string ──────────────
     // The same name-kind rule as `interface-string`: `SomeEnum::class`
-    // is an `enum-string`, `SomeClass::class` is not.  A bare
-    // `class-string`, and one whose class we cannot load, stay silent.
+    // is an `enum-string`, `SomeClass::class` is not.  An interface that
+    // is a `UnitEnum` counts as an enum, since PHP lets nothing else
+    // implement it.  A bare `class-string`, and one whose class we cannot
+    // load, stay silent.
     if let TypeKind::ClassString(sub_inner) = subtype.kind()
         && let Some((kind, sup_bound)) = class_kind_string(supertype)
     {
@@ -545,7 +547,12 @@ pub(crate) fn is_subtype_of_typed(
             .as_ref()
             .and_then(|inner| inner.base_name())
             .and_then(|name| class_loader(Fqn::new(name)))
-            .is_none_or(|cls| cls.kind == kind);
+            .is_none_or(|cls| {
+                cls.kind == kind
+                    || (kind == ClassLikeKind::Enum
+                        && cls.kind == ClassLikeKind::Interface
+                        && is_subtype_of(&cls, "UnitEnum", class_loader))
+            });
     }
 
     // ── enum-string / trait-string <: class-string / its own kind ─

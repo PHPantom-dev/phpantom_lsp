@@ -25,19 +25,7 @@ No outstanding items.
 
 ## Type comparison
 
-### B1211. `class-string<BackedEnum>` is rejected where `enum-string<BackedEnum>` is expected
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param enum-string<BackedEnum> $e */
-function takes(string $e): void {}
-/** @param class-string<BackedEnum> $e */
-function f(string $e): void { takes($e); } // expects enum-string<BackedEnum>, got class-string<BackedEnum>
-```
-
-Only an enum can implement `BackedEnum`, so the two name the same strings.
-`class-string<UnitEnum>` given to a bare `enum-string` is accepted already.
+No outstanding items.
 
 ## Conditional return types
 
