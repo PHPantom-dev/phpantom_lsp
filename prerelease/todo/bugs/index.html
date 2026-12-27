@@ -921,10 +921,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" class="md-nav__link">
+  <a href="#b1196-a-static-propertys-narrowed-or-assigned-type-is-ignored-when-its-members-are-accessed" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1195. A reassigned property keeps the type of its first use in unknown-member checks
+        B1196. A static property's narrowed or assigned type is ignored when its members are accessed
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1197. A call keeps the type of its first use when a property passed to it is reassigned
       </span>
     </span>
   </a>
@@ -1589,10 +1600,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" class="md-nav__link">
+  <a href="#b1196-a-static-propertys-narrowed-or-assigned-type-is-ignored-when-its-members-are-accessed" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1195. A reassigned property keeps the type of its first use in unknown-member checks
+        B1196. A static property's narrowed or assigned type is ignored when its members are accessed
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1197. A call keeps the type of its first use when a property passed to it is reassigned
       </span>
     </span>
   </a>
@@ -1785,23 +1807,41 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks">B1195. A reassigned property keeps the type of its first use in unknown-member checks<a class="headerlink" href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" title="Permanent link">&para;</a></h3>
+<h3 id="b1196-a-static-propertys-narrowed-or-assigned-type-is-ignored-when-its-members-are-accessed">B1196. A static property's narrowed or assigned type is ignored when its members are accessed<a class="headerlink" href="#b1196-a-static-propertys-narrowed-or-assigned-type-is-ignored-when-its-members-are-accessed" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">final class K {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public A|B $v;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public static A|B $s;</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function run(): void {</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        $this-&gt;v-&gt;b();</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        $this-&gt;v = new A();</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">        $this-&gt;v-&gt;b(); // not reported: `A` has no `b()`</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    }</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        self::$s = new A();</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        self::$s-&gt;b(); // not reported: `A` has no `b()`</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    }</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
 </code></pre></div>
-<p>Without the first <code>$this-&gt;v-&gt;b()</code>, the last line is reported.
-<code>SubjectCacheKey::build()</code> in <code>src/diagnostics/subject_cache.rs</code> tells
-accesses before and after an assignment apart by <code>var_def_offset</code>, but
-leaves it at <code>0</code> for <code>$this-&gt;…</code>, so both accesses share the outcome of the
-first. A write to the property has to move the key, and so does a call that
-may write it (<code>$this-&gt;swap()</code>), without giving every access its own entry.</p>
+<p>An <code>if (self::$s instanceof A)</code> around the access changes nothing either.
+The forward walker keys static properties (<code>self::$s</code>), but
+<code>resolve_target_classes</code> in <code>src/type_engine/resolver/mod.rs</code> answers a
+<code>SubjectExpr::StaticAccess</code> from the declared type without asking the scope:
+<code>LinkFacts::of_base()</code> in <code>chain_keys.rs</code> does not count one as narrowable.
+Once it does, <code>scope_entries()</code> in <code>src/diagnostics/subject_cache.rs</code> has to
+look static property keys up too, or accesses around a write share a result.</p>
+<h3 id="b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned">B1197. A call keeps the type of its first use when a property passed to it is reassigned<a class="headerlink" href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @template T of object</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x"> * @param T $x</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x"> * @return T */</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">function pick(object $x): object { return $x; }</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$this-&gt;v = new B();</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">pick($this-&gt;v)-&gt;b();</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">$this-&gt;v = new A();</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">pick($this-&gt;v)-&gt;b(); // not reported: `A` has no `b()`</span>
+</code></pre></div>
+<p>With a local variable in place of <code>$this-&gt;v</code> the last line is reported. The
+chain cache tells such calls apart by the types of the variables their
+arguments name, but <code>collect_text_local_variables()</code> in
+<code>src/type_engine/subject_expr.rs</code> skips <code>$this</code> and takes no property paths,
+so <code>ChainKeyMaker::key()</code> shares the entry across the whole class. The
+discriminator has to include the paths the arguments read.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
