@@ -450,7 +450,7 @@ fn write_file_tables(stubs_path: &Path, files: &[&str], out: &mut String) {
         headers.push_str(&format!("],\n        methods: &{methods:?},\n    }},\n"));
     }
 
-    out.push_str("/// The `@removed` and `@since` tags of each entry of [`STUB_FILES`].\n");
+    out.push_str("/// The `@removed` and `@since` versions of each entry of [`STUB_FILES`].\n");
     out.push_str(&format!(
         "pub(crate) static STUB_FILE_TAGS: [StubFileTags; {}] = [\n{tags}];\n\n",
         files.len()

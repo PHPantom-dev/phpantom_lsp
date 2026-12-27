@@ -112,6 +112,24 @@ pub(crate) fn is_available_for_version(
     }
 }
 
+/// The PHP version a function's or method's
+/// `#[PhpStormStubsElementAvailable]` range starts at, when that is newer
+/// than the target version.
+///
+/// One such declaration does not mean the target lacks the function: the
+/// range also marks a changed signature.  It was added in that version only
+/// when no declaration of the name starts earlier.
+pub(crate) fn starts_after_target(
+    attribute_lists: &Sequence<'_, attribute::AttributeList<'_>>,
+    doc_ctx: Option<&DocblockCtx<'_>>,
+) -> Option<PhpVersion> {
+    let ctx = doc_ctx.filter(|ctx| ctx.reads_since)?;
+    let target = ctx.php_version?;
+    extract_version_availability(attribute_lists, ctx)?
+        .from
+        .filter(|&from| from > target)
+}
+
 /// Check whether a function, method, or class has been removed in the
 /// target PHP version based on a `@removed X.Y` docblock tag.
 ///

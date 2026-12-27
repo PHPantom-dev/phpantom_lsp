@@ -149,6 +149,49 @@ function f(): void {
 }
 
 #[test]
+fn availability_range_alone_says_the_version() {
+    let php = r#"<?php
+function f(mysqli_result $r, ReflectionClass $c): void {
+    $r->fetch_column();
+    $c->isEnum();
+    mysqli_fetch_column($r);
+}
+"#;
+    let backend = backend_for(PhpVersion::new(8, 0));
+    assert_eq!(
+        collect_on(&backend, php),
+        [
+            "Method mysqli_result::fetch_column() requires PHP 8.1, the project targets PHP 8.0",
+            "Method ReflectionClass::isEnum() requires PHP 8.1, the project targets PHP 8.0",
+            "Function mysqli_fetch_column() requires PHP 8.1, the project targets PHP 8.0",
+        ]
+    );
+    let unknown = collect_diagnostics_with(&backend, php, |backend, uri, content, out| {
+        backend.collect_unknown_member_diagnostics(uri, content, out);
+        backend.collect_unknown_function_diagnostics(uri, content, out);
+    });
+    assert!(unknown.is_empty(), "{unknown:?}");
+    assert!(collect_on(&backend_for(PhpVersion::new(8, 1)), php).is_empty());
+}
+
+#[test]
+fn changed_signature_is_not_an_addition() {
+    // Each is split into a declaration up to one version and one from the
+    // next, in either order.
+    let php = r#"<?php
+function f(DateTime $date, DOMNode $node, ReflectionMethod $method): void {
+    var_dump($date);
+    date_create_from_format('Y', '2020');
+    array_combine([1], [2]);
+    $date->modify('+1 day');
+    $node->lookupNamespaceURI('x');
+    $method->isStatic();
+}
+"#;
+    assert!(collect_74(php).is_empty(), "{:?}", collect_74(php));
+}
+
+#[test]
 fn global_constant_added_later_is_reported() {
     let php = r#"<?php
 function f(): float {

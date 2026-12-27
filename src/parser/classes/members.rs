@@ -14,11 +14,13 @@ use crate::Backend;
 use crate::atom::{Atom, AtomMap, atom, atom_bytes, bytes_to_str};
 use crate::docblock;
 use crate::parser::signature::is_declared_in_target_version;
-use crate::parser::{DocblockCtx, extract_hint_type, extract_visibility, merge_deprecation_info};
+use crate::parser::{
+    DocblockCtx, extract_hint_type, extract_visibility, merge_deprecation_info, starts_after_target,
+};
 use crate::php_type::PhpType;
 use crate::types::*;
 
-use super::methods::{extract_method, introduced_after_target};
+use super::methods::extract_method;
 use super::properties::{extract_property, infer_assigned_property_types};
 
 impl Backend {
@@ -40,14 +42,17 @@ impl Backend {
         let mut extracted = ExtractedMembers::default();
         let mut method_bodies: Vec<(usize, &MethodBody<'_>)> = Vec::new();
         let mut later_methods: Vec<(PhpVersion, &Method<'_>)> = Vec::new();
+        // The names of methods an older version had and the target does not.
+        let mut gone_methods: Vec<&[u8]> = Vec::new();
 
         for member in members {
             match member {
                 ClassLikeMember::Method(method) => {
                     if !is_declared_in_target_version(method, &method.attribute_lists, doc_ctx) {
-                        later_methods.extend(
-                            introduced_after_target(method, doc_ctx).map(|from| (from, method)),
-                        );
+                        match starts_after_target(&method.attribute_lists, doc_ctx) {
+                            Some(from) => later_methods.push((from, method)),
+                            None => gone_methods.push(method.name.value),
+                        }
                         continue;
                     }
                     let info = extract_method(
@@ -86,22 +91,26 @@ impl Backend {
         // a call reports the version it needs rather than an unknown method.
         // It has the signature it was introduced with.
         later_methods.sort_by_key(|&(from, _)| from);
-        for (_, method) in later_methods {
+        for (from, method) in later_methods {
             let name = bytes_to_str(method.name.value);
             if extracted
                 .methods
                 .iter()
                 .any(|m| m.name.eq_ignore_ascii_case(name))
+                || gone_methods
+                    .iter()
+                    .any(|gone| gone.eq_ignore_ascii_case(method.name.value))
             {
                 continue;
             }
-            let info = extract_method(
+            let mut info = extract_method(
                 method,
                 doc_ctx,
                 class_template_params,
                 class_template_param_bounds,
                 &mut extracted.properties,
             );
+            info.since = Some(from);
             extracted.methods.push(info);
             method_bodies.push((extracted.methods.len() - 1, &method.body));
         }

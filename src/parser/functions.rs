@@ -18,7 +18,7 @@ use crate::types::*;
 use super::signature::{Signature, extract_signature, is_declared_in_target_version};
 use super::{
     DocblockCtx, declares_parameter, for_each_nested_statement_list, is_removed_for_version,
-    merge_deprecation_info,
+    merge_deprecation_info, starts_after_target,
 };
 
 /// Whether a function or method body calls `func_get_args()`,
@@ -126,6 +126,18 @@ fn try_extract_function_exists_guard<'a>(condition: &'a Expression<'a>) -> Optio
 /// by the lowercased name and the namespace.
 type OverloadIndex = HashMap<(String, Option<String>), Vec<usize>>;
 
+/// The [`OverloadIndex`] key of `func`.
+fn overload_key(func: &Function<'_>, namespace: &Option<String>) -> (String, Option<String>) {
+    (
+        bytes_to_str(func.name.value).to_ascii_lowercase(),
+        namespace.clone(),
+    )
+}
+
+/// Function declarations whose version range starts after the target PHP
+/// version, with that version and the namespace they are in.
+type LaterFunctions<'a> = Vec<(PhpVersion, &'a Function<'a>, Option<String>)>;
+
 impl Backend {
     /// Extract standalone function definitions from a sequence of statements.
     ///
@@ -145,13 +157,31 @@ impl Backend {
                 .or_default()
                 .push(index);
         }
+        let mut later = LaterFunctions::new();
         Self::extract_functions_into(
             statements,
             functions,
             &mut by_name,
+            &mut later,
             current_namespace,
             doc_ctx,
         );
+        // A function the target version does not have yet stays resolvable,
+        // with the signature it was added with, so a call reports the
+        // version it needs rather than an unknown function.
+        later.sort_by_key(|&(from, ..)| from);
+        for (from, func, namespace) in later {
+            if !by_name.contains_key(&overload_key(func, &namespace)) {
+                Self::push_function(
+                    func,
+                    Some(from),
+                    functions,
+                    &mut by_name,
+                    &namespace,
+                    doc_ctx,
+                );
+            }
+        }
     }
 
     /// [`extract_functions_from_statements`](Self::extract_functions_from_statements)
@@ -162,173 +192,30 @@ impl Backend {
         statements: impl Iterator<Item = &'a Statement<'a>>,
         functions: &mut Vec<FunctionInfo>,
         by_name: &mut OverloadIndex,
+        later: &mut LaterFunctions<'a>,
         current_namespace: &Option<String>,
         doc_ctx: Option<&DocblockCtx<'a>>,
     ) {
         for statement in statements {
             match statement {
                 Statement::Function(func) => {
-                    if !is_declared_in_target_version(func, &func.attribute_lists, doc_ctx) {
-                        continue;
-                    }
-                    let Signature {
-                        mut parameters,
-                        native_return_type,
-                        return_type,
-                        conditional_return,
-                        docblock: info,
-                        template_params: func_template_params,
-                        template_param_bounds: func_template_param_bounds,
-                        template_param_defaults: func_template_param_defaults,
-                        template_bindings: func_template_bindings,
-                        ..
-                    } = extract_signature(
-                        func,
-                        &func.attribute_lists,
-                        &func.parameter_list,
-                        func.return_type_hint.as_ref(),
-                        doc_ctx,
-                        &[],
-                        &AtomMap::default(),
-                    );
-
-                    let name = atom_bytes(func.name.value);
-                    let name_offset = func.name.span.start.offset;
-
-                    let mut type_assertions = info
-                        .as_ref()
-                        .map(docblock::extract_type_assertions_from_info)
-                        .unwrap_or_default();
-                    docblock::add_conditional_return_assertions(
-                        conditional_return.as_ref(),
-                        &parameters,
-                        &mut type_assertions,
-                    );
-                    if type_assertions.is_empty() {
-                        // The body names classes the way the docblock does, so they are
-                        // qualified along with a tag's.
-                        type_assertions.extend(body_assertion(
-                            &func.parameter_list,
-                            func.body.statements.as_slice(),
-                        ));
-                    }
-
-                    let depr_info = merge_deprecation_info(
-                        info.as_ref()
-                            .and_then(docblock::extract_deprecation_message_from_info),
-                        &func.attribute_lists,
-                        doc_ctx,
-                    );
-
-                    let description = info
-                        .as_ref()
-                        .and_then(crate::hover::extract_description_from_info);
-
-                    let return_description = info
-                        .as_ref()
-                        .and_then(docblock::extract_return_description_from_info);
-
-                    let link_urls = info
-                        .as_ref()
-                        .map(docblock::extract_link_urls_from_info)
-                        .unwrap_or_default();
-
-                    let see_refs = info
-                        .as_ref()
-                        .map(docblock::extract_see_refs_from_info)
-                        .unwrap_or_default();
-
-                    let throws = info
-                        .as_ref()
-                        .map(docblock::extract_throws_tags_from_info)
-                        .unwrap_or_default();
-
-                    // Merge `@param` docblock types into parameter type
-                    // hints and populate per-parameter descriptions.
-                    if let Some(ref info) = info {
-                        docblock::merge_param_docblock_into_parameters(
-                            info,
-                            &mut parameters,
-                            &func_template_param_bounds,
-                            |name| declares_parameter(&func.parameter_list, name),
+                    if is_declared_in_target_version(func, &func.attribute_lists, doc_ctx) {
+                        Self::push_function(
+                            func,
+                            None,
+                            functions,
+                            by_name,
+                            current_namespace,
+                            doc_ctx,
                         );
-                    }
-
-                    // A docblock `@param` merge above may have overwritten
-                    // `type_hint` with a non-nullable docblock type. Re-fold
-                    // null for parameters whose default value is `null`.
-                    for param in &mut parameters {
-                        param.apply_null_default(|name| {
-                            func_template_params.iter().any(|t| t == name)
-                        });
-                    }
-
-                    // `@pure` promises the call changes nothing, which is what
-                    // lets a check recorded about an argument survive it;
-                    // `@impure` promises it changes something even though it
-                    // returns a value.
-                    let is_pure = info.as_ref().is_some_and(docblock::declares_pure);
-                    let is_impure = info.as_ref().is_some_and(docblock::declares_impure);
-
-                    let reads_func_args = body_reads_func_args(func.body.statements.iter());
-
-                    let since = info
-                        .as_ref()
-                        .filter(|_| doc_ctx.is_some_and(|ctx| ctx.reads_since))
-                        .and_then(docblock::extract_since_version_from_info);
-
-                    // Merge overloaded function declarations: when a
-                    // function with the same name already exists (common
-                    // in phpstorm-stubs for functions like `strtr`,
-                    // `implode`, `array_keys`), add the new parameter
-                    // list as an overload instead of pushing a duplicate.
-                    let same_name = by_name
-                        .entry((name.to_ascii_lowercase(), current_namespace.clone()))
-                        .or_default();
-                    // Only merge when parameter counts differ — true
-                    // overloads (strtr, implode) always differ in arity.
-                    // Same-name functions with the same param count are
-                    // version variants, not overloads.
-                    if let Some(&existing) = same_name
-                        .iter()
-                        .find(|&&i| functions[i].parameters.len() != parameters.len())
-                    {
-                        functions[existing].overloads.push(parameters);
+                    } else if let Some(from) = starts_after_target(&func.attribute_lists, doc_ctx) {
+                        later.push((from, func, current_namespace.clone()));
                     } else {
-                        same_name.push(functions.len());
-                        functions.push(FunctionInfo {
-                            name,
-                            name_offset,
-                            parameters: parameters.into(),
-                            native_return_type,
-                            return_type,
-                            description,
-                            return_description,
-                            links: link_urls,
-                            see_refs,
-                            namespace: current_namespace.clone(),
-                            conditional_return,
-                            type_assertions,
-                            deprecation_message: depr_info.message,
-                            deprecated_replacement: depr_info.replacement,
-                            template_params: func_template_params,
-                            template_param_bounds: func_template_param_bounds,
-                            template_bindings: func_template_bindings,
-                            template_param_defaults: func_template_param_defaults,
-                            throws,
-                            is_polyfill: false,
-                            since,
-                            from_unbundled_extension: false,
-                            overloads: Vec::new(),
-                            is_pure,
-                            is_impure,
-                            reads_func_args,
-                            is_no_discard: super::has_no_discard_attribute(
-                                &func.attribute_lists,
-                                doc_ctx,
-                            ),
-                            unverified_doc_types: Box::default(),
-                        });
+                        // An older version had it, so a later declaration
+                        // of the name did not add it.
+                        by_name
+                            .entry(overload_key(func, current_namespace))
+                            .or_default();
                     }
                 }
                 Statement::Namespace(namespace) => {
@@ -344,6 +231,7 @@ impl Backend {
                         namespace.statements().iter(),
                         functions,
                         by_name,
+                        later,
                         &ns_name,
                         doc_ctx,
                     );
@@ -355,6 +243,7 @@ impl Backend {
                         block.statements.iter(),
                         functions,
                         by_name,
+                        later,
                         current_namespace,
                         doc_ctx,
                     );
@@ -376,6 +265,7 @@ impl Backend {
                             nested.iter(),
                             functions,
                             by_name,
+                            later,
                             current_namespace,
                             doc_ctx,
                         );
@@ -390,6 +280,176 @@ impl Backend {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Push the [`FunctionInfo`] of `func` onto `functions`, or its
+    /// parameters onto the declaration it overloads.
+    ///
+    /// `added` is the PHP version that added the function, when the target
+    /// version does not have it yet.
+    fn push_function<'a>(
+        func: &'a Function<'a>,
+        added: Option<PhpVersion>,
+        functions: &mut Vec<FunctionInfo>,
+        by_name: &mut OverloadIndex,
+        current_namespace: &Option<String>,
+        doc_ctx: Option<&DocblockCtx<'a>>,
+    ) {
+        let Signature {
+            mut parameters,
+            native_return_type,
+            return_type,
+            conditional_return,
+            docblock: info,
+            template_params: func_template_params,
+            template_param_bounds: func_template_param_bounds,
+            template_param_defaults: func_template_param_defaults,
+            template_bindings: func_template_bindings,
+            ..
+        } = extract_signature(
+            func,
+            &func.attribute_lists,
+            &func.parameter_list,
+            func.return_type_hint.as_ref(),
+            doc_ctx,
+            &[],
+            &AtomMap::default(),
+        );
+
+        let name = atom_bytes(func.name.value);
+        let name_offset = func.name.span.start.offset;
+
+        let mut type_assertions = info
+            .as_ref()
+            .map(docblock::extract_type_assertions_from_info)
+            .unwrap_or_default();
+        docblock::add_conditional_return_assertions(
+            conditional_return.as_ref(),
+            &parameters,
+            &mut type_assertions,
+        );
+        if type_assertions.is_empty() {
+            // The body names classes the way the docblock does, so they are
+            // qualified along with a tag's.
+            type_assertions.extend(body_assertion(
+                &func.parameter_list,
+                func.body.statements.as_slice(),
+            ));
+        }
+
+        let depr_info = merge_deprecation_info(
+            info.as_ref()
+                .and_then(docblock::extract_deprecation_message_from_info),
+            &func.attribute_lists,
+            doc_ctx,
+        );
+
+        let description = info
+            .as_ref()
+            .and_then(crate::hover::extract_description_from_info);
+
+        let return_description = info
+            .as_ref()
+            .and_then(docblock::extract_return_description_from_info);
+
+        let link_urls = info
+            .as_ref()
+            .map(docblock::extract_link_urls_from_info)
+            .unwrap_or_default();
+
+        let see_refs = info
+            .as_ref()
+            .map(docblock::extract_see_refs_from_info)
+            .unwrap_or_default();
+
+        let throws = info
+            .as_ref()
+            .map(docblock::extract_throws_tags_from_info)
+            .unwrap_or_default();
+
+        // Merge `@param` docblock types into parameter type
+        // hints and populate per-parameter descriptions.
+        if let Some(ref info) = info {
+            docblock::merge_param_docblock_into_parameters(
+                info,
+                &mut parameters,
+                &func_template_param_bounds,
+                |name| declares_parameter(&func.parameter_list, name),
+            );
+        }
+
+        // A docblock `@param` merge above may have overwritten
+        // `type_hint` with a non-nullable docblock type. Re-fold
+        // null for parameters whose default value is `null`.
+        for param in &mut parameters {
+            param.apply_null_default(|name| func_template_params.iter().any(|t| t == name));
+        }
+
+        // `@pure` promises the call changes nothing, which is what
+        // lets a check recorded about an argument survive it;
+        // `@impure` promises it changes something even though it
+        // returns a value.
+        let is_pure = info.as_ref().is_some_and(docblock::declares_pure);
+        let is_impure = info.as_ref().is_some_and(docblock::declares_impure);
+
+        let reads_func_args = body_reads_func_args(func.body.statements.iter());
+
+        let since = added.or_else(|| {
+            info.as_ref()
+                .filter(|_| doc_ctx.is_some_and(|ctx| ctx.reads_since))
+                .and_then(docblock::extract_since_version_from_info)
+        });
+
+        // Merge overloaded function declarations: when a
+        // function with the same name already exists (common
+        // in phpstorm-stubs for functions like `strtr`,
+        // `implode`, `array_keys`), add the new parameter
+        // list as an overload instead of pushing a duplicate.
+        let same_name = by_name
+            .entry(overload_key(func, current_namespace))
+            .or_default();
+        // Only merge when parameter counts differ — true
+        // overloads (strtr, implode) always differ in arity.
+        // Same-name functions with the same param count are
+        // version variants, not overloads.
+        if let Some(&existing) = same_name
+            .iter()
+            .find(|&&i| functions[i].parameters.len() != parameters.len())
+        {
+            functions[existing].overloads.push(parameters);
+        } else {
+            same_name.push(functions.len());
+            functions.push(FunctionInfo {
+                name,
+                name_offset,
+                parameters: parameters.into(),
+                native_return_type,
+                return_type,
+                description,
+                return_description,
+                links: link_urls,
+                see_refs,
+                namespace: current_namespace.clone(),
+                conditional_return,
+                type_assertions,
+                deprecation_message: depr_info.message,
+                deprecated_replacement: depr_info.replacement,
+                template_params: func_template_params,
+                template_param_bounds: func_template_param_bounds,
+                template_bindings: func_template_bindings,
+                template_param_defaults: func_template_param_defaults,
+                throws,
+                is_polyfill: false,
+                since,
+                from_unbundled_extension: false,
+                overloads: Vec::new(),
+                is_pure,
+                is_impure,
+                reads_func_args,
+                is_no_discard: super::has_no_discard_attribute(&func.attribute_lists, doc_ctx),
+                unverified_doc_types: Box::default(),
+            });
         }
     }
 

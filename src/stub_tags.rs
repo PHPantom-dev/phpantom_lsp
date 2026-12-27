@@ -1,5 +1,6 @@
-//! The `@removed` and `@since` version tags of phpstorm-stubs
-//! declarations, read from the stub source without parsing it.
+//! The versions phpstorm-stubs declarations were added and removed in,
+//! read from the stub source without parsing it: the `@removed` and
+//! `@since` tags, and the `#[PhpStormStubsElementAvailable]` ranges.
 //!
 //! Shared between `build.rs`, which reads the tags of every embedded stub
 //! file into tables so the server never has to touch the source for them,
@@ -32,7 +33,9 @@ pub fn removed_declarations(source: &str) -> Vec<(StubSymbolKind, &str, PhpVersi
 }
 
 /// Every declaration in `source` with an `@since` tag that names a PHP
-/// version, with that version, in source order.  A function, class-like,
+/// version, with that version, in source order, then the functions and
+/// methods only their `#[PhpStormStubsElementAvailable]` ranges say were
+/// added later (see [`for_each_added_by_range`]).  A function, class-like,
 /// or global constant comes with its kind and short name; a method, class
 /// constant, or enum case with `None` and its name.
 pub fn since_declarations(source: &str) -> Vec<(Option<StubSymbolKind>, &str, PhpVersion)> {
@@ -45,6 +48,11 @@ pub fn since_declarations(source: &str) -> Vec<(Option<StubSymbolKind>, &str, Ph
             Declared::Symbol(kind, name) => (Some(kind), name, since),
             Declared::Member(name) => (None, name, since),
         });
+    });
+    for_each_added_by_range(source, |kind, name, from| {
+        if !found.contains(&(kind, name, from)) {
+            found.push((kind, name, from));
+        }
     });
     found
 }
@@ -73,6 +81,131 @@ fn for_each_tagged_declaration<'a>(
         let after = &after[..after.find("/**").unwrap_or(after.len())];
         if let Some(declared) = first_declaration(after) {
             f(&source[doc_start..doc_end], declared);
+        }
+    }
+}
+
+/// Call `f` with every function (kind `Function`) and method (`None`) in
+/// `source` whose `#[PhpStormStubsElementAvailable]` range has a start.
+///
+/// A function split into several declarations was added by the earliest of
+/// them, and is left out when one of them has no start.  A method comes
+/// once per declaration, whether it was added or its signature changed:
+/// member names only preselect the accesses whose class is looked at.
+fn for_each_added_by_range<'a>(
+    source: &'a str,
+    mut f: impl FnMut(Option<StubSymbolKind>, &'a str, PhpVersion),
+) {
+    const ATTRIBUTE: &str = "PhpStormStubsElementAvailable";
+    let attribute = source
+        .split_once("PhpStormStubsElementAvailable as ")
+        .and_then(|(_, alias)| alias.split_once(';'))
+        .map_or(ATTRIBUTE, |(alias, _)| alias.trim());
+
+    let mut functions: Vec<(&str, PhpVersion, usize)> = Vec::new();
+    for (pos, _) in source.match_indices(attribute) {
+        let is_word_start = !source[..pos].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+        let Some(arguments) = source[pos + attribute.len()..].strip_prefix('(') else {
+            continue;
+        };
+        if !is_word_start {
+            continue;
+        }
+        let Some(from) = range_start(arguments) else {
+            continue;
+        };
+        // On a parameter the attribute is followed by its type or name.
+        let Some(declaration) = after_attributes(arguments) else {
+            continue;
+        };
+        let is_function = ["function", "public ", "protected ", "private "]
+            .into_iter()
+            .chain(["static ", "abstract ", "final "])
+            .any(|word| declaration.starts_with(word));
+        if !is_function {
+            continue;
+        }
+        match first_declaration(declaration) {
+            Some(Declared::Symbol(StubSymbolKind::Function, name)) => {
+                match functions.iter_mut().find(|(known, ..)| *known == name) {
+                    Some((_, earliest, count)) => {
+                        *earliest = from.min(*earliest);
+                        *count += 1;
+                    }
+                    None => functions.push((name, from, 1)),
+                }
+            }
+            Some(Declared::Member(name)) => f(None, name, from),
+            _ => {}
+        }
+    }
+    for (name, from, count) in functions {
+        if count == function_declarations(source, name) {
+            f(Some(StubSymbolKind::Function), name, from);
+        }
+    }
+}
+
+/// How many times `source` declares the function `name`, not counting
+/// methods, which phpstorm-stubs always give a visibility.
+fn function_declarations(source: &str, name: &str) -> usize {
+    source
+        .match_indices(name)
+        .filter(|&(pos, _)| {
+            let line = source[..pos].rsplit('\n').next().unwrap_or_default();
+            source[pos + name.len()..].starts_with('(')
+                && matches!(line.trim(), "function" | "function &")
+        })
+        .count()
+}
+
+/// The version a `#[PhpStormStubsElementAvailable]` range starts at, read
+/// from the text that follows the opening parenthesis: the `from`
+/// argument, or a leading positional one.
+fn range_start(arguments: &str) -> Option<PhpVersion> {
+    let arguments = arguments[..arguments.find(')')?].trim_start();
+    let value = match arguments.split_once("from:") {
+        Some((_, value)) => value.trim_start(),
+        None => arguments,
+    };
+    let quote = value.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    PhpVersion::from_composer_constraint(value[1..].split(quote).next()?)
+}
+
+/// The text after the attribute list that `text` starts inside of, past any
+/// whitespace, comments, and further attribute lists.
+fn after_attributes(text: &str) -> Option<&str> {
+    let mut rest = text;
+    loop {
+        let mut depth = 1usize;
+        let mut quote = None;
+        let mut bytes = rest.bytes().enumerate();
+        let end = loop {
+            let (i, byte) = bytes.next()?;
+            match (quote, byte) {
+                (Some(_), b'\\') => {
+                    bytes.next();
+                }
+                (Some(open), _) if byte == open => quote = None,
+                (Some(_), _) => {}
+                (None, b'\'' | b'"') => quote = Some(byte),
+                (None, b'[') => depth += 1,
+                (None, b']') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break i + 1;
+                    }
+                }
+                _ => {}
+            }
+        };
+        rest = rest[end..].trim_start();
+        while let Some(comment) = rest.strip_prefix("/*") {
+            rest = comment.split_once("*/")?.1.trim_start();
+        }
+        match rest.strip_prefix("#[") {
+            Some(next) => rest = next,
+            None => return Some(rest),
         }
     }
 }

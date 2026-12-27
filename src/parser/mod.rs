@@ -100,8 +100,9 @@ pub(crate) struct DocblockCtx<'a> {
     /// parsing phpstorm-stubs; left as `None` for user code (where the
     /// attribute is never used).
     pub php_version: Option<PhpVersion>,
-    /// Whether `@since` tags name the PHP version a declaration was added
-    /// in, and are recorded as its `since`.  Only true for the stub of a
+    /// Whether `@since` tags and `#[PhpStormStubsElementAvailable]` ranges
+    /// say which PHP version added a declaration, which is recorded as its
+    /// `since`.  Only true for the stub of a
     /// bundled extension (see
     /// [`crate::stubs::is_bundled_extension_stub_file`]).
     pub reads_since: bool,

@@ -77,26 +77,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1203. A built-in method newer than the target PHP version is "not found" when its stub has no `@since` tag
-
-**Impact: Low · Complexity: Low**
-
-```php
-// PHP 8.0 project
-function f(mysqli_result $r, ReflectionClass $c): void {
-    $r->fetch_column(); // Method mysqli_result::fetch_column() not found
-    $c->isEnum();       // Method ReflectionClass::isEnum() not found
-}
-```
-
-Both should report `requires_newer_php` ("requires PHP 8.1, the project
-targets PHP 8.0"), as methods with a `@since` tag do. These stubs state the
-version only as `#[PhpStormStubsElementAvailable('8.1')]`, and
-`introduced_after_target` (`src/parser/classes/methods.rs`) keeps a method
-only when the tag agrees, because the range alone also marks a changed
-signature. A method whose every declaration in the class starts after the
-target was introduced by the earliest of them, tag or not. Its `since` then
-has to come from the range, and the build-time version index
-(`src/stub_tags.rs`), which decides which member names
-`requires_newer_php` looks at, has to read the attribute too. Functions
-(`mysqli_fetch_column()`) have the same gap in `src/parser/functions.rs`.
+No outstanding items.

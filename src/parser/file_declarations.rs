@@ -243,11 +243,21 @@ impl Backend {
                 namespace: namespace.clone(),
             };
         let func_doc_ctx = doc_ctx_with(&decls.use_map, &decls.namespace);
-        let multi_block = decls.namespace_spans.len() > 1;
+        if decls.namespace_spans.len() <= 1 {
+            // In one call, since which declaration of a built-in applies
+            // depends on the others of its name.
+            Self::extract_functions_from_statements(
+                program.statements.iter(),
+                &mut functions,
+                &decls.namespace,
+                Some(&func_doc_ctx),
+            );
+            return functions;
+        }
         let mut block_index = 0;
         for statement in program.statements.iter() {
             let block = match statement {
-                Statement::Namespace(_) if multi_block => {
+                Statement::Namespace(_) => {
                     block_index += 1;
                     Some(&decls.namespace_spans[block_index - 1])
                 }

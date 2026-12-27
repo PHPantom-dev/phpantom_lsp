@@ -612,6 +612,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`count_chars()` takes its return type from the mode.** `count_chars($s, 3)` and mode 4 are a `string`, and the other modes, including the default, are `array<int, int>`.
 - **`get_declared_classes()` lists class names.** It and `get_declared_interfaces()` and `get_declared_traits()` give lists of class, interface and trait names, so passing one to `new ReflectionClass()` is no longer reported.
 - **`Redis::pipeline()` and `multi()` never return `true`.** They return the client or `false`, so checking the result for `false` leaves a `Redis`.
+- **More built-ins say which PHP version they need.** A method or function the project's PHP version does not have yet, such as `ReflectionClass::isEnum()` or `mysqli_fetch_column()` on PHP 8.0, is reported with the version it requires instead of as not found.
 
 #### PHPDoc and attributes
 

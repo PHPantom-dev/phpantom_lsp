@@ -342,16 +342,15 @@ pub fn removed_stub_names(source: &str, php_version: PhpVersion) -> Option<Remov
     }
 }
 
-/// Short names of the declarations in one stub file whose docblock says
-/// they were added `@since` a PHP version newer than a given one, each
-/// with that version.
+/// Short names of the declarations in one stub file that were added in a
+/// PHP version newer than a given one, each with that version.
 #[derive(Debug, Default)]
 pub struct NewerStubNames<'a> {
     pub functions: HashMap<&'a str, PhpVersion>,
     pub classes: HashMap<&'a str, PhpVersion>,
     pub constants: HashMap<&'a str, PhpVersion>,
     /// The names of the newer methods and class constants, whatever class
-    /// declares them.
+    /// declares them.  Also holds a method that only changed its signature.
     pub members: HashSet<&'a str>,
 }
 
@@ -421,8 +420,9 @@ impl NewerStubSymbols {
     }
 }
 
-/// Collect every declaration in a stub file whose `@since` tag names a
-/// PHP version newer than `php_version`.
+/// Collect every declaration in a stub file whose `@since` tag or
+/// `#[PhpStormStubsElementAvailable]` range names a PHP version newer than
+/// `php_version` as the one that added it.
 ///
 /// Attributed like [`removed_stub_names`], and read at build time for an
 /// embedded file the same way.  Only meaningful for the stub of a bundled
@@ -596,6 +596,42 @@ define('MCRYPT_ENCRYPT', 0);
         let mut members: Vec<_> = names.members.into_iter().collect();
         members.sort_unstable();
         assert_eq!(members, ["ATOM", "HalfEven", "createFromInterface"]);
+    }
+
+    #[test]
+    fn availability_range_says_what_is_newer() {
+        let source = r#"<?php
+use JetBrains\PhpStorm\Internal\PhpStormStubsElementAvailable as Available;
+/** Added. */
+#[Available('8.1')]
+#[TypeAware(['8.0' => 'a]b'], default: '')]
+function added() {}
+#[Available(from: "8.0")]
+function changed() {}
+#[Available(from: '5.3', to: '7.4')]
+function changed() {}
+function unmarked() {}
+#[Available(from: '8.0')]
+function unmarked($a) {}
+#[Available(to: '7.4')]
+function gone() {}
+function parameter(
+    #[Available(from: '8.0')]
+    $a,
+) {}
+function after() {}
+class A {
+    #[Pure, Available(from: '8.2')]
+    public static function method(): void {}
+    public function added() {}
+}
+"#;
+        let names = newer_stub_names(source, PHP_7_4).unwrap();
+        let functions: Vec<_> = names.functions.into_iter().collect();
+        assert_eq!(functions, [("added", PhpVersion::new(8, 1))]);
+        let members: Vec<_> = names.members.into_iter().collect();
+        assert_eq!(members, ["method"]);
+        assert!(newer_stub_names(source, PhpVersion::new(8, 2)).is_none());
     }
 
     #[test]

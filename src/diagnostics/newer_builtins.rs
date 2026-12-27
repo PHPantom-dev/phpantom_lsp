@@ -1,7 +1,7 @@
 //! Uses of a built-in that the project's PHP version does not have yet.
 //!
-//! The stubs mark what a PHP release added with `@since X.Y`.  Unlike a
-//! symbol `@removed` before the target, such a built-in stays resolvable,
+//! The stubs mark what a PHP release added with `@since X.Y` or a
+//! `#[PhpStormStubsElementAvailable]` range.  Unlike a symbol `@removed` before the target, such a built-in stays resolvable,
 //! so the call still has its return type and the user gets this one
 //! diagnostic rather than "not found" and a cascade after it.  Only the
 //! stub's own declaration is reported: a polyfill declares the name in
