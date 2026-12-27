@@ -51,6 +51,7 @@ pub(crate) mod call_resolution;
 pub(crate) mod key_path;
 pub(crate) mod regex_shape;
 pub(crate) mod resolver;
+pub(crate) mod scope_paths;
 pub mod subject_expr;
 pub(crate) mod subject_extraction;
 pub(crate) mod subject_resolution;

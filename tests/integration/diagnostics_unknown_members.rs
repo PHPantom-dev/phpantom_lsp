@@ -19454,3 +19454,93 @@ final class K {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// A call that returns what it is passed is checked against what the
+/// property holds at that call, not at the first call written the same way,
+/// in either direction and in every method of the class.
+#[test]
+fn call_passed_a_reassigned_property_is_checked_against_its_new_type() {
+    let backend = create_test_backend();
+    let uri = "file:///reassigned_property_argument.php";
+    let text = r#"<?php
+final class A { public A $next; public function a(): void {} }
+final class B { public B $next; public function b(): void {} }
+/**
+ * @template T of object
+ * @param T $x
+ * @return T
+ */
+function pick(object $x): object { return $x; }
+final class U {
+    /**
+     * @template T of object
+     * @param T $x
+     * @return T
+     */
+    public static function pick(object $x): object { return $x; }
+}
+final class K {
+    public A|B $v;
+    public static A|B $s;
+    /** @var array<string, A|B> */
+    public array $rows;
+    public function own(): void {
+        $this->v = new B();
+        pick($this->v)->b();
+        U::pick($this->v)->b();
+        $this->v = new A();
+        pick($this->v)->b(); // reported
+        U::pick($this->v)->b(); // reported
+        pick($this->v)->next->b(); // reported
+    }
+    public function again(): void {
+        $this->v = new B();
+        pick($this->v)->b();
+        U::pick($this->v)->b();
+        pick($this->v)->next->b();
+    }
+    public function other(K $x): void {
+        $x->v = new B();
+        pick($x->v)->b();
+        $x->v = new A();
+        pick($x->v)->b(); // reported
+    }
+    public function nested(): void {
+        $this->v = new B();
+        pick($this->v->next)->b();
+        $this->v = new A();
+        pick($this->v->next)->b(); // reported
+    }
+    public function element(): void {
+        $this->rows['x'] = new B();
+        pick($this->rows['x'])->b();
+        $this->rows['x'] = new A();
+        pick($this->rows['x'])->b(); // reported
+    }
+    public function fixed(): void {
+        self::$s = new B();
+        pick(self::$s)->b();
+        self::$s = new A();
+        pick(self::$s)->b(); // reported
+    }
+    public function checked(): void {
+        if ($this->v instanceof B) {
+            pick($this->v)->b();
+        } else {
+            pick($this->v)->b(); // reported
+        }
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

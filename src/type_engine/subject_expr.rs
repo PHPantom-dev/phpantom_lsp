@@ -17,6 +17,7 @@ use crate::text_scan::{
     ScanStep, find_matching_backward, find_matching_forward, scan_top_level_backward,
     split_top_level_commas,
 };
+use crate::type_engine::scope_paths::collect_paths;
 
 // ─── Structured Subject Expression ──────────────────────────────────────────
 
@@ -480,22 +481,22 @@ impl SubjectExpr {
         )
     }
 
-    /// Collects the names of genuine local variables (`$var`, but not
-    /// `$this`) referenced anywhere in this expression — both as receivers
-    /// (`$stmt->foo()`) and as call arguments (`$this->parse($stmt)`).
-    /// Names are appended to `out` (with their leading `$`), possibly with
-    /// duplicates.
+    /// Collects the variables this expression reads, and the paths its
+    /// arguments read: `$stmt` as a receiver (`$stmt->foo()`), and `$stmt`,
+    /// `$this`, or `$this->stmt` as a call argument
+    /// (`$this->parse($this->stmt)`).  They are appended to `out` spelled
+    /// as the forward walker keys them, possibly with duplicates.
     ///
-    /// A local variable's type comes from assignments visible at the cursor,
-    /// so the same expression text can resolve to different types at
-    /// different call sites depending on what those variables hold.  Any
-    /// cache keyed by the subject text alone must therefore mix in a
-    /// discriminator built from these variables' resolved types.  `$this`,
-    /// `self`, `static`, and `parent` are class-relative rather than local,
-    /// so they are not collected.
+    /// What they hold comes from assignments and checks visible at the
+    /// cursor, so the same expression text can resolve to different types
+    /// at different call sites.  Any cache keyed by the subject text alone
+    /// must therefore mix in a discriminator built from their resolved
+    /// types.  A receiver that is `$this`, `self`, `static`, or `parent` is
+    /// class-relative, so it is not collected.
+    ///
     /// Walks the spine iteratively: a chain nests one variant per link, and
     /// there is no bound on how long a generated chain gets.
-    pub fn collect_local_variables(&self, out: &mut Vec<String>) {
+    pub fn collect_scope_paths(&self, out: &mut Vec<String>) {
         // Argument texts are set aside on the way down the spine and drained
         // innermost-first afterwards, so `out` keeps the base-first order a
         // recursive walk produces.
@@ -533,12 +534,12 @@ impl SubjectExpr {
                 }
                 SubjectExpr::InlineArray { elements, .. } => {
                     for elem in elements {
-                        collect_text_local_variables(elem, out);
+                        collect_paths(elem, out);
                     }
                     break;
                 }
                 SubjectExpr::Closure(text) => {
-                    collect_text_local_variables(text, out);
+                    collect_paths(text, out);
                     break;
                 }
                 SubjectExpr::This
@@ -553,16 +554,8 @@ impl SubjectExpr {
             };
         }
         for args_text in pending_args.into_iter().rev() {
-            collect_text_local_variables(args_text, out);
+            collect_paths(args_text, out);
         }
-    }
-
-    /// Returns `true` if this expression references any genuine local
-    /// variable (see [`collect_local_variables`](Self::collect_local_variables)).
-    pub fn references_local_variable(&self) -> bool {
-        let mut vars = Vec::new();
-        self.collect_local_variables(&mut vars);
-        !vars.is_empty()
     }
 
     /// Parse the callee portion of a call expression (everything before
@@ -661,30 +654,6 @@ fn is_name_byte(b: u8) -> bool {
 
 fn starts_name_byte(b: u8) -> bool {
     b.is_ascii_alphabetic() || b == b'_'
-}
-
-/// Appends the names of genuine local variables (`$name`, but not `$this`)
-/// found in a raw argument/element text to `out`, each with its leading
-/// `$`.  Used to gather the variables an expression's resolution depends
-/// on so a cache key can be made scope-aware.
-pub(crate) fn collect_text_local_variables(text: &str, out: &mut Vec<String>) {
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'$' {
-            let start = i + 1;
-            let mut end = start;
-            while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
-                end += 1;
-            }
-            if end > start && !text[start..end].eq_ignore_ascii_case("this") {
-                out.push(text[i..end].to_string());
-            }
-            i = end.max(i + 1);
-        } else {
-            i += 1;
-        }
-    }
 }
 
 /// What is left to parse of a chain: a whole subject, or the callee of a

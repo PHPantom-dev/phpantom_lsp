@@ -22,8 +22,8 @@ use crate::types::*;
 
 use super::ResolutionCtx;
 use super::chain_keys::{
-    ChainKeyMaker, LinkFacts, lookup_chain_cache, lookup_scope_for_subject, push_link_text,
-    push_link_variables, subject_scope_key,
+    ChainKeyMaker, LinkFacts, lookup_chain_cache, lookup_scope_for_subject, push_link_paths,
+    push_link_text, subject_scope_key,
 };
 use super::context::CHAIN_CACHE;
 
@@ -149,7 +149,8 @@ struct SubjectKeys {
     /// The subject's text as numbered by
     /// [`ChainCache::intern`](super::context::ChainCache::intern).
     chain: u32,
-    /// The local variables the subject reads, sorted and without repeats.
+    /// The variables and paths the subject reads (see
+    /// [`SubjectExpr::collect_scope_paths`]), sorted and without repeats.
     vars: Rc<[String]>,
     /// Whether the subject and every link below it are written exactly as
     /// the chain cache and the scope spell them, each one's text starting
@@ -246,7 +247,7 @@ fn base_keys(text: &str, expr: &SubjectExpr) -> SubjectKeys {
     let rendered = expr.to_subject_text();
     let chain = intern(None, &rendered);
     let mut vars = Vec::new();
-    expr.collect_local_variables(&mut vars);
+    expr.collect_scope_paths(&mut vars);
     vars.sort();
     vars.dedup();
     SubjectKeys {
@@ -271,7 +272,7 @@ fn link_keys(
     let chain = intern(Some(below_keys.chain), &link_text);
 
     let mut read = Vec::new();
-    push_link_variables(expr, &mut read);
+    push_link_paths(expr, &mut read);
     read.retain(|var| below_keys.vars.binary_search(var).is_err());
     let vars = if read.is_empty() {
         Rc::clone(&below_keys.vars)

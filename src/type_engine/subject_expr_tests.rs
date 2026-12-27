@@ -1082,20 +1082,18 @@ fn collect_local_vars_from_arg() {
     // argument is a local variable, so its type governs the result.
     let parsed = SubjectExpr::parse("$this->parse($stmt)");
     let mut vars = Vec::new();
-    parsed.collect_local_variables(&mut vars);
+    parsed.collect_scope_paths(&mut vars);
     assert_eq!(vars, vec!["$stmt".to_string()]);
-    assert!(parsed.references_local_variable());
 }
 
 #[test]
-fn collect_local_vars_ignores_this() {
-    // `$this->foo($this->bar)` references only `$this`, which is
-    // class-relative, not a local variable.
+fn collect_paths_read_by_arguments() {
+    // The receiver `$this` is class-relative, but a property passed as an
+    // argument holds whatever was last written to it.
     let parsed = SubjectExpr::parse("$this->foo($this->bar)");
     let mut vars = Vec::new();
-    parsed.collect_local_variables(&mut vars);
-    assert!(vars.is_empty(), "expected no local vars, got: {vars:?}");
-    assert!(!parsed.references_local_variable());
+    parsed.collect_scope_paths(&mut vars);
+    assert_eq!(vars, vec!["$this->bar".to_string()]);
 }
 
 #[test]
@@ -1103,7 +1101,7 @@ fn collect_local_vars_from_receiver_and_args() {
     // `$q->where($col, $val)` — receiver and both arguments are locals.
     let parsed = SubjectExpr::parse("$q->where($col, $val)");
     let mut vars = Vec::new();
-    parsed.collect_local_variables(&mut vars);
+    parsed.collect_scope_paths(&mut vars);
     vars.sort();
     assert_eq!(
         vars,
@@ -1116,9 +1114,8 @@ fn collect_local_vars_none_for_static_call() {
     // `Foo::make(Bar::class)` — no local variables at all.
     let parsed = SubjectExpr::parse("Foo::make(Bar::class)");
     let mut vars = Vec::new();
-    parsed.collect_local_variables(&mut vars);
+    parsed.collect_scope_paths(&mut vars);
     assert!(vars.is_empty(), "expected no local vars, got: {vars:?}");
-    assert!(!parsed.references_local_variable());
 }
 
 #[test]
@@ -1126,8 +1123,11 @@ fn collect_local_vars_nested_call_args() {
     // `$this->outer($this->inner($stmt))` — nested call argument variable.
     let parsed = SubjectExpr::parse("$this->outer($this->inner($stmt))");
     let mut vars = Vec::new();
-    parsed.collect_local_variables(&mut vars);
-    assert_eq!(vars, vec!["$stmt".to_string()]);
+    parsed.collect_scope_paths(&mut vars);
+    assert_eq!(
+        vars,
+        vec!["$this->inner($stmt)".to_string(), "$stmt".to_string()]
+    );
 }
 
 #[test]

@@ -174,10 +174,10 @@ pub(super) fn push_link_text(link: &SubjectExpr, text: &mut String) {
     }
 }
 
-/// Append the local variables a method call or property link reads beyond
-/// its receiver: the ones its arguments name, and the one its member name
-/// is read from (`$obj->$name`).
-pub(super) fn push_link_variables(link: &SubjectExpr, vars: &mut Vec<String>) {
+/// Append the variables and paths a method call or property link reads
+/// beyond its receiver: the ones in its arguments, and the variable its
+/// member name is read from (`$obj->$name`).
+pub(super) fn push_link_paths(link: &SubjectExpr, vars: &mut Vec<String>) {
     let (member, args_text) = match link {
         SubjectExpr::CallExpr { callee, args_text } => match callee.as_ref() {
             SubjectExpr::MethodCall { method, .. } => (method.as_str(), args_text.as_str()),
@@ -187,7 +187,7 @@ pub(super) fn push_link_variables(link: &SubjectExpr, vars: &mut Vec<String>) {
         _ => ("", ""),
     };
     for text in [member, args_text] {
-        crate::type_engine::subject_expr::collect_text_local_variables(text, vars);
+        crate::type_engine::scope_paths::collect_paths(text, vars);
     }
 }
 
@@ -232,21 +232,22 @@ impl<'c, 'a> ChainKeyMaker<'c, 'a> {
 
     /// The key of a link with the facts `facts`, numbered `chain` by
     /// [`ChainCache::intern`](super::context::ChainCache::intern), that
-    /// reads the local variables `vars`; `None` when the link must not be
-    /// cached.  Every link asked about must belong to the same spine.
+    /// reads the variables and paths `vars`; `None` when the link must not
+    /// be cached.  Every link asked about must belong to the same spine.
     ///
-    /// A chain that references a local variable (as receiver or as a call
-    /// argument) can resolve to different types at call sites where the
-    /// variable holds a different type — e.g. `$this->parse($stmt)` where
-    /// `$stmt` is a different subtype in two methods, or a `@template T`
-    /// method binding `@return T` from a variable argument.  Keying by the
+    /// A chain that references a variable (as receiver or as a call
+    /// argument) or passes a property on can resolve to different types at
+    /// call sites where the variable or property holds a different type:
+    /// `$this->parse($stmt)` where `$stmt` is a different subtype in two
+    /// methods, or a `@template T` method binding `@return T` from
+    /// `$this->stmt`, reassigned between two calls.  Keying by the
     /// subject text alone would leak the result across sites, so a shared
     /// key mixes in a discriminator built from those variables' resolved
     /// types: sites where the variables share a type still share the cache
     /// entry (so the common case stays fast), while differently-typed sites
     /// get distinct entries.  When the variables can't be resolved cheaply
     /// (no active scope), it falls back to a per-site key so nothing leaks.
-    /// Chains with no local variables keep the shared text-only key.
+    /// Chains that read none keep the shared text-only key.
     pub(super) fn key(
         &mut self,
         facts: &LinkFacts,
@@ -427,10 +428,10 @@ impl SpineKeys {
         // it reads itself, so they are gathered on the way up.
         let mut maker = ChainKeyMaker::new(ctx);
         let mut vars = Vec::new();
-        spine[base_index].0.collect_local_variables(&mut vars);
+        spine[base_index].0.collect_scope_paths(&mut vars);
         for index in (0..spine.len()).rev() {
             if index < base_index {
-                push_link_variables(spine[index].0, &mut vars);
+                push_link_paths(spine[index].0, &mut vars);
             }
             keys[index] = maker.key(&facts[index], chains[index], &vars);
         }
@@ -459,58 +460,77 @@ impl SpineKeys {
     }
 }
 
-/// Builds a cache-key discriminator from the resolved types of the local
-/// variables an expression references, so that two textually identical
-/// chains resolve from separate cache entries when their variables hold
-/// different types.
+/// Builds a cache-key discriminator from what the scope holds for the
+/// variables and paths an expression reads, so that two textually identical
+/// chains resolve from separate cache entries when those hold different
+/// types.
 ///
-/// Returns `None` when variable types cannot be resolved cheaply (no
-/// forward-walk scope resolver and no active diagnostic scope snapshot);
-/// the caller then falls back to a per-site key.  Variables that resolve
-/// to nothing contribute an empty type: an unresolvable receiver yields an
-/// empty chain result regardless, so sharing those entries is safe.
-fn scope_type_discriminator(vars: &[String], ctx: &ResolutionCtx<'_>) -> Option<String> {
+/// Returns `None` when the scope cannot be read cheaply (no forward-walk
+/// scope resolver and no diagnostic scope snapshot for the position); the
+/// caller then falls back to a per-site key.  A path the scope holds
+/// nothing for reads as declared, which the types of its prefixes settle,
+/// and an unresolvable receiver yields an empty chain result regardless,
+/// so neither has to be told apart.
+fn scope_type_discriminator(paths: &[String], ctx: &ResolutionCtx<'_>) -> Option<String> {
+    use crate::type_engine::scope_paths::{for_each_held, for_each_prefix};
     use crate::type_engine::variable::forward_walk;
 
-    let scope_active =
-        forward_walk::is_diagnostic_scope_active() && !forward_walk::is_building_scopes();
-    if ctx.scope_var_resolver.is_none() && !scope_active {
-        return None;
+    // Prefixes repeat between paths, and what `for_each_held` finds inside
+    // a path's arguments was collected as a path of its own.
+    let mut held = std::collections::BTreeMap::new();
+    if let Some(scope_resolver) = ctx.scope_var_resolver {
+        for path in paths {
+            for_each_prefix(path, |prefix| {
+                if held.contains_key(prefix) {
+                    return;
+                }
+                let types = scope_resolver(prefix);
+                if !types.is_empty() {
+                    held.insert(prefix.to_string(), type_identity(&types));
+                }
+            });
+        }
+    } else {
+        forward_walk::with_diagnostic_snapshot(ctx.cursor_offset, |scope| {
+            for path in paths {
+                for_each_held(path, scope, |prefix, types| {
+                    if !types.is_empty() && !held.contains_key(prefix) {
+                        held.insert(prefix.to_string(), type_identity(types));
+                    }
+                });
+            }
+        })?;
     }
-
-    let mut names: Vec<&String> = vars.iter().collect();
-    names.sort();
-    names.dedup();
 
     let mut disc = String::new();
-    for name in names {
-        let resolved: Vec<ResolvedType> = if let Some(scope_resolver) = ctx.scope_var_resolver {
-            scope_resolver(name)
-        } else {
-            forward_walk::lookup_diagnostic_scope(name, ctx.cursor_offset).unwrap_or_default()
-        };
-
-        // The class alone does not say what a chain through the variable
-        // resolves to: `Box<User>` and `Box<Post>` are both `Box`, and a
-        // bare `Closure` is the same class as `Closure(): User`.  The type
-        // carries the generic arguments and the callable signature, and the
-        // FQN tells apart two classes the type may spell alike.
-        let mut parts: Vec<String> = resolved
-            .iter()
-            .map(|rt| match &rt.class_info {
-                Some(ci) => format!("{}:{}", ci.fqn(), rt.type_string),
-                None => rt.type_string.to_string(),
-            })
-            .collect();
-        parts.sort();
-        parts.dedup();
-
+    for (path, types) in &held {
         disc.push('|');
-        disc.push_str(name);
+        disc.push_str(path);
         disc.push('=');
-        disc.push_str(&parts.join("&"));
+        disc.push_str(types);
     }
     Some(disc)
+}
+
+/// Spells `types` so that two sets of types read the same only when a chain
+/// through either resolves the same.
+///
+/// The class alone does not say what a chain through a variable resolves
+/// to: `Box<User>` and `Box<Post>` are both `Box`, and a bare `Closure` is
+/// the same class as `Closure(): User`.  The type carries the generic
+/// arguments and the callable signature, and the FQN tells apart two
+/// classes the type may spell alike.
+fn type_identity(types: &[ResolvedType]) -> String {
+    let mut parts: Vec<String> = types
+        .iter()
+        .map(|rt| match &rt.class_info {
+            Some(ci) => format!("{}:{}", ci.fqn(), rt.type_string),
+            None => rt.type_string.to_string(),
+        })
+        .collect();
+    parts.sort();
+    parts.dedup();
+    parts.join("&")
 }
 
 /// Whether a subject expression transitively roots in a variable
