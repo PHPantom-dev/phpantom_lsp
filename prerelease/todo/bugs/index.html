@@ -1198,10 +1198,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1223-an-array-callable-in-a-rebound-closure-is-judged-from-the-class-it-is-written-in" class="md-nav__link">
+  <a href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1223. An array callable in a rebound closure is judged from the class it is written in
+        B1225. Visibility checks in a rebound closure use the class it is written in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1226-array_map-in-a-rebound-closure-reads-this-as-the-class-around-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1226. <code>array_map()</code> in a rebound closure reads <code>$this</code> as the class around it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1227. An array callable on a local variable gives <code>array_map()</code> no element type
       </span>
     </span>
   </a>
@@ -2016,10 +2038,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1223-an-array-callable-in-a-rebound-closure-is-judged-from-the-class-it-is-written-in" class="md-nav__link">
+  <a href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1223. An array callable in a rebound closure is judged from the class it is written in
+        B1225. Visibility checks in a rebound closure use the class it is written in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1226-array_map-in-a-rebound-closure-reads-this-as-the-class-around-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1226. <code>array_map()</code> in a rebound closure reads <code>$this</code> as the class around it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1227. An array callable on a local variable gives <code>array_map()</code> no element type
       </span>
     </span>
   </a>
@@ -2307,26 +2351,77 @@ and the arguments as one array.</p>
 <p>The tag describes what <code>__call()</code> returns for code outside the class.
 Merging virtual members keeps only the real method, where a <code>@property</code> tag
 beside a non-public property is kept as an entry of its own.</p>
-<h3 id="b1223-an-array-callable-in-a-rebound-closure-is-judged-from-the-class-it-is-written-in">B1223. An array callable in a rebound closure is judged from the class it is written in<a class="headerlink" href="#b1223-an-array-callable-in-a-rebound-closure-is-judged-from-the-class-it-is-written-in" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
+<h3 id="b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in">B1225. Visibility checks in a rebound closure use the class it is written in<a class="headerlink" href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Bound {</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    public function __call(string $name, array $args): int { return 1; }</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    private function hidden(): string { return ''; }</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    private int $count = 1;</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    private function hidden(): void {}</span>
 <a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">}</span>
 <a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">class Provider {</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">class Host {</span>
 <a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">    /** @param-closure-this Bound $callback */</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">    private function bind(callable $callback): void {}</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">    public function boot(): void {</span>
-<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="x">        $this-&gt;bind(function () {</span>
-<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a><span class="x">            [$this, 'hidden']();   // int, should be string</span>
-<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a><span class="x">        });</span>
-<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="x">    }</span>
-<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a><span class="x">}</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">    public static function bind(callable $callback): void {}</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">}</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="x">class Provider {</span>
+<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a><span class="x">    private int $own = 1;</span>
+<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a>
+<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="x">    public function boot(Provider $provider): void {</span>
+<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a><span class="x">        Host::bind(function (Bound $other) use ($provider) {</span>
+<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a><span class="x">            $other-&gt;hidden();      // reported, but PHP allows it</span>
+<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a><span class="x">            echo $other-&gt;count;    // reported, but PHP allows it</span>
+<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a><span class="x">            echo $provider-&gt;own;   // not reported, but PHP rejects it</span>
+<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a><span class="x">        });</span>
+<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a><span class="x">    }</span>
+<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a><span class="x">}</span>
 </code></pre></div>
-<p>The closure runs in the scope of <code>Bound</code>, which sees the private method.
-<code>$this-&gt;hidden()</code> in the same closure is right.</p>
+<p>The closure runs in the scope of <code>Bound</code>. <code>inaccessible_member_message()</code>
+and <code>private_member_owner()</code> take the class around the closure instead,
+and only a receiver written <code>$this</code>, <code>self</code> or <code>static</code> is let through.
+What a call returns already uses the bound class
+(<code>find_closure_scope_types()</code>).</p>
+<h3 id="b1226-array_map-in-a-rebound-closure-reads-this-as-the-class-around-it">B1226. <code>array_map()</code> in a rebound closure reads <code>$this</code> as the class around it<a class="headerlink" href="#b1226-array_map-in-a-rebound-closure-reads-this-as-the-class-around-it" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">class Item {}</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">class Bound {</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">    public function item(int $i): Item { return new Item(); }</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">}</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">class Host {</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="x">    /** @param-closure-this Bound $callback */</span>
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="x">    public static function bind(callable $callback): void {}</span>
+<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="x">}</span>
+<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a>
+<a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a><span class="x">class Other {}</span>
+<a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a>
+<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="x">class Provider {</span>
+<a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a><span class="x">    public function __call(string $name, array $args): Other { return new Other(); }</span>
+<a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a>
+<a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a><span class="x">    public function boot(): void {</span>
+<a id="__codelineno-14-18" name="__codelineno-14-18" href="#__codelineno-14-18"></a><span class="x">        Host::bind(function () {</span>
+<a id="__codelineno-14-19" name="__codelineno-14-19" href="#__codelineno-14-19"></a><span class="x">            $a = array_map([$this, 'item'], [1]);           // Other, should be Item</span>
+<a id="__codelineno-14-20" name="__codelineno-14-20" href="#__codelineno-14-20"></a><span class="x">            $b = array_map(fn ($i) =&gt; $this-&gt;item($i), [1]); // Other, should be Item</span>
+<a id="__codelineno-14-21" name="__codelineno-14-21" href="#__codelineno-14-21"></a><span class="x">        });</span>
+<a id="__codelineno-14-22" name="__codelineno-14-22" href="#__codelineno-14-22"></a><span class="x">    }</span>
+<a id="__codelineno-14-23" name="__codelineno-14-23" href="#__codelineno-14-23"></a><span class="x">}</span>
+</code></pre></div>
+<p>The callback's <code>$this</code> is looked up on <code>Provider</code>, not on what the closure
+is bound to, when the elements <code>$a</code> and <code>$b</code> hold are read.</p>
+<h3 id="b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type">B1227. An array callable on a local variable gives <code>array_map()</code> no element type<a class="headerlink" href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">class Item {}</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">class Maker {</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">    public function item(int $i): Item { return new Item(); }</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">}</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">function f(Maker $maker): void {</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">    $items = array_map([$maker, 'item'], [1]);</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">    $items[0]-&gt;missing();   // not reported: the element has no type</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>[$this, 'item']</code> and <code>fn ($i) =&gt; $maker-&gt;item($i)</code> both give <code>Item</code>.</p>
 
 
 
