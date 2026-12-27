@@ -949,3 +949,33 @@ async fn a_guard_clause_on_an_iterable_leaves_the_traversable_half() {
         names
     );
 }
+
+// ── Static properties ───────────────────────────────────────────────────
+
+/// `self::$s->` completes what the property was checked or written to hold
+/// at the cursor, not everything its declaration allows.
+#[tokio::test]
+async fn static_property_completes_its_narrowed_type() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///static_property_narrowing.php").unwrap();
+    let text = "<?php
+class A { public function onA(): void {} }
+class B { public function onB(): void {} }
+class K {
+    public static A|B $s;
+    public function checked(): void {
+        if (self::$s instanceof A) {
+            self::$s->
+        }
+    }
+    public function written(): void {
+        self::$s = new B();
+        self::$s->
+    }
+}
+";
+    let checked = complete_at(&backend, &uri, text, 7, 22).await;
+    assert_eq!(method_names(&checked), ["onA"]);
+    let written = complete_at(&backend, &uri, text, 12, 18).await;
+    assert_eq!(method_names(&written), ["onB"]);
+}

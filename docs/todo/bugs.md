@@ -37,28 +37,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1196. A static property's narrowed or assigned type is ignored when its members are accessed
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-final class K {
-    public static A|B $s;
-    public function run(): void {
-        self::$s = new A();
-        self::$s->b(); // not reported: `A` has no `b()`
-    }
-}
-```
-
-An `if (self::$s instanceof A)` around the access changes nothing either.
-The forward walker keys static properties (`self::$s`), but
-`resolve_target_classes` in `src/type_engine/resolver/mod.rs` answers a
-`SubjectExpr::StaticAccess` from the declared type without asking the scope:
-`LinkFacts::of_base()` in `chain_keys.rs` does not count one as narrowable.
-Once it does, `scope_entries()` in `src/diagnostics/subject_cache.rs` has to
-look static property keys up too, or accesses around a write share a result.
-
 ### B1197. A call keeps the type of its first use when a property passed to it is reassigned
 
 **Impact: Low · Complexity: Medium**
@@ -82,9 +60,45 @@ arguments name, but `collect_text_local_variables()` in
 so `ChainKeyMaker::key()` shares the entry across the whole class. The
 discriminator has to include the paths the arguments read.
 
+### B1198. A class name or closure held in a static property loses its type when used
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @var class-string<Post> */
+public static string $cls = Post::class;
+/** @var \Closure(): A */
+public static \Closure $make;
+
+self::$cls::nope();       // not reported: `Post` has no `nope()`
+(self::$make)()->b();     // not reported: `A` has no `b()`
+```
+
+Both are reported with an instance property in place of the static one.
+`resolve_property_chain_subject()` in `src/type_engine/resolver/mod.rs`
+unwraps a `class-string<T>` read before `::`, and
+`resolve_static_access_subject()` does not. The call of the closure needs
+the same look at what an invoked `SubjectExpr::StaticAccess` holds.
+
 ## Array types
 
-No outstanding items.
+### B1199. An element of a property reads as declared after the property is assigned an array
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @var array<A|B> */
+public array $rows = [];
+
+$this->rows = [new A()];
+$this->rows[0]->b(); // not reported: `A` has no `b()`
+```
+
+With a local variable the last line is reported. A static property behaves
+like the instance one. `resolve_array_access_subject()` in
+`src/type_engine/resolver/array_access_subject.rs` asks the scope for the
+element's own key and then walks the brackets through the property's declared
+type, without asking the scope what the property itself holds.
 
 ## Enums
 

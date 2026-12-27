@@ -407,6 +407,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Writes made out of view no longer leave a checked value in place.** What a closure writes through a by-reference capture, including before it throws, and what `$a['foo'] = null` does to `$a[$k]`, now reaches the code that reads it afterwards. A closure that runs later reads a captured object's properties as declared, and a variable bound to something else by reference no longer takes the writes of a closure that captured it earlier.
 - **A parent class reaches its private members on a subclass.** After `if ($this instanceof RedirectResponse)` in the parent class, the parent's private `$this->redirectUrl` is no longer reported as an unknown member and keeps its type, also where the subclass has a member of the same name. Private methods and static properties work the same way, and hover, completion and navigation agree. Contributed by @1RB. Reported by @devnix.
 - **A reassigned property is checked against its new type.** After `$this->v = new A();`, an unknown member on `$this->v` is now reported also when the same access was made earlier in the method. The same goes for a call such as `pick($x)` once `$x` is reassigned.
+- **Static properties keep their narrowed type.** After `self::$repo = new Repo();` or inside `if (self::$repo instanceof Repo)`, completion, hover, navigation and diagnostics on `self::$repo->` now use `Repo` rather than the declared type.
 
 #### Generics and templates
 

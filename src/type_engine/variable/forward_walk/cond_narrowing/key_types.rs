@@ -86,7 +86,20 @@ fn resolve_static_property_key_type(
     // instead would miss a class the index does not carry — the document
     // being edited is exactly that case.
     if matches!(class_key, "self" | "static") {
-        return static_property_hint_of(ctx.current_class, prop_name, ctx);
+        let own = static_property_hint_of(ctx.current_class, prop_name, ctx);
+        if !own.is_empty() {
+            return own;
+        }
+        // A trait reads the properties of the class using it, and a closure
+        // those of the class it is bound to.
+        return crate::type_engine::resolver::resolve_static_owner_classes(
+            class_key,
+            &ctx.as_resolution_ctx(),
+        )
+        .iter()
+        .map(|owner| static_property_hint_of(owner, prop_name, ctx))
+        .find(|resolved| !resolved.is_empty())
+        .unwrap_or_default();
     }
 
     let class_name = match class_key {

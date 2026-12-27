@@ -58,6 +58,7 @@ impl LinkFacts {
         // A bare name before `->` is a global constant, which a check
         // narrows; before `::` it is a class.
         let narrowable = is_narrowable_call(base)
+            || base.is_static_property()
             || (access == AccessKind::Arrow && matches!(base, SubjectExpr::ClassName(_)));
         LinkFacts {
             reaches_base: true,
@@ -115,10 +116,10 @@ impl LinkFacts {
 impl LinkCaching {
     fn of(node: &SubjectExpr, narrowable: bool, below_path_rooted: bool) -> Self {
         let shared = match node {
-            SubjectExpr::CallExpr { .. } => !narrowable,
-            SubjectExpr::MethodCall { .. }
-            | SubjectExpr::StaticMethodCall { .. }
-            | SubjectExpr::StaticAccess { .. } => true,
+            // A static property is narrowed and written like any other; a
+            // class constant or an enum case never is.
+            SubjectExpr::CallExpr { .. } | SubjectExpr::StaticAccess { .. } => !narrowable,
+            SubjectExpr::MethodCall { .. } | SubjectExpr::StaticMethodCall { .. } => true,
             // PropertyChain is only shared when its base does NOT root in
             // a variable — e.g. `$this->method()->prop` (rooted in a call).
             SubjectExpr::PropertyChain { .. } => !below_path_rooted,
@@ -128,7 +129,9 @@ impl LinkCaching {
             LinkCaching::Shared
         } else if matches!(
             node,
-            SubjectExpr::CallExpr { .. } | SubjectExpr::PropertyChain { .. }
+            SubjectExpr::CallExpr { .. }
+                | SubjectExpr::PropertyChain { .. }
+                | SubjectExpr::StaticAccess { .. }
         ) {
             LinkCaching::Positional
         } else {
@@ -386,9 +389,11 @@ impl SpineKeys {
     /// prefixes of the same chain, and would otherwise resolve each of them
     /// again.
     ///
-    /// Static accesses and calls that carry arguments are safe to share
-    /// across positions: their return types are deterministic (method
-    /// signatures don't change based on narrowing context).
+    /// The same goes for a static property and a chain rooted in one.
+    ///
+    /// Class constants, static calls and calls that carry arguments are
+    /// safe to share across positions: their types are deterministic
+    /// (method signatures don't change based on narrowing context).
     fn cache_keys(
         spine: &[(&SubjectExpr, AccessKind)],
         text: &str,
@@ -510,8 +515,8 @@ fn scope_type_discriminator(vars: &[String], ctx: &ResolutionCtx<'_>) -> Option<
 
 /// Whether a subject expression transitively roots in a variable
 /// (`$var`, `$this`, `self`, `static`, or `parent`), possibly through
-/// array accesses or nested property chains, or in a global constant, whose
-/// properties are narrowed the same way.
+/// array accesses or nested property chains, or in a static property or a
+/// global constant, whose properties are narrowed the same way.
 ///
 /// Such expressions are subject to `instanceof`/`assert` narrowing that
 /// changes their resolved type at different positions in the same method
@@ -532,7 +537,7 @@ fn base_roots_in_variable(expr: &SubjectExpr) -> bool {
             | SubjectExpr::ClassName(_) => return true,
             SubjectExpr::NewExpr { class_name } => return class_name.starts_with('$'),
             SubjectExpr::PropertyChain { base, .. } | SubjectExpr::ArrayAccess { base, .. } => base,
-            _ => return false,
+            _ => return node.is_static_property(),
         };
     }
 }

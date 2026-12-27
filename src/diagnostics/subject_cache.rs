@@ -105,6 +105,7 @@ pub(crate) struct SubjectCacheKey {
 /// A path is looked up under each of its prefixes, since a write to
 /// `$this->order` changes what `$this->order->customer` reads.  Variables
 /// in arguments and indices count too: `pick($x)` may return what `$x` is.
+/// A static property is read under its class, as `self::$order`.
 fn scope_entries(subject: &str, scope: &Locals) -> Vec<usize> {
     let bytes = subject.as_bytes();
     let mut entries = Vec::new();
@@ -121,7 +122,7 @@ fn scope_entries(subject: &str, scope: &Locals) -> Vec<usize> {
         }
         key.clear();
         ends.clear();
-        key.push_str(&subject[start..name_end]);
+        key.push_str(&subject[static_class_start(subject, start)..name_end]);
         ends.push(key.len());
         // Every access of a fluent chain asks about all the links before
         // it, so reading the chain out each time would cost the square of
@@ -154,6 +155,20 @@ fn scope_entries(subject: &str, scope: &Locals) -> Vec<usize> {
     }
     entries.sort_unstable();
     entries
+}
+
+/// Where the class of the static property whose `$` is at `dollar` starts
+/// (`Foo` in `Foo::$bar`), or `dollar` itself for a variable.
+fn static_class_start(subject: &str, dollar: usize) -> usize {
+    let Some(class) = subject[..dollar].strip_suffix("::") else {
+        return dollar;
+    };
+    class
+        .bytes()
+        .rposition(|b| {
+            !(b.is_ascii_alphanumeric() || matches!(b, b'_' | b'\\' | b'$') || b >= 0x80)
+        })
+        .map_or(0, |before| before + 1)
 }
 
 /// Append the property, call, or index at `at` to `key`, spelled the way

@@ -19283,3 +19283,100 @@ final class K {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// A member of a static property is looked up on what the property was
+/// checked or written to hold there, and on its declared type again once a
+/// call may have written it.
+#[tokio::test]
+async fn static_property_is_checked_against_its_narrowed_type() {
+    let backend = create_test_backend();
+    let uri = "file:///static_property.php";
+    let text = r#"<?php
+final class A { public A|B $v; public function a(): void {} }
+final class B { public A|B $v; public function b(): void {} }
+class Maker {
+    public function make(int $i): self { return $this; }
+    public function get(): A|B { return new A(); }
+    public function end(): void {}
+}
+class Other extends Maker { public function make(int $i): A { return new A(); } }
+final class K {
+    public static A|B $s;
+    public static Maker $m;
+    public static ?K $instance = null;
+    public static function swap(): void { self::$s = new B(); }
+    public function written(): void {
+        self::$s->b();
+        self::$s = new A();
+        self::$s->b(); // reported
+        self::$s->a();
+        self::swap();
+        self::$s->b();
+    }
+    public function checked(): void {
+        if (self::$s instanceof A) {
+            self::$s->b(); // reported
+        } else {
+            self::$s->b();
+            self::$s->a(); // reported
+        }
+        self::$s->b();
+    }
+    public function named(): void {
+        K::$s->b();
+        K::$s = new A();
+        K::$s->b(); // reported
+        \K::$s->b();
+        \K::$s = new A();
+        \K::$s->b(); // reported
+        static::$s->b();
+        static::$s = new A();
+        static::$s->b(); // reported
+    }
+    public function through(): void {
+        self::$s->v->b();
+        self::$s->v = new A();
+        self::$s->v->b(); // reported
+        self::$m->get()->b();
+        if (self::$m->get() instanceof A) {
+            self::$m->get()->b(); // reported
+        }
+    }
+    public function chained(): void {
+        self::$m->make(1)->end();
+        self::$m = new Other();
+        self::$m->make(1)->a();
+        self::$m->make(1)->end(); // reported
+    }
+    public static function singleton(): void {
+        if (self::$instance === null) {
+            self::$instance = new self();
+        }
+        self::$instance->written();
+        self::$instance->missing(); // reported
+    }
+}
+trait UsesHostProperty {
+    public function read(): void {
+        if (self::$host !== null) {
+            self::$host->a();
+            self::$host->b(); // reported
+        }
+    }
+}
+class Host { use UsesHostProperty; public static ?A $host = null; }
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    // What `swap()` writes is read from the open file.
+    crate::common::open_php_str(&backend, uri, text).await;
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

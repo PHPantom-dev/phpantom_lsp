@@ -436,9 +436,15 @@ impl SubjectExpr {
         }
     }
 
+    /// Whether this is a static property (`Foo::$prop`) rather than a class
+    /// constant or an enum case, which the same variant holds.
+    pub fn is_static_property(&self) -> bool {
+        matches!(self, SubjectExpr::StaticAccess { member, .. } if member.starts_with('$'))
+    }
+
     /// Whether the base of a scope key path is a variable, `$this`, one of
-    /// the class keywords, or a global constant — the roots the forward
-    /// walker tracks.
+    /// the class keywords, a static property, or a global constant — the
+    /// roots the forward walker tracks.
     ///
     /// Walks the same links [`Self::scope_key_base`] does, so a receiver
     /// reached through calls and element accesses (`$e->getExpr()`,
@@ -454,7 +460,8 @@ impl SubjectExpr {
                     | SubjectExpr::Parent
                     | SubjectExpr::Variable(_)
                     | SubjectExpr::ClassName(_)
-            ) {
+            ) || node.is_static_property()
+            {
                 return true;
             }
             match node.scope_key_base() {
