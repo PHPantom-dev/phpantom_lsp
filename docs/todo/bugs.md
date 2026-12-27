@@ -21,7 +21,21 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-No outstanding items.
+### B1202. A very long chain that mixes calls and property reads overflows the stack
+
+**Impact: Low · Complexity: Medium**
+
+```php
+$out = $start->self()->me->self()->me /* … 1,000 times … */;
+```
+
+`resolve_method_chain` in
+`src/type_engine/variable/rhs_resolution/method_chain.rs` flattens only the
+calls of a chain. A property read between two calls goes back through
+`resolve_rhs_expression` (`PropertyReceiver::of` in `property_access.rs`),
+so the stack grows with every property read and a debug build of `analyze`
+aborts on a chain with 1,000 of them (400 is fine). The fold has to carry
+the receiver through property links as it does through calls.
 
 ## Type comparison
 
@@ -37,27 +51,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1200. A property read after a call keeps the type of its first use when the call's receiver is reassigned
-
-**Impact: Low · Complexity: Medium**
-
-```php
-final class A { public A $self; public function mk(): A { return $this; } }
-final class B { public B $self; public function mk(): B { return $this; }
-                public function b(): void {} }
-
-$this->v = new B();
-$this->v->mk()->self->b();
-$this->v = new A();
-$this->v->mk()->self->b(); // not reported: `A` has no `b()`
-```
-
-`LinkCaching::of()` in `src/type_engine/resolver/chain_keys.rs` shares a
-property link across positions when there is a call below it, but the paths
-it is keyed by only cover arguments and a bare variable at the base, not the
-property path the receiver starts with (`$this->v`, `$x->v`) or a call in it
-that a check narrowed. Those paths have to be part of the key too, without
-costing the length of the chain at every link.
+No outstanding items.
 
 ## Array types
 

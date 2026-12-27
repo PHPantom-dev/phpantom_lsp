@@ -19762,3 +19762,92 @@ class Child extends K {
     let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
     assert_eq!(lines, expected, "{diags:#?}");
 }
+
+/// A property read after a call is checked against what the call's receiver
+/// holds there, and against what a check left the call itself holding, not
+/// against the first read written the same way.
+#[test]
+fn property_after_a_call_on_a_reassigned_receiver_uses_its_new_type() {
+    let backend = create_test_backend();
+    let uri = "file:///reassigned_receiver_before_call.php";
+    let text = r#"<?php
+class A {
+    public A $self;
+    public function mk(): A { return $this; }
+    public function get(int $i): A { return $this; }
+}
+class B {
+    public B $self;
+    public function mk(): B { return $this; }
+    public function get(int $i): B { return $this; }
+    public function b(): void {}
+}
+final class K {
+    public A|B $v;
+    public static A|B $s;
+    /** @var array<int, A|B> */
+    public array $rows;
+    public function find(int $i): A|B { return $this->v; }
+    public function own(): void {
+        $this->v = new B();
+        $this->v->mk()->self->b();
+        $this->v->get(1)->self->b();
+        $this->v->get(1)->mk()->b();
+        $this->v = new A();
+        $this->v->mk()->self->b(); // reported
+        $this->v->get(1)->self->b(); // reported
+        $this->v->get(1)->mk()->b(); // reported
+    }
+    public function again(): void {
+        $this->v = new B();
+        $this->v->mk()->self->b();
+        $this->v->get(1)->self->b();
+        $this->v->get(1)->mk()->b();
+    }
+    public function other(K $x): void {
+        $x->v = new B();
+        $x->v->mk()->self->b();
+        $x->v = new A();
+        $x->v->mk()->self->b(); // reported
+    }
+    public function fixed(): void {
+        self::$s = new B();
+        self::$s->mk()->self->b();
+        self::$s = new A();
+        self::$s->mk()->self->b(); // reported
+    }
+    public function element(): void {
+        $this->rows[0] = new B();
+        $this->rows[0]->mk()->self->b();
+        $this->rows[0] = new A();
+        $this->rows[0]->mk()->self->b(); // reported
+    }
+    public function elementOfReassigned(): void {
+        $this->rows = [new B()];
+        $this->rows[0]->mk()->self->b();
+        $this->rows = [new A()];
+        $this->rows[0]->mk()->self->b(); // reported
+    }
+    public function checkedCall(): void {
+        if ($this->find(1) instanceof B) {
+            $this->find(1)->self->b();
+            $this->find(1)->mk()->b();
+        } else {
+            $this->find(1)->self->b(); // reported
+            $this->find(1)->mk()->b(); // reported
+        }
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

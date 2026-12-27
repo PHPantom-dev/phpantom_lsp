@@ -30,6 +30,9 @@ pub(super) struct LinkFacts {
     reaches_base: bool,
     /// Whether the forward walker can hold a narrowed type for it.
     narrowable: bool,
+    /// Whether the forward walker can hold a narrowed type for it or for
+    /// any link below it, so that what it resolves to depends on the scope.
+    reads_scope: bool,
     /// Whether it roots in a variable through the links its scope key
     /// descends (`scope_key_roots_in_variable`).
     key_rooted: bool,
@@ -63,6 +66,7 @@ impl LinkFacts {
         LinkFacts {
             reaches_base: true,
             narrowable,
+            reads_scope: narrowable,
             key_rooted: base.scope_key_roots_in_variable(),
             path_rooted: base_roots_in_variable(base),
             // The spine descends through every property chain, so the base
@@ -88,6 +92,7 @@ impl LinkFacts {
         LinkFacts {
             reaches_base: descends && below.reaches_base,
             narrowable,
+            reads_scope: narrowable || below.reads_scope,
             key_rooted: descends && below.key_rooted,
             path_rooted: is_property && below.path_rooted,
             caching: LinkCaching::of(link, narrowable, below.path_rooted),
@@ -191,6 +196,17 @@ pub(super) fn push_link_paths(link: &SubjectExpr, vars: &mut Vec<String>) {
     }
 }
 
+/// Append the variables and paths the base of a spine reads.
+///
+/// An element's own path counts (`$this->rows["0"]`), as the links the spine
+/// descends through start above it.
+pub(super) fn push_base_paths(base: &SubjectExpr, vars: &mut Vec<String>) {
+    base.collect_scope_paths(vars);
+    if matches!(base, SubjectExpr::ArrayAccess { .. }) {
+        crate::type_engine::scope_paths::collect_paths(&subject_scope_key(base), vars);
+    }
+}
+
 /// Builds the chain cache keys of the links of one subject resolved at one
 /// position: what the position decides of a key, worked out once and
 /// shared by every link.
@@ -204,10 +220,20 @@ pub(super) struct ChainKeyMaker<'c, 'a> {
     /// each one's those of the link below it and maybe more, so two that
     /// read as many read the same ones.
     discriminator: Option<(usize, Option<std::rc::Rc<str>>)>,
+    /// The scope key of the outermost link, and where the base ends in it.
+    path: &'c str,
+    base_end: usize,
+    /// What the scope holds for the prefixes of `path`, by where each ends,
+    /// shortest first; the inner `None` when the scope cannot be read.
+    /// Looked up once for the whole spine, as doing so per link would cost
+    /// the length of the chain at every link.
+    held_links: Option<Option<Vec<(usize, String)>>>,
 }
 
 impl<'c, 'a> ChainKeyMaker<'c, 'a> {
-    pub(super) fn new(ctx: &'c ResolutionCtx<'a>) -> Self {
+    /// `path` is the scope key of the outermost link that will be asked
+    /// about, whose base ends at `base_end`.
+    pub(super) fn new(ctx: &'c ResolutionCtx<'a>, path: &'c str, base_end: usize) -> Self {
         ChainKeyMaker {
             ctx,
             // The same subject text can mean different classes in
@@ -227,13 +253,17 @@ impl<'c, 'a> ChainKeyMaker<'c, 'a> {
             positional_allowed: positional_caching_allowed(ctx),
             names: None,
             discriminator: None,
+            path,
+            base_end,
+            held_links: None,
         }
     }
 
     /// The key of a link with the facts `facts`, numbered `chain` by
     /// [`ChainCache::intern`](super::context::ChainCache::intern), that
-    /// reads the variables and paths `vars`; `None` when the link must not
-    /// be cached.  Every link asked about must belong to the same spine.
+    /// reads the variables and paths `vars` and ends `len` bytes after the
+    /// base; `None` when the link must not be cached.  Every link asked
+    /// about must belong to the same spine.
     ///
     /// A chain that references a variable (as receiver or as a call
     /// argument) or passes a property on can resolve to different types at
@@ -248,11 +278,16 @@ impl<'c, 'a> ChainKeyMaker<'c, 'a> {
     /// get distinct entries.  When the variables can't be resolved cheaply
     /// (no active scope), it falls back to a per-site key so nothing leaks.
     /// Chains that read none keep the shared text-only key.
+    ///
+    /// What the scope holds for the receiver counts the same way:
+    /// `$this->v->make()->owner` follows a write to `$this->v` and a check
+    /// on `$this->v->make()`.
     pub(super) fn key(
         &mut self,
         facts: &LinkFacts,
         chain: u32,
         vars: &[String],
+        len: usize,
     ) -> Option<ChainKey> {
         let shared = facts.cacheable(self.positional_allowed)?;
         let ctx = self.ctx;
@@ -263,21 +298,9 @@ impl<'c, 'a> ChainKeyMaker<'c, 'a> {
                 Some(floor) => ChainSite::Scope(floor),
                 None => ChainSite::At(ctx.cursor_offset),
             }
-        } else if vars.is_empty() {
-            ChainSite::Anywhere
         } else {
-            let disc = match &self.discriminator {
-                Some((len, disc)) if *len == vars.len() => disc.clone(),
-                _ => {
-                    let disc = scope_type_discriminator(vars, ctx).map(std::rc::Rc::from);
-                    self.discriminator = Some((vars.len(), disc.clone()));
-                    disc
-                }
-            };
-            match disc {
-                Some(disc) => ChainSite::Typed(disc),
-                None => ChainSite::At(ctx.cursor_offset),
-            }
+            self.shared_site(facts, vars, len)
+                .unwrap_or(ChainSite::At(ctx.cursor_offset))
         };
         // Within one file the same text still means different things where
         // its names are read differently: `self::make()` in two classes,
@@ -291,6 +314,94 @@ impl<'c, 'a> ChainKeyMaker<'c, 'a> {
             site,
         })
     }
+
+    /// The occurrences a link shared across positions shares its entry
+    /// with, or `None` when it depends on a scope that cannot be read.
+    fn shared_site(&mut self, facts: &LinkFacts, vars: &[String], len: usize) -> Option<ChainSite> {
+        let vars_disc = if vars.is_empty() {
+            None
+        } else {
+            let disc = match &self.discriminator {
+                Some((count, disc)) if *count == vars.len() => disc.clone(),
+                _ => {
+                    let disc = scope_type_discriminator(vars, self.ctx).map(std::rc::Rc::from);
+                    self.discriminator = Some((vars.len(), disc.clone()));
+                    disc
+                }
+            };
+            Some(disc?)
+        };
+
+        let held = if facts.reads_scope {
+            let (path, base_end, ctx) = (self.path, self.base_end, self.ctx);
+            let held = self
+                .held_links
+                .get_or_insert_with(|| held_links(path, base_end, ctx))
+                .as_ref()?;
+            &held[..held.partition_point(|(end, _)| *end <= base_end + len)]
+        } else {
+            &[]
+        };
+        if held.is_empty() {
+            return Some(vars_disc.map_or(ChainSite::Anywhere, ChainSite::Typed));
+        }
+
+        let mut disc = vars_disc.as_deref().unwrap_or_default().to_string();
+        for (end, types) in held {
+            // The chain's text is part of the key, so where a prefix ends
+            // names it.
+            disc.push_str("|@");
+            disc.push_str(&end.to_string());
+            disc.push('=');
+            disc.push_str(types);
+        }
+        Some(ChainSite::Typed(disc.into()))
+    }
+}
+
+/// What the scope holds for each prefix of the chain `path` from its base
+/// outward, by where the prefix ends.  `None` when the scope cannot be read
+/// cheaply (see [`scope_type_discriminator`]).
+fn held_links(
+    path: &str,
+    base_end: usize,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<(usize, String)>> {
+    use crate::type_engine::scope_paths::link_ends;
+    use crate::type_engine::variable::forward_walk;
+
+    let mut held = Vec::new();
+    if let Some(scope_resolver) = ctx.scope_var_resolver {
+        for end in link_ends(path, base_end) {
+            let types = scope_resolver(&path[..end]);
+            if !types.is_empty() {
+                held.push((end, type_identity(&types)));
+            }
+        }
+        return Some(held);
+    }
+    forward_walk::with_diagnostic_snapshot(ctx.cursor_offset, |scope| {
+        // A diagnostic pass asks about every link of a fluent chain, so the
+        // chain is read no further than the longest path the scope holds.
+        let mut longest = None;
+        for (index, end) in link_ends(path, base_end).enumerate() {
+            if let Some(types) = scope.get_named(&path[..end])
+                && !types.is_empty()
+            {
+                held.push((end, type_identity(types)));
+            }
+            if index >= scope.compound_len() {
+                let longest = *longest.get_or_insert_with(|| {
+                    let lengths = scope.compound_keys().map(|key| key.len());
+                    lengths.max().unwrap_or(0)
+                });
+                if end >= longest {
+                    break;
+                }
+            }
+        }
+        held
+    })
 }
 
 /// The keys each link of a receiver spine is looked up under: its chain
@@ -362,7 +473,7 @@ impl SpineKeys {
         }
 
         if any_cached {
-            keys.cache_keys = Self::cache_keys(spine, &keys.text, &keys.ends, &keys.facts, ctx);
+            keys.cache_keys = keys.cache_keys(spine, ctx);
         }
         keys
     }
@@ -396,13 +507,15 @@ impl SpineKeys {
     /// safe to share across positions: their types are deterministic
     /// (method signatures don't change based on narrowing context).
     fn cache_keys(
+        &self,
         spine: &[(&SubjectExpr, AccessKind)],
-        text: &str,
-        ends: &[usize],
-        facts: &[LinkFacts],
         ctx: &ResolutionCtx<'_>,
     ) -> Vec<Option<ChainKey>> {
+        let SpineKeys {
+            text, ends, facts, ..
+        } = self;
         let base_index = spine.len() - 1;
+        let base_end = ends[base_index];
         let mut keys = vec![None; spine.len()];
 
         // Each link is numbered from the link below it, so the whole spine
@@ -426,14 +539,16 @@ impl SpineKeys {
 
         // A link's variables are those of the link below it plus the ones
         // it reads itself, so they are gathered on the way up.
-        let mut maker = ChainKeyMaker::new(ctx);
+        let path = self.rebased.as_deref().unwrap_or(text);
+        let path_base_end = path.len() - (text.len() - base_end);
+        let mut maker = ChainKeyMaker::new(ctx, path, path_base_end);
         let mut vars = Vec::new();
-        spine[base_index].0.collect_scope_paths(&mut vars);
+        push_base_paths(spine[base_index].0, &mut vars);
         for index in (0..spine.len()).rev() {
             if index < base_index {
                 push_link_paths(spine[index].0, &mut vars);
             }
-            keys[index] = maker.key(&facts[index], chains[index], &vars);
+            keys[index] = maker.key(&facts[index], chains[index], &vars, ends[index] - base_end);
         }
         keys
     }

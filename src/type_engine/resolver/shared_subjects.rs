@@ -22,8 +22,8 @@ use crate::types::*;
 
 use super::ResolutionCtx;
 use super::chain_keys::{
-    ChainKeyMaker, LinkFacts, lookup_chain_cache, lookup_scope_for_subject, push_link_paths,
-    push_link_text, subject_scope_key,
+    ChainKeyMaker, LinkFacts, lookup_chain_cache, lookup_scope_for_subject, push_base_paths,
+    push_link_paths, push_link_text, subject_scope_key,
 };
 use super::context::CHAIN_CACHE;
 
@@ -149,8 +149,11 @@ struct SubjectKeys {
     /// The subject's text as numbered by
     /// [`ChainCache::intern`](super::context::ChainCache::intern).
     chain: u32,
-    /// The variables and paths the subject reads (see
-    /// [`SubjectExpr::collect_scope_paths`]), sorted and without repeats.
+    /// The length of the text of the base the subject's links start from.
+    base_len: u32,
+    /// The variables and paths the subject reads beyond the links of its
+    /// own path (see [`push_base_paths`] and [`push_link_paths`]), sorted
+    /// and without repeats.
     vars: Rc<[String]>,
     /// Whether the subject and every link below it are written exactly as
     /// the chain cache and the scope spell them, each one's text starting
@@ -247,7 +250,7 @@ fn base_keys(text: &str, expr: &SubjectExpr) -> SubjectKeys {
     let rendered = expr.to_subject_text();
     let chain = intern(None, &rendered);
     let mut vars = Vec::new();
-    expr.collect_scope_paths(&mut vars);
+    push_base_paths(expr, &mut vars);
     vars.sort();
     vars.dedup();
     SubjectKeys {
@@ -255,6 +258,7 @@ fn base_keys(text: &str, expr: &SubjectExpr) -> SubjectKeys {
         // and these facts are not read for it, whatever it is followed by.
         facts: LinkFacts::of_base(expr, AccessKind::DoubleColon),
         chain,
+        base_len: text.len() as u32,
         vars: vars.into(),
         verbatim: rendered == text && subject_scope_key(expr) == rendered,
     }
@@ -292,6 +296,7 @@ fn link_keys(
     Some(SubjectKeys {
         facts: LinkFacts::of_link(expr, &below_keys.facts),
         chain,
+        base_len: below_keys.base_len,
         vars,
         verbatim,
     })
@@ -343,15 +348,16 @@ pub(super) fn resolve_held_subject(
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let subject = shared_subject(text)?;
-    if !subject.keys.as_ref().is_some_and(|keys| keys.verbatim) {
+    let Some(outer_keys) = subject.keys.as_ref().filter(|keys| keys.verbatim) else {
         return Some(super::resolve_target_classes_expr(
             &subject.expr,
             access_kind,
             ctx,
         ));
-    }
+    };
 
-    let mut maker = ChainKeyMaker::new(ctx);
+    let base_len = outer_keys.base_len as usize;
+    let mut maker = ChainKeyMaker::new(ctx, text, base_len);
     let mut pending = Vec::new();
     let mut receiver = None;
     let mut link = subject.as_ref();
@@ -361,7 +367,12 @@ pub(super) fn resolve_held_subject(
             .keys
             .as_ref()
             .expect("every link below a verbatim subject is keyed");
-        let cache_key = maker.key(&keys.facts, keys.chain, &keys.vars);
+        let cache_key = maker.key(
+            &keys.facts,
+            keys.chain,
+            &keys.vars,
+            link.len as usize - base_len,
+        );
         // A verbatim link's scope key is its text, which starts where the
         // subject's does.
         let hit = cache_key.as_ref().and_then(lookup_chain_cache).or_else(|| {

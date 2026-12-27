@@ -88,6 +88,17 @@ pub(crate) fn for_each_prefix(path: &str, mut visit: impl FnMut(&str)) {
     }
 }
 
+/// Where each prefix of the chain `path` ends, from its base, which ends at
+/// `base_end`, outward.  The base need not be a variable: a check on
+/// `make()->owner` is held too.
+pub(crate) fn link_ends(path: &str, base_end: usize) -> impl Iterator<Item = usize> + '_ {
+    let mut scratch = String::new();
+    std::iter::successors(Some(base_end), move |&at| {
+        scratch.clear();
+        push_link(path, at, &mut scratch)
+    })
+}
+
 /// Visit where each variable in `text` starts and where its name ends.  A
 /// static property starts at its class (`self::$repo`).
 fn for_each_variable(text: &str, mut visit: impl FnMut(usize, usize)) {
@@ -210,6 +221,23 @@ mod tests {
             for_each_prefix(path, |prefix| prefixes.push(prefix.to_string()));
             assert_eq!(prefixes, expected);
         }
+    }
+
+    #[test]
+    fn a_chain_ends_at_its_base_and_each_link_after_it() {
+        let path = "make()->owner->get($x)";
+        let prefixes: Vec<&str> = link_ends(path, "make()".len())
+            .map(|end| &path[..end])
+            .collect();
+        assert_eq!(
+            prefixes,
+            [
+                "make()",
+                "make()->owner",
+                "make()->owner->get",
+                "make()->owner->get($x)"
+            ]
+        );
     }
 
     #[test]
