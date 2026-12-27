@@ -107,6 +107,9 @@ impl KeptMembers {
         if write.assigned || write.appended {
             return false;
         }
+        if writes.writes_through(receiver, prop, key) {
+            return false;
+        }
         if write.reached {
             return tail.is_empty();
         }

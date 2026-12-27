@@ -304,30 +304,6 @@ ten minutes. Its `closeHTMLTagHandler()` alone went from 1.4 s to 23 s with
 that commit. 1.1.0 (release build) does not finish the whole file within 85 s
 either, so check the whole file after the fix, not only the method.
 
-### B1213. A nested property written by a called method keeps its old value
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-final class Persister {
-    public function __construct(public Ctx $ctx) {}
-    private function alias(): string { $this->ctx->leaf->n = 1; return 'x'; }
-
-    public function build(): void {
-        $this->ctx->leaf->n = 2;
-        $this->alias();
-        $this->ctx->leaf->n;   // 2, should be int
-    }
-}
-```
-
-It happens only when the called method returns a value: with `: void` the
-write is seen, and so is a write to a property of `$this` itself. It is the
-same for a call on another object (`$r->a2()`), and in the branch of an
-`if` whose condition is the call. The stale literal then makes a correct
-comparison or argument look wrong. Marked in
-`tests/psalm_assertions/method_call.php`.
-
 ### B1214. A `?->` call on a property of a nullable object loses the `null`
 
 **Impact: Medium · Complexity: Low**

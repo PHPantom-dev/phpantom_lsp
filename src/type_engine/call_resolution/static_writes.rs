@@ -37,6 +37,7 @@ use crate::atom::{Atom, atom, atom_bytes, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::BoundedInference::ObjectCalls;
+use crate::type_engine::type_ops::condition_facts::key_reads_variable;
 use crate::types::{
     ANONYMOUS_CLASS_PREFIX, ClassInfo, ClassLikeKind, FileContext, FunctionInfo, MethodInfo,
     Visibility,
@@ -147,6 +148,91 @@ impl PropertyWrite {
     }
 }
 
+/// A write to a property of an object that a property of `$this` holds
+/// (`$this->ctx->leaf->n = 1`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ThroughWrite {
+    /// The path written, from `$this` on (`ctx->leaf->n`).
+    path: Atom,
+    /// Whether what is written is somewhere beneath `path` rather than
+    /// `path` itself, because an index or a computed name on the way there
+    /// means nothing outside the body (`$this->items[$i]->n`).
+    beneath: bool,
+}
+
+impl ThroughWrite {
+    /// The write to `target`, `None` when it is not one through a property
+    /// of `$this`.
+    fn of(target: &Expression<'_>) -> Option<Self> {
+        // Outermost first.
+        let mut names: Vec<&str> = Vec::new();
+        let mut beneath = false;
+        let mut target = target;
+        loop {
+            let (object, selector) = match target {
+                Expression::Variable(_) if is_this(target) => break,
+                Expression::Parenthesized(inner) => {
+                    target = inner.expression;
+                    continue;
+                }
+                Expression::ArrayAccess(ArrayAccess { array, .. })
+                | Expression::ArrayAppend(ArrayAppend { array, .. }) => {
+                    // An index at the end writes an entry of the property.
+                    beneath |= !names.is_empty();
+                    names.clear();
+                    target = array;
+                    continue;
+                }
+                Expression::Access(Access::Property(pa)) => (pa.object, &pa.property),
+                Expression::Access(Access::NullSafeProperty(pa)) => (pa.object, &pa.property),
+                _ => return None,
+            };
+            match selector {
+                ClassLikeMemberSelector::Identifier(ident) => {
+                    names.push(bytes_to_str(ident.value));
+                }
+                _ => {
+                    beneath = true;
+                    names.clear();
+                }
+            }
+            target = object;
+        }
+        names.reverse();
+        (!names.is_empty()).then(|| Self {
+            path: atom(&names.join("->")),
+            beneath,
+        })
+    }
+
+    /// Whether what the scope holds for `key`, a path from the property
+    /// `prop` of `receiver`, may be stale after the write.
+    fn changes(&self, receiver: &str, prop: &str, key: &str) -> bool {
+        // What a method of the held object returns may read any of it.
+        let through_prop = self
+            .path
+            .strip_prefix(prop)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("->"));
+        if through_prop && key.contains('(') {
+            return true;
+        }
+        let written = format!("{receiver}->{}", self.path);
+        if key == written {
+            return !self.beneath;
+        }
+        key_reads_variable(key, &written)
+    }
+}
+
+/// Add the writes in `more` that `writes` does not have yet.
+fn add_through_writes(writes: &mut Vec<ThroughWrite>, more: &[ThroughWrite]) {
+    for write in more {
+        if !writes.contains(write) {
+            writes.push(*write);
+        }
+    }
+}
+
 /// The properties of `$this` that a call may change.
 #[derive(Debug, Default)]
 pub(crate) struct WrittenProperties {
@@ -163,6 +249,8 @@ pub(crate) struct WrittenProperties {
     /// Whether a body the call runs writes a property of `$this` itself,
     /// rather than only reading one or handing it to code that may.
     bodies_write: bool,
+    /// What those bodies write in the objects the properties hold.
+    through: Vec<ThroughWrite>,
 }
 
 /// See [`WrittenProperties::pending`].
@@ -209,6 +297,21 @@ impl WrittenProperties {
         self.bodies_write
     }
 
+    /// Whether a body the call runs writes what `key`, a path from the
+    /// property `prop` of `receiver`, reads in an object held there.
+    pub(crate) fn writes_through(&self, receiver: &str, prop: &str, key: &str) -> bool {
+        self.through.iter().any(|w| w.changes(receiver, prop, key))
+    }
+
+    /// Only what the bodies write in the objects the properties hold,
+    /// `None` when they write nothing there.
+    pub(crate) fn only_through(&self) -> Option<Self> {
+        (!self.through.is_empty()).then(|| Self {
+            through: self.through.clone(),
+            ..Self::default()
+        })
+    }
+
     /// Whether a property not listed may have been assigned.
     pub(crate) fn unlisted(&self) -> bool {
         self.unlisted
@@ -240,6 +343,8 @@ impl WrittenProperties {
                 props.push((prop, self.get(&prop).join(other.get(&prop))));
             }
         }
+        let mut through = self.through.clone();
+        add_through_writes(&mut through, &other.through);
         // Pending properties read as assigned in the join: settling two
         // classes' at once is not worth it.
         Self {
@@ -247,6 +352,7 @@ impl WrittenProperties {
             unlisted: self.unlisted || other.unlisted,
             pending: None,
             bodies_write: self.bodies_write || other.bodies_write,
+            through,
         }
     }
 }
@@ -289,6 +395,7 @@ pub(crate) fn settle_this_writes<'a>(
         unlisted: writes.unlisted,
         pending: None,
         bodies_write: writes.bodies_write,
+        through: writes.through.clone(),
     }))
 }
 
@@ -308,6 +415,7 @@ fn add_property_write(writes: &mut Vec<(Atom, PropertyWrite)>, prop: Atom, write
 #[derive(Clone, Debug, Default, PartialEq)]
 struct ThisBody {
     writes: Vec<(Atom, PropertyWrite)>,
+    through: Vec<ThroughWrite>,
     /// The methods it calls that may run on `$this`: through `$this->`, and
     /// through a class name, `self::`, `static::` or `parent::`.
     calls: Vec<(ClassRef, Atom)>,
@@ -481,7 +589,12 @@ impl Collector<'_> {
             Target::Property(prop) | Target::Element(prop) => {
                 self.this_write(prop, PropertyWrite::ASSIGNED)
             }
-            Target::Through(prop) => self.this_write(prop, PropertyWrite::REACHED),
+            Target::Through(prop) => {
+                self.this_write(prop, PropertyWrite::REACHED);
+                if let Some(write) = ThroughWrite::of(target) {
+                    add_through_writes(&mut self.this.body.through, &[write]);
+                }
+            }
             Target::Other => self.this.escapes = true,
         }
     }
@@ -1136,6 +1249,7 @@ impl BodyStatics {
             .collect::<Option<Vec<_>>>()?;
         Some(ResolvedThis {
             writes: this.writes.clone(),
+            through: this.through.clone(),
             callees,
             outside: this.outside,
         })
@@ -1158,6 +1272,7 @@ pub(crate) enum Dispatch {
 /// [`ThisBody`] with its classes resolved.
 pub(super) struct ResolvedThis {
     writes: Vec<(Atom, PropertyWrite)>,
+    through: Vec<ThroughWrite>,
     callees: Vec<(StaticCallee, Dispatch)>,
     outside: bool,
 }
@@ -1309,6 +1424,7 @@ type PrivateWrites = Rc<[(Atom, PropertyWrite)]>;
 #[derive(Default)]
 struct ThisReach {
     writes: Vec<(Atom, PropertyWrite)>,
+    through: Vec<ThroughWrite>,
     /// A method reached may be overridden.
     overridable: bool,
     /// Code outside the class is run.
@@ -1357,6 +1473,7 @@ fn reach_this(
         for &(prop, write) in &this.writes {
             add_property_write(&mut reach.writes, prop, write);
         }
+        add_through_writes(&mut reach.through, &this.through);
         reach.outside |= this.outside;
         pending.extend(
             this.callees
@@ -1385,6 +1502,7 @@ fn read_this_writes(
         unlisted: false,
         pending: None,
         bodies_write,
+        through: reach.through,
     };
     if reach.overridable || reach.outside {
         // What code outside the class can do to the object: write the

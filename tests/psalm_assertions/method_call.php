@@ -783,9 +783,9 @@ namespace PsalmTest_method_call_28 {
             $this->ctx->joinSql .= " JOIN";
 
             $aliases = $this->ctx->aliases;
-            assertType('array<string, string>', $aliases); // SKIP: PHPantom gives `array{x: "a", ...<string, string>}`
+            assertType('array<string, string>', $aliases);
             $n = $this->ctx->leaf->n;
-            assertType('int', $n); // SKIP: PHPantom gives `2`
+            assertType('int', $n);
             $m = $this->ctx->leaf->m;
             assertType('2', $m);
 

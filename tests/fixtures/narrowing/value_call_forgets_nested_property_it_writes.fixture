@@ -1,0 +1,74 @@
+// test: a call that returns a value forgets the properties it writes in the objects the receiver holds
+// feature: hover
+// Only what the bodies write goes, not the rest of the held object, and a
+// getter that only reads it changes nothing.
+// expect_hover: $written => $written = int
+// expect_hover: $sibling => $sibling = 2
+// expect_hover: $afterRead => $afterRead = 2
+// expect_hover: $indexed => $indexed = int
+// expect_hover: $inBranch => $inBranch = int
+// expect_hover: $outside => $outside = int
+// expect_hover: $outsideSibling => $outsideSibling = 2
+---
+<?php
+
+final class Leaf {
+    public int $n = 0;
+    public int $m = 0;
+}
+
+final class Ctx {
+    public Leaf $leaf;
+    /** @var array<string, Leaf> */
+    public array $leaves = [];
+}
+
+class Persister {
+    public function __construct(public Ctx $ctx) {}
+
+    public function alias(): string {
+        return $this->write();
+    }
+
+    private function write(): string {
+        $this->ctx->leaf->n = 1;
+        return 'x';
+    }
+
+    public function each(string $key): bool {
+        $this->ctx->leaves[$key]->n = 1;
+        return true;
+    }
+
+    public function read(): int {
+        return $this->ctx->leaf->n;
+    }
+
+    public function build(): void {
+        $this->ctx->leaf->n = 2;
+        $this->ctx->leaf->m = 2;
+        $this->read();
+        $afterRead = $this->ctx->leaf->n;
+        $this->alias();
+        $written = $this->ctx->leaf->n;
+        $sibling = $this->ctx->leaf->m;
+
+        $this->ctx->leaves['a']->n = 2;
+        $this->each('a');
+        $indexed = $this->ctx->leaves['a']->n;
+
+        $this->ctx->leaf->n = 2;
+        if ($this->alias() === 'x') {
+            $inBranch = $this->ctx->leaf->n;
+        }
+    }
+}
+
+function outside(Persister $r): void {
+    $r->ctx->leaf->n = 2;
+    $r->ctx->leaf->m = 2;
+    $r->alias();
+    $outside = $r->ctx->leaf->n;
+    $outsideSibling = $r->ctx->leaf->m;
+    echo $out<>side;
+}

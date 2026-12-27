@@ -885,17 +885,31 @@ impl CallEffect {
         self.changes_members() || self == CallEffect::Maybe
     }
 
-    /// The effect on the receiver, once the bodies have said what they
-    /// write: a call that computes a value changes the receiver only when
-    /// they write some property of it.
-    fn on_receiver(self, writes: Option<&ThisWrites>) -> CallEffect {
-        match self {
-            CallEffect::Maybe if writes.is_some_and(|w| w.bodies_write()) => CallEffect::Changes {
-                impure: false,
-                fluent: false,
-            },
-            CallEffect::Maybe => CallEffect::None,
-            effect => effect,
+    /// The effect on the receiver, and the properties of it that go, once
+    /// the bodies have said what they write.  A call that computes a value
+    /// changes the receiver only when they write some property of it.  When
+    /// they only write to the objects its properties hold, just what they
+    /// write there goes.
+    fn on_receiver(self, writes: Option<ThisWrites>) -> (CallEffect, Option<ThisWrites>) {
+        if self != CallEffect::Maybe {
+            return (self, writes);
+        }
+        let changed = writes.and_then(|writes| {
+            if writes.bodies_write() {
+                Some(writes)
+            } else {
+                writes.only_through().map(Rc::new)
+            }
+        });
+        match changed {
+            Some(writes) => (
+                CallEffect::Changes {
+                    impure: false,
+                    fluent: false,
+                },
+                Some(writes),
+            ),
+            None => (CallEffect::None, None),
         }
     }
 
@@ -1186,11 +1200,12 @@ fn call_node_invalidations<'b>(
                                     .collect::<Vec<_>>();
                                 callees_this_writes(&callees, Dispatch::Dynamic, ctx)
                             });
+                        let (effect, writes) = effect.on_receiver(writes);
                         push_receiver_invalidation(
                             receiver,
                             method_name,
                             expr,
-                            effect.on_receiver(writes.as_ref()),
+                            effect,
                             writes,
                             out,
                         );
@@ -1245,11 +1260,12 @@ fn call_node_invalidations<'b>(
                             callees_this_writes(&static_callees(expr, scope, ctx), dispatch, ctx)
                         })
                         .flatten();
+                        let (effect, writes) = effect.on_receiver(writes);
                         push_receiver_invalidation(
                             "$this".to_string(),
                             Some(method_name),
                             expr,
-                            effect.on_receiver(writes.as_ref()),
+                            effect,
                             writes,
                             out,
                         );
