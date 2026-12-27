@@ -979,3 +979,25 @@ class K {
     let written = complete_at(&backend, &uri, text, 12, 18).await;
     assert_eq!(method_names(&written), ["onB"]);
 }
+
+/// `$this->rows[0]->` completes what the array last written to the property
+/// holds.
+#[tokio::test]
+async fn element_of_a_written_property_completes_the_new_array() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///written_array_property.php").unwrap();
+    let text = "<?php
+class A { public function onA(): void {} }
+class B { public function onB(): void {} }
+class K {
+    /** @var array<A|B> */
+    public array $rows = [];
+    public function written(): void {
+        $this->rows = [new B()];
+        $this->rows[0]->
+    }
+}
+";
+    let written = complete_at(&backend, &uri, text, 8, 24).await;
+    assert_eq!(method_names(&written), ["onB"]);
+}

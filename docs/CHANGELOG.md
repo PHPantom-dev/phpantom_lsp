@@ -408,6 +408,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A parent class reaches its private members on a subclass.** After `if ($this instanceof RedirectResponse)` in the parent class, the parent's private `$this->redirectUrl` is no longer reported as an unknown member and keeps its type, also where the subclass has a member of the same name. Private methods and static properties work the same way, and hover, completion and navigation agree. Contributed by @1RB. Reported by @devnix.
 - **A reassigned property is checked against its new type.** After `$this->v = new A();`, an unknown member on `$this->v` is now reported also when the same access was made earlier in the method. The same goes for a call such as `pick($x)` once `$x` is reassigned.
 - **Static properties keep their narrowed type.** After `self::$repo = new Repo();` or inside `if (self::$repo instanceof Repo)`, completion, hover, navigation and diagnostics on `self::$repo->` now use `Repo` rather than the declared type.
+- **Elements of a reassigned property use its new type.** After `$this->rows = [new A()];`, completion, hover, navigation and diagnostics on `$this->rows[0]->` now use `A` rather than the declared element type. Static properties work the same way.
 
 #### Generics and templates
 

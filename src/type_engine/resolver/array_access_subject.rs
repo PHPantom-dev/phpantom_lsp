@@ -94,6 +94,31 @@ pub(super) fn resolve_array_access_subject(
         return vec![];
     }
 
+    let walk = |candidate: PhpType| {
+        crate::completion::source::helpers::try_chained_array_access_with_candidates(
+            std::iter::once(candidate),
+            segments,
+            current_class,
+            all_classes,
+            class_loader,
+        )
+    };
+
+    // What a write or a check left a property holding says more than its
+    // declaration.  A held type that names no element (a bare `array`, or
+    // the `[]` it was reset to) leaves the read to the declaration.
+    if (matches!(base, SubjectExpr::PropertyChain { .. }) || base.is_static_property())
+        && let Some(held) = lookup_scope_for_subject(&subject_scope_key(base), ctx)
+        && let Some(resolved) = walk(ResolvedType::types_joined(&held))
+    {
+        return resolved_array_access_type_to_resolved(
+            resolved,
+            current_class,
+            all_classes,
+            class_loader,
+        );
+    }
+
     let base_var = base.to_subject_text();
 
     // Build candidate raw types from multiple strategies.
@@ -185,17 +210,7 @@ pub(super) fn resolve_array_access_subject(
         None
     };
 
-    let candidates = property_raw_type.into_iter().chain(ast_type);
-
-    if let Some(resolved) =
-        crate::completion::source::helpers::try_chained_array_access_with_candidates(
-            candidates,
-            segments,
-            current_class,
-            all_classes,
-            class_loader,
-        )
-    {
+    if let Some(resolved) = property_raw_type.into_iter().chain(ast_type).find_map(walk) {
         return resolved_array_access_type_to_resolved(
             resolved,
             current_class,

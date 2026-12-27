@@ -82,23 +82,7 @@ the same look at what an invoked `SubjectExpr::StaticAccess` holds.
 
 ## Array types
 
-### B1199. An element of a property reads as declared after the property is assigned an array
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @var array<A|B> */
-public array $rows = [];
-
-$this->rows = [new A()];
-$this->rows[0]->b(); // not reported: `A` has no `b()`
-```
-
-With a local variable the last line is reported. A static property behaves
-like the instance one. `resolve_array_access_subject()` in
-`src/type_engine/resolver/array_access_subject.rs` asks the scope for the
-element's own key and then walks the brackets through the property's declared
-type, without asking the scope what the property itself holds.
+No outstanding items.
 
 ## Enums
 

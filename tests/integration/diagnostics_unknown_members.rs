@@ -19380,3 +19380,77 @@ class Host { use UsesHostProperty; public static ?A $host = null; }
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// An element of a property is what the array last written to the property
+/// holds, and what the property declares once a call may have written it or
+/// when the array names no element.
+#[tokio::test]
+async fn element_of_a_reassigned_property_is_checked_against_the_new_array() {
+    let backend = create_test_backend();
+    let uri = "file:///reassigned_array_property.php";
+    let text = r#"<?php
+final class A { public function a(): void {} }
+final class B { public function b(): void {} }
+final class K {
+    /** @var array<A|B> */
+    public array $rows = [];
+    /** @var array<A|B> */
+    public static array $shared = [];
+    /** @var array<string, array<A|B>> */
+    public array $deep = [];
+    public function swap(): void { $this->rows = [new B()]; }
+    public function written(int $i): void {
+        $this->rows[0]->b();
+        $this->rows = [new A()];
+        $this->rows[0]->b(); // reported
+        $this->rows[$i]->b(); // reported
+        $this->rows[0]->a();
+        $this->swap();
+        $this->rows[0]->b();
+    }
+    public function shared(): void {
+        self::$shared[0]->b();
+        self::$shared = [new A()];
+        self::$shared[0]->b(); // reported
+        self::$shared[0]->a();
+    }
+    public function other(K $k): void {
+        $k->rows = [new A()];
+        $k->rows[0]->b(); // reported
+        $this->rows[0]->b();
+    }
+    public function deep(): void {
+        $this->deep['x'] = [new A()];
+        $this->deep['x'][0]->b(); // reported
+        $this->deep['y'][0]->b();
+    }
+    public function pushed(): void {
+        $this->rows = [new A()];
+        $this->rows[] = new B();
+        $this->rows[1]->b();
+        $this->rows[1]->a(); // reported
+    }
+    public function vague(array $rows): void {
+        $this->rows = $rows;
+        $this->rows[0]->b();
+        $this->rows[0]->missing(); // reported
+        $this->rows = [];
+        $this->rows[0]->b();
+        $this->rows[0]->missing(); // reported
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    // What `swap()` writes is read from the open file.
+    crate::common::open_php_str(&backend, uri, text).await;
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}
