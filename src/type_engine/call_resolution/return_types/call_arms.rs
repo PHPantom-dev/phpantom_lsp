@@ -10,8 +10,9 @@ use crate::inheritance::{AccessedMember, private_member_owner};
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
-    facade_concrete_owner, is_reflected_property_call, is_reflected_property_class,
+    CallScope, facade_concrete_owner, is_reflected_property_call, is_reflected_property_class,
     resolve_reflected_property_at_call, resolve_reflected_property_at_new,
+    typed_magic_call_handler,
 };
 use crate::type_engine::resolver::open_static_class;
 
@@ -452,6 +453,13 @@ impl Backend {
                 None => (rt, owner),
             };
 
+            let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                &owner,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            let method_name = method_run_by_call(&merged, method_name, false, base, ctx);
+
             // Extract class-level generic type arguments from the
             // resolved type string (e.g. `Collection<Product>` →
             // `[Product]`) so we can substitute class-level
@@ -494,85 +502,78 @@ impl Backend {
             // to their concrete types (e.g. `Product`).  Without
             // this, callers that use the hint for downstream
             // template binding would see unsubstituted params.
-            if !hint_captured && let Some(ref mut hint_out) = return_type_hint_out {
-                let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-                    &owner,
-                    ctx.file.class_loader,
-                    ctx.resolved_class_cache,
+            if !hint_captured
+                && let Some(ref mut hint_out) = return_type_hint_out
+                && let Some(m) = merged.get_method_ci(method_name)
+            {
+                // Try the conditional return type first, exactly
+                // as `resolve_method_return_types_with_args`
+                // does for the classes below — a conditional
+                // return type (e.g. `mock()`'s `(TInstance
+                // is class-string<T> ? T&MockInterface :
+                // MockInterface)`) often carries no plain
+                // `return_type` at all, so reading only
+                // `return_type` here would leave the hint
+                // empty even though the classes resolve fine,
+                // silently dropping the winning branch's shape
+                // (e.g. an intersection) from the hint.
+                let substituted = method_call_return_hint(
+                    m,
+                    &merged,
+                    text_args,
+                    &template_subs,
+                    &var_resolver,
+                    &written,
+                    ctx,
                 );
-                if let Some(m) = merged.get_method_ci(method_name) {
-                    // Try the conditional return type first, exactly
-                    // as `resolve_method_return_types_with_args`
-                    // does for the classes below — a conditional
-                    // return type (e.g. `mock()`'s `(TInstance
-                    // is class-string<T> ? T&MockInterface :
-                    // MockInterface)`) often carries no plain
-                    // `return_type` at all, so reading only
-                    // `return_type` here would leave the hint
-                    // empty even though the classes resolve fine,
-                    // silently dropping the winning branch's shape
-                    // (e.g. an intersection) from the hint.
-                    let substituted = method_call_return_hint(
-                        m,
-                        &merged,
-                        text_args,
-                        &template_subs,
-                        &var_resolver,
-                        &written,
-                        ctx,
-                    );
-                    if let Some(mut substituted) = substituted {
-                        if private_owner.is_some() {
-                            substituted = substituted.replace_bare_self_with(&rt.type_string);
-                        }
-                        // Resolve self/static/parent keywords to
-                        // concrete class names so that downstream
-                        // consumers see real FQNs, not keywords.
-                        // Prefer the receiver's full generic type
-                        // (e.g. Builder<User>) so fluent chains like
-                        // where()->lockForUpdate()->firstOrFail()
-                        // keep TModel.
-                        **hint_out = Some(resolve_hint_keywords(
-                            substituted,
-                            &owner,
-                            ctx.file.class_loader,
-                            |s| match &receiver.type_string.kind() {
-                                TypeKind::Generic(_) => {
-                                    s.replace_self_with_type(&receiver.type_string)
-                                }
-                                // `static` on an intersection receiver is
-                                // the whole intersection.
-                                TypeKind::Intersection(_) => s.replace_self_over_type(
-                                    &called_class.fqn(),
-                                    &receiver.type_string,
-                                ),
-                                // A receiver typed by a template is whichever
-                                // class the template stands for.
-                                _ if receiver.type_string.as_template_param().is_some() => {
-                                    s.replace_self_exact(&called_class.fqn(), &receiver.type_string)
-                                }
-                                _ => match open_static_class(
-                                    base,
-                                    &receiver.type_string,
-                                    &called_class,
-                                    ctx,
-                                ) {
-                                    Some(open) => {
-                                        s.replace_self_bound(&called_class.fqn(), Some(&open))
-                                    }
-                                    // `new Foo` is exactly its class; any
-                                    // other receiver may be a subclass that
-                                    // redeclares a `static::NAME` constant.
-                                    None if base.built_class().is_some() => {
-                                        s.replace_self_bound(&called_class.fqn(), None)
-                                    }
-                                    None => s.replace_self_declared(&called_class.fqn()),
-                                },
-                            },
-                        ));
+                if let Some(mut substituted) = substituted {
+                    if private_owner.is_some() {
+                        substituted = substituted.replace_bare_self_with(&rt.type_string);
                     }
-                    hint_captured = true;
+                    // Resolve self/static/parent keywords to
+                    // concrete class names so that downstream
+                    // consumers see real FQNs, not keywords.
+                    // Prefer the receiver's full generic type
+                    // (e.g. Builder<User>) so fluent chains like
+                    // where()->lockForUpdate()->firstOrFail()
+                    // keep TModel.
+                    **hint_out = Some(resolve_hint_keywords(
+                        substituted,
+                        &owner,
+                        ctx.file.class_loader,
+                        |s| match &receiver.type_string.kind() {
+                            TypeKind::Generic(_) => s.replace_self_with_type(&receiver.type_string),
+                            // `static` on an intersection receiver is
+                            // the whole intersection.
+                            TypeKind::Intersection(_) => {
+                                s.replace_self_over_type(&called_class.fqn(), &receiver.type_string)
+                            }
+                            // A receiver typed by a template is whichever
+                            // class the template stands for.
+                            _ if receiver.type_string.as_template_param().is_some() => {
+                                s.replace_self_exact(&called_class.fqn(), &receiver.type_string)
+                            }
+                            _ => match open_static_class(
+                                base,
+                                &receiver.type_string,
+                                &called_class,
+                                ctx,
+                            ) {
+                                Some(open) => {
+                                    s.replace_self_bound(&called_class.fqn(), Some(&open))
+                                }
+                                // `new Foo` is exactly its class; any
+                                // other receiver may be a subclass that
+                                // redeclares a `static::NAME` constant.
+                                None if base.built_class().is_some() => {
+                                    s.replace_self_bound(&called_class.fqn(), None)
+                                }
+                                None => s.replace_self_declared(&called_class.fqn()),
+                            },
+                        },
+                    ));
                 }
+                hint_captured = true;
             }
             let arg_ty_resolver = |t: &str| Self::resolve_arg_text_to_type(t, ctx);
             let default_ty_resolver = |t: &str, namespace: Option<&str>| {
@@ -661,6 +662,7 @@ impl Backend {
         };
         // When there are multiple possible classes, resolve the method
         // return type through each and union the results.
+        let class_expr = SubjectExpr::parse(class);
         if all_owners.len() > 1 {
             let mut union_results: Vec<Arc<ClassInfo>> = Vec::new();
             for owner in &all_owners {
@@ -675,6 +677,12 @@ impl Backend {
                     continue;
                 }
                 let owner = private_owner.as_ref().unwrap_or(owner);
+                let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                    owner,
+                    ctx.file.class_loader,
+                    ctx.resolved_class_cache,
+                );
+                let method_name = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
                 let split_args = split_top_level_commas(text_args);
                 let arg_refs = split_args.to_vec();
                 let template_subs =
@@ -850,6 +858,7 @@ impl Backend {
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
             );
+            let method_name = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
 
             let split_args = split_top_level_commas(text_args);
             let arg_refs = split_args.to_vec();
@@ -1613,6 +1622,34 @@ impl Backend {
 
         callee_classes
     }
+}
+
+/// The name of the method a call to `method_name` on `merged` runs: the
+/// magic call handler when the call site cannot see the method and the
+/// handler declares a type, else `method_name` itself.  `receiver` is what the call is written on.
+pub(crate) fn method_run_by_call<'n>(
+    merged: &'n Arc<ClassInfo>,
+    method_name: &'n str,
+    is_static: bool,
+    receiver: &SubjectExpr,
+    ctx: &ResolutionCtx<'_>,
+) -> &'n str {
+    merged
+        .get_method_ci(method_name)
+        .and_then(|method| {
+            typed_magic_call_handler(
+                method,
+                merged,
+                method_name,
+                is_static,
+                CallScope {
+                    current_class: ctx.current_class,
+                    receiver_binds_scope: receiver.is_self_like(),
+                },
+                ctx.file.class_loader,
+            )
+        })
+        .map_or(method_name, |handler| handler.name.as_str())
 }
 
 /// The class declaring the private method a `Class::method()` call written in

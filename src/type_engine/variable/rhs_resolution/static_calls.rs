@@ -404,6 +404,10 @@ fn static_call_on_class(
             self_replace: &self_replace,
             receiver_type: None,
             this_class: None,
+            binds_scope: matches!(
+                static_call.class,
+                Expression::Self_(_) | Expression::Static(_)
+            ),
         },
     );
     // The return-type lookup answers a `static` return with the class it

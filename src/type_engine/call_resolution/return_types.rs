@@ -6,6 +6,7 @@
 //! [`laravel`].
 
 mod call_arms;
+pub(crate) use call_arms::method_run_by_call;
 
 #[cfg(feature = "magento")]
 pub(crate) use call_arms::first_literal_text_arg;

@@ -632,3 +632,142 @@ function f(Crate $crate): void {
         ],
     );
 }
+
+/// PHP runs `__call()` or `__callStatic()` for a method the calling scope
+/// cannot see, so the call has the handler's type, however it is written.
+#[test]
+fn an_unreachable_method_answers_with_the_magic_call_handler() {
+    let php = r#"<?php
+class Payload {}
+class Other {}
+class Another {}
+
+class Dynamic {
+    public function __call(string $name, array $arguments): Other { return new Other(); }
+    public static function __callStatic(string $name, array $arguments): Another { return new Another(); }
+    private function hidden(): Payload { return new Payload(); }
+    protected function guarded(): Payload { return new Payload(); }
+    private static function make(): Payload { return new Payload(); }
+
+    public function inside(Dynamic $other): void
+    {
+        $this->hidden()->onInside();
+        $other->hidden()->onInside();
+        self::make()->onInside();
+        $called = [$this, 'hidden']();
+        $called->onInside();
+    }
+}
+
+class Child extends Dynamic {
+    public function run(): void { $this->guarded()->onInside(); }
+}
+
+function outside(Dynamic $d): void {
+    $d->hidden()->onOther();
+    $d->guarded()->onOther();
+    $d->hidden(...)()->onOther();
+    $called = [$d, 'hidden']();
+    $called->onOther();
+    $assigned = $d->hidden();
+    $assigned->onOther();
+    Dynamic::make()->onAnother();
+    Dynamic::make(...)()->onAnother();
+    $callable = 'Dynamic::make';
+    $named = $callable();
+    $named->onAnother();
+}
+"#;
+    let expected: Vec<String> = [
+        ("Payload", "onInside", 5),
+        ("Other", "onOther", 5),
+        ("Another", "onAnother", 3),
+    ]
+    .iter()
+    .flat_map(|(class, method, count)| {
+        std::iter::repeat_n(format!("Method {class}::{method}() not found"), *count)
+    })
+    .collect();
+    assert_eq!(access_messages(php), expected);
+}
+
+/// A handler that declares nothing or `mixed` says nothing about the call,
+/// and often passes it on to the method it hides.
+#[test]
+fn an_unreachable_method_keeps_its_own_type_when_the_handler_declares_none() {
+    let php = r#"<?php
+class Payload {}
+class Vague {
+    public function __call(string $name, array $arguments): mixed { return $this->$name(...$arguments); }
+    public static function __callStatic(string $name, array $arguments) { return static::$name(...$arguments); }
+    protected function hidden(): Payload { return new Payload(); }
+    protected static function make(): Payload { return new Payload(); }
+}
+function outside(Vague $v): void {
+    $v->hidden()->onHidden();
+    Vague::make()->onMake();
+}
+"#;
+    assert_eq!(
+        access_messages(php),
+        [
+            "Method Payload::onHidden() not found",
+            "Method Payload::onMake() not found",
+        ]
+    );
+}
+
+/// Without a handler the call is an error PHP reports, and the type stays
+/// the method's own.
+#[test]
+fn an_unreachable_method_without_a_handler_keeps_its_own_type() {
+    let php = r#"<?php
+class Payload {}
+class Plain { private function hidden(): Payload { return new Payload(); } }
+function outside(Plain $p): void {
+    $p->hidden()->onPayload();
+}
+"#;
+    assert_eq!(
+        access_messages(php),
+        [
+            "Cannot call private method Plain::hidden() from outside its declaring class",
+            "Method Payload::onPayload() not found",
+        ]
+    );
+}
+
+/// A closure bound to another class sees that class's own methods.
+#[test]
+fn a_bound_closure_reaches_the_private_methods_of_its_class() {
+    let php = r#"<?php
+class Payload {}
+class Other {}
+class Bound {
+    public function __call(string $name, array $arguments): Other { return new Other(); }
+    public static function __callStatic(string $name, array $arguments): Other { return new Other(); }
+    private function hidden(): Payload { return new Payload(); }
+    private static function make(): Payload { return new Payload(); }
+}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+class Provider {
+    public function boot(): void
+    {
+        Host::bind(function () {
+            $this->hidden()->onHidden();
+            self::make()->onMake();
+        });
+    }
+}
+"#;
+    assert_eq!(
+        access_messages(php),
+        [
+            "Method Payload::onHidden() not found",
+            "Method Payload::onMake() not found",
+        ]
+    );
+}

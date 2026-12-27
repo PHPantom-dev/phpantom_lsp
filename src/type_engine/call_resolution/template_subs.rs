@@ -916,6 +916,7 @@ pub(crate) fn bind_callable_return_template(
                 super::string_callable_return_type(
                     &arg_type,
                     &ctx.file,
+                    ctx.current_class,
                     ctx.function_loader,
                     ctx.resolved_class_cache,
                 )

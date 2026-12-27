@@ -12,7 +12,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, ResolvedType};
 
-use crate::type_engine::call_resolution::MethodReturnCtx;
+use crate::type_engine::call_resolution::{CallScope, MethodReturnCtx, typed_magic_call_handler};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
 
@@ -278,6 +278,9 @@ pub(super) struct OwnerReceiver<'a> {
     ///
     /// [`this_after_self_out`]: crate::type_engine::variable::resolution::this_after_self_out
     pub(super) this_class: Option<&'a ClassInfo>,
+    /// Whether the receiver is written `$this`, `self` or `static` (see
+    /// [`CallScope::receiver_binds_scope`]).
+    pub(super) binds_scope: bool,
 }
 
 /// The method-level entries of `template_subs` whose binding parameter the
@@ -442,6 +445,7 @@ pub(super) fn resolve_owner_method_call(
         self_replace,
         receiver_type,
         this_class,
+        binds_scope,
     } = receiver;
     let current_class_fqn = ctx.current_class.fqn();
     let current_class_name: &str = &current_class_fqn;
@@ -473,6 +477,22 @@ pub(super) fn resolve_owner_method_call(
         return ResolvedType::from_classes_with_hint(vec![date_class], date_return_type);
     }
 
+    // A method the call site cannot see is not the one PHP runs, so the
+    // type is the magic call handler's where that declares one.
+    let handler = merged.get_method_ci(method_name).and_then(|method| {
+        typed_magic_call_handler(
+            method,
+            &merged,
+            method_name,
+            is_static,
+            CallScope {
+                current_class: Some(ctx.current_class),
+                receiver_binds_scope: binds_scope,
+            },
+            ctx.file.class_loader,
+        )
+    });
+    let method_name = handler.map_or(method_name, |handler| handler.name.as_str());
     let owner_method = owner.get_method_ci(method_name);
     let merged_method = merged.get_method_ci(method_name);
     // A Magento data object's `__call` answers a setter with the object

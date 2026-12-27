@@ -1079,6 +1079,7 @@ fn string_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec
     crate::type_engine::call_resolution::string_callable_return_type(
         callable,
         &ctx.file,
+        Some(ctx.current_class),
         ctx.function_loader(),
         ctx.resolved_class_cache,
     )

@@ -725,6 +725,7 @@ pub(super) fn resolve_named_member_call<'b>(
                     self_replace: &self_replace,
                     receiver_type: enum_case_receiver(&receiver_resolved, &owner_key).as_ref(),
                     this_class: this_class_for_self_out,
+                    binds_scope: receiver_is_this,
                 },
             );
             if private_owner.is_some() && returns_late_static_bound(owner, method_name) {

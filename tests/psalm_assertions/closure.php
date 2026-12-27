@@ -1435,7 +1435,7 @@ namespace PsalmTest_closure_73 {
 
     assertType('int', $direct);
     assertType('int', $viaCallable);
-    assertType('int', $viaHidden); // SKIP: PHPantom gives `string`
+    assertType('int', $viaHidden);
 }
 
 // Test: closureThatFallsThroughAfterAThrowReturnsVoid

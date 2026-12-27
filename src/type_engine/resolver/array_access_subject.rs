@@ -272,11 +272,12 @@ fn resolve_call_raw_return_type(
         SubjectExpr::MethodCall { base, method } => {
             let base_classes =
                 resolved_to_arcs(resolve_target_classes_expr(base, AccessKind::Arrow, ctx));
-            raw_return_type_with_magic_fallback(&base_classes, method, "__call", ctx)
+            raw_return_type_with_magic_fallback(&base_classes, method, "__call", base, ctx)
         }
         SubjectExpr::StaticMethodCall { class, method } => {
             let owners = resolve_static_owner_classes(class, ctx);
-            raw_return_type_with_magic_fallback(&owners, method, "__callStatic", ctx)
+            let class = SubjectExpr::parse(class);
+            raw_return_type_with_magic_fallback(&owners, method, "__callStatic", &class, ctx)
         }
         SubjectExpr::FunctionCall(fn_name) => {
             if let Some(fl) = ctx.function_loader
@@ -298,12 +299,14 @@ fn resolve_call_raw_return_type(
 /// A *real* method with no return type does not fall through: it is
 /// invoked directly at runtime, never through the magic method, so
 /// reading the magic method's return type there would be answering a
-/// different call. `classes` is a slice rather than one class because
+/// different call.  One the call site cannot see does, `receiver` being
+/// what the call is written on. `classes` is a slice rather than one class because
 /// `$obj->method()` on a union receiver tries each alternative in turn.
 fn raw_return_type_with_magic_fallback(
     classes: &[Arc<ClassInfo>],
     method: &str,
     magic_name: &str,
+    receiver: &SubjectExpr,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
     for cls in classes {
@@ -314,6 +317,13 @@ fn raw_return_type_with_magic_fallback(
             cls,
             ctx.file.class_loader,
             ctx.resolved_class_cache,
+        );
+        let method = crate::type_engine::call_resolution::method_run_by_call(
+            &merged,
+            method,
+            magic_name == "__callStatic",
+            receiver,
+            ctx,
         );
         let declared = merged.get_method_ci(method);
         if let Some(m) = declared {

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use super::OutParamCallee;
+use super::{CallScope, OutParamCallee, typed_magic_call_handler};
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 use crate::type_engine::resolver::{FileCtx, FunctionLoaderFn};
 use crate::types::{ClassInfo, MethodInfo};
@@ -25,15 +25,32 @@ pub(crate) fn array_callable_return_type(
     current_class_fqn: &str,
     resolved_class_cache: Option<&ResolvedClassCache>,
 ) -> Option<PhpType> {
+    let current_class = crate::type_engine::variable::closure_resolution::find_owner_by_name(
+        current_class_fqn,
+        file.all_classes,
+        file.class_loader,
+    );
     with_array_callable_method(
         callable,
         file,
         current_class_fqn,
         resolved_class_cache,
         |owner, method| {
+            let receiver = &callable.shape_entries()?.first()?.value_type;
+            let run = typed_magic_call_handler(
+                method,
+                owner,
+                &method.name,
+                !receiver.is_object_like(),
+                CallScope {
+                    current_class: current_class.as_deref(),
+                    receiver_binds_scope: receiver.holds_late_bound(),
+                },
+                file.class_loader,
+            )
+            .unwrap_or(method);
             Some(
-                method
-                    .return_type
+                run.return_type
                     .as_ref()?
                     .replace_self_bound(&owner.fqn(), None),
             )
@@ -47,18 +64,27 @@ pub(crate) fn array_callable_return_type(
 pub(crate) fn string_callable_return_type(
     callable: &PhpType,
     file: &FileCtx<'_>,
+    current_class: Option<&ClassInfo>,
     function_loader: FunctionLoaderFn<'_>,
     resolved_class_cache: Option<&ResolvedClassCache>,
 ) -> Option<PhpType> {
     match string_callee(callable, file, function_loader, resolved_class_cache)? {
         OutParamCallee::Function(function) => function.return_type,
-        OutParamCallee::Method(class, name) => Some(
-            class
-                .get_method(&name)?
-                .return_type
-                .as_ref()?
-                .replace_self_bound(&class.fqn(), None),
-        ),
+        OutParamCallee::Method(class, name) => {
+            let method = class.get_method(&name)?;
+            let scope = CallScope {
+                current_class,
+                receiver_binds_scope: false,
+            };
+            let run =
+                typed_magic_call_handler(method, &class, &name, true, scope, file.class_loader)
+                    .unwrap_or(method);
+            Some(
+                run.return_type
+                    .as_ref()?
+                    .replace_self_bound(&class.fqn(), None),
+            )
+        }
     }
 }
 

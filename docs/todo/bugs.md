@@ -322,20 +322,81 @@ gives `null`. A property read the same way (`$h->item?->flag`) and
 `$h?->item->get()` are right. Marked in
 `tests/psalm_assertions/property_type.php`.
 
-### B1216. A private method called from outside is used where `__call()` answers
+### B1221. `__call()`'s conditional return type is decided by the wrong argument
 
-**Impact: Low-Medium · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
 ```php
 class Dynamic {
+    /** @return ($name is 'a' ? int : string) */
+    public function __call(string $name, array $args): mixed { return 1; }
+}
+
+(new Dynamic())->a('b');   // string, should be int
+(new Dynamic())->b('a');   // int, should be string
+```
+
+A call answered by `__call()` or `__callStatic()` has its own arguments
+bound to the handler's parameters. PHP passes the method name as `$name`
+and the arguments as one array.
+
+### B1222. A `@method` tag beside a private method of the same name is dropped
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @method float total() */
+class Order {
+    public function __call(string $name, array $args): mixed { return 1.5; }
+    private function total(): string { return ''; }
+}
+
+(new Order())->total();   // string, should be float
+```
+
+The tag describes what `__call()` returns for code outside the class.
+Merging virtual members keeps only the real method, where a `@property` tag
+beside a non-public property is kept as an entry of its own.
+
+### B1223. An array callable in a rebound closure is judged from the class it is written in
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Bound {
     public function __call(string $name, array $args): int { return 1; }
     private function hidden(): string { return ''; }
 }
 
-(new Dynamic())->hidden();        // string, should be int
-(new Dynamic())->hidden(...)();   // string, should be int
+class Provider {
+    /** @param-closure-this Bound $callback */
+    private function bind(callable $callback): void {}
+
+    public function boot(): void {
+        $this->bind(function () {
+            [$this, 'hidden']();   // int, should be string
+        });
+    }
+}
 ```
 
-PHP calls `__call()` for a method the calling scope cannot reach, and
-`__callStatic()` for a static call. Marked in
-`tests/psalm_assertions/closure.php`.
+The closure runs in the scope of `Bound`, which sees the private method.
+`$this->hidden()` in the same closure is right.
+
+### B1224. A member access straight on what an array or string callable returns does not resolve
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Book { public function title(): string { return ''; } }
+class Shelf {
+    public function first(): Book { return new Book(); }
+    public static function make(): Book { return new Book(); }
+}
+
+[new Shelf(), 'first']()->title();   // unresolved, should be Book::title()
+$make = 'Shelf::make';
+$make()->title();                    // unresolved, should be Book::title()
+```
+
+Assigning the result to a variable first resolves it.

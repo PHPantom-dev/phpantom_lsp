@@ -1185,6 +1185,91 @@ fn reachability_depends_on_call_site(method: &MethodInfo, class: &ClassInfo) -> 
             || class.get_method_ci("__callStatic").is_some())
 }
 
+/// The scope a call is written in, which decides the methods it can see.
+#[derive(Clone, Copy)]
+pub(crate) struct CallScope<'a> {
+    /// The class the call is written inside.
+    pub current_class: Option<&'a ClassInfo>,
+    /// Whether the receiver is written `$this`, `self` or `static`, which
+    /// name the class the code is bound to.  A closure bound to another
+    /// class (`Closure::bind()`, a Laravel macro) sees that class's own
+    /// methods, whatever class it is written in.
+    pub receiver_binds_scope: bool,
+}
+
+/// The `__call` / `__callStatic` of `class` that PHP runs for a call to
+/// `method` made where the method cannot be seen.
+///
+/// `None` when the call reaches the method, or when no handler takes the
+/// call (PHP rejects it, which the visibility diagnostic reports).
+/// `class` has everything it inherits merged in, and `method` is its
+/// method named `method_name`.
+fn magic_call_handler<'c>(
+    method: &MethodInfo,
+    class: &'c Arc<ClassInfo>,
+    method_name: &str,
+    is_static: bool,
+    scope: CallScope<'_>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<&'c MethodInfo> {
+    if !reachability_depends_on_call_site(method, class) {
+        return None;
+    }
+    let handler = if is_static {
+        // A `::` call PHP cannot route to the method goes to `__call` when
+        // made from an instance of the class (`parent::hidden()`), which is
+        // only possible from inside its hierarchy, else to `__callStatic`.
+        let in_hierarchy = scope.current_class.is_some_and(|current| {
+            current.fqn() == class.fqn()
+                || crate::class_lookup::is_subtype_of(current, class.fqn().as_str(), class_loader)
+        });
+        in_hierarchy
+            .then(|| class.get_method_ci("__call"))
+            .flatten()
+            .or_else(|| class.get_method_ci("__callStatic"))
+    } else {
+        class.get_method_ci("__call")
+    }?;
+    let reached_from = |from: Option<&ClassInfo>| {
+        crate::diagnostics::member_visibility::call_site_reaches_method(
+            class,
+            method_name,
+            method.visibility,
+            is_static,
+            from,
+            class_loader,
+        )
+    };
+    let reaches = reached_from(scope.current_class)
+        || (scope.receiver_binds_scope && reached_from(Some(class.as_ref())));
+    (!reaches).then_some(handler)
+}
+
+/// The [`magic_call_handler`] whose declared type a call to `method` has.
+///
+/// `None` as well when the handler declares nothing, or `mixed`, which
+/// leaves the method's own type as the best answer: such a handler commonly
+/// passes the call on to the method it hides, as Eloquent's does for
+/// `$model->increment()`.
+pub(crate) fn typed_magic_call_handler<'c>(
+    method: &MethodInfo,
+    class: &'c Arc<ClassInfo>,
+    method_name: &str,
+    is_static: bool,
+    scope: CallScope<'_>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<&'c MethodInfo> {
+    magic_call_handler(method, class, method_name, is_static, scope, class_loader).filter(
+        |handler| {
+            handler.conditional_return().is_some()
+                || handler
+                    .return_type
+                    .as_ref()
+                    .is_some_and(|ret| !ret.is_mixed())
+        },
+    )
+}
+
 /// The target a call to `method` really runs when the call site cannot
 /// see it and `class` routes it to `__call` / `__callStatic`, which takes
 /// any arguments under any names.
@@ -1199,35 +1284,17 @@ fn unreachable_method_target(
     is_static: bool,
     rctx: &ResolutionCtx<'_>,
 ) -> Option<ResolvedCallableTarget> {
-    let handler = if is_static {
-        // A `::` call PHP cannot route to the method goes to `__call` when
-        // made from an instance of the class (`parent::hidden()`), which is
-        // only possible from inside its hierarchy, else to `__callStatic`.
-        let in_hierarchy = rctx.current_class.is_some_and(|current| {
-            current.fqn() == class.fqn()
-                || crate::class_lookup::is_subtype_of(
-                    current,
-                    class.fqn().as_str(),
-                    rctx.file.class_loader,
-                )
-        });
-        in_hierarchy
-            .then(|| class.get_method_ci("__call"))
-            .flatten()
-            .or_else(|| class.get_method_ci("__callStatic"))
-    } else {
-        class.get_method_ci("__call")
-    }?;
-    if crate::diagnostics::member_visibility::call_site_reaches_method(
+    let handler = magic_call_handler(
+        method,
         class,
         method_name,
-        method.visibility,
         is_static,
-        rctx.current_class,
+        CallScope {
+            current_class: rctx.current_class,
+            receiver_binds_scope: false,
+        },
         rctx.file.class_loader,
-    ) {
-        return None;
-    }
+    )?;
     Some(ResolvedCallableTarget {
         parameters: vec![ParameterInfo {
             name: atom("$arguments"),

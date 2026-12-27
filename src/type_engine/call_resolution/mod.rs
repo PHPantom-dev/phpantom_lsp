@@ -111,7 +111,7 @@ pub(crate) use array_callable::{
     array_callable_return_type, named_callees, string_callable_return_type,
     with_array_callable_method, with_callable_method,
 };
-pub(crate) use callable_target::invoked_value_types;
+pub(crate) use callable_target::{CallScope, invoked_value_types, typed_magic_call_handler};
 pub(crate) use closure_invoke::{closure_invoke_return, is_closure_invoke_call};
 pub(crate) use constant_operands::evaluate_constant_operands;
 pub(crate) use facade_owner::facade_concrete_owner;
@@ -122,7 +122,7 @@ pub(crate) use reflection::{
 pub(crate) use return_types::{
     MethodReturnCtx, answers_with_merged_method, claim_global_constant_initializer,
     class_constant_type, enum_case_property_literal, global_constant_object_type,
-    global_constant_value_type, literal_arg_type, resolve_static_access_type,
+    global_constant_value_type, literal_arg_type, method_run_by_call, resolve_static_access_type,
     returns_late_static_bound,
 };
 #[cfg(feature = "laravel")]
