@@ -21,21 +21,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1202. A very long chain that mixes calls and property reads overflows the stack
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$out = $start->self()->me->self()->me /* … 1,000 times … */;
-```
-
-`resolve_method_chain` in
-`src/type_engine/variable/rhs_resolution/method_chain.rs` flattens only the
-calls of a chain. A property read between two calls goes back through
-`resolve_rhs_expression` (`PropertyReceiver::of` in `property_access.rs`),
-so the stack grows with every property read and a debug build of `analyze`
-aborts on a chain with 1,000 of them (400 is fine). The fold has to carry
-the receiver through property links as it does through calls.
+No outstanding items.
 
 ## Type comparison
 

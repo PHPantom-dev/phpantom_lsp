@@ -1623,7 +1623,7 @@ fn resolve_value_in_scope<'b>(
     // For all other expressions, delegate to the existing RHS resolver
     // with a scope-based variable resolver injected.  When
     // `resolve_rhs_expression` (or its sub-functions like
-    // `resolve_rhs_method_call_inner`, `resolve_rhs_property_access`)
+    // `resolve_rhs_method_call_inner`, `instance_property_type`)
     // need to resolve a variable's type, they call `resolve_var_types`
     // which checks `scope_var_resolver` first.  This reads directly
     // from the forward walker's in-progress `ScopeState`, bypassing

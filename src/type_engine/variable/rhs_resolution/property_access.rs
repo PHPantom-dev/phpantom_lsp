@@ -23,54 +23,37 @@ use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
 use super::scope_reads::no_this_outside_walk;
 use super::{resolve_rhs_expression, resolved_type_with_lookup};
 
-/// Resolve property access: `$this->prop`, `$obj->prop`, `$obj?->prop`,
-/// and the class-level reads `Foo::$prop` and `Foo::BAR`.
-pub(super) fn resolve_rhs_property_access(
-    access: &Access<'_>,
+/// A class constant or enum case read, `Foo::BAR`.
+///
+/// A constant named at runtime rather than spelled out is a member no
+/// static lookup can find — see `runtime_named_member_type`.
+pub(super) fn resolve_class_constant_read(
+    cca: &ClassConstantAccess<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
-    // A member named at runtime rather than spelled out — see
-    // `runtime_named_member_type`.  `Cls::$prop` writes its property name
-    // as a variable token, so only an indirect one (`Cls::${$name}`) is
-    // actually dynamic.
-    match access {
-        Access::ClassConstant(cca) => match &cca.constant {
-            ClassLikeConstantSelector::Identifier(ident) => {
-                class_constant_access_type(cca, bytes_to_str(ident.value), ctx)
-            }
-            _ => super::runtime_named_member_type(),
-        },
-        Access::StaticProperty(spa) => match &spa.property {
-            Variable::Direct(dv) => {
-                let name = bytes_to_str(dv.name);
-                static_property_type(spa, name.strip_prefix('$').unwrap_or(name), ctx)
-            }
-            _ => super::runtime_named_member_type(),
-        },
-        Access::Property(PropertyAccess {
-            object, property, ..
-        })
-        | Access::NullSafeProperty(NullSafePropertyAccess {
-            object, property, ..
-        }) => {
-            let nullsafe = matches!(access, Access::NullSafeProperty(_));
-            if let ClassLikeMemberSelector::Identifier(ident) = property {
-                return instance_property_type(object, bytes_to_str(ident.value), nullsafe, ctx);
-            }
-            // A name holding known strings reads whichever property it
-            // holds, so the read is any of them.
-            let names = super::method_calls::selected_member_names(property, ctx);
-            if names.is_empty() {
-                return super::runtime_named_member_type();
-            }
-            let mut results: Vec<ResolvedType> = Vec::new();
-            for name in &names {
-                for rt in instance_property_type(object, name, nullsafe, ctx) {
-                    ResolvedType::push_unique(&mut results, rt);
-                }
-            }
-            results
+    match &cca.constant {
+        ClassLikeConstantSelector::Identifier(ident) => {
+            class_constant_access_type(cca, bytes_to_str(ident.value), ctx)
         }
+        _ => super::runtime_named_member_type(),
+    }
+}
+
+/// A static property read, `Foo::$prop`.
+///
+/// `Cls::$prop` writes its property name as a variable token, so only an
+/// indirect one (`Cls::${$name}`) is named at runtime — see
+/// `runtime_named_member_type`.
+pub(super) fn resolve_static_property_read(
+    spa: &StaticPropertyAccess<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    match &spa.property {
+        Variable::Direct(dv) => {
+            let name = bytes_to_str(dv.name);
+            static_property_type(spa, name.strip_prefix('$').unwrap_or(name), ctx)
+        }
+        _ => super::runtime_named_member_type(),
     }
 }
 
@@ -357,16 +340,27 @@ fn static_property_type(
 /// Instance property access, `$obj->prop` or (`nullsafe`) `$obj?->prop`:
 /// what the read is known to hold here when it is narrower than the
 /// declaration, else the declared type on each class the receiver can be.
-fn instance_property_type(
+///
+/// A `Some(receiver)` is what `object` resolved to, which skips resolving
+/// it: that is how a member chain is walked outward from its base without
+/// recursing into each link (see `resolve_member_chain`).  It is only ever
+/// given for an `object` that is itself a link of the chain.
+pub(super) fn instance_property_type(
     object: &Expression<'_>,
     prop_name: &str,
     nullsafe: bool,
+    receiver: Option<Vec<ResolvedType>>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
-    if let Some(narrowed) = narrowed_property_read(object, prop_name, ctx) {
-        return narrowed;
-    }
-    let receiver = PropertyReceiver::of(object, prop_name, ctx);
+    let receiver = match receiver {
+        Some(resolved) => PropertyReceiver::holding(resolved),
+        None => {
+            if let Some(narrowed) = narrowed_property_read(object, prop_name, ctx) {
+                return narrowed;
+            }
+            PropertyReceiver::of(object, prop_name, ctx)
+        }
+    };
     if let Some(literals) = receiver.enum_case_property_literals(prop_name) {
         return vec![ResolvedType::from_type_string(literals)];
     }
@@ -522,16 +516,28 @@ struct PropertyReceiver {
 }
 
 impl PropertyReceiver {
-    /// Resolve the receiver `object` of a read of `prop_name`.
-    fn of(object: &Expression<'_>, prop_name: &str, ctx: &VarResolutionCtx<'_>) -> Self {
-        let mut receiver = Self {
+    /// A receiver nothing is known about yet.
+    fn unknown() -> Self {
+        Self {
             owners: Vec::new(),
             lsb_open: false,
             is_this: false,
             nullability: ReceiverNullability::Never,
             enum_cases: None,
             intersection: false,
-        };
+        }
+    }
+
+    /// A receiver that resolved to `resolved`.
+    fn holding(resolved: Vec<ResolvedType>) -> Self {
+        let mut receiver = Self::unknown();
+        receiver.owners = receiver.classes_of(resolved);
+        receiver
+    }
+
+    /// Resolve the receiver `object` of a read of `prop_name`.
+    fn of(object: &Expression<'_>, prop_name: &str, ctx: &VarResolutionCtx<'_>) -> Self {
+        let mut receiver = Self::unknown();
         receiver.owners = match object {
             Expression::Variable(Variable::Direct(dv))
                 if dv.name == b"$this" && ctx.without_this =>
@@ -585,7 +591,7 @@ impl PropertyReceiver {
             // `(new Canvas())->easel`, `getService()->prop`, or
             // `SomeClass::make()->prop` by recursively resolving the
             // expression type.
-            _ => receiver.classes_of(resolve_rhs_expression(object, ctx)),
+            _ => return Self::holding(resolve_rhs_expression(object, ctx)),
         };
         receiver
     }

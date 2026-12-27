@@ -178,21 +178,23 @@ pub(in crate::type_engine) fn expr_to_subject_key(expr: &Expression<'_>) -> Opti
     Some(key)
 }
 
-/// Extend `key`, the [`expr_to_subject_key`] of a method call's receiver,
-/// to the key of the call, or `None` when the call has none.
+/// Extend `key`, the [`expr_to_subject_key`] of a member access's receiver,
+/// to the key of the access (a method call when it has an `argument_list`,
+/// else a property read), or `None` when the access has none.  `key` is
+/// left as it was in that case.
 ///
-/// A fluent chain resolved outward from its base asks for the key of every
-/// call in it, and rendering each from scratch would cost the length of the
+/// A chain resolved outward from its base asks for the key of every link
+/// in it, and rendering each from scratch would cost the length of the
 /// chain at every link, so the key is carried outward instead.
-pub(in crate::type_engine) fn push_method_call_key(
+pub(in crate::type_engine) fn push_member_key(
     key: &mut String,
-    method: &ClassLikeMemberSelector<'_>,
-    argument_list: &ArgumentList<'_>,
+    member: &ClassLikeMemberSelector<'_>,
+    argument_list: Option<&ArgumentList<'_>>,
 ) -> Option<()> {
-    let ClassLikeMemberSelector::Identifier(ident) = method else {
+    let ClassLikeMemberSelector::Identifier(ident) = member else {
         return None;
     };
-    push_link_key(key, ident.value, Some(argument_list))
+    push_link_key(key, ident.value, argument_list)
 }
 
 /// Append a property read (`arguments` is `None`) or a method call to a

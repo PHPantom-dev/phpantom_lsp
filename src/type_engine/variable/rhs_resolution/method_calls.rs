@@ -127,7 +127,7 @@ pub(super) fn resolve_rhs_method_call_inner<'b>(
 ///
 /// A `Some(receiver)` skips resolving `object`, which is how a fluent chain
 /// is walked outward from its base without recursing into each link (see
-/// `resolve_method_chain` in the parent module).  `object` is still needed
+/// `resolve_member_chain` in the parent module).  `object` is still needed
 /// for the parts of resolution that read the receiver's *syntax* rather
 /// than its type: whether the call forwards late static binding, and which
 /// request a Laravel validation shape belongs to.

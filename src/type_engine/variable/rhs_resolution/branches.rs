@@ -750,7 +750,7 @@ fn arm_matches(
 // condition, so we propagate narrowings via the `match_arm_narrowing`
 // field on `VarResolutionCtx`.  When entering a `match(true)` arm
 // body, a new context is created with the narrowed types; callers in
-// `resolve_rhs_method_call_inner` and `resolve_rhs_property_access`
+// `resolve_rhs_method_call_inner` and `instance_property_type`
 // consult `ctx.match_arm_narrowing` when the object is a bare variable.
 
 /// Extract instanceof narrowings from a `match(true)` arm's conditions.

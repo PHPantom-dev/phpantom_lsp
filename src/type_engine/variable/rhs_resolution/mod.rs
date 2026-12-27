@@ -36,7 +36,7 @@
 //! - [`function_calls`], [`method_calls`], [`static_calls`]: return-type
 //!   resolution for each call form, with [`owner_method_call`] resolving
 //!   one owner class's method for both instance and static calls, and
-//!   [`method_chain`] folding a fluent chain outward from its base.
+//!   [`member_chain`] folding a member chain outward from its base.
 //! - [`laravel_calls`]: Laravel helpers and accessors whose arguments
 //!   decide their return type.
 //! - [`property_access`]: `$this->prop` / `$obj->prop` resolution and
@@ -80,8 +80,8 @@ mod instantiation;
 mod key_path_calls;
 mod literal_text;
 mod magic_constants;
+mod member_chain;
 mod method_calls;
-mod method_chain;
 mod nullsafe;
 mod owner_method_call;
 mod property_access;
@@ -108,8 +108,8 @@ use calls::resolve_rhs_call;
 use constant_access::resolve_rhs_constant_access;
 use instantiation::resolve_rhs_instantiation;
 use magic_constants::magic_constant_type;
-use method_chain::resolve_method_chain;
-use property_access::resolve_rhs_property_access;
+use member_chain::resolve_member_chain;
+use property_access::{resolve_class_constant_read, resolve_static_property_read};
 use scope_reads::{
     call_reads_a_variable, narrowed_call, narrowed_subject_from_scope, refine_remembered_call,
 };
@@ -274,8 +274,9 @@ pub(crate) fn resolve_rhs_expression<'b>(
             resolve_null_coalesce_chain(binary, ctx)
         }
         Expression::Conditional(conditional) => resolve_conditional_chain(conditional, ctx),
-        Expression::Call(Call::Method(_) | Call::NullSafeMethod(_)) => {
-            resolve_method_chain(expr, ctx)
+        Expression::Call(Call::Method(_) | Call::NullSafeMethod(_))
+        | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_)) => {
+            resolve_member_chain(expr, ctx)
         }
         Expression::Assignment(assignment) => resolve_assignment_as_value(assignment, ctx),
         _ => resolve_rhs_expression_inner(expr, ctx),
@@ -417,7 +418,7 @@ fn resolve_rhs_expression_inner<'b>(
         // A function or static call checked earlier in the scope
         // (`if (mb_strpos($s, $m) !== false)`) reads the narrowed entry
         // the check left under the call's own text.  Method calls get the
-        // same treatment one level up, in `resolve_method_chain`, where
+        // same treatment one level up, in `resolve_member_chain`, where
         // the chain spine is already peeled.
         Expression::Call(call @ (Call::Function(_) | Call::StaticMethod(_))) => {
             match narrowed_call(expr, ctx) {
@@ -429,55 +430,28 @@ fn resolve_rhs_expression_inner<'b>(
             }
         }
         Expression::Call(call) => resolve_rhs_call(call, expr, ctx),
-        Expression::Access(access) => {
-            // A ternary or match arm narrows the whole path, not just the
-            // variable it is rooted at: `$a->alt ? $a->alt : $a->title`
-            // proves `$a->alt` truthy for its own then-arm, and that
-            // proof is keyed under the path.  Checked before the scope
-            // lookup because the arm describes this branch specifically,
-            // where the scope entry describes the statement as a whole.
-            if !ctx.match_arm_narrowing.is_empty()
-                && let Some(key) =
-                    crate::type_engine::type_ops::condition_facts::expr_to_subject_key(expr)
-                && let Some(narrowed) = ctx.match_arm_narrowing.get(&key)
-            {
-                return narrowed.clone();
-            }
-            // Check if the scope has a narrowed type for this property
-            // access (e.g. `$a->foo` narrowed through if/elseif
-            // conditions, or assigned inside a guarded `if`).  A static
-            // property (`self::$repo`) is read the same way: the walker
-            // records writes and checks under its own key, and reading
-            // straight from the declaration is what loses them.
+        Expression::Access(Access::Property(_) | Access::NullSafeProperty(_)) => {
+            resolve_member_chain(expr, ctx)
+        }
+        Expression::Access(Access::ClassConstant(cca)) => resolve_class_constant_read(cca, ctx),
+        Expression::Access(Access::StaticProperty(spa)) => {
+            // A static property (`self::$repo`) the walker recorded a
+            // write to or a check on reads what the scope holds for it:
+            // reading straight from the declaration is what loses them.
+            // A ternary or match arm describes its own branch, where the
+            // scope entry describes the statement as a whole, so the arm
+            // is looked up first.
             if let Some(key) =
                 crate::type_engine::type_ops::condition_facts::expr_to_subject_key(expr)
-                && (key.contains("->") || key.contains("::$"))
-                && let Some(mut from_scope) = narrowed_subject_from_scope(&key, expr, ctx)
             {
-                // The key is shared by the `->` and `?->` spellings and holds
-                // what the read finds with every receiver set, so a `?->` on
-                // the way adds back the `null` its short-circuit evaluates
-                // to, as for a method call in `resolve_method_chain`.
-                let link = match access {
-                    Access::Property(pa) => Some((pa.object, false)),
-                    Access::NullSafeProperty(pa) => Some((pa.object, true)),
-                    _ => None,
-                };
-                if !ctx.nullsafe_receivers_set
-                    && let Some((object, is_nullsafe)) = link
-                    && (is_nullsafe || nullsafe::chain_has_nullsafe(object))
-                {
-                    let receiver = resolve_rhs_expression(object, ctx);
-                    nullsafe::apply_nullsafe_short_circuit(
-                        &mut from_scope,
-                        nullsafe::ReceiverNullability::of(&receiver),
-                        is_nullsafe,
-                        object,
-                    );
+                if let Some(narrowed) = ctx.match_arm_narrowing.get(&key) {
+                    return narrowed.clone();
                 }
-                return from_scope;
+                if let Some(from_scope) = narrowed_subject_from_scope(&key, expr, ctx) {
+                    return from_scope;
+                }
             }
-            resolve_rhs_property_access(access, ctx)
+            resolve_static_property_read(spa, ctx)
         }
         // `++$x` / `--$x` evaluate to the value *after* the step, so a
         // numeric operand keeps its own domain (`int` stays `int` rather

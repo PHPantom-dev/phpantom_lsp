@@ -493,6 +493,91 @@ class Runner {
     );
 }
 
+/// Regression test: a generated-length chain that mixes calls and
+/// property reads must resolve and be diagnosed without overflowing the
+/// stack.
+///
+/// A property read is a link of the receiver spine like a call is, so it
+/// has to be handed its receiver the same way.  Resolving its receiver
+/// afresh would spend a stack frame for every property read in the chain.
+#[test]
+fn generated_length_mixed_member_chain_does_not_overflow() {
+    const PAIRS: usize = 1500;
+
+    let mut content = String::from(
+        "<?php
+class Fluent {
+    public Fluent $me;
+    public ?Fluent $maybe = null;
+    /** @return static */
+    public function self(): static { return $this; }
+    public function finish(): int { return 0; }
+}
+
+class Runner {
+    public function run(Fluent $start): void {
+        $out = $start",
+    );
+    for _ in 0..PAIRS {
+        content.push_str("->self()->me");
+    }
+    content.push_str(";\n        $out->finish();\n        $gone = $start");
+    for _ in 0..PAIRS {
+        content.push_str("->self()?->maybe");
+    }
+    content.push_str(";\n        $gone->finish();\n    }\n}\n");
+
+    let (assigned_hover, nullable_hover, diagnostics) = with_parse_worker_stack(move || {
+        let backend = create_test_backend();
+        let uri = "file:///generated_mixed_chain.php";
+        backend.update_ast(uri, &content);
+        // `finish()` on the assigned variable, which is only found if the
+        // whole chain resolved to `Fluent`.
+        let hover = backend.handle_hover(
+            uri,
+            &content,
+            Position {
+                line: 12,
+                character: 16,
+            },
+        );
+        // `$gone`, which every `?->` of the second chain can leave `null`.
+        let nullable_hover = backend.handle_hover(
+            uri,
+            &content,
+            Position {
+                line: 14,
+                character: 10,
+            },
+        );
+        let mut diagnostics = Vec::new();
+        backend.collect_fast_diagnostics(uri, &content, &mut diagnostics);
+        backend.collect_slow_diagnostics(uri, &content, &mut diagnostics);
+        (hover, nullable_hover, diagnostics)
+    });
+
+    let assigned_hover = format!(
+        "{:?}",
+        assigned_hover.expect("hover on a method called on the chain's result")
+    );
+    assert!(
+        assigned_hover.contains("finish"),
+        "A chain of {PAIRS} calls and property reads should resolve to Fluent so finish() is found, got: {assigned_hover}"
+    );
+    let nullable_hover = format!(
+        "{:?}",
+        nullable_hover.expect("hover on the variable the nullable chain is assigned to")
+    );
+    assert!(
+        nullable_hover.contains("?Fluent"),
+        "The `?->` reads should carry their `null` to the end of the chain, got: {nullable_hover}"
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "A chain of {PAIRS} calls and property reads is clean, got: {diagnostics:?}"
+    );
+}
+
 /// Regression test: multiple deep chains in the same method, each
 /// assigning to a different variable, must not cause exponential
 /// blowup or crash.
