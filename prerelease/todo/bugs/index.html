@@ -921,10 +921,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" class="md-nav__link">
+  <a href="#b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1197. A call keeps the type of its first use when a property passed to it is reassigned
+        B1198. A class name or closure held in a static property loses its type when used
       </span>
     </span>
   </a>
@@ -932,10 +932,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used" class="md-nav__link">
+  <a href="#b1200-a-property-read-after-a-call-keeps-the-type-of-its-first-use-when-the-calls-receiver-is-reassigned" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1198. A class name or closure held in a static property loses its type when used
+        B1200. A property read after a call keeps the type of its first use when the call's receiver is reassigned
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1201-a-check-on-this-is-ignored-when-this-is-passed-to-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1201. A check on <code>$this</code> is ignored when <code>$this</code> is passed to a call
       </span>
     </span>
   </a>
@@ -1583,10 +1594,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" class="md-nav__link">
+  <a href="#b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1197. A call keeps the type of its first use when a property passed to it is reassigned
+        B1198. A class name or closure held in a static property loses its type when used
       </span>
     </span>
   </a>
@@ -1594,10 +1605,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used" class="md-nav__link">
+  <a href="#b1200-a-property-read-after-a-call-keeps-the-type-of-its-first-use-when-the-calls-receiver-is-reassigned" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1198. A class name or closure held in a static property loses its type when used
+        B1200. A property read after a call keeps the type of its first use when the call's receiver is reassigned
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1201-a-check-on-this-is-ignored-when-this-is-passed-to-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1201. A check on <code>$this</code> is ignored when <code>$this</code> is passed to a call
       </span>
     </span>
   </a>
@@ -1773,39 +1795,59 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned">B1197. A call keeps the type of its first use when a property passed to it is reassigned<a class="headerlink" href="#b1197-a-call-keeps-the-type-of-its-first-use-when-a-property-passed-to-it-is-reassigned" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template T of object</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x"> * @param T $x</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x"> * @return T */</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">function pick(object $x): object { return $x; }</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">$this-&gt;v = new B();</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">pick($this-&gt;v)-&gt;b();</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">$this-&gt;v = new A();</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">pick($this-&gt;v)-&gt;b(); // not reported: `A` has no `b()`</span>
-</code></pre></div>
-<p>With a local variable in place of <code>$this-&gt;v</code> the last line is reported. The
-chain cache tells such calls apart by the types of the variables their
-arguments name, but <code>collect_text_local_variables()</code> in
-<code>src/type_engine/subject_expr.rs</code> skips <code>$this</code> and takes no property paths,
-so <code>ChainKeyMaker::key()</code> shares the entry across the whole class. The
-discriminator has to include the paths the arguments read.</p>
 <h3 id="b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used">B1198. A class name or closure held in a static property loses its type when used<a class="headerlink" href="#b1198-a-class-name-or-closure-held-in-a-static-property-loses-its-type-when-used" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @var class-string&lt;Post&gt; */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">public static string $cls = Post::class;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">/** @var \Closure(): A */</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">public static \Closure $make;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">self::$cls::nope();       // not reported: `Post` has no `nope()`</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">(self::$make)()-&gt;b();     // not reported: `A` has no `b()`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @var class-string&lt;Post&gt; */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">public static string $cls = Post::class;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">/** @var \Closure(): A */</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">public static \Closure $make;</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">self::$cls::nope();       // not reported: `Post` has no `nope()`</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">(self::$make)()-&gt;b();     // not reported: `A` has no `b()`</span>
 </code></pre></div>
 <p>Both are reported with an instance property in place of the static one.
 <code>resolve_property_chain_subject()</code> in <code>src/type_engine/resolver/mod.rs</code>
 unwraps a <code>class-string&lt;T&gt;</code> read before <code>::</code>, and
 <code>resolve_static_access_subject()</code> does not. The call of the closure needs
 the same look at what an invoked <code>SubjectExpr::StaticAccess</code> holds.</p>
+<h3 id="b1200-a-property-read-after-a-call-keeps-the-type-of-its-first-use-when-the-calls-receiver-is-reassigned">B1200. A property read after a call keeps the type of its first use when the call's receiver is reassigned<a class="headerlink" href="#b1200-a-property-read-after-a-call-keeps-the-type-of-its-first-use-when-the-calls-receiver-is-reassigned" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">final class A { public A $self; public function mk(): A { return $this; } }</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">final class B { public B $self; public function mk(): B { return $this; }</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">                public function b(): void {} }</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">$this-&gt;v = new B();</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$this-&gt;v-&gt;mk()-&gt;self-&gt;b();</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">$this-&gt;v = new A();</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">$this-&gt;v-&gt;mk()-&gt;self-&gt;b(); // not reported: `A` has no `b()`</span>
+</code></pre></div>
+<p><code>LinkCaching::of()</code> in <code>src/type_engine/resolver/chain_keys.rs</code> shares a
+property link across positions when there is a call below it, but the paths
+it is keyed by only cover arguments and a bare variable at the base, not the
+property path the receiver starts with (<code>$this-&gt;v</code>, <code>$x-&gt;v</code>) or a call in it
+that a check narrowed. Those paths have to be part of the key too, without
+costing the length of the chain at every link.</p>
+<h3 id="b1201-a-check-on-this-is-ignored-when-this-is-passed-to-a-call">B1201. A check on <code>$this</code> is ignored when <code>$this</code> is passed to a call<a class="headerlink" href="#b1201-a-check-on-this-is-ignored-when-this-is-passed-to-a-call" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of object</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x"> * @param T $x</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x"> * @return T */</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">function pick(object $x): object { return $x; }</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">class Base {</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">    public function run(): void {</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">        if ($this instanceof Child) {</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">            pick($this)-&gt;nope(); // reported on `Base`, not on `Child`</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">        }</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="x">    }</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">}</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">class Child extends Base {}</span>
+</code></pre></div>
+<p>With <code>$t = $this</code> checked and passed instead, the call returns the checked
+type, and <code>$this-&gt;nope()</code> in the same place reads the check too. But
+<code>resolve_arg_text_to_type()</code> in
+<code>src/type_engine/call_resolution/arg_text_types.rs</code> answers a <code>$this</code>
+argument with the enclosing class without asking the scope.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
