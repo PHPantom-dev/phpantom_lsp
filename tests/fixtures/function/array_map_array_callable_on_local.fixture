@@ -1,0 +1,20 @@
+// test: array_map over an array callable on a parameter gives the method's return type
+// feature: completion
+// expect: write(
+---
+<?php
+
+class Pen {
+    public function write(): void {}
+}
+
+class Factory {
+    public function make(int $n): Pen {
+        return new Pen();
+    }
+}
+
+function test(Factory $factory): void {
+    $pens = array_map([$factory, 'make'], [1]);
+    $pens[0]-><>
+}

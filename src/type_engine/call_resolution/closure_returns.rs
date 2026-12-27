@@ -224,7 +224,12 @@ impl Backend {
             |scope, returns, _, fw_ctx| {
                 let resolver = |name: &str| match scope.locals.get_named(name) {
                     Some(types) if !types.is_empty() => types.clone(),
-                    _ => param_types.get(name).cloned().unwrap_or_default(),
+                    // An array callable's receiver (`[$maker, 'item']`) is a
+                    // variable of the scope the callable is written in.
+                    _ => param_types
+                        .get(name)
+                        .cloned()
+                        .unwrap_or_else(|| outer_types(name, ctx.scope_var_resolver, ctx)),
                 };
                 resolve_returns_in_ast(returns, &resolver, &scope, fw_ctx)
             },

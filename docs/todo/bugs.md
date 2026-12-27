@@ -410,7 +410,7 @@ class Provider {
 The callback's `$this` is looked up on `Provider`, not on what the closure
 is bound to, when the elements `$a` and `$b` hold are read.
 
-### B1227. An array callable on a local variable gives `array_map()` no element type
+### B1228. `array_map()` gives no element type for a callable array in a variable or on a `new` expression
 
 **Impact: Low · Complexity: Low**
 
@@ -422,9 +422,16 @@ class Maker {
 }
 
 function f(Maker $maker): void {
-    $items = array_map([$maker, 'item'], [1]);
+    $callback = [$maker, 'item'];
+    $items = array_map($callback, [1]);
     $items[0]->missing();   // not reported: the element has no type
+
+    $others = array_map([new Maker(), 'item'], [1]);
+    $others[0]->missing();  // not reported: the element has no type
 }
 ```
 
-`[$this, 'item']` and `fn ($i) => $maker->item($i)` both give `Item`.
+`array_map([$maker, 'item'], [1])` gives `Item`. Only a callable written
+with a variable or a class name as its receiver is read as the call it
+stands for (`named_callable_callee`). `array_callable_return_type` already
+answers for the callable's type.
