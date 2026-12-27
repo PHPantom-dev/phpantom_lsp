@@ -1777,10 +1777,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t119-built-ins-declare-looser-return-types-than-phps" class="md-nav__link">
+  <a href="#t119-built-ins-are-declared-more-loosely-than-php-behaves" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        T119. Built-ins declare looser return types than PHP's
+        T119. Built-ins are declared more loosely than PHP behaves
       </span>
     </span>
   </a>
@@ -2610,10 +2610,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t119-built-ins-declare-looser-return-types-than-phps" class="md-nav__link">
+  <a href="#t119-built-ins-are-declared-more-loosely-than-php-behaves" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        T119. Built-ins declare looser return types than PHP's
+        T119. Built-ins are declared more loosely than PHP behaves
       </span>
     </span>
   </a>
@@ -3046,6 +3046,10 @@ port of <code>bug-6732.php</code> in <code>tests/phpstan_nsrt/</code> is skipped
 whole-body pre-passes <code>seed_static_locals</code> and
 <code>try_generator_yield_inference</code>), <code>forward_walk/statements.rs</code>
 (<code>process_expression_statement</code>, where receiver calls are already visited).</p>
+<p>Also marked in <code>tests/psalm_assertions/template_type_variable.php</code>,
+<code>tests/phpstan_nsrt/node-callback-scope.php</code>, <code>bug-15169-calls.php</code>,
+<code>bug-15406b.php</code> and <code>template-argument-yield-send.php</code>, where PHPStan also
+keeps a constructor argument's literal (<code>Generic&lt;1&gt;</code>) until a use widens it.</p>
 <hr />
 <h2 id="t47-a-closure-assigned-to-a-variable-gets-no-parameter-types-from-where-it-is-used">T47. A closure assigned to a variable gets no parameter types from where it is used<a class="headerlink" href="#t47-a-closure-assigned-to-a-variable-gets-no-parameter-types-from-where-it-is-used" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: High</strong></p>
@@ -3133,6 +3137,8 @@ narrower than the author promised.</p>
 <p><strong>Fix:</strong> when the parameter carries an explicit <code>@param-out</code>, return it
 without reading the body. The body reading should only sharpen a type the
 author did not spell out for the write.</p>
+<p>A <code>@param-out</code> the body contradicts is marked in
+<code>by-ref-writeback-native-type.php</code>.</p>
 <hr />
 <h2 id="t43-selftypealias-inside-extendss-generic-argument-is-not-resolved">T43. <code>self::TypeAlias</code> inside <code>@extends</code>'s generic argument is not resolved<a class="headerlink" href="#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
@@ -3425,6 +3431,9 @@ Mago's cases for both tags (<code>tests/mago/sealed_inheritors.php</code>) are s
 for this.</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 4 assertions): <code>bug-5259.php</code> (2), <code>allowed-subtypes-datetime.php</code>, <code>allowed-subtypes-throwable.php</code>.</p>
+<p>The false branch of an assertion does the same: <code>tests/psalm_assertions/assert_annotation.php</code>
+rules out <code>Left</code> with <code>@psalm-assert-if-true Left&lt;E&gt; $either</code> and should have
+<code>Right&lt;int&gt;</code> left, template arguments included.</p>
 <h2 id="t71-a-service-asdecorator-registers-does-not-take-over-the-id">T71. A service <code>#[AsDecorator]</code> registers does not take over the ID<a class="headerlink" href="#t71-a-service-asdecorator-registers-does-not-take-over-the-id" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">#[AsDecorator(decorates: 'app.mailer')]</span>
@@ -3626,6 +3635,11 @@ widens every read between the closure and its call. PHPStan's
 <code>closure-byref-uses-at-invocation.php</code> and
 <code>closure-by-ref-use-call-forgets-reads.php</code> (<code>tests/phpstan_nsrt/</code>) are
 skipped for this.</p>
+<p>The early merge can also be wrong rather than wide: a closure stored before
+its captured variable is reset and then passed to <code>array_map()</code> leaves
+<code>array{}</code> (<code>tests/psalm_assertions/closure.php</code>), and a closure whose return
+depends on the capture keeps the return of its first run (<code>bug-14248.php</code>,
+also <code>bug-7751.php</code>).</p>
 <hr />
 <h2 id="t80-template-typet-class-name-is-not-supported">T80. <code>template-type&lt;T, Class, 'Name'&gt;</code> is not supported<a class="headerlink" href="#t80-template-typet-class-name-is-not-supported" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
@@ -3794,6 +3808,7 @@ PHPDoc tags and every inline <code>@var</code> in its body, closures and anonymo
 classes included, with the function's alias shadowing a class alias of the
 same name. Another function does not see it. PHPStan's
 <code>function-type-aliases.php</code> (6 of 24 lines pass) is the fixture to port.</p>
+<p><code>bug-12208.php</code> is marked for this too.</p>
 <hr />
 <h2 id="t90-recursive-phpstan-type-aliases">T90. Recursive <code>@phpstan-type</code> aliases<a class="headerlink" href="#t90-recursive-phpstan-type-aliases" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
@@ -3848,6 +3863,9 @@ the body with the union of those <code>$this</code> types. This is the same "whe
 is used later" shape as T47, and D23 (which only covers visibility) reads
 the same binding. PHPStan's <code>closure-this-where-bound.php</code> (9 of 25 lines
 pass) is the fixture to port.</p>
+<p>A closure written directly in <code>Closure::bind(function () {…}, $foo)</code> in a
+function outside any class has no <code>$this</code> either
+(<code>closure-bind-nullable-this.php</code>).</p>
 <hr />
 <h2 id="t92-a-closure-in-a-ternary-match-or-argument-gets-no-parameter-types-from-the-callee">T92. A closure in a ternary, <code>match</code> or <code>??</code> argument gets no parameter types from the callee<a class="headerlink" href="#t92-a-closure-in-a-ternary-match-or-argument-gets-no-parameter-types-from-the-callee" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
@@ -3919,6 +3937,9 @@ argument cannot widen it (d69b963af). PHPStan's
 <code>template-bounds-variance.php</code> (0 of 5 pass) are the fixtures to port. The
 two SKIPs in the ported <code>tests/phpstan_nsrt/template-invariant-pin.php</code>
 are this item.</p>
+<p>Also marked in <code>bug-8441.php</code> (<code>T|null</code> given <code>null</code> should leave <code>T</code> open),
+<code>never-into-union-template.php</code>, <code>generics-reduce-types-first.php</code> and
+<code>generic-object-lower-bound.php</code>.</p>
 <hr />
 <h2 id="t95-a-variable-assigned-from-a-ternary-does-not-narrow-when-its-condition-is-checked-later">T95. A variable assigned from a ternary does not narrow when its condition is checked later<a class="headerlink" href="#t95-a-variable-assigned-from-a-ternary-does-not-narrow-when-its-condition-is-checked-later" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -4024,6 +4045,7 @@ Pick the first overload the arguments fit, else the declared signature,
 else the last overload, and let signature help show one signature per
 overload. The ported <code>tests/psalm_assertions/magic_method_annotation.php</code>
 has a SKIP for this ("PHPantom gives <code>PagedResult</code>").</p>
+<p>The <code>@psalm-overload</code> cases are in <code>tests/psalm_assertions/method_call.php</code>.</p>
 <hr />
 <h2 id="t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists">T104. A check on a property or array element does not prove its container exists<a class="headerlink" href="#t104-a-check-on-a-property-or-array-element-does-not-prove-its-container-exists" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
@@ -4049,6 +4071,8 @@ proves <code>$x</code> and <code>$x-&gt;a</code>) and for the argument an <code>
 names. We narrow the property or the element but never its container.
 The SKIPs in <code>tests/mir/type_check_mismatch/</code> naming this item cover the
 cases.</p>
+<p>An element read through a nullsafe chain (<code>$a?-&gt;dep-&gt;items[0]</code>) is marked in
+<code>tests/phpstan_nsrt/nullsafe-impure-call-narrowing.php</code>.</p>
 <hr />
 <h2 id="t105-class-name-checks-narrow-only-some-subjects-and-spellings">T105. Class-name checks narrow only some subjects and spellings<a class="headerlink" href="#t105-class-name-checks-narrow-only-some-subjects-and-spellings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -4076,6 +4100,10 @@ but several spellings and subjects of the same check do not:</p>
 </ul>
 <p>The SKIPs in <code>tests/mir/type_check_mismatch/</code> naming this item are the
 cases.</p>
+<p>On a <code>class-string</code> union, <code>is_a($c, Foo::class, true)</code> also drops a member
+whose subclasses could still pass, and <code>is_subclass_of()</code> does not resolve
+<code>parent::class</code> (<code>is_a_allow_string_class_string_interface_coexistence.php</code>,
+<code>is_a_class_exists_resolve_self_static_parent_class.php</code>).</p>
 <hr />
 <h2 id="t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys">T114. Joining two branches merges shapes with different keys into one with optional keys<a class="headerlink" href="#t114-joining-two-branches-merges-shapes-with-different-keys-into-one-with-optional-keys" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
@@ -4102,6 +4130,9 @@ array written under a key that is not a literal. Most of the
 other way round: PHPStan merges it and PHPantom keeps the shapes apart).
 Mind P87 in <code>performance.md</code>: keeping shapes apart must not make the
 joins it measures slower.</p>
+<p>Also in <code>has-offset-type-bug.php</code>, <code>loop-generalize-nested-offset.php</code>,
+<code>preg_match_shapes_php80.php</code>, <code>bug-11311.php</code>, <code>oversized-array-stages.php</code>
+and <code>filter-var-dynamic-return-type-extension-regression.php</code>.</p>
 <hr />
 <h2 id="t115-array-functions-lose-a-literal-arrays-keys-and-shape">T115. Array functions lose a literal array's keys and shape<a class="headerlink" href="#t115-array-functions-lose-a-literal-arrays-keys-and-shape" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
@@ -4138,6 +4169,15 @@ joins it measures slower.</p>
 <code>array-search-existing.php</code>, <code>equality-narrowing-new-world.php</code>) and Pun's
 <code>coverage/array-keys-constant/keys.php</code>, <code>argument-based-arrays/diff.php</code> and
 <code>array-find-narrowing/rows.php</code>.</p>
+<p>Also <code>reset()</code>, <code>end()</code>, <code>array_first()</code> and <code>array_last()</code> of a literal
+array, which give every value instead of the first or last one
+(<code>array-pointer-functions.php</code>, <code>array_first_last.php</code>), a loose
+<code>array_search()</code> whose first match is known (<code>array-search.php</code>),
+<code>array_column()</code> and <code>get_object_vars()</code> of objects whose properties are
+known, where <code>array_column()</code> also leaves a property's <code>static</code> unresolved
+(<code>tests/psalm_assertions/property_type.php</code>), and <code>explode()</code> with a literal
+limit, or of a string known to contain the separator, whose number of
+entries is bounded (<code>bug-14651.php</code>, <code>bug-3961-php8.php</code>).</p>
 <hr />
 <h2 id="t116-array-writes-spreads-and-operators-lose-a-shapes-keys">T116. Array writes, spreads and operators lose a shape's keys<a class="headerlink" href="#t116-array-writes-spreads-and-operators-lose-a-shapes-keys" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
@@ -4182,6 +4222,11 @@ joins it measures slower.</p>
 <code>foreach-loop-variables.php</code>, <code>bug-8924.php</code>, <code>bug-9753.php</code>,
 <code>prestashop-breakdowns-empty-array.php</code>) and
 <code>tests/mir/array_destructuring/identical_empty_array_keeps_open_and_optional_shapes.php</code>.</p>
+<p>An array written in a loop is also read at the head of the loop without its
+value before it (<code>weird-array_key_exists-issue.php</code>), and a <code>foreach</code> that
+builds an array from a literal one loses which entry holds which value
+(<code>bug-14489.php</code>). An item stored by reference takes every value written
+under a key of the other kind (<code>bug-14333.php</code>).</p>
 <hr />
 <h2 id="t117-unsealed-array-shapes-are-only-partly-modelled">T117. Unsealed array shapes are only partly modelled<a class="headerlink" href="#t117-unsealed-array-shapes-are-only-partly-modelled" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
@@ -4237,8 +4282,11 @@ rather than <code>array&lt;K, V&gt;</code>. <code>array&lt;'foo', string&gt;</co
 <code>pow.php</code>, <code>integer-union-bounds.php</code>, <code>bug-13378.php</code>, <code>deducted-types.php</code>),
 <code>tests/psalm_assertions/</code> (<code>binary_operation.php</code>, <code>cast.php</code>) and
 <code>tests/wordpress_stubs/data/return/</code> (<code>maybe-serialize.php</code>, <code>stripslashes.php</code>).</p>
+<p>Also <code>round()</code>, <code>ceil()</code> and <code>floor()</code> of a literal (<code>round-php8.php</code>,
+<code>round-php8-strict-types.php</code>), and a class constant initialised with a
+<code>namespace\NAME</code> constant (<code>tests/psalm_assertions/namespace.php</code>).</p>
 <hr />
-<h2 id="t119-built-ins-declare-looser-return-types-than-phps">T119. Built-ins declare looser return types than PHP's<a class="headerlink" href="#t119-built-ins-declare-looser-return-types-than-phps" title="Permanent link">&para;</a></h2>
+<h2 id="t119-built-ins-are-declared-more-loosely-than-php-behaves">T119. Built-ins are declared more loosely than PHP behaves<a class="headerlink" href="#t119-built-ins-are-declared-more-loosely-than-php-behaves" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="x">session_status();   // int, should be 0|1|2</span>
 <a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a><span class="x">filesize($f);       // int|false, should be int&lt;0, max&gt;|false</span>
@@ -4258,6 +4306,17 @@ reflection's template as Psalm's stub does. Stub patches in
 <code>side-effects-reads-written-arguments.php</code>, <code>side-effects-filesystem-writes.php</code>,
 <code>bug-14428.php</code>, <code>bug-15256-shadowed-functions.php</code>, <code>self-out.php</code>) and
 <code>tests/psalm_assertions/type_reconciliation_conditional.php</code>.</p>
+<p>Parameters and classes are loose too: <code>str_split()</code> and <code>mb_str_split()</code>
+take a <code>positive-int</code> length (<code>str_split($s, -1)</code> throws and is not
+reported), and <code>SensitiveParameterValue</code> should be generic in the value it
+wraps, so <code>(new SensitiveParameterValue('secret'))-&gt;getValue()</code> is a
+<code>string</code> instead of <code>mixed</code>. The php-typing-conformance tests are
+<code>native_types_str_split_length</code> and
+<code>generics_sensitive_parameter_value_inference</code>. <code>Io\Poll\Context::wait()</code>
+returns <code>list&lt;Io\Poll\Watcher&gt;</code> (<code>tests/phpstan_nsrt/bug-15365.php</code>),
+<code>Ds\Map::get()</code> without a default never returns <code>null</code> (<code>bug-4545.php</code>), and
+<code>PHP_BUILD_PROVIDER</code> takes the stub's sample value
+(<code>predefined-constants-php85.php</code>).</p>
 <hr />
 <h2 id="t120-a-check-inside-a-larger-expression-does-not-narrow">T120. A check inside a larger expression does not narrow<a class="headerlink" href="#t120-a-check-inside-a-larger-expression-does-not-narrow" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
@@ -4352,6 +4411,18 @@ and Pun's <code>coverage/max/remembered-function-calls.php</code>.</p>
 <code>type_check_mismatch/self_static_parent_atom_false_branch_exclusion.php</code>,
 <code>generics/match_literal_arm_narrows_subject.php</code>) and Pun's
 <code>method-exists-false/exists.php</code>.</p>
+<p>Also:</p>
+<ul>
+<li>a method call on a nullable variable does not prove it non-null
+  afterwards, though PHP throws on <code>null</code> (<code>tests/psalm_assertions/method_call.php</code>);</li>
+<li>an assertion on a constructor's parameter is not applied by <code>new</code>, and one
+  every class of a <code>class-string</code> union makes is not applied
+  (<code>tests/psalm_assertions/assert_annotation.php</code>);</li>
+<li><code>count($array) === $range</code> does not rule out shapes in its false branch
+  (<code>bug-14314.php</code>);</li>
+<li>PHPUnit's <code>assertObjectHasProperty()</code>
+  (<code>tests/phpstan_phpunit/data/PHPUnit/assert-function-9.6.11.php</code>).</li>
+</ul>
 <hr />
 <h2 id="t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part">T122. <code>isset()</code>, <code>array_key_exists()</code> and <code>in_array()</code> narrow arrays only in part<a class="headerlink" href="#t122-isset-array_key_exists-and-in_array-narrow-arrays-only-in-part" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
@@ -4381,6 +4452,8 @@ and Pun's <code>coverage/max/remembered-function-calls.php</code>.</p>
 <code>type_reconciliation_array_key_exists.php</code>, <code>array_access.php</code>,
 <code>type_reconciliation_in_array.php</code>) and <code>tests/phpstan_nsrt/</code> (<code>bug-7224.php</code>,
 <code>bug-15047.php</code>, <code>bug-11820.php</code>).</p>
+<p>An <code>||</code> of <code>isset()</code> checks compared with <code>true</code> does not split the shape
+either (<code>bug-6379.php</code>).</p>
 <hr />
 <h2 id="t123-a-guard-over-two-variables-is-not-remembered">T123. A guard over two variables is not remembered<a class="headerlink" href="#t123-a-guard-over-two-variables-is-not-remembered" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
@@ -4451,6 +4524,12 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <code>template_class_template.php</code>, <code>template_function_template.php</code>,
 <code>template_conditional_return_type.php</code>, <code>callable.php</code>) and
 <code>tests/mir/generics/override_without_docblock_interface_return.php</code>.</p>
+<p>A first-class callable of an instance method (<code>$util-&gt;listOf(...)</code>) binds
+its template to <code>mixed</code> where the static method's binds the argument, and one
+of a method that inherits its template shows the template's name. A closure
+in a variable is typed by its declaration and not by the call
+(<code>$f('foo')</code>). See <code>tests/psalm_assertions/closure.php</code> and
+<code>closure-return-type.php</code>.</p>
 <hr />
 <h2 id="t125-template-arguments-are-bound-loosely-or-lost">T125. Template arguments are bound loosely or lost<a class="headerlink" href="#t125-template-arguments-are-bound-loosely-or-lost" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -4496,6 +4575,9 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <code>template_call_site_variance.php</code>, <code>template_class_template_extends.php</code>,
 <code>template_function_class_string_template.php</code>, <code>loop_foreach.php</code>,
 <code>try_catch.php</code>) and Pun's <code>phpdoc-unions/controls.php</code>.</p>
+<p>A conditional return whose false branch names a template the call left open
+is <code>mixed</code> instead of the class's own type
+(<code>first()</code> in <code>tests/psalm_assertions/assert_annotation.php</code>).</p>
 <hr />
 <h2 id="t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker">T126. <code>static</code>, <code>$this</code> and <code>@phpstan-self-out</code> lose their type arguments or their marker<a class="headerlink" href="#t126-static-this-and-phpstan-self-out-lose-their-type-arguments-or-their-marker" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
@@ -4523,6 +4605,10 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <code>this-subtractable.php</code>, <code>argless-call-narrowing-walked-type.php</code>,
 <code>clone-with.php</code>), <code>tests/psalm_assertions/this_out.php</code> and
 <code>tests/mir/self_out/</code>.</p>
+<p>An assertion naming <code>static</code>, called through <code>$u::is($o)</code> or a
+<code>class-string</code>, does not narrow, and a negated <code>instanceof static</code> that
+throws does not leave <code>static</code> behind
+(<code>tests/psalm_assertions/assert_annotation.php</code>, <code>bug-2231.php</code>).</p>
 <hr />
 <h2 id="t127-docblock-types-and-tags-that-are-not-read">T127. Docblock types and tags that are not read<a class="headerlink" href="#t127-docblock-types-and-tags-that-are-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
@@ -4557,6 +4643,9 @@ assigned-from-a-ternary case of the same mechanism. The SKIPs are in
 <code>type_check_mismatch/arrow_function_docblock_expands_class_type_alias.php</code>,
 <code>generics/type_alias_namespaced_body_not_re_resolved.php</code>,
 <code>generics/trait_property_var_docblock_refines_native_hint.php</code>).</p>
+<p>Also <code>@psalm-assert array-key-exists $target[$key]</code>
+(<code>tests/psalm_assertions/assert_annotation.php</code>), and an intersection with an
+integer range (<code>int&amp;int&lt;-10, 10&gt;</code>, <code>abs.php</code>).</p>
 <hr />
 <h2 id="t128-unions-are-not-simplified">T128. Unions are not simplified<a class="headerlink" href="#t128-unions-are-not-simplified" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
@@ -4600,6 +4689,10 @@ spelling out the falsy values. The SKIPs are in <code>tests/phpstan_nsrt/</code>
 <code>tests/mir/type_check_mismatch/or_instanceof_union_keeps_closure_atom.php</code>
 and <code>tests/phpstan_nsrt/</code> (<code>bug-15285.php</code>, <code>iterator_to_array.php</code>,
 <code>bug-15406.php</code>, <code>bug-4875.php</code>, <code>bug-15415.php</code>).</p>
+<p><code>Closure::fromCallable('P::make')</code> gives a plain <code>Closure</code>
+(<code>tests/psalm_assertions/closure.php</code>), and <code>yield from</code> a generator whose
+return type is <code>void</code> has no type instead of <code>null</code>
+(<code>tests/psalm_assertions/generator.php</code>).</p>
 <hr />
 <h2 id="t130-facts-phpantom-forgets-though-nothing-can-have-changed-them">T130. Facts PHPantom forgets though nothing can have changed them<a class="headerlink" href="#t130-facts-phpantom-forgets-though-nothing-can-have-changed-them" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
@@ -4625,6 +4718,13 @@ and <code>tests/phpstan_nsrt/</code> (<code>bug-15285.php</code>, <code>iterator
 <code>bug-nullsafe-prop-static-access.php</code>),
 <code>tests/psalm_assertions/type_reconciliation_redundant_condition.php</code> and
 Pun's <code>remembered-static-calls/calls.php</code>.</p>
+<p>A property the called method does not touch is forgotten when that method
+unsets another one, a check on <code>$this-&gt;first()</code> is not remembered when the
+method has a template of its own
+(<code>tests/psalm_assertions/method_call.php</code>, <code>assert_annotation.php</code>), a
+<code>protected(set)</code> property of a final class is forgotten by a call that cannot
+write it (<code>method-call-preserved-properties-hooks.php</code>), and a pure closure
+called where it is written is not remembered (<code>bug-13416.php</code>).</p>
 <hr />
 <h2 id="t131-psalm-external-mutation-free-is-not-read">T131. <code>@psalm-external-mutation-free</code> is not read<a class="headerlink" href="#t131-psalm-external-mutation-free-is-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
@@ -4667,6 +4767,8 @@ assigned class, an <code>init()</code> assigning <code>1</code> leaves <code>1</
 called method and keeps the type its walk ends with for a property only
 the class's own code writes.</p>
 <p>The SKIPs are in <code>tests/phpstan_nsrt/method-call-preserved-properties.php</code>.</p>
+<p>A nested case is in <code>tests/psalm_assertions/method_call.php</code>: a method that
+writes one entry of a nullable array property leaves it non-null.</p>
 
 
 

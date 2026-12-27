@@ -1161,6 +1161,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#d65-reading-a-key-an-array-shape-does-not-have-is-not-reported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        D65. Reading a key an array shape does not have is not reported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1840,6 +1851,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#d65-reading-a-key-an-array-shape-does-not-have-is-not-reported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        D65. Reading a key an array shape does not have is not reported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2391,16 +2413,35 @@ the class using it, or one in a loop before its types have settled.</p>
 <p>The php-typing-conformance test is
 <code>assertions_switch_get_class_gettype_narrowing</code>.</p>
 <hr />
+<h2 id="d65-reading-a-key-an-array-shape-does-not-have-is-not-reported">D65. Reading a key an array shape does not have is not reported<a class="headerlink" href="#d65-reading-a-key-an-array-shape-does-not-have-is-not-reported" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">/** @param array{type: 'A', image: string}|array{type: 'B', cover: string} $work */</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">function url(array $work): string</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">{</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    return match ($work['type']) {</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">        'A' =&gt; $work['cover'],   // no such key here</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">        'B' =&gt; $work['image'],   // no such key here</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">    };</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">}</span>
+</code></pre></div>
+<p>The shape narrows correctly in each arm, but the read has no type and
+nothing is said, so a misspelled key is silent too. Report a read of a
+literal key that no member of a sealed shape has. Stay silent for an open
+shape (<code>...</code>), an optional key, a key only some members of the union have,
+and anywhere PHP does not warn: <code>isset()</code>, <code>empty()</code>, <code>??</code>, and a write.
+A docblock shape can be out of date, so the message should name the shape.</p>
+<p>The php-typing-conformance test is <code>arrays_shape_discriminant_match</code>.</p>
+<hr />
 <h2 id="d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property">D64. A by-reference argument is not treated as a write to the property<a class="headerlink" href="#d64-a-by-reference-argument-is-not-treated-as-a-write-to-the-property" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">class Order</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">{</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    public private(set) array $lines = [];</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    public readonly array $tags;</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">}</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">sort($order-&gt;lines);   // Cannot indirectly modify private(set) property</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">sort($order-&gt;tags);    // Cannot indirectly modify readonly property</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">class Order</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">{</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    public private(set) array $lines = [];</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">    public readonly array $tags;</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">}</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">sort($order-&gt;lines);   // Cannot indirectly modify private(set) property</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">sort($order-&gt;tags);    // Cannot indirectly modify readonly property</span>
 </code></pre></div>
 <p>Passing a property to a by-reference parameter fetches it for writing, so
 PHP rejects it for a <code>readonly</code> array and for one whose set-visibility
@@ -2417,15 +2458,15 @@ carry a <code>set_visibility</code>, so that ordinary arguments cost nothing.</p
 <hr />
 <h2 id="d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property">D45. A promoted parameter's own <code>@deprecated</code> does not deprecate the property<a class="headerlink" href="#d45-a-promoted-parameters-own-deprecated-does-not-deprecate-the-property" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">class Field</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">{</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    public function __construct(</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">        /** @deprecated Use `$name` instead. */ public string $old = '',</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    ) {}</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">}</span>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">echo $field-&gt;old;                  // nothing reported</span>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">new Field(old: 'x');               // …nor the label</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">class Field</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">{</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x">    public function __construct(</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x">        /** @deprecated Use `$name` instead. */ public string $old = '',</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">    ) {}</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">}</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x">echo $field-&gt;old;                  // nothing reported</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x">new Field(old: 'x');               // …nor the label</span>
 </code></pre></div>
 <p>A property a constructor parameter promotes carries no deprecation at all:
 the parser writes <code>deprecation_message: None</code> for it, so no use of one is
