@@ -3974,3 +3974,31 @@ new Field(old: 'x');
         deprecated
     );
 }
+
+/// `self` in an anonymous class is that class, not a named one of the file.
+#[test]
+fn self_in_an_anonymous_class_names_its_own_members() {
+    let backend = create_test_backend();
+    let text = r#"<?php
+class Named
+{
+    /** @deprecated */
+    public static function fine(): void {}
+    public static function old(): void {}
+}
+$object = new class {
+    public static function fine(): void {}
+    /** @deprecated */
+    public static function old(): void {}
+    public function run(): void
+    {
+        self::fine();
+        self::old();
+    }
+};
+"#;
+
+    let diags = deprecated_diagnostics(&backend, "file:///anonymous_self.php", text);
+    let lines: Vec<_> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [14], "{diags:?}");
+}

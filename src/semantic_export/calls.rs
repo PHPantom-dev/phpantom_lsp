@@ -221,7 +221,8 @@ impl MemberTargetResolver<'_> {
 
         let owner = key.0;
         let loader = self.backend.resolved_class_loader(self.context);
-        let class = loader(Fqn::new(&owner))?;
+        let class = loader(Fqn::new(&owner))
+            .or_else(|| self.backend.find_or_load_receiver_class(&owner))?;
         let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
             &class,
             &loader,
@@ -245,7 +246,8 @@ fn resolve_declaring_member_owner(
     kind: OccurrenceKind,
 ) -> Option<String> {
     let class_loader = backend.resolved_class_loader(context);
-    let class = class_loader(Fqn::new(owner))?;
+    let class =
+        class_loader(Fqn::new(owner)).or_else(|| backend.find_or_load_receiver_class(owner))?;
     let declares = |candidate: &ClassInfo| member_exists(candidate, member_name, kind);
     if declares(&class) {
         return Some(class.fqn().to_string());

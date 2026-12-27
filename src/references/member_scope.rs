@@ -81,8 +81,9 @@ struct PrivateTraits {
 impl PrivateTraits {
     /// Whether `fqn` is one of the traits, or takes the member from one.
     fn reach(&self, backend: &Backend, fqn: &str) -> bool {
-        let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { backend.find_or_load_class(&name) };
+        let class_loader = |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
+            backend.find_or_load_receiver_class(&name)
+        };
         let Some(class) = class_loader(Fqn::new(fqn)) else {
             return false;
         };
@@ -419,7 +420,7 @@ impl Backend {
         };
 
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         let outside_method = |c: &ClassInfo, keep: &dyn Fn(&MethodInfo) -> bool| {
             !scope.indexed().contains(c.fqn().as_str())
                 && c.methods
@@ -717,7 +718,7 @@ impl Backend {
         kind: MemberRefKind,
     ) -> MemberScope {
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         let (roots, mut hierarchy) = self.hierarchy_closure(seed_fqns);
         let mut parents = HashSet::new();
         for fqn in seed_fqns {
@@ -734,7 +735,7 @@ impl Backend {
     /// Whether `fqn` declares the member as private and is not a trait, whose
     /// private members the classes using it have as their own.
     fn keeps_member_private(&self, fqn: &str, member_name: &str, kind: MemberRefKind) -> bool {
-        self.find_or_load_class(fqn).is_some_and(|class| {
+        self.find_or_load_receiver_class(fqn).is_some_and(|class| {
             class.kind != ClassLikeKind::Trait
                 && declared_visibility(&class, member_name, kind) == Some(Visibility::Private)
         })
@@ -746,7 +747,7 @@ impl Backend {
         self.read_extended_aliases();
         let mut hierarchy = HashSet::new();
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
 
         for fqn in seed_fqns {
             hierarchy.insert(normalize_fqn(fqn).to_string());
@@ -825,7 +826,7 @@ impl Backend {
     /// package nothing has parsed yet.
     fn inherits_from_any(&self, fqn: &str, roots: &HashSet<String>) -> bool {
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         let mut ancestors = HashSet::new();
         self.collect_ancestors(fqn, &class_loader, &mut ancestors);
         ancestors.iter().any(|ancestor| roots.contains(ancestor))
@@ -850,7 +851,7 @@ impl Backend {
             .cloned()
             .collect();
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         models
             .iter()
             .filter_map(|class_info| {
@@ -908,7 +909,7 @@ impl Backend {
     ) -> Option<MemberScope> {
         self.read_extended_aliases();
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         let mut roots = HashSet::new();
         let mut seen = HashSet::new();
         let mut private_classes = HashSet::new();
@@ -954,7 +955,7 @@ impl Backend {
                 self.collect_ancestors(&normalize_fqn(fqn), &class_loader, &mut lineage);
             }
             let documented = lineage.iter().any(|fqn| {
-                self.find_or_load_class(fqn)
+                self.find_or_load_receiver_class(fqn)
                     .is_some_and(|class| documents_member(&class, member_name, kind))
             });
             if !documented {
@@ -967,7 +968,7 @@ impl Backend {
 
         let private_traits: HashSet<String> = roots
             .extract_if(|root| {
-                self.find_or_load_class(root).is_some_and(|class| {
+                self.find_or_load_receiver_class(root).is_some_and(|class| {
                     declared_visibility(&class, member_name, kind) == Some(Visibility::Private)
                 })
             })
@@ -1036,7 +1037,7 @@ impl Backend {
             return;
         }
         let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_receiver_class(&name) };
         let initial_roots: Vec<String> = roots.iter().cloned().collect();
         let mut candidate_roots: HashSet<String> = initial_roots.iter().cloned().collect();
         let mut builder_roots: HashSet<String> = HashSet::new();

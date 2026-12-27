@@ -9,8 +9,8 @@ use crate::class_lookup::Fqn;
 use crate::composer;
 use crate::php_type::{PhpType, is_builtin_non_class_type};
 use crate::resolution::{ProjectScope, project_scope};
-use crate::types::ClassInfo;
-use crate::util::short_name;
+use crate::types::{ANONYMOUS_CLASS_PREFIX, ClassInfo};
+use crate::util::{short_name, strip_fqn_prefix};
 
 /// What a framework adds to class lookup.
 ///
@@ -66,6 +66,9 @@ impl Backend {
     ///   - A namespace-qualified name like `"Klarna\\Customer"`
     ///   - A fully-qualified name like `"\\Klarna\\Customer"` (leading `\` is stripped)
     ///
+    /// An anonymous class is not found by its FQN; see
+    /// [`find_or_load_receiver_class`](Self::find_or_load_receiver_class).
+    ///
     /// Returns a shared `Arc<ClassInfo>` if found, or `None`.
     pub(crate) fn find_or_load_class(&self, class_name: &str) -> Option<Arc<ClassInfo>> {
         for hooks in CLASS_LOAD_HOOKS {
@@ -80,6 +83,29 @@ impl Backend {
             return Some(cls);
         }
         self.class_load_fallback(class_name)
+    }
+
+    /// [`find_or_load_class`](Self::find_or_load_class) for the FQN of a
+    /// class a receiver resolved to, which may be an anonymous one.
+    ///
+    /// The declaration index leaves anonymous classes out, but their FQN
+    /// ends with the URI of the file they are written in (see
+    /// [`ClassInfo::cache_fqn_in_uri`]), which is where to look.
+    pub(crate) fn find_or_load_receiver_class(&self, fqn: &str) -> Option<Arc<ClassInfo>> {
+        let Some(place) = short_name(fqn).strip_prefix(ANONYMOUS_CLASS_PREFIX) else {
+            return self.find_or_load_class(fqn);
+        };
+        let (_, uri) = place.split_once('@')?;
+        let fqn = strip_fqn_prefix(fqn);
+        let class = self
+            .symbols
+            .uri_classes_index
+            .read()
+            .get(uri)?
+            .iter()
+            .find(|class| class.fqn().as_str() == fqn)
+            .cloned()?;
+        Some(self.refine_loaded_class(self.link_loaded_class(class)))
     }
 
     /// The class a framework gives `class_name` when every ordinary phase

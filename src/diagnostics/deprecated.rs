@@ -202,7 +202,7 @@ impl Backend {
                         span.start,
                         &subject_ctx,
                     )
-                    .and_then(|name| self.find_or_load_class(&name));
+                    .and_then(|name| self.find_or_load_receiver_class(&name));
 
                     // Fall back to variable type resolution for $var->member() calls.
                     // Use the per-variable cache to avoid re-parsing the

@@ -2831,3 +2831,159 @@ async fn rename_method_renames_an_unqualified_see_elsewhere() {
         );
     }
 }
+
+/// `$this`, `self` and `static` inside an anonymous class are that class,
+/// whatever class is written around it or before it in the file.
+#[tokio::test]
+async fn rename_method_of_an_anonymous_class_stays_with_that_class() {
+    let text = r#"<?php
+class First
+{
+    public function total(): int { return 1; }
+}
+
+class Outer
+{
+    public function total(): int { return 2; }
+
+    public function make(): object
+    {
+        return new class($this->total()) {
+            public function __construct(public int $start) {}
+            public static function total(): int { return 3; }
+            /** @see self::total() */
+            public function tax(): int { return $this->total() + self::total() + static::total(); }
+        };
+    }
+}
+"#;
+    let body = text.find("public static function").unwrap();
+    let (around, inside) = text.split_at(body);
+    let inner_renamed = format!("{around}{}", inside.replace("total", "sum"));
+    for needle in [
+        "total(): int { return 3",
+        "total() */",
+        "total() + self",
+        "total() + static",
+        "total(); }\n        };",
+    ] {
+        assert_eq!(
+            renamed("file:///nested.php", text, needle, "sum").await,
+            inner_renamed,
+            "started at {needle}"
+        );
+    }
+
+    let outer_renamed = text
+        .replace("total(): int { return 2", "sum(): int { return 2")
+        .replace("class($this->total())", "class($this->sum())");
+    for needle in ["total(): int { return 2", "total()) {"] {
+        assert_eq!(
+            renamed("file:///nested.php", text, needle, "sum").await,
+            outer_renamed,
+            "started at {needle}"
+        );
+    }
+    assert_eq!(
+        renamed("file:///nested.php", text, "total(): int { return 1", "sum").await,
+        text.replacen("total", "sum", 1)
+    );
+}
+
+/// An anonymous class calls what it inherits, so a rename in the parent
+/// reaches the calls in its body.
+#[tokio::test]
+async fn rename_inherited_method_reaches_an_anonymous_subclass() {
+    let text = r#"<?php
+class Base
+{
+    public function total(): int { return 1; }
+}
+$order = new class extends Base {
+    public function tax(): int { return $this->total() + self::total() + parent::total(); }
+};
+"#;
+    for needle in ["total(): int", "total() + self", "total() + parent"] {
+        assert_eq!(
+            renamed("file:///inherited.php", text, needle, "sum").await,
+            text.replace("total", "sum"),
+            "started at {needle}"
+        );
+    }
+}
+
+/// Anonymous classes that open at the same offset of two files are two
+/// classes, as in two Laravel migrations.
+#[tokio::test]
+async fn rename_method_of_an_anonymous_class_leaves_other_files_alone() {
+    let text = "<?php\nreturn new class {\n    public $rate = 1;\n    public function total(): int { return $this->rate; }\n    public function tax(): int { return $this->total(); }\n};\n";
+    for (needle, name) in [
+        ("total(): int", "total"),
+        ("total(); }", "total"),
+        ("rate = 1", "rate"),
+        ("rate; }", "rate"),
+    ] {
+        for renamed_file in 0..2 {
+            let backend = create_test_backend();
+            let uris = ["file:///a.php", "file:///b.php"].map(|uri| Uri::parse(uri).unwrap());
+            for uri in &uris {
+                open_php(&backend, uri, text).await;
+            }
+            let (line, character) = line_char_of(text, needle);
+            let edit = rename(&backend, &uris[renamed_file], line, character, "sum")
+                .await
+                .expect("the member renames");
+            for (index, uri) in uris.iter().enumerate() {
+                let expected = if index == renamed_file {
+                    text.replace(name, "sum")
+                } else {
+                    text.to_string()
+                };
+                assert_eq!(
+                    apply_edits(text, &edits_for_uri(&edit, uri)),
+                    expected,
+                    "{needle} of file {renamed_file}, in file {index}"
+                );
+            }
+        }
+    }
+}
+
+/// An anonymous class that implements an interface follows a rename of the
+/// interface's method, and cannot drop the method itself.
+#[tokio::test]
+async fn rename_reaches_an_anonymous_implementation() {
+    let text = r#"<?php
+interface Priced { public function total(): int; }
+$order = new class implements Priced {
+    public function total(): int { return 1; }
+    public function tax(): int { return $this->total(); }
+};
+"#;
+    assert_eq!(
+        renamed("file:///implementation.php", text, "total(): int;", "sum").await,
+        text.replace("total", "sum")
+    );
+
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///implementation.php").unwrap();
+    open_php(&backend, &uri, text).await;
+    for (needle, new_name, expected) in [
+        (
+            "total(): int {",
+            "sum",
+            "would leave `class@anonymous` without `Priced::total()`",
+        ),
+        (
+            "tax(): int",
+            "total",
+            "`class@anonymous` already declares `class@anonymous::total()`",
+        ),
+    ] {
+        let (line, character) = line_char_of(text, needle);
+        let refusal = rename_result(&backend, &uri, line, character, new_name)
+            .await
+            .expect_err("the rename would break the class");
+        assert!(refusal.contains(expected), "got: {refusal}");
+    }
+}

@@ -21,6 +21,7 @@ use crate::text_position::{offset_to_position, position_to_byte_offset};
 use crate::util::build_fqn;
 
 use super::RenameOutcome;
+use super::conflict::shown_class_name;
 use super::namespace::find_namespace_segment_at_offset;
 use super::validate::{is_valid_new_name, range_text, span_spells_its_name};
 
@@ -228,7 +229,8 @@ impl Backend {
     ) -> Option<String> {
         let conflict =
             self.method_rename_contract_conflict(uri, content, &span.kind, span.start)?;
-        let (class, contract) = (&conflict.class, &conflict.contract);
+        let class = shown_class_name(&conflict.class);
+        let contract = &conflict.contract;
         Some(if conflict.contract_renameable {
             format!(
                 "Renaming this method would leave `{class}` without `{contract}`, \

@@ -446,3 +446,21 @@ fn a_miss_from_before_the_misses_were_cleared_is_not_recorded() {
     backend.symbols.note_class_miss("App\\Foo", started);
     assert!(missed("App\\Foo"));
 }
+
+/// The FQN of an anonymous class names the file it is written in, so two at
+/// the same offset of two files load apart.
+#[test]
+fn an_anonymous_class_loads_by_its_fqn() {
+    let backend = Backend::new_test();
+    for (uri, method) in [("file:///a.php", "first"), ("file:///b.php", "other")] {
+        let content =
+            format!("<?php\nnamespace App;\n$o = new class {{ function {method}() {{}} }};\n");
+        backend.update_ast(uri, &content);
+        let fqn = backend.file_context(uri).classes[0].fqn();
+        let class = backend
+            .find_or_load_receiver_class(&fqn)
+            .expect("the class loads");
+        assert_eq!(class.fqn(), fqn);
+        assert!(class.get_method(method).is_some());
+    }
+}

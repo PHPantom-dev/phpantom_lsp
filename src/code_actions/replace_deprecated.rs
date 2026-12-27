@@ -565,7 +565,7 @@ fn resolve_subject_to_class(
     php_type
         .top_level_class_names()
         .into_iter()
-        .find_map(|name| backend.find_or_load_class(&name))
+        .find_map(|name| backend.find_or_load_receiver_class(&name))
         .map(|arc| ClassInfo::clone(&arc))
 }
 

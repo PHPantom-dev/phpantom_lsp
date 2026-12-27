@@ -9,7 +9,7 @@
 //!
 //! Consumers: deprecated diagnostics, find-references, code actions.
 
-use crate::atom::atom;
+use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use crate::php_type::PhpType;
 use crate::type_engine::resolver::{FileCtx, Loaders};
 use crate::type_engine::subject_expr::SubjectExpr;
 use crate::type_engine::variable::resolution::VarQuery;
-use crate::types::{AccessKind, ClassInfo, ResolvedType};
+use crate::types::{ANONYMOUS_CLASS_PREFIX, AccessKind, ClassInfo, ResolvedType};
 
 /// Context for resolving a subject expression to its type.
 pub(crate) struct SubjectResolutionCtx<'a> {
@@ -71,17 +71,17 @@ pub(crate) fn resolve_subject_type(
     match trimmed {
         "self" => {
             let fqn = find_enclosing_class_fqn(ctx.local_classes, access_offset)?;
-            Some(PhpType::named(atom(&fqn)))
+            Some(PhpType::named(fqn))
         }
         "static" => {
             let fqn = find_enclosing_class_fqn(ctx.local_classes, access_offset)?;
-            Some(PhpType::static_type(atom(&fqn)))
+            Some(PhpType::static_type(fqn))
         }
         // Unlike the class keywords, `$this` outside a class does not fall
         // back to some class the file declares: a template types it with a
         // `@var` tag and a bound closure through its binding, both of which
         // the forward walker reads like any other variable's.
-        "$this" => match class_enclosing(ctx.local_classes, access_offset) {
+        "$this" => match find_class_at_offset(ctx.local_classes, access_offset) {
             Some(cls) => Some(PhpType::this_type(cls.fqn())),
             None => crate::type_engine::variable::resolution::resolve_variable_php_type(VarQuery {
                 loaders: Loaders::with_function(Some(ctx.function_loader)),
@@ -148,29 +148,15 @@ pub(crate) fn resolve_subject_type(
     }
 }
 
-/// The named class whose declaration encloses `offset`.
-fn class_enclosing(local_classes: &[Arc<ClassInfo>], offset: u32) -> Option<&Arc<ClassInfo>> {
-    local_classes.iter().find(|c| {
-        // Use the declaration start (which includes leading attributes) so
-        // a `self::` reference inside a class-level attribute, which sits
-        // before the body braces, still maps to the class it decorates.
-        let start = if c.decl_start_offset != 0 {
-            c.decl_start_offset
-        } else {
-            c.start_offset
-        };
-        !c.name.starts_with("__anonymous@") && offset >= start && offset <= c.end_offset
-    })
-}
-
-/// Find the FQN of the class enclosing `offset`, else the file's first
-/// named class.
-fn find_enclosing_class_fqn(local_classes: &[Arc<ClassInfo>], offset: u32) -> Option<String> {
-    let cls = class_enclosing(local_classes, offset).or_else(|| {
+/// Find the FQN of the innermost class enclosing `offset`, anonymous ones
+/// included, else the file's first named class.
+fn find_enclosing_class_fqn(local_classes: &[Arc<ClassInfo>], offset: u32) -> Option<Atom> {
+    let cls = find_class_at_offset(local_classes, offset).or_else(|| {
         local_classes
             .iter()
-            .find(|c| !c.name.starts_with("__anonymous@"))
+            .map(Arc::as_ref)
+            .find(|c| !c.name.starts_with(ANONYMOUS_CLASS_PREFIX))
     })?;
 
-    Some(cls.fqn().to_string())
+    Some(cls.fqn())
 }

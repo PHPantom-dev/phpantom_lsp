@@ -273,7 +273,7 @@ impl Backend {
             function_loader: loaders.function_loader_at(offset),
         };
         let base = match resolve_subject_to_class_name(subject, is_static, offset, &subject_ctx)
-            .and_then(|name| self.find_or_load_class(&name))
+            .and_then(|name| self.find_or_load_receiver_class(&name))
         {
             Some(base) => base,
             None if subject.starts_with('$') => {

@@ -17,12 +17,23 @@ use crate::inheritance::ancestry::find_declaring_ancestor;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{SymbolKind, SymbolSpan, VarDefKind};
 use crate::text_position::position_to_byte_offset;
-use crate::types::{ClassInfo, ClassLikeKind, NamespaceSpan, Visibility};
+use crate::types::{ANONYMOUS_CLASS_PREFIX, ClassInfo, ClassLikeKind, NamespaceSpan, Visibility};
+use crate::util::short_name;
 
 /// The variables PHP makes visible in every scope.
 const SUPERGLOBALS: [&str; 9] = [
     "GLOBALS", "_SERVER", "_GET", "_POST", "_FILES", "_COOKIE", "_SESSION", "_REQUEST", "_ENV",
 ];
+
+/// `fqn` as a message shows it: an anonymous class by the name PHP gives it
+/// in its own errors, since its FQN here is an internal one.
+pub(super) fn shown_class_name(fqn: &str) -> &str {
+    if short_name(fqn).starts_with(ANONYMOUS_CLASS_PREFIX) {
+        "class@anonymous"
+    } else {
+        fqn
+    }
+}
 
 impl Backend {
     /// Why `new_name` cannot be given to the class, function, constant or
@@ -322,20 +333,20 @@ impl Backend {
                 MemberRefKind::Either => false,
             }
         };
-        let member = |class: &ClassInfo| match target.kind {
-            MemberRefKind::Method => format!("`{}::{new_name}()`", class.fqn()),
-            MemberRefKind::Property => format!("`{}::${new_name}`", class.fqn()),
-            _ => format!("`{}::{new_name}`", class.fqn()),
+        let member = |class: &str| match target.kind {
+            MemberRefKind::Method => format!("`{class}::{new_name}()`"),
+            MemberRefKind::Property => format!("`{class}::${new_name}`"),
+            _ => format!("`{class}::{new_name}`"),
         };
 
-        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        let class_loader = |name: Fqn<'_>| self.find_or_load_receiver_class(&name);
         target.classes.iter().find_map(|fqn| {
             let class = class_loader(Fqn::new(fqn))?;
+            let name = shown_class_name(fqn);
             if declares(&class, false) {
                 return Some(format!(
-                    "Cannot rename to `{new_name}`: `{}` already declares {}.",
-                    class.fqn(),
-                    member(&class)
+                    "Cannot rename to `{new_name}`: `{name}` already declares {}.",
+                    member(name)
                 ));
             }
             let (_, ancestor) =
@@ -346,9 +357,8 @@ impl Backend {
                 "inherits"
             };
             Some(format!(
-                "Cannot rename to `{new_name}`: `{}` already {how} {}.",
-                class.fqn(),
-                member(&ancestor)
+                "Cannot rename to `{new_name}`: `{name}` already {how} {}.",
+                member(&ancestor.fqn())
             ))
         })
     }
