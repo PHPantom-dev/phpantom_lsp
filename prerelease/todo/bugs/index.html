@@ -1031,10 +1031,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1181-strings-given-to-a-named-argument-complete-nothing" class="md-nav__link">
+  <a href="#b1193-a-route-or-view-passed-by-name-gives-no-keys-for-its-parameters" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1181. Strings given to a named argument complete nothing
+        B1193. A route or view passed by name gives no keys for its parameters
       </span>
     </span>
   </a>
@@ -1693,10 +1693,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1181-strings-given-to-a-named-argument-complete-nothing" class="md-nav__link">
+  <a href="#b1193-a-route-or-view-passed-by-name-gives-no-keys-for-its-parameters" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1181. Strings given to a named argument complete nothing
+        B1193. A route or view passed by name gives no keys for its parameters
       </span>
     </span>
   </a>
@@ -1793,21 +1793,19 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1181-strings-given-to-a-named-argument-complete-nothing">B1181. Strings given to a named argument complete nothing<a class="headerlink" href="#b1181-strings-given-to-a-named-argument-complete-nothing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">usort($rows, callback: 'by_|');</span>
+<h3 id="b1193-a-route-or-view-passed-by-name-gives-no-keys-for-its-parameters">B1193. A route or view passed by name gives no keys for its parameters<a class="headerlink" href="#b1193-a-route-or-view-passed-by-name-gives-no-keys-for-its-parameters" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">route(name: 'users.show', parameters: ['|' =&gt; 1]);</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">Url::fromRoute(route_name: 'acme.greeting', route_parameters: ['|']);</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">$renderer-&gt;render(view: 'post', parameters: ['|']);</span>
 </code></pre></div>
-<p>Completion inside a string that is a call's argument offers the functions
-a callable parameter takes, a model's columns, view names and so on, but
-only when the argument is positional. <code>detect_string_call_context()</code>
-(<code>src/completion/source/string_call.rs</code>) requires the byte of code before
-the literal to be <code>(</code>, <code>,</code> or <code>[</code>, so the <code>:</code> after an argument's name
-makes it return <code>None</code>, and <code>StringCallContext</code> holds only the position
-(<code>arg_index</code>) of the argument. It should record the argument's name too,
-and <code>typed_string_argument()</code> should find the parameter by that name.
-The strategies that read <code>arg_index</code> themselves need the name mapped to
-a position as well, or a named argument would be read as the parameter
-at the position it is written in.</p>
+<p>The keys of such an array complete from the route or view the call names,
+which is read from the text of its first argument only when that is a bare
+literal: <code>first_string_argument()</code> (<code>src/completion/source/helpers.rs</code>),
+<code>string_argument()</code> (<code>src/drupal/completion/route_params.rs</code>) and
+<code>try_yii_view_parameter_completion()</code> (<code>src/yii/completion/views.rs</code>) all
+stop at the <code>name:</code> in front of it. They should find the argument by the
+name of the parameter as well as by its position.</p>
 <h3 id="b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name">B1182. A name that does not say its kind counts for every member of that name<a class="headerlink" href="#b1182-a-name-that-does-not-say-its-kind-counts-for-every-member-of-that-name" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <p>Where a class has a property, a method or a constant of the same name, a
