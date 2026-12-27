@@ -956,23 +956,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1199-an-element-of-a-property-reads-as-declared-after-the-property-is-assigned-an-array" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1199. An element of a property reads as declared after the property is assigned an array
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1635,23 +1618,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1199-an-element-of-a-property-reads-as-declared-after-the-property-is-assigned-an-array" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1199. An element of a property reads as declared after the property is assigned an array
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1841,19 +1807,7 @@ unwraps a <code>class-string&lt;T&gt;</code> read before <code>::</code>, and
 <code>resolve_static_access_subject()</code> does not. The call of the closure needs
 the same look at what an invoked <code>SubjectExpr::StaticAccess</code> holds.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1199-an-element-of-a-property-reads-as-declared-after-the-property-is-assigned-an-array">B1199. An element of a property reads as declared after the property is assigned an array<a class="headerlink" href="#b1199-an-element-of-a-property-reads-as-declared-after-the-property-is-assigned-an-array" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @var array&lt;A|B&gt; */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">public array $rows = [];</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$this-&gt;rows = [new A()];</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">$this-&gt;rows[0]-&gt;b(); // not reported: `A` has no `b()`</span>
-</code></pre></div>
-<p>With a local variable the last line is reported. A static property behaves
-like the instance one. <code>resolve_array_access_subject()</code> in
-<code>src/type_engine/resolver/array_access_subject.rs</code> asks the scope for the
-element's own key and then walks the brackets through the property's declared
-type, without asking the scope what the property itself holds.</p>
+<p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
