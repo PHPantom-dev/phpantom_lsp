@@ -767,8 +767,15 @@ impl PhpType {
     }
 
     /// Integer range (`int<0, max>`).
+    ///
+    /// A range open at both ends (`int<min, max>`) holds every integer, so
+    /// it is plain `int`.
     pub fn int_range(min: impl AsRef<str>, max: impl AsRef<str>) -> PhpType {
-        TypeKind::IntRange(atom(min.as_ref()), atom(max.as_ref())).into()
+        let (min, max) = (min.as_ref(), max.as_ref());
+        if min.eq_ignore_ascii_case("min") && max.eq_ignore_ascii_case("max") {
+            return PhpType::int();
+        }
+        TypeKind::IntRange(atom(min), atom(max)).into()
     }
 
     /// Returns `true` when this value represents the "no type" sentinel

@@ -464,7 +464,7 @@ fn round_trip_int_range() {
     // comma spelling is the one PHPStan and Psalm document and the one
     // developers write, so ours is compared against itself here.
     assert_round_trip_expected("int<0, 100>", "int<0, 100>");
-    assert_round_trip_expected("int<min, max>", "int<min, max>");
+    assert_round_trip_expected("int<min, 0>", "int<min, 0>");
     assert_round_trip_expected("int<0, max>", "int<0, max>");
 }
 
@@ -1854,6 +1854,15 @@ fn conditional_structure() {
         }
         other => panic!("Expected Conditional, got {other:?}"),
     }
+}
+
+#[test]
+fn an_int_range_open_at_both_ends_is_int() {
+    assert_eq!(PhpType::parse("int<min, max>"), PhpType::int());
+    assert_eq!(
+        PhpType::parse("list<int<min, max>>"),
+        PhpType::parse("list<int>")
+    );
 }
 
 #[test]

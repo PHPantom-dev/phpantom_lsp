@@ -25,18 +25,6 @@ No outstanding items.
 
 ## Type comparison
 
-### B1209. `int` is rejected where a docblock says `int<min, max>`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @return int<min, max> */
-function f(int $v): int { return $v; } // Return expects int<min, max>, got int
-```
-
-A range open at both ends is every `int`, so the comparison should treat
-the two as the same type. PHPStan reads the range as plain `int`.
-
 ### B1211. `class-string<BackedEnum>` is rejected where `enum-string<BackedEnum>` is expected
 
 **Impact: Low · Complexity: Low**

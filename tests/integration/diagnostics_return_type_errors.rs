@@ -6080,3 +6080,24 @@ fn closure_signature_keywords_are_bound_before_they_leave_the_closure() {
         );
     }
 }
+
+#[test]
+fn an_int_range_open_at_both_ends_accepts_any_int() {
+    let php = r#"<?php
+/** @return int<min, max> */
+function any(int $v): int { return $v; }
+
+/**
+ * @param list<int> $v
+ * @return list<int<min, max>>
+ */
+function many(array $v): array { return $v; }
+
+/** @return int<min, 5> */
+function bounded(int $v): int { return $v; }
+"#;
+    assert_eq!(
+        messages_with_code(&collect(php), "type_mismatch_return"),
+        ["Return expects int<min, 5>, got int"]
+    );
+}
