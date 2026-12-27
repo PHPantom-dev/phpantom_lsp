@@ -5,11 +5,15 @@ use super::*;
 
 /// The truthiness of a named type, bare or with type arguments.
 ///
-/// A class instance is always truthy, and so is a class name: no class is
+/// A class instance is truthy, except for the built-in classes that overload
+/// the conversion: a zero `GMP` or `BcMath\Number` and an empty
+/// `SimpleXMLElement` are falsy.  A class name is always truthy: no class is
 /// called `''` or `'0'`.  A `non-empty-string` is not: `'0'` is non-empty
 /// and falsy.
 fn named_truthiness(name: &str) -> Option<bool> {
+    let name = name.strip_prefix('\\').unwrap_or(name);
     match name.to_ascii_lowercase().as_str() {
+        "gmp" | "bcmath\\number" | "simplexmlelement" | "simplexmliterator" => None,
         "object" | "non-falsy-string" | "truthy-string" | "non-empty-array" | "non-empty-list"
         | "positive-int" | "negative-int" | "non-zero-int" | "callable" | "closure"
         | "class-string" | "interface-string" | "trait-string" | "enum-string"
@@ -92,8 +96,8 @@ impl PhpType {
             // instance of one, so each is truthy whatever its arguments.
             TypeKind::Generic(generic) => named_truthiness(&generic.name),
             TypeKind::ClassString(_) | TypeKind::InterfaceString(_) => Some(true),
-            // An object shape or an intersection is an object, and an object
-            // is always truthy.  A shape with at least one required field is
+            // An object shape or an intersection is an object, which is
+            // truthy.  A shape with at least one required field is
             // a non-empty array, and so is one that promises one of its
             // optional fields is there; an empty one (`array{}`) is falsy,
             // and one whose keys are all optional may be either.

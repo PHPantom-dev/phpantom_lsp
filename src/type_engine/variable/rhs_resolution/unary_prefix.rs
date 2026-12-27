@@ -23,10 +23,9 @@ use crate::type_engine::type_ops::int_interval::{self, IntInterval};
 ///
 /// A cast, sign or `~` of an operand that holds one known scalar folds to
 /// the value PHP computes (`(int) '1'` is `1`, `~1` is `-2`, `-(1)` is
-/// `-1`). `resolve_operand` is always called for `(string)`, `(object)`,
-/// `(array)`, `~`, `-` and `+`, and for the other casts only when `operand`
-/// is cheap to resolve (a literal, variable, or constant), so an `(int)`
-/// cast of a call pays nothing for it.
+/// `-1`), and a cast of anything else keeps what the operand's type says
+/// (`(int) max(0, $i)` is `int<0, max>`). `resolve_operand` is not called
+/// when the operator or the operand's syntax decides the result alone.
 ///
 /// `class_loader` and `cache` are used by `(string)` to read the type an
 /// object's `__toString()` declares.
@@ -72,9 +71,8 @@ pub(crate) fn unary_prefix_result_type(
 /// The type converting the expression `operand` with `kind` produces, for
 /// a cast and for the `intval()` / `strval()` family alike.
 ///
-/// `(int)`, `(float)` and `(bool)` of anything but a cheap operand (or one
-/// whose syntax decides the conversion) are decided without it, so an
-/// `(int)` cast of a call pays nothing for resolving the call.
+/// `(int)`, `(float)` and `(bool)` of an operand whose syntax decides the
+/// conversion do not resolve it.
 pub(super) fn cast_expression_type(
     kind: CastKind,
     operand: &Expression<'_>,
@@ -91,17 +89,6 @@ pub(super) fn cast_expression_type(
             class_loader,
             cache,
         );
-    }
-    // A `new` expression resolves to its class without walking anything.
-    if matches!(kind, CastKind::Int | CastKind::Float | CastKind::Bool)
-        && !scalar_fold::is_cheap_scalar_operand(operand)
-        && !matches!(operand, Expression::Instantiation(_))
-    {
-        return match kind {
-            CastKind::Int => PhpType::int(),
-            CastKind::Float => PhpType::float(),
-            _ => PhpType::bool(),
-        };
     }
     cast_result_type(kind, resolve_operand(), class_loader, cache)
 }

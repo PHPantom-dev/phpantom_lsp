@@ -4299,6 +4299,27 @@ fn possibly_empty_array_form_reverses_the_non_empty_form() {
 }
 
 #[test]
+fn an_object_is_truthy_unless_its_class_overloads_the_conversion() {
+    for class in [
+        "GMP",
+        "\\GMP",
+        "BcMath\\Number",
+        "SimpleXMLElement",
+        "SimpleXMLIterator",
+    ] {
+        let ty = PhpType::parse(class);
+        assert_eq!(ty.truthiness(), None, "{class}");
+        assert_eq!(ty.truthy_type(), Some(ty.clone()), "{class}");
+        assert_eq!(ty.falsy_type(), Some(ty.clone()), "{class}");
+    }
+    for class in ["Foo", "App\\GMP", "App\\SimpleXMLElement"] {
+        let ty = PhpType::parse(class);
+        assert_eq!(ty.truthiness(), Some(true), "{class}");
+        assert_eq!(ty.falsy_type(), None, "{class}");
+    }
+}
+
+#[test]
 fn an_int_range_is_truthy_when_it_leaves_zero_out() {
     for (range, truthiness) in [
         ("int<1, max>", Some(true)),

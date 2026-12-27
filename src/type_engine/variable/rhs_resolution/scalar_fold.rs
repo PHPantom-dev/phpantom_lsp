@@ -7,9 +7,8 @@
 //! configuration beyond the defaults, leaves the operation unfolded so the
 //! caller falls back to the operator's base type.
 //!
-//! Only operands that are cheap to look up are ever resolved for folding
-//! (see [`is_cheap_scalar_operand`]): a cast of a method call does not pay
-//! for resolving the call just to learn it cannot be folded.
+//! A binary operator or an interpolation only resolves operands for folding
+//! that are cheap to look up (see [`is_cheap_scalar_operand`]).
 
 use std::cmp::Ordering;
 

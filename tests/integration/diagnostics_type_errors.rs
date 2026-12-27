@@ -18513,6 +18513,49 @@ function rewritten(string $delay, string $other): void {
     assert_eq!(lines, vec![25, 32, 38], "got: {diags:?}");
 }
 
+/// Converting an expression that is already an integer keeps its range,
+/// whether the operand is a call, a property or an arithmetic expression.
+#[test]
+fn int_cast_of_a_non_variable_operand_keeps_its_range() {
+    let php = r#"<?php
+namespace App;
+
+class Job {
+    /** @var int<0, max> */
+    public int $delay = 0;
+    public int $offset = 0;
+
+    /** @return int<0, max> */
+    public function wait(): int { return 0; }
+    public function skew(): int { return 0; }
+}
+
+function kept(int $seconds, Job $job): void {
+    sleep((int) max(0, $seconds));
+    sleep(intval(max(0, $seconds)));
+    sleep((int) (max(0, $seconds)));
+    sleep((int) $job->wait());
+    sleep((int) $job->delay);
+    sleep((int) ($job->wait() + 1));
+    $delay = (int) max(0, $seconds);
+    sleep($delay);
+}
+
+function unbounded(int $seconds, Job $job): void {
+    sleep((int) min(0, $seconds));
+    sleep((int) $job->skew());
+    sleep((int) $job->offset);
+}
+"#;
+    let diags = collect_slow_with_full_stubs(php);
+    let lines: Vec<u32> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(s)) if s == "type_mismatch_argument"))
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, vec![25, 26, 27], "got: {diags:?}");
+}
+
 /// The non-negative cast survives being assigned to a variable first.
 #[test]
 fn int_cast_of_a_ctype_digit_checked_value_assigned_to_a_variable_is_non_negative() {

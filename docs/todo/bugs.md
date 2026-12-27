@@ -37,7 +37,26 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+#### B1204. A project's subclass of `SimpleXMLElement` counts as always truthy
+
+**Impact: Low · Complexity: Medium**
+
+```php
+class Feed extends SimpleXMLElement {}
+
+function f(Feed $feed): void {
+    $empty = (bool) $feed; // typed `true`, but an empty element is `false`
+    if (!$feed) {
+        $feed;             // the class drops out, though it can get here
+    }
+}
+```
+
+`PhpType::truthiness()` decides from the class name alone, so it knows
+the built-in classes that convert to `false` (`GMP`, `BcMath\Number`,
+`SimpleXMLElement`, `SimpleXMLIterator`) but not a class extending one.
+The two numeric classes are final, so only the XML ones are affected. The
+callers that narrow or cast need the hierarchy to answer this.
 
 ## Array types
 

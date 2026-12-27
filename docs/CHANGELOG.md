@@ -296,6 +296,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`.
 - **Classes that share a short name are told apart when narrowing.** On an `App\Pen|Lib\Pen`, a failed `instanceof App\Pen` now leaves `Lib\Pen` instead of `never`.
 - **`gettype()` compared with the `gettype()` of a literal.** `gettype($x) === gettype(3)` narrows `$x` whichever side the variable is on.
 - **`array_filter()` drops classes its callable rejects.** Filtering an `array<Pen|Ink>` with a named callable that asserts `Pen` no longer keeps `Ink`.
@@ -584,7 +585,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`substr()` and `mb_strlen()` fold over more literals.** `substr()` of a literal string with a literal offset gives the exact substring, and `mb_strlen()` measures a literal in whichever encoding the call names, or in every encoding mbstring knows when the encoding is not a literal: `mb_strlen('école', $encoding)` is `1|3|5|6`.
 - **`array_key_exists()` is decided by an array shape.** A literal key that every shape requires gives `true`, and one no shape can hold gives `false`.
 - **`ltrim($class, '\\')` keeps a `class-string`.** Stripping the leading separator from a class name still names the same class.
-- **Casting a call to `rand()` and similar builtins is exact.** `intval(rand())` and `(int) rand()` are `int<0, max>` instead of `int`.
+- **Casting a call, a property or an arithmetic expression keeps what it says.** `(int) max(0, $seconds)`, `intval(rand())` and `(int) $job->delay` keep the range of the value they convert instead of becoming a plain `int`, so passing one to `sleep()` is no longer reported. Reported by @CicerBro.
 - **`array_splice()` updates its array.** The array passed in loses the removed entries, gains the replacement's values and has its int keys renumbered, so an int-keyed array becomes a list. The call returns the removed entries rather than the whole array.
 - **`implode()` and `array_sum()` of known values return the result.** `implode(',', ['12', '345'])` is `'12,345'` and `array_sum([1, 2, 3])` is `6`, worked out for every combination an array shape's values allow, and `array_product()` folds the same way. A sum of integers keeps their sign (a list of positive integers sums to `int<0, max>`), a list of floats that may be empty sums to `0|float`, and `implode()` of integers is a lowercase and uppercase string.
 - **`array_column()` reads object rows.** A column of objects reads the named property, `list<Foo>` with a public `int $id` gives `list<int>`, and a property the caller cannot see is left out or kept open the way PHP decides.
