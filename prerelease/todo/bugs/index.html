@@ -1191,17 +1191,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1229-calling-a-callable-array-held-in-a-variable-leaves-the-methods-own-template-unbound" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1229. Calling a callable array held in a variable leaves the method's own template unbound
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2003,17 +1992,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1229-calling-a-callable-array-held-in-a-variable-leaves-the-methods-own-template-unbound" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1229. Calling a callable array held in a variable leaves the method's own template unbound
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2332,29 +2310,6 @@ What a call returns already uses the bound class
 </code></pre></div>
 <p>The callback's <code>$this</code> is looked up on <code>Provider</code>, not on what the closure
 is bound to, when the elements <code>$a</code> and <code>$b</code> hold are read.</p>
-<h3 id="b1229-calling-a-callable-array-held-in-a-variable-leaves-the-methods-own-template-unbound">B1229. Calling a callable array held in a variable leaves the method's own template unbound<a class="headerlink" href="#b1229-calling-a-callable-array-held-in-a-variable-leaves-the-methods-own-template-unbound" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Item {}</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">class Maker {</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">    /**</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">     * @template T</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">     * @param T $value</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">     * @return T</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">     */</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">    public function same($value) { return $value; }</span>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">}</span>
-<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a>
-<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a><span class="x">function f(Maker $maker): void {</span>
-<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a><span class="x">    $callback = [$maker, 'same'];</span>
-<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="x">    $item = $callback(new Item());</span>
-<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a><span class="x">    $item-&gt;missing();   // "type T could not be resolved", expected `Item`</span>
-<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>$maker-&gt;same(new Item())</code> and <code>array_map($callback, [new Item()])</code> both
-give <code>Item</code>. <code>value_invocation</code> reads the method's declared return without
-the call's arguments. <code>Backend::infer_callable_value_return_type</code> already
-resolves such a value as the call it stands for.</p>
 
 
 
