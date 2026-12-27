@@ -795,10 +795,11 @@ impl Backend {
                 // A declared type the validation accepts is the answer
                 // even when it names no class (`int`, or a template the
                 // receiver leaves unbound): the magic method's return
-                // type says nothing about this call.
-                if let Some(ref virtual_ret) = method.return_type
-                    && !virtual_ret.is_mixed()
-                {
+                // type says nothing about this call.  The same goes for
+                // a declared `mixed`.  Eloquent's builder returns itself
+                // from most calls it forwards, but `sum()` hands back the
+                // aggregate the query builder declares as `mixed`.
+                if let Some(ref virtual_ret) = method.return_type {
                     let trusted =
                         match magic_method.and_then(|magic| magic.native_return_type.as_ref()) {
                             // The magic method has a native PHP type hint:
@@ -817,8 +818,8 @@ impl Backend {
                         return resolve_method(method);
                     }
                 }
-                // Virtual method with no informative return type (or
-                // whose type was rejected by the validation above).
+                // Virtual method with no return type (or whose type was
+                // rejected by the validation above).
                 // Fall through to the magic-method fallback below.
             } else {
                 // ── Real method ─────────────────────────────────────
@@ -966,6 +967,7 @@ fn self_arguments_seen_by<'a>(
 /// | `Cement`        | `Frog`         | ✗ (unrelated classes) |
 /// | `static`        | `Frog`         | ✗ if Frog does not extend the owner |
 /// | `int`           | `string`       | ✗ (incompatible scalars) |
+/// | `static`        | `mixed`        | ✗ (wider than the native type) |
 fn is_valid_virtual_narrowing(
     virtual_type: &PhpType,
     native_type: &PhpType,
@@ -976,6 +978,11 @@ fn is_valid_virtual_narrowing(
     // `mixed` and `void` impose no constraint — any type is valid.
     if native_type.is_mixed() || native_type.is_void() {
         return true;
+    }
+
+    // `mixed` is wider than every other native type, so it narrows none.
+    if virtual_type.is_mixed() {
+        return false;
     }
 
     // `object` — any class type is a valid narrowing.

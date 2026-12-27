@@ -55,6 +55,51 @@ namespace App {
     );
 }
 
+/// `sum()` returns what the query builder's own method does, not the
+/// builder the scopes and the chain calls hand back.
+#[test]
+fn a_mixed_method_the_eloquent_builder_forwards_stays_mixed() {
+    let content = r#"<?php
+namespace Illuminate\Database\Query {
+    class Builder {
+        /** @return mixed */
+        public function sum($column) {}
+        /** @return $this */
+        public function orderBy($column) {}
+    }
+}
+namespace Illuminate\Database\Eloquent {
+    /**
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     * @mixin \Illuminate\Database\Query\Builder
+     */
+    class Builder {
+        /** @return mixed */
+        public function __call($method, $parameters) {}
+    }
+    class Model {}
+}
+namespace App {
+    function run(\Illuminate\Database\Eloquent\Builder $query): void {
+        $total = $query->sum('amount');
+        $total;
+        $chained = $query->orderBy('amount');
+        $chained;
+    }
+}
+"#;
+    let total = hover_on(content, "$total;");
+    assert!(
+        total.contains("mixed") && !total.contains("Builder"),
+        "sum() is declared mixed, got: {total}"
+    );
+    let chained = hover_on(content, "$chained;");
+    assert!(
+        chained.contains("Builder"),
+        "a fluent call keeps the builder, got: {chained}"
+    );
+}
+
 /// Declared in their own files, as the framework's classes are.
 #[test]
 fn the_db_facade_and_connection_return_rows_of_stdclass() {
