@@ -26,15 +26,6 @@ pub(crate) fn extract_generic_arg_from_ancestor(
     tpl_position: usize,
     class_loader: ClassLoader<'_>,
 ) -> Option<PhpType> {
-    if let TypeKind::Union(parts) = arg_type.kind() {
-        let args: Vec<_> = parts
-            .iter()
-            .filter_map(|part| {
-                extract_generic_arg_from_ancestor(part, wrapper_name, tpl_position, class_loader)
-            })
-            .collect();
-        return (!args.is_empty()).then(|| PhpType::union(args).simplified());
-    }
     extract_generic_args_from_ancestor(arg_type, wrapper_name, class_loader)?
         .into_iter()
         .nth(tpl_position)
@@ -43,14 +34,40 @@ pub(crate) fn extract_generic_arg_from_ancestor(
 /// Every generic argument `arg_type` hands its `wrapper_name` ancestor, for
 /// a caller that picks the position itself (a single-argument hint names
 /// the last of several).
+///
+/// The alternatives of a union are joined position by position, and an
+/// intersection answers with the first member that reaches the wrapper.
 pub(crate) fn extract_generic_args_from_ancestor(
     arg_type: &PhpType,
     wrapper_name: &str,
     class_loader: ClassLoader<'_>,
 ) -> Option<Vec<PhpType>> {
     let class_name = match arg_type.kind() {
-        TypeKind::Named(n) => n.as_str(),
+        TypeKind::Named(n) | TypeKind::StaticType(n, _) | TypeKind::ThisType(n, _) => n.as_str(),
         TypeKind::Generic(g) => g.name.as_str(),
+        TypeKind::Union(parts) => {
+            let mut by_position: Vec<Vec<PhpType>> = Vec::new();
+            for part in parts {
+                let args = extract_generic_args_from_ancestor(part, wrapper_name, class_loader);
+                for (position, arg) in args.into_iter().flatten().enumerate() {
+                    if position == by_position.len() {
+                        by_position.push(Vec::new());
+                    }
+                    by_position[position].push(arg);
+                }
+            }
+            return (!by_position.is_empty()).then(|| {
+                by_position
+                    .into_iter()
+                    .map(|args| PhpType::union(args).simplified())
+                    .collect()
+            });
+        }
+        TypeKind::Intersection(parts) => {
+            return parts.iter().find_map(|part| {
+                extract_generic_args_from_ancestor(part, wrapper_name, class_loader)
+            });
+        }
         _ => return None,
     };
 

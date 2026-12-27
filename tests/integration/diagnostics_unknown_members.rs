@@ -16348,6 +16348,115 @@ class GenericType extends BaseType {
     );
 }
 
+/// `$this` handed to a call is the type a check proved it to be, as a
+/// variable holding it is, so a template bound from it names the subclass.
+#[test]
+fn this_passed_to_a_call_keeps_its_narrowed_type() {
+    let backend = create_test_backend();
+    let uri = "file:///narrow_this_argument.php";
+    let text = r#"<?php
+/** @template T of object
+ * @param T $x
+ * @return T */
+function pick(object $x): object { return $x; }
+
+class Picker {
+    /** @template T of object
+     * @param T $x
+     * @return T */
+    public static function choose(object $x): object { return $x; }
+}
+
+class Base {
+    public function run(): void {
+        pick($this)->nopeOutside();
+        if ($this instanceof Child) {
+            pick($this)->onlyChild();
+            pick($this)->nopeFunction();
+            Picker::choose($this)->onlyChild();
+            Picker::choose($this)->nopeStatic();
+            $picked = pick($this);
+            $picked->onlyChild();
+            $picked->nopeAssigned();
+        }
+    }
+}
+class Child extends Base {
+    public function onlyChild(): void {}
+}
+"#;
+    let messages: Vec<String> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .into_iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert_eq!(messages.len(), 4, "got: {messages:?}");
+    for method in ["nopeFunction", "nopeStatic", "nopeAssigned"] {
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains(method) && m.contains("Child")),
+            "`{method}` should be reported on `Child`, got: {messages:?}",
+        );
+    }
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("nopeOutside") && m.contains("Base")),
+        "outside the check `$this` is a `Base`, got: {messages:?}",
+    );
+}
+
+/// A template bound through what a class extends sees past `$this`, whether
+/// it is the plain object, one a check has split into alternatives, or one
+/// narrowed to an interface.
+#[test]
+fn this_binds_a_template_through_the_class_it_extends() {
+    let backend = create_test_backend();
+    let uri = "file:///this_generic_argument.php";
+    let text = r#"<?php
+class Row {}
+interface Marked {}
+
+/** @template T of object */
+abstract class Mapper {}
+
+/** @template T of object
+ * @param Mapper<T> $mapper
+ * @return T */
+function rowOf(Mapper $mapper): object { return new Row(); }
+
+/** @extends Mapper<Row> */
+class RowMapper extends Mapper {
+    public function run(): void {
+        rowOf($this)->nopePlain();
+        $self = $this;
+        rowOf($self)->nopeVariable();
+        if ($this instanceof Marked) {
+            rowOf($this)->nopeMarked();
+        }
+    }
+    public function merged(): void {
+        if ($this instanceof SpecialMapper) { echo 'special'; }
+        rowOf($this)->nopeMerged();
+    }
+}
+class SpecialMapper extends RowMapper {}
+"#;
+    let messages: Vec<String> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .into_iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert_eq!(messages.len(), 4, "got: {messages:?}");
+    for method in ["nopePlain", "nopeVariable", "nopeMarked", "nopeMerged"] {
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains(method) && m.contains("Row::")),
+            "`{method}` should be reported on `Row`, got: {messages:?}",
+        );
+    }
+}
+
 /// An `&&` chain narrows an array element read through a property
 /// (`$this->unsealed[0]`) for its own later operands, with no block to key
 /// the narrowing on.  A member access that resolved the subject once for the

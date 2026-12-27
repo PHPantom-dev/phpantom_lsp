@@ -455,6 +455,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A template nothing binds falls back to the native return type.** A method declared `@return T` and `: Config`, called on a receiver that names no type arguments, now returns `Config` rather than `mixed` or whatever its body happens to return.
 - **Templates no longer leak their names.** A template bounded by another (`@template U of T`) takes what `T` is bound to, and a subclass that extends a generic class without `@extends` reads its parent's templates as their bounds. A callback whose own template the call does not decide, or a bare `callable`, binds `mixed` rather than a name or the template's default.
 - **Conditional return types on templates take the branch the call takes.** A condition on a template is decided by what the call or the receiver bound it to, and each branch keeps only the part of the argument that reaches it, so `($val is array ? T : null)` handed `mixed` returns `array|null`. A template inside an array-shape parameter, such as `array{wrapperClass?: class-string<T>}`, binds from the class the argument names rather than from the whole array.
+- **`$this` passed to a generic function or constructor keeps its checked type.** After `if ($this instanceof Child)`, a function returning the `T` it is given now returns `Child` for `pick($this)`, not the enclosing class. A variable holding `$this` also binds the type arguments its class passes to a generic parent, as `$this` itself does.
 
 #### Closures and callables
 

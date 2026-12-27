@@ -79,32 +79,6 @@ property path the receiver starts with (`$this->v`, `$x->v`) or a call in it
 that a check narrowed. Those paths have to be part of the key too, without
 costing the length of the chain at every link.
 
-### B1201. A check on `$this` is ignored when `$this` is passed to a call
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T of object
- * @param T $x
- * @return T */
-function pick(object $x): object { return $x; }
-
-class Base {
-    public function run(): void {
-        if ($this instanceof Child) {
-            pick($this)->nope(); // reported on `Base`, not on `Child`
-        }
-    }
-}
-class Child extends Base {}
-```
-
-With `$t = $this` checked and passed instead, the call returns the checked
-type, and `$this->nope()` in the same place reads the check too. But
-`resolve_arg_text_to_type()` in
-`src/type_engine/call_resolution/arg_text_types.rs` answers a `$this`
-argument with the enclosing class without asking the scope.
-
 ## Array types
 
 No outstanding items.

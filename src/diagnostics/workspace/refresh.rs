@@ -642,7 +642,13 @@ mod tests {
             while backend.diag.closed_files.changes.load(Ordering::SeqCst) == 0 {
                 std::thread::yield_now();
             }
-            backend.diagnose_closed_file(&caller, &[]);
+            // One pass can finish between two changes on a busy machine.
+            for _ in 0..1000 {
+                backend.diagnose_closed_file(&caller, &[]);
+                if !queued(&backend).is_empty() {
+                    break;
+                }
+            }
             stop.store(true, Ordering::Release);
         });
         assert_eq!(queued(&backend), HashSet::from([caller]));

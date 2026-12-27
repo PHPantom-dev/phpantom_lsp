@@ -1256,7 +1256,9 @@ fn bare_wrapper_default(
     arity: usize,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let TypeKind::Named(name) = ty.kind() else {
+    let (TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _)) =
+        ty.kind()
+    else {
         return None;
     };
     if !crate::util::short_name(name).eq_ignore_ascii_case(crate::util::short_name(wrapper_name)) {

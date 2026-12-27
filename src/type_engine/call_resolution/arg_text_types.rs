@@ -54,7 +54,8 @@ impl Backend {
     /// Handles common patterns:
     /// - `ClassName::class` → `ClassName`
     /// - `new ClassName(…)` → `ClassName`
-    /// - `$this` / `self` / `static` → current class name
+    /// - `$this` → the object's type at the cursor, with any narrowing
+    /// - `self` / `static` → current class name
     /// - `$this->prop` → property type
     /// - `$var` → variable type via assignment scanning
     /// - `"hello"` / `'world'` → `string`
@@ -231,7 +232,14 @@ impl Backend {
             )));
         }
 
-        // $this / self / static → current class (or preserve the keyword when asked)
+        // `$this` is what a check narrowed it to or a closure binds it to
+        // here, and nothing in a static method. A macro closure being typed
+        // on its target class has no such surroundings to ask.
+        if trimmed == "$this" && !ctx.preserve_static {
+            return resolve_expression_to_type(trimmed, ctx);
+        }
+
+        // self / static → current class (or preserve the keyword when asked)
         if is_self_or_static(trimmed) {
             // Inside a trait, the class using it.
             let host = ctx.current_class.and_then(|c| ctx.file.trait_host(c));
