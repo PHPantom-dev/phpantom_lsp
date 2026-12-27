@@ -13,6 +13,7 @@ use super::*;
 use tower_lsp_server::gen_lsp_types::{Location, Range};
 
 use crate::atom::{Atom, AtomMap};
+use crate::class_lookup::Fqn;
 use crate::definition::member::MemberKind;
 use crate::laravel::EloquentMagicMember;
 use crate::references::member_scope::MemberScope;
@@ -36,10 +37,12 @@ pub(crate) enum MemberRefKind {
     /// A class constant or an enum case.
     Constant,
     /// A reference that names a member without saying which kind: a
-    /// `@see` target or PHPUnit coverage metadata (which can name a property
-    /// hook) written with neither `()` nor `$`, or a Symfony property path
-    /// (which the property accessor reaches through a getter as readily as
-    /// through the property).
+    /// `@see` or `@uses` target written with neither `()` nor `$`, or a
+    /// Symfony property path (which the property accessor reaches through a
+    /// getter as readily as through the property).
+    ///
+    /// All but the property path stand for one member, which only the class
+    /// can tell: see [`Backend::access_kind_on`].
     Either,
 }
 
@@ -68,8 +71,8 @@ impl MemberRefKind {
         }
     }
 
-    /// The kind of member an access span names, or `None` for any other
-    /// span.
+    /// The kind of member an access span says it names, or `None` for any
+    /// other span.
     ///
     /// A static property read (`Foo::$bar`) and a constant read
     /// (`Foo::BAR`) are both static non-call accesses, but the property's
@@ -110,7 +113,8 @@ impl MemberRefKind {
         self == other || self == Self::Either || other == Self::Either
     }
 
-    /// Whether the access `span` can name the member searched for.
+    /// Whether the access `span` can name the member searched for, as far
+    /// as its spelling tells.
     pub(crate) fn admits_access(self, span: &SymbolSpan) -> bool {
         Self::of_access(span).is_some_and(|access| self.admits(access))
     }
@@ -135,6 +139,66 @@ pub(crate) struct MemberDeclarationReferenceQuery {
 }
 
 impl Backend {
+    /// The kind of member the access `span` names on the class `fqn`, or
+    /// `None` for any other span.
+    ///
+    /// A name that does not say its kind (`@see Order::total`) is the one
+    /// member go-to-definition picks, and stays
+    /// [`Either`](MemberRefKind::Either) only when the class has none.
+    pub(crate) fn access_kind_on(&self, span: &SymbolSpan, fqn: &str) -> Option<MemberRefKind> {
+        let kind = MemberRefKind::of_access(span)?;
+        let SymbolKind::MemberAccess {
+            member_name,
+            docblock_ref,
+            ..
+        } = &span.kind
+        else {
+            return None;
+        };
+        if kind != MemberRefKind::Either || *docblock_ref == DocblockMemberRef::PropertyPath {
+            return Some(kind);
+        }
+        let class_loader = |name: Fqn<'_>| self.find_or_load_receiver_class(&name);
+        let settled = class_loader(Fqn::new(fqn))
+            .and_then(|class| Self::bare_member_kind(&class, member_name, &class_loader));
+        Some(settled.map_or(kind, MemberRefKind::from))
+    }
+
+    /// The kind of member the access `span` names on a receiver that
+    /// resolved to `fqns`: what it is on the first class that settles it.
+    pub(crate) fn access_kind_on_any(
+        &self,
+        span: &SymbolSpan,
+        fqns: &[String],
+    ) -> Option<MemberRefKind> {
+        let kind = MemberRefKind::of_access(span)?;
+        if kind != MemberRefKind::Either {
+            return Some(kind);
+        }
+        fqns.iter()
+            .filter_map(|fqn| self.access_kind_on(span, fqn))
+            .find(|settled| *settled != MemberRefKind::Either)
+            .or(Some(kind))
+    }
+
+    /// Whether the access `span`, whose receiver resolved to `targets`,
+    /// reaches the member of `kind` that the classes in `hierarchy` have.
+    fn access_reaches(
+        &self,
+        span: &SymbolSpan,
+        targets: &[Atom],
+        hierarchy: &MemberScope,
+        kind: MemberRefKind,
+    ) -> bool {
+        kind.admits_access(span)
+            && targets.iter().any(|fqn| {
+                hierarchy.contains(self, fqn)
+                    && self
+                        .access_kind_on(span, fqn)
+                        .is_some_and(|access| kind.admits(access))
+            })
+    }
+
     /// Find the references to a member declaration, scoped to the class
     /// hierarchy that declares it.
     ///
@@ -296,9 +360,7 @@ impl Backend {
                             let Some(hierarchy) = query.hierarchy.as_ref() else {
                                 continue;
                             };
-                            if query.kind.admits_access(span)
-                                && subject_fqns.iter().any(|fqn| hierarchy.contains(self, fqn))
-                            {
+                            if self.access_reaches(span, subject_fqns, hierarchy, query.kind) {
                                 matches.push((
                                     query_index,
                                     Location {
@@ -367,14 +429,17 @@ impl Backend {
 
                     for &query_index in query_indices {
                         let query = &prepared[query_index];
-                        if !query.kind.admits_access(span) {
-                            continue;
-                        }
-                        if let Some(hierarchy) = &query.hierarchy {
-                            if !subject_fqns.iter().any(|fqn| hierarchy.contains(self, fqn)) {
-                                continue;
+                        let reaches = match &query.hierarchy {
+                            Some(hierarchy) => {
+                                self.access_reaches(span, subject_fqns, hierarchy, query.kind)
                             }
-                        } else if is_invocation || query.is_static != *is_static {
+                            None => {
+                                query.kind.admits_access(span)
+                                    && !is_invocation
+                                    && query.is_static == *is_static
+                            }
+                        };
+                        if !reaches {
                             continue;
                         }
 
@@ -690,13 +755,11 @@ impl Backend {
             return;
         };
         for &span_index in access_indices {
-            if !target_kind.admits_access(symbol_map.access(span_index)) {
-                continue;
-            }
             let Some((range, targets)) = resolved.resolved_access(span_index) else {
                 continue;
             };
-            if targets.iter().any(|fqn| hierarchy.contains(self, fqn))
+            let span = symbol_map.access(span_index);
+            if self.access_reaches(span, targets, hierarchy, target_kind)
                 && let Some(uri) = file.url()
             {
                 locations.push(Location { uri, range });

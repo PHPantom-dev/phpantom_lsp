@@ -436,25 +436,12 @@ impl Backend {
 
                 // Resolve the subject to determine the class hierarchy
                 // so we only return references on related classes.
-                let receiver = super::member_scope::AccessReceiver {
-                    subject_text: subject_text.as_str(source),
-                    is_static: *is_static,
-                    docblock_ref: *docblock_ref,
-                    member: crate::inheritance::AccessedMember::of(
-                        member_name,
-                        *is_method_call,
-                        *is_static,
-                    ),
+                let Some(accessed) = self.resolve_member_access_scopes(uri, content, span, mode)
+                else {
+                    return Vec::new();
                 };
-                let access_kind = MemberRefKind::of_access(span).unwrap_or(MemberRefKind::Either);
-                let (hierarchy, declaration_scope) = self.resolve_member_access_scopes(
-                    uri,
-                    receiver,
-                    span_start,
-                    member_name,
-                    access_kind,
-                    mode,
-                );
+                let access_kind = accessed.kind;
+                let (hierarchy, declaration_scope) = accessed.scopes.unzip();
                 // A string passed to `allows()` on something that is not a
                 // mock names no method, so there is nothing to search for;
                 // the name-only search an unresolved receiver falls back to

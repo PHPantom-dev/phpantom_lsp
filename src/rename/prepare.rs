@@ -227,8 +227,7 @@ impl Backend {
         content: &str,
         span: &SymbolSpan,
     ) -> Option<String> {
-        let conflict =
-            self.method_rename_contract_conflict(uri, content, &span.kind, span.start)?;
+        let conflict = self.method_rename_contract_conflict(uri, content, span)?;
         let class = shown_class_name(&conflict.class);
         let contract = &conflict.contract;
         Some(if conflict.contract_renameable {

@@ -258,59 +258,123 @@ pub(crate) struct AccessReceiver<'a> {
     pub(crate) member: AccessedMember<'a>,
 }
 
+/// The member a `MemberAccess` span names, as
+/// [`Backend::resolve_member_access_scopes`] resolves it.
+pub(super) struct AccessedMemberScopes {
+    pub(super) kind: MemberRefKind,
+    /// The hierarchy and the declaration scope, `None` when the subject
+    /// cannot be resolved to at least one class.
+    pub(super) scopes: Option<(MemberScope, MemberScope)>,
+}
+
 impl Backend {
+    /// The classes the receiver of the `MemberAccess` `span` resolves to,
+    /// and the kind of member the access names on them.  `None` when the
+    /// span is no member access of `content`.
+    pub(crate) fn resolve_access_receiver(
+        &self,
+        uri: &str,
+        content: &str,
+        span: &SymbolSpan,
+    ) -> Option<(MemberRefKind, Vec<String>)> {
+        let SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            is_static,
+            is_method_call,
+            docblock_ref,
+            ..
+        } = &span.kind
+        else {
+            return None;
+        };
+        let receiver = AccessReceiver {
+            subject_text: subject_text.as_str(self.symbol_map_source(uri, content)?),
+            is_static: *is_static,
+            docblock_ref: *docblock_ref,
+            member: AccessedMember::of(member_name, *is_method_call, *is_static),
+        };
+        let fqns =
+            self.member_receiver_fqns(receiver, &self.file_context(uri), span.start, content);
+        Some((self.access_kind_on_any(span, &fqns)?, fqns))
+    }
+
     /// Resolve the class hierarchy for a `MemberAccess` subject.
     ///
-    /// Returns `(hierarchy, declaration_scope)`, both `None` when the
-    /// subject cannot be resolved to at least one class.  `hierarchy` scopes
+    /// The scopes are `(hierarchy, declaration_scope)`.  `hierarchy` scopes
     /// member *access* sites (the seed FQNs' full ancestor/descendant/
     /// Laravel-builder closure); `declaration_scope` additionally narrows
-    /// *declaration* sites to the classes that actually declare
-    /// `member_name`.  The two coincide except for Laravel macros, where the
-    /// macro's registered target is narrower than the full class hierarchy.
+    /// *declaration* sites to the classes that actually declare the member.
+    /// The two coincide except for Laravel macros, where the macro's
+    /// registered target is narrower than the full class hierarchy.
+    ///
+    /// `None` when the span is no member access of `content`.
     pub(super) fn resolve_member_access_scopes(
         &self,
         uri: &str,
-        receiver: AccessReceiver<'_>,
-        span_start: u32,
+        content: &str,
+        span: &SymbolSpan,
+        mode: ReferenceSearchMode,
+    ) -> Option<AccessedMemberScopes> {
+        let (kind, fqns) = self.resolve_access_receiver(uri, content, span)?;
+        let SymbolKind::MemberAccess {
+            member_name,
+            is_static,
+            docblock_ref,
+            ..
+        } = &span.kind
+        else {
+            return None;
+        };
+        // The `::` of `@see Order::total()` does not say that the member is
+        // static.
+        let static_ness: &[bool] = if docblock_ref.is_reference() {
+            &[*is_static, !*is_static]
+        } else {
+            &[*is_static]
+        };
+        let scopes = (!fqns.is_empty())
+            .then(|| self.accessed_member_scopes(&fqns, member_name, static_ness, kind, mode));
+        Some(AccessedMemberScopes { kind, scopes })
+    }
+
+    /// The hierarchy and the declaration scope of the member of `kind` the
+    /// classes `fqns` have under `member_name`, looked for with each
+    /// static-ness in turn.
+    fn accessed_member_scopes(
+        &self,
+        fqns: &[String],
         member_name: &str,
+        static_ness: &[bool],
         kind: MemberRefKind,
         mode: ReferenceSearchMode,
-    ) -> (Option<MemberScope>, Option<MemberScope>) {
-        let is_static = receiver.is_static;
-        let ctx = self.file_context(uri);
-        let Some(content) = self.reference_file_content(uri) else {
-            return (None, None);
-        };
-        let fqns = self.member_receiver_fqns(receiver, &ctx, span_start, &content);
-        if fqns.is_empty() {
-            return (None, None);
-        }
-        if let Some(macro_targets) = self.collect_macro_declaring_targets(&fqns, member_name) {
+    ) -> (MemberScope, MemberScope) {
+        if let Some(macro_targets) = self.collect_macro_declaring_targets(fqns, member_name) {
             return (
-                Some(self.collect_hierarchy_for_fqns(&macro_targets)),
-                Some(self.descendant_scope(
-                    macro_targets.iter().map(|fqn| normalize_fqn(fqn)).collect(),
-                )),
+                self.collect_hierarchy_for_fqns(&macro_targets),
+                self.descendant_scope(macro_targets.iter().map(|fqn| normalize_fqn(fqn)).collect()),
             );
         }
-        let member_scope = self
-            .collect_member_receiver_scope(
-                &fqns,
-                member_name,
-                is_static,
-                kind,
-                mode.include_declaring_interfaces(),
-            )
-            .unwrap_or_else(|| self.undeclared_member_scope(&fqns, member_name, kind));
-        (Some(member_scope.clone()), Some(member_scope))
+        let member_scope = static_ness
+            .iter()
+            .find_map(|&is_static| {
+                self.collect_member_receiver_scope(
+                    fqns,
+                    member_name,
+                    is_static,
+                    kind,
+                    mode.include_declaring_interfaces(),
+                )
+            })
+            .unwrap_or_else(|| self.undeclared_member_scope(fqns, member_name, kind));
+        (member_scope.clone(), member_scope)
     }
 
     /// Resolve the class hierarchies for a `MemberDeclaration` at a given
     /// offset.
     ///
     /// Finds the enclosing class and builds the scopes from it.  Returns
-    /// `(hierarchy, declaration_scope)` as
+    /// `(hierarchy, declaration_scope)`, as
     /// [`resolve_member_access_scopes`](Self::resolve_member_access_scopes)
     /// does: the hierarchy scopes access sites, and is the class's whole
     /// hierarchy when nothing in it is found to declare the member; the
@@ -362,10 +426,10 @@ impl Backend {
         &self,
         uri: &str,
         content: &str,
-        kind: &SymbolKind,
-        span_start: u32,
+        span: &SymbolSpan,
     ) -> Option<ContractConflict> {
-        let (name, scope) = match kind {
+        let span_start = span.start;
+        let (name, scope) = match &span.kind {
             SymbolKind::MemberDeclaration {
                 name,
                 is_static,
@@ -392,29 +456,19 @@ impl Backend {
                 )?;
                 (name, scope?)
             }
-            SymbolKind::MemberAccess {
-                subject_text,
-                member_name,
-                is_static,
-                is_method_call: true,
-                docblock_ref,
-                ..
-            } => {
-                let source = self.symbol_map_source(uri, content)?;
-                let (_, scope) = self.resolve_member_access_scopes(
+            SymbolKind::MemberAccess { member_name, .. }
+                if MemberRefKind::Method.admits_access(span) =>
+            {
+                let accessed = self.resolve_member_access_scopes(
                     uri,
-                    AccessReceiver {
-                        subject_text: subject_text.as_str(source),
-                        is_static: *is_static,
-                        docblock_ref: *docblock_ref,
-                        member: AccessedMember::of(member_name, true, *is_static),
-                    },
-                    span_start,
-                    member_name,
-                    MemberRefKind::Method,
+                    content,
+                    span,
                     ReferenceSearchMode::Rename,
-                );
-                (member_name, scope?)
+                )?;
+                if accessed.kind != MemberRefKind::Method {
+                    return None;
+                }
+                (member_name, accessed.scopes?.1)
             }
             _ => return None,
         };
@@ -528,30 +582,14 @@ impl Backend {
                     )?,
                 )
             }
-            SymbolKind::MemberAccess {
-                subject_text,
-                member_name,
-                is_static,
-                is_method_call,
-                docblock_ref,
-                ..
-            } => {
-                let ref_kind = MemberRefKind::of_access(span)?;
-                let source = self.symbol_map_source(uri, content)?;
-                let (_, scope) = self.resolve_member_access_scopes(
+            SymbolKind::MemberAccess { member_name, .. } => {
+                let accessed = self.resolve_member_access_scopes(
                     uri,
-                    AccessReceiver {
-                        subject_text: subject_text.as_str(source),
-                        is_static: *is_static,
-                        docblock_ref: *docblock_ref,
-                        member: AccessedMember::of(member_name, *is_method_call, *is_static),
-                    },
-                    span_start,
-                    member_name,
-                    ref_kind,
+                    content,
+                    span,
                     ReferenceSearchMode::Rename,
-                );
-                (member_name.to_string(), ref_kind, scope?)
+                )?;
+                (member_name.to_string(), accessed.kind, accessed.scopes?.1)
             }
             _ => return None,
         };

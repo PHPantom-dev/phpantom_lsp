@@ -125,7 +125,7 @@ impl Backend {
                     symbol_map,
                     content,
                     member_name,
-                    MemberRefKind::of_access(&span).unwrap_or(MemberRefKind::Either),
+                    self.highlighted_access_kind(uri, content, &span),
                 );
                 // The label that fills a promoted property is another spelling
                 // of the member this access names.  An access carries no
@@ -359,6 +359,22 @@ impl Backend {
         })
     }
 
+    /// The kind of member the access `span` names.  Only a name that does
+    /// not say its kind (`@see Order::total`) has its class looked up.
+    fn highlighted_access_kind(
+        &self,
+        uri: &str,
+        content: &str,
+        span: &SymbolSpan,
+    ) -> MemberRefKind {
+        match MemberRefKind::of_access(span) {
+            Some(kind) if kind != MemberRefKind::Either => kind,
+            _ => self
+                .resolve_access_receiver(uri, content, span)
+                .map_or(MemberRefKind::Either, |(kind, _)| kind),
+        }
+    }
+
     /// Highlight all member accesses and declarations with the same name
     /// that can be a member of `target_kind`, so a property does not light
     /// up the method of its name.
@@ -399,7 +415,9 @@ impl Backend {
                 .is_some_and(|(_, kind)| target_kind.admits(kind.into()))
                 .then_some(DocumentHighlightKind::Read),
             SymbolKind::MemberAccess { member_name, .. }
-                if member_name == target_name && target_kind.admits_access(span) =>
+                if member_name == target_name
+                    && target_kind.admits_access(span)
+                    && target_kind.admits(self.highlighted_access_kind(uri, content, span)) =>
             {
                 Some(DocumentHighlightKind::Read)
             }

@@ -120,18 +120,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1182. A name that does not say its kind counts for every member of that name
-
-**Impact: Low · Complexity: Medium**
-
-Where a class has a property, a method or a constant of the same name, a
-bare `@see Order::total`, `@covers Order::total` or
-`#[CoversMethod(Order::class, 'total')]` is a reference to all of them
-(`MemberRefKind::Either`), though go-to-definition and hover pick one.
-Renaming the property `$total` therefore rewrites the attribute, which can
-only mean the method (a hook is spelled `$total::get`), and a rename
-started on the bare name renames every member of that name at once.
-
-Settle an `Either` access to the one member go-to-definition picks before
-the search compares kinds, and take a coverage attribute's name without a
-`$` as a method.
+No outstanding items.

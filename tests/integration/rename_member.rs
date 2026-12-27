@@ -380,6 +380,119 @@ async fn a_rename_started_in_a_comment_reaches_only_the_member_it_names() {
     }
 }
 
+/// A name that does not say its kind is the one member go-to-definition
+/// picks, and PHPUnit's coverage metadata only ever names a method.
+#[tokio::test]
+async fn a_bare_name_is_renamed_with_the_one_member_it_stands_for() {
+    let text = r#"<?php
+use PHPUnit\Framework\Attributes\CoversMethod;
+class Order {
+    public int $total = 0;
+    public function total(): int { return 1; }
+}
+/**
+ * @see Order::total
+ * @uses Order::total
+ * @covers Order::total
+ */
+#[CoversMethod(Order::class, 'total')]
+class OrderTest {}
+"#;
+    let property = text
+        .replace("$total", "$sum")
+        .replace("@see Order::total", "@see Order::sum")
+        .replace("@uses Order::total", "@uses Order::sum");
+    let method = text
+        .replace("total()", "sum()")
+        .replace("@covers Order::total", "@covers Order::sum")
+        .replace("'total'", "'sum'");
+    for (needle, offset, expected) in [
+        ("$total = 0", 1, &property),
+        ("@see Order::total", 12, &property),
+        ("@uses Order::total", 13, &property),
+        ("total(): int", 0, &method),
+        ("@covers Order::total", 15, &method),
+        ("'total'", 1, &method),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        open_php(&backend, &uri, text).await;
+
+        let (line, character) = line_char_of(text, needle);
+        let edit = rename(&backend, &uri, line, character + offset, "sum")
+            .await
+            .unwrap_or_else(|| panic!("no rename from {needle}"));
+        let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+        assert_eq!(&updated, expected, "{needle}");
+    }
+}
+
+/// The nearest class that declares the name decides what it stands for, as
+/// it does for go-to-definition.
+#[tokio::test]
+async fn a_bare_name_on_a_subclass_stands_for_what_the_subclass_declares() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = r#"<?php
+class Order {
+    public int $total = 0;
+}
+class Invoice extends Order {
+    public function total(): int { return 1; }
+}
+/**
+ * @see Order::total
+ * @see Invoice::total
+ */
+function show(): void {}
+"#;
+    open_php(&backend, &uri, text).await;
+
+    let (line, character) = line_char_of(text, "$total = 0");
+    let edit = rename(&backend, &uri, line, character + 1, "sum")
+        .await
+        .expect("no rename of the property");
+    let updated = apply_edits(text, &edits_for_uri(&edit, &uri));
+    assert_eq!(
+        updated,
+        text.replace("$total", "$sum")
+            .replace("@see Order::total", "@see Order::sum")
+    );
+}
+
+/// A rename started on a method named in a comment is held to the interface
+/// the method implements, as one started on the method is.
+#[tokio::test]
+async fn a_comment_naming_an_interface_method_does_not_rename_it_on_its_own() {
+    let text = r#"<?php
+interface Priced {
+    public function total(): int;
+}
+class Order implements Priced {
+    public function total(): int { return 1; }
+}
+/**
+ * @see Order::total
+ * @link Order::total()
+ */
+function show(): void {}
+"#;
+    for (needle, offset) in [
+        ("total(): int { ", 0),
+        ("@see Order::total", 12),
+        ("@link Order::total()", 13),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test.php").unwrap();
+        open_php(&backend, &uri, text).await;
+        let (line, character) = line_char_of(text, needle);
+        let message = rename_result(&backend, &uri, line, character + offset, "sum")
+            .await
+            .expect_err(needle);
+        assert!(message.contains("Priced::total()"), "{needle}: {message}");
+    }
+}
+
 /// The punctuation of the sentence around a `@see` target is not part of it.
 #[tokio::test]
 async fn a_rename_reaches_a_see_target_followed_by_punctuation() {

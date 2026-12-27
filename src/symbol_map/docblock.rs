@@ -791,7 +791,7 @@ fn emit_covers_tag_symbol(
     // one place instead of threading a context through the `@see` path.
     let first_new = spans.len();
     emit_covers_reference(reference, offset, default_class, spans);
-    retag_as_covers_target(&mut spans[first_new..]);
+    retag_as_covers_target(&mut spans[first_new..], is_uses);
 }
 
 /// Whether a `@uses` target is spelled like a code unit rather than a word of
@@ -814,8 +814,13 @@ fn is_code_unit_shaped(reference: &str) -> bool {
 /// `::name` instead.  And where `@see` tolerates a target that resolves to
 /// nothing, because the tag legally carries prose, coverage metadata names a
 /// code unit PHPUnit insists exists.
-pub(super) fn retag_as_covers_target(spans: &mut [SymbolSpan]) {
+///
+/// `@covers Foo::bar` is PHPUnit's spelling of a method.  `@uses` is
+/// phpDocumentor's tag as well, where the same text may be a constant or a
+/// property, so there the name is left to say no kind.
+fn retag_as_covers_target(spans: &mut [SymbolSpan], is_uses: bool) {
     for span in spans {
+        let width = (span.end - span.start) as usize;
         match &mut span.kind {
             SymbolKind::ClassReference { context, .. } => {
                 *context = ClassRefContext::CoversTarget;
@@ -824,8 +829,15 @@ pub(super) fn retag_as_covers_target(spans: &mut [SymbolSpan]) {
                 is_docblock_reference,
                 ..
             } => *is_docblock_reference = false,
-            SymbolKind::MemberAccess { docblock_ref, .. } => {
+            SymbolKind::MemberAccess {
+                member_name,
+                is_method_call,
+                docblock_ref,
+                ..
+            } => {
                 *docblock_ref = DocblockMemberRef::PhpUnit;
+                // The span of a `$name` is wider than the name.
+                *is_method_call |= !is_uses && width == member_name.len();
             }
             _ => {}
         }

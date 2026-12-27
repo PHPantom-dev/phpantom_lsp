@@ -741,6 +741,26 @@ impl Backend {
 
     // ─── Member Classification ──────────────────────────────────────────────
 
+    /// The kind of member `member_name` names on `class` when nothing says
+    /// which (`@see Foo::bar`): the kind of the one member go-to-definition
+    /// goes to.
+    ///
+    /// Returns `None` when no class in the hierarchy declares the name.
+    pub(crate) fn bare_member_kind(
+        class: &ClassInfo,
+        member_name: &str,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<MemberKind> {
+        if Self::resolve_trait_alias(class, member_name).0 != member_name {
+            return Some(MemberKind::Method);
+        }
+        let (declaring, _) = Self::find_declaring_class(class, member_name, class_loader)?;
+        if is_accessor_or_mutator_method(&declaring, member_name) {
+            return Some(MemberKind::Method);
+        }
+        Self::classify_member(&declaring, member_name, MemberAccessHint::PropertyAccess)
+    }
+
     /// Determine the kind of member (method, property, or constant) by
     /// checking the class's parsed information.
     ///

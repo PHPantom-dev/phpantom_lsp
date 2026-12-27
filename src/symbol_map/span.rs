@@ -178,8 +178,9 @@ pub(crate) enum DocblockMemberRef {
     ///
     /// Unlike `@see`, the target names a code unit that has to exist —
     /// PHPUnit errors out on metadata that names nothing — so it is still
-    /// checked.  A coverage tag's `()` and `$` say what they do for
-    /// [`Self::See`].
+    /// checked.  A `$` says what it does for [`Self::See`], and a name
+    /// without one is marked as a method call, except in `@uses`, which is
+    /// phpDocumentor's tag too and so reads as [`Self::See`] does.
     PhpUnit,
     /// The method a PHPUnit data provider names: `@dataProvider`,
     /// `#[DataProvider]`, or `#[DataProviderExternal]`.  Checked like
@@ -209,7 +210,7 @@ pub(crate) enum DocblockMemberRef {
     /// property of its name is not an error.
     #[cfg_attr(
         not(feature = "symfony"),
-        expect(dead_code, reason = "only Symfony support reads one")
+        allow(dead_code, reason = "only Symfony support records one")
     )]
     PropertyPath,
     /// The method a mock expectation names: PHPUnit's

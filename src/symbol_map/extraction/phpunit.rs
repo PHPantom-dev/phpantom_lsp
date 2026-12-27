@@ -219,43 +219,24 @@ pub(super) fn try_emit_phpunit_attribute_spans(
         content,
     );
 
-    if is_external {
-        spans.push(named_method_span(
-            subject_text,
-            member_name,
-            member_span,
-            test_method_ref(kind),
-        ));
-        return;
-    }
-
-    spans.push(SymbolSpan {
-        start: member_span.start.offset,
-        end: member_span.end.offset,
-        kind: SymbolKind::MemberAccess {
-            subject_text,
-            member_name: crate::atom::atom(member_name),
-            is_static: true,
-            // Coverage metadata names a code unit rather than calling it, so
-            // the relaxed lookup a docblock reference gets is the right one:
-            // `#[CoversMethod]` is also how a property hook is targeted.
-            is_method_call: false,
-            docblock_ref: DocblockMemberRef::PhpUnit,
-            is_array_callable: false,
-            is_nullsafe: false,
-            usage: PropertyUse::Read,
-        },
-    });
+    spans.push(named_method_span(
+        subject_text,
+        member_name,
+        member_span,
+        test_method_ref(kind),
+    ));
 }
 
-/// A reference to the method a data provider or test dependency names.
+/// A reference to the method a coverage target, data provider or test
+/// dependency names.
 ///
-/// Unlike a coverage target, which may be a property hook, these can only
-/// ever be methods, so the span is marked as one: hover, rename and
-/// find-references then treat the name as the method it is.  It stays a
-/// named reference rather than a call, so neither the static-ness of the
-/// `::` it is modelled with nor the method's visibility is held against it
-/// (PHPUnit and Codeception reach both through reflection).
+/// These can only ever be methods (`#[CoversMethod]` spells a property hook
+/// `$total::get`, which is no identifier), so the span is marked as one:
+/// hover, rename and find-references then treat the name as the method it
+/// is.  It stays a named reference rather than a call, so neither the
+/// static-ness of the `::` it is modelled with nor the method's visibility
+/// is held against it (PHPUnit and Codeception reach both through
+/// reflection).
 pub(super) fn named_method_span(
     subject_text: SubjectText,
     name: &str,

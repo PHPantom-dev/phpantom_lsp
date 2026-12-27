@@ -691,3 +691,31 @@ fn a_parameter_declaration_highlights_the_labels_that_fill_it() {
         "the parameter, its use in the body, and the label that names it"
     );
 }
+
+/// A name in a comment that does not say its kind lights up with the one
+/// member it stands for, from either end.
+#[test]
+fn a_bare_docblock_name_highlights_the_one_member_it_stands_for() {
+    let backend = create_test_backend();
+    let uri = "file:///bare_highlight.php";
+    let php = concat!(
+        "<?php\n",
+        "class Order {\n",
+        "    public int $total = 0;\n",
+        "    public function total(): int { return 1; }\n",
+        "}\n",
+        "/** @see Order::total */\n",
+        "function show(): void {}\n",
+    );
+    let property = span_of(php, "$total = 0", "$total");
+    let method = span_of(php, "function total", "total");
+    let see = span_of(php, "@see Order::total", "total");
+    for (from, expected) in [
+        (property, vec![property, see]),
+        (see, vec![property, see]),
+        (method, vec![method]),
+    ] {
+        let highlights = highlight_at(&backend, uri, php, from.0, from.1 + 1);
+        assert_eq!(sorted_spans(&highlights), expected, "from {from:?}");
+    }
+}

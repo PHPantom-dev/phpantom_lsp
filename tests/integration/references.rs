@@ -5869,7 +5869,7 @@ async fn enum_case_and_same_named_static_method_references_stay_apart() {
 }
 
 #[tokio::test]
-async fn a_docblock_member_reference_counts_for_a_constant_and_a_method() {
+async fn a_bare_docblock_member_reference_counts_for_the_member_it_goes_to() {
     let text = concat!(
         "<?php\n",
         "class Tag {\n",
@@ -5879,9 +5879,9 @@ async fn a_docblock_member_reference_counts_for_a_constant_and_a_method() {
         "}\n",
     );
     let see = position_in(text, "@see Tag::name", "name");
-    for needle in ["const name", "function name"] {
+    for (needle, counts) in [("const name", true), ("function name", false)] {
         let found = reference_starts(text, needle, "name").await;
-        assert!(found.contains(&see), "from {needle:?}: {found:?}");
+        assert_eq!(found.contains(&see), counts, "from {needle:?}: {found:?}");
     }
 }
 
