@@ -1047,13 +1047,18 @@ pub(super) fn closure_call_return(
     let Expression::ArrowFunction(arrow) = closure else {
         return None;
     };
+    let bound = argument_list
+        .arguments
+        .first()
+        .map(|new_this| resolve_rhs_expression(new_this.value(), ctx))
+        .unwrap_or_default();
     let mut body_ctx = ctx.clone();
-    if let Some(new_this) = argument_list.arguments.first() {
-        let bound = resolve_rhs_expression(new_this.value(), ctx);
-        if !bound.is_empty() {
-            body_ctx
-                .match_arm_narrowing
-                .insert("$this".to_string(), bound);
+    if !bound.is_empty() {
+        body_ctx
+            .match_arm_narrowing
+            .insert("$this".to_string(), bound.clone());
+        if let Some(proofs) = &mut body_ctx.scope_proofs {
+            proofs.bound_scope = Some(&bound);
         }
     }
     let resolved = resolve_rhs_expression(arrow.expression, &body_ctx);
@@ -1065,9 +1070,7 @@ pub(super) fn closure_call_return(
 fn array_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec<ResolvedType> {
     crate::type_engine::call_resolution::array_callable_return_type(
         callable,
-        &ctx.file,
-        &ctx.current_class.fqn(),
-        ctx.resolved_class_cache,
+        &ctx.as_resolution_ctx(),
     )
     .map(|ret| callable_return_resolution(&ret, ctx))
     .unwrap_or_default()
@@ -1078,10 +1081,7 @@ fn array_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec<
 fn string_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec<ResolvedType> {
     crate::type_engine::call_resolution::string_callable_return_type(
         callable,
-        &ctx.file,
-        Some(ctx.current_class),
-        ctx.function_loader(),
-        ctx.resolved_class_cache,
+        &ctx.as_resolution_ctx(),
     )
     .map(|ret| callable_return_resolution(&ret, ctx))
     .unwrap_or_default()

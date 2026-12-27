@@ -486,10 +486,9 @@ pub(super) fn resolve_owner_method_call(
             method_name,
             is_static,
             CallScope {
-                current_class: Some(ctx.current_class),
+                ctx: &rctx,
                 receiver_binds_scope: binds_scope,
             },
-            ctx.file.class_loader,
         )
     });
     let method_name = handler.map_or(method_name, |handler| handler.name.as_str());

@@ -421,6 +421,7 @@ pub(crate) fn seed_closure_captures(
     // method.  A static closure has none, whatever the code around it has,
     // and neither does one written where there is none, unless a callee
     // binds one (see `rebind_this`, which `outer` then comes from).
+    closure_scope.bound_scope = outer.bound_scope.clone();
     if closure.r#static.is_some() || outer.without_this {
         closure_scope.without_this = true;
     } else {
@@ -733,6 +734,7 @@ pub(crate) fn rebind_this(outer: &ScopeState, bound: Vec<ResolvedType>) -> Scope
     let mut scope = outer.clone();
     scope.remove("$this");
     scope.invalidate_dependent_keys("$this");
+    scope.bound_scope = Some(bound.as_slice().into());
     scope.set("$this", bound);
     scope.rebound_this = true;
     scope.without_this = false;

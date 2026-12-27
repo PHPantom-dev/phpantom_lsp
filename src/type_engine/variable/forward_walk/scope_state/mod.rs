@@ -27,6 +27,7 @@ use crate::atom::{Atom, AtomMap, atom, existing_atom};
 use crate::php_type::PhpType;
 use crate::type_engine::call_resolution::static_writes::BodyStatics;
 use crate::types::ResolvedType;
+use std::sync::Arc;
 
 // ─── Core data structures ───────────────────────────────────────────────────
 
@@ -216,6 +217,9 @@ pub(crate) struct ScopeProofs<'a> {
     pub locals: &'a Locals,
     /// The body has no `$this`; see [`ScopeState::without_this`].
     pub without_this: bool,
+    /// What a callee binds the closure being walked to; see
+    /// [`ScopeState::bound_scope`].
+    pub bound_scope: Option<&'a [ResolvedType]>,
 }
 
 impl ScopeProofs<'_> {
@@ -422,6 +426,14 @@ pub(crate) struct ScopeState {
     /// class the walk is inside.
     pub rebound_this: bool,
 
+    /// What that callee binds the closure to, whose classes are the scope
+    /// its body runs in: they decide what `self` names and which private
+    /// members the body sees.
+    ///
+    /// Unlike the `$this` entry in [`Self::locals`], no check narrows it,
+    /// and a static closure written in the bound one keeps it.
+    pub bound_scope: Option<Arc<[ResolvedType]>>,
+
     /// The body being walked has no `$this`: a static method, a static
     /// closure or arrow function, or a closure written in one of those that
     /// no callee binds.
@@ -462,6 +474,7 @@ impl ScopeState {
             object_aliases: None,
             unreachable: false,
             rebound_this: false,
+            bound_scope: None,
             without_this: false,
         }
     }
@@ -556,6 +569,7 @@ impl ScopeState {
             maybe_undefined: self.locals.maybe_undefined(),
             locals: &self.locals,
             without_this: self.without_this,
+            bound_scope: self.bound_scope.as_deref(),
         }
     }
 

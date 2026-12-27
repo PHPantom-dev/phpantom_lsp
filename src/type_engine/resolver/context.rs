@@ -103,8 +103,11 @@ pub(super) struct ChainKey {
 /// in one class always sits in one block, so the class alone settles both.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum NameScope {
-    /// Inside the class with this FQN.
-    Class(crate::atom::Atom),
+    /// Inside the class with this FQN, and in a closure a callee binds to
+    /// another class, what the scope there holds for `$this`.  The code
+    /// around such a closure sees other private members and names another
+    /// class with `self`.
+    Class(crate::atom::Atom, Option<crate::atom::Atom>),
     /// Outside any class, in the `namespace` block declared at this offset
     /// (`None` before the file's first declaration).
     Block(Option<usize>),
@@ -115,7 +118,9 @@ impl NameScope {
     pub(super) fn of(ctx: &ResolutionCtx<'_>) -> Self {
         match ctx.current_class {
             // The stand-in class for code outside one has no name.
-            Some(cls) if !cls.name.is_empty() => NameScope::Class(cls.fqn()),
+            Some(cls) if !cls.name.is_empty() => {
+                NameScope::Class(cls.fqn(), super::chain_keys::rebound_this(cls, ctx))
+            }
             _ => NameScope::Block(crate::parser::namespace_decl_at(
                 ctx.file.content,
                 ctx.cursor_offset as usize,
@@ -536,6 +541,14 @@ pub(crate) struct ResolutionCtx<'a> {
     /// which tells a static method's body apart from the classes and
     /// bound closures written in it.
     pub without_this: bool,
+    /// What a callee binds the closure around the cursor to, when the
+    /// forward walker entered that closure (see
+    /// [`ScopeState::bound_scope`](crate::type_engine::variable::forward_walk::ScopeState::bound_scope)).
+    ///
+    /// `None` leaves it to
+    /// [`find_closure_scope_types`](crate::type_engine::variable::closure_resolution::find_closure_scope_types)
+    /// to look for the call.
+    pub bound_scope: Option<&'a [crate::types::ResolvedType]>,
     /// When `true`, `$this` / `self` / `static` resolve to their
     /// keyword form rather than the concrete class name, and method
     /// chains use the last method's declared return type directly.
@@ -579,6 +592,7 @@ impl<'a> ResolutionCtx<'a> {
             function_loader: None,
             scope_var_resolver: None,
             without_this: false,
+            bound_scope: None,
             preserve_static: false,
         }
     }
@@ -825,6 +839,7 @@ impl<'a> VarResolutionCtx<'a> {
             resolved_class_cache: self.resolved_class_cache,
             scope_var_resolver: self.scope_var_resolver,
             without_this: self.without_this,
+            bound_scope: self.scope_proofs.and_then(|proofs| proofs.bound_scope),
             ..ResolutionCtx::new(self.file, Some(self.current_class), self.cursor_offset)
         }
     }

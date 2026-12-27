@@ -174,6 +174,7 @@ pub(crate) fn class_constant_type(
                 .with_uri(None)
                 .with_namespace(owner.file_namespace.as_deref()),
             current_class: Some(owner),
+            bound_scope: None,
             ..*ctx
         };
         let resolve = |text: &str| resolve_in_class(text, owner, ctx);
@@ -386,6 +387,7 @@ pub(crate) fn global_constant_object_type(value: &str, ctx: &ResolutionCtx<'_>) 
             .with_uri(None)
             .with_namespace(None),
         current_class: None,
+        bound_scope: None,
         ..*ctx
     };
     if let Some(ty) = resolve_static_access_type(value, &declared) {

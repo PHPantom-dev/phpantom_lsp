@@ -343,27 +343,88 @@ The tag describes what `__call()` returns for code outside the class.
 Merging virtual members keeps only the real method, where a `@property` tag
 beside a non-public property is kept as an entry of its own.
 
-### B1223. An array callable in a rebound closure is judged from the class it is written in
+### B1225. Visibility checks in a rebound closure use the class it is written in
 
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
 ```php
 class Bound {
-    public function __call(string $name, array $args): int { return 1; }
-    private function hidden(): string { return ''; }
+    private int $count = 1;
+    private function hidden(): void {}
+}
+
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
 }
 
 class Provider {
-    /** @param-closure-this Bound $callback */
-    private function bind(callable $callback): void {}
+    private int $own = 1;
 
-    public function boot(): void {
-        $this->bind(function () {
-            [$this, 'hidden']();   // int, should be string
+    public function boot(Provider $provider): void {
+        Host::bind(function (Bound $other) use ($provider) {
+            $other->hidden();      // reported, but PHP allows it
+            echo $other->count;    // reported, but PHP allows it
+            echo $provider->own;   // not reported, but PHP rejects it
         });
     }
 }
 ```
 
-The closure runs in the scope of `Bound`, which sees the private method.
-`$this->hidden()` in the same closure is right.
+The closure runs in the scope of `Bound`. `inaccessible_member_message()`
+and `private_member_owner()` take the class around the closure instead,
+and only a receiver written `$this`, `self` or `static` is let through.
+What a call returns already uses the bound class
+(`find_closure_scope_types()`).
+
+### B1226. `array_map()` in a rebound closure reads `$this` as the class around it
+
+**Impact: Low · Complexity: Medium**
+
+```php
+class Item {}
+
+class Bound {
+    public function item(int $i): Item { return new Item(); }
+}
+
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+
+class Other {}
+
+class Provider {
+    public function __call(string $name, array $args): Other { return new Other(); }
+
+    public function boot(): void {
+        Host::bind(function () {
+            $a = array_map([$this, 'item'], [1]);           // Other, should be Item
+            $b = array_map(fn ($i) => $this->item($i), [1]); // Other, should be Item
+        });
+    }
+}
+```
+
+The callback's `$this` is looked up on `Provider`, not on what the closure
+is bound to, when the elements `$a` and `$b` hold are read.
+
+### B1227. An array callable on a local variable gives `array_map()` no element type
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Item {}
+
+class Maker {
+    public function item(int $i): Item { return new Item(); }
+}
+
+function f(Maker $maker): void {
+    $items = array_map([$maker, 'item'], [1]);
+    $items[0]->missing();   // not reported: the element has no type
+}
+```
+
+`[$this, 'item']` and `fn ($i) => $maker->item($i)` both give `Item`.

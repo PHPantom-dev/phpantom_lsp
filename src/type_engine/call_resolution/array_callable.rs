@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::{CallScope, OutParamCallee, typed_magic_call_handler};
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
-use crate::type_engine::resolver::{FileCtx, FunctionLoaderFn};
+use crate::type_engine::resolver::{FileCtx, FunctionLoaderFn, ResolutionCtx};
 use crate::types::{ClassInfo, MethodInfo};
 use crate::virtual_members::ResolvedClassCache;
 
@@ -21,20 +21,14 @@ use crate::virtual_members::ResolvedClassCache;
 /// methods answer: PHP refuses to call an instance method that way.
 pub(crate) fn array_callable_return_type(
     callable: &PhpType,
-    file: &FileCtx<'_>,
-    current_class_fqn: &str,
-    resolved_class_cache: Option<&ResolvedClassCache>,
+    ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let current_class = crate::type_engine::variable::closure_resolution::find_owner_by_name(
-        current_class_fqn,
-        file.all_classes,
-        file.class_loader,
-    );
+    let current_class_fqn = ctx.current_class.map(|class| class.fqn());
     with_array_callable_method(
         callable,
-        file,
-        current_class_fqn,
-        resolved_class_cache,
+        &ctx.file,
+        current_class_fqn.as_deref().unwrap_or(""),
+        ctx.resolved_class_cache,
         |owner, method| {
             let receiver = &callable.shape_entries()?.first()?.value_type;
             let run = typed_magic_call_handler(
@@ -43,10 +37,9 @@ pub(crate) fn array_callable_return_type(
                 &method.name,
                 !receiver.is_object_like(),
                 CallScope {
-                    current_class: current_class.as_deref(),
+                    ctx,
                     receiver_binds_scope: receiver.holds_late_bound(),
                 },
-                file.class_loader,
             )
             .unwrap_or(method);
             Some(
@@ -63,22 +56,23 @@ pub(crate) fn array_callable_return_type(
 /// `static` bound to the class it is called on.
 pub(crate) fn string_callable_return_type(
     callable: &PhpType,
-    file: &FileCtx<'_>,
-    current_class: Option<&ClassInfo>,
-    function_loader: FunctionLoaderFn<'_>,
-    resolved_class_cache: Option<&ResolvedClassCache>,
+    ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    match string_callee(callable, file, function_loader, resolved_class_cache)? {
+    match string_callee(
+        callable,
+        &ctx.file,
+        ctx.function_loader,
+        ctx.resolved_class_cache,
+    )? {
         OutParamCallee::Function(function) => function.return_type,
         OutParamCallee::Method(class, name) => {
             let method = class.get_method(&name)?;
             let scope = CallScope {
-                current_class,
+                ctx,
                 receiver_binds_scope: false,
             };
             let run =
-                typed_magic_call_handler(method, &class, &name, true, scope, file.class_loader)
-                    .unwrap_or(method);
+                typed_magic_call_handler(method, &class, &name, true, scope).unwrap_or(method);
             Some(
                 run.return_type
                     .as_ref()?

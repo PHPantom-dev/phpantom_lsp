@@ -627,6 +627,35 @@ fn scope_type_discriminator(paths: &[String], ctx: &ResolutionCtx<'_>) -> Option
     Some(disc)
 }
 
+/// What the scope at the cursor holds for `$this`, when that is not the
+/// enclosing class `current`: the object a closure there is bound to, or a
+/// subclass a check proved.
+pub(super) fn rebound_this(
+    current: &ClassInfo,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<crate::atom::Atom> {
+    use crate::type_engine::variable::forward_walk;
+
+    let elsewhere = |types: &[ResolvedType]| {
+        let fqn = current.fqn();
+        types
+            .iter()
+            .any(|rt| {
+                rt.class_info
+                    .as_ref()
+                    .is_some_and(|class| class.fqn() != fqn)
+            })
+            .then(|| crate::atom::atom(&type_identity(types)))
+    };
+    match ctx.scope_var_resolver {
+        Some(scope_resolver) => elsewhere(&scope_resolver("$this")),
+        None => forward_walk::with_diagnostic_snapshot(ctx.cursor_offset, |scope| {
+            scope.get_named("$this").and_then(|types| elsewhere(types))
+        })
+        .flatten(),
+    }
+}
+
 /// Spells `types` so that two sets of types read the same only when a chain
 /// through either resolves the same.
 ///

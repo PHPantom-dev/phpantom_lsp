@@ -771,3 +771,96 @@ class Provider {
         ]
     );
 }
+
+/// A closure a call binds runs in the scope of the class it is bound to,
+/// which decides what every call in it sees, however the call is written.
+#[test]
+fn a_call_in_a_bound_closure_is_judged_from_the_class_it_is_bound_to() {
+    let php = r#"<?php
+class Payload {}
+class Other {}
+class Bound {
+    public function __call(string $name, array $arguments): Other { return new Other(); }
+    public static function __callStatic(string $name, array $arguments): Other { return new Other(); }
+    private function hidden(): Payload { return new Payload(); }
+    private static function make(): Payload { return new Payload(); }
+}
+class Provider {
+    /** @param-closure-this Bound $callback */
+    private function bind(callable $callback): void {}
+    public function __call(string $name, array $arguments): Other { return new Other(); }
+    private function own(): Payload { return new Payload(); }
+
+    public function boot(Provider $provider): void
+    {
+        $this->bind(function () use ($provider) {
+            [$this, 'hidden']()->onPayload();
+            $called = [$this, 'hidden']();
+            $called->onPayload();
+            $callable = [$this, 'hidden'];
+            $callable()->onPayload();
+            $other = new Bound();
+            $other->hidden()->onPayload();
+            [$other, 'hidden']()->onPayload();
+            Bound::make()->onPayload();
+            $name = 'Bound::make';
+            $name()->onPayload();
+            $assigned = $other->hidden();
+            $assigned->onPayload();
+            $made = self::make();
+            $made->onPayload();
+            $provider->own()->onOther();
+            [$provider, 'own']()->onOther();
+        });
+        (function () { [$this, 'hidden']()->onPayload(); })->call(new Bound());
+        [$provider, 'own']()->onPayload();
+        [new Bound(), 'hidden']()->onOther();
+    }
+}
+"#;
+    let messages = access_messages(php);
+    let count = |message: &str| messages.iter().filter(|m| *m == message).count();
+    assert_eq!(
+        (
+            count("Method Payload::onPayload() not found"),
+            count("Method Other::onOther() not found"),
+            messages.len(),
+        ),
+        (11, 3, 14),
+        "{messages:#?}"
+    );
+}
+
+/// The methods of a class declared inside a bound closure keep their own
+/// `$this` and scope, and a closure bound inside one of them is still bound.
+#[test]
+fn a_class_declared_in_a_bound_closure_keeps_its_own_scope() {
+    let php = r#"<?php
+class Bound {}
+class Inner {}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+    /** @param-closure-this Inner $callback */
+    public static function inner(callable $callback): void {}
+}
+Host::bind(function () {
+    $this->onBound();
+    return new class {
+        private function mine(): int { return 1; }
+        public function run(): void {
+            $this->mine();
+            self::mine();
+            Host::inner(function () { $this->onInner(); });
+        }
+    };
+});
+"#;
+    assert_eq!(
+        access_messages(php),
+        [
+            "Method Bound::onBound() not found",
+            "Method Inner::onInner() not found",
+        ]
+    );
+}

@@ -1468,22 +1468,9 @@ impl Backend {
         types: impl IntoIterator<Item = &'t PhpType>,
         ctx: &ResolutionCtx<'_>,
     ) -> Option<PhpType> {
-        let current_class_fqn = ctx.current_class.map(|c| c.fqn());
         types.into_iter().find_map(|ty| {
-            crate::type_engine::call_resolution::array_callable_return_type(
-                ty,
-                &ctx.file,
-                current_class_fqn.as_deref().unwrap_or(""),
-                ctx.resolved_class_cache,
-            )
-            .or_else(|| {
-                crate::type_engine::call_resolution::string_callable_return_type(
-                    ty,
-                    &ctx.file,
-                    ctx.current_class,
-                    ctx.function_loader,
-                    ctx.resolved_class_cache,
-                )
+            crate::type_engine::call_resolution::array_callable_return_type(ty, ctx).or_else(|| {
+                crate::type_engine::call_resolution::string_callable_return_type(ty, ctx)
             })
         })
     }
@@ -1679,10 +1666,9 @@ pub(crate) fn method_run_by_call<'n>(
                 method_name,
                 is_static,
                 CallScope {
-                    current_class: ctx.current_class,
+                    ctx,
                     receiver_binds_scope: receiver.is_self_like(),
                 },
-                ctx.file.class_loader,
             )
         })
         .map_or(method_name, |handler| handler.name.as_str())

@@ -126,6 +126,12 @@ pub(crate) fn find_closure_this_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Res
 /// The whole type is kept: an object narrowed to an intersection before
 /// `->call($obj)` stays one, and a union tag binds each alternative.
 pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+    // The walker resolved the binding call where it is written.  From
+    // inside the closure its receiver may be out of reach: `$this` is
+    // already the bound object, and a variable may not be captured.
+    if let Some(bound) = ctx.bound_scope {
+        return Some(bound.to_vec());
+    }
     let _guard = ClosureThisGuard::enter(ctx)?;
 
     with_parsed_program(
@@ -156,6 +162,7 @@ pub(in crate::type_engine) fn bind_closure_signature_type(
     let scope = closure_end().and_then(|end| {
         find_closure_scope_types(&ResolutionCtx {
             cursor_offset: end,
+            bound_scope: None,
             ..*ctx
         })
     });
@@ -321,22 +328,7 @@ fn walk_stmt_for_closure_this(
             if ctx.cursor_offset < start || ctx.cursor_offset > end {
                 return None;
             }
-            for member in class.members.iter() {
-                if let ClassLikeMember::Method(method) = member
-                    && let MethodBody::Concrete(body) = &method.body
-                {
-                    let bsp = body.span();
-                    if ctx.cursor_offset >= bsp.start.offset && ctx.cursor_offset <= bsp.end.offset
-                    {
-                        for inner in body.statements.iter() {
-                            if let Some(r) = walk_stmt_for_closure_this(inner, ctx) {
-                                return Some(r);
-                            }
-                        }
-                    }
-                }
-            }
-            None
+            walk_members_for_closure_this(class.members.iter(), ctx)
         }
         Statement::Expression(expr_stmt) => walk_expr_for_closure_this(expr_stmt.expression, ctx),
         Statement::Return(ret) => ret
@@ -358,6 +350,29 @@ fn walk_stmt_for_closure_this(
             walk_stmt_for_closure_this(inner, ctx)
         }),
     }
+}
+
+/// Walk the bodies of a class's methods, as [`walk_stmt_for_closure_this`]
+/// does a statement.
+fn walk_members_for_closure_this<'ast, 'arena: 'ast>(
+    members: impl IntoIterator<Item = &'ast ClassLikeMember<'arena>>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    members.into_iter().find_map(|member| {
+        let ClassLikeMember::Method(method) = member else {
+            return None;
+        };
+        let MethodBody::Concrete(body) = &method.body else {
+            return None;
+        };
+        let span = body.span();
+        if ctx.cursor_offset < span.start.offset || ctx.cursor_offset > span.end.offset {
+            return None;
+        }
+        body.statements
+            .iter()
+            .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx))
+    })
 }
 
 /// Walk an expression looking for a call whose closure argument
@@ -434,6 +449,9 @@ fn walk_expr_for_closure_this(
             } else {
                 None
             }
+        }
+        Expression::AnonymousClass(class) => {
+            walk_members_for_closure_this(class.members.iter(), ctx)
         }
         Expression::UnaryPrefix(u) => walk_expr_for_closure_this(u.operand, ctx),
         Expression::UnaryPostfix(u) => walk_expr_for_closure_this(u.operand, ctx),
@@ -566,6 +584,9 @@ fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec
     if let Some(nested) = walk_closure_body_for_closure_this(closure, ctx) {
         return Some(nested);
     }
+    if cursor_inside_class_within(closure, ctx) {
+        return None;
+    }
     let new_this = mc.argument_list.arguments.first()?.value();
     let types = resolve_receiver_types(new_this, ctx);
     (!types.is_empty()).then_some(types)
@@ -575,6 +596,16 @@ fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec
 /// function literal.
 fn cursor_inside_closure_body(expr: &Expression<'_>, ctx: &ResolutionCtx<'_>) -> bool {
     closure_body_holds(expr, ctx.cursor_offset)
+}
+
+/// Whether the cursor is inside a class declared in the body of `closure`.
+/// Its methods have their own `$this` and scope, whatever the closure is
+/// bound to.
+fn cursor_inside_class_within(closure: &Expression<'_>, ctx: &ResolutionCtx<'_>) -> bool {
+    ctx.current_class.is_some_and(|class| {
+        class.start_offset > closure.span().start.offset
+            && (class.start_offset..=class.end_offset).contains(&ctx.cursor_offset)
+    })
 }
 
 /// Whether `offset` is inside the body of `expr`, a closure or arrow
@@ -622,6 +653,9 @@ where
         if cursor_inside_closure_body(arg_expr, ctx) {
             if let Some(nested) = walk_closure_body_for_closure_this(arg_expr, ctx) {
                 return Some(nested);
+            }
+            if cursor_inside_class_within(arg_expr, ctx) {
+                return None;
             }
             return lookup_fn(arg_idx);
         }

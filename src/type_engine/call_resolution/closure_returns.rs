@@ -431,6 +431,7 @@ fn scoped_ctx<'b>(
         function_loader: ctx.function_loader,
         scope_var_resolver: Some(resolver),
         without_this: ctx.without_this,
+        bound_scope: ctx.bound_scope,
         preserve_static: ctx.preserve_static,
         ..ResolutionCtx::new(ctx.file, ctx.current_class, ctx.cursor_offset)
     }

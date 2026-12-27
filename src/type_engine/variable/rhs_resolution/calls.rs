@@ -184,6 +184,7 @@ pub(crate) fn resolve_arg_variable_raw_type(
                     // them rather than the caller's.
                     let owner_ctx = crate::type_engine::resolver::ResolutionCtx {
                         current_class: Some(cls),
+                        bound_scope: None,
                         ..*rctx
                     };
                     return Some(

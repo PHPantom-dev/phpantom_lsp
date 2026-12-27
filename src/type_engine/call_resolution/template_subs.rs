@@ -905,29 +905,15 @@ pub(crate) fn bind_callable_return_template(
         } else if let Some(ret) = arg_type.callable_return_type() {
             ret.clone()
         } else {
-            let current_class_fqn = ctx.current_class.map(|c| c.fqn());
-            super::array_callable_return_type(
-                &arg_type,
-                &ctx.file,
-                current_class_fqn.as_deref().unwrap_or(""),
-                ctx.resolved_class_cache,
-            )
-            .or_else(|| {
-                super::string_callable_return_type(
-                    &arg_type,
-                    &ctx.file,
-                    ctx.current_class,
-                    ctx.function_loader,
-                    ctx.resolved_class_cache,
-                )
-            })
-            // A bare `callable` or `Closure` may return anything.
-            .or_else(|| {
-                matches!(arg_type.kind(), TypeKind::Named(name)
+            super::array_callable_return_type(&arg_type, ctx)
+                .or_else(|| super::string_callable_return_type(&arg_type, ctx))
+                // A bare `callable` or `Closure` may return anything.
+                .or_else(|| {
+                    matches!(arg_type.kind(), TypeKind::Named(name)
                     if name.eq_ignore_ascii_case("callable")
                         || name.trim_start_matches('\\').eq_ignore_ascii_case("Closure"))
-                .then(PhpType::mixed)
-            })?
+                    .then(PhpType::mixed)
+                })?
         }
     };
     // A `null` the declared return takes in its own right (`Closure(): ?T`)

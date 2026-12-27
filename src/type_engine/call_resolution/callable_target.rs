@@ -1188,13 +1188,23 @@ fn reachability_depends_on_call_site(method: &MethodInfo, class: &ClassInfo) -> 
 /// The scope a call is written in, which decides the methods it can see.
 #[derive(Clone, Copy)]
 pub(crate) struct CallScope<'a> {
-    /// The class the call is written inside.
-    pub current_class: Option<&'a ClassInfo>,
+    /// Where the call is written.
+    pub ctx: &'a ResolutionCtx<'a>,
     /// Whether the receiver is written `$this`, `self` or `static`, which
-    /// name the class the code is bound to.  A closure bound to another
-    /// class (`Closure::bind()`, a Laravel macro) sees that class's own
-    /// methods, whatever class it is written in.
+    /// name the class the code is bound to.  It stands in for a binding
+    /// [`CallScope::bound_classes`] cannot see, such as a Laravel macro's.
     pub receiver_binds_scope: bool,
+}
+
+impl CallScope<'_> {
+    /// The classes a call binds the closure around this one to, one for each
+    /// alternative of a union binding.  They are its scope in place of the
+    /// class it is written in.
+    fn bound_classes(&self) -> Vec<Arc<ClassInfo>> {
+        crate::type_engine::variable::closure_resolution::find_closure_scope_types(self.ctx)
+            .map(ResolvedType::into_arced_classes)
+            .unwrap_or_default()
+    }
 }
 
 /// The `__call` / `__callStatic` of `class` that PHP runs for a call to
@@ -1210,16 +1220,22 @@ fn magic_call_handler<'c>(
     method_name: &str,
     is_static: bool,
     scope: CallScope<'_>,
-    class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<&'c MethodInfo> {
     if !reachability_depends_on_call_site(method, class) {
         return None;
     }
+    let class_loader = scope.ctx.file.class_loader;
+    let bound = scope.bound_classes();
+    let scope_classes: Vec<&ClassInfo> = if bound.is_empty() {
+        scope.ctx.current_class.into_iter().collect()
+    } else {
+        bound.iter().map(Arc::as_ref).collect()
+    };
     let handler = if is_static {
         // A `::` call PHP cannot route to the method goes to `__call` when
         // made from an instance of the class (`parent::hidden()`), which is
         // only possible from inside its hierarchy, else to `__callStatic`.
-        let in_hierarchy = scope.current_class.is_some_and(|current| {
+        let in_hierarchy = scope_classes.iter().any(|current| {
             current.fqn() == class.fqn()
                 || crate::class_lookup::is_subtype_of(current, class.fqn().as_str(), class_loader)
         });
@@ -1240,7 +1256,8 @@ fn magic_call_handler<'c>(
             class_loader,
         )
     };
-    let reaches = reached_from(scope.current_class)
+    let reaches = scope_classes.iter().any(|from| reached_from(Some(from)))
+        || (scope_classes.is_empty() && reached_from(None))
         || (scope.receiver_binds_scope && reached_from(Some(class.as_ref())));
     (!reaches).then_some(handler)
 }
@@ -1257,17 +1274,14 @@ pub(crate) fn typed_magic_call_handler<'c>(
     method_name: &str,
     is_static: bool,
     scope: CallScope<'_>,
-    class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<&'c MethodInfo> {
-    magic_call_handler(method, class, method_name, is_static, scope, class_loader).filter(
-        |handler| {
-            handler.conditional_return().is_some()
-                || handler
-                    .return_type
-                    .as_ref()
-                    .is_some_and(|ret| !ret.is_mixed())
-        },
-    )
+    magic_call_handler(method, class, method_name, is_static, scope).filter(|handler| {
+        handler.conditional_return().is_some()
+            || handler
+                .return_type
+                .as_ref()
+                .is_some_and(|ret| !ret.is_mixed())
+    })
 }
 
 /// The target a call to `method` really runs when the call site cannot
@@ -1290,10 +1304,9 @@ fn unreachable_method_target(
         method_name,
         is_static,
         CallScope {
-            current_class: rctx.current_class,
+            ctx: rctx,
             receiver_binds_scope: false,
         },
-        rctx.file.class_loader,
     )?;
     Some(ResolvedCallableTarget {
         parameters: vec![ParameterInfo {
