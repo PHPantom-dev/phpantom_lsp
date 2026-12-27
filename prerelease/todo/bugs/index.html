@@ -873,23 +873,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Crashes">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1202-a-very-long-chain-that-mixes-calls-and-property-reads-overflows-the-stack" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1202. A very long chain that mixes calls and property reads overflows the stack
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1524,23 +1507,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Crashes">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1202-a-very-long-chain-that-mixes-calls-and-property-reads-overflows-the-stack" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1202. A very long chain that mixes calls and property reads overflows the stack
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1743,17 +1709,7 @@ task, or sweeps of the sample projects under <code>projects/</code>. Entries are
 grouped by the mechanism that has to change, not by the symptom that
 surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<h3 id="b1202-a-very-long-chain-that-mixes-calls-and-property-reads-overflows-the-stack">B1202. A very long chain that mixes calls and property reads overflows the stack<a class="headerlink" href="#b1202-a-very-long-chain-that-mixes-calls-and-property-reads-overflows-the-stack" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">$out = $start-&gt;self()-&gt;me-&gt;self()-&gt;me /* … 1,000 times … */;</span>
-</code></pre></div>
-<p><code>resolve_method_chain</code> in
-<code>src/type_engine/variable/rhs_resolution/method_chain.rs</code> flattens only the
-calls of a chain. A property read between two calls goes back through
-<code>resolve_rhs_expression</code> (<code>PropertyReceiver::of</code> in <code>property_access.rs</code>),
-so the stack grows with every property read and a debug build of <code>analyze</code>
-aborts on a chain with 1,000 of them (400 is fine). The fold has to carry
-the receiver through property links as it does through calls.</p>
+<p>No outstanding items.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
