@@ -240,15 +240,14 @@ impl Backend {
         content: &str,
         position: tower_lsp_server::gen_lsp_types::Position,
         code: &crate::completion::source::code_context::CodeContext<'_>,
+        ctx: &crate::types::FileContext,
     ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
         use tower_lsp_server::gen_lsp_types::{
             CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionResponse, Range,
             TextEdit,
         };
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        let call = crate::completion::source::string_call::detect_string_call_context(
-            content, cursor, code,
-        )?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         if call.arg_index != 0
             || call.is_static
             || !call.method_name.eq_ignore_ascii_case("getData")

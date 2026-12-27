@@ -926,6 +926,7 @@ impl Backend {
         _content: &str,
         _position: tower_lsp_server::gen_lsp_types::Position,
         _code: &crate::completion::source::code_context::CodeContext<'_>,
+        _ctx: &crate::types::FileContext,
     ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
         None
     }

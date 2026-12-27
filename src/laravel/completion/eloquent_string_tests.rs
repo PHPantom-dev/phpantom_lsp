@@ -309,3 +309,26 @@ fn test_an_element_of_an_argument_array_keeps_the_array_index() {
     let ctx = call_ctx_at(content, at_end(content)).expect("a where() call");
     assert_eq!(ctx.arg_index, 1);
 }
+
+/// A relation passed by name is one wherever it is written, and another
+/// parameter's argument is not, even when it is written first.
+#[test]
+fn test_a_named_argument_is_judged_by_its_name() {
+    for content in [
+        "<?php\nUser::with(relations: '",
+        "<?php\nUser::with(callback: null, relations: ['",
+        "<?php\nUser::withSum(column: 'votes', relation: '",
+    ] {
+        let ctx = eloquent_ctx_at(content, at_end(content)).expect("a relation");
+        assert_eq!(ctx.kind, EloquentStringKind::Relation, "{content}");
+    }
+    for content in [
+        "<?php\nUser::withSum(column: '",
+        "<?php\nUser::has(operator: '",
+    ] {
+        assert!(
+            eloquent_ctx_at(content, at_end(content)).is_none(),
+            "{content}"
+        );
+    }
+}

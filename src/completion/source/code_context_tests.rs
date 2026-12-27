@@ -266,3 +266,41 @@ fn call_closing_paren_skips_comments_strings_and_documents() {
         assert!(closing_call_paren(source, open).is_none());
     }
 }
+
+/// The `name:` of a named argument is read as one; the `:` of a ternary,
+/// whatever its branches are, is not.
+#[test]
+fn a_named_argument_records_its_name() {
+    for (src, name) in [
+        ("<?php f(1, name: 'x');", "name"),
+        ("<?php f(/* a, */ name /* b */ : /* c */ 'x');", "name"),
+        ("<?php $a->f(array: 'x');", "array"),
+        ("<?php f(prénom: 'x');", "prénom"),
+        ("<?php f(g(a: 1), name: 'x');", "name"),
+    ] {
+        let ctx = at(src, "'x'").expect("the offset is in code");
+        let call = ctx.enclosing_paren().expect("a call");
+        let found = call.argument_name.expect("a named argument");
+        assert_eq!(&src[found.start..found.end], name, "{src}");
+        assert!(ctx.starts_argument(), "{src}");
+    }
+    for src in [
+        "<?php f($a ? B : 'x');",
+        "<?php f(A ? B : 'x');",
+        "<?php f(A ?: 'x');",
+        "<?php f(A::B . 'x');",
+        "<?php f($a ? A::B : 'x');",
+    ] {
+        let ctx = at(src, "'x'").expect("the offset is in code");
+        let call = ctx.enclosing_paren().expect("a call");
+        assert!(call.argument_name.is_none(), "{src}");
+        assert!(!ctx.starts_argument(), "{src}");
+    }
+
+    // The name belongs to its own argument, and only its value's first
+    // literal starts it.
+    let ctx = at("<?php f(name: 1, 'x');", "'x'").unwrap();
+    assert!(ctx.enclosing_paren().unwrap().argument_name.is_none());
+    let ctx = at("<?php f(name: $a ? 1 : 'x');", "'x'").unwrap();
+    assert!(!ctx.starts_argument());
+}

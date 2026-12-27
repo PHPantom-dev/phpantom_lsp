@@ -29,7 +29,6 @@ use super::translations::{DEFAULT_DOMAIN, split_translation_key};
 use crate::Backend;
 use crate::completion::framework_string_keys::{OfferedMethods, trailing_name};
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::{ArgumentSlot, string_key_response};
 use crate::symbol_map::{StringKeyKind, SymbolKind};
 use crate::text_position::position_to_offset;
@@ -70,7 +69,7 @@ impl Backend {
         let literal = content.get(literal_start..cursor)?;
         if literal.contains("%env(")
             && let Some((StringKeyKind::Env, start)) = open_placeholder(literal)
-            && let Some(call) = detect_string_call_context(content, cursor, code)
+            && let Some(call) = self.string_call_at(content, cursor, code, ctx)
             && let Some(subject) = call.subject.as_deref()
             && placeholder_arguments_from(&call.method_name)
                 .is_some_and(|from| call.arg_index >= from)

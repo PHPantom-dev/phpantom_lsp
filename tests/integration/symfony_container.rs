@@ -327,6 +327,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 
 function send(ContainerInterface $container, \ArrayObject $other): void {
     $container->get('app.m');
+    $container->get(id: 'app.m');
+    $container->get(missing: 'app.m');
     $other->offsetGet('app.m');
 }
 
@@ -359,6 +361,16 @@ final class Consumer {
         !labels.contains(&"app.sender_name".to_string()),
         "{labels:?}"
     );
+
+    for (needle, completes) in [("get(id: 'app.m", true), ("missing: 'app.m", false)] {
+        let position = position_in(consumer, needle, needle.len());
+        let labels = completion_labels(&backend, &consumer_uri, position).await;
+        assert_eq!(
+            labels.contains(&"app.mailer".to_string()),
+            completes,
+            "{needle}: {labels:?}"
+        );
+    }
 
     let labels = completion_labels(
         &backend,

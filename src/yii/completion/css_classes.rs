@@ -10,7 +10,6 @@ use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use crate::Backend;
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::{string_key_item_kind, string_key_response};
 use crate::symbol_map::{ReceiverClass, StringKeyKind};
 use crate::text_position::position_to_offset;
@@ -27,12 +26,12 @@ impl Backend {
         ctx: &FileContext,
     ) -> Option<CompletionResponse> {
         let cursor = position_to_offset(content, position) as usize;
-        let call = detect_string_call_context(content, cursor, code)?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         if call.is_static
             || !(call.method_name.eq_ignore_ascii_case("class")
                 || call.method_name.eq_ignore_ascii_case("addClass"))
             // The names are the call's own arguments, never in an array.
-            || !matches!(code.last_code_byte(), Some(b'(' | b','))
+            || !code.starts_argument()
         {
             return None;
         }

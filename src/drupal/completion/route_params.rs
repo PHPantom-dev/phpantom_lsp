@@ -14,7 +14,6 @@ use crate::Backend;
 use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
 use crate::completion::route_params::route_parameter_completion;
 use crate::completion::source::code_context::{CodeContext, OpenBracket};
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -46,7 +45,7 @@ impl Backend {
             return None;
         }
         let route_index = self.drupal_route_argument(content, cursor, call, code, ctx)?;
-        if call.commas != route_index + 1 {
+        if self.argument_index(content, cursor, call, ctx)? != route_index + 1 {
             return None;
         }
         let route = string_argument(content, call.offset, route_index)?;
@@ -78,7 +77,7 @@ impl Backend {
             return (is_instantiation(&content[..offset]) && crate::drupal::is_url_class(&class))
                 .then_some(0);
         };
-        let found = detect_string_call_context(content, cursor, code)?;
+        let found = self.string_call_at(content, cursor, code, ctx)?;
         let subject = found.subject.as_deref()?;
         if operator.is_static {
             let class = ctx.resolve_name_at(subject, cursor as u32);

@@ -12,7 +12,6 @@ use crate::Backend;
 use crate::completion::route_params::route_parameter_completion;
 use crate::completion::source::code_context::CodeContext;
 use crate::completion::source::helpers::enclosing_array_key_call;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -40,7 +39,7 @@ impl Backend {
         if !matches!(array_call.callee.as_str(), "generate" | "generateabsolute") {
             return None;
         }
-        let call = detect_string_call_context(content, cursor, code)?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         if call.is_static || call.arg_index != 1 {
             return None;
         }

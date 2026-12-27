@@ -859,7 +859,14 @@ async fn route_parameters_go_to_the_path_that_declares_them() {
 /// call that takes a route name and its parameters.
 #[tokio::test]
 async fn route_parameters_complete_from_the_path() {
-    let consumer = PARAMETERS.replace("['name' => 'World']", "['' => 'World']");
+    let consumer = PARAMETERS
+        .replace(
+            "        new Url(",
+            "        Url::fromRoute('acme.greeting', route_parameters: ['name' => 'World']);
+        Url::fromRoute('acme.greeting', options: ['name' => 'World']);
+        new Url(",
+        )
+        .replace("['name' => 'World']", "['' => 'World']");
     let (backend, dir) = workspace(&files(&[
         (ROUTING_PATH, ROUTING),
         (PARAMETERS_PATH, consumer.as_str()),
@@ -868,6 +875,7 @@ async fn route_parameters_complete_from_the_path() {
     let php = uri_for(&dir, PARAMETERS_PATH);
     for (needle, inside) in [
         ("fromRoute('acme.greeting', [''", 29),
+        ("greeting', route_parameters: [''", 31),
         ("new Url('acme.greeting', [''", 27),
         ("'Hello', 'acme.greeting', [''", 28),
         ("$form_state->setRedirect('acme.greeting', [''", 44),
@@ -881,11 +889,18 @@ async fn route_parameters_complete_from_the_path() {
         );
         assert_eq!(labels, ["name"], "{needle}");
     }
-    let position = position_in(&consumer, "$other->setRedirect('acme.greeting', [''", 39);
-    let labels = response_labels(
-        completion_response(&backend, &php, position.line, position.character, None).await,
-    );
-    assert!(!labels.contains(&"name".to_string()), "{labels:?}");
+    // Another class's method, and the options written where the parameters
+    // would be.
+    for (needle, inside) in [
+        ("$other->setRedirect('acme.greeting', [''", 39),
+        ("greeting', options: [''", 22),
+    ] {
+        let position = position_in(&consumer, needle, inside);
+        let labels = response_labels(
+            completion_response(&backend, &php, position.line, position.character, None).await,
+        );
+        assert!(!labels.contains(&"name".to_string()), "{labels:?}");
+    }
 }
 
 /// Drupal sends a parameter no path declares as the query string, so no

@@ -16,7 +16,6 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -39,7 +38,7 @@ impl Backend {
             b'>' if names_permission_requirement(code.code_before) => {
                 requirement_part_start(content, literal_start, cursor)
             }
-            b'(' | b',' | b'[' => {
+            b'(' | b',' | b'[' | b':' => {
                 self.permission_argument_start(content, cursor, literal_start, code, ctx)?
             }
             _ => return None,
@@ -65,7 +64,7 @@ impl Backend {
         code: &CodeContext<'_>,
         ctx: &FileContext,
     ) -> Option<usize> {
-        let call = detect_string_call_context(content, cursor, code)?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         let paren = code.enclosing_paren()?;
         // An array's element, right inside the call's argument.
         let in_list = match &code.open_brackets[..] {

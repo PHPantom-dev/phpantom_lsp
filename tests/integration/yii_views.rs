@@ -409,6 +409,12 @@ async fn views_complete_from_the_template_directory() {
             vec!["_card", "admin/", "index"],
         ),
         (
+            "src/Web/Blog/Named.php",
+            "<?php\nnamespace App\\Web\\Blog;\nfinal class Named {\n    public function __construct(private \\Yiisoft\\Yii\\View\\Renderer\\WebViewRenderer $r) { $this->r = $r->withViewPath('@views/blog'); }\n    public function a(): object { return $this->r->render(parameters: [], view: ''); }\n}\n",
+            "view: '",
+            vec!["_card", "admin/", "index"],
+        ),
+        (
             "src/Web/Blog/Admin.php",
             "<?php\nnamespace App\\Web\\Blog;\nfinal class Admin {\n    public function __construct(private \\Yiisoft\\Yii\\View\\Renderer\\WebViewRenderer $r) { $this->r = $r->withViewPath('@views/blog'); }\n    public function a(): object { return $this->r->render('admin/'); }\n}\n",
             "render('admin/",

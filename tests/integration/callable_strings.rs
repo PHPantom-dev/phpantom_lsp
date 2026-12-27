@@ -348,6 +348,74 @@ function run(array $rows): void {
     assert!(methods.contains(&"count"), "{methods:?}");
 }
 
+/// An argument passed by name fills the parameter of that name, wherever it
+/// is written.
+#[tokio::test]
+async fn a_named_argument_completes_for_the_parameter_it_names() {
+    const NAMED_PATH: &str = "src/Named.php";
+    const NAMED: &str = r#"<?php
+namespace App;
+
+function labelled(string $label, callable $compare): void {}
+
+final class Listing
+{
+    public function __construct(callable $compare, string $label = '') {}
+    /** @param callable|string $key */
+    public function by($key): void {}
+}
+
+final class Column
+{
+    /** @param callable|string $key */
+    public function __construct($key) {}
+}
+
+function named(array $rows, Listing $listing, bool $flag): void {
+    sort_with($rows, compare: 'by_n1');
+    sort_with(compare: 'by_n2', rows: $rows);
+    labelled(compare: 'by_n3', label: '');
+    new Listing(label: '', compare: 'by_n4');
+    new Listing('by_n5');
+    labelled('', label: 'by_x1');
+    new Listing(label: 'by_x2');
+    sort_with($rows, missing: 'by_x3');
+    sort_with($rows, $flag ? FLAG : 'by_x4');
+    $listing->by(key: 'by_x5');
+    new Column('by_x6');
+}
+"#;
+    let content = NAMED.replace(['1', '2', '3', '4', '5', '6'], "");
+    let (backend, dir) = workspace(&[
+        (FUNCTIONS_PATH, FUNCTIONS),
+        (GLOBAL_PATH, GLOBAL),
+        (NAMED_PATH, &content),
+    ])
+    .await;
+    let uri = uri_for(&dir, NAMED_PATH);
+
+    for (needle, completes) in [
+        ("sort_with($rows, compare: 'by_n", true),
+        ("sort_with(compare: 'by_n", true),
+        ("labelled(compare: 'by_n", true),
+        ("new Listing(label: '', compare: 'by_n", true),
+        ("new Listing('by_n", true),
+        ("labelled('', label: 'by_", false),
+        ("new Listing(label: 'by_", false),
+        ("missing: 'by_", false),
+        ("FLAG : 'by_", false),
+        ("by(key: 'by_", false),
+        ("new Column('by_", false),
+    ] {
+        let found = completions(&backend, &uri, &content, needle, needle.len()).await;
+        assert_eq!(
+            found.iter().any(|(_, written)| written == "by_name"),
+            completes,
+            "{needle}: {found:?}"
+        );
+    }
+}
+
 /// The key of `sortBy('name')` is no function, and neither is the URL given
 /// to `curl_setopt()`: the menu opened on the opening quote.
 #[tokio::test]

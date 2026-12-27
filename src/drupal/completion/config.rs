@@ -22,7 +22,6 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::string_key_response;
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
@@ -89,7 +88,7 @@ impl Backend {
                 let (name, _) = typed.split_once(':')?;
                 (vec![name.to_string()], literal_start + name.len() + 1)
             }
-            b'(' | b',' | b'[' => (
+            b'(' | b',' | b'[' | b':' => (
                 self.config_key_owners(content, cursor, code, ctx)?,
                 literal_start,
             ),
@@ -138,7 +137,7 @@ impl Backend {
         code: &CodeContext<'_>,
         ctx: &FileContext,
     ) -> Option<Vec<String>> {
-        let call = detect_string_call_context(content, cursor, code)?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         let paren = code.enclosing_paren()?;
         let in_list = match &code.open_brackets[..] {
             [.., outer, inner] if inner.byte == b'[' && outer.byte == b'(' => true,
@@ -196,7 +195,7 @@ impl Backend {
         let Some((_, paren)) = code.nested_pair(b'[', b'(') else {
             return false;
         };
-        let Some(call) = detect_string_call_context(content, cursor, code) else {
+        let Some(call) = self.string_call_at(content, cursor, code, ctx) else {
             return false;
         };
         let Some(subject) = call.subject.as_deref() else {

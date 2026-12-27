@@ -185,11 +185,14 @@ pub(crate) fn detect_eloquent_string_context(
         // `with('a', 'b')` and its siblings read every argument as a
         // relation, but the rest take one relation followed by a column
         // (`withSum('posts', 'votes')`) or an operator (`has('posts', '>=')`).
-        if ctx.arg_index > 0
-            && !VARIADIC_RELATION_METHODS
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(method))
-        {
+        let variadic = VARIADIC_RELATION_METHODS
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(method));
+        let names_relation = match ctx.arg_name.as_deref() {
+            Some(name) => name == if variadic { "relations" } else { "relation" },
+            None => variadic || ctx.arg_index == 0,
+        };
+        if !names_relation {
             return None;
         }
         return Some(EloquentStringContext {

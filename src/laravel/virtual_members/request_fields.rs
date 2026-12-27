@@ -126,10 +126,17 @@ pub(crate) fn detect_request_field_context(
         return None;
     }
     let method = call.method_name.to_ascii_lowercase();
-    let accepted = if MULTI_FIELD_METHODS.contains(&method.as_str()) {
-        true
-    } else {
-        FIELD_METHODS.contains(&method.as_str()) && call.arg_index == 0
+    let accepted = match call.arg_name.as_deref() {
+        // Every accessor calls the parameter one of these.
+        Some(name) => {
+            matches!(name, "key" | "keys")
+                && (MULTI_FIELD_METHODS.contains(&method.as_str())
+                    || FIELD_METHODS.contains(&method.as_str()))
+        }
+        None => {
+            MULTI_FIELD_METHODS.contains(&method.as_str())
+                || (FIELD_METHODS.contains(&method.as_str()) && call.arg_index == 0)
+        }
     };
     if !accepted {
         return None;

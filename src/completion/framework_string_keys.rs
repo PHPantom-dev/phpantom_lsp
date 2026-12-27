@@ -22,7 +22,6 @@ use tower_lsp_server::gen_lsp_types::{CompletionResponse, Position};
 
 use crate::Backend;
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::{
     ArgumentSlot, attribute_class_start, scalar_argument_at, string_key_item_kind,
     string_key_response,
@@ -102,7 +101,7 @@ impl Backend {
         // A plugin ID: the manager's, which the receiver's type is, or the
         // one the call always looks it up in.
         if kind == StringKeyKind::DrupalPlugin {
-            let call = detect_string_call_context(content, cursor, code)?;
+            let call = self.string_call_at(content, cursor, code, ctx)?;
             let manager = if call.is_static {
                 let class = ctx.resolve_name_at(call.subject.as_deref()?, cursor as u32);
                 crate::atom::atom(crate::drupal::plugins::static_call_manager(
@@ -141,7 +140,8 @@ impl Backend {
         }
         if kind == StringKeyKind::DrupalHook {
             // An alter call names its hook without the `_alter`.
-            let alter = detect_string_call_context(content, cursor, code)
+            let alter = self
+                .string_call_at(content, cursor, code, ctx)
                 .and_then(|call| crate::drupal::hook_invocation(&call.method_name, call.arg_index))
                 .is_some_and(|(_, alter)| alter);
             let hooks = self
@@ -224,10 +224,10 @@ impl Backend {
         receiver_type: &mut Option<crate::php_type::PhpType>,
     ) -> Option<StringKeyKind> {
         // A name is the argument itself, not an element of an array one.
-        if !matches!(code.last_code_byte(), Some(b'(' | b',')) {
+        if !code.starts_argument() {
             return None;
         }
-        let call = detect_string_call_context(content, cursor, code)?;
+        let call = self.string_call_at(content, cursor, code, ctx)?;
         let Some(subject) = call.subject.as_deref() else {
             let paren = code.enclosing_paren()?;
             let written = trailing_name(&content[..paren.code_before]);

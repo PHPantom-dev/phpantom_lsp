@@ -145,3 +145,19 @@ fn full_value_is_none_for_an_unterminated_string() {
     let ctx = detect_at(content, "'na").unwrap();
     assert_eq!(ctx.full_value(content), None);
 }
+
+#[test]
+fn a_named_argument_is_judged_by_its_name() {
+    for (content, needle) in [
+        (
+            "<?php\n$request->input(default: 1, key: 'na');\n",
+            "key: 'na",
+        ),
+        ("<?php\n$request->only(keys: ['na']);\n", "['na"),
+    ] {
+        let ctx = detect_at(content, needle).expect("a field name");
+        assert_eq!(ctx.prefix, "na");
+    }
+    let content = "<?php\n$request->input(default: 'na');\n";
+    assert!(detect_at(content, "'na").is_none());
+}

@@ -24,6 +24,8 @@
 //! the result with every strategy that needs it (see
 //! `Backend::handle_completion`), rather than each one scanning for itself.
 
+use std::cell::OnceCell;
+
 use memchr::{memchr, memchr2, memmem};
 
 /// A bracket left open at the offset, with what the scan saw around it.
@@ -51,6 +53,22 @@ pub(crate) struct OpenBracket {
     /// (which ends *before* the identifier) so a later hop can read the
     /// identifier's own text.
     pub(crate) callee_name_start: Option<usize>,
+    /// The name the argument the offset sits in is passed by, as in
+    /// `foo(name: '|')`.  `None` for a positional argument.
+    pub(crate) argument_name: Option<ArgumentName>,
+    /// The position of the parameter `argument_name` names, once
+    /// `Backend::argument_index` has resolved the callee for it.
+    pub(crate) named_index: OnceCell<Option<usize>>,
+}
+
+/// The `name:` in front of a named argument.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ArgumentName {
+    /// Byte range of the name.
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    /// One past the `:`, where the argument's value may start.
+    pub(crate) value_start: usize,
 }
 
 /// A `->`, `?->`, or `::` seen while scanning code, naming where the
@@ -106,6 +124,21 @@ impl CodeContext<'_> {
     /// whitespace and comments precedes it.
     pub(crate) fn last_code_byte(&self) -> Option<u8> {
         self.code_before.as_bytes().last().copied()
+    }
+
+    /// Whether the offset is where a call's argument starts: right after its
+    /// `(`, a comma, or the `name:` it is passed by.  The `:` of a ternary
+    /// is none of these.
+    pub(crate) fn starts_argument(&self) -> bool {
+        matches!(self.last_code_byte(), Some(b'(' | b',')) || self.follows_argument_name()
+    }
+
+    /// Whether the offset is right after the `name:` of a named argument.
+    pub(crate) fn follows_argument_name(&self) -> bool {
+        self.open_brackets
+            .last()
+            .and_then(|bracket| bracket.argument_name)
+            .is_some_and(|name| name.value_start == self.code_before.len())
     }
 
     #[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
@@ -222,6 +255,10 @@ fn scan_code_context(
     // rules as `current_op`, since a new operator right after is what
     // consumes it.
     let mut last_closed_call: Option<Hop> = None;
+    // The byte range of the last word, when it is the first code of an
+    // argument.  A `:` right after it makes it the argument's name, which
+    // the words of a ternary (`$a ? B : …`) never are.
+    let mut argument_word: Option<(usize, usize)> = None;
 
     while i < end {
         match state {
@@ -415,6 +452,8 @@ fn scan_code_context(
                             commas: 0,
                             callee_operator,
                             callee_name_start,
+                            argument_name: None,
+                            named_index: OnceCell::new(),
                         });
                     }
                     b')' | b']' | b'}' => {
@@ -451,19 +490,37 @@ fn scan_code_context(
                     b',' => {
                         if let Some(bracket) = open_brackets.last_mut() {
                             bracket.commas += 1;
+                            bracket.argument_name = None;
                         }
                         current_op = None;
                         last_closed_call = None;
                     }
-                    _ if byte.is_ascii_alphanumeric() || byte == b'_' => {
+                    b':' => {
+                        if let Some((start, end)) = argument_word
+                            && end == code_end
+                            && let Some(bracket) = open_brackets.last_mut()
+                            && bracket.byte == b'('
+                        {
+                            bracket.argument_name = Some(ArgumentName {
+                                start,
+                                end,
+                                value_start: i + 1,
+                            });
+                        }
+                        current_op = None;
+                        last_closed_call = None;
+                    }
+                    _ if is_name_byte(byte) => {
                         // The start of an identifier run: the first one after
                         // an operator is its callee, so it keeps the operator
                         // alive (recording where it starts); a second (e.g.
                         // `and`/`or`, or an unrelated name) means the callee
                         // was never called and the operator does not belong
                         // to whatever comes next.
-                        let word_start = i == 0
-                            || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+                        let start = i;
+                        let word_start = i == 0 || !is_name_byte(bytes[i - 1]);
+                        let first_in_argument =
+                            matches!(bytes[..code_end].last(), Some(b'(' | b','));
                         if word_start {
                             if current_op.is_some() {
                                 if op_callee_seen {
@@ -478,9 +535,10 @@ fn scan_code_context(
                         // Only the first byte of the run carries meaning, so
                         // step over the rest in one go rather than re-entering
                         // the dispatch for every character of every name.
-                        while i < end && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                        while i < end && is_name_byte(bytes[i]) {
                             i += 1;
                         }
+                        argument_word = first_in_argument.then_some((start, i));
                         code_end = i;
                         continue;
                     }
@@ -518,6 +576,12 @@ fn scan_code_context(
         },
         matching_close,
     ))
+}
+
+/// Whether PHP's lexer reads `byte` as part of a name, which every byte of
+/// a non-ASCII character is.
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
 /// Read a `<<<LABEL` heredoc/nowdoc opener starting at `start`.

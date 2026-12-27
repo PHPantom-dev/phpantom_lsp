@@ -173,18 +173,13 @@ fn argument_slot<'a>(
     if before_value.ends_with(['(', ',']) {
         return Some((callable, ArgumentSlot::Positional(paren.commas)));
     }
-    let before_label = before_value.strip_suffix(':')?.trim_end();
-    // Scanned by byte, the way PHP's lexer reads a label: every byte from
-    // 0x80 up is a label byte, so a non-ASCII name (`prénom:`) is read
-    // whole and the start always lands on a character boundary.
-    let label_start = before_label
-        .bytes()
-        .rposition(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80))
-        .map_or(0, |index| index + 1);
-    if label_start == before_label.len() {
-        return None;
-    }
-    Some((callable, ArgumentSlot::Named(&before_label[label_start..])))
+    let name = paren
+        .argument_name
+        .filter(|name| name.value_start == before_value.len())?;
+    Some((
+        callable,
+        ArgumentSlot::Named(&content[name.start..name.end]),
+    ))
 }
 
 /// The callable a string literal the cursor is typing in is passed to as

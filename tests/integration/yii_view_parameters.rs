@@ -318,6 +318,14 @@ async fn parameters_complete_from_the_templates_var_block() {
     let response =
         completion_response(&backend, &uri, position.line, position.character, None).await;
     assert_eq!(response_labels(response), vec!["greeting"]);
+
+    let content = POST_CONTROLLER_PHP.replace("['title' => 'Post']", "parameters: ['']");
+    let uri = uri_for(&dir, "src/Web/Blog/PostController.php");
+    open_document(&backend, &uri, "php", &content).await;
+    let position = position_in(&content, "parameters: ['']", 14);
+    let response =
+        completion_response(&backend, &uri, position.line, position.character, None).await;
+    assert_eq!(response_labels(response), vec!["post", "title"]);
 }
 
 #[tokio::test]

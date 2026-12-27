@@ -19,7 +19,6 @@ use tower_lsp_server::gen_lsp_types::{
 
 use crate::Backend;
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::string_call::detect_string_call_context;
 use crate::completion::string_keys::{string_key_item_kind, string_key_response};
 use crate::symbol_map::{ReceiverClass, StringKeyKind};
 use crate::text_position::{offset_to_position, position_to_offset};
@@ -42,12 +41,15 @@ impl Backend {
         let literal_start = quote + 1;
         let typed = content.get(literal_start..cursor)?;
         let paren = code.enclosing_paren()?;
-        if paren.commas != 0 || paren.callee_operator.is_none_or(|op| op.is_static) {
+        if paren.callee_operator.is_none_or(|op| op.is_static) {
             return None;
         }
         let method = content.get(paren.callee_name_start?..paren.code_before)?;
         let is_layout = is_layout_method(method);
         if !is_layout && !is_view_render_method(method) {
+            return None;
+        }
+        if self.argument_index(content, cursor, paren, ctx)? != 0 {
             return None;
         }
         // Only the renderer resolves an alias, and only in a layout.
@@ -56,7 +58,10 @@ impl Backend {
         }
         let file = crate::util::uri_to_path(uri)?;
         let dir = file.parent()?;
-        let between = content.get(paren.offset + 1..quote)?.trim();
+        let value_start = paren
+            .argument_name
+            .map_or(paren.offset + 1, |name| name.value_start);
+        let between = content.get(value_start..quote)?.trim();
 
         let base = if between.is_empty() {
             if !self.is_yii_view_receiver(content, cursor, code, ctx) {
@@ -104,17 +109,19 @@ impl Backend {
         }
         let (bracket, _) = code.nested_pair(b'[', b'(')?;
         let paren = code.enclosing_paren()?;
-        if paren.commas != 1 || paren.callee_operator.is_none_or(|op| op.is_static) {
+        if paren.callee_operator.is_none_or(|op| op.is_static) {
             return None;
         }
         let method = content.get(paren.callee_name_start?..paren.code_before)?;
-        if !is_view_render_method(method) {
+        if !is_view_render_method(method) || self.argument_index(content, cursor, paren, ctx)? != 1
+        {
             return None;
         }
         let file = crate::util::uri_to_path(uri)?;
         let dir = file.parent()?;
         let dir_text = dir.to_string_lossy();
-        let first = content.get(paren.offset + 1..bracket)?.trim();
+        let argument_start = paren.argument_name.map_or(bracket, |name| name.start);
+        let first = content.get(paren.offset + 1..argument_start)?.trim();
         let first = first.strip_suffix(',')?.trim_end();
         let view = if let Some(path) = first
             .strip_prefix("__DIR__")
@@ -176,7 +183,7 @@ impl Backend {
         code: &CodeContext<'_>,
         ctx: &FileContext,
     ) -> bool {
-        let Some(call) = detect_string_call_context(content, cursor, code) else {
+        let Some(call) = self.string_call_at(content, cursor, code, ctx) else {
             return false;
         };
         let Some(subject) = call.subject.as_deref() else {

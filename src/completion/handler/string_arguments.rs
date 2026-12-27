@@ -21,13 +21,13 @@ use super::CompletionSite;
 /// type `param_type` that takes a callable, is a function's.
 ///
 /// Where the parameter takes other strings too, what those are is a guess
-/// by who declares it. A method's are data, as the key in
+/// by who declares it. A method's or a constructor's are data, as the key in
 /// `$orders->sortBy('name')`. A function's are names, as in
 /// `xml_set_element_handler()`, unless it takes any value at all, as
 /// `curl_setopt()` does. The parameters navigation reads as a function's
 /// name need no guess.
 fn names_a_function(call: &StringCallContext, param_type: &PhpType) -> bool {
-    if call.subject.is_some() {
+    if call.subject.is_some() || call.is_instantiation {
         // The narrowest type any ordinary text is of, so that a parameter
         // taking a `non-empty-string` counts as well.
         return !PhpType::non_falsy_string().is_subtype_of(param_type);
@@ -292,7 +292,7 @@ impl Backend {
             && self.is_magento_project()
             && let Some(code) = code_ctx.as_ref()
             && let Some(response) =
-                self.try_magento_block_data_completion(uri, content, position, code)
+                self.try_magento_block_data_completion(uri, content, position, code, ctx)
         {
             return Some(response);
         }

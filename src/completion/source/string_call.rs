@@ -5,7 +5,8 @@
 //! Doctrine fields, Yii routes, Drupal permissions, Symfony services, …)
 //! starts from this context.
 
-use crate::completion::source::code_context::{CodeContext, Operator};
+use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
+use crate::completion::source::code_context::{CodeContext, OpenBracket, Operator};
 use crate::text_scan::collapse_continuation_lines;
 use crate::type_engine::subject_extraction::detect_access_operator;
 
@@ -19,7 +20,14 @@ pub(crate) struct StringCallContext {
     pub method_name: String,
     pub subject: Option<String>,
     pub is_static: bool,
+    /// Whether the call is a `new Foo('|')`.
+    pub is_instantiation: bool,
+    /// The position of the parameter the argument fills.  Until the callee
+    /// is resolved (see [`crate::Backend::string_call_at`]) it is where the
+    /// argument is written, which says nothing about a named one.
     pub arg_index: usize,
+    /// The name the argument is passed by, as in `foo(name: '|')`.
+    pub arg_name: Option<String>,
     pub string_content_start: usize,
     /// The `->` / `?->` / `::` immediately before the callee, if any — the
     /// same value `subject` and `is_static` were derived from, kept around
@@ -39,6 +47,10 @@ pub(crate) struct StringCallContext {
 /// and shares with the other string-argument strategies: the forward scan
 /// behind it is a pass over the file, so running it per strategy would cost
 /// as many passes as there are strategies on every keystroke.
+///
+/// Only a strategy that knows its parameters by name as well as by position
+/// calls this itself.  The rest go through
+/// [`Backend::string_call_at`](crate::Backend::string_call_at).
 pub(crate) fn detect_string_call_context(
     content: &str,
     cursor_offset: usize,
@@ -52,8 +64,7 @@ pub(crate) fn detect_string_call_context(
     // array, rather than continue an expression.  The last byte of code skips
     // any comment before it, so `only([/* note */ '|'])` still reads as an
     // element of the array.
-    let last_char = code.last_code_byte()?;
-    if last_char != b'(' && last_char != b',' && last_char != b'[' {
+    if !code.starts_argument() && code.last_code_byte() != Some(b'[') {
         return None;
     }
 
@@ -77,7 +88,12 @@ pub(crate) fn detect_string_call_context(
         method_name: method_name.to_string(),
         subject,
         is_static,
+        is_instantiation: call.callee_operator.is_none()
+            && is_instantiation(before_paren.strip_suffix(trailing_name(before_paren))?),
         arg_index: call.commas,
+        arg_name: call
+            .argument_name
+            .map(|name| content[name.start..name.end].to_string()),
         string_content_start,
         callee_operator: call.callee_operator,
     })
@@ -103,6 +119,31 @@ pub(crate) fn extract_identifier_backwards(text: &str) -> Option<(&str, &str)> {
     Some((ident, &trimmed[..end]))
 }
 
+/// The call `paren` opens, spelled the way
+/// `Backend::resolve_callable_target` reads one: `$user->posts`,
+/// `Sorter::by`, `new Sorter`, `usort`.
+fn call_expression(content: &str, paren: &OpenBracket) -> Option<String> {
+    let before_paren = content.get(..paren.code_before)?;
+    if let Some(op) = &paren.callee_operator {
+        let (method, _) = extract_identifier_backwards(before_paren)?;
+        let subject = extract_receiver_subject(content, op)?;
+        let arrow = if op.is_static { "::" } else { "->" };
+        return Some(format!("{subject}{arrow}{method}"));
+    }
+    let written = trailing_name(before_paren);
+    if written.is_empty() {
+        return None;
+    }
+    let before = &before_paren[..before_paren.len() - written.len()];
+    Some(if is_instantiation(before) {
+        format!("new {written}")
+    } else if before.ends_with('$') {
+        format!("${written}")
+    } else {
+        written.to_string()
+    })
+}
+
 /// The receiver expression in front of the callee's operator, e.g.
 /// `$user->posts()` in `$user->posts()->where('|')`.
 ///
@@ -122,6 +163,46 @@ pub(crate) fn extract_receiver_subject(content: &str, op: &Operator) -> Option<S
 }
 
 impl crate::Backend {
+    /// The string argument the cursor is in, its `arg_index` being the
+    /// position of the parameter it fills however it is passed.
+    pub(crate) fn string_call_at(
+        &self,
+        content: &str,
+        cursor: usize,
+        code: &CodeContext<'_>,
+        ctx: &crate::types::FileContext,
+    ) -> Option<StringCallContext> {
+        let mut call = detect_string_call_context(content, cursor, code)?;
+        call.arg_index = self.argument_index(content, cursor, code.enclosing_paren()?, ctx)?;
+        Some(call)
+    }
+
+    /// The position of the parameter filled by the argument at the cursor of
+    /// the call `paren` opens.
+    ///
+    /// A named argument may be written anywhere, so the callee's signature
+    /// says which parameter it is.  Resolving the callee is the costly part
+    /// and several strategies ask, so the bracket keeps the answer.  `None`
+    /// when the callee is unknown or has no parameter of that name.
+    pub(crate) fn argument_index(
+        &self,
+        content: &str,
+        cursor: usize,
+        paren: &OpenBracket,
+        ctx: &crate::types::FileContext,
+    ) -> Option<usize> {
+        let Some(name) = paren.argument_name else {
+            return Some(paren.commas);
+        };
+        *paren.named_index.get_or_init(|| {
+            let call = call_expression(content, paren)?;
+            let target =
+                self.resolve_callable_target_at_offset(&call, content, cursor as u32, ctx)?;
+            let name = &content[name.start..name.end];
+            target.parameters.iter().position(|p| p.bare_name() == name)
+        })
+    }
+
     /// The parameter the string under the cursor fills, with the call
     /// context it was found through.
     ///
@@ -139,15 +220,16 @@ impl crate::Backend {
         code: &CodeContext<'_>,
     ) -> Option<(StringCallContext, crate::types::ParameterInfo)> {
         let cursor_offset = crate::text_position::position_to_offset(content, position) as usize;
-        let sc = detect_string_call_context(content, cursor_offset, code)?;
-
-        let call_expr = match &sc.subject {
-            Some(subj) if sc.is_static => format!("{}::{}", subj, sc.method_name),
-            Some(subj) => format!("{}->{}", subj, sc.method_name),
-            None => sc.method_name.clone(),
-        };
-
-        let resolved = self.resolve_callable_target(&call_expr, content, position, ctx)?;
+        let mut sc = detect_string_call_context(content, cursor_offset, code)?;
+        let call = call_expression(content, code.enclosing_paren()?)?;
+        let resolved =
+            self.resolve_callable_target_at_offset(&call, content, cursor_offset as u32, ctx)?;
+        if let Some(name) = &sc.arg_name {
+            sc.arg_index = resolved
+                .parameters
+                .iter()
+                .position(|p| p.bare_name() == name)?;
+        }
         let param = resolved.parameters.get(sc.arg_index)?.clone();
         Some((sc, param))
     }

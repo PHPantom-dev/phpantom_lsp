@@ -77,25 +77,23 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1181. Strings given to a named argument complete nothing
+### B1193. A route or view passed by name gives no keys for its parameters
 
-**Impact: Low-Medium · Complexity: Low-Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
-usort($rows, callback: 'by_|');
+route(name: 'users.show', parameters: ['|' => 1]);
+Url::fromRoute(route_name: 'acme.greeting', route_parameters: ['|']);
+$renderer->render(view: 'post', parameters: ['|']);
 ```
 
-Completion inside a string that is a call's argument offers the functions
-a callable parameter takes, a model's columns, view names and so on, but
-only when the argument is positional. `detect_string_call_context()`
-(`src/completion/source/string_call.rs`) requires the byte of code before
-the literal to be `(`, `,` or `[`, so the `:` after an argument's name
-makes it return `None`, and `StringCallContext` holds only the position
-(`arg_index`) of the argument. It should record the argument's name too,
-and `typed_string_argument()` should find the parameter by that name.
-The strategies that read `arg_index` themselves need the name mapped to
-a position as well, or a named argument would be read as the parameter
-at the position it is written in.
+The keys of such an array complete from the route or view the call names,
+which is read from the text of its first argument only when that is a bare
+literal: `first_string_argument()` (`src/completion/source/helpers.rs`),
+`string_argument()` (`src/drupal/completion/route_params.rs`) and
+`try_yii_view_parameter_completion()` (`src/yii/completion/views.rs`) all
+stop at the `name:` in front of it. They should find the argument by the
+name of the parameter as well as by its position.
 
 ### B1182. A name that does not say its kind counts for every member of that name
 
