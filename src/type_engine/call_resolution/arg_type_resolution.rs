@@ -182,6 +182,14 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
         })
     }
 
+    fn callable_value_return_type(
+        &self,
+        callable: &PhpType,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        crate::Backend::infer_callable_value_return_type(callable, param_types, self.ctx)
+    }
+
     fn same_arg_expression(&self, a: usize, b: usize) -> bool {
         let is_var = |text: &str| {
             text.strip_prefix('$').is_some_and(|name| {

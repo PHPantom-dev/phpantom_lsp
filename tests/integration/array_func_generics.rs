@@ -1186,3 +1186,56 @@ function probe(array $aliases, array $optional, array $repeated): void {
         ],
     );
 }
+
+/// A callback whose type names what it calls gives what that call returns,
+/// not the element it was handed, with the arguments binding the callee's
+/// own templates.
+#[test]
+fn array_map_calls_the_function_or_method_a_callable_value_names() {
+    let content = r#"<?php
+class Item {}
+class Other {}
+class Maker {
+    public function item(Other $o): Item { return new Item(); }
+    public static function make(Other $o): Item { return new Item(); }
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function same($value) { return $value; }
+    public function __invoke(Other $o): Item { return new Item(); }
+}
+function make_item(Other $o): Item { return new Item(); }
+/** @param list<Other> $others */
+function probe(Maker $maker, array $others, bool $flag): void {
+    $pair = [$maker, 'item'];
+    $static = [Maker::class, 'make'];
+    $generic = [$maker, 'same'];
+    $function = 'make_item';
+    $method = 'Maker::make';
+    $either = $flag ? [$maker, 'item'] : fn (Other $o): Other => $o;
+    $fromPair = array_map($pair, $others);
+    $fromNew = array_map([new Maker(), 'item'], $others);
+    $fromStatic = array_map($static, $others);
+    $fromGeneric = array_map($generic, $others);
+    $fromFunction = array_map($function, $others);
+    $fromMethod = array_map($method, $others);
+    $fromInvokable = array_map($maker, $others);
+    $fromEither = array_map($either, $others);
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$fromPair", "list<Item>"),
+            ("$fromNew", "list<Item>"),
+            ("$fromStatic", "list<Item>"),
+            ("$fromGeneric", "list<Other>"),
+            ("$fromFunction", "list<Item>"),
+            ("$fromMethod", "list<Item>"),
+            ("$fromInvokable", "list<Item>"),
+            ("$fromEither", "list<Item|Other>"),
+        ],
+    );
+}

@@ -381,7 +381,7 @@ class Provider {
 The callback's `$this` is looked up on `Provider`, not on what the closure
 is bound to, when the elements `$a` and `$b` hold are read.
 
-### B1228. `array_map()` gives no element type for a callable array in a variable or on a `new` expression
+### B1229. Calling a callable array held in a variable leaves the method's own template unbound
 
 **Impact: Low · Complexity: Low**
 
@@ -389,20 +389,22 @@ is bound to, when the elements `$a` and `$b` hold are read.
 class Item {}
 
 class Maker {
-    public function item(int $i): Item { return new Item(); }
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function same($value) { return $value; }
 }
 
 function f(Maker $maker): void {
-    $callback = [$maker, 'item'];
-    $items = array_map($callback, [1]);
-    $items[0]->missing();   // not reported: the element has no type
-
-    $others = array_map([new Maker(), 'item'], [1]);
-    $others[0]->missing();  // not reported: the element has no type
+    $callback = [$maker, 'same'];
+    $item = $callback(new Item());
+    $item->missing();   // "type T could not be resolved", expected `Item`
 }
 ```
 
-`array_map([$maker, 'item'], [1])` gives `Item`. Only a callable written
-with a variable or a class name as its receiver is read as the call it
-stands for (`named_callable_callee`). `array_callable_return_type` already
-answers for the callable's type.
+`$maker->same(new Item())` and `array_map($callback, [new Item()])` both
+give `Item`. `value_invocation` reads the method's declared return without
+the call's arguments. `Backend::infer_callable_value_return_type` already
+resolves such a value as the call it stands for.

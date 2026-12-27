@@ -1069,6 +1069,18 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         })
     }
 
+    fn callable_value_return_type(
+        &self,
+        callable: &PhpType,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        crate::Backend::infer_callable_value_return_type(
+            callable,
+            param_types,
+            &self.ctx.as_resolution_ctx(),
+        )
+    }
+
     fn same_arg_expression(&self, a: usize, b: usize) -> bool {
         let name = |index: usize| match super::resolution::nth_arg_expr(self.args, index) {
             Some(Expression::Variable(Variable::Direct(dv))) => Some(dv.name),

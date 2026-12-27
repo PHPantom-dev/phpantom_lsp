@@ -135,6 +135,19 @@ pub(crate) trait ArrayFuncArgs {
         false
     }
 
+    /// What calling a value of type `callable` with arguments of
+    /// `param_types` returns, when the type itself says what is called: an
+    /// array callable (`array{Maker, 'item'}`), a callable string, or an
+    /// object with an `__invoke()` method.
+    fn callable_value_return_type(
+        &self,
+        callable: &PhpType,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        let _ = (callable, param_types);
+        None
+    }
+
     /// Whether the arguments at `a` and `b` are the same variable, so they
     /// hold the same value.
     fn same_arg_expression(&self, a: usize, b: usize) -> bool {
@@ -275,6 +288,13 @@ impl ArrayFuncArgs for SwappedArg<'_> {
     }
     fn callback_names_callable(&self, index: usize) -> bool {
         index != self.index && self.args.callback_names_callable(index)
+    }
+    fn callable_value_return_type(
+        &self,
+        callable: &PhpType,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        self.args.callable_value_return_type(callable, param_types)
     }
     fn same_arg_expression(&self, a: usize, b: usize) -> bool {
         a != self.index && b != self.index && self.args.same_arg_expression(a, b)

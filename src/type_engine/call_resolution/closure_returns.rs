@@ -237,6 +237,75 @@ impl Backend {
         .flatten()
     }
 
+    /// What calling a value of type `callable` with arguments of
+    /// `param_types` returns, when the type names what it calls: the method
+    /// of an array callable, the function or static method of a callable
+    /// string, or an object's `__invoke()`.
+    ///
+    /// It is resolved as that call, with an object receiver handed in as one
+    /// more parameter, so the arguments bind the callee's templates and
+    /// decide its conditional return.
+    pub(crate) fn infer_callable_value_return_type(
+        callable: &PhpType,
+        param_types: &[PhpType],
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        const RECEIVER: &str = "$__phpantom_receiver";
+        let current_class_fqn = ctx.current_class.map(|class| class.fqn());
+        let current_class_fqn = current_class_fqn.as_deref().unwrap_or("");
+        let (callees, _) = super::named_callees(
+            [callable],
+            &ctx.file,
+            current_class_fqn,
+            ctx.function_loader,
+            ctx.resolved_class_cache,
+        );
+        let (callee, receiver) = match callees.into_iter().next() {
+            Some(super::OutParamCallee::Function(_)) => {
+                let name = callable.as_literal()?.string_content()?;
+                (format!("\\{}", name.trim_start_matches('\\')), None)
+            }
+            Some(super::OutParamCallee::Method(class, method)) => {
+                let receiver = callable
+                    .shape_entries()
+                    .and_then(|entries| entries.first())
+                    .map(|entry| &entry.value_type)
+                    .filter(|receiver| receiver.is_object_like());
+                match receiver {
+                    Some(receiver) => (format!("{RECEIVER}->{method}"), Some(receiver)),
+                    None => (format!("\\{}::{method}", class.fqn()), None),
+                }
+            }
+            // A bare `Closure` has an `__invoke()` that says nothing about
+            // what the closure returns.
+            None if callable.is_object_like() && !callable.is_closure() => {
+                super::array_callable::with_callable_method(
+                    callable,
+                    "__invoke",
+                    &ctx.file,
+                    current_class_fqn,
+                    ctx.resolved_class_cache,
+                    &mut |_, _| Some(()),
+                )?;
+                (format!("{RECEIVER}->__invoke"), Some(callable))
+            }
+            None => return None,
+        };
+        let args: Vec<String> = (0..param_types.len())
+            .map(|i| format!("$__phpantom_cb{i}"))
+            .collect();
+        let args = args.join(", ");
+        let Some(receiver) = receiver else {
+            let invocation = format!("fn ({args}) => {callee}({args})");
+            return Self::infer_callable_invocation_type(&invocation, param_types, ctx);
+        };
+        let invocation = format!("fn ({RECEIVER}, {args}) => {callee}({args})");
+        let mut seeds = Vec::with_capacity(param_types.len() + 1);
+        seeds.push(receiver.clone());
+        seeds.extend_from_slice(param_types);
+        Self::infer_callable_invocation_type(&invocation, &seeds, ctx)
+    }
+
     /// Resolve what a closure's body returns, seeding the closure's own
     /// parameters into variable resolution.
     ///

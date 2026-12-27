@@ -286,9 +286,9 @@ fn is_list_type(ty: &PhpType) -> bool {
 ///    produces (`fn (X $p): MethodReflection => $p->getTransformedMethod()`
 ///    really returns the `ExtendedMethodReflection` the body hands back).
 /// 2. Otherwise what calling the callback with `seeds` produces.
-/// 3. Otherwise the return type the callback's own type declares (a
-///    `callable(…): T` or `Closure(…): T` value, or every member of a
-///    union of them).
+/// 3. Otherwise what the callback's own type says calling it returns (a
+///    `callable(…): T` or `Closure(…): T` value, a value naming the
+///    function or method it calls, or every member of a union of them).
 /// 4. Otherwise, for a single array, assume the callback passes its
 ///    element through, and `mixed` failing that.
 fn array_map_element_type(args: &dyn ArrayFuncArgs, seeds: &[PhpType], single: bool) -> PhpType {
@@ -313,7 +313,7 @@ fn array_map_element_type(args: &dyn ArrayFuncArgs, seeds: &[PhpType], single: b
     if let Some(returned) = args
         .arg_raw_type(0)
         .as_ref()
-        .and_then(callable_union_return_type)
+        .and_then(|callable| callable_union_return_type(args, callable, seeds))
     {
         return returned;
     }
@@ -329,19 +329,22 @@ fn array_map_element_type(args: &dyn ArrayFuncArgs, seeds: &[PhpType], single: b
     }
 }
 
-/// What calling a value of type `callable` returns: the declared return of
-/// a `callable(…): T` or `Closure(…): T`, or the union of every member's
-/// for a union of them. `None` when any member leaves it open.
-fn callable_union_return_type(callable: &PhpType) -> Option<PhpType> {
+/// What calling a value of type `callable` with `seeds` returns: the
+/// declared return of a `callable(…): T` or `Closure(…): T`, what the
+/// function or method the value names returns, or the union of every
+/// member's for a union of them. `None` when any member leaves it open.
+fn callable_union_return_type(
+    args: &dyn ArrayFuncArgs,
+    callable: &PhpType,
+    seeds: &[PhpType],
+) -> Option<PhpType> {
     let returns = callable
         .union_members()
         .iter()
         .filter(|member| !member.is_null())
-        .map(|member| {
-            member
-                .callable_return_type()
-                .filter(|ty| !ty.is_untyped() && !ty.is_mixed())
-                .cloned()
+        .map(|member| match member.callable_return_type() {
+            Some(ty) => (!ty.is_untyped() && !ty.is_mixed()).then(|| ty.clone()),
+            None => args.callable_value_return_type(member, seeds),
         })
         .collect::<Option<Vec<_>>>()?;
     (!returns.is_empty()).then(|| PhpType::union(returns))
