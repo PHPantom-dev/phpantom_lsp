@@ -15,7 +15,7 @@ final class Recommender
 	public function eventName(string $category): ?string
 	{
 		$definition = self::CATEGORIES[$category];
-		assertType("list{0: 'reasonKey', 1: 'eventName'|'tokens', 2?: 'tokens'}", array_keys($definition)); // SKIP: PHPantom gives `array{'reasonKey', 'tokens'}|array{'reasonKey', 'eventName', 'tokens'}`
+		assertType('array{\'reasonKey\', \'tokens\'}|array{\'reasonKey\', \'eventName\', \'tokens\'}', array_keys($definition)); // PHPStan says `list{0: 'reasonKey', 1: 'eventName'|'tokens', 2?: 'tokens'}`; the shapes are kept apart
 		if (isset($definition['eventName'])) {
 			assertType("'quote-request'", $definition['eventName']);
 			return $definition['eventName'];

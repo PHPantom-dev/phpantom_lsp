@@ -1079,7 +1079,7 @@ namespace PsalmTest_template_class_template_35 {
     $from_callable_result = $from_callable(1);
 
     assertType('Closure(int):string', $first_class);
-    assertType('Closure(int):string', $from_callable); // SKIP: PHPantom gives `Closure(): string`
+    assertType('Closure(int):string', $from_callable);
     assertType('string', $first_class_result);
     assertType('string', $from_callable_result);
 }
@@ -1099,7 +1099,7 @@ namespace PsalmTest_template_class_template_36 {
     $from_callable = \Closure::fromCallable([$plain, "to"]);
 
     assertType('Closure(int):string', $first_class);
-    assertType('Closure(int):string', $from_callable); // SKIP: PHPantom gives `Closure(): string`
+    assertType('Closure(int):string', $from_callable);
 }
 
 // Test: methodTemplateBoundedByAClassTemplateTakesTheReceiverBindings

@@ -258,7 +258,7 @@ namespace PsalmTest_template_callable_template_8 {
         $either = $nested("s")(1);
         $objects = $factory(\DateTimeImmutable::class);
         assertType('1|"s"', $either);
-        assertType('list<DateTimeImmutable>', $objects); // SKIP: PHPantom gives `list<object>`
+        assertType('list<DateTimeImmutable>', $objects);
     }
     /**
      * @template T

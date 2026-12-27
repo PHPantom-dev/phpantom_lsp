@@ -906,7 +906,7 @@ namespace PsalmTest_loop_foreach_45 {
 
     assertType('null|string', $string);
     assertType('list<string>', $batch);
-    assertType('list<string>|null', $chained); // SKIP: PHPantom gives `null|string`
+    assertType('list<string>|null', $chained);
     assertType('null|string', $cell);
 }
 

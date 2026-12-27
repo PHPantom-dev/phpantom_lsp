@@ -56,6 +56,6 @@ function (): void {
 	assertType("list<'host'|'port'>", keysOf($config));
 	assertType("array<'x'|'y', 'a'|'b'>", flipIt(['a' => 'x', 'b' => 'y']));
 	assertType("array{a: int, host?: string, port?: string}", unsealed($config)); // SKIP: PHPantom gives `array{a: int, ...<'host'|'port', string>}`
-	assertType("array<'localhost', string>", offsetAsKey(['host' => 'localhost', 'user' => 'root'], 'host')); // SKIP: PHPantom gives `array<array{host: 'localhost', user: 'root'}|string['host'], string>`
+	assertType("array<'localhost', string>", offsetAsKey(['host' => 'localhost', 'user' => 'root'], 'host'));
 	assertType("array<'host'|'port'|'x', string>", unionKey($config));
 };

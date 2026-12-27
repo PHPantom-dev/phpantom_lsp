@@ -621,6 +621,32 @@ The php-typing-conformance test is
 
 ---
 
+## D65. Reading a key an array shape does not have is not reported
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param array{type: 'A', image: string}|array{type: 'B', cover: string} $work */
+function url(array $work): string
+{
+    return match ($work['type']) {
+        'A' => $work['cover'],   // no such key here
+        'B' => $work['image'],   // no such key here
+    };
+}
+```
+
+The shape narrows correctly in each arm, but the read has no type and
+nothing is said, so a misspelled key is silent too. Report a read of a
+literal key that no member of a sealed shape has. Stay silent for an open
+shape (`...`), an optional key, a key only some members of the union have,
+and anywhere PHP does not warn: `isset()`, `empty()`, `??`, and a write.
+A docblock shape can be out of date, so the message should name the shape.
+
+The php-typing-conformance test is `arrays_shape_discriminant_match`.
+
+---
+
 ## D64. A by-reference argument is not treated as a write to the property
 
 **Impact: Low · Complexity: Medium**

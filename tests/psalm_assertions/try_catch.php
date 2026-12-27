@@ -254,7 +254,7 @@ namespace PsalmTest_try_catch_9 {
                 $result = $class::digit($arg);
             }
         }
-        assertType('0|2|3', $result); // SKIP: PHPantom gives `int`
+        assertType('0|2|3', $result);
     }
 
 }

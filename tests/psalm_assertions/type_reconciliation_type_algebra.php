@@ -746,7 +746,7 @@ namespace PsalmTest_type_reconciliation_type_algebra_39 {
     /** @param "a"|"b"|"c"|"d"|"e"|"f"|"g" $s */
     function literals(string $s): void {
         if ($s === "a" || $s === "b" || $s === "c" || $s === "d" || $s === "e") {
-            assertType('"a"|"b"|"c"|"d"|"e"', $s); // SKIP: PHPantom gives `"a"|"b"|"c"|"d"|"e"|"f"|"g"`
+            assertType('"a"|"b"|"c"|"d"|"e"', $s);
             echo "if";
         } else {
             assertType('"f"|"g"', $s);

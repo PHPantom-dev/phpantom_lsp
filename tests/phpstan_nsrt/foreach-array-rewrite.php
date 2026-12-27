@@ -35,7 +35,7 @@ class Tester
 		// Every iteration ends with $types[$i] being a Thing — either the continue
 		// branch (where $type was already a Thing, so $types[$i] was too) or the
 		// assignment branch (where $types[$i] was overwritten with a Thing).
-		assertType('list<ForeachArrayRewrite\\Thing>', $types); // SKIP: PHPantom gives `list<Thing>|list<string|Thing>`
+		assertType('list<ForeachArrayRewrite\\Thing>', $types);
 	}
 
 	/**

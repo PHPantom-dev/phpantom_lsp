@@ -18,7 +18,7 @@ class MyClass {
 
 /** @param class-string<Suit>|class-string<MyClass> $class */
 function testStaticCallOnUnionWithConstant(string $class): void {
-	assertType('MethodCallReturnTypeFallback\MyClass|MethodCallReturnTypeFallback\Suit::Hearts', $class::from('hearts')); // SKIP: PHPantom gives `Suit|MyClass`
+	assertType('MethodCallReturnTypeFallback\MyClass|MethodCallReturnTypeFallback\Suit::Hearts', $class::from('hearts'));
 }
 
 /** @param class-string<Suit>|class-string<MyClass> $class */

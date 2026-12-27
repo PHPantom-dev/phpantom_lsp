@@ -85,5 +85,5 @@ function testNestedClosures(Closure $closure, string $str, int $int): void
  */
 function templateOnlyInsideParameterType(callable $factory): void
 {
-	assertType('list<DateTimeImmutable>', $factory(\DateTimeImmutable::class)); // SKIP: PHPantom gives `list<object>`
+	assertType('list<DateTimeImmutable>', $factory(\DateTimeImmutable::class));
 }

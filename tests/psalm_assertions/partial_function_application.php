@@ -236,7 +236,7 @@ namespace PsalmTest_partial_function_application_16 {
     $out = $p->out;
 
     assertType('Closure(int):void', $closure);
-    assertType('array<array-key, mixed>|null', $out); // SKIP: PHPantom gives `?array`
+    assertType('array<array-key, mixed>|null', $out);
 }
 
 // Test: PartialApplication:BoundReferencesKeepTheirValue

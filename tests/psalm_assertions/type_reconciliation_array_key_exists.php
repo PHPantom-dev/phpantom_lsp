@@ -254,7 +254,7 @@ namespace PsalmTest_type_reconciliation_array_key_exists_12 {
      */
     function f(array $x): void {
         if (array_key_exists("SN", $x["a"])) {
-            assertType('array{a: array{SN: int, ...<string, int>}}', $x); // SKIP: PHPantom gives `array{a?: array<string, int>|null}`
+            assertType('array{a: array{SN: int, ...<string, int>}}', $x);
         }
     }
 

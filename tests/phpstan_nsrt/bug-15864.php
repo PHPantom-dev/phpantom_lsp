@@ -15,7 +15,7 @@ function f(array $keys): void
 	assertType('array{body: 1}|array{title: 1}', $picked);
 	takesOne($picked);
 
-	assertType("array{body: 0}|array{title: 0}", array_flip($keys)); // SKIP: PHPantom gives `array<int|string, int>`
+	assertType("array{body: 0}|array{title: 0}", array_flip($keys));
 }
 
 /**

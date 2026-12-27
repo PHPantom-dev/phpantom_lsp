@@ -1003,7 +1003,7 @@ namespace PsalmTest_method_call_35 {
     $b = $foo->bar;
 
     assertType('int', $a);
-    assertType('SubBar', $b); // SKIP: PHPantom gives `Bar`
+    assertType('SubBar', $b);
 }
 
 // Test: negatedMethodExistsOfAnObjectWithTheMethodKeepsItsType
@@ -1424,7 +1424,7 @@ namespace PsalmTest_method_call_53 {
     assertType('int|null', $twoHops);
     assertType('int|null', $threeHops);
     assertType('int|null', $severalCallsWithArguments);
-    assertType('int|null', $hopAfterTheCall); // SKIP: PHPantom gives no type
+    assertType('int|null', $hopAfterTheCall);
 }
 
 // Test: nullsafeChainKeepsShortCircuitNullInsideIssetEmptyAndCoalesce

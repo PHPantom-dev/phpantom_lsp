@@ -26,6 +26,6 @@ function doFoo() {
 
 	assertType('array<Bug5785\HelloWorld>', $a);
 	IterableHelper::act($a);
-	assertType('iterable<Bug5785\HelloWorld>', $a); // SKIP: a declared `@param-out` wider than the argument's type is not applied
+	assertType('iterable<Bug5785\HelloWorld>', $a);
 
 }

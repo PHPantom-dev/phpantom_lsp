@@ -28,7 +28,7 @@ class Foo
 			// $obj: it is only Maybe-defined here, and a projected sure type
 			// would wrongly upgrade the certainty to Yes.
 			assertVariableCertainty(TrinaryLogic::createMaybe(), $obj);
-			assertType('mixed', $obj); // SKIP: PHPantom gives `ClassA|ClassB`
+			assertType('ClassA|ClassB', $obj); // PHPStan says `mixed`; an unset variable is an instance of neither class
 		}
 	}
 

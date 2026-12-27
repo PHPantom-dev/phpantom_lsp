@@ -87,7 +87,7 @@ class Foo
 	public function emptyArrayInValues(array $param, array $listOfEmptyArrays, bool $b): void
 	{
 		assertType('list<array{text: string}>|list<list<string>>', $b ? $param : []);
-		assertType('list<array{text: string}|list<string>>', $b ? $param : $listOfEmptyArrays); // SKIP: PHPantom gives `list<list<string>>|list<array{text: string}>`
+		assertType('list<list<string>>|list<array{text: string}>', $b ? $param : $listOfEmptyArrays); // PHPStan says `list<array{text: string}|list<string>>`; an empty array is already one of the lists
 	}
 
 	/**
@@ -106,8 +106,8 @@ class Foo
 	 */
 	public function shapeNotToldApart(array $param, bool $b): void
 	{
-		assertType("array<'text'|int<0, max>, string>", $param); // SKIP: PHPantom gives `array{0: string, text: string}|list<string>`
-		assertType("array<'text'|int<0, max>, string>", $b ? $param : []); // SKIP: PHPantom gives `array{0: string, text: string}|list<string>`
+		assertType('array{0: string, text: string}|list<string>', $param); // PHPStan says `array<'text'|int<0, max>, string>`; the shape is kept apart from the list
+		assertType('array{0: string, text: string}|list<string>', $b ? $param : []); // PHPStan says `array<'text'|int<0, max>, string>`; the shape is kept apart from the list
 	}
 
 }

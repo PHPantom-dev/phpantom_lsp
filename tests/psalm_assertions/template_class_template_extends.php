@@ -1378,7 +1378,7 @@ namespace PsalmTest_template_class_template_extends_29 {
     $a = new Collection();
     $collection = fromAny($a);
 
-    assertType('string', $value_from_collection); // SKIP: PHPantom gives `mixed`
+    assertType('string', $value_from_collection);
     assertType('string', $value_from_iterable);
     assertType('Collection<int, string>', $collection);
 }

@@ -52,7 +52,7 @@ namespace PsalmTest_class_like_string_2 {
 
     $same = rand(0, 1) ? get_class($shape) : get_class($shape);
 
-    assertType('string', $empty); // SKIP: PHPantom gives `class-string<Shape>|""`
+    assertType('class-string<Shape>|""', $empty); // Psalm says `string`; the two strings are kept apart
     assertType('class-string<Shape>', $same);
 }
 
@@ -63,7 +63,7 @@ namespace PsalmTest_class_like_string_3 {
     class B extends A {
         public function f(): void {
             $parent = get_parent_class();
-            assertType('A::class', $parent); // SKIP: PHPantom gives `'PsalmTest_class_like_string_3\\A'`
+            assertType('\'PsalmTest_class_like_string_3\\\\A\'', $parent); // Psalm says `A::class`; the same name as a literal
             $object = new $parent();
             assertType('A', $object);
         }

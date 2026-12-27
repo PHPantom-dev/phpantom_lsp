@@ -125,14 +125,14 @@ function doZero($x, $y, $z): void
 	if (PHP_VERSION_ID < 80000) {
 		// PHP 7 compares a non-numeric string with a number as a number
 		if ($x == 0) {
-			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: PHPantom gives `0|0.0|'0'|false|object|null`
+			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
-			assertType("1|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `1|''|'x'|array{}|true|object`
+			assertType("1|'x'|array{}|object|true", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		}
 		if (0 != $x) {
-			assertType("1|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `object|1|''|'x'|array{}|true`
+			assertType("1|'x'|array{}|object|true", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
-			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: PHPantom gives `0|0.0|'0'|object|null|false`
+			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		}
 
 		if ($y == 0) {
@@ -140,7 +140,7 @@ function doZero($x, $y, $z): void
 		}
 
 		if ($z == 0) {
-			assertType('mixed', $z); // SKIP: PHPantom gives `0|0.0|numeric-string|false|null|object`
+			assertType('mixed', $z); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
 		}
 
@@ -182,23 +182,23 @@ function doEmptyString($x, $y, $z): void
 	if (PHP_VERSION_ID < 80000) {
 		// PHP 7 compares an empty string with a number as 0, and has no Stringable to describe objects with __toString()
 		if ($x == '') {
-			assertType("0|0.0|''|object|false|null", $x); // SKIP: PHPantom gives `''|false|object|null`
+			assertType("0|0.0|''|object|false|null", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
-			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `0|0.0|1|'0'|'x'|array{}|true|object`
+			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		}
 		if ('' != $x) {
-			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `object|0|0.0|1|'0'|'x'|array{}|true`
+			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
-			assertType("0|0.0|''|object|false|null", $x); // SKIP: PHPantom gives `''|object|null|false`
+			assertType("0|0.0|''|object|false|null", $x); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		}
 
 		if ($y == '') {
-			assertType("0|''|null", $y); // SKIP: PHPantom gives `''|null`
+			assertType("0|''|null", $y); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
 		}
 
 		if ($z == '') {
-			assertType('mixed', $z); // SKIP: PHPantom gives `''|false|null|Stringable`
+			assertType('mixed', $z); // SKIP: compared the way PHP 7 does, which PHPantom does not model
 		} else {
 		}
 

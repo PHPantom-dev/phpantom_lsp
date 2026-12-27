@@ -699,7 +699,7 @@ namespace PsalmTest_type_reconciliation_isset_41 {
         }
 
         if (isset($b[1])) {
-            assertType('list{int|null, int, ...<int|null>}', $b); // SKIP: PHPantom gives `list{int|null, int|null, ...<int|null>}`
+            assertType('list{int|null, int, ...<int|null>}', $b);
         }
 
         if (isset($c[2])) {

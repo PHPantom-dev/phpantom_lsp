@@ -17,7 +17,7 @@ function takeOffset(array $array, int $offset): mixed
 }
 
 function () {
-	assertType('2', takeOffset([1, 2], 1)); // SKIP: PHPantom gives `list{1, 2}|int[1]`
+	assertType('2', takeOffset([1, 2], 1));
 };
 
 /**

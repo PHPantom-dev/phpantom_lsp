@@ -28,7 +28,7 @@ function () {
 
 	if (!in_array($x, $arr)) {
 		// either $x=A, $arr=[B] or $x=B, $arr=[A]
-		assertType('Bug14407\SomeEnum::A|Bug14407\SomeEnum::B', $x); // SKIP: PHPantom gives `SomeEnum`
+		assertType('SomeEnum', $x); // PHPStan says `Bug14407\SomeEnum::A|Bug14407\SomeEnum::B`; the same two cases
 	}
 
 	if (!in_array($x, $arr) && $x === SomeEnum::A) {

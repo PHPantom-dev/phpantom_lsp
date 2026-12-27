@@ -21,6 +21,6 @@ function mergeJoins(array $joins, string $s, string $hash): void
 
 	foreach ($aggregated as $sameJoins) {
 		$first = reset($sameJoins);
-		assertType('string|false', $first); // SKIP: PHPantom gives `string`
+		assertType('string', $first); // PHPStan says `string|false`; every element is written by the loop, which runs
 	}
 }

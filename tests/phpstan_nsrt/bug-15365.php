@@ -28,7 +28,7 @@ function (): void {
 	while (true) {
 		// Wait for one second, polling for new events
 		$timeout = Duration::fromSeconds(1);
-		assertType('Time\Duration', $timeout); // SKIP: PHPantom gives no type
+		assertType('Time\Duration', $timeout);
 		assertType('list<Io\Poll\Watcher>', $context->wait($timeout)); // SKIP: PHPantom gives `array`
 
 		// …

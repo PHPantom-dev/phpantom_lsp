@@ -20,15 +20,15 @@ function test_mb_convert_encoding(
 	string|array|bool $union,
 	int $int,
 ): void {
-	\PHPStan\Testing\assertType('array|string|false', mb_convert_encoding($mixed, 'UTF-8')); // SKIP: PHPantom gives `array|string`
-	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($constantString, 'UTF-8')); // SKIP: PHPantom gives `string`
-	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($string, 'UTF-8')); // SKIP: PHPantom gives `string`
-	\PHPStan\Testing\assertType('array|false', mb_convert_encoding($mixedArray, 'UTF-8')); // SKIP: PHPantom gives `array`
-	\PHPStan\Testing\assertType('array{foo: string, bar: int, baz: string}|false', mb_convert_encoding($structuredArray, 'UTF-8')); // SKIP: PHPantom gives `array{foo: string, bar: int, baz: string}`
-	\PHPStan\Testing\assertType('list<string>|false', mb_convert_encoding($stringList, 'UTF-8')); // SKIP: PHPantom gives `list<string>`
-	\PHPStan\Testing\assertType('list<int>|false', mb_convert_encoding($intList, 'UTF-8')); // SKIP: PHPantom gives `list<int>`
-	\PHPStan\Testing\assertType('array{foo: string, bar: int, baz: string}|string|false', mb_convert_encoding($union, 'UTF-8')); // SKIP: PHPantom gives `string|array{foo: string, bar: int, baz: string}`
-	\PHPStan\Testing\assertType('array|string|false', mb_convert_encoding($int, 'UTF-8')); // SKIP: PHPantom gives `string`
+	\PHPStan\Testing\assertType('array|string|false', mb_convert_encoding($mixed, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($constantString, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($string, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('array|false', mb_convert_encoding($mixedArray, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('array{foo: string, bar: int, baz: string}|false', mb_convert_encoding($structuredArray, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('list<string>|false', mb_convert_encoding($stringList, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('list<int>|false', mb_convert_encoding($intList, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('array{foo: string, bar: int, baz: string}|string|false', mb_convert_encoding($union, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
+	\PHPStan\Testing\assertType('array|string|false', mb_convert_encoding($int, 'UTF-8')); // SKIP: PHP 7 returned false where PHP 8 throws, and the runner analyses for a newer PHP
 
 	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($string, 'UTF-8', 'auto'));
 	\PHPStan\Testing\assertType('string|false', mb_convert_encoding($string, 'UTF-8', ' AUTO '));

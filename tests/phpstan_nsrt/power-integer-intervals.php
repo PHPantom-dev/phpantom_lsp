@@ -31,13 +31,13 @@ function doFoo(int $int, float $float, $zeroToTen, $zeroToThree, $minusFiveToFiv
 	assertType('(float|int)', $fromIntMin ** 2);
 
 	// a float operand makes the result a float
-	assertType('float', null ** $float); // SKIP: PHPantom gives `0|1`
+	assertType('float', null ** $float);
 	assertType('float', $int ** $float);
 
 	// anything to the power of 0 is 1, or 1.0 for a float base
 	assertType('1', $int ** 0);
 	assertType('1.0', $float ** 0);
-	assertType('(1|1.0)', $numericString ** 0); // SKIP: PHPantom gives `1`
+	assertType('(1|1.0)', $numericString ** 0);
 
 	// a non-numeric string operand is a TypeError
 	assertType('*ERROR*', '' ** $int);

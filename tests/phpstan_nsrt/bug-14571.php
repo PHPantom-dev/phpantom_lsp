@@ -26,6 +26,6 @@ function flip(array $shape): array
 }
 
 function (): void {
-	assertType("array<'hp'|'id', int>", bind(['id' => 1, 'hp' => 2], [])); // SKIP: PHPantom gives `array<'id'|'hp'|never, int>`
+	assertType("array<'hp'|'id', int>", bind(['id' => 1, 'hp' => 2], []));
 	assertType("array<'a'|'b', int>", flip(['x' => 'a', 'y' => 'b']));
 };

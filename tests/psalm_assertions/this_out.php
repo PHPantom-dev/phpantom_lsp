@@ -94,9 +94,9 @@ namespace PsalmTest_this_out_3 {
     $h2 = new H();
     $r2 = $h2->m(5);
 
-    assertType('H<int>', $h1); // SKIP: PHPantom gives `$key is null ? H<int> : H<string>`
+    assertType('H<int>', $h1);
     assertType('int', $r1);
-    assertType('H<string>', $h2); // SKIP: PHPantom gives `$key is null ? H<int> : H<string>`
+    assertType('H<string>', $h2);
     assertType('string', $r2);
 }
 

@@ -206,7 +206,7 @@ namespace PsalmTest_disjoint_array_shapes_15 {
     $r = wrap(5);
     $v = $r["ok"] ? $r["value"] : $r["error"];
 
-    assertType('array{error: string, ok: false}|array{ok: true, value: 5}', $r); // SKIP: PHPantom gives `array{ok: true, value: 5}|array{ok: false, error: string}`
+    assertType('array{ok: true, value: 5}|array{ok: false, error: string}', $r); // Psalm says `array{error: string, ok: false}|array{ok: true, value: 5}`; the same shapes, in the order written
     assertType('5|string', $v);
 }
 

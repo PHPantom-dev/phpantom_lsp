@@ -23,7 +23,7 @@ enum Role: string
 
         $hierarchy = array_flip($map);
 
-		assertType("array{OWNER: 0, ADMIN: 1, EDITOR: 2}", $hierarchy); // SKIP: PHPantom gives `array<'OWNER'|'ADMIN'|'EDITOR', int<0, max>>`
+		assertType("array{OWNER: 0, ADMIN: 1, EDITOR: 2}", $hierarchy);
 
         return $hierarchy[$this->value] <= $hierarchy[$role->value];
     }

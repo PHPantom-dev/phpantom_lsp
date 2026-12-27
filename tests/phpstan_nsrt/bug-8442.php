@@ -7,7 +7,7 @@ use function PHPStan\Testing\assertType;
 use DateInterval;
 
 function () {
-	assertType('false', DateInterval::createFromDateString('foo')); // SKIP: PHPantom gives `DateInterval`
+	assertType('DateInterval', DateInterval::createFromDateString('foo')); // PHPStan says `false`; since PHP 8.3 a string it cannot read throws
 	assertType('DateInterval', DateInterval::createFromDateString('1 Day'));
 
 	if (rand(0,1)) {
@@ -24,7 +24,7 @@ function () {
 		$interval = '2 day';
 	}
 
-	assertType('DateInterval|false', DateInterval::createFromDateString($interval)); // SKIP: PHPantom gives `DateInterval`
+	assertType('DateInterval', DateInterval::createFromDateString($interval)); // PHPStan says `DateInterval|false`; since PHP 8.3 a string it cannot read throws
 
 	if (rand(0,1)) {
 		$interval = 'foo';
@@ -32,9 +32,9 @@ function () {
 		$interval = 'foo';
 	}
 
-	assertType('false', DateInterval::createFromDateString($interval)); // SKIP: PHPantom gives `DateInterval`
+	assertType('DateInterval', DateInterval::createFromDateString($interval)); // PHPStan says `false`; since PHP 8.3 a string it cannot read throws
 
-	assertType('DateInterval|false',DateInterval::createFromDateString(str_shuffle('1 day'))); // SKIP: PHPantom gives `DateInterval`
-	assertType('DateInterval|false',DateInterval::createFromDateString()); // SKIP: PHPantom gives `DateInterval`
-	assertType('DateInterval|false',DateInterval::createFromDateString(new stdClass())); // SKIP: PHPantom gives `DateInterval`
+	assertType('DateInterval',DateInterval::createFromDateString(str_shuffle('1 day'))); // PHPStan says `DateInterval|false`; since PHP 8.3 a string it cannot read throws
+	assertType('DateInterval',DateInterval::createFromDateString()); // PHPStan says `DateInterval|false`; since PHP 8.3 a string it cannot read throws
+	assertType('DateInterval',DateInterval::createFromDateString(new stdClass())); // PHPStan says `DateInterval|false`; since PHP 8.3 a string it cannot read throws
 };

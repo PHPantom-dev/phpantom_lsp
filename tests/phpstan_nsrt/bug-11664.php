@@ -23,10 +23,10 @@ $dates = [
 \PHPStan\Testing\assertType('array{DateTime}', $dates);
 
 $a = map(fn($date) => $date->format('C'), $dates);
-\PHPStan\Testing\assertType("array<'C'>", $a); // SKIP: PHPantom gives `array<string>`
+\PHPStan\Testing\assertType('array<string>', $a); // PHPStan says `array<'C'>`; format('C') is a date, not its format
 
 $b = map(fn(DateTime $date) => $date->format('C'), $dates);
-\PHPStan\Testing\assertType("array<'C'>", $b); // SKIP: PHPantom gives `array<string>`
+\PHPStan\Testing\assertType('array<string>', $b); // PHPStan says `array<'C'>`; format('C') is a date, not its format
 
 // array_map works perfectly fine
 $c = array_map(fn($date) => $date->format('C'), $dates);
