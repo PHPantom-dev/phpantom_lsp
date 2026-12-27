@@ -41,7 +41,10 @@ pub(in crate::type_engine::call_resolution) fn resolve_cast_type(text: &str) -> 
 pub(in crate::type_engine::call_resolution) fn split_cast(text: &str) -> Option<(&str, &str)> {
     let (keyword, operand) = text.strip_prefix('(')?.split_once(')')?;
     let operand = operand.trim();
-    operand_is_single(operand).then(|| (keyword.trim(), operand))
+    // A sign, a `!` or another cast binds as tightly as the cast itself.
+    let signed = operand.trim_start_matches(['-', '+', '!', '~', '@']);
+    (operand_is_single(signed) || resolve_cast_type(signed).is_some())
+        .then(|| (keyword.trim(), operand))
 }
 
 /// The type a `??`/`?:` result carries given what each side resolved to.
@@ -59,17 +62,96 @@ pub(super) fn join_operand_types(left: Option<PhpType>, right: Option<PhpType>) 
     }
 }
 
-/// Whether `text` joins its parts with a top-level `.` concatenation.
-pub(super) fn contains_top_level_concat(text: &str) -> bool {
-    scan_top_level(text.as_bytes(), |bytes, i| match bytes[i] {
-        b'?' if bytes[i..].starts_with(b"?->") => ScanStep::Skip(3),
-        b'-' if bytes[i..].starts_with(b"->") => ScanStep::Skip(2),
-        // `...` (spread/variadic) is not concatenation.
-        b'.' if bytes[i..].starts_with(b"...") => ScanStep::Skip(3),
-        b'.' => ScanStep::Stop,
-        _ => ScanStep::Skip(1),
+/// What the loosest-binding operator of an expression says of its result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OperatorResult {
+    /// A comparison, a logical operator, `instanceof` or `!`.
+    Boolean,
+    /// `<=>`.
+    Spaceship,
+    /// A concatenation, arithmetic, or a bitwise operator, whose result is
+    /// worked out from its operands.
+    FromOperands,
+}
+
+/// What the operator `text` applies last results in, or `None` when `text`
+/// has no operator at its top level or one that hands on an operand's value
+/// (`??`, a ternary, an assignment, a pipe).
+pub(super) fn loosest_operator_result(text: &str) -> Option<OperatorResult> {
+    // Ordered from the loosest binding.
+    #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum Tier {
+        Logical,
+        Bitwise,
+        Comparison,
+        Spaceship,
+        Operands,
+        Tight,
+    }
+    if text.starts_with("<<<") {
+        return None;
+    }
+    let loosest = std::cell::Cell::new(text.starts_with('!').then_some(Tier::Tight));
+    let hands_on_operand = scan_top_level(text.as_bytes(), |bytes, i| {
+        let rest = &bytes[i..];
+        let (tier, len) = match bytes[i] {
+            b'-' if rest.starts_with(b"->") => return ScanStep::Skip(2),
+            b'?' if rest.starts_with(b"?->") => return ScanStep::Skip(3),
+            b'.' if rest.starts_with(b"...") => return ScanStep::Skip(3),
+            b'?' => return ScanStep::Stop,
+            b'=' if rest.starts_with(b"===") => (Tier::Comparison, 3),
+            b'=' if rest.starts_with(b"==") => (Tier::Comparison, 2),
+            b'=' => return ScanStep::Stop,
+            b'!' if rest.starts_with(b"!==") => (Tier::Comparison, 3),
+            b'!' if rest.starts_with(b"!=") => (Tier::Comparison, 2),
+            b'<' if rest.starts_with(b"<=>") => (Tier::Spaceship, 3),
+            b'<' if rest.starts_with(b"<<") => (Tier::Operands, 2),
+            b'>' if rest.starts_with(b">>") => (Tier::Operands, 2),
+            b'<' if matches!(rest.get(1), Some(b'=' | b'>')) => (Tier::Comparison, 2),
+            b'>' if rest.starts_with(b">=") => (Tier::Comparison, 2),
+            b'<' | b'>' => (Tier::Comparison, 1),
+            b'|' if rest.starts_with(b"|>") => return ScanStep::Stop,
+            b'|' if rest.starts_with(b"||") => (Tier::Logical, 2),
+            b'&' if rest.starts_with(b"&&") => (Tier::Logical, 2),
+            b'|' | b'&' | b'^' => (Tier::Bitwise, 1),
+            b'.' | b'+' | b'-' | b'*' | b'/' | b'%' | b'~' => (Tier::Operands, 1),
+            // A name, which one of the word operators may be.  One behind
+            // `$`, `->` or `::` is a variable's or a member's.
+            byte if byte.is_ascii_alphabetic() || byte == b'_' || byte >= 0x80 => {
+                let len = rest
+                    .iter()
+                    .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_' || *b >= 0x80))
+                    .unwrap_or(rest.len());
+                let word = &rest[..len];
+                let is_member = i > 0 && matches!(bytes[i - 1], b'$' | b'>' | b':' | b'\\');
+                if is_member {
+                    return ScanStep::Skip(len);
+                } else if word.eq_ignore_ascii_case(b"instanceof") {
+                    (Tier::Tight, len)
+                } else if [&b"and"[..], b"or", b"xor"]
+                    .iter()
+                    .any(|operator| word.eq_ignore_ascii_case(operator))
+                {
+                    (Tier::Logical, len)
+                } else {
+                    return ScanStep::Skip(len);
+                }
+            }
+            _ => return ScanStep::Skip(1),
+        };
+        if loosest.get().is_none_or(|found| tier < found) {
+            loosest.set(Some(tier));
+        }
+        ScanStep::Skip(len)
+    });
+    if hands_on_operand.is_some() {
+        return None;
+    }
+    Some(match loosest.get()? {
+        Tier::Logical | Tier::Comparison | Tier::Tight => OperatorResult::Boolean,
+        Tier::Spaceship => OperatorResult::Spaceship,
+        Tier::Bitwise | Tier::Operands => OperatorResult::FromOperands,
     })
-    .is_some()
 }
 
 /// Whether `text` pipes a value into a callable with a top-level `|>`.
@@ -152,7 +234,44 @@ fn operand_is_single(operand: &str) -> bool {
 
 #[cfg(test)]
 mod cast_tests {
-    use super::resolve_cast_type;
+    use super::{OperatorResult, loosest_operator_result, resolve_cast_type};
+
+    #[test]
+    fn the_loosest_operator_decides_the_result() {
+        use OperatorResult::{Boolean, FromOperands, Spaceship};
+        for (text, expected) in [
+            ("$a . 'x' === $b", Some(Boolean)),
+            ("$a + 1 > 2", Some(Boolean)),
+            ("$a & 1 && $b", Some(Boolean)),
+            ("$a AND $b", Some(Boolean)),
+            ("$a instanceof Foo", Some(Boolean)),
+            ("!$a", Some(Boolean)),
+            ("!...", Some(Boolean)),
+            ("$a === 1 | 2", Some(FromOperands)),
+            ("!$a . 'x'", Some(FromOperands)),
+            ("$a->b - 1", Some(FromOperands)),
+            ("'' . ...", Some(FromOperands)),
+            ("$a << 2", Some(FromOperands)),
+            ("$a <=> $b", Some(Spaceship)),
+            ("$a > 1 ? 2 : 3", None),
+            ("$a ?? $b . 'x'", None),
+            ("$a = $b . 'x'", None),
+            ("$a |> trim(...)", None),
+            ("$a?->and->or", None),
+            ("Foo::or($a > 1)", None),
+            ("...", None),
+            ("<<<EOT\na > b\nEOT", None),
+        ] {
+            assert_eq!(loosest_operator_result(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_cast_applies_to_a_signed_or_cast_operand() {
+        assert_eq!(cast("(string) -$n").as_deref(), Some("string"));
+        assert_eq!(cast("(int) (string) $n").as_deref(), Some("int"));
+        assert_eq!(cast("(string) -$n + 1"), None);
+    }
 
     fn cast(text: &str) -> Option<String> {
         resolve_cast_type(text).map(|ty| ty.to_string())

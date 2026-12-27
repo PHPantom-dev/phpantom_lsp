@@ -196,6 +196,14 @@ impl Backend {
             return Some(ty);
         }
 
+        // Operators whose result is decided from their operands rather
+        // than from source-text shape alone (`$a . $b`, `$body ?: ''`).
+        // Checked before anything that reads the text as one term, which
+        // would take the whole expression for its first or last operand.
+        if let Some(ty) = resolve_operator_type(trimmed, ctx) {
+            return Some(ty);
+        }
+
         // When the expression contains a `->` chain (e.g.
         // `Country::DK->value`, `new Decimal($x)->toFixed(2)`),
         // skip the static-access and new-expression shortcuts —
@@ -264,15 +272,6 @@ impl Backend {
             && trimmed.contains("->")
             && let Some(ty) = resolve_chain_declared_return(trimmed, ctx)
         {
-            return Some(ty);
-        }
-
-        // Operators whose result is decided from their operands rather
-        // than from source-text shape alone (`$a . $b`, `$body ?: ''`).
-        // Checked before the general fallback because `SubjectExpr::parse`
-        // has no notion of these operators and would otherwise misread the
-        // whole expression as a single bare variable or class name.
-        if let Some(ty) = resolve_operator_type(trimmed, ctx) {
             return Some(ty);
         }
 

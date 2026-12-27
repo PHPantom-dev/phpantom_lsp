@@ -324,7 +324,7 @@ fn bool_cast_type(operand: &[ResolvedType]) -> PhpType {
 /// The type unary `-` (`negated`) or `+` produces: the operand's numeric
 /// type with the sign applied, or `int|float` when the operand is not
 /// known to be numeric.
-fn signed_numeric_type(operand: &[ResolvedType], negated: bool) -> PhpType {
+pub(crate) fn signed_numeric_type(operand: &[ResolvedType], negated: bool) -> PhpType {
     (!operand.is_empty())
         .then(|| ResolvedType::types_joined(operand))
         .and_then(|ty| apply_numeric_sign(&ty, negated))

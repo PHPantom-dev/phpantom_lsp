@@ -11,7 +11,8 @@ use crate::type_engine::resolver::ResolutionCtx;
 use crate::types::*;
 
 use super::operands::{
-    contains_top_level_concat, join_operand_types, split_top_level_coalesce, split_top_level_elvis,
+    OperatorResult, join_operand_types, loosest_operator_result, split_top_level_coalesce,
+    split_top_level_elvis,
 };
 
 /// `text` with a leading `self::`/`static::`/`parent::` replaced by the class
@@ -74,48 +75,44 @@ pub(super) fn resolve_hint_keywords(
 /// The type an operator expression produces, for the operators whose
 /// answer can be read from the source text without a full parse.
 ///
+/// A comparison or logical operator is a `bool` whatever its operands are.
 /// Concatenation (`$a . $b`) keeps its value when both operands are known
-/// scalars, otherwise it yields `string`. The elvis operator (`$body ?: ''`) yields the union of both sides —
-/// resolved recursively through [`Backend::resolve_arg_text_to_type`], the
-/// same way assigning the expression to a variable first would resolve
-/// through the AST-based `resolve_conditional_chain`.
+/// scalars, otherwise it yields `string`, and arithmetic follows the rules the
+/// AST resolver applies to its operands' types.  The elvis operator
+/// (`$body ?: ''`) yields the union of both sides, resolved recursively
+/// through [`Backend::resolve_arg_text_to_type`], the same way assigning the
+/// expression to a variable first would resolve through the AST-based
+/// `resolve_conditional_chain`.
 ///
-/// A full three-part ternary (`$a ? $b : $c`) is left unanswered here, and
-/// so is arithmetic (`+`, `-`, `*`, …) unless every operand resolves to an
-/// integer and no operator can turn the result into a float: arithmetic's
-/// result otherwise depends on whether its operands are int or float (and
-/// `+` alone can mean array union).
+/// A full three-part ternary (`$a ? $b : $c`) is left unanswered here.
 pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
     text: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    if contains_top_level_concat(text) {
-        return Some(
-            crate::type_engine::type_ops::const_fold::fold_string_concatenation(text, &|term| {
-                Backend::resolve_arg_text_to_type(term, ctx)
-            })
-            .unwrap_or_else(PhpType::string),
-        );
-    }
-    // A bitwise or integer expression over constants is the value PHP
-    // computes for it (`JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR` is one mask,
-    // not two flags).
-    // Only an expression that actually has an operator folds: a single term
-    // would ask this very resolver about the same text again.
-    if crate::type_engine::type_ops::const_fold::has_top_level_int_operator(text) {
-        let resolve = |term: &str| Backend::resolve_arg_text_to_type(term, ctx);
-        if let Some(value) =
-            crate::type_engine::type_ops::const_fold::fold_int_expression(text, &resolve)
-        {
-            return Some(PhpType::literal_int(value.to_string()));
+    use crate::type_engine::type_ops::const_fold;
+
+    let text = const_fold::strip_wrapping_parens(text);
+    let resolve = |term: &str| Backend::resolve_arg_text_to_type(term, ctx);
+    match loosest_operator_result(text) {
+        Some(OperatorResult::Boolean) => return Some(PhpType::bool()),
+        Some(OperatorResult::Spaceship) => return Some(PhpType::int_range("-1", "1")),
+        Some(OperatorResult::FromOperands) => {
+            if let Some(ty) = const_fold::fold_string_concatenation(text, &resolve) {
+                return Some(ty);
+            }
+            // A bitwise or integer expression over constants is the value PHP
+            // computes for it (`JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR` is
+            // one mask, not two flags).
+            // Only an expression that actually has an operator folds: a single
+            // term would ask this very resolver about the same text again.
+            if const_fold::has_top_level_int_operator(text)
+                && let Some(value) = const_fold::fold_int_expression(text, &resolve)
+            {
+                return Some(PhpType::literal_int(value.to_string()));
+            }
+            return const_fold::arithmetic_expression_type(text, &resolve);
         }
-        // An expression over integers whose values are unknown (`$n - 1`)
-        // is still an `int`, as long as no operator can turn it into a float.
-        if let Some(ty) =
-            crate::type_engine::type_ops::const_fold::int_expression_type(text, &resolve)
-        {
-            return Some(ty);
-        }
+        None => {}
     }
     // `??` binds looser than `?:`, so it is split first: the left operand of
     // `$a ?? $b ?: $c` is `$a` and the right is the whole ternary.  The

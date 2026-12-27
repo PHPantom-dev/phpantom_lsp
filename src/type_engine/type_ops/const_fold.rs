@@ -166,67 +166,55 @@ fn truncated_float_literal(text: &str) -> Option<i64> {
     (value.is_finite() && value.abs() < 9_223_372_036_854_775_808.0).then(|| value.trunc() as i64)
 }
 
-/// The integer type of the operator expression `text`, when no single value
-/// is known for it: `$n - 1` is an `int`, and `count($items) + 1` is an
-/// `int<1, max>`.
+/// The type of the arithmetic or bitwise expression `text`, when no single
+/// value is known for it: `$n - 1` is an `int`, `count($items) + 1` an
+/// `int<1, max>`, and `$n * 1.5` a `float`.
 ///
-/// Every term has to resolve to an integer type and every operator has to
-/// keep one: the bitwise operators, `+`, `-`, `*` and `%` do, while a `/`
-/// is a float unless it comes out even, which only the values can decide.
 /// The operands are combined by the same rules the AST resolver applies to
-/// the expression, so the range an argument carries does not depend on
-/// which of the two read it. Callers check [`has_top_level_int_operator`]
-/// first: a single term would ask the resolver about the same text again.
-pub(crate) fn int_expression_type(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
+/// the expression, so the type an argument carries does not depend on which
+/// of the two read it. `None` when `text` has no such operator (`**`
+/// included, which this does not split at) or lacks an operand.
+pub(crate) fn arithmetic_expression_type(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
     use crate::type_engine::variable::rhs_resolution::{
-        ArithmeticOpKind, bitwise_result_type, infer_arithmetic_result_type,
-        infer_modulo_result_type,
+        ArithmeticOpKind, bitwise_not_result_type, bitwise_result_type, infer_addition_result_type,
+        infer_arithmetic_result_type, infer_modulo_result_type, signed_numeric_type,
     };
 
     let text = strip_wrapping_parens(text.trim());
-    let (index, op_len, op) = match split_point(text) {
-        Some((_, _, IntOp::Div)) => return None,
-        Some(split) => split,
-        None => return int_term_type(text, resolve),
+    let operand = |text: &str| arithmetic_operand_types(text, resolve);
+    let Some((index, op_len, op)) = split_point(text) else {
+        let (sign, rest) = (text.get(..1)?, text.get(1..)?);
+        return match sign {
+            "~" => Some(bitwise_not_result_type(&operand(rest)?)),
+            "-" | "+" => Some(signed_numeric_type(&operand(rest)?, sign == "-")),
+            _ => None,
+        };
     };
-    let lhs = [ResolvedType::from_type_string(int_expression_type(
-        &text[..index],
-        resolve,
-    )?)];
-    let rhs = [ResolvedType::from_type_string(int_expression_type(
-        &text[index + op_len..],
-        resolve,
-    )?)];
+    let lhs = operand(&text[..index])?;
+    let rhs = operand(&text[index + op_len..])?;
     Some(match op {
         IntOp::Bitwise(op) => bitwise_result_type(op, &lhs, &rhs),
-        IntOp::Add => infer_arithmetic_result_type(&lhs, &rhs, ArithmeticOpKind::Addition),
+        IntOp::Add => infer_addition_result_type(&lhs, &rhs),
         IntOp::Sub => infer_arithmetic_result_type(&lhs, &rhs, ArithmeticOpKind::Subtraction),
         IntOp::Mul => infer_arithmetic_result_type(&lhs, &rhs, ArithmeticOpKind::Multiplication),
+        IntOp::Div => infer_arithmetic_result_type(&lhs, &rhs, ArithmeticOpKind::Division),
         IntOp::Mod => infer_modulo_result_type(&lhs, &rhs),
-        IntOp::Div => return None,
     })
 }
 
-/// The integer type of a single operand: an integer literal, a unary
-/// operator applied to one, or anything the shared resolver types as `int`.
-fn int_term_type(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
-    if text.is_empty() {
+/// The type of one operand of an arithmetic operator, empty when nothing
+/// types it, and `None` when there is no operand.
+fn arithmetic_operand_types(text: &str, resolve: TextResolver<'_>) -> Option<Vec<ResolvedType>> {
+    let text = strip_wrapping_parens(text.trim());
+    // The second `+` of `$n++` reads as a sign with no operand.
+    if text.trim_start_matches(['+', '-']).is_empty() {
         return None;
     }
-    if let Some(rest) = text.strip_prefix('+') {
-        return int_expression_type(rest, resolve);
-    }
-    if let Some(rest) = text.strip_prefix(['~', '-']) {
-        // A negated operand keeps no range here; it is still an int.
-        int_expression_type(rest, resolve)?;
-        return Some(fold_term(text, resolve).map_or_else(PhpType::int, |value| {
-            PhpType::literal_int(value.to_string())
-        }));
-    }
-    if let Some(value) = parse_php_int_literal(text) {
-        return Some(PhpType::literal_int(value.to_string()));
-    }
-    resolve(text).filter(|ty| ty.is_subtype_of(&PhpType::int()))
+    let ty = parse_php_int_literal(text)
+        .map(|value| PhpType::literal_int(value.to_string()))
+        .or_else(|| arithmetic_expression_type(text, resolve))
+        .or_else(|| resolve(text));
+    Some(ty.map(ResolvedType::from_type_string).into_iter().collect())
 }
 
 /// Whether `text` has a bitwise or integer arithmetic operator outside any
@@ -331,7 +319,7 @@ fn fold_term(text: &str, resolve: TextResolver<'_>) -> Option<i64> {
 }
 
 /// `text` without a pair of parentheses wrapping the whole of it.
-fn strip_wrapping_parens(text: &str) -> &str {
+pub(crate) fn strip_wrapping_parens(text: &str) -> &str {
     let mut text = text;
     // `(a) | (b)` also starts with `(` and ends with `)`, but the two
     // pairs are not one wrapper: the first `(` closes before the end.
@@ -752,28 +740,45 @@ mod tests {
 
     #[test]
     fn arithmetic_over_integers_is_an_integer_whatever_their_values() {
-        let int = |text: &str| int_expression_type(text, &resolve).is_some();
-        assert!(int("$flags - 1"));
-        assert!(int("($flags + 1) * 2"));
-        assert!(int("$flags % 7 | JSON_PRETTY_PRINT"));
-        assert!(int("-$flags << 2"));
-        assert!(int("2 + 3"));
+        for text in [
+            "$flags - 1",
+            "($flags + 1) * 2",
+            "$flags % 7 | JSON_PRETTY_PRINT",
+            "-$flags << 2",
+            "-$flags",
+            "2 + 3",
+        ] {
+            let ty = arithmetic_expression_type(text, &resolve);
+            assert!(
+                ty.is_some_and(|ty| ty.is_subtype_of(&PhpType::int())),
+                "{text}"
+            );
+        }
     }
 
     #[test]
     fn arithmetic_that_may_not_be_an_integer_is_not_one() {
-        let int = |text: &str| int_expression_type(text, &resolve).is_some();
-        assert!(!int("$flags / 2"));
-        assert!(!int("$flags - 1 / 2"));
-        assert!(!int("$flags ** 2"));
-        assert!(!int("$flags - UNKNOWN_FLAG"));
-        assert!(!int("Foo::NS . 1"));
-        assert!(!int("$flags - "));
+        for text in ["$flags / 2", "$flags - 1 / 2", "$flags - UNKNOWN_FLAG"] {
+            let ty = arithmetic_expression_type(text, &resolve);
+            assert!(
+                ty.is_some_and(|ty| !ty.is_subtype_of(&PhpType::int())),
+                "{text}"
+            );
+        }
+        for text in [
+            "$flags ** 2",
+            "Foo::NS . 1",
+            "$flags - ",
+            "$flags++",
+            "$flags",
+        ] {
+            assert_eq!(arithmetic_expression_type(text, &resolve), None, "{text}");
+        }
     }
 
     #[test]
     fn arithmetic_over_integer_ranges_keeps_the_range() {
-        let ty = |text: &str| int_expression_type(text, &resolve).map(|ty| ty.to_string());
+        let ty = |text: &str| arithmetic_expression_type(text, &resolve).map(|ty| ty.to_string());
         assert_eq!(ty("count($items) + 1").as_deref(), Some("int<1, max>"));
         assert_eq!(ty("1 + count($items) * 2").as_deref(), Some("int<1, max>"));
         assert_eq!(ty("$flags - 1").as_deref(), Some("int"));

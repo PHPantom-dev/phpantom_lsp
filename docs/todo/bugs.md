@@ -29,7 +29,7 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1220. A trailing argument with no subject text reads as omitted
+### B1221. An argument written as a ternary or `??` is read as one of its branches
 
 **Impact: Low-Medium · Complexity: Low-Medium**
 
@@ -37,15 +37,14 @@ No outstanding items.
 /** @return ($b is null ? A : B) */
 function pick(string $a, ?string $b = null): A|B { /* ... */ }
 
-pick('a', 'x' . $y)->b(); // Method A::b() not found, should be fine
+pick('a', $flag ? $name : null)->a(); // Method B::a() not found, should be fine
+pick('a', $maybe ?? 'x')->c();        // reported on A|B, should be B alone
 ```
 
-The subject text of a member access writes `...` for an argument it cannot
-render (a concatenation, a cast, arithmetic), and `format_all_call_args`
-drops such placeholders from the end of the list. The parameter then takes
-its default and the condition picks the wrong branch. The placeholders have
-to survive, or better, the common operators have to be rendered so the
-argument's type is known.
+The subject text of a member access lowers a ternary to its first branch and
+a `??` to its left operand, which suits a receiver but not an argument. As
+an argument the text has to keep every operand, and the text resolver has to
+type a full ternary, which `resolve_operator_type` leaves unanswered.
 
 ## Standard-library return types
 

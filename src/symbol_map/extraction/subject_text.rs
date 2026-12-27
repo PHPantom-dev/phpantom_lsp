@@ -834,8 +834,9 @@ fn lower_method_call(
 /// - Template parameter inference needs closure/arrow-function signatures
 ///   (parameter types and return type) and constructor calls (`new Foo()`)
 ///
-/// When an argument cannot be represented, it is emitted as `...` so that
-/// positional indices remain correct for template binding resolution.
+/// When an argument cannot be represented, it is emitted as `...`, wherever
+/// it sits: the call did pass it, so its parameter must not read as left out
+/// and take its default.
 pub(super) fn format_all_call_args(args: &TokenSeparatedSequence<'_, Argument<'_>>) -> String {
     let mut parts = Vec::new();
     for arg in args.iter() {
@@ -857,14 +858,6 @@ pub(super) fn format_all_call_args(args: &TokenSeparatedSequence<'_, Argument<'_
         };
         parts.push(text);
     }
-    // Trim trailing `...` placeholders beyond the first argument so
-    // that multi-arg calls like `method(Foo::class, ...)` don't grow
-    // a long tail of placeholders, but a single unknown argument still
-    // produces `func(...)` rather than `func()` (which would look like
-    // a no-arg call and break conditional return-type resolution).
-    while parts.len() > 1 && parts.last().is_some_and(|p| p == "...") {
-        parts.pop();
-    }
     parts.join(", ")
 }
 
@@ -875,6 +868,17 @@ pub(super) fn format_all_call_args(args: &TokenSeparatedSequence<'_, Argument<'_
 /// bound keeps a pathological one from bloating the symbol map, at the
 /// cost of losing the binding for that call.
 const MAX_INLINE_CLOSURE_BODY: usize = 160;
+
+/// Longest operator expression kept verbatim in an argument's subject text.
+/// Past it only what the operator alone says of the result is kept.
+const MAX_OPERATOR_TEXT: usize = 160;
+
+/// The placeholder for an expression with no text.
+const ELIDED: &str = "...";
+
+/// The text of an expression known to be a string and nothing more: a
+/// concatenation with a placeholder, which types as `string`.
+const ELIDED_STRING: &str = "'' . ...";
 
 /// Format a single argument expression to text.
 ///
@@ -941,6 +945,13 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
                 None => format!("function({}){} {{ ... }}", params, ret),
             }
         }
+        // Parentheses around a whole argument say nothing.
+        Expression::Parenthesized(paren) => format_arg_expr(paren.expression),
+        Expression::Binary(binary) if !binary.operator.is_null_coalesce() => format_binary(binary),
+        Expression::UnaryPrefix(unary) => format_unary_prefix(unary),
+        // `$n++` is what `$n` held before the step.
+        Expression::UnaryPostfix(unary) => format_arg_expr(unary.operand),
+        Expression::CompositeString(string) => format_composite_string(string),
         // Any other expression — delegate to the general subject text
         // formatter.  Falls back to `...` when it can't be represented.
         _ => {
@@ -952,6 +963,132 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
             }
         }
     }
+}
+
+/// Format one operand of an operator, keeping the parentheses that group it.
+fn format_operand(expr: &Expression<'_>) -> String {
+    let text = match expr {
+        Expression::Parenthesized(paren) => match format_arg_expr(paren.expression) {
+            inner if inner == ELIDED => inner,
+            inner => format!("({inner})"),
+        },
+        _ => format_arg_expr(expr),
+    };
+    // A call of one unknown argument would make the whole expression end
+    // the way a first-class callable does.
+    if text.ends_with("(...)") {
+        ELIDED.to_string()
+    } else {
+        text
+    }
+}
+
+/// Format a binary operator expression as it is written.
+///
+/// The left operands of a chain are walked in a loop, since generated code
+/// concatenates long enough to exhaust the stack.
+fn format_binary(binary: &Binary<'_>) -> String {
+    let mut links = vec![(&binary.operator, binary.rhs)];
+    let mut first = binary.lhs;
+    while let Expression::Binary(inner) = first
+        && !inner.operator.is_null_coalesce()
+    {
+        links.push((&inner.operator, inner.rhs));
+        first = inner.lhs;
+    }
+
+    let mut text = format_operand(first);
+    let mut elided = text == ELIDED;
+    for (operator, rhs) in links.into_iter().rev() {
+        if text.len() > MAX_OPERATOR_TEXT {
+            break;
+        }
+        let rhs = format_operand(rhs);
+        elided |= rhs == ELIDED;
+        text.push(' ');
+        text.push_str(bytes_to_str(operator.as_bytes()));
+        text.push(' ');
+        text.push_str(&rhs);
+    }
+
+    let operator = &binary.operator;
+    if text.len() > MAX_OPERATOR_TEXT {
+        return if operator.is_concatenation() {
+            ELIDED_STRING.to_string()
+        } else {
+            ELIDED.to_string()
+        };
+    }
+    // What arithmetic gives depends on its operands, where the other
+    // operators name their own result.
+    let reads_operands = operator.is_arithmetic() || operator.is_bitwise();
+    if matches!(operator, BinaryOperator::Exponentiation(_)) || (reads_operands && elided) {
+        return ELIDED.to_string();
+    }
+    text
+}
+
+/// Format a cast, a `!`, a `~` or a sign as it is written.
+fn format_unary_prefix(unary: &UnaryPrefix<'_>) -> String {
+    use UnaryPrefixOperator as Op;
+
+    let operator = bytes_to_str(unary.operator.as_bytes());
+    let operand = match &unary.operator {
+        // `@` leaves the value alone.
+        Op::ErrorControl(_) => return format_arg_expr(unary.operand),
+        Op::Reference(_)
+        | Op::PreIncrement(_)
+        | Op::PreDecrement(_)
+        | Op::UnsetCast(..)
+        | Op::VoidCast(..) => return ELIDED.to_string(),
+        _ => format_operand(unary.operand),
+    };
+    let is_string_cast = matches!(unary.operator, Op::StringCast(..) | Op::BinaryCast(..));
+    if operand.len() > MAX_OPERATOR_TEXT || operand == ELIDED {
+        return match &unary.operator {
+            Op::Not(_) => "!...".to_string(),
+            _ if is_string_cast => ELIDED_STRING.to_string(),
+            _ => ELIDED.to_string(),
+        };
+    }
+    // `- -$n` must not become the decrement `--$n`.
+    let separator = if unary.operator.is_cast() || operand.starts_with(operator) {
+        " "
+    } else {
+        ""
+    };
+    format!("{operator}{separator}{operand}")
+}
+
+/// Format an interpolated string as the concatenation it stands for:
+/// `"a-$b"` is `"a-" . $b`.
+fn format_composite_string(string: &CompositeString<'_>) -> String {
+    let parts = match string {
+        // `shell_exec()` may answer `null` or `false`.
+        CompositeString::ShellExecute(_) => return ELIDED.to_string(),
+        // A heredoc's text would need its quotes escaped.
+        CompositeString::Document(_) => return ELIDED_STRING.to_string(),
+        CompositeString::Interpolated(interpolated) => &interpolated.parts,
+    };
+    let mut text = String::new();
+    for part in parts.iter() {
+        let part = match part {
+            StringPart::Literal(literal) => format!("\"{}\"", bytes_to_str(literal.raw)),
+            StringPart::Expression(expr) => format_operand(expr),
+            StringPart::BracedExpression(braced) => format_operand(braced.expression),
+        };
+        if text.is_empty() && !part.starts_with('"') {
+            text.push_str("''");
+        }
+        if !text.is_empty() {
+            text.push_str(" . ");
+        }
+        text.push_str(&part);
+        if text.len() > MAX_OPERATOR_TEXT {
+            return ELIDED_STRING.to_string();
+        }
+    }
+    text
 }
 
 /// The arguments `new Foo(…)` passes, formatted as a call's are.

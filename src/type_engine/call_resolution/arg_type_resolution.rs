@@ -116,8 +116,12 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
     }
 
     fn is_spread(&self, index: usize) -> bool {
-        self.arg_text(index)
-            .is_some_and(|arg| arg.trim_start().starts_with("..."))
+        // A bare `...` is one argument the subject text has no text for.
+        self.arg_text(index).is_some_and(|arg| {
+            arg.trim()
+                .strip_prefix("...")
+                .is_some_and(|a| !a.is_empty())
+        })
     }
 
     fn is_named(&self, index: usize) -> bool {

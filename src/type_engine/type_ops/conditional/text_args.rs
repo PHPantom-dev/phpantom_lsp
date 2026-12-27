@@ -471,7 +471,7 @@ impl TextArgs<'_> {
                 .map(|arg| arg.trim())
                 .filter(|arg| !arg.is_empty())
             {
-                if arg.starts_with("...") {
+                if arg.starts_with("...") && arg != ELIDED_ARG {
                     spread = true;
                 } else {
                     count += 1;

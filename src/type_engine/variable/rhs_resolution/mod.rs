@@ -98,7 +98,8 @@ pub(crate) use scalar_fold::{
 };
 
 pub(crate) use arithmetic::{
-    ArithmeticOpKind, bitwise_result_type, infer_arithmetic_result_type, infer_modulo_result_type,
+    ArithmeticOpKind, bitwise_result_type, infer_addition_result_type,
+    infer_arithmetic_result_type, infer_modulo_result_type,
 };
 use arithmetic::{combine_with_lhs, combines_operand_types, resolve_binary_result_type};
 use array_access::resolve_rhs_array_access;
@@ -122,7 +123,7 @@ pub(crate) use literal_text::{
 pub(crate) use scope_reads::resolve_var_types;
 pub(crate) use unary_prefix::{
     CastKind, array_cast_type, bitwise_not_result_type, cast_result_type, object_cast_type,
-    unary_prefix_result_type,
+    signed_numeric_type, unary_prefix_result_type,
 };
 
 pub(crate) use array_access::{

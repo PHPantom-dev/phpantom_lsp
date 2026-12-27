@@ -6699,6 +6699,47 @@ function test(array $list): void {
     assert_eq!(lines, [13, 14]);
 }
 
+/// An operator expression in the last argument is still an argument: the
+/// condition is decided by its type, not by the parameter's default.
+#[test]
+fn an_operator_expression_decides_the_receiver_of_a_member_access() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+class A { public function a(): void {} }
+class B { public function b(): void {} }
+
+/** @return ($b is null ? A : B) */
+function pick(string $a, ?string $b = null): A|B {}
+/** @return ($b is int ? A : B) */
+function kind(string $a, mixed $b = 1): A|B {}
+
+function test(string $s, int $n, float $f, bool $q): void {
+    pick('a')->a();
+    pick('a', 'x' . $s)->b();
+    pick('a', (string) $n)->b();
+    pick('a', "x$s")->b();
+    pick('a', match (true) { default => 'x' })->b();
+    kind('a', -1)->a();
+    kind('a', ($n + 1) * 2)->a();
+    kind('a', (int) $s)->a();
+    kind('a', $n <=> 2)->a();
+    kind('a', $f * 2)->b();
+    kind('a', !$q)->b();
+    kind('a', $n > 1 && $q)->b();
+    kind('a', $s . 'x' === 'yx')->b();
+    kind('a', 'x' . match (true) { default => 'x' })->b();
+    kind('a', "$s")->b();
+    kind('a', $s . 'x')->a();
+    pick('a', $s . 'x')->a();
+}
+"#;
+    let lines: Vec<u32> = unknown_member_diagnostics(&backend, "file:///test.php", php)
+        .iter()
+        .map(|diag| diag.range.start.line)
+        .collect();
+    assert_eq!(lines, [25, 26]);
+}
+
 /// A `class-string<T>` parameter with a class name for its default states the
 /// return type of the argument-less call, and the conditional such a
 /// signature reads as answers `mixed` for that call. The default is the more

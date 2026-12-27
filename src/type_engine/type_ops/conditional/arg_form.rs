@@ -11,8 +11,7 @@ use crate::php_type::{LiteralValue, PhpType, TypeKind};
 
 /// Checks whether the argument text is a quoted string literal.
 fn arg_is_string_literal(arg: &str) -> bool {
-    let t = arg.trim();
-    (t.starts_with('\'') && t.ends_with('\'')) || (t.starts_with('"') && t.ends_with('"'))
+    crate::text_scan::is_whole_string_literal(arg.trim())
 }
 
 /// Checks whether the argument text is an integer literal, in any of the
@@ -83,7 +82,15 @@ fn classify_arg_form(arg: &str) -> ArgForm {
     if keyword.eq_ignore_ascii_case("null") {
         return ArgForm::Null;
     }
-    if t.starts_with('[') || t.to_ascii_lowercase().starts_with("array(") {
+    let opens_array = match t.get(..6) {
+        _ if t.starts_with('[') => Some((0, b'[', b']')),
+        Some(head) if head.eq_ignore_ascii_case("array(") => Some((5, b'(', b')')),
+        _ => None,
+    };
+    // `[1] === $x` starts with an array and is none.
+    if let Some((open, opener, closer)) = opens_array
+        && crate::text_scan::find_matching_forward(t, open, opener, closer) == Some(t.len() - 1)
+    {
         return ArgForm::ArrayLit;
     }
     if is_closure_literal(t) {
