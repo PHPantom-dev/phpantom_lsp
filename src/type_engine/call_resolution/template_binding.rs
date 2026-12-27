@@ -1081,29 +1081,11 @@ fn spread_arg_type(
 }
 
 /// The value of the entry unpacking `shape` hands the parameter named
-/// `param_name`, `offset` places past where the shape lands: its
-/// `offset`-th integer-keyed entry, or else the one keyed by the parameter's
-/// name.  An unsealed shape hands a parameter past its listed entries a
-/// value of its tail.
+/// `param_name`, `offset` places past where the shape lands.  An unsealed
+/// shape hands a parameter past its listed entries a value of its tail.
 fn shape_entry_for_param(shape: &PhpType, offset: usize, param_name: &str) -> Option<PhpType> {
     let parts = shape.shape_parts()?;
-    let positional = parts
-        .entries
-        .iter()
-        .filter(|entry| {
-            entry
-                .key
-                .as_deref()
-                .is_none_or(|key| crate::php_type::canonical_int_key(key).is_some())
-        })
-        .nth(offset);
-    let named = || {
-        parts
-            .entries
-            .iter()
-            .find(|entry| entry.key.as_deref() == Some(param_name))
-    };
-    match positional.or_else(named) {
+    match parts.unpacked_entry(offset, param_name) {
         Some(entry) => Some(entry.value_type.clone()),
         None => parts.tail.map(|(_, value)| value.clone()),
     }

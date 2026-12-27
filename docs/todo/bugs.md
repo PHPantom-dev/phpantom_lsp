@@ -29,22 +29,23 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1218. A spread literal array does not reach a conditional return type
+### B1220. A trailing argument with no subject text reads as omitted
 
 **Impact: Low-Medium · Complexity: Low-Medium**
 
 ```php
-/** @return ($b is null ? null : string) */
-function second(?string $a = null, ?string $b = null, ?string $key = null): ?string { return $b; }
+/** @return ($b is null ? A : B) */
+function pick(string $a, ?string $b = null): A|B { /* ... */ }
 
-second(...['x', 'y']);             // null, should be string
-second(...['x', 'y'], key: 'w');   // null, should be string
+pick('a', 'x' . $y)->b(); // Method A::b() not found, should be fine
 ```
 
-`$b` is taken as omitted, so the condition tests its default. The entries
-of a spread array whose shape is known should be matched to the parameters
-in order, string keys by name, and a spread of unknown length should leave
-the condition undecided. Marked in `tests/phpstan_nsrt/bug-15778.php`.
+The subject text of a member access writes `...` for an argument it cannot
+render (a concatenation, a cast, arithmetic), and `format_all_call_args`
+drops such placeholders from the end of the list. The parameter then takes
+its default and the condition picks the wrong branch. The placeholders have
+to survive, or better, the common operators have to be rendered so the
+argument's type is known.
 
 ## Standard-library return types
 

@@ -25,7 +25,13 @@ fn arg_is_int_literal(arg: &str) -> bool {
 fn arg_is_float_literal(arg: &str) -> bool {
     let t = arg.trim();
     let t = t.strip_prefix('-').unwrap_or(t);
-    t.contains('.') && t.chars().all(|c| c.is_ascii_digit() || c == '.')
+    t.split_once('.').is_some_and(|(whole, fraction)| {
+        whole.len() + fraction.len() > 0
+            && whole
+                .bytes()
+                .chain(fraction.bytes())
+                .all(|b| b.is_ascii_digit())
+    })
 }
 
 /// The syntactic form of an argument's source text, as far as it can be

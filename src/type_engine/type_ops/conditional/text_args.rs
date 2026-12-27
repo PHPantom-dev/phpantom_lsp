@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{ConditionalType, PhpType, TypeKind, UndecidedReading};
+use crate::php_type::{ConditionalType, PhpType, ShapeParts, TypeKind, UndecidedReading};
 use crate::text_scan::split_top_level_commas;
 use crate::types::ParameterInfo;
 
@@ -78,7 +78,111 @@ struct TextArgs<'a> {
     subs: Option<&'a HashMap<String, PhpType>>,
 }
 
+/// What subject text writes for an argument it has no text for: one that
+/// was passed, and is not the literal `null`.
+const ELIDED_ARG: &str = "...";
+
+/// What the arrays a call unpacks (`...$args`) hand one parameter.
+enum SpreadArg {
+    /// A value of this type.
+    Value(PhpType),
+    /// Something the arrays do not say enough about to type.
+    Unknown,
+    /// Nothing, so the parameter takes its default.
+    Omitted,
+}
+
 impl TextArgs<'_> {
+    /// What the call's unpacked arguments hand the parameter at
+    /// `param_idx`, whose own argument text is `slot`. `None` when they do
+    /// not reach it: they come after it, or a named argument fills it.
+    fn spread_arg(&self, param_idx: usize, args: &[&str], slot: Option<&str>) -> Option<SpreadArg> {
+        if slot.is_some_and(|text| text == ELIDED_ARG || !text.starts_with("...")) {
+            return None;
+        }
+        let (first, spreads) = crate::call_args::text_arg_spreads(args)?;
+        let offset = param_idx.checked_sub(first)?;
+        let param = self.params.get(param_idx)?;
+        if let Some((idx, ty)) = self.narrowed
+            && idx == param_idx
+        {
+            return Some(SpreadArg::Value(ty.clone()));
+        }
+        Some(
+            self.read_spreads(param, offset, &spreads)
+                .unwrap_or(SpreadArg::Unknown),
+        )
+    }
+
+    /// Match the entries of the unpacked arrays `spreads` to `param`, which
+    /// sits `offset` places past the parameter the first of them lands on.
+    /// `None` when an array cannot be read.
+    fn read_spreads(
+        &self,
+        param: &ParameterInfo,
+        mut offset: usize,
+        spreads: &[&str],
+    ) -> Option<SpreadArg> {
+        let resolver = self.tpl.arg_type_resolver?;
+        let (last, before) = spreads.split_last()?;
+        // A variadic parameter also collects the string keys that name no
+        // other parameter, which positions say nothing about.
+        let readable = |shape: &ShapeParts<'_>| {
+            shape.tail.is_none()
+                && !(param.is_variadic && shape.positional_entries().count() < shape.entries.len())
+        };
+        // How many entries each array holds decides where the next begins.
+        for spread in before {
+            let array = resolver(spread)?;
+            let shape = array.shape_parts().filter(|shape| {
+                readable(shape) && shape.entries.iter().all(|entry| !entry.optional)
+            })?;
+            if let Some(entry) = shape.unpacked_entry(offset, param.bare_name()) {
+                return Some(SpreadArg::Value(entry.value_type.clone()));
+            }
+            offset -= shape.positional_entries().count();
+        }
+
+        let array = resolver(last)?;
+        let mut values = Vec::new();
+        let mut may_omit = false;
+        for member in array.union_members() {
+            match member.shape_parts().filter(readable) {
+                Some(shape) => {
+                    // An optional entry left out moves the ones after it
+                    // forward, so which of them lands here is not known.
+                    if shape
+                        .positional_entries()
+                        .take(offset)
+                        .any(|entry| entry.optional)
+                    {
+                        return None;
+                    }
+                    let entry = shape.unpacked_entry(offset, param.bare_name());
+                    may_omit |= entry.is_none_or(|entry| entry.optional);
+                    values.extend(entry.map(|entry| entry.value_type.clone()));
+                }
+                None => {
+                    values.push(member.iterable_element_type()?);
+                    may_omit = true;
+                }
+            }
+        }
+        if values.is_empty() {
+            return Some(SpreadArg::Omitted);
+        }
+        // A call that leaves out a required parameter never returns.
+        if may_omit && !param.is_required {
+            let default = resolve_default_self_keyword(
+                param.default_value.as_deref()?,
+                self.class_ctx.declaring,
+            );
+            let resolve_default = self.tpl.default_type_resolver?;
+            values.push(resolve_default(&default, self.class_ctx.namespace)?);
+        }
+        Some(SpreadArg::Value(PhpType::union(values)))
+    }
+
     /// The resolved type of the argument `arg` bound to the parameter at
     /// `param_idx`, as narrowed by any enclosing condition on it.
     fn arg_type(&self, param_idx: usize, arg: &str) -> Option<PhpType> {
@@ -214,14 +318,7 @@ impl TextArgs<'_> {
         // binding `T` holds, which is read off that argument's type.
         if !target.starts_with('$')
             && target.contains('[')
-            && let Some(decided) = decide_template_offset_condition(
-                target,
-                &cond.condition,
-                params,
-                text_args,
-                tpl,
-                class_loader,
-            )
+            && let Some(decided) = self.template_offset_condition(target, &cond.condition)
         {
             return self.branch(cond, Some(decided ^ cond.negated));
         }
@@ -256,7 +353,23 @@ impl TextArgs<'_> {
         // to the parameter it targets rather than its ordinal slot.
         let args = split_top_level_commas(text_args);
         let bound_text = crate::call_args::bind_text_args_to_params(params, &args);
-        let arg_text_owned = bound_text.get(param_idx).cloned().flatten();
+        let mut arg_text_owned = bound_text.get(param_idx).cloned().flatten();
+        let mut spread_ty = None;
+        match self.spread_arg(param_idx, &args, arg_text_owned.as_deref()) {
+            // Whether a variadic parameter collects anything is all that is
+            // asked of it, which an argument unpacked into it answers.
+            Some(SpreadArg::Value(_) | SpreadArg::Unknown)
+                if is_variadic && arg_text_owned.is_some() => {}
+            Some(SpreadArg::Value(ty)) if target.starts_with('$') && !is_variadic => {
+                // The value has no text of its own, so it is judged by its
+                // type alone.
+                arg_text_owned = Some("...[]".to_string());
+                spread_ty = Some(ty);
+            }
+            Some(SpreadArg::Value(_) | SpreadArg::Unknown) => return self.undecided(cond),
+            Some(SpreadArg::Omitted) => arg_text_owned = None,
+            None => {}
+        }
         // An omitted argument takes the parameter's declared default at
         // runtime, so the condition is decided against that default
         // rather than being left undecidable. The default's own
@@ -279,6 +392,10 @@ impl TextArgs<'_> {
                 .is_some()
                 .then_some(param_idx)
                 .or(self.defaulted),
+            narrowed: spread_ty
+                .as_ref()
+                .map(|ty| (param_idx, ty))
+                .or(self.narrowed),
             ..*self
         };
 
@@ -434,6 +551,7 @@ impl TextArgs<'_> {
             (Some(passed), _) => Some(!passed),
             (None, None) => Some(true),
             (None, Some(text)) if text.trim().is_empty() => Some(true),
+            (None, Some(ELIDED_ARG)) => Some(false),
             (None, Some(text)) => condition_result_from_text(condition, text).or_else(|| {
                 let arg_ty = self.arg_type(param_idx, text);
                 let decided = arg_ty
@@ -704,18 +822,26 @@ impl TextArgs<'_> {
             let param_idx = self.params.iter().position(|p| p.name == target)?;
             let args = split_top_level_commas(self.text_args);
             let bound_text = crate::call_args::bind_text_args_to_params(self.params, &args);
-            let arg = bound_text.get(param_idx).cloned().flatten()?;
-            // A literal argument is its own value, which its text says
-            // more exactly than its resolved type.
-            if let Some(holds) = condition_result_from_text(&condition, &arg) {
-                let taken = if holds ^ cond.negated {
-                    &cond.then_type
-                } else {
-                    &cond.else_type
-                };
-                return Some(self.resolve(taken).map(|ty| ty.substitute(&named_subs)));
+            let slot = bound_text.get(param_idx).cloned().flatten();
+            match self.spread_arg(param_idx, &args, slot.as_deref()) {
+                Some(SpreadArg::Value(ty)) => (ty, None),
+                Some(SpreadArg::Unknown) => return Some(self.undecided(cond)),
+                Some(SpreadArg::Omitted) => return None,
+                None => {
+                    let arg = slot?;
+                    // A literal argument is its own value, which its text
+                    // says more exactly than its resolved type.
+                    if let Some(holds) = condition_result_from_text(&condition, &arg) {
+                        let taken = if holds ^ cond.negated {
+                            &cond.then_type
+                        } else {
+                            &cond.else_type
+                        };
+                        return Some(self.resolve(taken).map(|ty| ty.substitute(&named_subs)));
+                    }
+                    (self.arg_type(param_idx, &arg)?, None)
+                }
             }
-            (self.arg_type(param_idx, &arg)?, None)
         };
         let members: Vec<PhpType> = match subject.kind() {
             TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
@@ -775,6 +901,54 @@ impl TextArgs<'_> {
             }),
             (true, true) => return None,
         })
+    }
+
+    /// Decide a condition whose subject is an offset of a template parameter
+    /// (`T[0] is string`), or `None` when it cannot be decided.
+    ///
+    /// Only a template bound directly by one argument (`@param T $bar`) is
+    /// read: that argument's type is what `T` stands for, and the offset is
+    /// evaluated on it.  An array literal argument contributes its own
+    /// shape, which is the one thing an offset can be read from.
+    fn template_offset_condition(&self, subject: &str, condition: &PhpType) -> Option<bool> {
+        let parsed = PhpType::try_parse(subject)?;
+        let TypeKind::IndexAccess(base, index) = parsed.kind() else {
+            return None;
+        };
+        let TypeKind::Named(tpl_name) = base.kind() else {
+            return None;
+        };
+        let resolver = self.tpl.arg_type_resolver?;
+        let param_name = self
+            .tpl
+            .bindings
+            .iter()
+            .find(|(template, _)| template == tpl_name)
+            .map(|(_, param)| param)?;
+        let param_idx = self.params.iter().position(|p| p.name == *param_name)?;
+        let binds_directly = self.params[param_idx]
+            .type_hint
+            .as_ref()
+            .is_some_and(|hint| hint.unwrap_nullable().is_named(tpl_name));
+        if !binds_directly {
+            return None;
+        }
+        let args = split_top_level_commas(self.text_args);
+        let bound = crate::call_args::bind_text_args_to_params(self.params, &args);
+        let slot = bound.get(param_idx)?.as_deref();
+        let arg_ty = match self.spread_arg(param_idx, &args, slot) {
+            Some(SpreadArg::Value(ty)) => ty,
+            Some(SpreadArg::Unknown | SpreadArg::Omitted) => return None,
+            None => {
+                crate::type_engine::call_resolution::array_literal_shape_type_with(slot?, resolver)
+                    .or_else(|| resolver(slot?))?
+            }
+        };
+        let subject_ty = crate::php_type::evaluate_index_access(&arg_ty, index);
+        if matches!(subject_ty.kind(), TypeKind::IndexAccess(..)) {
+            return None;
+        }
+        type_condition_result(&subject_ty, condition, self.class_loader)
     }
 
     /// Decide a class-constant condition (e.g. `$mode is
@@ -1117,55 +1291,6 @@ fn condition_constants_as_values(
         Ok([single]) => single,
         Err(values) => PhpType::union(values),
     })
-}
-
-/// Decide a condition whose subject is an offset of a template parameter
-/// (`T[0] is string`), or `None` when it cannot be decided.
-///
-/// Only a template bound directly by one argument (`@param T $bar`) is read:
-/// that argument's type is what `T` stands for, and the offset is evaluated
-/// on it.  An array literal argument contributes its own shape, which is
-/// the one thing an offset can be read from.
-fn decide_template_offset_condition(
-    subject: &str,
-    condition: &PhpType,
-    params: &[ParameterInfo],
-    text_args: &str,
-    tpl: &TemplateContext<'_>,
-    class_loader: &ResolvedClassLoader<'_>,
-) -> Option<bool> {
-    let parsed = PhpType::try_parse(subject)?;
-    let TypeKind::IndexAccess(base, index) = parsed.kind() else {
-        return None;
-    };
-    let TypeKind::Named(tpl_name) = base.kind() else {
-        return None;
-    };
-    let resolver = tpl.arg_type_resolver?;
-    let param_name = tpl
-        .bindings
-        .iter()
-        .find(|(template, _)| template == tpl_name)
-        .map(|(_, param)| param)?;
-    let param_idx = params.iter().position(|p| p.name == *param_name)?;
-    let binds_directly = params[param_idx]
-        .type_hint
-        .as_ref()
-        .is_some_and(|hint| hint.unwrap_nullable().is_named(tpl_name));
-    if !binds_directly {
-        return None;
-    }
-    let args = split_top_level_commas(text_args);
-    let bound = crate::call_args::bind_text_args_to_params(params, &args);
-    let arg_text = bound.get(param_idx)?.as_deref()?;
-    let arg_ty =
-        crate::type_engine::call_resolution::array_literal_shape_type_with(arg_text, resolver)
-            .or_else(|| resolver(arg_text))?;
-    let subject_ty = crate::php_type::evaluate_index_access(&arg_ty, index);
-    if matches!(subject_ty.kind(), TypeKind::IndexAccess(..)) {
-        return None;
-    }
-    type_condition_result(&subject_ty, condition, class_loader)
 }
 
 /// A single resolved class name, or a union of them when more than one

@@ -294,7 +294,8 @@ pub(crate) fn variadic_tail_text_args<'a>(
 ///
 /// PHP accepts no positional argument after an unpacked one, so every
 /// parameter from that position on that no named argument fills takes its
-/// value from one of these.
+/// value from one of these.  A bare `...` is no unpacked argument but the
+/// placeholder subject text has for one it cannot write.
 pub(crate) fn text_arg_spreads<'a>(text_args: &[&'a str]) -> Option<(usize, Vec<&'a str>)> {
     let mut position = 0usize;
     let mut spreads: Option<(usize, Vec<&'a str>)> = None;
@@ -303,7 +304,7 @@ pub(crate) fn text_arg_spreads<'a>(text_args: &[&'a str]) -> Option<(usize, Vec<
         if name.is_some() {
             continue;
         }
-        if let Some(spread) = value.strip_prefix("...") {
+        if let Some(spread) = value.strip_prefix("...").filter(|array| !array.is_empty()) {
             spreads
                 .get_or_insert_with(|| (position, Vec::new()))
                 .1

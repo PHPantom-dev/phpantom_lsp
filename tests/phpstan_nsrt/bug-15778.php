@@ -46,13 +46,13 @@ function doFoo(Foo $foo): void
 	assertType('string', label(locale: 'en', key: 'welcome'));
 	assertType('string', label(...['locale' => 'en'], key: 'welcome'));
 	assertType('string', label(...[], key: 'welcome'));
-	assertType('string', second(...['x', 'y'], key: 'welcome')); // SKIP: PHPantom gives `null`
+	assertType('string', second(...['x', 'y'], key: 'welcome'));
 	assertType('null', second(...['x'], key: 'welcome'));
 	assertType('array', array_slice(...[[1, 2, 3]], offset: 1));
 
 	assertType('string', $foo->label(...['locale' => 'en'], key: 'welcome'));
 	assertType('string', $foo->label(...[], key: 'welcome'));
-	assertType('string', $foo->second(...['x', 'y'], key: 'welcome')); // SKIP: PHPantom gives `null`
+	assertType('string', $foo->second(...['x', 'y'], key: 'welcome'));
 	assertType('string', Foo::staticLabel(...['locale' => 'en'], key: 'welcome'));
 	assertType('string', Foo::staticLabel(...[], key: 'welcome'));
 }

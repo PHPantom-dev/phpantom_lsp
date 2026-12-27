@@ -1580,3 +1580,109 @@ fn a_list_that_loses_an_entry_from_its_start_is_no_longer_a_list() {
 fn a_shape_against_a_generic_array_is_left_to_another_rule() {
     assert_eq!(shapes_meet("array{a: int}", "array<string, int>"), None);
 }
+
+/// Resolve `($b is null ? null : string)` for a call to `f($a = null, $b =
+/// null, ...$rest)`, where `$known`, `$maybe` and `$list` hold arrays.
+fn resolve_spread(condition: &str, text_args: &str) -> Option<String> {
+    let mut rest = param("$rest");
+    rest.is_variadic = true;
+    rest.is_required = false;
+    let params = [
+        param_with_default("$a", "null"),
+        param_with_default("$b", "null"),
+        rest,
+    ];
+    let resolver = |text: &str| {
+        Some(PhpType::parse(match text.trim() {
+            "null" => "null",
+            "[]" => "array{}",
+            "$one" => "array{'x'}",
+            "$known" => "array{'x', 'y'}",
+            "$three" => "array{'x', 'y', 'z'}",
+            "$named" => "array{b: 'y'}",
+            "$nullable" => "array{'x', null}",
+            "$optional" => "array{0: 'x', 1?: 'y'}",
+            "$either" => "array{'x', 'y'}|array{'x', 'z'}",
+            "$list" => "list<string>",
+            _ => return None,
+        }))
+    };
+    let default_resolver = |text: &str, _: Option<&str>| resolver(text);
+    let tpl = TemplateContext {
+        arg_type_resolver: Some(&resolver),
+        default_type_resolver: Some(&default_resolver),
+        ..TemplateContext::with_params(&[])
+    };
+    resolve_conditional_with_text_args_and_defaults(
+        &PhpType::parse(condition),
+        &params,
+        text_args,
+        None,
+        ConditionalClassContext::default(),
+        &|_| None,
+        &tpl,
+    )
+    .map(|ty| ty.to_string())
+}
+
+#[test]
+fn an_unpacked_shape_hands_each_parameter_its_entry() {
+    let on_b = |args: &str| resolve_spread("($b is null ? int : string)", args);
+    for args in [
+        "...$known",
+        "...$named",
+        "...$either",
+        "'x', ...$one",
+        "...$one, ...$one",
+        "...[], ...$known",
+        "...$one, b: 'y'",
+    ] {
+        assert_eq!(on_b(args).as_deref(), Some("string"), "{args}");
+    }
+    for args in ["...$one", "...[]", "...$nullable", "'x', ...[]"] {
+        assert_eq!(on_b(args).as_deref(), Some("int"), "{args}");
+    }
+    assert_eq!(
+        resolve_spread("($b is 'y' ? int : string)", "...$known").as_deref(),
+        Some("int")
+    );
+}
+
+#[test]
+fn an_unpacked_array_that_may_stop_short_leaves_the_condition_open() {
+    for args in [
+        "...$optional",
+        "...$list",
+        "...$unknown",
+        "...$list, ...$one",
+    ] {
+        assert_eq!(
+            resolve_spread("($b is null ? int : string)", args).as_deref(),
+            Some("int|string"),
+            "{args}"
+        );
+    }
+}
+
+/// Subject text writes `...` for an argument it has no text for, which says
+/// it was passed but nothing of its type.
+#[test]
+fn an_elided_argument_is_only_known_not_to_be_null() {
+    assert_eq!(
+        resolve_spread("($a is null ? int : string)", "...").as_deref(),
+        Some("string")
+    );
+    assert_eq!(
+        resolve_spread("($a is string ? int : string)", "...").as_deref(),
+        Some("int|string")
+    );
+}
+
+#[test]
+fn a_variadic_parameter_is_empty_only_when_the_unpacked_array_stops_short() {
+    let on_rest = |args: &str| resolve_spread("($rest is null ? int : string)", args);
+    assert_eq!(on_rest("...$known").as_deref(), Some("int"));
+    assert_eq!(on_rest("'x', 'y', ...[]").as_deref(), Some("int"));
+    assert_eq!(on_rest("'x', 'y', ...$list").as_deref(), Some("string"));
+    assert_eq!(on_rest("...$list").as_deref(), Some("int|string"));
+}

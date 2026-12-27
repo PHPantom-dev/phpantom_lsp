@@ -6670,6 +6670,35 @@ function test(int $id): void {
     );
 }
 
+/// The arguments of a call whose member is accessed keep their `...`, so an
+/// unpacked array is matched to the parameters rather than passed whole.
+#[test]
+fn an_unpacked_argument_decides_the_receiver_of_a_member_access() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+interface UrlGenerator {
+    public function current(): string;
+}
+
+/** @return ($path is null ? UrlGenerator : string) */
+function url(?string $path = null, mixed $parameters = []): UrlGenerator|string {}
+
+/** @param list<string> $list */
+function test(array $list): void {
+    url(...[])->current();
+    url(...['parameters' => []])->current();
+    url(...$list)->current();
+    url(...['/login'])->current();
+    url(...['path' => '/login'])->current();
+}
+"#;
+    let lines: Vec<u32> = unknown_member_diagnostics(&backend, "file:///test.php", php)
+        .iter()
+        .map(|diag| diag.range.start.line)
+        .collect();
+    assert_eq!(lines, [13, 14]);
+}
+
 /// A `class-string<T>` parameter with a class name for its default states the
 /// return type of the argument-less call, and the conditional such a
 /// signature reads as answers `mixed` for that call. The default is the more

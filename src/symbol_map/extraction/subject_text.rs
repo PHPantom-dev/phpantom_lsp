@@ -840,6 +840,14 @@ pub(super) fn format_all_call_args(args: &TokenSeparatedSequence<'_, Argument<'_
     let mut parts = Vec::new();
     for arg in args.iter() {
         let text = match arg {
+            Argument::Positional(pos) if pos.ellipsis.is_some() => {
+                match format_arg_expr(pos.value).as_str() {
+                    // An array of unknown contents, which the placeholder
+                    // for a single argument would not say.
+                    "..." => "...[...]".to_string(),
+                    array => format!("...{array}"),
+                }
+            }
             Argument::Positional(pos) => format_arg_expr(pos.value),
             Argument::Named(named) => format!(
                 "{}: {}",

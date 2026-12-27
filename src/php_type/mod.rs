@@ -905,6 +905,31 @@ pub(crate) struct ShapeParts<'a> {
     pub ordered: bool,
 }
 
+impl<'a> ShapeParts<'a> {
+    /// The listed entries unpacking the shape into a call passes by
+    /// position: the integer-keyed ones, whatever their keys.
+    pub(crate) fn positional_entries(&self) -> impl Iterator<Item = &'a ShapeEntry> + use<'a> {
+        self.entries.iter().filter(|entry| {
+            entry
+                .key
+                .as_deref()
+                .is_none_or(|key| canonical_int_key(key).is_some())
+        })
+    }
+
+    /// The listed entry unpacking the shape into a call hands the parameter
+    /// named `param_name`, `offset` places past where the shape lands: its
+    /// `offset`-th positional entry, or else the one keyed by the
+    /// parameter's name.
+    pub(crate) fn unpacked_entry(&self, offset: usize, param_name: &str) -> Option<&'a ShapeEntry> {
+        self.positional_entries().nth(offset).or_else(|| {
+            self.entries
+                .iter()
+                .find(|entry| entry.key.as_deref() == Some(param_name))
+        })
+    }
+}
+
 /// A single parameter in a callable type specification.
 ///
 /// Two parameters that differ only in [`name`](Self::name) are equal: the
