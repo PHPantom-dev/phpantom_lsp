@@ -14,6 +14,9 @@
 //! (`#[path = …] mod lexer;`), so it must depend on nothing but `std` and
 //! `memchr`.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
+
 use memchr::{memchr, memmem};
 
 /// All symbols discovered in a single PHP file by [`find_symbols`].
@@ -242,6 +245,12 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
     // name (see `read_wrapper_defines`).
     let mut define_wrappers: Vec<DefineWrapper> = Vec::new();
 
+    // The names already in `GlobalNames::imported` and `assigned`.  A long
+    // script can assign tens of thousands of variables, so searching those
+    // lists for each one would cost the square of its length.
+    let mut imported_globals: HashSet<Cow<'_, str>> = HashSet::new();
+    let mut assigned_globals: HashSet<Cow<'_, str>> = HashSet::new();
+
     let mut i = skip_inline_html(content, 0);
     while i < len {
         let b = content[i];
@@ -275,7 +284,12 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
             match keyword {
                 Keyword::Global => {
                     if GLOBALS {
-                        read_global_names(content, &mut i, &mut result.globals.imported);
+                        read_global_names(
+                            content,
+                            &mut i,
+                            &mut result.globals.imported,
+                            &mut imported_globals,
+                        );
                     }
                 }
 
@@ -520,11 +534,11 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
                     && is_assignment_at(content, i)
                 {
                     let name = String::from_utf8_lossy(&content[start - 1..i]);
-                    let globals = &mut result.globals;
-                    if (!in_body || globals.imported.iter().any(|seen| *seen == name))
-                        && !globals.assigned.iter().any(|seen| *seen == name)
+                    if (!in_body || imported_globals.contains(&name))
+                        && !assigned_globals.contains(&name)
                     {
-                        globals.assigned.push(name.into_owned());
+                        result.globals.assigned.push(name.to_string());
+                        assigned_globals.insert(name);
                     }
                 }
             }
@@ -1060,8 +1074,14 @@ fn is_assignment_at(content: &[u8], mut i: usize) -> bool {
 }
 
 /// Read the variables of a `global` statement, with `i` just past the
-/// keyword, into `names`, each once.  A variable variable names nothing.
-fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
+/// keyword, into `names`, each once: `seen` holds the ones already there.
+/// A variable variable names nothing.
+fn read_global_names<'c>(
+    content: &'c [u8],
+    i: &mut usize,
+    names: &mut Vec<String>,
+    seen: &mut HashSet<Cow<'c, str>>,
+) {
     loop {
         skip_trivia(content, i);
         if content.get(*i) != Some(&b'$') {
@@ -1075,8 +1095,9 @@ fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
         // PHP refuses to compile `global $this`, so it imports nothing.
         if *i > start && !content[start].is_ascii_digit() && &content[start..*i] != b"this" {
             let name = String::from_utf8_lossy(&content[start - 1..*i]);
-            if !names.iter().any(|seen| *seen == name) {
-                names.push(name.into_owned());
+            if !seen.contains(&name) {
+                names.push(name.to_string());
+                seen.insert(name);
             }
         }
         skip_trivia(content, i);

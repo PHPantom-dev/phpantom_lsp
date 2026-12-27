@@ -839,6 +839,15 @@ fn a_body_assigns_only_what_the_file_imports() {
 }
 
 #[test]
+fn a_global_named_again_is_listed_once() {
+    let globals = globals_of(
+        b"<?php\n$b = 1;\n$a = 2;\n$b = 3;\nfunction f() {\n    global $y, $x, $y;\n    $x = 1;\n    $a = 1;\n}\nfunction g() {\n    global $x;\n    $x = 2;\n}\n",
+    );
+    assert_eq!(globals.imported, vec!["$y", "$x"]);
+    assert_eq!(globals.assigned, vec!["$b", "$a", "$x"]);
+}
+
+#[test]
 fn a_file_of_top_level_code_alone_is_read() {
     let globals = globals_of(b"<?php\n$CFG = new stdClass();\n");
     assert_eq!(globals.assigned, vec!["$CFG"]);
