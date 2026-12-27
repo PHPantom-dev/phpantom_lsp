@@ -1027,6 +1027,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1203-a-built-in-method-newer-than-the-target-php-version-is-not-found-when-its-stub-has-no-since-tag" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1203. A built-in method newer than the target PHP version is "not found" when its stub has no <code>@since</code> tag
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1661,6 +1678,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1203-a-built-in-method-newer-than-the-target-php-version-is-not-found-when-its-stub-has-no-since-tag" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1203. A built-in method newer than the target PHP version is "not found" when its stub has no <code>@since</code> tag
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1737,7 +1771,25 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1203-a-built-in-method-newer-than-the-target-php-version-is-not-found-when-its-stub-has-no-since-tag">B1203. A built-in method newer than the target PHP version is "not found" when its stub has no <code>@since</code> tag<a class="headerlink" href="#b1203-a-built-in-method-newer-than-the-target-php-version-is-not-found-when-its-stub-has-no-since-tag" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">// PHP 8.0 project</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function f(mysqli_result $r, ReflectionClass $c): void {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $r-&gt;fetch_column(); // Method mysqli_result::fetch_column() not found</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    $c-&gt;isEnum();       // Method ReflectionClass::isEnum() not found</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
+</code></pre></div>
+<p>Both should report <code>requires_newer_php</code> ("requires PHP 8.1, the project
+targets PHP 8.0"), as methods with a <code>@since</code> tag do. These stubs state the
+version only as <code>#[PhpStormStubsElementAvailable('8.1')]</code>, and
+<code>introduced_after_target</code> (<code>src/parser/classes/methods.rs</code>) keeps a method
+only when the tag agrees, because the range alone also marks a changed
+signature. A method whose every declaration in the class starts after the
+target was introduced by the earliest of them, tag or not. Its <code>since</code> then
+has to come from the range, and the build-time version index
+(<code>src/stub_tags.rs</code>), which decides which member names
+<code>requires_newer_php</code> looks at, has to read the attribute too. Functions
+(<code>mysqli_fetch_column()</code>) have the same gap in <code>src/parser/functions.rs</code>.</p>
 
 
 

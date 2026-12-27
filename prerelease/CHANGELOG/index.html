@@ -7606,6 +7606,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Narrower docblock types are asked for their <code>null</code> too.</strong> The hint on a <code>@param</code> or <code>@return</code> tag that leaves out the <code>null</code> its nullable native type allows now also covers a tag that narrows the type, such as <code>@param list&lt;int&gt; $items</code> on <code>?array $items</code>, and "Update docblock" adds the <code>|null</code>.</li>
 <li><strong>A refused file watcher is logged.</strong> When the editor refuses PHPantom's request to watch files, after which changes made outside the editor can go unnoticed, the log now says so and why.</li>
 <li><strong>Tags in a plain comment are no longer read.</strong> A <code>// @see Foo::bar()</code> is ordinary text again, as it is to PHPStan. It no longer navigates or keeps the import of <code>Foo</code> in use. Write it as <code>/** @see Foo::bar() */</code> to keep the reference.</li>
+<li><strong>Updated embedded phpstorm-stubs.</strong> Adds more of PHP 8.6, including its new deprecations and signatures, records the PHP version of many more constants, and corrects types such as <code>ReflectionIntersectionType::getTypes()</code>.</li>
 </ul>
 <h4 id="performance-and-memory">Performance and memory<a class="headerlink" href="#performance-and-memory" title="Permanent link">&para;</a></h4>
 <ul>
