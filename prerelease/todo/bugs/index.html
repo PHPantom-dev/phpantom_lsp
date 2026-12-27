@@ -899,10 +899,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1218-a-spread-literal-array-does-not-reach-a-conditional-return-type" class="md-nav__link">
+  <a href="#b1220-a-trailing-argument-with-no-subject-text-reads-as-omitted" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1218. A spread literal array does not reach a conditional return type
+        B1220. A trailing argument with no subject text reads as omitted
       </span>
     </span>
   </a>
@@ -1706,10 +1706,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1218-a-spread-literal-array-does-not-reach-a-conditional-return-type" class="md-nav__link">
+  <a href="#b1220-a-trailing-argument-with-no-subject-text-reads-as-omitted" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1218. A spread literal array does not reach a conditional return type
+        B1220. A trailing argument with no subject text reads as omitted
       </span>
     </span>
   </a>
@@ -2059,18 +2059,19 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1218-a-spread-literal-array-does-not-reach-a-conditional-return-type">B1218. A spread literal array does not reach a conditional return type<a class="headerlink" href="#b1218-a-spread-literal-array-does-not-reach-a-conditional-return-type" title="Permanent link">&para;</a></h3>
+<h3 id="b1220-a-trailing-argument-with-no-subject-text-reads-as-omitted">B1220. A trailing argument with no subject text reads as omitted<a class="headerlink" href="#b1220-a-trailing-argument-with-no-subject-text-reads-as-omitted" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @return ($b is null ? null : string) */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function second(?string $a = null, ?string $b = null, ?string $key = null): ?string { return $b; }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @return ($b is null ? A : B) */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function pick(string $a, ?string $b = null): A|B { /* ... */ }</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">second(...['x', 'y']);             // null, should be string</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">second(...['x', 'y'], key: 'w');   // null, should be string</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">pick('a', 'x' . $y)-&gt;b(); // Method A::b() not found, should be fine</span>
 </code></pre></div>
-<p><code>$b</code> is taken as omitted, so the condition tests its default. The entries
-of a spread array whose shape is known should be matched to the parameters
-in order, string keys by name, and a spread of unknown length should leave
-the condition undecided. Marked in <code>tests/phpstan_nsrt/bug-15778.php</code>.</p>
+<p>The subject text of a member access writes <code>...</code> for an argument it cannot
+render (a concatenation, a cast, arithmetic), and <code>format_all_call_args</code>
+drops such placeholders from the end of the list. The parameter then takes
+its default and the condition picks the wrong branch. The placeholders have
+to survive, or better, the common operators have to be rendered so the
+argument's type is known.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1207-a-built-ins-output-parameter-is-checked-against-the-value-it-is-about-to-overwrite">B1207. A built-in's output parameter is checked against the value it is about to overwrite<a class="headerlink" href="#b1207-a-built-ins-output-parameter-is-checked-against-the-value-it-is-about-to-overwrite" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
