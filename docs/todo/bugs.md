@@ -201,7 +201,20 @@ in `tests/psalm_assertions/assert_annotation.php`.
 
 ## Array types
 
-No outstanding items.
+### B1220. Destructuring into an array element does not update the array
+
+**Impact: Low · Complexity: Low**
+
+```php
+$a = ['k' => 1];
+[$a['k']] = ['s'];
+$a;   // array{k: 1}, should be array{k: 's'}
+```
+
+`bind_destructured_pattern` writes variables, properties, and nested
+patterns, and ignores an `ArrayAccess` or `ArrayAppend` target. The keys of
+such a target are already evaluated there, so the write only has to go
+through the path `$a['k'] = …` uses.
 
 ## Enums
 
@@ -327,21 +340,3 @@ class Dynamic {
 PHP calls `__call()` for a method the calling scope cannot reach, and
 `__callStatic()` for a static call. Marked in
 `tests/psalm_assertions/closure.php`.
-
-### B1217. `$i++` inside a dynamic member name is not applied
-
-**Impact: Low · Complexity: Low**
-
-```php
-$i = 0;
-echo $counter->{$names[$i++]};
-$i;   // 0, should be 1
-
-$k = 0;
-$classes[$k++]::$total++;
-$k;   // 0, should be 1
-```
-
-The expression that names the member, and the one that gives the class of a
-static access, are not walked for what they assign. `$counters[$i++]->count`
-is right. Marked in `tests/psalm_assertions/property_type.php`.

@@ -108,13 +108,15 @@ pub(crate) fn process_expr<'b>(
     walk.types
 }
 
-/// Evaluate the keys of the array write `target` (`$a[$i++][f()] = …`),
-/// which PHP does before the value written: each key in turn, leftmost
-/// first, so a key reads what the keys before it wrote. A key that is a
-/// plain variable is read only when the write lands, after the value, so
-/// it is left for the write to resolve then.
+/// Evaluate what the write `target` runs to find the place it writes: the
+/// keys of an element (`$a[$i++][f()] = …`), the object or class a member
+/// is reached through (`$list[$i++]->total = …`), and a computed member
+/// name (`$o->{$names[$i++]} = …`).  PHP does so before the value written,
+/// leftmost first, so each reads what the ones before it wrote. A plain
+/// variable is read only when the write lands, after the value, so it is
+/// left for the write to resolve then.
 ///
-/// Returns the keys' values as they were where each ran, for the write to
+/// Returns the values as they were where each ran, for the write to
 /// resolve them with.
 pub(crate) fn process_write_keys<'b>(
     target: &'b Expression<'b>,
@@ -126,26 +128,82 @@ pub(crate) fn process_write_keys<'b>(
     walk.types
 }
 
-/// The keys of the array write `target` that run before the value it
-/// writes, leftmost first: every key that is neither a literal nor a plain
-/// variable. Empty when `target` is not an array element.
-fn evaluated_write_keys<'b>(target: &'b Expression<'b>) -> Vec<&'b Expression<'b>> {
-    let mut keys: Vec<&'b Expression<'b>> = Vec::new();
-    let mut current = match target {
-        Expression::ArrayAppend(append) => append.array,
-        _ => target,
-    };
-    while let Expression::ArrayAccess(access) = current {
-        if !matches!(
-            access.index,
-            Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
-        ) {
-            keys.push(access.index);
-        }
-        current = access.array;
+/// The expressions the write `target` runs before the value it writes,
+/// leftmost first (see [`process_write_keys`]).  Empty for a plain variable
+/// and for a destructuring pattern, whose targets are found after the value.
+fn evaluated_write_operands<'b>(target: &'b Expression<'b>) -> Vec<&'b Expression<'b>> {
+    let mut operands: Vec<&'b Expression<'b>> = Vec::new();
+    let mut current = target;
+    loop {
+        let (base, operand) = match current {
+            Expression::ArrayAppend(append) => (append.array, None),
+            Expression::ArrayAccess(access) => (access.array, Some(access.index)),
+            Expression::Access(Access::Property(access)) => {
+                (access.object, selector_expr(&access.property))
+            }
+            Expression::Access(Access::StaticProperty(access)) => {
+                (access.class, variable_name_expr(&access.property))
+            }
+            Expression::Variable(variable) => {
+                operands
+                    .extend(variable_name_expr(variable).filter(|name| runs_before_write(name)));
+                break;
+            }
+            Expression::Array(_) | Expression::LegacyArray(_) | Expression::List(_) => break,
+            _ => {
+                if runs_before_write(current) {
+                    operands.push(current);
+                }
+                break;
+            }
+        };
+        operands.extend(operand.filter(|operand| runs_before_write(operand)));
+        current = base;
     }
-    keys.reverse();
-    keys
+    operands.reverse();
+    operands
+}
+
+/// Whether evaluating `expr` as part of a write's target is a step of its
+/// own, rather than a constant or a plain variable read as the write lands.
+fn runs_before_write(expr: &Expression<'_>) -> bool {
+    !matches!(
+        expr,
+        Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
+    ) && !names_class(expr)
+}
+
+/// Whether `expr`, the class of a static access or a `new`, is a name
+/// rather than an expression PHP evaluates.
+fn names_class(expr: &Expression<'_>) -> bool {
+    matches!(
+        expr,
+        Expression::Identifier(_)
+            | Expression::Self_(_)
+            | Expression::Static(_)
+            | Expression::Parent(_)
+    )
+}
+
+/// The expression that computes a member's name: `$o->{expr}`, `$o->${expr}`.
+fn selector_expr<'b>(selector: &'b ClassLikeMemberSelector<'b>) -> Option<&'b Expression<'b>> {
+    match selector {
+        ClassLikeMemberSelector::Expression(selector) => Some(selector.expression),
+        ClassLikeMemberSelector::Variable(variable) => variable_name_expr(variable),
+        ClassLikeMemberSelector::Identifier(_) | ClassLikeMemberSelector::Missing(_) => None,
+    }
+}
+
+/// The expression that computes a variable's name: `${expr}`, `$${expr}`.
+fn variable_name_expr<'b>(variable: &'b Variable<'b>) -> Option<&'b Expression<'b>> {
+    let mut variable = variable;
+    loop {
+        match variable {
+            Variable::Direct(_) => return None,
+            Variable::Indirect(indirect) => return Some(indirect.expression),
+            Variable::Nested(nested) => variable = nested.variable,
+        }
+    }
 }
 
 /// [`process_expr`] for an expression statement, which throws the value of
@@ -275,15 +333,48 @@ impl<'b> ExprWalk<'b> {
             },
             // The receiver of a member access or an offset read is evaluated
             // before the access: `($x = f())->prop`, `($x = $map[$k])[0]`.
-            Expression::Access(Access::Property(pa)) => self.expr(pa.object, scope, ctx),
-            Expression::Access(Access::NullSafeProperty(pa)) => self.expr(pa.object, scope, ctx),
+            // A computed member name runs after the receiver.
+            Expression::Access(Access::Property(pa)) => {
+                let object = self.expr(pa.object, scope, ctx);
+                object.or(self.optional(selector_expr(&pa.property), scope, ctx))
+            }
+            Expression::Access(Access::NullSafeProperty(pa)) => {
+                let object = self.expr(pa.object, scope, ctx);
+                match selector_expr(&pa.property) {
+                    Some(name) => object.or(self.nullsafe_operands(
+                        expr,
+                        pa.object,
+                        Some(name),
+                        None,
+                        scope,
+                        ctx,
+                    )),
+                    None => object,
+                }
+            }
+            Expression::Access(Access::StaticProperty(access)) => {
+                let class = self.class_ref(access.class, scope, ctx);
+                class.or(self.optional(variable_name_expr(&access.property), scope, ctx))
+            }
+            Expression::Access(Access::ClassConstant(access)) => {
+                let class = self.class_ref(access.class, scope, ctx);
+                match &access.constant {
+                    ClassLikeConstantSelector::Expression(name) => {
+                        class.or(self.expr(name.expression, scope, ctx))
+                    }
+                    _ => class,
+                }
+            }
+            Expression::Variable(variable) => {
+                self.optional(variable_name_expr(variable), scope, ctx)
+            }
             Expression::ArrayAccess(aa) => {
                 let array = self.expr(aa.array, scope, ctx);
                 let index = self.expr(aa.index, scope, ctx);
                 array.or(index)
             }
             Expression::Call(call) => {
-                let evaluated = self.call(call, scope, ctx);
+                let evaluated = self.call(expr, call, scope, ctx);
                 evaluated.or(self.effects(expr, scope, ctx))
             }
             Expression::Match(match_expr) => self.match_arms(expr, match_expr, scope, ctx),
@@ -291,23 +382,62 @@ impl<'b> ExprWalk<'b> {
             // A `throw` is an expression since PHP 8, and the value it throws
             // is built like any other.
             Expression::Throw(throw_expr) => self.expr(throw_expr.exception, scope, ctx),
-            Expression::Instantiation(inst) => match &inst.argument_list {
-                Some(args) => {
-                    let evaluated = self.arguments(args, scope, ctx);
-                    evaluated.or(self.effects(expr, scope, ctx))
+            Expression::Instantiation(inst) => {
+                let class = self.class_ref(inst.class, scope, ctx);
+                match &inst.argument_list {
+                    Some(args) => {
+                        let evaluated = class.or(self.arguments(args, scope, ctx));
+                        evaluated.or(self.effects(expr, scope, ctx))
+                    }
+                    None => class,
                 }
+            }
+            Expression::AnonymousClass(class) => match &class.argument_list {
+                Some(args) => self.partial_arguments(args, scope, ctx),
                 None => ExprResult::default(),
             },
+            Expression::PartialApplication(partial) => {
+                self.partial_application(partial, scope, ctx)
+            }
+            Expression::Clone(clone) => self.expr(clone.object, scope, ctx),
+            Expression::Pipe(pipe) => {
+                let input = self.expr(pipe.input, scope, ctx);
+                input.or(self.expr(pipe.callable, scope, ctx))
+            }
+            Expression::CompositeString(string) => self.string_parts(string, scope, ctx),
             Expression::Array(array) => self.elements(array.elements.iter(), scope, ctx),
             Expression::LegacyArray(array) => self.elements(array.elements.iter(), scope, ctx),
             Expression::Construct(construct) if let Some(path) = include_path_expr(construct) => {
                 self.include(expr, path, scope, ctx)
             }
+            Expression::Construct(construct) => self.construct(construct, scope, ctx),
             Expression::Yield(yield_expr) => self.yield_expr(yield_expr, scope, ctx),
             _ => ExprResult::default(),
         };
         self.done(expr, result);
         result
+    }
+
+    /// [`Self::expr`] for a part an expression may not have.
+    fn optional(
+        &mut self,
+        expr: Option<&'b Expression<'b>>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        expr.map(|expr| self.expr(expr, scope, ctx))
+            .unwrap_or_default()
+    }
+
+    /// The class of a static access or a `new`, which only runs when it is
+    /// computed: `$classes[$i++]::$total`.
+    fn class_ref(
+        &mut self,
+        class: &'b Expression<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        self.optional(Some(class).filter(|class| !names_class(class)), scope, ctx)
     }
 
     /// Note that `expr` has been evaluated.  A write-free expression
@@ -431,7 +561,7 @@ impl<'b> ExprWalk<'b> {
         wrote || exits
     }
 
-    /// [`process_write_keys`] within this walk: the keys of `target` are
+    /// [`process_write_keys`] within this walk: what `target` runs is
     /// evaluated, and what ran before them typed against the scope it
     /// read, before anything the walk evaluates next can write.
     fn write_keys(
@@ -441,8 +571,8 @@ impl<'b> ExprWalk<'b> {
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
         let mut result = ExprResult::default();
-        for key in evaluated_write_keys(target) {
-            result = result.or(self.expr(key, scope, ctx));
+        for operand in evaluated_write_operands(target) {
+            result = result.or(self.expr(operand, scope, ctx));
         }
         self.flush(scope, ctx);
         result
@@ -571,7 +701,7 @@ impl<'b> ExprWalk<'b> {
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
-        // An element's keys run first; the element itself is read where
+        // What finds an element runs first; the element itself is read where
         // the step lands, through the plain-variable keys as they are then.
         let operand_result = if matches!(operand, Expression::ArrayAccess(_)) {
             self.write_keys(operand, scope, ctx)
@@ -968,24 +1098,119 @@ impl<'b> ExprWalk<'b> {
 
     fn call(
         &mut self,
+        expr: &'b Expression<'b>,
         call: &'b Call<'b>,
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
-        // The callee and the receiver run before the arguments do.
-        let (receiver, args) = match call {
+        // The callee, the receiver and a computed method name run before
+        // the arguments do.
+        let (callee, args) = match call {
             Call::Function(fc) => (self.expr(fc.function, scope, ctx), &fc.argument_list),
-            Call::Method(mc) => (self.expr(mc.object, scope, ctx), &mc.argument_list),
+            Call::Method(mc) => {
+                let receiver = self.expr(mc.object, scope, ctx);
+                let name = self.optional(selector_expr(&mc.method), scope, ctx);
+                (receiver.or(name), &mc.argument_list)
+            }
             Call::NullSafeMethod(mc) => {
                 let receiver = self.expr(mc.object, scope, ctx);
-                if mc.argument_list.arguments.is_empty() {
+                let name = selector_expr(&mc.method);
+                if name.is_none() && mc.argument_list.arguments.is_empty() {
                     return receiver;
                 }
-                return receiver.or(self.nullsafe_arguments(mc, scope, ctx));
+                let args = Some(&mc.argument_list);
+                return receiver
+                    .or(self.nullsafe_operands(expr, mc.object, name, args, scope, ctx));
             }
-            Call::StaticMethod(sc) => (ExprResult::default(), &sc.argument_list),
+            Call::StaticMethod(sc) => {
+                let class = self.class_ref(sc.class, scope, ctx);
+                let name = self.optional(selector_expr(&sc.method), scope, ctx);
+                (class.or(name), &sc.argument_list)
+            }
         };
-        receiver.or(self.arguments(args, scope, ctx))
+        callee.or(self.arguments(args, scope, ctx))
+    }
+
+    /// `f(...)`, `$o->m(...)`, `C::m(...)`: what names the callable runs
+    /// where the closure is made, and so do the arguments it is given.
+    #[inline(never)]
+    fn partial_application(
+        &mut self,
+        partial: &'b PartialApplication<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        let callee = match partial {
+            PartialApplication::Function(partial) => self.expr(partial.function, scope, ctx),
+            PartialApplication::Method(partial) => {
+                let receiver = self.expr(partial.object, scope, ctx);
+                receiver.or(self.optional(selector_expr(&partial.method), scope, ctx))
+            }
+            PartialApplication::StaticMethod(partial) => {
+                let class = self.class_ref(partial.class, scope, ctx);
+                class.or(self.optional(selector_expr(&partial.method), scope, ctx))
+            }
+        };
+        callee.or(self.partial_arguments(partial.get_argument_list(), scope, ctx))
+    }
+
+    /// The parts of an interpolated string, in the order they are written.
+    #[inline(never)]
+    fn string_parts(
+        &mut self,
+        string: &'b CompositeString<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        let mut result = ExprResult::default();
+        for part in string.parts().iter() {
+            let part = match part {
+                StringPart::Literal(_) => continue,
+                StringPart::Expression(part) => part,
+                StringPart::BracedExpression(part) => part.expression,
+            };
+            result = result.or(self.expr(part, scope, ctx));
+        }
+        result
+    }
+
+    /// A language construct other than an include.
+    #[inline(never)]
+    fn construct(
+        &mut self,
+        construct: &'b Construct<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        match construct {
+            Construct::Isset(isset) => {
+                let mut values = isset.values.iter();
+                let mut result = self.optional(values.next().copied(), scope, ctx);
+                // `isset()` stops at the first value that is not set, so
+                // the ones after it may not run.
+                for value in values {
+                    let mut ran = scope.clone();
+                    if self.fork(value, &mut ran, ctx).wrote {
+                        result.wrote = true;
+                        self.flush(scope, ctx);
+                        scope.merge_branch(&ran);
+                    }
+                }
+                result
+            }
+            Construct::Empty(empty) => self.expr(empty.value, scope, ctx),
+            Construct::Eval(eval) => self.expr(eval.value, scope, ctx),
+            Construct::Print(print) => self.expr(print.value, scope, ctx),
+            Construct::Exit(ExitConstruct { arguments, .. })
+            | Construct::Die(DieConstruct { arguments, .. }) => match arguments {
+                Some(args) => self.arguments(args, scope, ctx),
+                None => ExprResult::default(),
+            },
+            Construct::Include(_)
+            | Construct::IncludeOnce(_)
+            | Construct::Require(_)
+            | Construct::RequireOnce(_) => ExprResult::default(),
+        }
     }
 
     /// What the call (or instantiation) `expr` changes besides producing
@@ -1073,22 +1298,26 @@ impl<'b> ExprWalk<'b> {
         ExprResult { wrote: true }
     }
 
-    /// The arguments of a `?->` call run only when the receiver is not
-    /// null, so they see it narrowed, and what they write is joined with
-    /// the path where the call short-circuited and wrote nothing.
+    /// The computed member name of a `?->` access and the arguments of a
+    /// `?->` call run only when the receiver is not null, so they see it
+    /// narrowed, and what they write is joined with the path where the
+    /// access `expr` short-circuited and wrote nothing.
     #[inline(never)]
-    fn nullsafe_arguments(
+    fn nullsafe_operands(
         &mut self,
-        call: &'b NullSafeMethodCall<'b>,
+        expr: &'b Expression<'b>,
+        object: &'b Expression<'b>,
+        name: Option<&'b Expression<'b>>,
+        args: Option<&'b ArgumentList<'b>>,
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
         let mut ran = scope.clone();
-        narrow_nullsafe_call_receiver(call.object, &mut ran, ctx);
+        narrow_nullsafe_call_receiver(object, &mut ran, ctx);
         let saved = self.enter_fork();
-        let mut result = ExprResult::default();
-        for arg in call.argument_list.arguments.iter() {
-            result = result.or(self.expr(arg.value(), &mut ran, ctx));
+        let mut result = self.optional(name, &mut ran, ctx);
+        if let Some(args) = args {
+            result = result.or(self.arguments(args, &mut ran, ctx));
         }
         self.leave_fork(saved, result, &ran, ctx);
         if result.wrote {
@@ -1101,8 +1330,8 @@ impl<'b> ExprWalk<'b> {
         // short-circuited.
         retain_synthetic_keys_common_to_all(&mut joined, &[scope, &ran]);
         *scope = joined;
-        // What follows the call reads the receiver as it was.
-        record_node_scope(call.argument_list.span().end.offset, scope);
+        // What follows the access reads the receiver as it was.
+        record_node_scope(expr.span().end.offset, scope);
         result
     }
 
@@ -1115,6 +1344,27 @@ impl<'b> ExprWalk<'b> {
         let mut result = ExprResult::default();
         for arg in args.arguments.iter() {
             result = result.or(self.expr(arg.value(), scope, ctx));
+        }
+        result
+    }
+
+    /// [`Self::arguments`] for a list that may leave placeholders open.
+    fn partial_arguments(
+        &mut self,
+        args: &'b PartialArgumentList<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        let mut result = ExprResult::default();
+        for arg in args.arguments.iter() {
+            let value = match arg {
+                PartialArgument::Positional(arg) => arg.value,
+                PartialArgument::Named(arg) => arg.value,
+                PartialArgument::NamedPlaceholder(_)
+                | PartialArgument::Placeholder(_)
+                | PartialArgument::VariadicPlaceholder(_) => continue,
+            };
+            result = result.or(self.expr(value, scope, ctx));
         }
         result
     }

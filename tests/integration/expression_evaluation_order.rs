@@ -325,3 +325,126 @@ function t(): void {
 "#;
     assert_eq!(type_at_marker(php), "null");
 }
+
+// ─── Every part PHP evaluates is walked ─────────────────────────────────────
+
+/// What `$i`, `0` going in, holds after `statement`.
+fn counter_after(statement: &str) -> String {
+    let php = format!(
+        r#"<?php
+class Counter {{
+    const A = 1;
+    public int $count = 0;
+    /** @var list<int> */
+    public array $items = [1, 2];
+    public static int $total = 0;
+    public function get(int $x = 0): int {{ return 1; }}
+    public static function make(int $x = 0): int {{ return 1; }}
+}}
+/**
+ * @param list<Counter> $counters
+ * @param list<class-string<Counter>> $classes
+ * @param list<string> $names
+ */
+function t(Counter $c, ?Counter $maybe, array $counters, array $classes, array $names): void {{
+    $i = 0;
+    {statement}
+    $i; // here
+}}
+"#
+    );
+    type_at_marker(&php)
+}
+
+fn assert_counter_after(cases: &[(&str, &str)]) {
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(statement, expected)| {
+            let actual = counter_after(statement);
+            (actual != *expected).then(|| format!("{statement} gave {actual}, not {expected}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_computed_member_name_is_evaluated() {
+    assert_counter_after(&[
+        ("echo $c->{$names[$i++]};", "1"),
+        ("$c->{$names[$i++]}();", "1"),
+        ("$c->{$names[$i++]}($i++);", "2"),
+        ("$f = $c->{$names[$i++]}(...);", "1"),
+        ("echo Counter::${$names[$i++]};", "1"),
+        ("Counter::{$names[$i++]}();", "1"),
+        ("echo Counter::{$names[$i++]};", "1"),
+        ("if ($c->{$names[$i++]}) {}", "1"),
+        ("echo ${$names[$i++]};", "1"),
+    ]);
+}
+
+#[test]
+fn a_nullsafe_member_name_may_not_run() {
+    assert_counter_after(&[
+        ("echo $maybe?->{$names[$i++]};", "0|1"),
+        ("$maybe?->{$names[$i++]}();", "0|1"),
+        ("$maybe?->{$names[$i++]}($i++);", "0|2"),
+    ]);
+}
+
+#[test]
+fn a_computed_class_is_evaluated() {
+    assert_counter_after(&[
+        ("echo $classes[$i++]::$total;", "1"),
+        ("$classes[$i++]::$total++;", "1"),
+        ("$classes[$i++]::make($i++);", "2"),
+        ("$f = $classes[$i++]::make(...);", "1"),
+        ("echo $classes[$i++]::A;", "1"),
+        ("$o = new $classes[$i++];", "1"),
+        ("$o = new $classes[$i++]($i++);", "2"),
+    ]);
+}
+
+#[test]
+fn a_write_evaluates_what_finds_its_target() {
+    assert_counter_after(&[
+        ("$c->{$names[$i++]} = 5;", "1"),
+        ("$c->{$names[$i++]} += 5;", "1"),
+        ("$classes[$i++]::$total = 5;", "1"),
+        ("$counters[$i++]->count = 5;", "1"),
+        ("$counters[$i++]->items[$i++] = 5;", "2"),
+        ("$counters[$i++]->items[$i++]++;", "2"),
+        ("$counters[$i++]->items[] = 5;", "1"),
+        ("$x = ($counters[$i++]->count = 5);", "1"),
+        ("[$counters[$i++]->count, $names[$i++]] = [1, 'a'];", "2"),
+        ("[$names[$i++] => $x] = ['a' => 1];", "1"),
+        ("unset($counters[$i++]);", "1"),
+    ]);
+}
+
+#[test]
+fn the_value_written_reads_what_finding_its_target_wrote() {
+    let php = r#"<?php
+class Counter { public int $count = 0; }
+/** @param list<Counter> $counters */
+function t(array $counters): void {
+    $i = 0;
+    $counters[$i++]->count = $x = $i;
+    $x; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "1");
+}
+
+#[test]
+fn constructs_and_strings_evaluate_their_operands() {
+    assert_counter_after(&[
+        ("print $names[$i++];", "1"),
+        ("$x = isset($names[$i++]);", "1"),
+        ("$x = isset($names[0], $names[$i++]);", "0|1"),
+        ("$x = empty($names[$i++]);", "1"),
+        ("$x = clone $counters[$i++];", "1"),
+        ("$x = \"{$names[$i++]} {$names[$i++]}\";", "2"),
+        ("$x = new class($i++) {};", "1"),
+        ("$x = $names[$i++] |> strlen(...);", "1"),
+    ]);
+}

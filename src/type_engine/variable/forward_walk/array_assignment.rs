@@ -207,9 +207,10 @@ pub(crate) fn bind_destructured_pattern<'b>(
         };
         let (value_expr, shape_key, element_source) = match elem {
             ArrayElement::KeyValue(kv) => {
+                let key_types = process_expr(kv.key, scope, ctx);
                 let key = condition_facts::array_index_literal_key(kv.key);
                 let element_source = source.and_then(|_| {
-                    array_write_keys(&[kv.key], &[], scope, ctx, None)
+                    array_write_keys(&[kv.key], &[], scope, ctx, Some(&key_types))
                         .pop()
                         .and_then(element_keys)
                 });
@@ -254,6 +255,9 @@ pub(crate) fn bind_destructured_pattern<'b>(
             }
             _ => value_expr,
         };
+        // PHP takes the elements in turn, finding where each one goes
+        // (`[$a[$i++], $b[$i]] = …`) once the ones before it are written.
+        process_write_keys(value_expr, scope, ctx);
         let bind_element = |name: &str, scope: &mut ScopeState| {
             if let Some((base, keys)) = element_source.clone()
                 && by_reference

@@ -150,8 +150,8 @@ namespace PsalmTest_property_type_9 {
     $classes[$k++]::$total++;
 
     assertType('1', $i);
-    assertType('1', $j); // SKIP: PHPantom gives `0`
-    assertType('1', $k); // SKIP: PHPantom gives `0`
+    assertType('1', $j);
+    assertType('1', $k);
 }
 
 // Test: keyOfAnIncrementedPropertyItemIsEvaluatedOnce

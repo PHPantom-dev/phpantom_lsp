@@ -82,6 +82,7 @@ pub(crate) fn process_statement<'b>(
         }
         Statement::Unset(unset_stmt) => {
             for val in unset_stmt.values.iter() {
+                process_write_keys(val, scope, ctx);
                 match val {
                     Expression::Variable(Variable::Direct(dv)) => {
                         scope.remove(bytes_to_str(dv.name));
