@@ -688,8 +688,10 @@ async fn a_class_extending_an_alias_of_a_package_class_is_a_subclass() {
     )
     .await;
     let found = implementation_at(&backend, &shop, 2, 18).await;
-    for file in ["src/Child.php", "vendor/acme/lib/src/Inner.php"] {
-        let uri = Uri::parse(&file_uri(&dir.path().join(file))).unwrap();
-        assert_eq!(lines_in(&found, &uri), [2], "{file}: {found:?}");
+    // Files under a package root are stored canonicalized.
+    let inner = dunce::canonicalize(dir.path().join("vendor/acme/lib/src/Inner.php")).unwrap();
+    for file in [dir.path().join("src/Child.php"), inner] {
+        let uri = Uri::parse(&file_uri(&file)).unwrap();
+        assert_eq!(lines_in(&found, &uri), [2], "{file:?}: {found:?}");
     }
 }
