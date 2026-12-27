@@ -20778,3 +20778,14 @@ async fn definition_of_a_member_of_an_unassigned_generic_instance() {
         assert_eq!(locations[0].range.start.line, 3, "{expression}");
     }
 }
+
+/// The parameter accepts anything, which says less than what the call
+/// leaves in it.
+#[test]
+fn a_builtin_output_parameter_shows_the_type_it_is_left_with() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = "<?php\nopenssl_sign('a', $signature, 'key');\n";
+    let hover = hover_at(&backend, "file:///test.php", content, 1, 3).expect("expected hover");
+    let text = hover_text(&hover);
+    assert!(text.contains("**$signature** `string`"), "got: {text}");
+}

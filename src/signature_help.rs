@@ -168,13 +168,13 @@ fn build_param_documentation(param: &ParameterInfo) -> Option<Documentation> {
     let native = param.native_type_hint.as_ref();
     let desc = param.description.as_deref();
 
-    let show_effective = match (&param.type_hint, native) {
+    let show_effective = match (param.displayed_type(), native) {
         (Some(eff), Some(nat)) => !eff.equivalent(nat),
         (Some(_), None) => true,
         _ => false,
     };
 
-    let shortened = param.type_hint.as_ref().map(crate::hover::shorten_php_type);
+    let shortened = param.displayed_type().map(crate::hover::shorten_php_type);
     let value = match (show_effective, desc) {
         (true, Some(d)) => format!("`{}` {}", shortened.as_deref().unwrap_or(""), d),
         (true, None) => format!("`{}`", shortened.as_deref().unwrap_or("")),

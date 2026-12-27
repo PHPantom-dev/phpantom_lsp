@@ -33,36 +33,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B1207. A built-in's output parameter is checked against the value it is about to overwrite
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$signature = null;
-openssl_sign($data, $signature, $key); // Argument 2 ($signature) expects string, got null
-```
-
-`socket_recv($socket, $data, …)` with `$data = null` does the same. These
-built-ins only write the argument, and starting it at `null` is the usual
-way to write the call. The stubs document the written type (`@param string
-&$signature`) and the argument check reads it as the accepted type.
-`preg_match()` and `exec()` are fine. A by-reference parameter of a user
-function with a plain `@param string` is rightly checked, as PHPStan does.
-
-### B1210. `new IntlGregorianCalendar($timezone, $locale)` is reported
-
-**Impact: Low · Complexity: Low**
-
-```php
-new IntlGregorianCalendar(IntlTimeZone::createDefault(), 'en');
-// Expected 6 arguments, got 2
-// Argument 1 ($timezoneOrYear) expects int, got IntlTimeZone
-// Argument 2 ($localeOrMonth) expects int, got 'en'
-```
-
-All six parameters are optional, the first also takes a timezone and the
-second a locale. phpstorm-stubs declares them required and `int`. Correct
-it in `src/stub_patches/classes.rs`.
+No outstanding items.
 
 ## Narrowing
 

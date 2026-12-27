@@ -1,5 +1,6 @@
 //! Patches for the classes phpstorm-stubs declares incompletely.
 
+use super::functions::{drop_native_type, separate_written_types};
 use crate::atom::{Atom, atom};
 use crate::php_type::PhpType;
 use crate::types::ClassInfo;
@@ -83,7 +84,33 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
                 length.default_value = Some("-1".to_string());
             }
         }),
+        "IntlGregorianCalendar" => with_method_mut(class, "__construct", |method| {
+            for param in method.parameters.make_mut() {
+                param.is_required = false;
+                match param.name.as_str() {
+                    "$timezoneOrYear" => {
+                        param.type_hint =
+                            Some(PhpType::parse("IntlTimeZone|DateTimeZone|string|int|null"));
+                    }
+                    "$localeOrMonth" => param.type_hint = Some(PhpType::parse("string|int|null")),
+                    _ => {}
+                }
+            }
+        }),
+        // The stubs type these natively; php-src leaves them untyped.
+        "ZipArchive" => {
+            for name in ["getExternalAttributesName", "getExternalAttributesIndex"] {
+                with_method_mut(class, name, |method| {
+                    drop_native_type(method.parameters.make_mut(), &["$opsys", "$attr"]);
+                });
+            }
+        }
         _ => {}
+    }
+    // The callbacks a subclass of these two overrides are handed a value
+    // through the reference, so its type is one the override can rely on.
+    if !matches!(class.name.as_str(), "php_user_filter" | "UConverter") {
+        separate_written_method_types(class);
     }
     if matches!(
         class.name.as_str(),
@@ -98,6 +125,17 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
     }
     mark_benevolent_methods(class);
     mark_impure_methods(class);
+}
+
+/// [`separate_written_types`] for every method of the class.
+fn separate_written_method_types(class: &mut ClassInfo) {
+    for idx in 0..class.methods.len() {
+        if class.methods[idx].parameters.iter().any(|p| p.is_reference) {
+            update_method_at(class, idx, |method| {
+                separate_written_types(&mut method.parameters);
+            });
+        }
+    }
 }
 
 /// Built-in methods that change their object's state while returning a

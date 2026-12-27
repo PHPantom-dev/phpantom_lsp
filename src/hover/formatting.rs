@@ -247,7 +247,7 @@ pub(super) fn build_param_return_section(
     let mut entries = Vec::new();
 
     for p in params {
-        let type_differs = adds_to_native(p.type_hint.as_ref(), p.native_type_hint.as_ref());
+        let type_differs = adds_to_native(p.displayed_type(), p.native_type_hint.as_ref());
         let desc = p.description.as_deref().filter(|d| !d.is_empty());
 
         if !type_differs && desc.is_none() {
@@ -256,7 +256,7 @@ pub(super) fn build_param_return_section(
 
         let mut entry = format!("**{}**", p.name);
         if type_differs {
-            if let Some(ref eff_type) = p.type_hint {
+            if let Some(eff_type) = p.displayed_type() {
                 entry.push_str(&format!(" `{}`", shorten_php_type(eff_type)));
             }
             if p.is_variadic {

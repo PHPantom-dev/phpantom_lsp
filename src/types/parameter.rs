@@ -236,6 +236,17 @@ impl ParameterInfo {
         Some(hint.non_null_type().unwrap_or_else(|| hint.clone()))
     }
 
+    /// The type worth showing for the parameter: the one it accepts, or for
+    /// an output parameter, which accepts anything, the one it is left with.
+    pub(crate) fn displayed_type(&self) -> Option<&PhpType> {
+        match (&self.type_hint, &self.param_out_type) {
+            (Some(accepted), Some(written)) if self.is_reference && accepted.is_mixed() => {
+                Some(written)
+            }
+            (accepted, _) => accepted.as_ref(),
+        }
+    }
+
     /// Return the type hint as a string, if present.
     ///
     /// Convenience wrapper around `self.type_hint.as_ref().map(|t| t.to_string())`.

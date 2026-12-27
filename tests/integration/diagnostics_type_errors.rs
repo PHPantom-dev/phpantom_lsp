@@ -19633,3 +19633,85 @@ class Anything {
         );
     }
 }
+
+// ─── Output parameters of built-ins ─────────────────────────────────────────
+
+#[test]
+fn builtin_output_parameters_accept_any_value() {
+    let php = r#"<?php
+function test(string $data, string $key, \Socket $socket, \ZipArchive $zip): void {
+    $signature = null;
+    openssl_sign($data, $signature, $key);
+    $received = null;
+    socket_recv($socket, $received, 10, 0);
+    $running = null;
+    curl_multi_exec(curl_multi_init(), $running);
+    $pipes = null;
+    proc_open('ls', [], $pipes);
+    $private = null;
+    openssl_csr_new([], $private);
+    $opsys = null;
+    $attr = null;
+    $zip->getExternalAttributesName('a', $opsys, $attr);
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    assert!(!has_type_error(&diags), "got: {diags:?}");
+}
+
+#[test]
+fn builtin_output_parameters_hold_the_written_type() {
+    let php = r#"<?php
+function takes_int(int $i): void {}
+function test(string $data, string $key): void {
+    $signature = null;
+    openssl_sign($data, $signature, $key);
+    strlen($signature);
+    takes_int($signature);
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(message_text(&diags[0].message).contains("expects int, got string"));
+}
+
+#[test]
+fn by_reference_parameters_that_are_read_are_checked() {
+    let php = r#"<?php
+/** @param string $out */
+function fill(&$out): void {}
+function test(): void {
+    $list = null;
+    sort($list);
+    $rows = null;
+    array_multisort($rows);
+    $out = null;
+    fill($out);
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    assert_eq!(diags.len(), 3, "got: {diags:?}");
+}
+
+#[test]
+fn intl_gregorian_calendar_takes_a_timezone_and_a_locale() {
+    let php = r#"<?php
+function test(): void {
+    new IntlGregorianCalendar();
+    new IntlGregorianCalendar(IntlTimeZone::createDefault(), 'en');
+    new IntlGregorianCalendar(new DateTimeZone('UTC'));
+    new IntlGregorianCalendar('Europe/Paris', null);
+    new IntlGregorianCalendar(2026, 1, 1, 12, 0, 0);
+}
+"#;
+    for check in [
+        Backend::collect_argument_type_diagnostics,
+        Backend::collect_argument_count_diagnostics,
+    ] {
+        let diags = collect_diagnostics_with(&create_test_backend_with_full_stubs(), php, check);
+        assert!(diags.is_empty(), "got: {diags:?}");
+    }
+
+    let diags = collect_with_full_stubs("<?php\nnew IntlGregorianCalendar([], 'en');\n");
+    assert!(has_type_error(&diags), "an array is no timezone");
+}

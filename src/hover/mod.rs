@@ -483,13 +483,12 @@ fn identifier_token_at(content: &str, offset: usize) -> Option<(bool, String, u3
     Some((is_variable, name, token_start as u32))
 }
 
-/// A parameter as hover spells its declaration: the type it accepts, the
+/// A parameter as hover spells its declaration: its type, the
 /// `&` or `...` it was written with, its default, and its `@param` text.
 fn parameter_hover_body(parameter: ParameterInfo) -> String {
     let mut line = String::from("```php\n<?php\n");
     if let Some(ty) = parameter
-        .type_hint
-        .as_ref()
+        .displayed_type()
         .or(parameter.native_type_hint.as_ref())
     {
         line.push_str(&ty.to_string());

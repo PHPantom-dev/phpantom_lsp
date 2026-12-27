@@ -143,6 +143,13 @@
 //!     `list<interface-string>` and `list<trait-string>`, as in PHPStan's
 //!     function map.
 //!
+//! 15. **Output parameters** -- the stubs follow php-src in leaving a
+//!     by-reference parameter untyped when the function only writes it, and
+//!     documenting the written type as its `@param` (`openssl_sign()`'s
+//!     `$signature`). Every such parameter accepts `mixed` and gets the
+//!     documented type as its `@param-out`, in functions and methods alike.
+//!     The few that do read the argument are listed next to the patch.
+//!
 //! ### Third-party patches
 //!
 //! [`apply_third_party_class_patches`] and
@@ -221,6 +228,9 @@
 //!     `bool|Redis`, but phpredis returns the client or `false`, never
 //!     `true`, so a `false` check leaves a `true` the call cannot produce.
 //!     Both become `Redis|false`.
+//!
+//! 11. **`IntlGregorianCalendar`** -- the constructor's six parameters are
+//!     all optional, and the first two also take a timezone and a locale.
 //!
 //! ## Removing patches
 //!

@@ -2,7 +2,7 @@
 
 use crate::atom::atom;
 use crate::php_type::{PhpType, TypeKind, UndecidedReading};
-use crate::types::{CallableInvocation, FunctionInfo};
+use crate::types::{CallableInvocation, FunctionInfo, ParameterInfo, SharedVec};
 
 /// Apply all registered stub patches to a freshly-parsed function.
 ///
@@ -155,10 +155,82 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         | "array_intersect_ukey"
         | "array_intersect_uassoc" => patch_callback_terminated_rest(func),
         name if name.starts_with("ctype_") => widen_parameter_to_mixed(func, "$text"),
+        // The stubs type these natively; php-src leaves them untyped.
+        "oci_fetch_all" => drop_native_type(func.parameters.make_mut(), &["$output"]),
+        "odbc_fetch_into" => drop_native_type(func.parameters.make_mut(), &["$array"]),
+        // `null` asks for a new key, and anything `openssl_pkey_get_private()`
+        // takes is the key to sign the request with.
+        "openssl_csr_new" => {
+            for param in func.parameters.make_mut() {
+                if param.name == "$private_key" {
+                    param.param_out_type = param.type_hint.take();
+                    param.type_hint = Some(PhpType::parse(
+                        "OpenSSLAsymmetricKey|OpenSSLCertificate|resource|array|string|null",
+                    ));
+                    param.native_type_hint = None;
+                }
+            }
+        }
         _ => {}
+    }
+    if !READS_UNTYPED_REFERENCE.contains(&func.name.as_str()) {
+        separate_written_types(&mut func.parameters);
     }
     if crate::benevolent_builtins::function_is_benevolent(&func.name) {
         mark_benevolent(&mut func.return_type);
+    }
+}
+
+/// The functions that read an argument they take through an untyped
+/// by-reference parameter, so its `@param` does say what to pass.
+const READS_UNTYPED_REFERENCE: &[&str] = &[
+    "array_multisort",
+    "each",
+    "ncurses_mouse_trafo",
+    "ncurses_wmouse_trafo",
+    "openssl_csr_new",
+    "ssh2_poll",
+    "xmlrpc_set_type",
+];
+
+/// Record the documented type of an output parameter as what the call
+/// writes, and let the argument hold anything.
+///
+/// php-src, and the stubs after it, give a by-reference parameter a native
+/// type only when the function reads the argument (`array &$array` of
+/// `sort()`). One that is only written has none, and its `@param` names the
+/// type it is left with (`@param string $signature` of `openssl_sign()`).
+///
+/// A `null` default already marks an output parameter, so those are left
+/// as they are.
+pub(super) fn separate_written_types(parameters: &mut SharedVec<ParameterInfo>) {
+    let only_written = |param: &ParameterInfo| {
+        param.is_reference
+            && !param.is_variadic
+            && param.native_type_hint.is_none()
+            && !param.defaults_to_null()
+            && param.type_hint.as_ref().is_some_and(|ty| !ty.is_mixed())
+    };
+    if !parameters.iter().any(only_written) {
+        return;
+    }
+    for param in parameters.make_mut() {
+        if only_written(param) {
+            let written = param.type_hint.replace(PhpType::mixed());
+            if param.param_out_type.is_none() {
+                param.param_out_type = written;
+            }
+        }
+    }
+}
+
+/// Remove the native type the stubs give parameters PHP declares without
+/// one, keeping the documented type.
+pub(super) fn drop_native_type(parameters: &mut [ParameterInfo], names: &[&str]) {
+    for param in parameters {
+        if names.contains(&param.name.as_str()) {
+            param.native_type_hint = None;
+        }
     }
 }
 
