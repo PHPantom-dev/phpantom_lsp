@@ -917,6 +917,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1195. A reassigned property keeps the type of its first use in unknown-member checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1568,6 +1585,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1195. A reassigned property keeps the type of its first use in unknown-member checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1751,7 +1785,23 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks">B1195. A reassigned property keeps the type of its first use in unknown-member checks<a class="headerlink" href="#b1195-a-reassigned-property-keeps-the-type-of-its-first-use-in-unknown-member-checks" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">final class K {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public A|B $v;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function run(): void {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        $this-&gt;v-&gt;b();</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        $this-&gt;v = new A();</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">        $this-&gt;v-&gt;b(); // not reported: `A` has no `b()`</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    }</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
+</code></pre></div>
+<p>Without the first <code>$this-&gt;v-&gt;b()</code>, the last line is reported.
+<code>SubjectCacheKey::build()</code> in <code>src/diagnostics/subject_cache.rs</code> tells
+accesses before and after an assignment apart by <code>var_def_offset</code>, but
+leaves it at <code>0</code> for <code>$this-&gt;…</code>, so both accesses share the outcome of the
+first. A write to the property has to move the key, and so does a call that
+may write it (<code>$this-&gt;swap()</code>), without giving every access its own entry.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
