@@ -917,6 +917,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1204-a-projects-subclass-of-simplexmlelement-counts-as-always-truthy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1204. A project's subclass of <code>SimpleXMLElement</code> counts as always truthy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1551,6 +1568,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1204-a-projects-subclass-of-simplexmlelement-counts-as-always-truthy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1204. A project's subclass of <code>SimpleXMLElement</code> counts as always truthy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1717,7 +1751,22 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h4 id="b1204-a-projects-subclass-of-simplexmlelement-counts-as-always-truthy">B1204. A project's subclass of <code>SimpleXMLElement</code> counts as always truthy<a class="headerlink" href="#b1204-a-projects-subclass-of-simplexmlelement-counts-as-always-truthy" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Feed extends SimpleXMLElement {}</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">function f(Feed $feed): void {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    $empty = (bool) $feed; // typed `true`, but an empty element is `false`</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    if (!$feed) {</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">        $feed;             // the class drops out, though it can get here</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    }</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>PhpType::truthiness()</code> decides from the class name alone, so it knows
+the built-in classes that convert to <code>false</code> (<code>GMP</code>, <code>BcMath\Number</code>,
+<code>SimpleXMLElement</code>, <code>SimpleXMLIterator</code>) but not a class extending one.
+The two numeric classes are final, so only the XML ones are affected. The
+callers that narrow or cast need the hierarchy to answer this.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
