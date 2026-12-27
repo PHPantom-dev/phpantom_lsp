@@ -91,7 +91,7 @@ impl Backend {
     /// Complete a key of the parameters a render call passes its view, from
     /// the `@var` block the template opens with.
     ///
-    /// The view is read from the call's first argument the way
+    /// The view is read from the argument that passes it the way
     /// [`Self::try_yii_view_completion`] reads one being typed: a name the
     /// receiver's type confirms, or a path built from `__DIR__`.
     pub(crate) fn try_yii_view_parameter_completion(
@@ -107,7 +107,7 @@ impl Backend {
         if !matches!(code.last_code_byte(), Some(b'[' | b',')) {
             return None;
         }
-        let (bracket, _) = code.nested_pair(b'[', b'(')?;
+        code.nested_pair(b'[', b'(')?;
         let paren = code.enclosing_paren()?;
         if paren.callee_operator.is_none_or(|op| op.is_static) {
             return None;
@@ -120,10 +120,8 @@ impl Backend {
         let file = crate::util::uri_to_path(uri)?;
         let dir = file.parent()?;
         let dir_text = dir.to_string_lossy();
-        let argument_start = paren.argument_name.map_or(bracket, |name| name.start);
-        let first = content.get(paren.offset + 1..argument_start)?.trim();
-        let first = first.strip_suffix(',')?.trim_end();
-        let view = if let Some(path) = first
+        let (view_start, view) = self.argument_value(content, cursor, paren, 0, ctx)?;
+        let view = if let Some(path) = view
             .strip_prefix("__DIR__")
             .and_then(|rest| rest.trim_start().strip_prefix('.'))
         {
@@ -133,13 +131,11 @@ impl Backend {
             }
             crate::yii::views::normalize_view_path(&format!("{dir_text}{path}"))
         } else {
-            let name = plain_string_literal(first)?;
+            let name = plain_string_literal(view)?;
             if !self.is_yii_view_receiver(content, cursor, code, ctx) {
                 return None;
             }
-            let name_quote =
-                paren.offset + 1 + content.get(paren.offset + 1..)?.find(['\'', '"'])?;
-            let base = view_base_at(content, dir, name_quote as u32, ctx, false)?;
+            let base = view_base_at(content, dir, view_start as u32, ctx, false)?;
             let current = (base == dir_text).then_some(dir_text.as_ref());
             crate::yii::views::view_key(name, Some(&base), current)?
         };
@@ -174,8 +170,8 @@ impl Backend {
         (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
     }
 
-    /// Whether the receiver of the call the cursor's string is the first
-    /// argument of is a view renderer or a view.
+    /// Whether the receiver of the call the cursor's string is passed to is
+    /// a view renderer or a view.
     fn is_yii_view_receiver(
         &self,
         content: &str,
@@ -261,7 +257,7 @@ fn view_base_at(
 struct ViewBaseFinder<'ast, 'arena> {
     /// The innermost class the string is in.
     class: Option<&'ast Class<'arena>>,
-    /// The receiver of the call the string is the first argument of.
+    /// The receiver of the call the string is an argument of.
     receiver: Option<&'ast Expression<'arena>>,
 }
 
@@ -291,8 +287,8 @@ impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, ViewBaseFinder<'ast
         if node
             .argument_list
             .arguments
-            .first()
-            .is_some_and(|argument| argument.value().span().start.offset == self.quote)
+            .iter()
+            .any(|argument| argument.value().span().start.offset == self.quote)
         {
             found.receiver = Some(node.object);
         }

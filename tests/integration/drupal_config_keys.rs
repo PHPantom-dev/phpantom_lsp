@@ -153,6 +153,8 @@ async fn keys_complete_after_every_way_of_reading_the_object() {
         "$x = ['#config_target' => 'acme.settings:|'];",
         "new ConfigTarget('acme.settings', '|');",
         "new ConfigTarget('acme.settings', ['notify_email', '|']);",
+        "new ConfigTarget(configName: 'acme.settings', propertyPath: '|');",
+        "new ConfigTarget(propertyPath: '|', configName: 'acme.settings');",
     ] {
         let mut labels = offered_at(&form(body)).await;
         labels.sort();

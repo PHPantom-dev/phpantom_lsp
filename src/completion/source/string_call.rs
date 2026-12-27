@@ -5,10 +5,17 @@
 //! Doctrine fields, Yii routes, Drupal permissions, Symfony services, …)
 //! starts from this context.
 
+#[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
+use crate::call_args::split_named_text_arg;
 use crate::completion::framework_string_keys::{is_instantiation, trailing_name};
+#[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
+use crate::completion::source::code_context::closing_call_paren;
 use crate::completion::source::code_context::{CodeContext, OpenBracket, Operator};
 use crate::text_scan::collapse_continuation_lines;
+#[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
+use crate::text_scan::{skip_php_trivia, skip_string_forward, split_top_level_commas};
 use crate::type_engine::subject_extraction::detect_access_operator;
+use crate::types::ParameterInfo;
 
 /// Generic context for a cursor inside a string argument of a
 /// function or method call.  Shared by Eloquent string completion
@@ -181,9 +188,8 @@ impl crate::Backend {
     /// the call `paren` opens.
     ///
     /// A named argument may be written anywhere, so the callee's signature
-    /// says which parameter it is.  Resolving the callee is the costly part
-    /// and several strategies ask, so the bracket keeps the answer.  `None`
-    /// when the callee is unknown or has no parameter of that name.
+    /// says which parameter it is.  `None` when the callee is unknown or has
+    /// no parameter of that name.
     pub(crate) fn argument_index(
         &self,
         content: &str,
@@ -194,13 +200,104 @@ impl crate::Backend {
         let Some(name) = paren.argument_name else {
             return Some(paren.commas);
         };
-        *paren.named_index.get_or_init(|| {
-            let call = call_expression(content, paren)?;
-            let target =
-                self.resolve_callable_target_at_offset(&call, content, cursor as u32, ctx)?;
-            let name = &content[name.start..name.end];
-            target.parameters.iter().position(|p| p.bare_name() == name)
-        })
+        let name = &content[name.start..name.end];
+        self.call_parameters(content, cursor, paren, ctx)?
+            .iter()
+            .position(|p| p.bare_name() == name)
+    }
+
+    /// The parameters of the callee of the call `paren` opens.
+    ///
+    /// Resolving the callee is the costly part of reading a named argument
+    /// and several strategies ask, so the bracket keeps the answer.
+    fn call_parameters<'p>(
+        &self,
+        content: &str,
+        cursor: usize,
+        paren: &'p OpenBracket,
+        ctx: &crate::types::FileContext,
+    ) -> Option<&'p [ParameterInfo]> {
+        paren
+            .parameters
+            .get_or_init(|| {
+                let call = call_expression(content, paren)?;
+                self.resolve_callable_target_at_offset(&call, content, cursor as u32, ctx)
+                    .map(|target| target.parameters)
+            })
+            .as_ref()
+            .map(|parameters| &parameters[..])
+    }
+
+    /// The value the call `paren` opens passes its parameter `index`, by
+    /// position or by name, and the offset it starts at.
+    ///
+    /// The arguments after the cursor are read too, since a named one may be
+    /// written there.  The callee is resolved only when no positional
+    /// argument fills the parameter and a named one might.
+    #[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
+    pub(crate) fn argument_value<'a>(
+        &self,
+        content: &'a str,
+        cursor: usize,
+        paren: &OpenBracket,
+        index: usize,
+        ctx: &crate::types::FileContext,
+    ) -> Option<(usize, &'a str)> {
+        let mut start = paren.offset + 1;
+        let end = closing_call_paren(content, paren.offset).unwrap_or(cursor);
+        let mut unpacked = false;
+        for (position, argument) in split_top_level_commas(content.get(start..end)?)
+            .into_iter()
+            .enumerate()
+        {
+            let argument_end = start + argument.len();
+            let code = &argument[skip_php_trivia(argument.as_bytes(), 0)..];
+            let (name, value) = split_named_text_arg(code);
+            let fills = match name {
+                Some(name) => {
+                    self.call_parameters(content, cursor, paren, ctx)?
+                        .get(index)?
+                        .bare_name()
+                        == name
+                }
+                None => {
+                    // How many parameters an unpacked array fills is unknown.
+                    unpacked |= code.starts_with("...");
+                    position == index && !unpacked
+                }
+            };
+            if fills {
+                let value = &value[skip_php_trivia(value.as_bytes(), 0)..];
+                let trailing = code.len() - code.trim_end().len();
+                return Some((argument_end - trailing - value.len(), value));
+            }
+            start = argument_end + 1;
+        }
+        None
+    }
+
+    /// The contents of the string literal the call `paren` opens passes its
+    /// parameter `index`, when that is all it passes.
+    ///
+    /// The escapes are kept, matching how the names it is looked up against
+    /// are recorded.
+    #[cfg(any(test, feature = "drupal", feature = "laravel", feature = "yii"))]
+    pub(crate) fn argument_literal<'a>(
+        &self,
+        content: &'a str,
+        cursor: usize,
+        paren: &OpenBracket,
+        index: usize,
+        ctx: &crate::types::FileContext,
+    ) -> Option<&'a str> {
+        let (_, value) = self.argument_value(content, cursor, paren, index, ctx)?;
+        let bytes = value.as_bytes();
+        let quote = *bytes.first().filter(|byte| matches!(byte, b'\'' | b'"'))?;
+        let end = skip_string_forward(bytes, 0);
+        if skip_php_trivia(bytes, end) != bytes.len() {
+            return None;
+        }
+        value.get(1..end)?.strip_suffix(quote as char)
     }
 
     /// The parameter the string under the cursor fills, with the call
@@ -232,5 +329,64 @@ impl crate::Backend {
         }
         let param = resolved.parameters.get(sc.arg_index)?.clone();
         Some((sc, param))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::completion::source::code_context::code_context_at;
+
+    /// The literal passed as parameter `index` of the call around the `|`.
+    fn literal_at(call: &str, index: usize) -> Option<String> {
+        let source =
+            format!("<?php\nfunction link($text, $route, $parameters = []) {{}}\n{call}\n");
+        let cursor = source.find('|').unwrap();
+        let content = source.replacen('|', "", 1);
+        let backend = crate::Backend::new_test();
+        let uri = "file:///test.php";
+        backend.update_ast(uri, &content);
+        let code = code_context_at(&content, cursor).unwrap();
+        let ctx = backend.file_context(uri);
+        backend
+            .argument_literal(&content, cursor, code.enclosing_paren()?, index, &ctx)
+            .map(str::to_string)
+    }
+
+    #[test]
+    fn a_literal_is_read_by_position_or_by_name() {
+        for call in [
+            "link(t('a, b'), 'home', ['|']);",
+            "link(t('Hi'), 'home', ['|'",
+            "link($text, /* the, route */ 'home' /* here */, ['|']);",
+            "link($text, route: 'home', parameters: ['|']);",
+            "link(route: 'home', text: 'Hi', parameters: ['|']);",
+            "link(parameters: ['|'], route: 'home', text: 'Hi');",
+            "link($text, parameters: ['|'], route: /* it */ 'home',\n);",
+            "link(...$text, parameters: ['|'], route: 'home');",
+        ] {
+            assert_eq!(literal_at(call, 1).as_deref(), Some("home"), "{call}");
+        }
+    }
+
+    #[test]
+    fn a_literal_keeps_its_escapes() {
+        assert_eq!(
+            literal_at("link('it\\'s', 'home', ['|']);", 0).as_deref(),
+            Some("it\\'s")
+        );
+    }
+
+    #[test]
+    fn anything_but_a_whole_literal_is_not_read() {
+        for call in [
+            "link($text, 'home' . $suffix, ['|']);",
+            "link($text, $route, ['|']);",
+            "link(...$text, 'home', ['|']);",
+            "link(text: 'home', parameters: ['|']);",
+            "link(unknown: 'home', parameters: ['|']);",
+            "missing(route: 'home', parameters: ['|']);",
+        ] {
+            assert_eq!(literal_at(call, 1), None, "{call}");
+        }
     }
 }

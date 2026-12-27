@@ -48,13 +48,13 @@ impl Backend {
         if self.argument_index(content, cursor, call, ctx)? != route_index + 1 {
             return None;
         }
-        let route = string_argument(content, call.offset, route_index)?;
+        let route = self.argument_literal(content, cursor, call, route_index, ctx)?;
 
         route_parameter_completion(
             content,
             quote + 1,
             position,
-            &self.drupal_route_paths(&route),
+            &self.drupal_route_paths(route),
             |path| crate::drupal::routing::path_parameter_names(path).collect(),
         )
     }
@@ -87,71 +87,5 @@ impl Backend {
         (self.receiver_call_key(subject, &found.method_name, 0, content, cursor, ctx)
             == Some(StringKeyKind::DrupalRoute))
         .then_some(0)
-    }
-}
-
-/// The string literal the call whose `(` is at `paren` passes as its
-/// argument `index`, when the argument is one.
-pub(crate) fn string_argument(content: &str, paren: usize, index: usize) -> Option<String> {
-    let bytes = content.as_bytes();
-    let mut argument = 0;
-    let mut depth = 0usize;
-    // Whether the argument being read holds anything before a literal.
-    let mut started = false;
-    let mut at = paren + 1;
-    while at < bytes.len() {
-        match bytes[at] {
-            quote @ (b'\'' | b'"') => {
-                let mut end = at + 1;
-                while end < bytes.len() && bytes[end] != quote {
-                    end += if bytes[end] == b'\\' { 2 } else { 1 };
-                }
-                if depth == 0 && argument == index && !started {
-                    return content.get(at + 1..end).map(str::to_string);
-                }
-                started = true;
-                at = end + 1;
-                continue;
-            }
-            b'(' | b'[' | b'{' => {
-                depth += 1;
-                started = true;
-            }
-            b')' | b']' | b'}' => {
-                depth = depth.checked_sub(1)?;
-            }
-            b',' if depth == 0 => {
-                argument += 1;
-                started = false;
-                if argument > index {
-                    return None;
-                }
-            }
-            byte if !byte.is_ascii_whitespace() => started = true,
-            _ => {}
-        }
-        at += 1;
-    }
-    None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_route_argument_is_read_at_its_index() {
-        let php = "Link::createFromRoute($this->t('Hi'), 'acme.greeting', ['";
-        let paren = php.find('(').unwrap();
-        assert_eq!(
-            string_argument(php, paren, 1).as_deref(),
-            Some("acme.greeting")
-        );
-        assert_eq!(string_argument(php, paren, 0), None);
-        let php = "Url::fromRoute( 'it\\'s', [";
-        assert_eq!(
-            string_argument(php, php.find('(').unwrap(), 0).as_deref(),
-            Some("it\\'s")
-        );
     }
 }

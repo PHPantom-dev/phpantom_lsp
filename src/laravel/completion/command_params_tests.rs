@@ -4,7 +4,13 @@ fn ctx_at(content: &str, needle: &str) -> Option<DetectedContext> {
     // Place the cursor right after `needle` (which should end inside a quote).
     let idx = content.find(needle).expect("needle not found") + needle.len();
     let code = crate::completion::source::code_context::code_context_at(content, idx)?;
-    detect_context(content, idx, &code, &|_| false)
+    let backend = crate::Backend::new_test();
+    let file_ctx = backend.file_context("file:///test.php");
+    detect_context(content, idx, &code, &|_| false, &|paren| {
+        backend
+            .argument_literal(content, idx, paren, 0, &file_ctx)
+            .map(str::to_string)
+    })
 }
 
 #[test]

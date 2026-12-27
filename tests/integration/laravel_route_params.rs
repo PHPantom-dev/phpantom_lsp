@@ -110,6 +110,26 @@ async fn temporary_signed_route_offers_parameters_as_its_third_argument() {
     assert_eq!(labels, vec!["user".to_string(), "post".to_string()]);
 }
 
+/// The route is found by the name of its parameter, wherever it is written.
+#[tokio::test]
+async fn a_route_passed_by_name_offers_its_parameters() {
+    for call in [
+        "route(name: 'users.posts.show', parameters: ['']);",
+        "route(parameters: [''], name: 'users.posts.show');",
+    ] {
+        let source = format!(
+            "{}function route($name, $parameters = [], $absolute = true) {{}}\n",
+            consumer(call)
+        );
+        let labels = labels_after(&source, "['").await;
+        assert_eq!(
+            labels,
+            vec!["user".to_string(), "post".to_string()],
+            "{call}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn parameterless_route_offers_no_parameters() {
     let source = consumer("route('home', ['']);");

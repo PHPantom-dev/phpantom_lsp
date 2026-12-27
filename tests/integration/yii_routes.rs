@@ -429,12 +429,19 @@ async fn a_wrapper_around_the_url_generator_names_routes_too() {
         ]
     );
 
-    let typing = WRAPPER_PHP.replace("['slug' => $slug]", "['']");
-    open_document(&backend, &wrapper, "php", &typing).await;
-    assert_eq!(
-        completion_labels(&backend, &wrapper, position_in(&typing, "['", 2)).await,
-        vec!["slug".to_string()]
-    );
+    for arguments in [
+        "'blog/post', ['']",
+        "name: 'blog/post', arguments: ['']",
+        "arguments: [''], name: 'blog/post'",
+    ] {
+        let typing = WRAPPER_PHP.replace("'blog/post', ['slug' => $slug]", arguments);
+        open_document(&backend, &wrapper, "php", &typing).await;
+        assert_eq!(
+            completion_labels(&backend, &wrapper, position_in(&typing, "['", 2)).await,
+            vec!["slug".to_string()],
+            "{arguments}"
+        );
+    }
 }
 
 #[tokio::test]

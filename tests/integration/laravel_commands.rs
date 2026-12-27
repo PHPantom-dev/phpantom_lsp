@@ -388,6 +388,36 @@ class Runner {
     assert!(labels.contains(&"--queue".to_string()), "got {labels:?}");
 }
 
+/// The command is found by the name of its parameter, wherever it is written.
+#[tokio::test]
+async fn a_command_passed_by_name_offers_its_parameters() {
+    let consumer = "\
+<?php
+namespace App;
+class Runner {
+    public function go(): void {
+        $this->call(arguments: [''], command: 'app:sync --force');
+    }
+    public function call($command, array $arguments = []) {}
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let uri = uri.to_string();
+
+    let position = position_after(consumer, "arguments: ['");
+    let labels = complete_at(&backend, &uri, position).await;
+    assert!(labels.contains(&"user".to_string()), "got {labels:?}");
+    assert!(labels.contains(&"--queue".to_string()), "got {labels:?}");
+}
+
 /// The parameter array may be broken over lines, so the key's opening quote is
 /// not always on the same line as the call.
 #[tokio::test]

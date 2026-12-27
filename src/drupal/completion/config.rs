@@ -154,8 +154,8 @@ impl Backend {
             {
                 return None;
             }
-            let name = super::route_params::string_argument(content, paren.offset, 0)?;
-            return Some(vec![name]);
+            let name = self.argument_literal(content, cursor, paren, 0, ctx)?;
+            return Some(vec![name.to_string()]);
         };
         // A `get()` is a container lookup's too, which the Symfony names
         // read, resolving its receiver once for both.

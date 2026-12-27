@@ -11,7 +11,6 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::completion::route_params::route_parameter_completion;
 use crate::completion::source::code_context::CodeContext;
-use crate::completion::source::helpers::enclosing_array_key_call;
 use crate::symbol_map::StringKeyKind;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -35,8 +34,12 @@ impl Backend {
         }
         // The array is the call's second argument, right inside it.
         code.nested_pair(b'[', b'(')?;
-        let array_call = enclosing_array_key_call(content, code)?;
-        if !matches!(array_call.callee.as_str(), "generate" | "generateabsolute") {
+        let paren = code.enclosing_paren()?;
+        let method = content.get(paren.callee_name_start?..paren.code_before)?;
+        if !["generate", "generateAbsolute"]
+            .iter()
+            .any(|name| method.eq_ignore_ascii_case(name))
+        {
             return None;
         }
         let call = self.string_call_at(content, cursor, code, ctx)?;
@@ -54,12 +57,13 @@ impl Backend {
         if kind != StringKeyKind::YiiRoute {
             return None;
         }
+        let route = self.argument_literal(content, cursor, paren, 0, ctx)?;
 
         route_parameter_completion(
             content,
             quote + 1,
             position,
-            &self.yii_route_paths(&array_call.name),
+            &self.yii_route_paths(route),
             crate::yii::routes::path_placeholder_names,
         )
     }

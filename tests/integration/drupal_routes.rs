@@ -864,6 +864,8 @@ async fn route_parameters_complete_from_the_path() {
             "        new Url(",
             "        Url::fromRoute('acme.greeting', route_parameters: ['name' => 'World']);
         Url::fromRoute('acme.greeting', options: ['name' => 'World']);
+        Url::fromRoute(route_name: 'acme.greeting', route_parameters: ['name' => 'World']);
+        Link::createFromRoute(route_parameters: ['name' => 'World'], text: 'Hi', route_name: 'acme.greeting');
         new Url(",
         )
         .replace("['name' => 'World']", "['' => 'World']");
@@ -875,7 +877,9 @@ async fn route_parameters_complete_from_the_path() {
     let php = uri_for(&dir, PARAMETERS_PATH);
     for (needle, inside) in [
         ("fromRoute('acme.greeting', [''", 29),
-        ("greeting', route_parameters: [''", 31),
+        ("fromRoute('acme.greeting', route_parameters: [''", 47),
+        ("route_name: 'acme.greeting', route_parameters: [''", 49),
+        ("createFromRoute(route_parameters: [''", 36),
         ("new Url('acme.greeting', [''", 27),
         ("'Hello', 'acme.greeting', [''", 28),
         ("$form_state->setRedirect('acme.greeting', [''", 44),

@@ -4,7 +4,9 @@ fn ctx_at(content: &str, needle: &str) -> Option<RouteParamContext> {
     // Place the cursor right after `needle` (which ends inside a quote).
     let idx = content.find(needle).expect("needle not found") + needle.len();
     let code = crate::completion::source::code_context::code_context_at(content, idx)?;
-    detect_context(content, &code)
+    let backend = crate::Backend::new_test();
+    let file_ctx = backend.file_context("file:///test.php");
+    backend.route_param_context(content, idx, &code, &file_ctx)
 }
 
 #[test]
@@ -111,7 +113,8 @@ fn labels_at(backend: &crate::Backend, content: &str, needle: &str) -> Vec<Strin
     let position = crate::text_position::offset_to_position(content, idx);
     let code = crate::completion::source::code_context::code_context_at(content, idx)
         .expect("the cursor is in a string literal");
-    match backend.try_route_param_completion(content, position, &code) {
+    let file_ctx = backend.file_context("file:///test.php");
+    match backend.try_route_param_completion(content, position, &code, &file_ctx) {
         Some(CompletionResponse::CompletionItemList(items)) => {
             items.into_iter().map(|i| i.label).collect()
         }

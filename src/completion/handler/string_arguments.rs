@@ -444,7 +444,7 @@ impl Backend {
                 StringContext::InStringLiteral | StringContext::NotInString
             )
             && let Some(code) = code_ctx.as_ref()
-            && let Some(response) = self.try_route_param_completion(content, position, code)
+            && let Some(response) = self.try_route_param_completion(content, position, code, ctx)
         {
             return Some(response);
         }

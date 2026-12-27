@@ -23,11 +23,9 @@ use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
 use std::sync::Arc;
 
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
-use crate::completion::source::code_context::CodeContext;
+#[cfg(feature = "laravel")]
+use crate::completion::source::code_context::{CodeContext, OpenBracket};
 use crate::php_type::{PhpType, TypeKind};
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
-use crate::text_scan::is_escaped;
 use crate::text_scan::{
     CodeOffsets, keyword_starts_at, split_top_level_arrow, split_top_level_commas,
 };
@@ -39,74 +37,50 @@ use crate::type_engine::resolver::ResolutionCtx;
 
 pub(crate) use crate::type_engine::subject_expr::parse_new_expression_class as extract_new_expression_class;
 
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// A call whose argument array holds the key the cursor is typing.
 ///
 /// Recovered from `foo('name', ['key|' => …])`-shaped source text by
 /// [`enclosing_array_key_call`].
+#[cfg(feature = "laravel")]
 pub(crate) struct ArrayKeyCall<'a> {
-    /// The call's first argument, which must be a string literal — the name
-    /// the keys belong to (an Artisan command, a route, …).
-    pub name: String,
     /// The called function or member name, lowercased.
     pub callee: String,
     /// The source text before the callee, trimmed of trailing whitespace.
     /// Ends with `::` for a static call and `->` / `?->` for an instance
     /// call; callers inspect it to identify the receiver.
-    #[cfg_attr(not(feature = "laravel"), expect(dead_code))]
     pub before_callee: &'a str,
+    /// The `(` that opens the call.
+    pub paren: &'a OpenBracket,
 }
 
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// Resolve the enclosing `foo('name', [ '|' => … ])` call from the lexical
 /// context of the array key being typed.
 ///
 /// The key's array must be the innermost bracket left open at the cursor and
-/// must itself sit directly inside a call's argument list; the callee and the
-/// call's first argument are then read from the text before that `(`.  The
-/// array need not follow the name directly, so the parameters of
-/// `temporarySignedRoute('users.show', $expiration, ['|' => 1])` are found as
-/// well.  Returns `None` when the surrounding text is not that shape.
+/// must itself sit directly inside a call's argument list.  Returns `None`
+/// when the surrounding text is not that shape.
+#[cfg(feature = "laravel")]
 pub(crate) fn enclosing_array_key_call<'a>(
     content: &'a str,
-    code: &CodeContext<'_>,
+    code: &'a CodeContext<'_>,
 ) -> Option<ArrayKeyCall<'a>> {
-    let (_, paren_open) = code.nested_pair(b'[', b'(')?;
-
-    let name = first_string_argument(content, paren_open)?;
-    let (callee, before_callee) = split_trailing_ident(content[..paren_open].trim_end());
+    code.nested_pair(b'[', b'(')?;
+    let paren = code.enclosing_paren()?;
+    let (callee, before_callee) = split_trailing_ident(&content[..paren.code_before]);
     if callee.is_empty() {
         return None;
     }
 
     Some(ArrayKeyCall {
-        name,
         callee: callee.to_ascii_lowercase(),
         before_callee: before_callee.trim_end(),
+        paren,
     })
 }
 
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
-/// The value of a call's first argument when it is a plain string literal,
-/// given the offset of the `(` that opens the argument list.
-fn first_string_argument(content: &str, paren_open: usize) -> Option<String> {
-    let rest = content.get(paren_open + 1..)?.trim_start();
-    let quote = rest.chars().next()?;
-    if quote != '\'' && quote != '"' {
-        return None;
-    }
-    let inner = rest.get(1..)?;
-    // An escaped quote (`route('it\'s')`) does not close the literal, so the
-    // scan skips it the way `scan_back_to_opener` does.  The value keeps its
-    // escapes, matching how the names it is looked up against are recorded.
-    let bytes = inner.as_bytes();
-    let end = (0..bytes.len()).find(|&i| bytes[i] == quote as u8 && !is_escaped(bytes, i))?;
-    Some(inner[..end].to_string())
-}
-
-#[cfg(any(test, feature = "laravel", feature = "yii"))]
 /// Split off a trailing PHP identifier (`[A-Za-z0-9_]+`) from `s`, returning
 /// `(identifier, remainder_before_it)`.
+#[cfg(feature = "laravel")]
 pub(crate) fn split_trailing_ident(s: &str) -> (&str, &str) {
     let bytes = s.as_bytes();
     let mut start = bytes.len();
@@ -818,28 +792,6 @@ fn walk_array_segments(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Resolve the call around the empty array key in `content`.
-    fn array_key_call(content: &str) -> Option<ArrayKeyCall<'_>> {
-        let quote_pos = content.rfind("''").unwrap();
-        let code = crate::completion::source::code_context::code_context_at(content, quote_pos)?;
-        enclosing_array_key_call(content, &code)
-    }
-
-    /// The name is read up to the literal's real closing quote, so an escaped
-    /// quote inside it does not truncate the value.
-    #[test]
-    fn call_name_keeps_an_escaped_quote() {
-        let call = array_key_call("route('it\\'s', ['' => 1]);").expect("a route() call");
-        assert_eq!(call.name, "it\\'s");
-        assert_eq!(call.callee, "route");
-    }
-
-    #[test]
-    fn call_name_reads_a_plain_first_argument() {
-        let call = array_key_call("route('users.show', ['' => 1]);").expect("a route() call");
-        assert_eq!(call.name, "users.show");
-    }
 
     #[test]
     fn arrow_fn_with_return_type() {

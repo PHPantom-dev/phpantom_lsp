@@ -16,7 +16,7 @@
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::completion::source::code_context::{CodeContext, Operator};
+use crate::completion::source::code_context::{CodeContext, OpenBracket, Operator};
 use crate::symbol_map::ReceiverClass;
 use crate::text_position::position_to_offset;
 use crate::types::FileContext;
@@ -60,7 +60,11 @@ impl Backend {
                 file_ctx,
             )
         };
-        let detected = detect_context(content, cursor_offset, code, &is_schedule)?;
+        let command = |paren: &OpenBracket| {
+            self.argument_literal(content, cursor_offset, paren, 0, file_ctx)
+                .map(str::to_string)
+        };
+        let detected = detect_context(content, cursor_offset, code, &is_schedule, &command)?;
 
         let labels: Vec<String> = match &detected.context {
             ParamContext::OwnArgument => {
@@ -143,6 +147,7 @@ fn detect_context(
     cursor_offset: usize,
     code: &CodeContext<'_>,
     is_schedule: &dyn Fn(&Operator) -> bool,
+    command: &dyn Fn(&OpenBracket) -> Option<String>,
 ) -> Option<DetectedContext> {
     let (quote_pos, _) = code.open_string?;
     let prefix = content[quote_pos + 1..cursor_offset].to_string();
@@ -181,7 +186,7 @@ fn detect_context(
     // the quote is `[` (first key) or `,` (subsequent key).
     let last = code.last_code_byte()?;
     if (last == b'[' || last == b',')
-        && let Some(command_name) = command_name_for_array_key(content, code, is_schedule)
+        && let Some(command_name) = command_name_for_array_key(content, code, is_schedule, command)
     {
         return Some(DetectedContext {
             context: ParamContext::CallArrayKey { command_name },
@@ -198,11 +203,13 @@ fn detect_context(
 ///
 /// Returns `None` when the enclosing call is not a recognised
 /// command-running call.  `is_schedule` confirms the type of the receiver
-/// before an operator.
+/// before an operator, and `command` reads the string a call passes as its
+/// command.
 fn command_name_for_array_key(
     content: &str,
     code: &CodeContext<'_>,
     is_schedule: &dyn Fn(&Operator) -> bool,
+    command: &dyn Fn(&OpenBracket) -> Option<String>,
 ) -> Option<String> {
     let call = crate::completion::source::helpers::enclosing_array_key_call(content, code)?;
     let before_callee = call.before_callee;
@@ -232,13 +239,9 @@ fn command_name_for_array_key(
     }
     // The string may carry inline arguments (`'app:sync --limit=50'`); only
     // the first token is the command name.
-    let name = call
-        .name
-        .split_whitespace()
-        .next()
-        .unwrap_or(&call.name)
-        .to_string();
-    Some(name)
+    let command = command(call.paren)?;
+    let name = command.split_whitespace().next().unwrap_or(&command);
+    Some(name.to_string())
 }
 
 #[cfg(test)]

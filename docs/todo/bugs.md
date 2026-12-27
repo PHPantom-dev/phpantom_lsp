@@ -77,24 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1193. A route or view passed by name gives no keys for its parameters
-
-**Impact: Low · Complexity: Low**
-
-```php
-route(name: 'users.show', parameters: ['|' => 1]);
-Url::fromRoute(route_name: 'acme.greeting', route_parameters: ['|']);
-$renderer->render(view: 'post', parameters: ['|']);
-```
-
-The keys of such an array complete from the route or view the call names,
-which is read from the text of its first argument only when that is a bare
-literal: `first_string_argument()` (`src/completion/source/helpers.rs`),
-`string_argument()` (`src/drupal/completion/route_params.rs`) and
-`try_yii_view_parameter_completion()` (`src/yii/completion/views.rs`) all
-stop at the `name:` in front of it. They should find the argument by the
-name of the parameter as well as by its position.
-
 ### B1182. A name that does not say its kind counts for every member of that name
 
 **Impact: Low · Complexity: Medium**

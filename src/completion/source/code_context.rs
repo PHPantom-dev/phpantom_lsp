@@ -28,6 +28,8 @@ use std::cell::OnceCell;
 
 use memchr::{memchr, memchr2, memmem};
 
+use crate::types::{ParameterInfo, SharedVec};
+
 /// A bracket left open at the offset, with what the scan saw around it.
 pub(crate) struct OpenBracket {
     /// Byte offset of the opening bracket.
@@ -56,9 +58,9 @@ pub(crate) struct OpenBracket {
     /// The name the argument the offset sits in is passed by, as in
     /// `foo(name: '|')`.  `None` for a positional argument.
     pub(crate) argument_name: Option<ArgumentName>,
-    /// The position of the parameter `argument_name` names, once
-    /// `Backend::argument_index` has resolved the callee for it.
-    pub(crate) named_index: OnceCell<Option<usize>>,
+    /// The parameters of the call this bracket opens, once
+    /// `Backend::call_parameters` has resolved the callee for them.
+    pub(crate) parameters: OnceCell<Option<SharedVec<ParameterInfo>>>,
 }
 
 /// The `name:` in front of a named argument.
@@ -453,7 +455,7 @@ fn scan_code_context(
                             callee_operator,
                             callee_name_start,
                             argument_name: None,
-                            named_index: OnceCell::new(),
+                            parameters: OnceCell::new(),
                         });
                     }
                     b')' | b']' | b'}' => {
