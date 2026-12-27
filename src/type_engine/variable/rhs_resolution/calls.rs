@@ -334,6 +334,14 @@ pub(crate) fn resolve_arg_iterable_raw_type(
     arg_text: &str,
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
 ) -> Option<PhpType> {
+    // Each operand of a `??` or a ternary may itself be one of these.
+    if let Some(ty) =
+        crate::type_engine::call_resolution::branch_expression_type(arg_text.trim(), &|operand| {
+            resolve_arg_iterable_raw_type(operand, rctx)
+        })
+    {
+        return ty;
+    }
     resolve_arg_variable_raw_type(arg_text, rctx)
         .or_else(|| resolve_arg_call_raw_type(arg_text, rctx))
         .or_else(|| resolve_arg_dim_raw_type(arg_text, rctx))

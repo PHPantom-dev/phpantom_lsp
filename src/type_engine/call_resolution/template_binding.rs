@@ -28,7 +28,7 @@ use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo};
 
 use super::arg_text_types::{array_literal_element_type, array_literal_shape_type};
 use super::constant_operands::type_operator_bound_literal;
-use super::return_types::literal_arg_type;
+use super::return_types::{literal_arg_type, split_top_level_ternary};
 use super::template_subs::{
     bind_callable_param_template, bind_callable_return_template, callable_bindings_last,
     generalize_object_template_arg, names_template_directly, unify_template,
@@ -886,6 +886,23 @@ fn bind_callable_param_positions(
     bound
 }
 
+/// What an argument resolves to, from its text or, where that says nothing,
+/// from the walker.
+///
+/// The condition of a ternary narrows what its branches read, which the text
+/// resolver does not see, so there the walker answers first.
+fn text_or_walker(
+    arg_text: &str,
+    from_text: impl FnOnce() -> Option<PhpType>,
+    from_walker: impl FnOnce() -> Option<PhpType>,
+) -> Option<PhpType> {
+    if split_top_level_ternary(arg_text).is_some_and(|ternary| ternary.then.is_some()) {
+        from_walker().or_else(from_text)
+    } else {
+        from_text().or_else(from_walker)
+    }
+}
+
 /// `@param T $bar`, or a hint that buries `T` deeper than the classifier
 /// models (`array<string, array<string, T>>`).
 fn bind_direct(
@@ -910,7 +927,11 @@ fn bind_direct(
             return Some(literal);
         }
         Some(literal) => literal,
-        None => Backend::resolve_arg_text_to_type(arg_text, ctx).or_else(from_walker)?,
+        None => text_or_walker(
+            arg_text,
+            || Backend::resolve_arg_text_to_type(arg_text, ctx),
+            from_walker,
+        )?,
     };
 
     // A callable argument with templates of its own (`f(...)` of a generic
@@ -1029,9 +1050,11 @@ fn bind_array_element(
     // The call-expression fallback covers arguments whose declared return
     // type is an array (`getConfigs()` returning `array<string, Config>`)
     // — those carry no class info, so the general resolver yields nothing.
-    let resolved_type = Backend::resolve_arg_text_to_type(arg_text, ctx)
-        .or_else(|| resolve_arg_call_raw_type(arg_text, ctx))
-        .or_else(from_walker)?;
+    let from_text = || {
+        Backend::resolve_arg_text_to_type(arg_text, ctx)
+            .or_else(|| resolve_arg_call_raw_type(arg_text, ctx))
+    };
+    let resolved_type = text_or_walker(arg_text, from_text, from_walker)?;
     array_element_binding(resolved_type)
 }
 
@@ -1141,7 +1164,11 @@ fn bind_generic_wrapper(
         // annotations/assignments (`$users` as `array<int, User>`) or from
         // a call expression's declared return type — and extract the
         // positional generic argument.
-        let resolved = resolve_arg_iterable_raw_type(arg_text, ctx).or_else(from_walker)?;
+        let resolved = text_or_walker(
+            arg_text,
+            || resolve_arg_iterable_raw_type(arg_text, ctx),
+            from_walker,
+        )?;
         // An object handed to `iterable<K, V>` binds what its class iterates
         // as, which its own generic arguments need not spell positionally.
         let resolved = if wrapper_name.eq_ignore_ascii_case("iterable") {
@@ -1179,7 +1206,11 @@ fn bind_generic_wrapper(
         };
     }
 
-    let resolved = Backend::resolve_arg_text_to_type(arg_text, ctx).or_else(from_walker);
+    let resolved = text_or_walker(
+        arg_text,
+        || Backend::resolve_arg_text_to_type(arg_text, ctx),
+        from_walker,
+    );
 
     // `class-string<T>` handed a `class-string<Foo>` binds `Foo`, not a
     // doubly wrapped `class-string<class-string<Foo>>`.

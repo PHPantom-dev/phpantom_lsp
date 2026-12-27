@@ -886,6 +886,9 @@ const MAX_OPERATOR_TEXT: usize = 160;
 /// The placeholder for an expression with no text.
 const ELIDED: &str = "...";
 
+/// [`ELIDED`] for the operand an expression starts with.
+const ELIDED_LEADING: &str = "(...)";
+
 /// The text of an expression known to be a string and nothing more: a
 /// concatenation with a placeholder, which types as `string`.
 const ELIDED_STRING: &str = "'' . ...";
@@ -957,7 +960,16 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
         }
         // Parentheses around a whole argument say nothing.
         Expression::Parenthesized(paren) => format_arg_expr(paren.expression),
-        Expression::Binary(binary) if !binary.operator.is_null_coalesce() => format_binary(binary),
+        Expression::Binary(binary) if binary.operator.is_null_coalesce() => format_coalesce(binary),
+        Expression::Binary(binary) => format_binary(binary),
+        Expression::Conditional(conditional) => format_conditional(conditional),
+        Expression::Construct(Construct::Isset(isset)) => {
+            let values: Vec<String> = isset.values.iter().map(|v| format_operand(v)).collect();
+            format!("isset({})", values.join(", "))
+        }
+        Expression::Construct(Construct::Empty(empty)) => {
+            format!("empty({})", format_operand(empty.value))
+        }
         Expression::UnaryPrefix(unary) => format_unary_prefix(unary),
         // `$n++` is what `$n` held before the step.
         Expression::UnaryPostfix(unary) => format_arg_expr(unary.operand),
@@ -993,6 +1005,60 @@ fn format_operand(expr: &Expression<'_>) -> String {
     }
 }
 
+/// Format the operand an expression starts with.  A bare placeholder there
+/// would make the whole expression read as an unpacked argument.
+fn format_leading_operand(expr: &Expression<'_>) -> String {
+    match format_operand(expr) {
+        text if text == ELIDED => ELIDED_LEADING.to_string(),
+        text => text,
+    }
+}
+
+/// Format an operand a `??` or a ternary may hand on.
+fn format_branch(expr: &Expression<'_>) -> String {
+    match expr {
+        // Neither produces a value, which leaves the other operand's.
+        Expression::Throw(throw) => format!("throw {}", format_operand(throw.exception)),
+        Expression::Construct(Construct::Exit(_) | Construct::Die(_)) => "exit".to_string(),
+        // The colon of a return type is not the ternary's.
+        Expression::Closure(_) | Expression::ArrowFunction(_) => {
+            format!("({})", format_operand(expr))
+        }
+        _ => format_operand(expr),
+    }
+}
+
+/// Format a ternary with every operand it has: as an argument, unlike as a
+/// receiver, it is the value of either branch.
+fn format_conditional(conditional: &Conditional<'_>) -> String {
+    let mut condition = format_leading_operand(conditional.condition);
+    let otherwise = format_branch(conditional.r#else);
+    let Some(then) = conditional.then else {
+        return format!("{condition} ?: {otherwise}");
+    };
+    // The condition only narrows the branches.
+    if condition.len() > MAX_OPERATOR_TEXT {
+        condition = ELIDED_LEADING.to_string();
+    }
+    format!("{condition} ? {} : {otherwise}", format_branch(then))
+}
+
+/// Format a `??` chain with every operand it has.
+fn format_coalesce(binary: &Binary<'_>) -> String {
+    let mut text = format_leading_operand(binary.lhs);
+    let mut rest = binary.rhs;
+    while let Expression::Binary(inner) = rest
+        && inner.operator.is_null_coalesce()
+    {
+        text.push_str(" ?? ");
+        text.push_str(&format_operand(inner.lhs));
+        rest = inner.rhs;
+    }
+    text.push_str(" ?? ");
+    text.push_str(&format_branch(rest));
+    text
+}
+
 /// Format a binary operator expression as it is written.
 ///
 /// The left operands of a chain are walked in a loop, since generated code
@@ -1007,8 +1073,8 @@ fn format_binary(binary: &Binary<'_>) -> String {
         first = inner.lhs;
     }
 
-    let mut text = format_operand(first);
-    let mut elided = text == ELIDED;
+    let mut text = format_leading_operand(first);
+    let mut elided = text == ELIDED_LEADING;
     for (operator, rhs) in links.into_iter().rev() {
         if text.len() > MAX_OPERATOR_TEXT {
             break;

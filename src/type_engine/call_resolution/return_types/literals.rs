@@ -10,10 +10,7 @@ use crate::text_scan::{find_matching_forward, is_whole_string_literal};
 use crate::type_engine::resolver::ResolutionCtx;
 use crate::types::*;
 
-use super::operands::{
-    OperatorResult, join_operand_types, loosest_operator_result, split_top_level_coalesce,
-    split_top_level_elvis,
-};
+use super::operands::{OperatorResult, loosest_operator_result};
 
 /// `text` with a leading `self::`/`static::`/`parent::` replaced by the class
 /// it names, so a term read out of a constant's initialiser resolves against
@@ -78,13 +75,10 @@ pub(super) fn resolve_hint_keywords(
 /// A comparison or logical operator is a `bool` whatever its operands are.
 /// Concatenation (`$a . $b`) keeps its value when both operands are known
 /// scalars, otherwise it yields `string`, and arithmetic follows the rules the
-/// AST resolver applies to its operands' types.  The elvis operator
-/// (`$body ?: ''`) yields the union of both sides, resolved recursively
-/// through [`Backend::resolve_arg_text_to_type`], the same way assigning the
-/// expression to a variable first would resolve through the AST-based
-/// `resolve_conditional_chain`.
+/// AST resolver applies to its operands' types.
 ///
-/// A full three-part ternary (`$a ? $b : $c`) is left unanswered here.
+/// A `??` or a ternary hands on one of its operands instead, which
+/// [`branch_expression_type`](super::branch_expression_type) answers for.
 pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
     text: &str,
     ctx: &ResolutionCtx<'_>,
@@ -93,10 +87,10 @@ pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
 
     let text = const_fold::strip_wrapping_parens(text);
     let resolve = |term: &str| Backend::resolve_arg_text_to_type(term, ctx);
-    match loosest_operator_result(text) {
-        Some(OperatorResult::Boolean) => return Some(PhpType::bool()),
-        Some(OperatorResult::Spaceship) => return Some(PhpType::int_range("-1", "1")),
-        Some(OperatorResult::FromOperands) => {
+    match loosest_operator_result(text)? {
+        OperatorResult::Boolean => Some(PhpType::bool()),
+        OperatorResult::Spaceship => Some(PhpType::int_range("-1", "1")),
+        OperatorResult::FromOperands => {
             if let Some(ty) = const_fold::fold_string_concatenation(text, &resolve) {
                 return Some(ty);
             }
@@ -110,35 +104,9 @@ pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
             {
                 return Some(PhpType::literal_int(value.to_string()));
             }
-            return const_fold::arithmetic_expression_type(text, &resolve);
+            const_fold::arithmetic_expression_type(text, &resolve)
         }
-        None => {}
     }
-    // `??` binds looser than `?:`, so it is split first: the left operand of
-    // `$a ?? $b ?: $c` is `$a` and the right is the whole ternary.  The
-    // coalesce only yields its left operand when that operand is not null,
-    // so the `null` arm cannot survive into the result.
-    if let Some((left, right)) = split_top_level_coalesce(text) {
-        // A left operand that is only ever null contributes nothing, which
-        // `non_null_type` reports as `None` — the same answer an unresolvable
-        // operand gives, and the right operand carries the result either way.
-        let left_ty = Backend::resolve_arg_text_to_type(left, ctx).and_then(|ty| {
-            if ty.is_null() {
-                None
-            } else {
-                Some(ty.non_null_type().unwrap_or(ty))
-            }
-        });
-        let right_ty = Backend::resolve_arg_text_to_type(right, ctx);
-        return join_operand_types(left_ty, right_ty);
-    }
-
-    if let Some((left, right)) = split_top_level_elvis(text) {
-        let left_ty = Backend::resolve_arg_text_to_type(left, ctx);
-        let right_ty = Backend::resolve_arg_text_to_type(right, ctx);
-        return join_operand_types(left_ty, right_ty);
-    }
-    None
 }
 
 /// The literal type of a string or integer literal argument, or `None` for

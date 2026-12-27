@@ -759,7 +759,8 @@ pub(super) fn class_string_inner_from_type(ty: &PhpType) -> Option<PhpType> {
         // to its declared bound.
         TypeKind::Union(members) => {
             let mut parts: Vec<PhpType> = Vec::with_capacity(members.len());
-            for member in members {
+            // A `null` beside them names no class, and leaves `T` to the rest.
+            for member in members.iter().filter(|member| !member.is_null()) {
                 let inner = class_string_inner_from_type(member)?;
                 if !parts.contains(&inner) {
                     parts.push(inner);

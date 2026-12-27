@@ -8,6 +8,7 @@
 use crate::atom::atom;
 use crate::php_type::PhpType;
 use crate::text_scan::{ScanStep, scan_top_level};
+use crate::type_engine::type_ops::const_fold::strip_wrapping_parens;
 
 /// The type a cast expression produces, or `None` when the text is not a
 /// cast.
@@ -47,25 +48,99 @@ pub(in crate::type_engine::call_resolution) fn split_cast(text: &str) -> Option<
         .then(|| (keyword.trim(), operand))
 }
 
-/// The type a `??`/`?:` result carries given what each side resolved to.
+/// What one operand of a `??` or a ternary contributes to the result.
+enum Operand {
+    Type(PhpType),
+    /// It never hands on a value: `throw`, `exit`, or a value the operator
+    /// skips (the `null` left of a `??`).
+    Nothing,
+}
+
+/// The type of the `??` or ternary (`$a ? $b : $c`, `$a ?: $b`) that `text`
+/// is, with `resolve` typing its operands: the union of the values it can
+/// hand on.
 ///
-/// Whichever side resolved when only one did is the answer, since the
-/// other operand contributed nothing to know about; when both did and
-/// they differ, the result could be either, so the answer is their union.
-pub(super) fn join_operand_types(left: Option<PhpType>, right: Option<PhpType>) -> Option<PhpType> {
-    match (left, right) {
-        (Some(l), Some(r)) if l == r => Some(l),
-        (Some(l), Some(r)) => Some(PhpType::union(vec![l, r])),
-        (Some(l), None) => Some(l),
-        (None, Some(r)) => Some(r),
-        (None, None) => None,
-    }
+/// `None` when `text` is no such expression, and `Some(None)` when it is one
+/// with an operand nothing can type. The operands that can be typed are not
+/// the answer then, since the value may as well be the other one.
+pub(in crate::type_engine) fn branch_expression_type(
+    text: &str,
+    resolve: &dyn Fn(&str) -> Option<PhpType>,
+) -> Option<Option<PhpType>> {
+    let operand = |term: &str| {
+        let term = strip_wrapping_parens(term);
+        if yields_no_value(term) {
+            Some(Operand::Nothing)
+        } else {
+            resolve(term).map(Operand::Type)
+        }
+    };
+    // What is left of an operand's type once `keep` has dropped the values
+    // the operator does not hand on.
+    let kept = |term: &str, keep: fn(PhpType) -> Option<PhpType>| {
+        operand(term).map(|value| match value {
+            Operand::Type(ty) => keep(ty).map_or(Operand::Nothing, Operand::Type),
+            Operand::Nothing => Operand::Nothing,
+        })
+    };
+    // A ternary binds looser than `??`: `$a ?? $b ?: $c` is
+    // `($a ?? $b) ?: $c`.
+    let (left, right) = if let Some(ternary) = split_top_level_ternary(text) {
+        let left = match ternary.then {
+            Some(then) => operand(then),
+            None => kept(ternary.condition, |ty| ty.truthy_type()),
+        };
+        (left, operand(ternary.otherwise))
+    } else {
+        let (left, right) = split_top_level_coalesce(text)?;
+        let not_null = |ty: PhpType| {
+            if ty.is_null() {
+                None
+            } else {
+                Some(ty.non_null_type().unwrap_or(ty))
+            }
+        };
+        (kept(left, not_null), operand(right))
+    };
+    Some(match (left, right) {
+        (Some(Operand::Type(left)), Some(Operand::Type(right))) => {
+            let mut members: Vec<PhpType> = Vec::new();
+            for member in left
+                .union_members()
+                .into_iter()
+                .chain(right.union_members())
+            {
+                if !members.contains(member) {
+                    members.push(member.clone());
+                }
+            }
+            Some(if members.len() == 1 {
+                members.swap_remove(0)
+            } else {
+                PhpType::union(members)
+            })
+        }
+        (Some(Operand::Type(ty)), Some(Operand::Nothing))
+        | (Some(Operand::Nothing), Some(Operand::Type(ty))) => Some(ty),
+        _ => None,
+    })
+}
+
+/// Whether the expression `text` leaves instead of producing a value.
+fn yields_no_value(text: &str) -> bool {
+    let word = text
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .map_or(text, |end| &text[..end]);
+    ["throw", "exit", "die"]
+        .iter()
+        .any(|keyword| word.eq_ignore_ascii_case(keyword))
 }
 
 /// What the loosest-binding operator of an expression says of its result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OperatorResult {
-    /// A comparison, a logical operator, `instanceof` or `!`.
+    /// A comparison, a logical operator, `instanceof`, `!`, `isset()` or
+    /// `empty()`.
     Boolean,
     /// `<=>`.
     Spaceship,
@@ -126,7 +201,10 @@ pub(super) fn loosest_operator_result(text: &str) -> Option<OperatorResult> {
                 let is_member = i > 0 && matches!(bytes[i - 1], b'$' | b'>' | b':' | b'\\');
                 if is_member {
                     return ScanStep::Skip(len);
-                } else if word.eq_ignore_ascii_case(b"instanceof") {
+                } else if [&b"instanceof"[..], b"isset", b"empty"]
+                    .iter()
+                    .any(|operator| word.eq_ignore_ascii_case(operator))
+                {
                     (Tier::Tight, len)
                 } else if [&b"and"[..], b"or", b"xor"]
                     .iter()
@@ -172,7 +250,10 @@ pub(in crate::type_engine::call_resolution) fn contains_top_level_pipe(text: &st
 /// rest of a `$a ?? $b ?? $c` chain in the right operand for the caller to
 /// resolve the same way. The assignment form `??=` is not an expression
 /// operator and is left alone.
-pub(super) fn split_top_level_coalesce(text: &str) -> Option<(&str, &str)> {
+fn split_top_level_coalesce(text: &str) -> Option<(&str, &str)> {
+    if !text.contains("??") || text.trim_start().starts_with("<<<") {
+        return None;
+    }
     let at = scan_top_level(text.as_bytes(), |bytes, i| {
         if !bytes[i..].starts_with(b"??") {
             ScanStep::Skip(1)
@@ -187,25 +268,55 @@ pub(super) fn split_top_level_coalesce(text: &str) -> Option<(&str, &str)> {
     (!left.is_empty() && !right.is_empty()).then_some((left, right))
 }
 
-/// Split `text` at a top-level elvis operator (`?:`), stepping over the
-/// nullsafe `?->` (which is not this).
+/// The operands of a ternary, as [`split_top_level_ternary`] finds them.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::type_engine) struct TernaryText<'t> {
+    pub condition: &'t str,
+    /// `None` for the short form (`$a ?: $b`), which hands on the condition.
+    pub then: Option<&'t str>,
+    pub otherwise: &'t str,
+}
+
+/// Split `text` at its first top-level ternary operator, full or short.
 ///
-/// Returns the trimmed left and right operand texts, or `None` when no
-/// top-level `?:` is found — including a full ternary (`$a ? $b : $c`),
-/// which is left to the caller's other paths.
-pub(super) fn split_top_level_elvis(text: &str) -> Option<(&str, &str)> {
-    let at = scan_top_level(text.as_bytes(), |bytes, i| {
-        if bytes[i] == b'?'
-            && !bytes[i..].starts_with(b"?->")
-            && text[i + 1..].trim_start().starts_with(':')
-        {
-            ScanStep::Stop
-        } else {
+/// The nullsafe `?->` and `??` are not one. A `?` inside the then operand
+/// takes the next `:` for itself.
+pub(in crate::type_engine) fn split_top_level_ternary(text: &str) -> Option<TernaryText<'_>> {
+    // A heredoc's body is not code.
+    if !text.contains('?') || text.trim_start().starts_with("<<<") {
+        return None;
+    }
+    let at = scan_top_level(text.as_bytes(), |bytes, i| match bytes[i] {
+        b'?' if bytes[i..].starts_with(b"?->") => ScanStep::Skip(3),
+        b'?' if bytes[i..].starts_with(b"??") => ScanStep::Skip(2),
+        b'?' => ScanStep::Stop,
+        _ => ScanStep::Skip(1),
+    })?;
+    let rest = &text[at + 1..];
+    let nested = std::cell::Cell::new(0u32);
+    let colon = scan_top_level(rest.as_bytes(), |bytes, i| match bytes[i] {
+        b':' if bytes[i..].starts_with(b"::") => ScanStep::Skip(2),
+        b':' if nested.get() == 0 => ScanStep::Stop,
+        b':' => {
+            nested.set(nested.get() - 1);
             ScanStep::Skip(1)
         }
+        b'?' if bytes[i..].starts_with(b"?->") => ScanStep::Skip(3),
+        b'?' if bytes[i..].starts_with(b"??") => ScanStep::Skip(2),
+        b'?' => {
+            nested.set(nested.get() + 1);
+            ScanStep::Skip(1)
+        }
+        _ => ScanStep::Skip(1),
     })?;
-    let rest = text[at + 1..].trim_start().strip_prefix(':')?;
-    Some((text[..at].trim_end(), rest.trim_start()))
+    let condition = text[..at].trim();
+    let then = rest[..colon].trim();
+    let otherwise = rest[colon + 1..].trim();
+    (!condition.is_empty() && !otherwise.is_empty()).then_some(TernaryText {
+        condition,
+        then: (!then.is_empty()).then_some(then),
+        otherwise,
+    })
 }
 
 /// Whether `operand` is one expression rather than several joined by an
@@ -234,7 +345,11 @@ fn operand_is_single(operand: &str) -> bool {
 
 #[cfg(test)]
 mod cast_tests {
-    use super::{OperatorResult, loosest_operator_result, resolve_cast_type};
+    use super::{
+        OperatorResult, TernaryText, branch_expression_type, loosest_operator_result,
+        resolve_cast_type, split_top_level_ternary,
+    };
+    use crate::php_type::PhpType;
 
     #[test]
     fn the_loosest_operator_decides_the_result() {
@@ -247,6 +362,8 @@ mod cast_tests {
             ("$a instanceof Foo", Some(Boolean)),
             ("!$a", Some(Boolean)),
             ("!...", Some(Boolean)),
+            ("isset($a->b)", Some(Boolean)),
+            ("$a->isset($b)", None),
             ("$a === 1 | 2", Some(FromOperands)),
             ("!$a . 'x'", Some(FromOperands)),
             ("$a->b - 1", Some(FromOperands)),
@@ -264,6 +381,59 @@ mod cast_tests {
         ] {
             assert_eq!(loosest_operator_result(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn a_ternary_splits_at_its_own_colon() {
+        for (text, expected) in [
+            ("$a ? $b : $c", Some(("$a", Some("$b"), "$c"))),
+            ("$a ?: $b", Some(("$a", None, "$b"))),
+            ("$a ?? $b ?: $c", Some(("$a ?? $b", None, "$c"))),
+            (
+                "$a?->b ? A::C : B::C",
+                Some(("$a?->b", Some("A::C"), "B::C")),
+            ),
+            ("$a ? $b ?: 1 : 2", Some(("$a", Some("$b ?: 1"), "2"))),
+            (
+                "$a ? '?:' : f($b ? 1 : 2)",
+                Some(("$a", Some("'?:'"), "f($b ? 1 : 2)")),
+            ),
+            ("$a ?? $b", None),
+            ("f($a ? 1 : 2)", None),
+            ("$a?->b", None),
+        ] {
+            let expected = expected.map(|(condition, then, otherwise)| TernaryText {
+                condition,
+                then,
+                otherwise,
+            });
+            assert_eq!(split_top_level_ternary(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_branch_expression_is_what_it_can_hand_on() {
+        fn resolve(term: &str) -> Option<PhpType> {
+            match term {
+                "$n" => Some(PhpType::nullable(PhpType::int())),
+                "$s" => Some(PhpType::string()),
+                "null" => Some(PhpType::null()),
+                _ => branch_expression_type(term, &resolve)?,
+            }
+        }
+        let typed = |text: &str| {
+            branch_expression_type(text, &resolve).map(|ty| ty.map(|ty| ty.to_string()))
+        };
+        let known = |ty: &str| Some(Some(ty.to_string()));
+        assert_eq!(typed("$n ?? $s"), known("int|string"));
+        assert_eq!(typed("$n ?? throw new E()"), known("int"));
+        assert_eq!(typed("null ?? $s"), known("string"));
+        assert_eq!(typed("$n ?: $n ?? $s"), known("int|string"));
+        assert_eq!(typed("$x ? $s : ($s)"), known("string"));
+        assert_eq!(typed("$x ? $s : exit"), known("string"));
+        assert_eq!(typed("$x ?? null"), Some(None));
+        assert_eq!(typed("$x ? null : $y"), Some(None));
+        assert_eq!(typed("$s"), None);
     }
 
     #[test]

@@ -93,6 +93,7 @@ mod return_types;
 pub(crate) mod static_write_store;
 pub(crate) mod static_writes;
 mod target_cache;
+pub(in crate::type_engine) use return_types::branch_expression_type;
 #[cfg(feature = "magento")]
 pub(crate) use return_types::first_literal_text_arg;
 pub(crate) use target_cache::declaration_param_types;

@@ -9,9 +9,9 @@ use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::ResolutionCtx;
 
 use super::return_types::{
-    literal_arg_type, resolve_call_return_hint, resolve_cast_type, resolve_chain_declared_return,
-    resolve_expression_to_type, resolve_literal_type, resolve_operator_type,
-    resolve_static_access_type, split_cast,
+    branch_expression_type, literal_arg_type, resolve_call_return_hint, resolve_cast_type,
+    resolve_chain_declared_return, resolve_expression_to_type, resolve_literal_type,
+    resolve_operator_type, resolve_static_access_type, split_cast,
 };
 
 #[cfg(test)]
@@ -101,6 +101,15 @@ impl Backend {
                 .collect();
             let ret = Self::infer_closure_return_type(trimmed, ctx);
             return Some(PhpType::callable_spec("Closure", params, ret));
+        }
+        // A `??` or a ternary, checked before anything that reads the text
+        // as one term, which would take the whole expression for its first
+        // or last operand.
+        if let Some(ty) = branch_expression_type(
+            crate::type_engine::type_ops::const_fold::strip_wrapping_parens(trimmed),
+            &|operand| Self::resolve_arg_text_to_type(operand, ctx),
+        ) {
+            return ty;
         }
         // A pipe into a first-class callable (`$x |> f(...)`) also ends in
         // `(...)`, but its value is what the callable returns.
@@ -197,7 +206,7 @@ impl Backend {
         }
 
         // Operators whose result is decided from their operands rather
-        // than from source-text shape alone (`$a . $b`, `$body ?: ''`).
+        // than from source-text shape alone (`$a . $b`).
         // Checked before anything that reads the text as one term, which
         // would take the whole expression for its first or last operand.
         if let Some(ty) = resolve_operator_type(trimmed, ctx) {

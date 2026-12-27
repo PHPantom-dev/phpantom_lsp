@@ -397,6 +397,33 @@ fn a_class_constant_argument_keeps_its_name_in_the_subject_text() {
     );
 }
 
+/// A receiver is lowered to one branch, but an argument keeps every operand:
+/// it is whichever of them the condition picks.
+#[test]
+fn a_branching_argument_keeps_every_operand_in_the_subject_text() {
+    for (argument, expected) in [
+        ("$f ? $a : null", "$f ? $a : null"),
+        ("$a ?? $b ?? 'x'", "$a ?? $b ?? 'x'"),
+        ("$a ?: ($b ?? 'x')", "$a ?: ($b ?? 'x')"),
+        ("isset($a, $b) ? 1 : 2", "isset($a, $b) ? 1 : 2"),
+        // A return type's colon must not pass for the ternary's.
+        ("$f ? fn(): A => $a : null", "$f ? (fn(): A => $a) : null"),
+        // A leading `...` would read as an unpacked argument.
+        ("match ($a) { default => $b } ? 1 : 2", "(...) ? 1 : 2"),
+        ("$a ?? throw new E('x')", "$a ?? throw new E('x')"),
+        ("$a ?: exit(1)", "$a ?: exit"),
+    ] {
+        let php = format!("<?php\npick({argument})->go();\n");
+        let map = parse_and_extract(&php);
+        let source = mapped(&map, &php);
+        let texts: Vec<_> = member_subjects(&map, "go")
+            .iter()
+            .map(|s| s.as_str(source))
+            .collect();
+        assert_eq!(texts, [format!("pick({expected})")]);
+    }
+}
+
 /// The member-access spans named `member`, in source order.
 fn member_subjects<'a>(map: &'a SymbolMap, member: &str) -> Vec<&'a SubjectText> {
     map.spans

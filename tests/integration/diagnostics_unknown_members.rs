@@ -6740,6 +6740,105 @@ function test(string $s, int $n, float $f, bool $q): void {
     assert_eq!(lines, [25, 26]);
 }
 
+/// A ternary or `??` in an argument is the value of either operand, and the
+/// condition is decided by both.
+#[test]
+fn a_branching_argument_decides_the_receiver_of_a_member_access() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+class A { public function a(): void {} }
+class B { public function b(): void {} }
+
+/** @return ($b is null ? A : B) */
+function pick(string $a, ?string $b = null): A|B {}
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same(mixed $value): mixed {}
+/**
+ * @template T of object
+ * @param class-string<T>|null $class
+ * @return T
+ */
+function build(?string $class): object {}
+
+function test(bool $flag, string $name, ?string $maybe, A|B $either): void {
+    pick('a', $flag ? $name : null)->a();
+    pick('a', $flag ? $name : null)->b();
+    pick('a', $flag ? null : $name)->b();
+    pick('a', $flag ? unknown() : null)->b();
+    pick('a', $maybe ?? null)->a();
+    pick('a', unknown() ?? null)->b();
+    pick('a', $maybe ?? 'x')->b();
+    pick('a', $maybe ?: 'x')->b();
+    pick('a', $maybe ?? throw new Exception())->b();
+    pick('a', $flag ? $name : ($maybe ?? 'x'))->b();
+    pick('a', match (true) { default => 'x' } ? 'x' : 'y')->b();
+    pick('a', match (true) { default => 'x' } . 'x')->b();
+    same($flag ? new A() : new B())->b();
+    same($either instanceof A ? $either : new A())->a();
+    build($flag ? A::class : null)->a();
+    build($flag ? A::class : B::class)->b();
+    pick('a', $maybe ?? 'x')->c();
+    pick('a', $flag ? $name : 'x')->a();
+    pick('a', $maybe ?: 'x')->a();
+    pick('a', $flag ? null : null)->b();
+    build($flag ? A::class : null)->b();
+}
+"#;
+    let found: Vec<(u32, String)> = unknown_member_diagnostics(&backend, "file:///test.php", php)
+        .into_iter()
+        .map(|diag| {
+            (
+                diag.range.start.line,
+                message_text(&diag.message).to_string(),
+            )
+        })
+        .collect();
+    let lines: Vec<u32> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [36, 37, 38, 39, 40], "{found:?}");
+    assert_eq!(found[0].1, "Method B::c() not found");
+}
+
+/// A callback whose body is a ternary returns what either branch gives, read
+/// as the condition narrowed it.
+#[test]
+fn a_ternary_callback_body_binds_through_a_member_access() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+class A { public function a(): void {} }
+class B { public function b(): void {} }
+
+/**
+ * @template T
+ * @param callable(): T $callback
+ * @return T
+ */
+function call(callable $callback): mixed {}
+
+function test(A|B $either, bool $flag): void {
+    call(fn() => $either instanceof A ? $either : new A())->a();
+    call(fn() => $flag ? new A() : new B())->b();
+    call(fn() => isset($either) ? new A() : new A())->a();
+    call(fn() => match (true) { default => $flag } ? new A() : new A())->a();
+    call(fn() => $either instanceof A ? $either : new A())->b();
+}
+"#;
+    let found: Vec<(u32, String)> = unknown_member_diagnostics(&backend, "file:///test.php", php)
+        .into_iter()
+        .map(|diag| {
+            (
+                diag.range.start.line,
+                message_text(&diag.message).to_string(),
+            )
+        })
+        .collect();
+    let lines: Vec<u32> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [16], "{found:?}");
+}
+
 /// A `class-string<T>` parameter with a class name for its default states the
 /// return type of the argument-less call, and the conditional such a
 /// signature reads as answers `mixed` for that call. The default is the more
