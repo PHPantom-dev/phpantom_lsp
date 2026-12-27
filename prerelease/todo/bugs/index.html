@@ -1034,6 +1034,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Array types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1220-destructuring-into-an-array-element-does-not-update-the-array" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1220. Destructuring into an array element does not update the array
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1180,17 +1197,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1216. A private method called from outside is used where <code>__call()</code> answers
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1217-i-inside-a-dynamic-member-name-is-not-applied" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1217. <code>$i++</code> inside a dynamic member name is not applied
       </span>
     </span>
   </a>
@@ -1841,6 +1847,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Array types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1220-destructuring-into-an-array-element-does-not-update-the-array" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1220. Destructuring into an array element does not update the array
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1987,17 +2010,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1216. A private method called from outside is used where <code>__call()</code> answers
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1217-i-inside-a-dynamic-member-name-is-not-applied" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1217. <code>$i++</code> inside a dynamic member name is not applied
       </span>
     </span>
   </a>
@@ -2187,7 +2199,16 @@ for a <code>Traversable</code> subject. Nothing in <code>src/</code> handles the
 <code>static</code> may only be ruled out when the receiver's class is final. Marked
 in <code>tests/psalm_assertions/assert_annotation.php</code>.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1220-destructuring-into-an-array-element-does-not-update-the-array">B1220. Destructuring into an array element does not update the array<a class="headerlink" href="#b1220-destructuring-into-an-array-element-does-not-update-the-array" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$a = ['k' =&gt; 1];</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">[$a['k']] = ['s'];</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">$a;   // array{k: 1}, should be array{k: 's'}</span>
+</code></pre></div>
+<p><code>bind_destructured_pattern</code> writes variables, properties, and nested
+patterns, and ignores an <code>ArrayAccess</code> or <code>ArrayAppend</code> target. The keys of
+such a target are already evaluated there, so the write only has to go
+through the path <code>$a['k'] = …</code> uses.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
@@ -2197,15 +2218,15 @@ in <code>tests/psalm_assertions/assert_annotation.php</code>.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1206-a-template-bound-to-a-literal-rejects-an-argument-read-through-two-properties">B1206. A template bound to a literal rejects an argument read through two properties<a class="headerlink" href="#b1206-a-template-bound-to-a-literal-rejects-an-argument-read-through-two-properties" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/**</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x"> * @template T of int|float</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x"> * @param T $a</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x"> * @param T $b</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x"> * @return T</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x"> */</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x">function larger(int|float $a, int|float $b): int|float { return $a &gt; $b ? $a : $b; }</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="x">larger(0, $state-&gt;view-&gt;selected - 1); // Argument 2 ($b) expects 0, got int</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/**</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x"> * @template T of int|float</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x"> * @param T $a</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x"> * @param T $b</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x"> * @return T</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x"> */</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">function larger(int|float $a, int|float $b): int|float { return $a &gt; $b ? $a : $b; }</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">larger(0, $state-&gt;view-&gt;selected - 1); // Argument 2 ($b) expects 0, got int</span>
 </code></pre></div>
 <p><code>T</code> is bound to <code>0</code> from the first argument alone. With <code>$n</code>, <code>$n - 1</code> or
 <code>$view-&gt;selected - 1</code> as the second argument it is <code>int</code>, so the type of
@@ -2222,16 +2243,16 @@ bound, though the argument check has it.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish">B1212. Untyped properties computed from each other make a file take minutes (<code>analyze</code> on Moodle does not finish)<a class="headerlink" href="#b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">class T {</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">    public $a; public $b; public $c;</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">    public function m(array $rows): void {</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">        foreach ($rows as $v) {</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">            if ($v['k0']) { $this-&gt;a = $this-&gt;b + $v['w0']; if ($this-&gt;a &gt; 0) { $this-&gt;b = $this-&gt;a; } }</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">            if ($v['k1']) { $this-&gt;b = $this-&gt;c + $v['w1']; if ($this-&gt;b &gt; 1) { $this-&gt;c = $this-&gt;b; } }</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">            // … and so on</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">        }</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">    }</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">class T {</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">    public $a; public $b; public $c;</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    public function m(array $rows): void {</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">        foreach ($rows as $v) {</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">            if ($v['k0']) { $this-&gt;a = $this-&gt;b + $v['w0']; if ($this-&gt;a &gt; 0) { $this-&gt;b = $this-&gt;a; } }</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">            if ($v['k1']) { $this-&gt;b = $this-&gt;c + $v['w1']; if ($this-&gt;b &gt; 1) { $this-&gt;c = $this-&gt;b; } }</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">            // … and so on</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="x">        }</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="x">    }</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>With five such properties, 10, 20, and 40 of these lines take 1.4 s, 6.2 s,
 and 29 s of CPU on a debug build. Before <code>5abd49ba7</code> ("Loosely declared
@@ -2252,11 +2273,11 @@ that commit. 1.1.0 (release build) does not finish the whole file within 85 s
 either, so check the whole file after the fix, not only the method.</p>
 <h3 id="b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null">B1214. A <code>?-&gt;</code> call on a property of a nullable object loses the <code>null</code><a class="headerlink" href="#b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">final class Holder { public function __construct(public Item $item) {} }</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">function f(?Holder $h): void {</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">    $h-&gt;item?-&gt;get();   // bool, should be bool|null</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">final class Holder { public function __construct(public Item $item) {} }</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">function f(?Holder $h): void {</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">    $h-&gt;item?-&gt;get();   // bool, should be bool|null</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>Reading <code>item</code> from <code>null</code> gives <code>null</code> (with a warning), and <code>?-&gt;</code> then
 gives <code>null</code>. A property read the same way (<code>$h-&gt;item?-&gt;flag</code>) and
@@ -2264,30 +2285,17 @@ gives <code>null</code>. A property read the same way (<code>$h-&gt;item?-&gt;fl
 <code>tests/psalm_assertions/property_type.php</code>.</p>
 <h3 id="b1216-a-private-method-called-from-outside-is-used-where-__call-answers">B1216. A private method called from outside is used where <code>__call()</code> answers<a class="headerlink" href="#b1216-a-private-method-called-from-outside-is-used-where-__call-answers" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">class Dynamic {</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    public function __call(string $name, array $args): int { return 1; }</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">    private function hidden(): string { return ''; }</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">}</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">(new Dynamic())-&gt;hidden();        // string, should be int</span>
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">(new Dynamic())-&gt;hidden(...)();   // string, should be int</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">class Dynamic {</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    public function __call(string $name, array $args): int { return 1; }</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">    private function hidden(): string { return ''; }</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">}</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">(new Dynamic())-&gt;hidden();        // string, should be int</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">(new Dynamic())-&gt;hidden(...)();   // string, should be int</span>
 </code></pre></div>
 <p>PHP calls <code>__call()</code> for a method the calling scope cannot reach, and
 <code>__callStatic()</code> for a static call. Marked in
 <code>tests/psalm_assertions/closure.php</code>.</p>
-<h3 id="b1217-i-inside-a-dynamic-member-name-is-not-applied">B1217. <code>$i++</code> inside a dynamic member name is not applied<a class="headerlink" href="#b1217-i-inside-a-dynamic-member-name-is-not-applied" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">$i = 0;</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">echo $counter-&gt;{$names[$i++]};</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">$i;   // 0, should be 1</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">$k = 0;</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">$classes[$k++]::$total++;</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">$k;   // 0, should be 1</span>
-</code></pre></div>
-<p>The expression that names the member, and the one that gives the class of a
-static access, are not walked for what they assign. <code>$counters[$i++]-&gt;count</code>
-is right. Marked in <code>tests/psalm_assertions/property_type.php</code>.</p>
 
 
 
