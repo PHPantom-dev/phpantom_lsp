@@ -314,6 +314,26 @@ pub(crate) fn diagnostic_scope_floor(offset: u32) -> Option<u32> {
     })
 }
 
+/// Hand `read` the snapshot a lookup at `offset` reads, or return `None`
+/// when no snapshot answers for `offset`.
+///
+/// The snapshots live for the whole pass and share the entries nothing
+/// wrote in between, so an entry's address identifies the state its key was
+/// in for as long as the pass runs.
+pub(crate) fn with_diagnostic_snapshot<R>(
+    offset: u32,
+    read: impl FnOnce(&Locals) -> R,
+) -> Option<R> {
+    if is_building_scopes() || !scope_snapshots_cover(offset) {
+        return None;
+    }
+    DIAGNOSTIC_SCOPE.with(|cell| {
+        let borrow = cell.borrow();
+        let (_, snapshot) = borrow.as_ref()?.range(..=offset).next_back()?;
+        Some(read(snapshot))
+    })
+}
+
 /// Check whether the diagnostic scope cache is currently active.
 pub(crate) fn is_diagnostic_scope_active() -> bool {
     DIAGNOSTIC_SCOPE.with(|cell| cell.borrow().is_some())

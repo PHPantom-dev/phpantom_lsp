@@ -180,6 +180,11 @@ impl Locals {
         self.compound.keys()
     }
 
+    /// How many keys are not a bare variable name.
+    pub fn compound_len(&self) -> usize {
+        self.compound.len()
+    }
+
     /// The types held for reads of one element of `array` (`$a[17]`,
     /// `$a['k']`), each a value the array is known to hold. Reads nested
     /// deeper (`$a[1][2]`) are not elements of `array` itself.

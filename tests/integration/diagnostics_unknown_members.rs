@@ -19218,3 +19218,68 @@ class GatewayTest {}
         .collect();
     assert_eq!(lines, [7, 8]);
 }
+
+/// An access after a write to a property is checked against what was
+/// written, also when the same access was made before the write, and a call
+/// that may write the property puts its declared type back.
+#[test]
+fn reassigned_property_is_checked_against_its_new_type() {
+    let backend = create_test_backend();
+    let uri = "file:///reassigned_property.php";
+    let text = r#"<?php
+final class A { public function a(): void {} }
+final class B { public function b(): void {} }
+final class K {
+    public A|B $v;
+    public K $k;
+    /** @var array<string, A|B> */
+    public array $rows;
+    public function swap(): void { $this->v = new B(); }
+    public function own(): void {
+        $this->v->b();
+        $this->v = new A();
+        $this->v->b(); // reported
+        $this->swap();
+        $this->v->b();
+    }
+    public function other(K $x): void {
+        $x->v->b();
+        $x->v = new A();
+        $x->v->b(); // reported
+    }
+    public function nested(): void {
+        $this->k->v->b();
+        $this->k->v = new A();
+        $this->k->v->b(); // reported
+    }
+    public function element(): void {
+        $this->rows['x']->b();
+        $this->rows['x'] = new A();
+        $this->rows['x']->b(); // reported
+    }
+    /**
+     * @template T of object
+     * @param T $x
+     * @return T
+     */
+    public function pick(object $x): object { return $x; }
+    public function argument(): void {
+        $x = new B();
+        $this->pick($x)->b();
+        $x = new A();
+        $this->pick($x)->b(); // reported
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

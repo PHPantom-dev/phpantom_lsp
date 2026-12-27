@@ -37,27 +37,50 @@ No outstanding items.
 
 ## Narrowing
 
-### B1195. A reassigned property keeps the type of its first use in unknown-member checks
+### B1196. A static property's narrowed or assigned type is ignored when its members are accessed
 
 **Impact: Low-Medium · Complexity: Medium**
 
 ```php
 final class K {
-    public A|B $v;
+    public static A|B $s;
     public function run(): void {
-        $this->v->b();
-        $this->v = new A();
-        $this->v->b(); // not reported: `A` has no `b()`
+        self::$s = new A();
+        self::$s->b(); // not reported: `A` has no `b()`
     }
 }
 ```
 
-Without the first `$this->v->b()`, the last line is reported.
-`SubjectCacheKey::build()` in `src/diagnostics/subject_cache.rs` tells
-accesses before and after an assignment apart by `var_def_offset`, but
-leaves it at `0` for `$this->…`, so both accesses share the outcome of the
-first. A write to the property has to move the key, and so does a call that
-may write it (`$this->swap()`), without giving every access its own entry.
+An `if (self::$s instanceof A)` around the access changes nothing either.
+The forward walker keys static properties (`self::$s`), but
+`resolve_target_classes` in `src/type_engine/resolver/mod.rs` answers a
+`SubjectExpr::StaticAccess` from the declared type without asking the scope:
+`LinkFacts::of_base()` in `chain_keys.rs` does not count one as narrowable.
+Once it does, `scope_entries()` in `src/diagnostics/subject_cache.rs` has to
+look static property keys up too, or accesses around a write share a result.
+
+### B1197. A call keeps the type of its first use when a property passed to it is reassigned
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @template T of object
+ * @param T $x
+ * @return T */
+function pick(object $x): object { return $x; }
+
+$this->v = new B();
+pick($this->v)->b();
+$this->v = new A();
+pick($this->v)->b(); // not reported: `A` has no `b()`
+```
+
+With a local variable in place of `$this->v` the last line is reported. The
+chain cache tells such calls apart by the types of the variables their
+arguments name, but `collect_text_local_variables()` in
+`src/type_engine/subject_expr.rs` skips `$this` and takes no property paths,
+so `ChainKeyMaker::key()` shares the entry across the whole class. The
+discriminator has to include the paths the arguments read.
 
 ## Array types
 

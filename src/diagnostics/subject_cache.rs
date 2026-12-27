@@ -16,13 +16,19 @@
 //!
 //! The key deliberately omits per-access byte offsets so the cache stays
 //! effective — a service file with 200 accesses to `$model->` resolves
-//! the variable once, not 200 times.  Expression-level narrowing
+//! the variable once, not 200 times.  What tells two accesses apart is
+//! the state the forward walker holds for the variables and paths the
+//! subject reads: a write to `$this->repo`, or a call that may write it,
+//! separates the accesses around it, and nothing else does.
+//! Expression-level narrowing
 //! (ternary `instanceof`, inline `&&` chains) can refine a type at a
 //! single byte offset without creating a narrowing block; consumers that
 //! care handle it with an uncached re-resolution fallback rather than by
 //! making the key finer.
 
 use crate::atom::Atom;
+use crate::text_scan::find_matching_forward;
+use crate::type_engine::variable::forward_walk::{Locals, with_diagnostic_snapshot};
 use crate::types::{AccessKind, ClassInfo};
 
 use super::helpers::FileDiagnosticContext;
@@ -88,6 +94,120 @@ pub(crate) struct SubjectCacheKey {
     /// creating a block scope, so accesses before and after the
     /// assert must get separate cache entries.
     assert_offset: u32,
+    /// The scope entries the subject reads, as [`scope_entries`] finds
+    /// them.  Empty when no forward walk has recorded the position.
+    scope_entries: Vec<usize>,
+}
+
+/// The entries `scope` holds for the variables and paths `subject` reads,
+/// each identified by its address (see [`with_diagnostic_snapshot`]).
+///
+/// A path is looked up under each of its prefixes, since a write to
+/// `$this->order` changes what `$this->order->customer` reads.  Variables
+/// in arguments and indices count too: `pick($x)` may return what `$x` is.
+fn scope_entries(subject: &str, scope: &Locals) -> Vec<usize> {
+    let bytes = subject.as_bytes();
+    let mut entries = Vec::new();
+    let mut key = String::new();
+    // Where each prefix of `key` that names a variable or path ends.
+    let mut ends = Vec::new();
+    let mut at = 0;
+    while let Some(found) = subject[at..].find('$') {
+        let start = at + found;
+        let name_end = identifier_end(bytes, start + 1);
+        at = name_end;
+        if name_end == start + 1 {
+            continue;
+        }
+        key.clear();
+        ends.clear();
+        key.push_str(&subject[start..name_end]);
+        ends.push(key.len());
+        // Every access of a fluent chain asks about all the links before
+        // it, so reading the chain out each time would cost the square of
+        // its length.  Once it has more links than the scope has paths, it
+        // is only read as far as the longest of those reaches.
+        let mut longest = None;
+        let mut link = name_end;
+        loop {
+            if ends.len() > scope.compound_len() {
+                let longest = *longest.get_or_insert_with(|| {
+                    let lengths = scope.compound_keys().map(|path| path.len());
+                    lengths.max().unwrap_or(0)
+                });
+                if key.len() >= longest {
+                    break;
+                }
+            }
+            let Some(next) = push_link(subject, link, &mut key) else {
+                break;
+            };
+            ends.push(key.len());
+            link = next;
+        }
+
+        for &end in &ends {
+            if let Some(types) = scope.get_named(&key[..end]) {
+                entries.push(std::ptr::from_ref(types).addr());
+            }
+        }
+    }
+    entries.sort_unstable();
+    entries
+}
+
+/// Append the property, call, or index at `at` to `key`, spelled the way
+/// the forward walker keys it, and return where it ends.
+fn push_link(subject: &str, at: usize, key: &mut String) -> Option<usize> {
+    let rest = &subject[at..];
+    if rest.starts_with("->") || rest.starts_with("?->") {
+        let name = at + rest.find('>')? + 1;
+        let end = identifier_end(subject.as_bytes(), name);
+        if end == name {
+            return None;
+        }
+        key.push_str("->");
+        key.push_str(&subject[name..end]);
+        return Some(end);
+    }
+    let (open, close) = match rest.as_bytes().first()? {
+        b'(' => ('(', ')'),
+        b'[' => ('[', ']'),
+        _ => return None,
+    };
+    let end = find_matching_forward(subject, at, open as u8, close as u8)?;
+    let inner = subject[at + 1..end].trim();
+    // `$a[0]`, `$a['0']` and `$a["0"]` are one element.
+    let literal = (open == '[')
+        .then(|| {
+            if !inner.is_empty() && inner.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(inner);
+            }
+            ['\'', '"']
+                .iter()
+                .find_map(|&quote| inner.strip_prefix(quote)?.strip_suffix(quote))
+        })
+        .flatten();
+    key.push(open);
+    match literal {
+        Some(literal) => {
+            key.push('"');
+            key.push_str(literal);
+            key.push('"');
+        }
+        None => key.push_str(inner),
+    }
+    key.push(close);
+    Some(end + 1)
+}
+
+/// The end of the identifier starting at `start`, `start` itself when none
+/// does.
+fn identifier_end(bytes: &[u8], start: usize) -> usize {
+    bytes[start..]
+        .iter()
+        .position(|&b| !(b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80))
+        .map_or(bytes.len(), |len| start + len)
 }
 
 impl SubjectCacheKey {
@@ -143,6 +263,10 @@ impl SubjectCacheKey {
             (0, 0)
         };
 
+        let scope_entries =
+            with_diagnostic_snapshot(access_offset, |scope| scope_entries(subject_text, scope))
+                .unwrap_or_default();
+
         let scope = match current_class {
             Some(cc) => ScopeKey::Class {
                 name: cc.name,
@@ -162,6 +286,7 @@ impl SubjectCacheKey {
             var_def_offset,
             narrowing_offset,
             assert_offset,
+            scope_entries,
         }
     }
 
