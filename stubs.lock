@@ -11,7 +11,7 @@
 repo = "JetBrains/phpstorm-stubs"
 
 # The pinned commit SHA.
-commit = "2049ca3cfa1feabf52db074108fe776a5713cf02"
+commit = "2d6a8bdea964fbe29879b935650d38344f832d54"
 
 # SHA-256 hash of the GitHub-generated tarball for the commit above.
-sha256 = "3ef62542d2f77ad30c7dab7dfa726e57e86dd5e3403780294119cf4f5ca6dcb7"
+sha256 = "ad6befd4561ab190f17c1e8e8f133e169b715c3d1fda98b2d9f4649dc6a232e0"

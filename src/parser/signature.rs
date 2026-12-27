@@ -36,9 +36,24 @@ pub(super) struct Signature {
     pub template_bindings: Vec<(Atom, Atom)>,
 }
 
-/// Extract the signature of the function or method `node`, or `None` when
-/// its `#[PhpStormStubsElementAvailable]` range or `@removed` tag excludes
-/// it from the target PHP version.
+/// Whether the target PHP version has the function or method `node`: its
+/// `#[PhpStormStubsElementAvailable]` range and `@removed` tag, if any, both
+/// admit it.
+pub(super) fn is_declared_in_target_version(
+    node: &impl HasSpan,
+    attribute_lists: &Sequence<'_, attribute::AttributeList<'_>>,
+    doc_ctx: Option<&DocblockCtx<'_>>,
+) -> bool {
+    let Some(ctx) = doc_ctx else {
+        return true;
+    };
+    ctx.php_version.is_none_or(|ver| {
+        is_available_for_version(attribute_lists, ctx, ver)
+            && !is_removed_for_version(node, ctx, ver)
+    })
+}
+
+/// Extract the signature of the function or method `node`.
 ///
 /// `ctor_class_template_params` is the class's template list when `node`
 /// is a constructor (empty otherwise): a constructor whose docblock binds
@@ -56,15 +71,8 @@ pub(super) fn extract_signature<'a>(
     doc_ctx: Option<&DocblockCtx<'a>>,
     ctor_class_template_params: &[Atom],
     class_template_param_bounds: &AtomMap<PhpType>,
-) -> Option<Signature> {
+) -> Signature {
     let php_version = doc_ctx.and_then(|ctx| ctx.php_version);
-    if let Some(ctx) = doc_ctx
-        && let Some(ver) = php_version
-        && (!is_available_for_version(attribute_lists, ctx, ver)
-            || is_removed_for_version(node, ctx, ver))
-    {
-        return None;
-    }
 
     let parameters = extract_parameters(
         parameter_list,
@@ -96,7 +104,7 @@ pub(super) fn extract_signature<'a>(
 
     let Some(info) = doc_info.as_ref() else {
         let return_type = finish_return_type(native_return_type.clone(), attribute_lists, doc_ctx);
-        return Some(Signature {
+        return Signature {
             parameters,
             native_return_type,
             return_type,
@@ -106,7 +114,7 @@ pub(super) fn extract_signature<'a>(
             template_param_bounds: AtomMap::default(),
             template_param_defaults: Box::default(),
             template_bindings: Vec::new(),
-        });
+        };
     };
 
     let conditional = docblock::extract_conditional_return_type_from_info(info);
@@ -199,7 +207,7 @@ pub(super) fn extract_signature<'a>(
         )
     });
 
-    Some(Signature {
+    Signature {
         parameters,
         native_return_type,
         return_type,
@@ -209,7 +217,7 @@ pub(super) fn extract_signature<'a>(
         template_param_bounds,
         template_param_defaults: tpl_param_defaults.into_boxed_slice(),
         template_bindings,
-    })
+    }
 }
 
 /// The `@template` bounds a method signature sees: the class's, with the
@@ -236,8 +244,8 @@ pub(super) fn template_bounds_in_scope<'b>(
 ///
 /// The attribute is JetBrains' version-resolved return type, while the
 /// docblock is written for every version at once.  It may still say more
-/// than the attribute does (`@return static|false` over the 8.4 `DateTime`
-/// of `DateTime::modify()`), less the `false` or `null` branch the attribute
+/// than the attribute does (`@return static|false` over the 8.4
+/// `DateTimeImmutable` of `DateTimeImmutable::modify()`), less the `false` or `null` branch the attribute
 /// rules out for the target version.  Every other member must be a subtype
 /// of the attribute's type, or the declaring class's `static` or `self`;
 /// anything else marks the docblock as legacy text (`resource|false` left

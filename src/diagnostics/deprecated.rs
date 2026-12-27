@@ -394,6 +394,10 @@ fn deprecated_diagnostic(
     let reason = deprecation_message.trim().trim_end_matches('.');
     let mut message = if reason.is_empty() {
         format!("{subject} is deprecated")
+    } else if reason.starts_with("as ") {
+        // PHP words its own reasons to continue the sentence (`as it has no
+        // effect since PHP 8.0`).
+        format!("{subject} is deprecated, {reason}")
     } else {
         format!("{subject} is deprecated: {reason}")
     };

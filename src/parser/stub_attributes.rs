@@ -166,7 +166,7 @@ pub(crate) fn is_param_available_for_version(
 /// stub files) are recognised.
 ///
 /// Returns `None` when the attribute is not present.
-fn extract_version_availability(
+pub(crate) fn extract_version_availability(
     attribute_lists: &Sequence<'_, attribute::AttributeList<'_>>,
     ctx: &DocblockCtx<'_>,
 ) -> Option<VersionAvailability> {

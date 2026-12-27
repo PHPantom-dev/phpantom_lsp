@@ -1082,3 +1082,29 @@ fn magento_layout_creates_the_block_it_is_named() {
         ))
     );
 }
+
+/// The stub declares a bare `array`, without the template its siblings have.
+#[test]
+fn reflection_constant_get_attributes_lists_the_requested_attribute() {
+    let mut class = empty_class("ReflectionConstant");
+    class
+        .methods
+        .push(std::sync::Arc::new(crate::types::MethodInfo {
+            parameters: vec![param("$name", "?string"), param("$flags", "int")].into(),
+            ..crate::types::MethodInfo::virtual_method("getAttributes", Some("array"))
+        }));
+
+    apply_class_stub_patches(&mut class);
+
+    let method = &class.methods[0];
+    assert_eq!(
+        method.return_type,
+        Some(PhpType::parse("list<ReflectionAttribute<T>>"))
+    );
+    assert_eq!(
+        method.parameters[0].type_hint,
+        Some(PhpType::parse("class-string<T>|null"))
+    );
+    assert_eq!(method.template_params(), [atom("T")]);
+    assert_eq!(method.template_bindings(), [(atom("T"), atom("$name"))]);
+}

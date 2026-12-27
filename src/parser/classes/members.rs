@@ -5,19 +5,20 @@ use mago_span::HasSpan;
 use mago_syntax::cst::class_like::constant::ClassLikeConstant;
 use mago_syntax::cst::class_like::enum_case::{EnumCase, EnumCaseItem};
 use mago_syntax::cst::class_like::member::ClassLikeMember;
-use mago_syntax::cst::class_like::method::MethodBody;
+use mago_syntax::cst::class_like::method::{Method, MethodBody};
 use mago_syntax::cst::class_like::trait_use::{
     TraitUse, TraitUseAdaptation, TraitUseMethodReference, TraitUseSpecification,
 };
 
 use crate::Backend;
-use crate::atom::{Atom, AtomMap, atom, atom_bytes};
+use crate::atom::{Atom, AtomMap, atom, atom_bytes, bytes_to_str};
 use crate::docblock;
+use crate::parser::signature::is_declared_in_target_version;
 use crate::parser::{DocblockCtx, extract_hint_type, extract_visibility, merge_deprecation_info};
 use crate::php_type::PhpType;
 use crate::types::*;
 
-use super::methods::extract_method;
+use super::methods::{extract_method, introduced_after_target};
 use super::properties::{extract_property, infer_assigned_property_types};
 
 impl Backend {
@@ -38,19 +39,24 @@ impl Backend {
     ) -> ExtractedMembers {
         let mut extracted = ExtractedMembers::default();
         let mut method_bodies: Vec<(usize, &MethodBody<'_>)> = Vec::new();
+        let mut later_methods: Vec<(PhpVersion, &Method<'_>)> = Vec::new();
 
         for member in members {
             match member {
                 ClassLikeMember::Method(method) => {
-                    let Some(info) = extract_method(
+                    if !is_declared_in_target_version(method, &method.attribute_lists, doc_ctx) {
+                        later_methods.extend(
+                            introduced_after_target(method, doc_ctx).map(|from| (from, method)),
+                        );
+                        continue;
+                    }
+                    let info = extract_method(
                         method,
                         doc_ctx,
                         class_template_params,
                         class_template_param_bounds,
                         &mut extracted.properties,
-                    ) else {
-                        continue;
-                    };
+                    );
                     extracted.methods.push(info);
                     method_bodies.push((extracted.methods.len() - 1, &method.body));
                 }
@@ -74,6 +80,30 @@ impl Backend {
                     extract_trait_use(trait_use, doc_ctx, &mut extracted);
                 }
             }
+        }
+
+        // A method the target version does not have yet stays resolvable, so
+        // a call reports the version it needs rather than an unknown method.
+        // It has the signature it was introduced with.
+        later_methods.sort_by_key(|&(from, _)| from);
+        for (_, method) in later_methods {
+            let name = bytes_to_str(method.name.value);
+            if extracted
+                .methods
+                .iter()
+                .any(|m| m.name.eq_ignore_ascii_case(name))
+            {
+                continue;
+            }
+            let info = extract_method(
+                method,
+                doc_ctx,
+                class_template_params,
+                class_template_param_bounds,
+                &mut extracted.properties,
+            );
+            extracted.methods.push(info);
+            method_bodies.push((extracted.methods.len() - 1, &method.body));
         }
 
         infer_assigned_property_types(

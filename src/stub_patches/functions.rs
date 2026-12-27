@@ -1269,7 +1269,8 @@ fn patch_version_compare(func: &mut FunctionInfo) {
 /// a per-key report (`batch`): the keys that failed to store or delete, or the
 /// keys that exist. The stubs declare the union of both.
 ///
-/// The parameter is keyed by position: `apcu_exists` calls it `$keys`.
+/// The parameter is keyed by position, since a phpstorm-stubs checkout under a
+/// stub path may be an older one, where `apcu_exists` calls it `$keys`.
 fn patch_apcu_key_family(func: &mut FunctionInfo, batch: &str) {
     let Some(key) = func.parameters.first().map(|p| p.name) else {
         return;

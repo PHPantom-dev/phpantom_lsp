@@ -9,8 +9,8 @@ use crate::docblock;
 use crate::laravel::{has_scope_attribute, relationship_has_default, relationship_return_type};
 use crate::parser::signature::{Signature, extract_signature, template_bounds_in_scope};
 use crate::parser::{
-    DocblockCtx, declares_parameter, extract_hint_type, extract_set_visibility, extract_visibility,
-    merge_deprecation_info,
+    DocblockCtx, declares_parameter, extract_hint_type, extract_set_visibility,
+    extract_version_availability, extract_visibility, merge_deprecation_info,
 };
 use crate::php_type::PhpType;
 use crate::type_engine::type_ops::condition_facts::body_assertion;
@@ -18,16 +18,37 @@ use crate::types::*;
 
 use super::resolve_written_class;
 
-/// The [`MethodInfo`] of a method declaration, or `None` when the target
-/// PHP version excludes it.  A constructor's promoted parameters
-/// are pushed onto `properties` as they are found.
+/// The PHP version that introduces `method`, when its stub says so in both
+/// its `#[PhpStormStubsElementAvailable]` range and its `@since` tag and the
+/// target version is older.
+///
+/// The tag tells an addition from a changed signature: of the variants a
+/// method is split into, one that replaces an older signature has only the
+/// range.
+pub(super) fn introduced_after_target(
+    method: &Method<'_>,
+    doc_ctx: Option<&DocblockCtx<'_>>,
+) -> Option<PhpVersion> {
+    let ctx = doc_ctx.filter(|ctx| ctx.reads_since)?;
+    let target = ctx.php_version?;
+    let from = extract_version_availability(&method.attribute_lists, ctx)?.from?;
+    if from <= target {
+        return None;
+    }
+    let text = docblock::get_docblock_text_for_node(ctx.trivias, ctx.content, method)?;
+    let info = docblock::parse_docblock_for_tags(text)?;
+    (docblock::extract_since_version_from_info(&info) == Some(from)).then_some(from)
+}
+
+/// The [`MethodInfo`] of a method declaration.  A constructor's promoted
+/// parameters are pushed onto `properties` as they are found.
 pub(super) fn extract_method<'a>(
     method: &'a Method<'a>,
     doc_ctx: Option<&DocblockCtx<'a>>,
     class_template_params: &[Atom],
     class_template_param_bounds: &AtomMap<PhpType>,
     properties: &mut Vec<PropertyInfo>,
-) -> Option<MethodInfo> {
+) -> MethodInfo {
     let is_constructor = method.name.value == b"__construct".as_slice();
     let mut signature = extract_signature(
         method,
@@ -41,7 +62,7 @@ pub(super) fn extract_method<'a>(
             &[]
         },
         class_template_param_bounds,
-    )?;
+    );
     if is_constructor {
         push_promoted_properties(
             method,
@@ -153,7 +174,7 @@ pub(super) fn extract_method<'a>(
             block.statements.as_slice(),
         ));
     }
-    Some(MethodInfo {
+    MethodInfo {
         name: atom_bytes(method.name.value),
         name_offset: method.name.span.start.offset,
         parameters: parameters.into(),
@@ -219,7 +240,7 @@ pub(super) fn extract_method<'a>(
             default_namespace: None,
         }
         .into_option(),
-    })
+    }
 }
 
 /// Push a [`PropertyInfo`] for each promoted constructor parameter (one

@@ -61,7 +61,6 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
             PhpType::parse("list<ReflectionParameter>"),
         ),
         "Throwable" | "Exception" => patch_exception_get_code(class),
-        "Error" => patch_method_return_type(class, "getCode", PhpType::int()),
         // Each enum lists its own cases, so a call through a template or a
         // `class-string<T>` reads as a list of that same type.
         "UnitEnum" => patch_method_return_type(class, "cases", PhpType::parse("list<static>")),
@@ -399,7 +398,6 @@ fn patch_recursive_array_iterator(class: &mut ClassInfo) {
         class.extends_generics.push((parent, traversal.to_vec()));
     }
     add_implements_generics_typed(class, "RecursiveIterator", &traversal);
-    patch_method_return_type(class, "current", PhpType::named(atom("TValue")));
     patch_method_return_type(class, "key", PhpType::named(atom("TKey")));
 }
 
@@ -513,8 +511,6 @@ fn patch_regex_iterator(class: &mut ClassInfo) {
         return;
     }
     patch_iterator_iterator_subclass(class, "FilterIterator");
-    patch_method_return_type(class, "current", PhpType::named(atom("TValue")));
-    patch_method_return_type(class, "key", PhpType::named(atom("TKey")));
     patch_constructor_template_binding(class, "TIterator", "$iterator");
 }
 
@@ -540,8 +536,6 @@ fn patch_recursive_wrapper(class: &mut ClassInfo, parent: &str, bound: &str) {
         .insert(atom("TIterator"), PhpType::generic(bound, traversal()));
     patch_iterator_iterator_subclass(class, parent);
     add_implements_generics(class, "RecursiveIterator", &["TKey", "TValue"]);
-    patch_method_return_type(class, "current", PhpType::named(atom("TValue")));
-    patch_method_return_type(class, "key", PhpType::named(atom("TKey")));
     patch_method_return_type(class, "getChildren", PhpType::parse("static"));
     patch_constructor_template_binding(class, "TIterator", "$iterator");
 }
@@ -922,17 +916,31 @@ fn patch_exception_get_code(class: &mut ClassInfo) {
 /// The stubs declare `@template T` with `@return ReflectionAttribute<T>[]`,
 /// so the no-filter call leaves `T` unbound (`mixed`) and the result keyed
 /// by anything. PHP builds the array with `add_next_index_zval`, a list,
-/// and every attribute instantiates to an object.
+/// and every attribute instantiates to an object. `ReflectionConstant`
+/// declares neither, only a bare `array`, so it is given the template too.
 fn patch_get_attributes(class: &mut ClassInfo) {
     with_method_mut(class, "getAttributes", |method| {
-        if !method.template_params().iter().any(|t| t.as_str() == "T") {
-            return;
+        let template = atom("T");
+        if !method.template_params().contains(&template) {
+            let Some(name) = method
+                .parameters
+                .make_mut()
+                .iter_mut()
+                .find(|p| p.name == "$name")
+            else {
+                return;
+            };
+            name.type_hint = Some(PhpType::parse("class-string<T>|null"));
+            let name = name.name;
+            let extras = method.extras_mut();
+            extras.template_params.push(template);
+            extras.template_bindings.push((template, name));
         }
         method.return_type = Some(PhpType::parse("list<ReflectionAttribute<T>>"));
         method
             .extras_mut()
             .template_param_bounds
-            .insert(atom("T"), PhpType::named(atom("object")));
+            .insert(template, PhpType::named(atom("object")));
     });
 }
 

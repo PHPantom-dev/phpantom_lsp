@@ -163,6 +163,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrower docblock types are asked for their `null` too.** The hint on a `@param` or `@return` tag that leaves out the `null` its nullable native type allows now also covers a tag that narrows the type, such as `@param list<int> $items` on `?array $items`, and "Update docblock" adds the `|null`.
 - **A refused file watcher is logged.** When the editor refuses PHPantom's request to watch files, after which changes made outside the editor can go unnoticed, the log now says so and why.
 - **Tags in a plain comment are no longer read.** A `// @see Foo::bar()` is ordinary text again, as it is to PHPStan. It no longer navigates or keeps the import of `Foo` in use. Write it as `/** @see Foo::bar() */` to keep the reference.
+- **Updated embedded phpstorm-stubs.** Adds more of PHP 8.6, including its new deprecations and signatures, records the PHP version of many more constants, and corrects types such as `ReflectionIntersectionType::getTypes()`.
 
 #### Performance and memory
 

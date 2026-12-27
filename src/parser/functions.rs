@@ -15,7 +15,7 @@ use crate::docblock;
 use crate::type_engine::type_ops::condition_facts::body_assertion;
 use crate::types::*;
 
-use super::signature::{Signature, extract_signature};
+use super::signature::{Signature, extract_signature, is_declared_in_target_version};
 use super::{
     DocblockCtx, declares_parameter, for_each_nested_statement_list, is_removed_for_version,
     merge_deprecation_info,
@@ -168,7 +168,10 @@ impl Backend {
         for statement in statements {
             match statement {
                 Statement::Function(func) => {
-                    let Some(Signature {
+                    if !is_declared_in_target_version(func, &func.attribute_lists, doc_ctx) {
+                        continue;
+                    }
+                    let Signature {
                         mut parameters,
                         native_return_type,
                         return_type,
@@ -179,7 +182,7 @@ impl Backend {
                         template_param_defaults: func_template_param_defaults,
                         template_bindings: func_template_bindings,
                         ..
-                    }) = extract_signature(
+                    } = extract_signature(
                         func,
                         &func.attribute_lists,
                         &func.parameter_list,
@@ -187,10 +190,7 @@ impl Backend {
                         doc_ctx,
                         &[],
                         &AtomMap::default(),
-                    )
-                    else {
-                        continue;
-                    };
+                    );
 
                     let name = atom_bytes(func.name.value);
                     let name_offset = func.name.span.start.offset;

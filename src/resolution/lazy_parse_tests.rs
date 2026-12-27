@@ -383,3 +383,29 @@ async fn a_miss_of_a_class_declared_meanwhile_is_not_recorded() {
 
     assert_eq!(known(&backend, &["Order"]), ["Order"]);
 }
+
+/// The stub splits the method into a variant per return type, none of which
+/// PHP 7.4 has. It resolves to the first of them, so a call can report the
+/// version it needs.
+#[test]
+fn method_newer_than_the_target_keeps_the_signature_it_was_introduced_with() {
+    let backend = Backend::new_test_with_full_stubs();
+    backend.set_php_version(crate::types::PhpVersion::new(7, 4));
+    let class = backend
+        .load_stub_class("DateTime")
+        .expect("DateTime must resolve from the embedded stubs");
+    let variants: Vec<_> = class
+        .methods
+        .iter()
+        .filter(|m| m.name == "createFromInterface")
+        .collect();
+    assert_eq!(variants.len(), 1);
+    assert_eq!(variants[0].since, Some(crate::types::PhpVersion::new(8, 0)));
+    assert_eq!(
+        variants[0]
+            .native_return_type
+            .as_ref()
+            .map(ToString::to_string),
+        Some("DateTime".to_string())
+    );
+}

@@ -416,6 +416,25 @@ class User extends DeprecatedStub {}
 // ─── Deprecated empty message ───────────────────────────────────────────────
 
 #[test]
+fn deprecation_reason_continuing_the_sentence_reads_as_one() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+#[\Deprecated(message: 'as it has no effect since PHP 8.0', since: '8.0')]
+function closeIt(): void {}
+
+closeIt();
+"#;
+
+    let diags = deprecated_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert_eq!(
+        message_text(&diags[0].message),
+        "Function closeIt() is deprecated, as it has no effect since PHP 8.0 (since PHP 8.0)"
+    );
+}
+
+#[test]
 fn deprecated_with_empty_message() {
     let backend = create_test_backend();
     let uri = "file:///test_deprecated_empty.php";
