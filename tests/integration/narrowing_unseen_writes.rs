@@ -9,7 +9,7 @@
 //! the argument and return-type diagnostics are what these assert on.
 use crate::common::message_text;
 
-use crate::common::create_test_backend;
+use crate::common::{block_on, create_test_backend, open_php_str};
 use tower_lsp_server::gen_lsp_types::*;
 
 fn type_diagnostics(php: &str) -> Vec<String> {
@@ -18,7 +18,12 @@ fn type_diagnostics(php: &str) -> Vec<String> {
     backend.update_ast(uri, php);
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri, php, &mut out);
-    out.iter()
+    type_errors(&out)
+}
+
+fn type_errors(diagnostics: &[Diagnostic]) -> Vec<String> {
+    diagnostics
+        .iter()
         .filter(|d| {
             d.code.as_ref().is_some_and(|c| {
                 matches!(c, Code::String(s)
@@ -258,4 +263,57 @@ function run(): void {
 }
 "#,
     );
+}
+
+// ─── Calls on `$this` in an anonymous class ─────────────────────────────────
+
+/// The type errors of an anonymous class whose `run()` narrows `$foo`,
+/// calls `method`, and passes `$foo` on as a non-null argument.
+///
+/// The file is open, since following the call reads the method's body.
+fn after_calling_in_an_anonymous_class(method: &str) -> Vec<String> {
+    let php = format!(
+        r#"<?php
+namespace App;
+class Foo {{}}
+return new class {{
+    public ?Foo $foo = null;
+    private int $count = 0;
+    public function take(Foo $foo): void {{}}
+    public function run(): void {{
+        $this->foo = new Foo();
+        $this->{method}();
+        $this->take($this->foo);
+    }}
+    private function count(): void {{ $this->count = 1; }}
+    public function countOpenly(): void {{ $this->count = 1; }}
+    private function reset(): void {{ $this->foo = null; }}
+}};
+"#
+    );
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    block_on(open_php_str(&backend, uri, &php));
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, &php, &mut out);
+    type_errors(&out)
+}
+
+#[test]
+fn a_method_of_an_anonymous_class_keeps_what_it_does_not_write() {
+    let messages = after_calling_in_an_anonymous_class("count");
+    assert!(messages.is_empty(), "{messages:?}");
+}
+
+/// Nothing extends an anonymous class, so no override can write more.
+#[test]
+fn a_public_method_of_an_anonymous_class_is_not_overridden() {
+    let messages = after_calling_in_an_anonymous_class("countOpenly");
+    assert!(messages.is_empty(), "{messages:?}");
+}
+
+#[test]
+fn a_method_of_an_anonymous_class_forgets_what_it_writes() {
+    let messages = after_calling_in_an_anonymous_class("reset");
+    assert_eq!(messages.len(), 1, "{messages:?}");
 }

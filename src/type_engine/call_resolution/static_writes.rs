@@ -37,7 +37,10 @@ use crate::atom::{Atom, atom, atom_bytes, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::BoundedInference::ObjectCalls;
-use crate::types::{ClassInfo, ClassLikeKind, FileContext, FunctionInfo, MethodInfo, Visibility};
+use crate::types::{
+    ANONYMOUS_CLASS_PREFIX, ClassInfo, ClassLikeKind, FileContext, FunctionInfo, MethodInfo,
+    Visibility,
+};
 
 // ─── What one body says ─────────────────────────────────────────────────────
 
@@ -264,7 +267,7 @@ pub(crate) fn settle_this_writes<'a>(
         return Some(writes);
     }
     let _memo = with_static_write_memo(crate::type_engine::MemoScope::Shared);
-    let class = backend.find_or_load_class(&Fqn::new(&pending.class))?;
+    let class = backend.find_or_load_receiver_class(&Fqn::new(&pending.class))?;
     if class_hands_out_this(backend, &class)? {
         return None;
     }
@@ -1319,7 +1322,7 @@ fn reach_this(
     object: &ClassInfo,
     roots: Vec<(StaticCallee, Dispatch)>,
 ) -> Option<ThisReach> {
-    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
     let mut reach = ThisReach::default();
     let mut visited: HashSet<StaticCallee> = roots.iter().map(|(c, _)| *c).collect();
     let mut pending = roots;
@@ -1370,7 +1373,7 @@ fn read_this_writes(
     root: StaticCallee,
     dispatch: Dispatch,
 ) -> Option<WrittenProperties> {
-    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
     let StaticCallee::Method { static_class, .. } = root else {
         return None;
     };
@@ -1456,7 +1459,7 @@ fn read_exposed_private_writes(
     backend: &Backend,
     class: &Arc<ClassInfo>,
 ) -> Option<Vec<(Atom, PropertyWrite)>> {
-    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
     let mut methods: Vec<Arc<MethodInfo>> = Vec::new();
     own_and_trait_methods(class, &loader, &mut HashSet::new(), &mut methods);
     let roots = methods
@@ -1485,7 +1488,7 @@ fn class_hands_out_this(backend: &Backend, class: &Arc<ClassInfo>) -> Option<boo
     if let Some(Some(found)) = memo(|memo| memo.hands_out.get(&fqn).copied()) {
         return found;
     }
-    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
     let mut methods: Vec<Arc<MethodInfo>> = Vec::new();
     own_and_trait_methods(class, &loader, &mut HashSet::new(), &mut methods);
     let found = methods
@@ -1556,7 +1559,9 @@ fn class_properties(
 
 /// Whether no class can extend `class`.
 fn is_final_class(class: &ClassInfo) -> bool {
-    class.is_final || class.kind == ClassLikeKind::Enum
+    class.is_final
+        || class.kind == ClassLikeKind::Enum
+        || class.name.starts_with(ANONYMOUS_CLASS_PREFIX)
 }
 
 /// Whether `class` is `object`'s class, one of its ancestors, or a trait
@@ -1610,19 +1615,13 @@ fn property_has_hooks(
 /// a private property of a class that uses no trait when no body of that
 /// class, the only ones that can write it, does.
 pub(crate) fn objects_to_follow(backend: &Backend, class: &str, name: &str) -> FollowObjects {
-    let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+    let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
     let Some(declaring) =
         declaring_class(class, name, &loader).and_then(|declaring| loader(Fqn::new(&declaring)))
     else {
         return FollowObjects::InProject;
     };
-    let uri = backend
-        .symbols
-        .fqn_uri_index
-        .read()
-        .get(&declaring.fqn())
-        .cloned();
-    let Some(uri) = uri else {
+    let Some(uri) = declaration_uri(backend, &declaring.fqn()) else {
         return FollowObjects::InProject;
     };
     let follow = match CodeOrigin::of(backend, &uri) {
@@ -1763,7 +1762,7 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
             class,
             name,
         } => {
-            let loader = |n: Fqn<'_>| backend.find_or_load_class(&n);
+            let loader = |n: Fqn<'_>| backend.find_or_load_receiver_class(&n);
             let DeclaredMethod {
                 method,
                 owner,
@@ -1775,12 +1774,7 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
             if crate::stubs::is_builtin_class(backend, &owner.fqn()) {
                 return None;
             }
-            let uri = backend
-                .symbols
-                .fqn_uri_index
-                .read()
-                .get(&owner.fqn())
-                .cloned()?;
+            let uri = declaration_uri(backend, &owner.fqn())?;
             let classes = BodyClasses {
                 self_class: Some(host.fqn()),
                 static_class: Some(static_class),
@@ -1826,6 +1820,15 @@ fn read_body(backend: &Backend, callee: StaticCallee) -> Option<ReadBody> {
         this: body.resolve_this(classes),
         hands_out_this: body.hands_out_this,
     })
+}
+
+/// The file whose code declares the class `fqn`, which may be an anonymous
+/// one.  Not a stub path's file: the bodies there are empty.
+fn declaration_uri(backend: &Backend, fqn: &str) -> Option<String> {
+    match crate::resolution::anonymous_class_uri(fqn) {
+        Some(uri) => Some(uri.to_string()),
+        None => backend.symbols.fqn_uri_index.read().get(fqn).cloned(),
+    }
 }
 
 /// The bodies of a file, all collected from one parse, and the context

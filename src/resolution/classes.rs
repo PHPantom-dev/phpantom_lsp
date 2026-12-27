@@ -57,6 +57,18 @@ pub(crate) fn needs_linking(class: &ClassInfo) -> bool {
         || !class.unverified_doc_types.is_empty()
 }
 
+/// Whether `fqn` is the synthetic name of an anonymous class.
+pub(crate) fn is_anonymous_class_fqn(fqn: &str) -> bool {
+    short_name(fqn).starts_with(ANONYMOUS_CLASS_PREFIX)
+}
+
+/// The URI at the end of an anonymous class's FQN (see
+/// [`ClassInfo::cache_fqn_in_uri`]).
+pub(crate) fn anonymous_class_uri(fqn: &str) -> Option<&str> {
+    let place = short_name(fqn).strip_prefix(ANONYMOUS_CLASS_PREFIX)?;
+    place.split_once('@').map(|(_, uri)| uri)
+}
+
 impl Backend {
     /// Try to find a class by name across all cached files in the uri_classes_index,
     /// and if not found, attempt PSR-4 resolution to load the class from disk.
@@ -92,10 +104,11 @@ impl Backend {
     /// ends with the URI of the file they are written in (see
     /// [`ClassInfo::cache_fqn_in_uri`]), which is where to look.
     pub(crate) fn find_or_load_receiver_class(&self, fqn: &str) -> Option<Arc<ClassInfo>> {
-        let Some(place) = short_name(fqn).strip_prefix(ANONYMOUS_CLASS_PREFIX) else {
+        if !is_anonymous_class_fqn(fqn) {
             return self.find_or_load_class(fqn);
-        };
-        let (_, uri) = place.split_once('@')?;
+        }
+        crate::resolution_deps::record(fqn);
+        let uri = anonymous_class_uri(fqn)?;
         let fqn = strip_fqn_prefix(fqn);
         let class = self
             .symbols
@@ -129,7 +142,7 @@ impl Backend {
     /// Memoised per thread on the class itself: most lookups refine nothing,
     /// yet checking is not free, and one that does refine copies the whole
     /// class.  A repeat hands back the same `Arc`.
-    fn refine_loaded_class(&self, loaded: Arc<ClassInfo>) -> Arc<ClassInfo> {
+    pub(super) fn refine_loaded_class(&self, loaded: Arc<ClassInfo>) -> Arc<ClassInfo> {
         // Read before the hooks run, so that a change landing meanwhile
         // retires the answer.
         let generation = CLASS_LOAD_HOOKS.iter().fold(0u64, |sum, hooks| {

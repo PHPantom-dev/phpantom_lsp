@@ -37,7 +37,27 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1195. A reassigned property keeps the type of its first use in unknown-member checks
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+final class K {
+    public A|B $v;
+    public function run(): void {
+        $this->v->b();
+        $this->v = new A();
+        $this->v->b(); // not reported: `A` has no `b()`
+    }
+}
+```
+
+Without the first `$this->v->b()`, the last line is reported.
+`SubjectCacheKey::build()` in `src/diagnostics/subject_cache.rs` tells
+accesses before and after an assignment apart by `var_def_offset`, but
+leaves it at `0` for `$this->…`, so both accesses share the outcome of the
+first. A write to the property has to move the key, and so does a call that
+may write it (`$this->swap()`), without giving every access its own entry.
 
 ## Array types
 

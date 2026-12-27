@@ -73,6 +73,35 @@ fn inherited_members_resolve_to_the_class_that_declares_them() {
 }
 
 #[test]
+fn a_call_in_an_anonymous_class_resolves_to_the_method_it_runs() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/Base.php",
+                "<?php namespace App; class Base { public function shared(): void {} }",
+            ),
+            source(
+                "file:///workspace/use.php",
+                "<?php namespace App; new class extends Base { function own(): void { $this->shared(); $this->own(); } };",
+            ),
+        ])
+        .unwrap();
+
+    let targets: Vec<_> = document(&batch, "/use.php")
+        .calls
+        .iter()
+        .filter_map(|call| call.resolved_symbol.as_deref())
+        .collect();
+    assert!(targets.contains(&"App\\Base::shared"), "{targets:?}");
+    assert!(
+        targets
+            .iter()
+            .any(|target| target.contains("__anonymous@") && target.ends_with("::own")),
+        "{targets:?}"
+    );
+}
+
+#[test]
 fn a_trait_member_wins_over_the_same_name_in_a_parent() {
     let batch = SemanticExporter::new("/workspace")
         .export([

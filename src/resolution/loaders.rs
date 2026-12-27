@@ -8,6 +8,7 @@ use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, SourceClassLoader};
 use crate::definition::member::MemberKind;
 use crate::php_type::PhpType;
+use crate::resolution::classes::is_anonymous_class_fqn;
 use crate::symbol_map::{DocblockMemberRef, PropertyUse, SubjectText, SymbolKind, SymbolSpan};
 use crate::type_engine::resolver::{CtxLoaders, FileCtx, Loaders, ResolutionCtx, VarResolutionCtx};
 use crate::types::{ClassInfo, FileContext, FunctionInfo, PerBlock, ReparsedFile, ResolvedType};
@@ -189,6 +190,17 @@ impl Backend {
             let fqn = fqn.as_str();
             if let Some(own) = self.own_losing_declaration(classes, fqn) {
                 return Some(own);
+            }
+            // An anonymous class is in no index, and the URI its FQN ends
+            // with would pass for a container key below.
+            if is_anonymous_class_fqn(fqn) {
+                return match crate::class_lookup::find_class_by_fqn(classes, fqn) {
+                    Some(own) => {
+                        crate::resolution_deps::record(fqn);
+                        Some(self.refine_loaded_class(self.link_loaded_class(Arc::clone(own))))
+                    }
+                    None => self.find_or_load_receiver_class(fqn),
+                };
             }
             // Container keys and the configured-date sentinel are never
             // class names; `find_or_load_class` routes them itself.

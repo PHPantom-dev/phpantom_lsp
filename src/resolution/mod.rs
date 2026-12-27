@@ -88,7 +88,9 @@ mod loaders;
 pub(crate) mod project_scope;
 
 pub(crate) use class_overrides::ClassOverrides;
-pub(crate) use classes::{ClassLoadHooks, framework_aliases_of, needs_linking};
+pub(crate) use classes::{
+    ClassLoadHooks, anonymous_class_uri, framework_aliases_of, needs_linking,
+};
 pub(crate) use constants::{DefineSearch, environment_constant_type};
 pub(crate) use include_paths::include_sites;
 pub(crate) use inflight::ParseInflight;

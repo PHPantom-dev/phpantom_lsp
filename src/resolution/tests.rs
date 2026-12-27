@@ -3,6 +3,7 @@
 //! differs from the declaration.
 
 use crate::Backend;
+use crate::class_lookup::Fqn;
 
 static STDCLASS_STUB: &str = "<?php class stdClass {}";
 static STRING_FUNCTIONS_STUB: &str = "<?php function strlen(string $string): int {}";
@@ -463,4 +464,28 @@ fn an_anonymous_class_loads_by_its_fqn() {
         assert_eq!(class.fqn(), fqn);
         assert!(class.get_method(method).is_some());
     }
+}
+
+/// The FQN of an anonymous class ends with the URI of its file, whose `.`
+/// must not make it a container key.
+#[test]
+fn resolved_loader_finds_an_anonymous_class() {
+    let backend = Backend::new_test();
+    let uri = "file:///order.php";
+    backend.update_ast(
+        uri,
+        "<?php namespace App; $order = new class { public function total(): int { return 1; } };",
+    );
+    let classes = backend.file_context(uri).classes;
+    let fqn = classes[0].fqn();
+    assert!(fqn.ends_with(uri), "{fqn}");
+
+    // From the file declaring it, and from any other.
+    for own in [&classes[..], &[]] {
+        let class = backend.resolved_class_loader_with(own)(Fqn::new(&fqn));
+        assert!(class.is_some_and(|class| class.get_method_ci("total").is_some()));
+    }
+
+    let missing = fqn.replace("order.php", "gone.php");
+    assert!(backend.resolved_class_loader_with(&classes)(Fqn::new(&missing)).is_none());
 }
