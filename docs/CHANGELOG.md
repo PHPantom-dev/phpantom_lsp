@@ -409,6 +409,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A reassigned property is checked against its new type.** After `$this->v = new A();`, an unknown member on `$this->v` is now reported also when the same access was made earlier in the method. The same goes for a call such as `pick($x)` or `pick($this->v)` once what it is passed is reassigned, and such a call is no longer checked against a type the property had elsewhere in the class.
 - **Static properties keep their narrowed type.** After `self::$repo = new Repo();` or inside `if (self::$repo instanceof Repo)`, completion, hover, navigation and diagnostics on `self::$repo->` now use `Repo` rather than the declared type.
 - **Elements of a reassigned property use its new type.** After `$this->rows = [new A()];`, completion, hover, navigation and diagnostics on `$this->rows[0]->` now use `A` rather than the declared element type. Static properties work the same way.
+- **Class names and closures held in static properties are followed.** With a `class-string<Post>` in `self::$cls`, `self::$cls::` now reads as `Post`, and `(self::$make)()->` as what the closure in the property returns, so completion, hover, navigation and diagnostics work on both. `$this->cls::make()->` now resolves too.
 
 #### Generics and templates
 

@@ -640,11 +640,12 @@ impl Backend {
     ) -> Vec<Arc<ClassInfo>> {
         let written = |name: &str| ctx.written_names().resolve_class(name);
         // Whether the call forwards late static binding, so that `static`
-        // stays open: through a class keyword, or a variable holding
-        // `static::class` or a `static` itself.
+        // stays open: through a class keyword, or a variable or property
+        // holding `static::class` or a `static` itself.
         let mut forwards_static = is_self_or_static(class);
-        let all_owners: Vec<Arc<ClassInfo>> = if class.starts_with('$') {
-            // Variable holding a class-string (e.g. `$cls::make()`).
+        let all_owners: Vec<Arc<ClassInfo>> = if class.starts_with('$') || class.contains("::") {
+            // A value holding a class-string (`$cls::make()`,
+            // `self::$cls::make()`).
             // May resolve to multiple classes for union class-strings.
             let held = crate::type_engine::resolver::resolve_target_classes(
                 class,

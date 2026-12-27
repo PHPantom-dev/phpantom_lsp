@@ -19653,3 +19653,112 @@ final class K {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// A static property holding a class name is read as that class before
+/// `::`, and one holding a closure or an invokable object gives what calling
+/// it returns, both as declared and as last written.
+#[tokio::test]
+async fn class_name_or_closure_in_a_static_property_keeps_its_type() {
+    let backend = create_test_backend();
+    let uri = "file:///static_property_values.php";
+    let text = r#"<?php
+final class A { public const int N = 1; public static ?A $one = null; public static function make(): A { return new A(); } public function a(): void {} }
+final class B { public static function make(): B { return new B(); } public function b(): void {} }
+final class Maker { public function __invoke(): A { return new A(); } }
+class K {
+    /** @var class-string<A> */
+    public static string $cls = A::class;
+    /** @var class-string<A>|null */
+    public static ?string $maybe = null;
+    /** @var class-string<A>|class-string<B> */
+    public static string $either = A::class;
+    /** @var \Closure(): A */
+    public static \Closure $make;
+    /** @var callable(): A */
+    public static $call;
+    public static Maker $maker;
+    public static A $object;
+    public static string $plain = '';
+    public function named(): void {
+        self::$cls::make();
+        self::$cls::nope(); // reported
+        static::$cls::nope(); // reported
+        K::$cls::nope(); // reported
+        self::$cls::make()->a();
+        self::$cls::make()->b(); // reported
+        self::$cls::N;
+        self::$cls::NOPE; // reported
+        self::$cls::$one->a();
+        self::$cls::$one->b(); // reported
+        self::$maybe::nope(); // reported
+        self::$either::make();
+        self::$either::nope(); // reported
+        self::$object::make();
+        self::$object::nope(); // reported
+        self::$plain::anything();
+    }
+    public function called(): void {
+        (self::$make)()->a();
+        (self::$make)()->b(); // reported
+        (static::$make)()->b(); // reported
+        (K::$make)()->b(); // reported
+        (self::$call)()->a();
+        (self::$call)()->b(); // reported
+        (self::$maker)()->a();
+        (self::$maker)()->b(); // reported
+    }
+    public function writtenName(): void {
+        self::$either::make()->a();
+        self::$either = A::class;
+        self::$either::make()->b(); // reported
+        self::$either = B::class;
+        self::$either::make()->b();
+        self::$either::make()->a(); // reported
+        self::$either::nope(); // reported
+        self::$plain = A::class;
+        self::$plain::nope(); // reported
+    }
+    public function writtenClosure(): void {
+        (self::$call)()->a();
+        self::$call = fn(): B => new B();
+        (self::$call)()->b();
+        (self::$call)()->a(); // reported
+    }
+}
+class Instance {
+    /** @var class-string<A>|class-string<B> */
+    public string $either = A::class;
+    /** @var callable(): A */
+    public $call;
+    public function written(): void {
+        $this->either::make()->a();
+        $this->either = B::class;
+        $this->either::nope(); // reported
+        $this->either::make()->a(); // reported
+        ($this->call)()->a();
+        $this->call = fn(): B => new B();
+        ($this->call)()->a(); // reported
+        $cls = A::class;
+        $cls::make()->a();
+        $cls = B::class;
+        $cls::make()->a(); // reported
+    }
+}
+class Child extends K {
+    public function inherited(): void {
+        parent::$cls::nope(); // reported
+        (parent::$make)()->b(); // reported
+    }
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    crate::common::open_php_str(&backend, uri, text).await;
+    let diags = unknown_member_diagnostics_with_scope_cache(&backend, uri, text);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, expected, "{diags:#?}");
+}

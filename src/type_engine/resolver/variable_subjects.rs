@@ -234,8 +234,6 @@ pub(super) fn resolve_variable_fallback(
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     let current_class = ctx.current_class;
-    let all_classes = ctx.file.all_classes;
-    let class_loader = ctx.file.class_loader;
 
     let dummy_class;
     let effective_class = match current_class {
@@ -283,27 +281,8 @@ pub(super) fn resolve_variable_fallback(
     // naming a class) and the access kind is `::`, resolve the classes
     // it names so that static members are offered against them.
     if access_kind == AccessKind::DoubleColon {
-        let mut class_string_results: Vec<ResolvedType> = Vec::new();
-        for rt in &resolved_types {
-            let classes =
-                crate::type_engine::variable::class_string_resolution::classes_named_by_type(
-                    &rt.type_string,
-                    &effective_class.fqn(),
-                    all_classes,
-                    class_loader,
-                );
-            for cls in classes {
-                // `static::class` names whichever class the code runs in.
-                let named = rt
-                    .type_string
-                    .union_members()
-                    .into_iter()
-                    .filter_map(PhpType::unwrap_class_string_inner)
-                    .find(|inner| inner.late_bound_form_of(&cls.fqn()).is_some());
-                let resolved = super::resolved_as_held_by(cls, named);
-                ResolvedType::push_unique(&mut class_string_results, resolved);
-            }
-        }
+        let class_string_results =
+            super::classes_held_as_names(&resolved_types, &effective_class.fqn(), ctx);
         if !class_string_results.is_empty() {
             return class_string_results;
         }

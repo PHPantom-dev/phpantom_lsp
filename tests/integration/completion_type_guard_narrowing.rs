@@ -1001,3 +1001,23 @@ class K {
     let written = complete_at(&backend, &uri, text, 8, 24).await;
     assert_eq!(method_names(&written), ["onB"]);
 }
+
+/// `(self::$make)()->` completes what the closure the property holds
+/// returns.
+#[tokio::test]
+async fn call_of_a_closure_in_a_static_property_completes_its_return_type() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///static_property_closure.php").unwrap();
+    let text = "<?php
+class A { public function onA(): void {} }
+class K {
+    /** @var \\Closure(): A */
+    public static \\Closure $make;
+    public function called(): void {
+        (self::$make)()->
+    }
+}
+";
+    let called = complete_at(&backend, &uri, text, 6, 25).await;
+    assert_eq!(method_names(&called), ["onA"]);
+}

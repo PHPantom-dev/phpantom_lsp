@@ -311,6 +311,7 @@ impl SubjectExpr {
                     let needs_parens = matches!(
                         callee.as_ref(),
                         SubjectExpr::PropertyChain { .. }
+                            | SubjectExpr::StaticAccess { .. }
                             | SubjectExpr::This
                             | SubjectExpr::SelfKw
                             | SubjectExpr::StaticKw
@@ -494,6 +495,11 @@ impl SubjectExpr {
     /// types.  A receiver that is `$this`, `self`, `static`, or `parent` is
     /// class-relative, so it is not collected.
     ///
+    /// A property whose value picks what the expression reaches, as the
+    /// class before `::` (`self::$cls::make()`) or as the closure being
+    /// called (`(self::$make)()`), is written and narrowed like a variable,
+    /// so its path is collected too.
+    ///
     /// Walks the spine iteratively: a chain nests one variant per link, and
     /// there is no bound on how long a generated chain gets.
     pub fn collect_scope_paths(&self, out: &mut Vec<String>) {
@@ -530,7 +536,17 @@ impl SubjectExpr {
                 | SubjectExpr::DqlBuilderAlias { base, .. } => base,
                 SubjectExpr::CallExpr { callee, args_text } => {
                     pending_args.push(args_text);
+                    if matches!(callee.as_ref(), SubjectExpr::PropertyChain { .. })
+                        || callee.is_static_property()
+                    {
+                        collect_paths(&callee.to_subject_text(), out);
+                    }
                     callee
+                }
+                SubjectExpr::StaticMethodCall { class, .. }
+                | SubjectExpr::StaticAccess { class, .. } => {
+                    collect_paths(class, out);
+                    break;
                 }
                 SubjectExpr::InlineArray { elements, .. } => {
                     for elem in elements {
@@ -546,8 +562,6 @@ impl SubjectExpr {
                 | SubjectExpr::SelfKw
                 | SubjectExpr::StaticKw
                 | SubjectExpr::Parent
-                | SubjectExpr::StaticMethodCall { .. }
-                | SubjectExpr::StaticAccess { .. }
                 | SubjectExpr::NewExpr { .. }
                 | SubjectExpr::ClassName(_)
                 | SubjectExpr::FunctionCall(_) => break,
@@ -852,6 +866,8 @@ fn subject_step<'a>(
     }
 
     // ── Enum case / static access: `ClassName::Member` ─────────
+    // The last `::` splits it, since what is before it may hold others
+    // (`self::$cls::LIMIT`, `(new Box(Foo::class))::LIMIT`).
     // Only match when there is no `->` after `::` (that would be a
     // chain like `ClassName::make()->prop`), and no bracket access
     // after it either: `self::$map['k']` is an element *of* the
@@ -862,15 +878,9 @@ fn subject_step<'a>(
     if !subject.starts_with('$')
         && subject.contains("::")
         && !subject.ends_with(')')
-        && let Some((class_part, member)) = if subject.starts_with('(') {
-            // The class is a parenthesised object, whose own text may
-            // hold a `::` (`(new Box(Foo::class))::LIMIT`).
-            subject.rsplit_once("::")
-        } else {
-            subject.split_once("::")
-        }
+        && !subject.ends_with(']')
+        && let Some((class_part, member)) = subject.rsplit_once("::")
         && !member.contains("->")
-        && !(member.contains('[') && subject.ends_with(']'))
     {
         *leaf = Some(SubjectExpr::StaticAccess {
             class: class_part.to_string(),
@@ -1028,8 +1038,11 @@ fn callee_step<'a>(
     // ── Instance method: `base->method` ─────────────────────────
     // The last `->` at depth 0 (outside parens).  A `new` with a chain
     // after its constructor (`new Decimal($x)->toFixed(2)`) is a method
-    // call too, not a bare `new` expression.
-    if let Some((base, method)) = split_last_arrow_raw(call_body) {
+    // call too, not a bare `new` expression.  A `::` after the arrow makes
+    // it a static call on what the chain holds (`$this->cls::make`).
+    if let Some((base, method)) = split_last_arrow_raw(call_body)
+        && (method.starts_with('{') || !method.contains("::"))
+    {
         links.push(ChainLink::Method(method));
         return ChainStep::Subject(base);
     }

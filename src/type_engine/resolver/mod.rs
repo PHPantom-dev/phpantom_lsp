@@ -94,6 +94,77 @@ pub(crate) fn resolve_target_classes(
 
 /// Core dispatch for [`resolve_target_classes`], operating on a
 /// pre-parsed [`SubjectExpr`].
+pub(crate) fn resolve_target_classes_expr(
+    expr: &SubjectExpr,
+    access_kind: AccessKind,
+    ctx: &ResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    read_as_accessed(
+        expr,
+        resolve_spine(expr, access_kind, ctx),
+        access_kind,
+        ctx,
+    )
+}
+
+/// What a member access of `access_kind` reads its member off, given the
+/// types `held` that `expr` holds: before `::`, a property holding a class
+/// name (`self::$cls::make()`) stands for that class.
+///
+/// This is applied to the finished result, as the chain cache and the scope
+/// hold what the property itself is, whichever operator follows it.
+fn read_as_accessed(
+    expr: &SubjectExpr,
+    held: Vec<ResolvedType>,
+    access_kind: AccessKind,
+    ctx: &ResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    if access_kind == AccessKind::DoubleColon
+        && (matches!(expr, SubjectExpr::PropertyChain { .. }) || expr.is_static_property())
+    {
+        let owning_class = ctx.current_class.map(|cc| cc.fqn());
+        let named = classes_held_as_names(
+            &held,
+            owning_class.as_ref().map_or("", |fqn| fqn.as_str()),
+            ctx,
+        );
+        if !named.is_empty() {
+            return named;
+        }
+    }
+    held
+}
+
+/// The classes the values of type `held` name, for a member read off them
+/// with `::`.  Empty when none of them holds a class name.
+fn classes_held_as_names(
+    held: &[ResolvedType],
+    owning_class: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    let mut results: Vec<ResolvedType> = Vec::new();
+    for rt in held {
+        let classes = classes_named_by_type(
+            &rt.type_string,
+            owning_class,
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        );
+        for cls in classes {
+            // `static::class` names whichever class the code runs in.
+            let named = rt
+                .type_string
+                .union_members()
+                .into_iter()
+                .filter_map(PhpType::unwrap_class_string_inner)
+                .find(|inner| inner.late_bound_form_of(&cls.fqn()).is_some());
+            ResolvedType::push_unique(&mut results, resolved_as_held_by(cls, named));
+        }
+    }
+    results
+}
+
+/// Resolve the receiver spine of `expr` outward from its base.
 ///
 /// A method or property chain nests one node per link, and each link's
 /// child is the link before it — a chain, not a tree.  Resolving the
@@ -101,7 +172,7 @@ pub(crate) fn resolve_target_classes(
 /// frame per link, and a generated fluent chain has no length bound, so the
 /// spine is collected into a `Vec` and resolved outward from its base
 /// instead.
-pub(crate) fn resolve_target_classes_expr(
+fn resolve_spine(
     expr: &SubjectExpr,
     access_kind: AccessKind,
     ctx: &ResolutionCtx<'_>,
@@ -433,6 +504,13 @@ fn resolve_static_access_subject(
         crate::class_lookup::find_or_load_resolved(&parent_name, all_classes, class_loader)
             .into_iter()
             .collect()
+    } else if class.contains("::") || class.contains('(') {
+        // An expression rather than a name: `self::$cls::LIMIT`.
+        ResolvedType::into_arced_classes(resolve_target_classes(
+            class,
+            AccessKind::DoubleColon,
+            ctx,
+        ))
     } else {
         // `Foo::` is a source-level reference: PHP resolves an
         // unqualified name through the imports, else the current

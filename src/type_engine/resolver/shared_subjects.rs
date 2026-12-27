@@ -372,7 +372,12 @@ pub(super) fn resolve_held_subject(
         });
         if let Some(hit) = hit {
             if pending.is_empty() {
-                return Some(hit);
+                return Some(super::read_as_accessed(
+                    &subject.expr,
+                    hit,
+                    access_kind,
+                    ctx,
+                ));
             }
             receiver = Some(hit);
             break;
@@ -398,7 +403,12 @@ pub(super) fn resolve_held_subject(
             ctx,
         ));
     }
-    Some(receiver.unwrap_or_default())
+    Some(super::read_as_accessed(
+        &subject.expr,
+        receiver.unwrap_or_default(),
+        access_kind,
+        ctx,
+    ))
 }
 
 #[cfg(test)]

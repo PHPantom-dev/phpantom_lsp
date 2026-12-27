@@ -37,26 +37,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1198. A class name or closure held in a static property loses its type when used
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @var class-string<Post> */
-public static string $cls = Post::class;
-/** @var \Closure(): A */
-public static \Closure $make;
-
-self::$cls::nope();       // not reported: `Post` has no `nope()`
-(self::$make)()->b();     // not reported: `A` has no `b()`
-```
-
-Both are reported with an instance property in place of the static one.
-`resolve_property_chain_subject()` in `src/type_engine/resolver/mod.rs`
-unwraps a `class-string<T>` read before `::`, and
-`resolve_static_access_subject()` does not. The call of the closure needs
-the same look at what an invoked `SubjectExpr::StaticAccess` holds.
-
 ### B1200. A property read after a call keeps the type of its first use when the call's receiver is reassigned
 
 **Impact: Low · Complexity: Medium**

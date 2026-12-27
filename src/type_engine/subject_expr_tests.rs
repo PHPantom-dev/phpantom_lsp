@@ -1465,3 +1465,40 @@ fn invoking_a_new_object_is_not_its_constructor_call() {
         Some("Action")
     );
 }
+
+#[test]
+fn invoked_static_property_keeps_its_parentheses() {
+    let parsed = SubjectExpr::parse("(self::$make)()");
+    assert_eq!(
+        parsed,
+        SubjectExpr::CallExpr {
+            callee: Rc::new(SubjectExpr::StaticAccess {
+                class: "self".to_string(),
+                member: "$make".to_string(),
+            }),
+            args_text: String::new(),
+        }
+    );
+    assert_eq!(parsed.to_subject_text(), "(self::$make)()");
+}
+
+#[test]
+fn static_member_of_a_class_held_in_a_property() {
+    assert_eq!(
+        SubjectExpr::parse("self::$cls::LIMIT"),
+        SubjectExpr::StaticAccess {
+            class: "self::$cls".to_string(),
+            member: "LIMIT".to_string(),
+        }
+    );
+    assert_eq!(
+        SubjectExpr::parse("$this->cls::make()"),
+        SubjectExpr::CallExpr {
+            callee: Rc::new(SubjectExpr::StaticMethodCall {
+                class: "$this->cls".to_string(),
+                method: "make".to_string(),
+            }),
+            args_text: String::new(),
+        }
+    );
+}
