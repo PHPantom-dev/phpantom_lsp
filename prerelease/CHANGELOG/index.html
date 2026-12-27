@@ -8054,6 +8054,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong><code>count_chars()</code> takes its return type from the mode.</strong> <code>count_chars($s, 3)</code> and mode 4 are a <code>string</code>, and the other modes, including the default, are <code>array&lt;int, int&gt;</code>.</li>
 <li><strong><code>get_declared_classes()</code> lists class names.</strong> It and <code>get_declared_interfaces()</code> and <code>get_declared_traits()</code> give lists of class, interface and trait names, so passing one to <code>new ReflectionClass()</code> is no longer reported.</li>
 <li><strong><code>Redis::pipeline()</code> and <code>multi()</code> never return <code>true</code>.</strong> They return the client or <code>false</code>, so checking the result for <code>false</code> leaves a <code>Redis</code>.</li>
+<li><strong>More built-ins say which PHP version they need.</strong> A method or function the project's PHP version does not have yet, such as <code>ReflectionClass::isEnum()</code> or <code>mysqli_fetch_column()</code> on PHP 8.0, is reported with the version it requires instead of as not found.</li>
 </ul>
 <h4 id="phpdoc-and-attributes">PHPDoc and attributes<a class="headerlink" href="#phpdoc-and-attributes" title="Permanent link">&para;</a></h4>
 <ul>
