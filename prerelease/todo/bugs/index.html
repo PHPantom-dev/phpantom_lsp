@@ -1220,10 +1220,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" class="md-nav__link">
+  <a href="#b1228-array_map-gives-no-element-type-for-a-callable-array-in-a-variable-or-on-a-new-expression" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1227. An array callable on a local variable gives <code>array_map()</code> no element type
+        B1228. <code>array_map()</code> gives no element type for a callable array in a variable or on a <code>new</code> expression
       </span>
     </span>
   </a>
@@ -2060,10 +2060,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" class="md-nav__link">
+  <a href="#b1228-array_map-gives-no-element-type-for-a-callable-array-in-a-variable-or-on-a-new-expression" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1227. An array callable on a local variable gives <code>array_map()</code> no element type
+        B1228. <code>array_map()</code> gives no element type for a callable array in a variable or on a <code>new</code> expression
       </span>
     </span>
   </a>
@@ -2408,7 +2408,7 @@ What a call returns already uses the bound class
 </code></pre></div>
 <p>The callback's <code>$this</code> is looked up on <code>Provider</code>, not on what the closure
 is bound to, when the elements <code>$a</code> and <code>$b</code> hold are read.</p>
-<h3 id="b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type">B1227. An array callable on a local variable gives <code>array_map()</code> no element type<a class="headerlink" href="#b1227-an-array-callable-on-a-local-variable-gives-array_map-no-element-type" title="Permanent link">&para;</a></h3>
+<h3 id="b1228-array_map-gives-no-element-type-for-a-callable-array-in-a-variable-or-on-a-new-expression">B1228. <code>array_map()</code> gives no element type for a callable array in a variable or on a <code>new</code> expression<a class="headerlink" href="#b1228-array_map-gives-no-element-type-for-a-callable-array-in-a-variable-or-on-a-new-expression" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">class Item {}</span>
 <a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
@@ -2417,11 +2417,18 @@ is bound to, when the elements <code>$a</code> and <code>$b</code> hold are read
 <a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">}</span>
 <a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>
 <a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">function f(Maker $maker): void {</span>
-<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">    $items = array_map([$maker, 'item'], [1]);</span>
-<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">    $items[0]-&gt;missing();   // not reported: the element has no type</span>
-<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">}</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">    $callback = [$maker, 'item'];</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">    $items = array_map($callback, [1]);</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">    $items[0]-&gt;missing();   // not reported: the element has no type</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="x">    $others = array_map([new Maker(), 'item'], [1]);</span>
+<a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a><span class="x">    $others[0]-&gt;missing();  // not reported: the element has no type</span>
+<a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a><span class="x">}</span>
 </code></pre></div>
-<p><code>[$this, 'item']</code> and <code>fn ($i) =&gt; $maker-&gt;item($i)</code> both give <code>Item</code>.</p>
+<p><code>array_map([$maker, 'item'], [1])</code> gives <code>Item</code>. Only a callable written
+with a variable or a class name as its receiver is read as the call it
+stands for (<code>named_callable_callee</code>). <code>array_callable_return_type</code> already
+answers for the callable's type.</p>
 
 
 
