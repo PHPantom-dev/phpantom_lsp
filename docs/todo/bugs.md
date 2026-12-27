@@ -380,31 +380,3 @@ class Provider {
 
 The callback's `$this` is looked up on `Provider`, not on what the closure
 is bound to, when the elements `$a` and `$b` hold are read.
-
-### B1229. Calling a callable array held in a variable leaves the method's own template unbound
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Item {}
-
-class Maker {
-    /**
-     * @template T
-     * @param T $value
-     * @return T
-     */
-    public function same($value) { return $value; }
-}
-
-function f(Maker $maker): void {
-    $callback = [$maker, 'same'];
-    $item = $callback(new Item());
-    $item->missing();   // "type T could not be resolved", expected `Item`
-}
-```
-
-`$maker->same(new Item())` and `array_map($callback, [new Item()])` both
-give `Item`. `value_invocation` reads the method's declared return without
-the call's arguments. `Backend::infer_callable_value_return_type` already
-resolves such a value as the call it stands for.

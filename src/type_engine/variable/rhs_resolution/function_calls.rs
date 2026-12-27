@@ -11,6 +11,7 @@ use crate::atom::bytes_to_str;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::ResolvedType;
 
+use crate::type_engine::call_resolution::{ArgPassing, HandedArg};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast;
 use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
@@ -63,22 +64,27 @@ pub(super) fn resolve_rhs_function_call<'b>(
         func_call.function,
         expr,
         &seeds,
-        &|| positional_arg_types(argument_list, ctx),
+        Some(&|| handed_args(argument_list.arguments.iter(), ctx)),
         ctx,
     )
 }
 
-/// The types of the arguments `argument_list` hands over by position, up
-/// to the first one it unpacks or names.
-fn positional_arg_types(
-    argument_list: &ArgumentList<'_>,
+/// What each of `arguments` hands the callable value a call invokes.
+fn handed_args<'b>(
+    arguments: impl Iterator<Item = &'b Argument<'b>>,
     ctx: &VarResolutionCtx<'_>,
-) -> Vec<PhpType> {
-    argument_list
-        .arguments
-        .iter()
-        .take_while(|arg| matches!(arg, Argument::Positional(_)) && !arg.is_unpacked())
-        .map(|arg| handed_value_type(arg.value(), ctx))
+) -> Vec<HandedArg> {
+    arguments
+        .map(|arg| HandedArg {
+            passing: match arg {
+                Argument::Named(named) => {
+                    ArgPassing::Named(bytes_to_str(named.name.value).to_string())
+                }
+                Argument::Positional(_) if arg.is_unpacked() => ArgPassing::Unpacked,
+                Argument::Positional(_) => ArgPassing::Positional,
+            },
+            ty: handed_value_type(arg.value(), ctx),
+        })
         .collect()
 }
 
@@ -86,7 +92,7 @@ fn positional_arg_types(
 /// a call handed `call_args`.
 fn instantiate_invoked_templates(
     types: Vec<ResolvedType>,
-    call_args: &dyn Fn() -> Vec<PhpType>,
+    call_args: &dyn Fn() -> Vec<HandedArg>,
 ) -> Vec<ResolvedType> {
     let is_generic_callable =
         |ty: &PhpType| matches!(ty.kind(), TypeKind::Callable(c) if !c.templates.is_empty());
@@ -98,7 +104,13 @@ fn instantiate_invoked_templates(
     }) {
         return types;
     }
-    let args = call_args();
+    // A signature's templates bind by position, up to the first argument the
+    // call names or unpacks.
+    let args: Vec<PhpType> = call_args()
+        .into_iter()
+        .take_while(|arg| matches!(arg.passing, ArgPassing::Positional))
+        .map(|arg| arg.ty)
+        .collect();
     let instantiate = |ty: &PhpType| match ty.kind() {
         TypeKind::Callable(c) if !c.templates.is_empty() => {
             crate::type_engine::call_resolution::instantiate_callable_templates(c, &args)
@@ -180,14 +192,15 @@ pub(super) fn handed_value_type(value: &Expression<'_>, ctx: &VarResolutionCtx<'
 ///
 /// `param_seeds` are what the call hands a closure literal's parameters by
 /// position (its arguments, or the value piped into it); any other callee
-/// ignores them.  `call_args` produces the types of the arguments the call
-/// hands over by position, which bind a callable's own templates
-/// (`Closure<T>(T): T`); it is only run for such a callable.
+/// ignores them.  `call_args` produces the arguments the call hands over,
+/// which bind the templates of a generic callable (`Closure<T>(T): T`) or of
+/// the function or method the value names; it is only run for those.  `None`
+/// when no call is made (`$fn(...)`).
 pub(super) fn callable_invocation<'b>(
     callee: &'b Expression<'b>,
     at: &Expression<'_>,
     param_seeds: &[PhpType],
-    call_args: &dyn Fn() -> Vec<PhpType>,
+    call_args: Option<&dyn Fn() -> Vec<HandedArg>>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     // `($fn)()` calls the same value `$fn()` does.
@@ -202,7 +215,7 @@ pub(super) fn callable_invocation<'b>(
         && let Some(callee) = crate::parser::invoked_closure_literal(callee)
     {
         let literal = super::calls::infer_closure_literal_type_seeded(callee, param_seeds, ctx);
-        return value_invocation(&[ResolvedType::from_type_string(literal)], ctx);
+        return value_invocation(&[ResolvedType::from_type_string(literal)], None, ctx);
     }
     expression_invocation(callee, call_args, ctx)
 }
@@ -756,7 +769,7 @@ fn named_function_call<'b>(
 fn variable_invocation(
     var_name: &str,
     expr: &Expression<'_>,
-    call_args: &dyn Fn() -> Vec<PhpType>,
+    call_args: Option<&dyn Fn() -> Vec<HandedArg>>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     // Closures, arrow functions, and first-class callables are all
@@ -797,31 +810,53 @@ fn variable_invocation(
             }
         }
     }
-    value_invocation(&instantiate_invoked_templates(types, call_args), ctx)
+    instantiated_invocation(types, call_args, ctx)
 }
 
 /// What calling a value of one of `types` returns: the callable signature
 /// its type carries, the method an array or `'Class::method'` callable
 /// names, the function a callable string names, or its class's
 /// `__invoke()`.
+///
+/// `call_args` is as for [`callable_invocation`].
 pub(super) fn value_invocation(
     types: &[ResolvedType],
+    call_args: Option<&dyn Fn() -> Vec<HandedArg>>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     if let Some(resolved) = callable_typed_return(types, ctx) {
         return resolved;
     }
-    for rt in types {
-        let resolved = array_callable_return(&rt.type_string, ctx);
-        if !resolved.is_empty() {
-            return resolved;
-        }
-        let resolved = string_callable_return(&rt.type_string, ctx);
+    let named = Backend::named_callable_return(
+        types.iter().map(|rt| &rt.type_string),
+        call_args,
+        &ctx.as_resolution_ctx(),
+    );
+    if let Some(returned) = named {
+        let resolved = callable_return_resolution(&returned, ctx);
         if !resolved.is_empty() {
             return resolved;
         }
     }
     invoke_method_return(types, ctx)
+}
+
+/// [`value_invocation`], with the templates of a generic callable among
+/// `types` bound by the call first.
+fn instantiated_invocation(
+    types: Vec<ResolvedType>,
+    call_args: Option<&dyn Fn() -> Vec<HandedArg>>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    let Some(call_args) = call_args else {
+        return value_invocation(&instantiate_invoked_templates(types, &Vec::new), None, ctx);
+    };
+    // Both steps may ask for the arguments, and resolving them twice at
+    // every level of `$f($f($f($x)))` would double the work each time.
+    let resolved = std::cell::OnceCell::new();
+    let call_args = || resolved.get_or_init(call_args).clone();
+    let types = instantiate_invoked_templates(types, &call_args);
+    value_invocation(&types, Some(&call_args), ctx)
 }
 
 /// What `call_user_func($callback, …)` and `call_user_func_array($callback,
@@ -849,7 +884,22 @@ fn call_user_func_return(
     ) {
         return Some(resolved);
     }
-    let resolved = value_invocation(&resolve_rhs_expression(callback.value(), ctx), ctx);
+    let call_args = || {
+        let rest = argument_list
+            .arguments
+            .iter()
+            .filter(|arg| !std::ptr::eq(*arg, callback));
+        let mut args = handed_args(rest, ctx);
+        // `call_user_func_array($f, $args)` is the call `$f(...$args)`.
+        if name.eq_ignore_ascii_case("call_user_func_array") {
+            for arg in &mut args {
+                arg.passing = ArgPassing::Unpacked;
+            }
+        }
+        args
+    };
+    let types = resolve_rhs_expression(callback.value(), ctx);
+    let resolved = instantiated_invocation(types, Some(&call_args), ctx);
     (!resolved.is_empty()).then_some(resolved)
 }
 
@@ -939,14 +989,13 @@ fn forwarded_named_call(
 /// class's `__invoke()`.
 fn expression_invocation<'b>(
     callee_expr: &'b Expression<'b>,
-    call_args: &dyn Fn() -> Vec<PhpType>,
+    call_args: Option<&dyn Fn() -> Vec<HandedArg>>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     // A callable-typed value carries its return type in the type string
     // itself (`callable(): Scope`, `Closure(): Item`), which is how a
     // property or a method result annotated that way arrives here.
-    let types = instantiate_invoked_templates(resolve_rhs_expression(callee_expr, ctx), call_args);
-    value_invocation(&types, ctx)
+    instantiated_invocation(resolve_rhs_expression(callee_expr, ctx), call_args, ctx)
 }
 
 /// What calling a value of one of `types` returns, read from the callable
@@ -1063,26 +1112,4 @@ pub(super) fn closure_call_return(
     }
     let resolved = resolve_rhs_expression(arrow.expression, &body_ctx);
     (!resolved.is_empty()).then_some(resolved)
-}
-
-/// What calling the array callable `callable` (`[$obj, 'method']`,
-/// `[Foo::class, 'method']`) returns.
-fn array_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec<ResolvedType> {
-    crate::type_engine::call_resolution::array_callable_return_type(
-        callable,
-        &ctx.as_resolution_ctx(),
-    )
-    .map(|ret| callable_return_resolution(&ret, ctx))
-    .unwrap_or_default()
-}
-
-/// What calling the callable string `callable` returns: the function
-/// `'strlen'` names, or the static method `'Foo::bar'` names.
-fn string_callable_return(callable: &PhpType, ctx: &VarResolutionCtx<'_>) -> Vec<ResolvedType> {
-    crate::type_engine::call_resolution::string_callable_return_type(
-        callable,
-        &ctx.as_resolution_ctx(),
-    )
-    .map(|ret| callable_return_resolution(&ret, ctx))
-    .unwrap_or_default()
 }

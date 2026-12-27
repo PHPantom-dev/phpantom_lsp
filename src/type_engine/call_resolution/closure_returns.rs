@@ -250,6 +250,21 @@ impl Backend {
         param_types: &[PhpType],
         ctx: &ResolutionCtx<'_>,
     ) -> Option<PhpType> {
+        let args: Vec<HandedArg> = param_types
+            .iter()
+            .cloned()
+            .map(HandedArg::positional)
+            .collect();
+        Self::infer_callable_value_call(callable, &args, ctx)
+    }
+
+    /// [`infer_callable_value_return_type`](Self::infer_callable_value_return_type)
+    /// for a call that may name or unpack its arguments.
+    fn infer_callable_value_call(
+        callable: &PhpType,
+        args: &[HandedArg],
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
         const RECEIVER: &str = "$__phpantom_receiver";
         let current_class_fqn = ctx.current_class.map(|class| class.fqn());
         let current_class_fqn = current_class_fqn.as_deref().unwrap_or("");
@@ -291,19 +306,99 @@ impl Backend {
             }
             None => return None,
         };
-        let args: Vec<String> = (0..param_types.len())
-            .map(|i| format!("$__phpantom_cb{i}"))
-            .collect();
-        let args = args.join(", ");
-        let Some(receiver) = receiver else {
-            let invocation = format!("fn ({args}) => {callee}({args})");
-            return Self::infer_callable_invocation_type(&invocation, param_types, ctx);
-        };
-        let invocation = format!("fn ({RECEIVER}, {args}) => {callee}({args})");
-        let mut seeds = Vec::with_capacity(param_types.len() + 1);
-        seeds.push(receiver.clone());
-        seeds.extend_from_slice(param_types);
+        let mut params = Vec::with_capacity(args.len() + 1);
+        let mut seeds = Vec::with_capacity(args.len() + 1);
+        if let Some(receiver) = receiver {
+            params.push(RECEIVER.to_string());
+            seeds.push(receiver.clone());
+        }
+        let mut handed = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter().enumerate() {
+            let param = format!("$__phpantom_cb{i}");
+            handed.push(match &arg.passing {
+                ArgPassing::Positional => param.clone(),
+                ArgPassing::Named(name) => format!("{name}: {param}"),
+                ArgPassing::Unpacked => format!("...{param}"),
+            });
+            params.push(param);
+            seeds.push(arg.ty.clone());
+        }
+        let invocation = format!(
+            "fn ({}) => {callee}({})",
+            params.join(", "),
+            handed.join(", ")
+        );
         Self::infer_callable_invocation_type(&invocation, &seeds, ctx)
+    }
+
+    /// Whether what the function or method `callable` names returns can
+    /// depend on the call's arguments.
+    ///
+    /// The declared return of a method where it cannot is read off the
+    /// callable's own type, which knows more about the receiver than the
+    /// rebuilt call does: a `class-string<Box<Book>>`'s type arguments, and
+    /// the object a closure is bound to.
+    fn callee_return_follows_args(callable: &PhpType, ctx: &ResolutionCtx<'_>) -> bool {
+        let current_class_fqn = ctx.current_class.map(|class| class.fqn());
+        let (callees, _) = super::named_callees(
+            [callable],
+            &ctx.file,
+            current_class_fqn.as_deref().unwrap_or(""),
+            ctx.function_loader,
+            ctx.resolved_class_cache,
+        );
+        let Some(super::OutParamCallee::Method(class, name)) = callees.first() else {
+            return true;
+        };
+        class.get_method(name).is_none_or(|method| {
+            !method.template_params().is_empty()
+                || method.conditional_return().is_some()
+                || method.return_type.is_none()
+        })
+    }
+
+    /// What calling a value of one of `types` returns when it names what it
+    /// calls: the method of an array callable (`[$obj, 'method']`), the
+    /// function or static method of a callable string (`'Foo::bar'`), or an
+    /// object's `__invoke()`.  Alternatives that name different callees
+    /// contribute one return type each.
+    ///
+    /// `args` produces what the call hands over, which binds the callee's
+    /// templates and decides its conditional return.  It is only run for a
+    /// value that names a callee, and is `None` when the arguments are not
+    /// known (`$callable(...)`), leaving the declared return.
+    pub(crate) fn named_callable_return<'t>(
+        types: impl IntoIterator<Item = &'t PhpType>,
+        args: Option<&dyn Fn() -> Vec<HandedArg>>,
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        let mut handed: Option<Vec<HandedArg>> = None;
+        let mut returns: Vec<PhpType> = Vec::new();
+        for member in types.into_iter().flat_map(|ty| ty.union_members()) {
+            let names_callee = member.shape_entries().is_some()
+                || member.as_literal().is_some()
+                || (member.is_object_like() && !member.is_closure());
+            if !names_callee {
+                continue;
+            }
+            let returned = args
+                .filter(|_| Self::callee_return_follows_args(member, ctx))
+                .and_then(|args| {
+                    let handed = handed.get_or_insert_with(args);
+                    Self::infer_callable_value_call(member, handed, ctx)
+                })
+                .or_else(|| super::array_callable_return_type(member, ctx))
+                .or_else(|| super::string_callable_return_type(member, ctx));
+            if let Some(returned) = returned
+                && !returns.contains(&returned)
+            {
+                returns.push(returned);
+            }
+        }
+        match returns.len() {
+            0 | 1 => returns.pop(),
+            _ => Some(PhpType::join_runtime_value_types(returns)),
+        }
     }
 
     /// Resolve what a closure's body returns, seeding the closure's own
@@ -423,6 +518,54 @@ impl Backend {
             },
         )
         .flatten()
+    }
+}
+
+/// One argument a call hands the callable value it invokes.
+#[derive(Clone)]
+pub(crate) struct HandedArg {
+    pub(crate) passing: ArgPassing,
+    /// The argument's type: for an unpacked one, that of the whole iterable.
+    pub(crate) ty: PhpType,
+}
+
+/// How a call passes an argument.
+#[derive(Clone)]
+pub(crate) enum ArgPassing {
+    Positional,
+    Named(String),
+    Unpacked,
+}
+
+impl HandedArg {
+    pub(crate) fn positional(ty: PhpType) -> Self {
+        Self {
+            passing: ArgPassing::Positional,
+            ty,
+        }
+    }
+
+    /// The arguments written as `text_args`, `mixed` where nothing resolves
+    /// one.
+    pub(crate) fn from_text(text_args: &str, ctx: &ResolutionCtx<'_>) -> Vec<Self> {
+        crate::text_scan::split_top_level_commas(text_args)
+            .into_iter()
+            .map(str::trim)
+            .filter(|arg| !arg.is_empty())
+            .map(|arg| {
+                let (passing, value) = match arg.strip_prefix("...") {
+                    Some(value) => (ArgPassing::Unpacked, value),
+                    None => match crate::call_args::split_named_text_arg(arg) {
+                        (Some(name), value) => (ArgPassing::Named(name.to_string()), value),
+                        (None, value) => (ArgPassing::Positional, value),
+                    },
+                };
+                let ty = super::return_types::literal_arg_type(value.trim())
+                    .or_else(|| Backend::resolve_arg_text_to_type(value, ctx))
+                    .unwrap_or_else(PhpType::mixed);
+                Self { passing, ty }
+            })
+            .collect()
     }
 }
 

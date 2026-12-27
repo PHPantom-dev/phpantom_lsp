@@ -465,7 +465,7 @@ impl Backend {
                 ctx,
                 return_type_hint_out,
             ),
-            _ => Self::return_types_of_other_callee(callee, ctx, return_type_hint_out),
+            _ => Self::return_types_of_other_callee(callee, text_args, ctx, return_type_hint_out),
         }
     }
 

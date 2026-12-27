@@ -10,9 +10,9 @@ use crate::inheritance::{AccessedMember, private_member_owner};
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
-    CallScope, facade_concrete_owner, is_reflected_property_call, is_reflected_property_class,
-    resolve_reflected_property_at_call, resolve_reflected_property_at_new,
-    typed_magic_call_handler,
+    CallScope, HandedArg, facade_concrete_owner, is_reflected_property_call,
+    is_reflected_property_class, resolve_reflected_property_at_call,
+    resolve_reflected_property_at_new, typed_magic_call_handler,
 };
 use crate::type_engine::resolver::open_static_class;
 
@@ -1340,7 +1340,12 @@ impl Backend {
                 return_type_hint_out,
             );
         }
-        Self::return_types_of_invoked_value(resolved_var_types, ctx, return_type_hint_out)
+        Self::return_types_of_invoked_value(
+            resolved_var_types,
+            text_args,
+            ctx,
+            return_type_hint_out,
+        )
     }
 
     /// `call_user_func($callback, …)` / `call_user_func_array($callback,
@@ -1358,13 +1363,35 @@ impl Backend {
         {
             return None;
         }
-        Self::return_types_of_invoked_first_arg(text_args, ctx, return_type_hint_out)
+        let args = split_top_level_commas(text_args);
+        let callback = crate::call_args::first_param_text_arg(&args, "callback")?;
+        // `call_user_func_array($f, $args)` is the call `$f(...$args)`.
+        let from_array = name.eq_ignore_ascii_case("call_user_func_array");
+        let handed: Vec<String> = args
+            .iter()
+            .filter(|arg| !std::ptr::eq(crate::call_args::text_arg_value(arg), callback))
+            .map(|arg| {
+                if from_array {
+                    format!("...{}", crate::call_args::text_arg_value(arg))
+                } else {
+                    arg.to_string()
+                }
+            })
+            .collect();
+        Self::return_types_of_invoked_first_arg(
+            text_args,
+            &handed.join(", "),
+            ctx,
+            return_type_hint_out,
+        )
     }
 
     /// What calling the callable `text_args` bind to the callee's first
-    /// parameter, `$callback`, returns.  `None` when its type is unknown.
+    /// parameter, `$callback`, returns when handed the arguments
+    /// `call_args`.  `None` when its type is unknown.
     fn return_types_of_invoked_first_arg(
         text_args: &str,
+        call_args: &str,
         ctx: &ResolutionCtx<'_>,
         return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Option<Vec<Arc<ClassInfo>>> {
@@ -1390,7 +1417,8 @@ impl Backend {
                 .collect()
         };
         let mut hint = None;
-        let classes = Self::return_types_of_invoked_value(callback_types, ctx, Some(&mut hint));
+        let classes =
+            Self::return_types_of_invoked_value(callback_types, call_args, ctx, Some(&mut hint));
         let hint = hint?;
         if let Some(hint_out) = return_type_hint_out {
             *hint_out = Some(hint);
@@ -1398,11 +1426,13 @@ impl Backend {
         Some(classes)
     }
 
-    /// What calling a value of one of `types` returns: read from the
-    /// callable type it carries, the function or method an array or string
-    /// callable names, or its class's `__invoke()`.
+    /// What calling a value of one of `resolved_var_types` with `text_args`
+    /// returns: read from the callable type it carries, the function or
+    /// method an array or string callable names, or its class's
+    /// `__invoke()`.
     fn return_types_of_invoked_value(
         resolved_var_types: Vec<ResolvedType>,
+        text_args: &str,
         ctx: &ResolutionCtx<'_>,
         mut return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Vec<Arc<ClassInfo>> {
@@ -1420,9 +1450,11 @@ impl Backend {
             }
         }
 
-        if let Some(ret_type) =
-            Self::named_callable_return(resolved_var_types.iter().map(|rt| &rt.type_string), ctx)
-        {
+        if let Some(ret_type) = Self::named_callable_return(
+            resolved_var_types.iter().map(|rt| &rt.type_string),
+            Some(&|| HandedArg::from_text(text_args, ctx)),
+            ctx,
+        ) {
             let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                 &ret_type,
                 "",
@@ -1459,20 +1491,6 @@ impl Backend {
         }
 
         vec![]
-    }
-
-    /// What calling a value of one of `types` returns when it names what it
-    /// calls: the method of an array callable (`[$obj, 'method']`), or the
-    /// function or static method of a callable string (`'Foo::bar'`).
-    fn named_callable_return<'t>(
-        types: impl IntoIterator<Item = &'t PhpType>,
-        ctx: &ResolutionCtx<'_>,
-    ) -> Option<PhpType> {
-        types.into_iter().find_map(|ty| {
-            crate::type_engine::call_resolution::array_callable_return_type(ty, ctx).or_else(|| {
-                crate::type_engine::call_resolution::string_callable_return_type(ty, ctx)
-            })
-        })
     }
 
     /// `new ClassName(…)`: the constructor call arm.  The return type is
@@ -1550,6 +1568,7 @@ impl Backend {
     /// `SubjectExpr::parse` could not distinguish from a function name.
     pub(super) fn return_types_of_other_callee(
         callee: &SubjectExpr,
+        text_args: &str,
         ctx: &ResolutionCtx<'_>,
         mut return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Vec<Arc<ClassInfo>> {
@@ -1566,6 +1585,7 @@ impl Backend {
                 .is_some_and(|owner| owner.fqn() == "Closure")
             && let Some(classes) = Self::return_types_of_invoked_first_arg(
                 args_text,
+                text_args,
                 ctx,
                 return_type_hint_out.as_deref_mut(),
             )
@@ -1603,7 +1623,11 @@ impl Backend {
             }
         }
 
-        if let Some(ret_type) = Self::named_callable_return(&callable_types, ctx) {
+        if let Some(ret_type) = Self::named_callable_return(
+            &callable_types,
+            Some(&|| HandedArg::from_text(text_args, ctx)),
+            ctx,
+        ) {
             let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                 &ret_type,
                 "",

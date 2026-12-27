@@ -24,24 +24,24 @@ function bottom($value): void
 
 function callables(): void
 {
-    assertType('3', ('strlen')('abc')); // SKIP: a built-in called through a literal callable is not evaluated on its arguments
-    assertType('3', ((\strlen(...)))('abc')); // SKIP: a built-in called through a literal callable is not evaluated on its arguments
+    assertType('3', ('strlen')('abc'));
+    assertType('3', ((\strlen(...)))('abc')); // SKIP: a first-class callable called through nested parentheses is not evaluated on its arguments
     $name = 'strlen';
-    assertType('int<0, max>', $name('abc'));
+    assertType('3', $name('abc')); // PHPStan says `int<0, max>`; PHPantom is more precise here
     $firstClass = \strlen(...);
     assertType('3', $firstClass('abc')); // PHPStan says `int<0, max>`; PHPantom is more precise here
     $closure = \Closure::fromCallable('strlen');
     assertType('3', $closure('abc')); // PHPStan says `int<0, max>`; PHPantom is more precise here
     assertType('int<0, max>', (\Closure::fromCallable('strlen'))('abc'));
-    assertType('3', (<<<'FN' // SKIP: a built-in called through a literal callable is not evaluated on its arguments
+    assertType('3', (<<<'FN'
 strlen
 FN)('abc'));
-    assertType('3', (<<<FN // SKIP: a built-in called through a literal callable is not evaluated on its arguments
+    assertType('3', (<<<FN
 strlen
 FN)('abc'));
     $suffix = 'len';
-    assertType('int<0, max>', (<<<FN
+    assertType('3', (<<<FN
 str{$suffix}
-FN)('abc'));
-    assertType('int<0, max>', ('str' . 'len')('abc'));
+FN)('abc')); // PHPStan says `int<0, max>`; PHPantom is more precise here
+    assertType('3', ('str' . 'len')('abc')); // PHPStan says `int<0, max>`; PHPantom is more precise here
 }

@@ -64,6 +64,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, ResolvedType};
 
+use crate::type_engine::call_resolution::HandedArg;
 use crate::type_engine::resolver::VarResolutionCtx;
 
 mod arithmetic;
@@ -510,8 +511,12 @@ fn resolve_rhs_expression_inner<'b>(
             } else {
                 Vec::new()
             };
-            let piped = || vec![function_calls::handed_value_type(pipe.input, ctx)];
-            function_calls::callable_invocation(pipe.callable, expr, &seeds, &piped, ctx)
+            let piped = || {
+                vec![HandedArg::positional(function_calls::handed_value_type(
+                    pipe.input, ctx,
+                ))]
+            };
+            function_calls::callable_invocation(pipe.callable, expr, &seeds, Some(&piped), ctx)
         }
         Expression::PartialApplication(_)
         | Expression::Closure(_)

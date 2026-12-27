@@ -905,7 +905,14 @@ pub(crate) fn bind_callable_return_template(
         } else if let Some(ret) = arg_type.callable_return_type() {
             ret.clone()
         } else {
-            super::array_callable_return_type(&arg_type, ctx)
+            // What the hint promises the callable decides the templates of
+            // the function or method it names.
+            callable_param_seeds(param_hint, bound, bindings)
+                .into_iter()
+                .collect::<Option<Vec<_>>>()
+                .filter(|seeds| !seeds.is_empty())
+                .and_then(|seeds| Backend::infer_callable_value_return_type(&arg_type, &seeds, ctx))
+                .or_else(|| super::array_callable_return_type(&arg_type, ctx))
                 .or_else(|| super::string_callable_return_type(&arg_type, ctx))
                 // A bare `callable` or `Closure` may return anything.
                 .or_else(|| {

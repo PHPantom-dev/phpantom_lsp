@@ -1141,9 +1141,7 @@ pub(crate) fn first_class_callable_return_type<'b>(
         PartialApplication::Function(fa) if matches!(fa.function, Expression::Identifier(_)) => {
             return first_class_function_return_type(fa, ctx);
         }
-        PartialApplication::Function(fa) => {
-            callable_invocation(fa.function, at, &[], &Vec::new, ctx)
-        }
+        PartialApplication::Function(fa) => callable_invocation(fa.function, at, &[], None, ctx),
     };
     (!resolved.is_empty()).then(|| ResolvedType::types_joined(&resolved))
 }
@@ -1186,7 +1184,7 @@ fn closure_from_value(
             ..(**callable).clone()
         });
     }
-    let returned = super::function_calls::value_invocation(&resolved, ctx);
+    let returned = super::function_calls::value_invocation(&resolved, None, ctx);
     let params: Vec<CallableParam> = if all_params {
         invoke_parameters(&resolved, ctx)
             .or_else(|| named_callee_parameters(&resolved, ctx))

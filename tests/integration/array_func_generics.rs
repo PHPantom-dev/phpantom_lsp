@@ -10,7 +10,11 @@
 //! The last test covers the binding machinery the rest of them rest on: which
 //! alternative of a union `@param` a `@template` binds from.
 
-use crate::common::{assert_assigned_types, create_test_backend_with_full_stubs, type_at_marker};
+use crate::common::{
+    assert_assigned_types, collect_diagnostics_with, create_test_backend_with_full_stubs,
+    message_text, type_at_marker,
+};
+use phpantom_lsp::Backend;
 
 /// Assert the type of each assignment in `content`, keyed by the variable it
 /// assigns to. Line numbers are found by scanning for `$name = `.
@@ -1237,5 +1241,156 @@ function probe(Maker $maker, array $others, bool $flag): void {
             ("$fromInvokable", "list<Item>"),
             ("$fromEither", "list<Item|Other>"),
         ],
+    );
+}
+
+/// Calling such a value directly is the same call, however its arguments
+/// are passed: they bind the callee's templates and decide its conditional
+/// return.
+#[test]
+fn calling_a_value_that_names_its_callee_binds_from_the_arguments() {
+    let content = r#"<?php
+class Item {}
+class Other {}
+class Maker {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function same($value) { return $value; }
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public static function make($value) { return $value; }
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function second(int $n, $value) { return $value; }
+    /** @return ($full is true ? Item : Other) */
+    public function pick(int $n = 0, bool $full = false) { return new Item(); }
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function __invoke($value) { return $value; }
+}
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same($value) { return $value; }
+/**
+ * @template T
+ * @template R
+ * @param T $value
+ * @param callable(T): R $callback
+ * @return R
+ */
+function apply($value, callable $callback) { return $callback($value); }
+/** @param array{int, Item} $pair */
+function probe(Maker $maker, array $pair): void {
+    $callback = [$maker, 'same'];
+    $static = [Maker::class, 'make'];
+    $method = 'Maker::make';
+    $function = 'same';
+    $second = [$maker, 'second'];
+    $pick = [$maker, 'pick'];
+
+    $fromArray = $callback(new Item());
+    $fromStatic = $static(new Item());
+    $fromMethod = $method(new Item());
+    $fromFunction = $function(new Item());
+    $fromInvokable = $maker(new Item());
+    $fromPipe = new Item() |> $callback;
+    $fromLiteral = ([$maker, 'same'])(new Item());
+    $nested = $callback($callback(new Item()));
+    $named = $second(value: new Item(), n: 1);
+    $unpacked = $second(...$pair);
+    $picked = $pick(full: true);
+    $unpicked = $pick();
+    $forwarded = call_user_func($callback, new Item());
+    $forwardedArray = call_user_func_array($callback, [new Item()]);
+    $applied = apply(new Item(), $callback);
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$fromArray", "Item"),
+            ("$fromStatic", "Item"),
+            ("$fromMethod", "Item"),
+            ("$fromFunction", "Item"),
+            ("$fromInvokable", "Item"),
+            ("$fromPipe", "Item"),
+            ("$fromLiteral", "Item"),
+            ("$nested", "Item"),
+            ("$named", "Item"),
+            ("$unpacked", "Item"),
+            ("$picked", "Item"),
+            ("$unpicked", "Other"),
+            ("$forwarded", "Item"),
+            ("$forwardedArray", "Item"),
+            ("$applied", "Item"),
+        ],
+    );
+}
+
+/// The same holds when a member is read straight off the call.
+#[test]
+fn a_member_of_what_a_callable_value_returns_is_checked_on_the_bound_class() {
+    let php = r#"<?php
+class Item {}
+class Other {}
+class Maker {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public function same(int $n, $value) { return $value; }
+    public function item(): Item { return new Item(); }
+}
+function probe(Maker $maker, bool $flag): void {
+    $callback = [$maker, 'same'];
+    $callback(1, new Item())->first();
+    $callback(value: new Item(), n: 1)->second();
+    ([$maker, 'same'])(1, new Item())->third();
+    call_user_func($callback, 1, new Item())->fourth();
+    call_user_func_array($callback, [1, new Item()])->fifth();
+    \Closure::fromCallable($callback)(1, new Item())->sixth();
+    $either = $flag ? [$maker, 'item'] : [$maker, 'same'];
+    $either(1, new Other())->seventh();
+    $assigned = $either(1, new Other());
+    $assigned->eighth();
+}
+"#;
+    let diagnostics = collect_diagnostics_with(
+        &create_test_backend_with_full_stubs(),
+        php,
+        Backend::collect_unknown_member_diagnostics,
+    );
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "Method Item::first() not found",
+            "Method Item::second() not found",
+            "Method Item::third() not found",
+            "Method Item::fourth() not found",
+            "Method Item::fifth() not found",
+            "Method Item::sixth() not found",
+            "Method seventh() not found on any of Item, Other",
+            "Method eighth() not found on any of Item, Other",
+        ]
     );
 }
