@@ -1158,17 +1158,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1232-analyzing-part-of-a-project-reports-a-private-member-a-closure-elsewhere-uses" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1232. Analyzing part of a project reports a private member a closure elsewhere uses
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1937,17 +1926,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1232-analyzing-part-of-a-project-reports-a-private-member-a-closure-elsewhere-uses" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1232. Analyzing part of a project reports a private member a closure elsewhere uses
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2202,25 +2180,6 @@ still take the class around the closure:</p>
 <li>member completion's visibility filter, the uncaught-exception analysis,
   and a callable array's method (<code>with_callable_method()</code>).</li>
 </ul>
-<h3 id="b1232-analyzing-part-of-a-project-reports-a-private-member-a-closure-elsewhere-uses">B1232. Analyzing part of a project reports a private member a closure elsewhere uses<a class="headerlink" href="#b1232-analyzing-part-of-a-project-reports-a-private-member-a-closure-elsewhere-uses" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">// src/Bound.php</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">class Bound {</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    private function hidden(): void {}   // "Unused method Bound::hidden()"</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">}</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">// src/Provider.php</span>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">(function () { $this-&gt;hidden(); })-&gt;call(new Bound());</span>
-</code></pre></div>
-<p><code>phpantom_lsp analyze</code> counts the use, and so does the editor.
-<code>phpantom_lsp analyze src/Bound.php</code> does not, unless the project is one
-whose workspace index a run settles up front (Laravel, Symfony, Twig, Yii).
-<code>user_files_accessing_members()</code> reads only the files a headless run has
-parsed, and <code>src/Provider.php</code> is not one of them.</p>
-<p>Building the workspace index there is not the fix. It parses files the
-configuration excludes in the middle of the pass, and the classes in them
-change what other files are judged by: a trait's <code>$this</code> takes the type of
-every class that uses the trait, test fixtures included.</p>
 
 
 
