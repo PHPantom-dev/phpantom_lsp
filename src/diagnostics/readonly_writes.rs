@@ -69,11 +69,12 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset, is_subtype_of};
 use crate::hover::{MemberKindForOrigin, find_declaring_class};
-use crate::inheritance::{AccessedMember, with_private_member_owners};
+use crate::inheritance::AccessedMember;
 use crate::parser::with_parsed_program;
 use crate::php_type::{PhpType, TypeKind, is_array_like_name};
 use crate::symbol_map::{PropertyUse, SymbolKind};
 use crate::type_engine::resolver::{SubjectOutcome, resolve_subject_outcome};
+use crate::type_engine::variable::closure_resolution::with_private_member_owners_at;
 use crate::types::{
     AccessKind, ClassInfo, ClassLikeKind, DocReadonly, PhpVersion, PropertyInfo, Visibility,
 };
@@ -317,12 +318,10 @@ impl Backend {
                 continue;
             };
 
-            let receivers = with_private_member_owners(
+            let receivers = with_private_member_owners_at(
                 receivers,
                 AccessedMember::property(member_name, false),
-                current_class,
-                class_loader,
-                Some(&self.resolved_class_cache),
+                &rctx,
             );
 
             // Every branch of a union has to be invalid before the write

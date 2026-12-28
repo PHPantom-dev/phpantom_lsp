@@ -281,17 +281,16 @@ impl Backend {
             MemberAccessHint::ConstantAccess => None,
         };
         if let Some(is_method) = is_method {
-            candidates = crate::inheritance::with_private_member_owners(
-                candidates,
-                crate::inheritance::AccessedMember::of(
-                    mctx.member_name,
-                    is_method,
-                    mctx.access_kind == AccessKind::DoubleColon,
-                ),
-                crate::class_lookup::find_class_at_offset(&ctx.classes, cursor_offset),
-                class_loader,
-                Some(&self.resolved_class_cache),
-            );
+            candidates =
+                crate::type_engine::variable::closure_resolution::with_private_member_owners_at(
+                    candidates,
+                    crate::inheritance::AccessedMember::of(
+                        mctx.member_name,
+                        is_method,
+                        mctx.access_kind == AccessKind::DoubleColon,
+                    ),
+                    &loaders.resolution_ctx_at(content, cursor_offset),
+                );
         }
         let first = candidates.first()?;
 

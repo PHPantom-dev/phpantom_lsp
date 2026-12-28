@@ -257,7 +257,7 @@ fn written_property_declaration(
     };
     owners.iter().find_map(|owner| {
         let private_owner = ctx
-            .private_member_owner(owner, member)
+            .private_member_owner(owner, member, scope.bound_scope.as_deref())
             .and_then(|private| private.class_info);
         let owner = private_owner.as_ref().unwrap_or(owner);
         if let Some(found) = owner.properties.iter().find(|p| p.name == name) {
@@ -564,7 +564,10 @@ pub(super) fn property_write_dispatches_to_magic_set(
     let is_magic = |cls: &ClassInfo| {
         // A parent class writes its own private property on a subclass.
         let member = AccessedMember::property(prop_name, false);
-        if ctx.private_member_owner(cls, member).is_some() {
+        if ctx
+            .private_member_owner(cls, member, scope.bound_scope.as_deref())
+            .is_some()
+        {
             return false;
         }
         crate::virtual_members::property_write_is_magic(

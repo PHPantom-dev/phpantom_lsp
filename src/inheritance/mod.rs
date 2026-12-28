@@ -49,7 +49,7 @@ pub(crate) use member_types::{
 };
 pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
 pub(crate) use private_scope::{
-    AccessedMember, private_member_owner, private_member_scope, with_private_member_owners,
+    AccessedMember, ancestor_declares_private_member, private_member_owner, private_member_scope,
 };
 pub(crate) use rebind::{
     LateBoundRebind, is_extends_only_generic_rebindable, late_bound_rebind,

@@ -679,7 +679,7 @@ fn call_is_impure(expr: &Expression<'_>, scope: &ScopeState, ctx: &ForwardWalkCt
             let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
                 return false;
             };
-            static_call_effect(sc.class, bytes_to_str(ident.value), ctx).0
+            static_call_effect(sc.class, bytes_to_str(ident.value), scope, ctx).0
         }
         Call::Function(fc) => {
             let Expression::Identifier(ident) = fc.function else {
@@ -1238,7 +1238,7 @@ fn call_node_invalidations<'b>(
                     if !on_this && !any_argument_has_state(args, scope) {
                         return;
                     }
-                    let (effect, is_static) = static_call_effect(sc.class, method_name, ctx);
+                    let (effect, is_static) = static_call_effect(sc.class, method_name, scope, ctx);
                     if on_this && !is_static {
                         let effect = if method_name.eq_ignore_ascii_case("__construct") {
                             CallEffect::Changes {
@@ -1456,6 +1456,7 @@ fn call_global_writes(
                         method_name,
                         false,
                         superglobals,
+                        scope,
                         ctx,
                     ));
                 }
@@ -1471,7 +1472,9 @@ fn call_global_writes(
                 return none;
             }
             match static_receiver_class(sc.class, ctx) {
-                Some(cls) => class_method_global_writes(&cls, method_name, true, superglobals, ctx),
+                Some(cls) => {
+                    class_method_global_writes(&cls, method_name, true, superglobals, scope, ctx)
+                }
                 None => none,
             }
         }
@@ -1486,13 +1489,14 @@ fn class_method_global_writes(
     method_name: &str,
     through_class: bool,
     superglobals: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> GlobalWrites {
     if is_builtin_class(cls, ctx) {
         return global_state::builtin_method_writes(&cls.fqn(), method_name).unwrap_or_default();
     }
     if superglobals
-        && class_method_effect(cls, method_name, through_class, ctx)
+        && class_method_effect(cls, method_name, through_class, scope, ctx)
             .0
             .changes_arguments()
     {
@@ -2278,7 +2282,7 @@ fn method_call_effect(
     class_names
         .iter()
         .map(|name| match (ctx.file.class_loader)(Fqn::new(name)) {
-            Some(cls) => class_method_effect(&cls, method_name, false, ctx).0,
+            Some(cls) => class_method_effect(&cls, method_name, false, scope, ctx).0,
             None => CallEffect::Unknown,
         })
         .reduce(CallEffect::join)
@@ -2290,12 +2294,13 @@ fn method_call_effect(
 fn static_call_effect(
     class: &Expression<'_>,
     method_name: &str,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> (CallEffect, bool) {
     let Some(cls) = static_receiver_class(class, ctx) else {
         return (CallEffect::Unknown, false);
     };
-    class_method_effect(&cls, method_name, true, ctx)
+    class_method_effect(&cls, method_name, true, scope, ctx)
 }
 
 /// [`method_call_effect`] for one class, plus whether the method is static.
@@ -2303,10 +2308,15 @@ fn class_method_effect(
     cls: &crate::types::ClassInfo,
     method_name: &str,
     through_class: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> (CallEffect, bool) {
     let private_owner = ctx
-        .private_member_owner(cls, AccessedMember::method(method_name, through_class))
+        .private_member_owner(
+            cls,
+            AccessedMember::method(method_name, through_class),
+            scope.bound_scope.as_deref(),
+        )
         .and_then(|owner| owner.class_info);
     let cls = private_owner.as_deref().unwrap_or(cls);
     let merged = crate::virtual_members::resolve_class_fully_maybe_cached(

@@ -310,14 +310,9 @@ fn resolve_member_key_type(
     for cls in owners {
         let type_hint = if is_call {
             let member = crate::inheritance::AccessedMember::method(member_name, false);
-            let private_owner = crate::inheritance::private_member_owner(
-                cls,
-                member,
-                Some(ctx.current_class),
-                ctx.file.class_loader,
-                ctx.resolved_class_cache,
-            )
-            .and_then(|owner| owner.class_info);
+            let private_owner = ctx
+                .private_member_owner(cls, member, scope.bound_scope.as_deref())
+                .and_then(|owner| owner.class_info);
             crate::inheritance::resolve_method_return_type(
                 private_owner.as_ref().unwrap_or(cls),
                 member_name,

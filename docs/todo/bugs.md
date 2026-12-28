@@ -250,14 +250,14 @@ The tag describes what `__call()` returns for code outside the class.
 Merging virtual members keeps only the real method, where a `@property` tag
 beside a non-public property is kept as an entry of its own.
 
-### B1225. Visibility checks in a rebound closure use the class it is written in
+### B1230. Property reads and reference lookups in a rebound closure use the class it is written in
 
 **Impact: Low · Complexity: Medium**
 
 ```php
 class Bound {
     private int $count = 1;
-    private function hidden(): void {}
+    public function __get(string $name): string { return ''; }
 }
 
 class Host {
@@ -266,20 +266,47 @@ class Host {
 }
 
 class Provider {
-    private int $own = 1;
-
-    public function boot(Provider $provider): void {
-        Host::bind(function (Bound $other) use ($provider) {
-            $other->hidden();      // reported, but PHP allows it
-            echo $other->count;    // reported, but PHP allows it
-            echo $provider->own;   // not reported, but PHP rejects it
+    public function boot(): void {
+        Host::bind(function (Bound $other) {
+            $other->count;   // string, should be int
         });
     }
 }
 ```
 
-The closure runs in the scope of `Bound`. `inaccessible_member_message()`
-and `private_member_owner()` take the class around the closure instead,
-and only a receiver written `$this`, `self` or `static` is let through.
-What a call returns already uses the bound class
-(`find_closure_scope_types()`).
+The closure runs in the scope of `Bound`, so it reads the property itself
+where code of `Provider` would go through `__get()`. Method calls,
+visibility diagnostics, hover and go-to-definition already ask for the
+bound class (`private_member_owner_at()`, `closure_scope_classes()`). These
+still take the class around the closure:
+
+- `resolve_property_read_type()` and `resolve_static_property_read_type()`,
+  and the `__set()` test in `property_write_dispatches_to_magic_set()`;
+- find references and semantic tokens, which call `private_member_scope()`
+  directly;
+- member completion's visibility filter, the uncaught-exception analysis,
+  and a callable array's method (`with_callable_method()`).
+
+### B1231. A private member used only from a closure bound to its class is reported unused
+
+**Impact: Low · Complexity: Medium**
+
+```php
+class Bound {
+    private function hidden(): void {}   // "Unused method Bound::hidden()"
+}
+
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+
+Host::bind(function () {
+    $this->hidden();
+});
+```
+
+`unused_private_members` reads only the class body, on the grounds that
+nothing else reaches a private member. A closure a call binds to the class
+(`@param-closure-this`, `Closure::call()`, `Closure::bind()`) does, from
+anywhere in the project.

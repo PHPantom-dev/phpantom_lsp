@@ -341,7 +341,12 @@ fn every_callee_param(
     }
     let mut all = true;
     for class in &classes {
-        let merged = ctx.method_owner(class, method_name, through_class);
+        let merged = ctx.method_owner(
+            class,
+            method_name,
+            through_class,
+            scope.bound_scope.as_deref(),
+        );
         let method = merged.get_method(method_name)?;
         all &= test(&method.parameters, selector, false);
     }
@@ -913,7 +918,7 @@ fn apply_callable_by_ref_types<'b>(
     }
     let joined = ResolvedType::types_joined(&callee);
     let Some(params) = joined.callable_param_types() else {
-        let calls = value_calls(&call.argument_list, callee, ctx);
+        let calls = value_calls(&call.argument_list, callee, scope, ctx);
         // Only one of several callees runs, so each writes to the scope
         // the call found.
         let before = (calls.len() > 1).then(|| scope.clone());
@@ -1016,7 +1021,7 @@ pub(super) fn by_ref_call<'b>(
         Expression::Call(Call::Function(call)) => {
             let Expression::Identifier(ident) = call.function else {
                 let callee = resolve_rhs_with_scope(call.function, scope, ctx);
-                let mut calls = value_calls(&call.argument_list, callee, ctx);
+                let mut calls = value_calls(&call.argument_list, callee, scope, ctx);
                 return if calls.len() == 1 { calls.pop() } else { None };
             };
             let function_loader = ctx.loaders.function_loader?;
@@ -1035,6 +1040,7 @@ pub(super) fn by_ref_call<'b>(
             &call.method,
             &receiver_classes(call.object, scope, ctx),
             false,
+            scope,
             ctx,
         ),
         Expression::Call(Call::NullSafeMethod(call)) => named_method_call(
@@ -1042,6 +1048,7 @@ pub(super) fn by_ref_call<'b>(
             &call.method,
             &receiver_classes(call.object, scope, ctx),
             false,
+            scope,
             ctx,
         ),
         Expression::Call(Call::StaticMethod(call)) => named_method_call(
@@ -1049,6 +1056,7 @@ pub(super) fn by_ref_call<'b>(
             &call.method,
             &static_receiver_classes(call.class, scope, ctx),
             true,
+            scope,
             ctx,
         ),
         Expression::Instantiation(new) => method_call_on(
@@ -1056,6 +1064,7 @@ pub(super) fn by_ref_call<'b>(
             "__construct",
             &static_receiver_classes(new.class, scope, ctx),
             true,
+            scope,
             ctx,
         ),
         _ => None,
@@ -1068,6 +1077,7 @@ pub(super) fn by_ref_call<'b>(
 fn value_calls<'b>(
     arguments: &'b ArgumentList<'b>,
     types: Vec<ResolvedType>,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<ByRefCall<'b>> {
     let (callees, _) = named_callees(
@@ -1084,7 +1094,7 @@ fn value_calls<'b>(
             parameters: callee.parameters(),
             callee,
         })
-        .chain(invoke_call(arguments, types, ctx))
+        .chain(invoke_call(arguments, types, scope, ctx))
         .collect()
 }
 
@@ -1096,6 +1106,7 @@ fn value_calls<'b>(
 fn invoke_call<'b>(
     arguments: &'b ArgumentList<'b>,
     types: Vec<ResolvedType>,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     let calls_signature = types.iter().any(|rt| {
@@ -1112,6 +1123,7 @@ fn invoke_call<'b>(
         "__invoke",
         &ResolvedType::into_arced_classes(types),
         false,
+        scope,
         ctx,
     )
 }
@@ -1123,6 +1135,7 @@ fn named_method_call<'b>(
     selector: &ClassLikeMemberSelector<'_>,
     classes: &[Arc<ClassInfo>],
     through_class: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     let ClassLikeMemberSelector::Identifier(ident) = selector else {
@@ -1133,6 +1146,7 @@ fn named_method_call<'b>(
         bytes_to_str(ident.value),
         classes,
         through_class,
+        scope,
         ctx,
     )
 }
@@ -1144,10 +1158,16 @@ fn method_call_on<'b>(
     method_name: &str,
     classes: &[Arc<ClassInfo>],
     through_class: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     classes.iter().find_map(|class| {
-        let merged = ctx.method_owner(class, method_name, through_class);
+        let merged = ctx.method_owner(
+            class,
+            method_name,
+            through_class,
+            scope.bound_scope.as_deref(),
+        );
         let parameters = merged.get_method(method_name)?.parameters.clone();
         Some(ByRefCall {
             arguments,

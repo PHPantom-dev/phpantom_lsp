@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
-use crate::inheritance::{AccessedMember, private_member_scope};
+use crate::inheritance::AccessedMember;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
@@ -17,11 +17,16 @@ use super::super::member_lookup::{
     display_owner_name, has_magic_method_for_access, has_unloadable_ancestor, member_exists,
     member_exists_relaxed, member_is_public, restricts_writes,
 };
-use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
+use super::super::member_visibility::{
+    AccessScope, INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message,
+};
 use super::access::MemberAccessSite;
 use super::{
     MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, SUBTYPE_MEMBER_CODE, UNKNOWN_MEMBER_CODE,
     UnknownMemberPass,
+};
+use crate::type_engine::variable::closure_resolution::{
+    closure_scope_classes, private_member_owner_at,
 };
 
 impl UnknownMemberPass<'_> {
@@ -228,8 +233,8 @@ impl UnknownMemberPass<'_> {
         ))
     }
 
-    /// Whether the access is written in a parent of `class` and reaches a
-    /// private member that parent declares.
+    /// Whether the access runs in the scope of a parent of `class` and
+    /// reaches a private member that parent declares.
     fn reaches_own_private_member(&self, access: &MemberAccessSite, class: &ClassInfo) -> bool {
         // Drupal calls a callback from outside every class.
         if access.drupal_callback {
@@ -237,7 +242,8 @@ impl UnknownMemberPass<'_> {
         }
         let member =
             AccessedMember::of(access.member_name, access.is_method_call, access.is_static);
-        private_member_scope(class, member, access.current_class, self.class_loader()).is_some()
+        let rctx = self.loaders.resolution_ctx_at(self.content, access.start);
+        private_member_owner_at(class, member, &rctx).is_some()
     }
 
     /// Emit an access diagnostic when the member exists but the calling
@@ -259,11 +265,19 @@ impl UnknownMemberPass<'_> {
         if access.is_docblock_ref {
             return false;
         }
+        let find_bound = || {
+            let rctx = self.loaders.resolution_ctx_at(self.content, access.start);
+            closure_scope_classes(&rctx)
+        };
         // Drupal calls a callback from outside every class.
-        let (current_class, binds_scope) = if access.drupal_callback {
-            (None, false)
+        let scope = if access.drupal_callback {
+            AccessScope::written_in(None)
         } else {
-            (access.current_class, access.subject_binds_scope())
+            AccessScope::new(
+                access.current_class,
+                access.subject_binds_scope(),
+                &find_bound,
+            )
         };
         let Some(message) = inaccessible_member_message(
             classes,
@@ -271,8 +285,7 @@ impl UnknownMemberPass<'_> {
             access.is_static,
             access.is_method_call,
             access.usage,
-            current_class,
-            binds_scope,
+            &scope,
             self.class_loader(),
         ) else {
             return false;

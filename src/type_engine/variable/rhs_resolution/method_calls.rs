@@ -602,13 +602,15 @@ pub(super) fn resolve_named_member_call<'b>(
         // Code of a parent class calls its own private method on a subclass.
         // `static` still names the receiver, so it is bound to `receiver`.
         let receiver = owner;
-        let private_owner = crate::inheritance::private_member_owner(
-            owner,
-            crate::inheritance::AccessedMember::method(method_name, false),
-            (!is_static).then_some(ctx.current_class),
-            ctx.file.class_loader,
-            ctx.resolved_class_cache,
-        );
+        let private_owner = (!is_static)
+            .then(|| {
+                crate::type_engine::variable::closure_resolution::private_member_owner_at(
+                    owner,
+                    crate::inheritance::AccessedMember::method(method_name, false),
+                    &ctx.as_resolution_ctx(),
+                )
+            })
+            .flatten();
         let owner = private_owner
             .as_ref()
             .and_then(|private| private.class_info.as_ref())

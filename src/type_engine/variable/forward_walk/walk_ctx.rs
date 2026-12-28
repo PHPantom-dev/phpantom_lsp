@@ -273,34 +273,51 @@ impl CursorScope {
 
 impl<'a> ForwardWalkCtx<'a> {
     /// The class declaring the private `member` an access on `class`
-    /// written in the walked class reaches (see
+    /// reaches (see
     /// [`private_member_owner`](crate::inheritance::private_member_owner)).
+    /// The calling class is one of `bound_scope`, what a callee binds the
+    /// closure being walked to (see [`ScopeState::bound_scope`]), else the
+    /// walked class.
     pub(crate) fn private_member_owner(
         &self,
         class: &ClassInfo,
         member: crate::inheritance::AccessedMember<'_>,
+        bound_scope: Option<&[ResolvedType]>,
     ) -> Option<ResolvedType> {
-        crate::inheritance::private_member_owner(
-            class,
-            member,
-            Some(self.current_class),
-            self.file.class_loader,
-            self.resolved_class_cache,
-        )
+        let owner_from = |calling: &ClassInfo| {
+            crate::inheritance::private_member_owner(
+                class,
+                member,
+                Some(calling),
+                self.file.class_loader,
+                self.resolved_class_cache,
+            )
+        };
+        let mut bound = bound_scope
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|rt| rt.class_info.as_deref())
+            .peekable();
+        if bound.peek().is_none() {
+            return owner_from(self.current_class);
+        }
+        bound.find_map(owner_from)
     }
 
     /// The class, with everything it inherits merged in, that a call to
     /// `method_name` on `class` takes the method from: `class` itself, unless
-    /// the walked class reaches a private method of its own there.
-    /// `through_class` says the call is written `Foo::method()`.
+    /// the calling class reaches a private method of its own there (see
+    /// [`Self::private_member_owner`]).  `through_class` says the call is
+    /// written `Foo::method()`.
     pub(crate) fn method_owner(
         &self,
         class: &ClassInfo,
         method_name: &str,
         through_class: bool,
+        bound_scope: Option<&[ResolvedType]>,
     ) -> Arc<ClassInfo> {
         let member = crate::inheritance::AccessedMember::method(method_name, through_class);
-        self.private_member_owner(class, member)
+        self.private_member_owner(class, member, bound_scope)
             .and_then(|owner| owner.class_info)
             .unwrap_or_else(|| {
                 crate::virtual_members::resolve_class_fully_maybe_cached(

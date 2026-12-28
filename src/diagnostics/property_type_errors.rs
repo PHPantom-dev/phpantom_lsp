@@ -27,11 +27,12 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{AccessedMember, with_private_member_owners};
+use crate::inheritance::AccessedMember;
 use crate::parser::{clone_with_writes, for_each_nested_statement_list, with_parsed_program};
 use crate::php_type::{PhpType, TypeKind};
 use crate::symbol_map::{SymbolKind, SymbolMap};
 use crate::type_engine::resolver::{SubjectOutcome, resolve_subject_outcome};
+use crate::type_engine::variable::closure_resolution::with_private_member_owners_at;
 use crate::type_engine::variable::iterable_elements::resolve_expression_type;
 use crate::types::{AccessKind, ClassInfo};
 use crate::virtual_members::resolve_class_fully_cached;
@@ -213,12 +214,10 @@ fn check_property_write(member_offset: u32, rhs: &Expression<'_>, ctx: &mut Prop
     };
 
     let resolved_class_loader = loaders.resolved_class_loader();
-    let receivers = with_private_member_owners(
+    let receivers = with_private_member_owners_at(
         receivers,
         AccessedMember::property(prop_name, is_static),
-        rctx.current_class,
-        resolved_class_loader,
-        Some(&ctx.backend.resolved_class_cache),
+        &rctx,
     );
 
     // Every possible receiver has to declare a typed property of that name;

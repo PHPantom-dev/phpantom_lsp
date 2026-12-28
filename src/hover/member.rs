@@ -11,11 +11,12 @@ use tower_lsp_server::gen_lsp_types::{Contents, Hover};
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_class_keyword};
-use crate::inheritance::{AccessedMember, with_private_member_owners};
+use crate::inheritance::AccessedMember;
 use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
 use crate::type_engine::resolver::resolve_target_classes;
+use crate::type_engine::variable::closure_resolution::with_private_member_owners_at;
 use crate::types::*;
 use crate::util::short_name;
 
@@ -457,13 +458,7 @@ impl Backend {
         // of it supplies the member.
         let called_classes = candidates.clone();
         let member = AccessedMember::of(member_name, kind == MemberRefKind::Method, is_static);
-        candidates = with_private_member_owners(
-            candidates,
-            member,
-            rctx.current_class,
-            &resolved_class_loader,
-            Some(&self.resolved_class_cache),
-        );
+        candidates = with_private_member_owners_at(candidates, member, &rctx);
 
         // Collect hover results from all union candidates,
         // deduplicating by declaring class so that a member

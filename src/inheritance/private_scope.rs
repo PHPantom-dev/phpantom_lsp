@@ -20,7 +20,6 @@
 //! private members of whichever parent of the receiver uses it.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
@@ -148,6 +147,18 @@ pub(crate) fn private_member_scope<'a>(
     None
 }
 
+/// Whether a parent of `class` declares `member` as private, which is what
+/// [`private_member_scope`] takes to answer for any calling class other
+/// than a trait.
+pub(crate) fn ancestor_declares_private_member(
+    class: &ClassInfo,
+    member: AccessedMember<'_>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    class.parent_class.is_some()
+        && ancestors(class, class_loader).any(|(_, ancestor)| member.is_private_in(&ancestor))
+}
+
 /// [`private_member_scope`] as the type to look the member up on: the
 /// declaring class, assembled, with the type arguments `class` hands it.
 pub(crate) fn private_member_owner(
@@ -178,24 +189,4 @@ pub(crate) fn private_member_owner(
         PhpType::generic_atom(fqn, args),
         owner,
     ))
-}
-
-/// `classes`, the ones an access to `member` can be made on, with each one
-/// replaced by the class PHP takes the member from when that is the calling
-/// class (see [`private_member_scope`]).
-pub(crate) fn with_private_member_owners(
-    mut classes: Vec<Arc<ClassInfo>>,
-    member: AccessedMember<'_>,
-    current_class: Option<&ClassInfo>,
-    class_loader: &ResolvedClassLoader<'_>,
-    cache: Option<&ResolvedClassCache>,
-) -> Vec<Arc<ClassInfo>> {
-    for class in &mut classes {
-        if let Some(owner) = private_member_owner(class, member, current_class, class_loader, cache)
-            .and_then(|owner| owner.class_info)
-        {
-            *class = owner;
-        }
-    }
-    classes
 }

@@ -1346,6 +1346,112 @@ class Provider {
     );
 }
 
+#[test]
+fn a_rebound_closure_reaches_the_bound_class_and_not_the_one_it_is_written_in() {
+    let php = r#"<?php
+class Bound {
+    private int $count = 1;
+    private function hidden(): void {}
+}
+
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+
+class Provider {
+    private int $own = 1;
+    protected function guarded(): void {}
+
+    public function boot(Provider $provider): void {
+        Host::bind(function (Bound $other) use ($provider) {
+            $other->hidden();
+            echo $other->count;
+            echo $provider->own;
+            $provider->guarded();
+        });
+        echo $provider->own;
+    }
+}
+"#;
+    assert_eq!(
+        messages(php),
+        [
+            "Cannot access private property Provider::$own from outside its declaring class",
+            "Cannot call protected method Provider::guarded() from outside Provider or its subclasses",
+        ],
+        "the closure runs in the scope of Bound, and only there"
+    );
+}
+
+#[test]
+fn a_closure_called_on_an_object_runs_in_that_objects_class() {
+    let php = r#"<?php
+class Vault {
+    private string $pin = '0000';
+}
+
+class Thief {
+    private string $loot = '';
+
+    public function crack(Vault $vault, Thief $other): void {
+        (function () use ($other) {
+            echo $this->pin;
+            echo $other->loot;
+        })->call($vault);
+    }
+}
+"#;
+    assert_eq!(
+        messages(php),
+        ["Cannot access private property Thief::$loot from outside its declaring class"],
+    );
+}
+
+#[test]
+fn a_rebound_closure_calls_the_bound_classs_private_method_on_a_subclass() {
+    let php = r#"<?php
+class Base {
+    private function secret(): int { return 1; }
+}
+
+class Child extends Base {}
+
+class Host {
+    /** @param-closure-this Base $callback */
+    public static function bind(callable $callback): void {}
+}
+
+class Provider extends Base {
+    private function secret(): string { return ''; }
+
+    public function boot(Child $child, SubProvider $sub): void {
+        Host::bind(function () use ($child, $sub) {
+            $child->secret()->missing();
+            $sub->secret()->missing();
+        });
+        $sub->secret()->missing();
+    }
+}
+
+class SubProvider extends Provider {}
+"#;
+    let msgs: Vec<String> = all_messages(php)
+        .into_iter()
+        .filter(|msg| !msg.starts_with("Unused"))
+        .collect();
+    assert_eq!(
+        msgs,
+        [
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on string",
+        ],
+        "in the scope of Base both calls reach Base::secret(), and outside the closure \
+         Provider::secret()"
+    );
+}
+
 // ─── Cross-file ─────────────────────────────────────────────────────────────
 
 #[test]

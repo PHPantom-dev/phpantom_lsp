@@ -184,12 +184,10 @@ fn static_call_on_class(
     let owner = concrete_owner.as_deref().unwrap_or(owner);
     // `Child::make()` written in a parent class calls the parent's own
     // private method, with `static` standing for `Child`.
-    let private_owner = crate::inheritance::private_member_owner(
+    let private_owner = crate::type_engine::variable::closure_resolution::private_member_owner_at(
         owner,
         crate::inheritance::AccessedMember::method(method_name, true),
-        Some(ctx.current_class),
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
+        &ctx.as_resolution_ctx(),
     )
     .and_then(|private| private.class_info);
     if let Some(private_owner) = private_owner {

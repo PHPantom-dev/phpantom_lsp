@@ -210,13 +210,12 @@ impl Backend {
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
     ) -> Option<ResolvedCallableTarget> {
-        let private_owner = crate::inheritance::private_member_owner(
-            rt.class_info.as_ref()?,
-            crate::inheritance::AccessedMember::method(method_name, false),
-            rctx.current_class,
-            rctx.file.class_loader,
-            rctx.resolved_class_cache,
-        );
+        let private_owner =
+            crate::type_engine::variable::closure_resolution::private_member_owner_at(
+                rt.class_info.as_ref()?,
+                crate::inheritance::AccessedMember::method(method_name, false),
+                rctx,
+            );
         let rt = private_owner.as_ref().unwrap_or(rt);
         let owner = Arc::clone(rt.class_info.as_ref()?);
 
@@ -421,14 +420,13 @@ impl Backend {
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
     ) -> Option<ResolvedCallableTarget> {
-        if let Some(private_owner) = crate::inheritance::private_member_owner(
-            owner,
-            crate::inheritance::AccessedMember::method(method_name, true),
-            rctx.current_class,
-            rctx.file.class_loader,
-            rctx.resolved_class_cache,
-        )
-        .and_then(|private| private.class_info)
+        if let Some(private_owner) =
+            crate::type_engine::variable::closure_resolution::private_member_owner_at(
+                owner,
+                crate::inheritance::AccessedMember::method(method_name, true),
+                rctx,
+            )
+            .and_then(|private| private.class_info)
         {
             return Self::method_target_of_class(
                 &private_owner,
@@ -1201,9 +1199,7 @@ impl CallScope<'_> {
     /// alternative of a union binding.  They are its scope in place of the
     /// class it is written in.
     fn bound_classes(&self) -> Vec<Arc<ClassInfo>> {
-        crate::type_engine::variable::closure_resolution::find_closure_scope_types(self.ctx)
-            .map(ResolvedType::into_arced_classes)
-            .unwrap_or_default()
+        crate::type_engine::variable::closure_resolution::closure_scope_classes(self.ctx)
     }
 }
 

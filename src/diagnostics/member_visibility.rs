@@ -76,6 +76,7 @@
 //! could load and drops the rest, so a branch that names an unindexed
 //! class is not visible here at all.
 
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 use super::member_lookup::{MemberKind, declared_member, declared_property, display_class_name};
@@ -137,6 +138,60 @@ impl Restriction {
     }
 }
 
+/// The classes an access counts as written inside, which are the ones
+/// whose non-public members it may reach.
+pub(crate) struct AccessScope<'a> {
+    /// The class the access is written in.
+    current_class: Option<&'a ClassInfo>,
+    /// Whether the subject is written as `$this`, `self`, or `static`: the
+    /// forms that name whatever class the code is *bound* to.  It stands
+    /// in for a binding `bound` cannot see, such as a callback registered
+    /// with Laravel's `Macroable`: the receiver is then the class the code
+    /// runs in, so it counts as a scope too.  `parent::` is deliberately
+    /// not included: it names a class to look the member up in, while the
+    /// scope stays the class doing the looking.
+    subject_binds_scope: bool,
+    /// Finds the classes a call binds the closure around the access to
+    /// (`@param-closure-this`, `Closure::call()`).  The closure runs in
+    /// their scope, and no longer in the one of the class it is written in.
+    ///
+    /// Finding them resolves the binding call, so they are asked for only
+    /// once a non-public member is in question.
+    find_bound: &'a dyn Fn() -> Vec<Arc<ClassInfo>>,
+    bound: OnceCell<Vec<Arc<ClassInfo>>>,
+}
+
+impl<'a> AccessScope<'a> {
+    pub(crate) fn new(
+        current_class: Option<&'a ClassInfo>,
+        subject_binds_scope: bool,
+        find_bound: &'a dyn Fn() -> Vec<Arc<ClassInfo>>,
+    ) -> Self {
+        Self {
+            current_class,
+            subject_binds_scope,
+            find_bound,
+            bound: OnceCell::new(),
+        }
+    }
+
+    /// The scope of code no call rebinds, written in `current_class`.
+    pub(crate) fn written_in(current_class: Option<&'a ClassInfo>) -> Self {
+        Self::new(current_class, false, &Vec::new)
+    }
+
+    /// The classes whose scope the access runs in, whatever its subject:
+    /// the bound ones, else the one it is written in.
+    fn classes(&self) -> Vec<&ClassInfo> {
+        let bound = self.bound.get_or_init(self.find_bound);
+        if bound.is_empty() {
+            self.current_class.into_iter().collect()
+        } else {
+            bound.iter().map(Arc::as_ref).collect()
+        }
+    }
+}
+
 /// Build the diagnostic message for an access PHP would reject, or
 /// `None` when the access is fine — or cannot be judged.
 ///
@@ -156,26 +211,18 @@ impl Restriction {
 /// That is a known hole rather than a decision: closing it means
 /// reporting across two checks that each stay silent on their own.
 ///
-/// `subject_binds_scope` says the subject is written as `$this`, `self`,
-/// or `static` — the forms that name whatever class the code is *bound*
-/// to.  Usually that is the class the code sits in, but a closure can be
-/// bound elsewhere: a callback registered with Laravel's `Macroable`, or
-/// any `Closure::bind`, runs with the target class as its scope even
-/// though it is written inside another class.  The receiver is that
-/// class, so it counts as a scope alongside the enclosing declaration.
-/// `parent::` is deliberately not included: it names a class to look the
-/// member up in, while the scope stays the class doing the looking.
-#[allow(clippy::too_many_arguments)]
+/// `scope` says which classes the access counts as written inside (see
+/// [`AccessScope`]).
 pub(crate) fn inaccessible_member_message(
     merged_classes: &[Arc<ClassInfo>],
     member_name: &str,
     is_static: bool,
     is_method_call: bool,
     usage: PropertyUse,
-    current_class: Option<&ClassInfo>,
-    subject_binds_scope: bool,
+    scope: &AccessScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<String> {
+    let current_class = scope.current_class;
     // Inside a trait the host class that supplies `$this` is unknown,
     // so every visibility answer would be a guess.
     if current_class.is_some_and(|c| c.kind == ClassLikeKind::Trait) {
@@ -195,8 +242,7 @@ pub(crate) fn inaccessible_member_message(
             is_static,
             is_method_call,
             usage,
-            current_class,
-            subject_binds_scope,
+            scope,
             class_loader,
         ) {
             BranchVerdict::Permitted => return None,
@@ -214,15 +260,13 @@ pub(crate) fn inaccessible_member_message(
 }
 
 /// Judge the access against one branch of the union.
-#[allow(clippy::too_many_arguments)]
 fn judge_branch(
     merged: &Arc<ClassInfo>,
     member_name: &str,
     is_static: bool,
     is_method_call: bool,
     usage: PropertyUse,
-    current_class: Option<&ClassInfo>,
-    subject_binds_scope: bool,
+    scope: &AccessScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> BranchVerdict {
     // A trait naming the member is never a call PHP resolves.  The
@@ -254,7 +298,12 @@ fn judge_branch(
             is_method_call,
             class_loader,
         ) {
-            Some(rejection) if !is_accessible(&rejection, current_class, class_loader) => {
+            Some(rejection)
+                if !scope
+                    .classes()
+                    .into_iter()
+                    .any(|class| is_accessible(&rejection, class, class_loader)) =>
+            {
                 BranchVerdict::Rejected(rejection)
             }
             Some(_) => BranchVerdict::Permitted,
@@ -279,8 +328,7 @@ fn judge_branch(
             is_method_call,
             restriction,
             kind,
-            current_class,
-            subject_binds_scope,
+            scope,
             class_loader,
         );
         if !matches!(verdict, BranchVerdict::Permitted) {
@@ -320,8 +368,7 @@ fn judge_branch(
         } else {
             MemberKind::Property
         },
-        current_class,
-        subject_binds_scope,
+        scope,
         class_loader,
     ) {
         BranchVerdict::Rejected(rejection) => BranchVerdict::Rejected(Rejection {
@@ -428,8 +475,7 @@ fn access_site_reaches_member(
             is_method_call,
             restriction,
             kind,
-            current_class,
-            false,
+            &AccessScope::written_in(current_class),
             class_loader,
         ),
         BranchVerdict::Rejected(_)
@@ -446,19 +492,13 @@ fn judge_scope(
     is_method_call: bool,
     restriction: Restriction,
     kind: MemberKind,
-    current_class: Option<&ClassInfo>,
-    subject_binds_scope: bool,
+    scope: &AccessScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> BranchVerdict {
-    // Every class the access counts as being written inside.  Normally
-    // that is just the enclosing declaration, but a subject that names
-    // its own binding adds the class it binds to — see
-    // `subject_binds_scope`.
-    let mut scopes: Vec<&ClassInfo> = Vec::new();
-    if let Some(current) = current_class {
-        scopes.push(current);
-    }
-    if subject_binds_scope {
+    // Every class the access counts as being written inside.  A subject
+    // that names its own binding adds the class it binds to.
+    let mut scopes = scope.classes();
+    if scope.subject_binds_scope {
         scopes.push(merged);
     }
 
@@ -521,7 +561,7 @@ fn judge_scope(
     };
     if scopes
         .iter()
-        .any(|scope| is_accessible(&rejection, Some(scope), class_loader))
+        .any(|scope| is_accessible(&rejection, scope, class_loader))
     {
         BranchVerdict::Permitted
     } else {
@@ -722,7 +762,7 @@ fn private_ancestor_declaration(
     None
 }
 
-/// Whether the scope the access is written in may see the declaration.
+/// Whether code in the scope of `current` may see the declaration.
 ///
 /// - `private` — only from the declaring class itself.  Privacy in PHP
 ///   is per class, not per object, so reaching into another instance of
@@ -736,12 +776,9 @@ fn private_ancestor_declaration(
 /// across namespaces are not mistaken for each other.
 fn is_accessible(
     rejection: &Rejection,
-    current_class: Option<&ClassInfo>,
+    current: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
-    let Some(current) = current_class else {
-        return false;
-    };
     if current.fqn() == rejection.owner.fqn() {
         return true;
     }

@@ -141,6 +141,74 @@ pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
     )
 }
 
+/// The classes of [`find_closure_scope_types`]: the scope of the code at the
+/// cursor in place of the class it is written in.  Empty where no call binds
+/// it.
+pub(crate) fn closure_scope_classes(ctx: &ResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
+    find_closure_scope_types(ctx)
+        .map(ResolvedType::into_arced_classes)
+        .unwrap_or_default()
+}
+
+/// [`private_member_owner`] for an access written at the cursor, whose
+/// calling class is the one the closure around it is bound to (see
+/// [`find_closure_scope_types`]), else the class it is written in.
+///
+/// [`private_member_owner`]: crate::inheritance::private_member_owner
+pub(crate) fn private_member_owner_at(
+    class: &ClassInfo,
+    member: crate::inheritance::AccessedMember<'_>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<ResolvedType> {
+    let class_loader = ctx.file.class_loader;
+    let written_in = crate::inheritance::private_member_owner(
+        class,
+        member,
+        ctx.current_class,
+        class_loader,
+        ctx.resolved_class_cache,
+    );
+    // Finding the binding resolves the call the closure is passed to, so it
+    // is looked for only where it can change the answer: a bound class
+    // reaches nothing but a private member of a parent of `class`.
+    if written_in.is_none()
+        && !crate::inheritance::ancestor_declares_private_member(class, member, class_loader)
+    {
+        return None;
+    }
+    let bound = closure_scope_classes(ctx);
+    if bound.is_empty() {
+        return written_in;
+    }
+    bound.iter().find_map(|scope| {
+        crate::inheritance::private_member_owner(
+            class,
+            member,
+            Some(scope),
+            class_loader,
+            ctx.resolved_class_cache,
+        )
+    })
+}
+
+/// `classes`, the ones an access to `member` written at the cursor can be
+/// made on, with each one replaced by the class PHP takes the member from
+/// when that is the calling class (see [`private_member_owner_at`]).
+pub(crate) fn with_private_member_owners_at(
+    mut classes: Vec<Arc<ClassInfo>>,
+    member: crate::inheritance::AccessedMember<'_>,
+    ctx: &ResolutionCtx<'_>,
+) -> Vec<Arc<ClassInfo>> {
+    for class in &mut classes {
+        if let Some(owner) =
+            private_member_owner_at(class, member, ctx).and_then(|owner| owner.class_info)
+        {
+            *class = owner;
+        }
+    }
+    classes
+}
+
 /// `ty`, a type a closure literal's own signature declares, with the
 /// `self`, `static` and `parent` it spells bound to the class the closure is
 /// scoped to: the one a call binds it to (see [`find_closure_scope_types`]),
@@ -843,24 +911,16 @@ fn closure_this_from_receiver(
     bound
 }
 
-/// The enclosing class, when a call to `method_name` on `class` reaches a
-/// private method of it (see [`private_member_owner`]).
-///
-/// [`private_member_owner`]: crate::inheritance::private_member_owner
+/// The calling class, when a call to `method_name` on `class` reaches a
+/// private method of it (see [`private_member_owner_at`]).
 fn private_method_owner(
     class: &ClassInfo,
     method_name: &str,
     through_class: bool,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Arc<ClassInfo>> {
-    crate::inheritance::private_member_owner(
-        class,
-        crate::inheritance::AccessedMember::method(method_name, through_class),
-        ctx.current_class,
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
-    )?
-    .class_info
+    let member = crate::inheritance::AccessedMember::method(method_name, through_class);
+    private_member_owner_at(class, member, ctx)?.class_info
 }
 
 /// How a call's receiver binds the `static` and `$this` a callee's

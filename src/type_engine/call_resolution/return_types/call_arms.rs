@@ -6,7 +6,7 @@
 use super::literals::resolve_hint_keywords;
 use super::*;
 use crate::class_lookup::{Fqn, is_self_or_static};
-use crate::inheritance::{AccessedMember, private_member_owner};
+use crate::inheritance::AccessedMember;
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
@@ -15,6 +15,7 @@ use crate::type_engine::call_resolution::{
     resolve_reflected_property_at_new, typed_magic_call_handler,
 };
 use crate::type_engine::resolver::open_static_class;
+use crate::type_engine::variable::closure_resolution::private_member_owner_at;
 
 impl Backend {
     /// `base->method(…)`: the instance method call arm of
@@ -436,13 +437,8 @@ impl Backend {
 
             // Code of a parent class calls its own private method on a
             // subclass.  `static` still names the receiver.
-            let private_owner = private_member_owner(
-                &owner,
-                AccessedMember::method(method_name, false),
-                ctx.current_class,
-                ctx.file.class_loader,
-                ctx.resolved_class_cache,
-            );
+            let private_owner =
+                private_member_owner_at(&owner, AccessedMember::method(method_name, false), ctx);
             let receiver = rt;
             let called_class = Arc::clone(&owner);
             let (rt, owner) = match &private_owner {
@@ -1699,20 +1695,13 @@ pub(crate) fn method_run_by_call<'n>(
 }
 
 /// The class declaring the private method a `Class::method()` call written in
-/// a parent of `owner` reaches (see [`private_member_owner`]).
+/// a parent of `owner` reaches (see [`private_member_owner_at`]).
 fn private_static_owner(
     owner: &ClassInfo,
     method_name: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Arc<ClassInfo>> {
-    private_member_owner(
-        owner,
-        AccessedMember::method(method_name, true),
-        ctx.current_class,
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
-    )?
-    .class_info
+    private_member_owner_at(owner, AccessedMember::method(method_name, true), ctx)?.class_info
 }
 
 /// The return type a call to `m`, declared on `owner`, hands on as its hint:
