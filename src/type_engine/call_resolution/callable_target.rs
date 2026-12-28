@@ -1270,6 +1270,20 @@ fn magic_call_handler<'c>(
     })
 }
 
+/// The virtual method (a `@method` tag) that describes a call to
+/// `method_name` made where the declared method of that name on `class`
+/// cannot be seen.  `None` when the call reaches the declaration, or when
+/// nothing but the magic handler describes it.
+pub(crate) fn described_magic_call<'c>(
+    class: &'c Arc<ClassInfo>,
+    method_name: &str,
+    is_static: bool,
+    scope: CallScope<'_>,
+) -> Option<&'c MethodInfo> {
+    let method = class.get_method_ci(method_name)?;
+    magic_call_handler(method, class, method_name, is_static, scope)?.described
+}
+
 /// The method whose declared type a call to `method` has when PHP runs a
 /// magic call handler instead: the `@method` tag that describes the call,
 /// else the handler.

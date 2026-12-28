@@ -122,6 +122,16 @@ impl Backend {
         let offset = class
             .member_name_offset(member_name, kind.as_str())
             .or_else(|| class.doc_tag_offset(member_name, kind.as_str()))?;
+        Self::member_offset_position(content, offset, kind)
+    }
+
+    /// The position go-to-definition opens for a member whose name, or `$`
+    /// for a property, is at `offset` in `content`.
+    pub(super) fn member_offset_position(
+        content: &str,
+        offset: u32,
+        kind: MemberKind,
+    ) -> Option<Position> {
         if offset as usize > content.len() {
             return None;
         }

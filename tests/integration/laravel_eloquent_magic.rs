@@ -4,8 +4,8 @@
 //! Cases adapted from laravel-lsp's MIT-licensed test suite.
 
 use crate::common::{
-    create_psr4_workspace, definition_locations, goto_definition_at, method_names, open_php,
-    property_names, split_cursor,
+    create_psr4_workspace, definition_lines, definition_locations, goto_definition_at,
+    hover_string, line_of, method_names, open_php, position_in, property_names, split_cursor,
 };
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -2090,4 +2090,42 @@ function demo(ChangeSet $set): void {
         methods.contains(&"describe"),
         "`changes` outside the model is the relation, got: {methods:?}"
     );
+}
+
+/// Go-to-definition and hover show the relation too, while the model's own
+/// code still gets the property it reads.
+#[tokio::test]
+async fn navigation_from_a_relation_named_like_a_protected_model_property() {
+    let model_php = r#"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+class Change extends Model {}
+class ChangeSet extends Model {
+    protected int $changes = 0;
+    /** @return HasMany<Change, $this> */
+    public function changes(): HasMany { return $this->hasMany(Change::class); }
+    public function own(): int { return $this->changes; }
+}
+function demo(ChangeSet $set): void {
+    $set->changes;
+}
+"#;
+    let (backend, dir) = make_workspace(&[("src/Models/ChangeSet.php", model_php)]);
+    let uri = Uri::from_file_path(dir.path().join("src/Models/ChangeSet.php")).unwrap();
+    open_php(&backend, &uri, model_php).await;
+
+    for (access, declaration, hovered) in [
+        ("$set->changes;", "public function changes", "relationship"),
+        ("$this->changes;", "protected int $changes", "protected int"),
+    ] {
+        let at = position_in(model_php, access, 8);
+        assert_eq!(
+            definition_lines(&backend, &uri, at).await,
+            [(uri.clone(), line_of(model_php, declaration))],
+            "{access}"
+        );
+        let hover = hover_string(&backend, &uri, at).await;
+        assert!(hover.contains(hovered), "{access}: {hover}");
+    }
 }

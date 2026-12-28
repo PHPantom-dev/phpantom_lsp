@@ -984,3 +984,156 @@ Host::bind(function () {
         ]
     );
 }
+
+const TAGGED: &str = r#"<?php
+class Payload {}
+class Other {}
+/**
+ * @method Other hidden()
+ * @method static Other make()
+ * @property Other $secret
+ */
+class Tagged {
+    private Payload $secret;
+    private Payload $plain;
+    public function __call(string $name, array $args): mixed { return null; }
+    public static function __callStatic(string $name, array $args): mixed { return null; }
+    public function __get(string $name): mixed { return null; }
+    private function hidden(): Payload { return new Payload(); }
+    private static function make(): Payload { return new Payload(); }
+    public function inside(Tagged $other): void {
+        $this->hidden();
+        $other->hidden();
+        self::make();
+        $this->secret;
+        $other->secret;
+    }
+}
+class Heir extends Tagged {
+    protected function hidden(): Payload { return new Payload(); }
+}
+/** @param-closure-this Tagged $callback */
+function bound(\Closure $callback): void {}
+function outside(Tagged $outer, Heir $heir): void {
+    $outer->hidden();
+    Tagged::make();
+    $outer->secret;
+    $heir->hidden();
+    $outer->plain;
+    bound(function () use ($outer) { $outer->hidden( ); });
+}
+"#;
+
+/// Hover, go-to-definition and go-to-type-definition show the tag where the
+/// code cannot see the declaration beside it, and the declaration where it
+/// can.
+#[test]
+fn navigation_goes_to_the_tag_beside_a_member_the_code_cannot_see() {
+    let hidden = ("@method Other hidden", "private function hidden");
+    let make = ("@method static Other make", "private static function make");
+    let secret = ("@property Other $secret", "private Payload $secret");
+    let cases = [
+        ("$outer->hidden();", 9, hidden.0, true),
+        ("Tagged::make();", 9, make.0, true),
+        ("$outer->secret;", 9, secret.0, true),
+        ("$heir->hidden();", 8, hidden.0, true),
+        ("$this->hidden();", 8, hidden.1, false),
+        ("$other->hidden();", 9, hidden.1, false),
+        ("self::make();", 7, make.1, false),
+        ("$this->secret;", 8, secret.1, false),
+        ("$other->secret;", 9, secret.1, false),
+        // No tag describes it, so the declaration is the best answer.
+        ("$outer->plain;", 9, "private Payload $plain", false),
+        // The closure is bound to the class, so it sees the method.
+        ("$outer->hidden( );", 9, hidden.1, false),
+    ];
+    block_on(async {
+        let backend = create_test_backend();
+        let uri: Uri = "file:///test.php".parse().unwrap();
+        open_php(&backend, &uri, TAGGED).await;
+
+        for (access, offset, declaration, is_tag) in cases {
+            let at = position_in(TAGGED, access, offset);
+            assert_eq!(
+                definition_lines(&backend, &uri, at).await,
+                [(uri.clone(), line_of(TAGGED, declaration))],
+                "{access}"
+            );
+            let hover = hover_string(&backend, &uri, at).await;
+            assert_eq!(hover.contains("virtual"), is_tag, "{access}: {hover}");
+            assert_eq!(hover.contains("private "), !is_tag, "{access}: {hover}");
+            assert_eq!(hover.contains("Other"), is_tag, "{access}: {hover}");
+            assert!(hover.contains("class Tagged"), "{access}: {hover}");
+
+            if access.contains("plain") {
+                continue;
+            }
+            let types = backend
+                .goto_type_definition(TypeDefinitionParams {
+                    text_document_position_params: TextDocumentPositionParams {
+                        text_document: TextDocumentIdentifier { uri: uri.clone() },
+                        position: at,
+                    },
+                    work_done_progress_params: WorkDoneProgressParams::default(),
+                    partial_result_params: PartialResultParams::default(),
+                })
+                .await
+                .unwrap();
+            let lines: Vec<u32> = match types {
+                Some(TypeDefinitionResponse::Definition(Definition::Location(l))) => {
+                    vec![l.range.start.line]
+                }
+                Some(TypeDefinitionResponse::Definition(Definition::LocationList(l))) => {
+                    l.iter().map(|l| l.range.start.line).collect()
+                }
+                other => panic!("{access}: {other:?}"),
+            };
+            let class = if is_tag {
+                "class Other"
+            } else {
+                "class Payload"
+            };
+            assert_eq!(lines, [line_of(TAGGED, class)], "{access}");
+        }
+    });
+}
+
+/// A `@mixin` member answers the access too, and is where it goes.
+#[test]
+fn navigation_goes_to_the_mixin_member_a_private_one_hides() {
+    let php = r#"<?php
+class Source {
+    public string $name = '';
+    public function load(): string { return ''; }
+}
+/** @mixin Source */
+class Proxy {
+    private int $name = 0;
+    private function load(): int { return 0; }
+    public function __call(string $method, array $args): mixed { return null; }
+    public function __get(string $property): mixed { return null; }
+}
+function outside(Proxy $proxy): void {
+    $proxy->load();
+    $proxy->name;
+}
+"#;
+    block_on(async {
+        let backend = create_test_backend();
+        let uri: Uri = "file:///test.php".parse().unwrap();
+        open_php(&backend, &uri, php).await;
+        for (access, declaration) in [
+            ("$proxy->load", "public function load"),
+            ("$proxy->name", "public string $name"),
+        ] {
+            let at = position_in(php, access, 9);
+            assert_eq!(
+                definition_lines(&backend, &uri, at).await,
+                [(uri.clone(), line_of(php, declaration))],
+                "{access}"
+            );
+            let hover = hover_string(&backend, &uri, at).await;
+            assert!(hover.contains("class Source"), "{access}: {hover}");
+        }
+    });
+}

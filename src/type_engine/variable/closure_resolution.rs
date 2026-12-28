@@ -24,10 +24,11 @@ use mago_syntax::cst::sequence::TokenSeparatedSequence;
 use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str};
-use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{AccessedMember, CallingScope};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, is_self_or_static};
+use crate::inheritance::{AccessedMember, CallingScope, magic_property_read};
 use crate::laravel::ELOQUENT_BUILDER_FQN;
 use crate::php_type::{PhpType, TypeKind};
+use crate::type_engine::call_resolution::{CallScope, described_magic_call};
 use crate::type_engine::resolver::{ResolutionCtx, VarResolutionCtx};
 
 thread_local! {
@@ -89,7 +90,9 @@ impl Drop for ClosureThisGuard {
 }
 
 use crate::parser::with_parsed_program;
-use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo, ResolvedType};
+use crate::types::{
+    ClassInfo, FunctionInfo, MethodInfo, ParameterInfo, PropertyInfo, ResolvedType,
+};
 
 // ─── @param-closure-this resolution ─────────────────────────────────────────
 
@@ -247,6 +250,45 @@ pub(crate) fn with_private_member_owners_at(
         }
     }
     classes
+}
+
+/// A virtual member, such as one a `@method` or `@property` tag declares.
+#[derive(Clone, Copy)]
+pub(crate) enum VirtualMember<'c> {
+    Method(&'c MethodInfo),
+    Property(&'c PropertyInfo),
+}
+
+/// The virtual member that describes an access to `member_name` written at
+/// the cursor on `subject`, when `class` declares a member of that name the
+/// code there cannot see and a magic method answers instead.
+///
+/// `None` when the access goes by what a lookup by name finds.
+pub(crate) fn virtual_member_for_hidden_at<'c>(
+    class: &'c Arc<ClassInfo>,
+    member_name: &str,
+    is_method: bool,
+    is_static: bool,
+    subject: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<VirtualMember<'c>> {
+    if is_method {
+        let scope = CallScope {
+            ctx,
+            receiver_binds_scope: is_self_or_static(subject),
+        };
+        return described_magic_call(class, member_name, is_static, scope)
+            .map(VirtualMember::Method);
+    }
+    // PHP has no magic method for static properties.
+    if is_static {
+        return None;
+    }
+    with_calling_scope(ctx, |scope| {
+        magic_property_read(class, member_name, scope, ctx.file.class_loader)
+    })?
+    .described
+    .map(VirtualMember::Property)
 }
 
 /// `ty`, a type a closure literal's own signature declares, with the

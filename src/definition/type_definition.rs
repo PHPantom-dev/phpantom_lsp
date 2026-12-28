@@ -21,7 +21,12 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::php_type::PhpType;
 use crate::symbol_map::{DocblockMemberRef, SelfStaticParentKind, SymbolKind};
-use crate::type_engine::resolver::{FileCtx, Loaders};
+use crate::type_engine::call_resolution::{CalledMethod, method_run_by_call};
+use crate::type_engine::resolver::{FileCtx, Loaders, ResolutionCtx};
+use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::variable::closure_resolution::{
+    property_read_type_at, static_property_read_type_at,
+};
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::*;
 
@@ -142,7 +147,9 @@ impl Backend {
                     &candidates,
                     member_name,
                     *is_method_call,
-                    &resolved_class_loader,
+                    *is_static,
+                    &SubjectExpr::parse(subject_text.as_str(source)),
+                    &rctx,
                 )
                 .into_iter()
                 .collect()
@@ -233,22 +240,36 @@ impl Backend {
         candidates: &[Arc<ClassInfo>],
         member_name: &str,
         is_method_call: bool,
-        class_loader: &ResolvedClassLoader<'_>,
+        is_static: bool,
+        receiver: &SubjectExpr,
+        rctx: &ResolutionCtx<'_>,
     ) -> Option<PhpType> {
+        let class_loader = rctx.file.class_loader;
         for target_class in candidates {
             let member_type = if is_method_call {
-                crate::inheritance::resolve_method_return_type(
+                let merged = crate::virtual_members::resolve_class_fully_cached(
                     target_class,
-                    member_name,
                     class_loader,
-                )
+                    &self.resolved_class_cache,
+                );
+                // Code that cannot see the method calls a magic one instead.
+                let called = method_run_by_call(&merged, member_name, is_static, receiver, rctx);
+                match called {
+                    CalledMethod::Named(name) => crate::inheritance::resolve_method_return_type(
+                        target_class,
+                        name,
+                        class_loader,
+                    ),
+                    CalledMethod::Virtual { .. } => called
+                        .on(target_class)
+                        .or_else(|| called.on(&merged))
+                        .and_then(|method| method.return_type.clone()),
+                }
                 .map(|ty| ty.replace_self(&target_class.fqn()))
+            } else if is_static {
+                static_property_read_type_at(target_class, member_name, rctx)
             } else {
-                crate::inheritance::resolve_property_type_hint(
-                    target_class,
-                    member_name,
-                    class_loader,
-                )
+                property_read_type_at(target_class, member_name, rctx)
             };
             if let Some(resolved) = member_type
                 && !resolved.top_level_class_names().is_empty()

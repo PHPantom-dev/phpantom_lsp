@@ -8,7 +8,9 @@
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{ancestors, find_declaring_trait, find_implementing_ancestor};
+use crate::inheritance::{
+    ancestors, find_declaring_ancestor, find_declaring_trait, find_implementing_ancestor,
+};
 use crate::types::*;
 use std::sync::Arc;
 
@@ -106,6 +108,37 @@ impl Backend {
             }
         }
 
+        Self::find_declaring_in_hierarchy_mixins(class, member_name, class_loader)
+    }
+
+    /// Find the class that supplies the virtual member `member_name` of
+    /// `class`, whatever real member of that name stands beside it: the one
+    /// whose docblock has the `@method` / `@property` tag, nearest first,
+    /// else the `@mixin` class that declares it.
+    pub(crate) fn find_virtual_member_declarer(
+        class: &ClassInfo,
+        member_name: &str,
+        is_method: bool,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<(ClassInfo, String)> {
+        let has_tag = |candidate: &ClassInfo| {
+            let (method, property) = Self::has_docblock_virtual_member(candidate, member_name);
+            if is_method { method } else { property }
+        };
+        if has_tag(class) {
+            return Some((class.clone(), class.fqn().to_string()));
+        }
+        find_declaring_ancestor(class, class_loader, &has_tag)
+            .map(|(name, declaring)| (Arc::unwrap_or_clone(declaring), name.to_string()))
+            .or_else(|| Self::find_declaring_in_hierarchy_mixins(class, member_name, class_loader))
+    }
+
+    /// Search the `@mixin` classes of `class`, then those of each ancestor.
+    fn find_declaring_in_hierarchy_mixins(
+        class: &ClassInfo,
+        member_name: &str,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<(ClassInfo, String)> {
         if let Some(found) =
             Self::find_declaring_in_mixins(&class.mixins, member_name, class_loader, 0)
         {

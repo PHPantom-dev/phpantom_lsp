@@ -114,7 +114,9 @@ pub(crate) use array_callable::{
     array_callable_return_type, named_callees, string_callable_return_type,
     with_array_callable_method, with_callable_method,
 };
-pub(crate) use callable_target::{CallScope, invoked_value_types, typed_magic_call_handler};
+pub(crate) use callable_target::{
+    CallScope, described_magic_call, invoked_value_types, typed_magic_call_handler,
+};
 pub(crate) use called_method::CalledMethod;
 pub(crate) use closure_invoke::{closure_invoke_return, is_closure_invoke_call};
 pub(crate) use closure_returns::{ArgPassing, HandedArg};

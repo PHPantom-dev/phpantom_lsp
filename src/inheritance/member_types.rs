@@ -1,8 +1,10 @@
 //! Reading one member's type through the inheritance chain.
 
+use std::sync::Arc;
+
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{ClassInfo, MethodInfo, Visibility};
+use crate::types::{ClassInfo, MethodInfo, PropertyInfo, Visibility};
 
 use super::{AccessedMember, CallingScope};
 
@@ -165,6 +167,47 @@ fn property_type_hint_in(
     resolve_magic_get_return_type(merged, prop_name)
 }
 
+/// A read of a property the reading code cannot see, which `__get` answers.
+pub(crate) struct MagicRead<'c> {
+    /// The virtual property of the same name (a `@property` tag, an Eloquent
+    /// relation) that describes what `__get` hands back for it.
+    pub described: Option<&'c PropertyInfo>,
+}
+
+/// How PHP answers an instance read of `prop_name` on `merged`, a class with
+/// everything it inherits, when the declared property cannot be seen from
+/// `scope`.  `None` when the read reaches the property, when none is
+/// declared, or when there is no `__get` to run instead.
+pub(crate) fn magic_property_read<'c>(
+    merged: &'c Arc<ClassInfo>,
+    prop_name: &str,
+    scope: &CallingScope<'_>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<MagicRead<'c>> {
+    let mut named = merged
+        .properties
+        .iter()
+        .filter(|p| p.name == prop_name && !p.is_static);
+    let property = named.clone().find(|p| !p.is_virtual)?;
+    if property.visibility == Visibility::Public
+        || merged.get_method_ci("__get").is_none()
+        || crate::diagnostics::member_visibility::access_site_reaches_property(
+            merged,
+            prop_name,
+            property.visibility,
+            scope,
+            class_loader,
+        )
+    {
+        return None;
+    }
+    Some(MagicRead {
+        described: named
+            .find(|p| p.is_virtual && !p.is_write_only)
+            .map(|p| &**p),
+    })
+}
+
 /// The type an instance read of `prop_name` on `class` yields when the
 /// read runs in `scope`.
 ///
@@ -201,24 +244,10 @@ pub(crate) fn resolve_property_read_type(
     }
     let merged =
         crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
-    let mut named = merged
-        .properties
-        .iter()
-        .filter(|p| p.name == prop_name && !p.is_static);
-    if let Some(property) = named.clone().find(|p| !p.is_virtual)
-        && property.visibility != Visibility::Public
-        && merged.get_method_ci("__get").is_some()
-        && !crate::diagnostics::member_visibility::access_site_reaches_property(
-            &merged,
-            prop_name,
-            property.visibility,
-            scope,
-            class_loader,
-        )
+    if let Some(MagicRead { described }) =
+        magic_property_read(&merged, prop_name, scope, class_loader)
     {
-        // A virtual property of the same name (a `@property` tag, an
-        // Eloquent relation) describes what `__get` hands back for it.
-        if let Some(described) = named.find(|p| p.is_virtual && !p.is_write_only) {
+        if let Some(described) = described {
             return described
                 .type_hint
                 .clone()

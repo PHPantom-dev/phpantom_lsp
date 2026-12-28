@@ -34,6 +34,8 @@ mod shape_keys;
 #[cfg(test)]
 mod column_tests;
 
+use std::sync::Arc;
+
 use tower_lsp_server::gen_lsp_types::*;
 
 use super::point_location;
@@ -43,6 +45,10 @@ use crate::laravel::{
     extends_eloquent_model, is_accessor_or_mutator_method, where_property_method_to_column,
 };
 use crate::text_position::position_to_offset;
+use crate::type_engine::resolver::ResolutionCtx;
+use crate::type_engine::variable::closure_resolution::{
+    VirtualMember, virtual_member_for_hidden_at,
+};
 use crate::types::ResolvedType;
 use crate::types::*;
 use crate::virtual_members::ResolvedClassCache;
@@ -218,6 +224,7 @@ impl Backend {
         let ctx = self.file_context_at(uri, cursor_offset);
         let loaders = self.file_loaders(&ctx);
         let class_loader = loaders.resolved_class_loader();
+        let rctx = loaders.resolution_ctx_at(content, cursor_offset);
 
         // When a variable is assigned different types in conditional
         // branches (e.g. if/else), the subject has several candidates.
@@ -225,7 +232,7 @@ impl Backend {
             ResolvedType::into_arced_classes(crate::type_engine::resolver::resolve_target_classes(
                 mctx.subject,
                 mctx.access_kind,
-                &loaders.resolution_ctx_at(content, cursor_offset),
+                &rctx,
             ));
         match mctx.docblock_ref {
             crate::symbol_map::DocblockMemberRef::MockedMethod => {
@@ -289,7 +296,7 @@ impl Backend {
                         is_method,
                         mctx.access_kind == AccessKind::DoubleColon,
                     ),
-                    &loaders.resolution_ctx_at(content, cursor_offset),
+                    &rctx,
                 );
         }
         let first = candidates.first()?;
@@ -324,6 +331,18 @@ impl Backend {
                     return Some(fields);
                 }
             }
+            if let Some(is_method) = is_method
+                && let Some(location) = self.virtual_member_location(
+                    &lookup,
+                    target_class,
+                    lookup_class,
+                    is_method,
+                    mctx,
+                    &rctx,
+                )
+            {
+                return Some(vec![location]);
+            }
             if let Some(location) =
                 self.member_definition_on_candidate(&lookup, target_class, lookup_class)
             {
@@ -350,6 +369,70 @@ impl Backend {
         let raw_fallback = Self::reload_raw_class(first, &ctx.classes, class_loader);
         self.member_definition_fallback(&lookup, first, raw_fallback.as_ref().unwrap_or(first))
             .map(|location| vec![location])
+    }
+
+    /// Where the virtual member that describes the access is declared, when
+    /// the class declares a member of that name the code at the cursor
+    /// cannot see (see [`virtual_member_for_hidden_at`]).
+    fn virtual_member_location(
+        &self,
+        lookup: &MemberLookup<'_>,
+        target_class: &Arc<ClassInfo>,
+        lookup_class: &ClassInfo,
+        is_method: bool,
+        mctx: &MemberDefinitionCtx<'_>,
+        rctx: &ResolutionCtx<'_>,
+    ) -> Option<Location> {
+        let merged = crate::virtual_members::resolve_class_fully_cached(
+            target_class,
+            lookup.class_loader,
+            &self.resolved_class_cache,
+        );
+        let described = virtual_member_for_hidden_at(
+            &merged,
+            lookup.member_name,
+            is_method,
+            mctx.access_kind == AccessKind::DoubleColon,
+            mctx.subject,
+            rctx,
+        )?;
+        let (name, kind) = match described {
+            VirtualMember::Method(method) => (method.name, MemberKind::Method),
+            VirtualMember::Property(property) => {
+                // An Eloquent relation is read through the method declaring it.
+                if let Some(PropertySource::Relationship { method, .. }) = &property.source {
+                    let (declaring, fqn) =
+                        Self::find_declaring_class(lookup_class, method, lookup.class_loader)?;
+                    return self.declared_member_location(
+                        lookup,
+                        &fqn,
+                        &declaring,
+                        method,
+                        MemberKind::Method,
+                    );
+                }
+                (property.name, MemberKind::Property)
+            }
+        };
+        if let Some((declaring, fqn)) =
+            Self::find_virtual_member_declarer(lookup_class, &name, is_method, lookup.class_loader)
+        {
+            if let Some(offset) = declaring.doc_tag_offset(&name, kind.as_str()) {
+                return self.location_in_class_file(&fqn, lookup.uri, lookup.content, |source| {
+                    Self::member_offset_position(source, offset, kind)
+                });
+            }
+            return self.declared_member_location(lookup, &fqn, &declaring, &name, kind);
+        }
+        let (search_name, declaring, fqn) = Self::resolve_laravel_search_name(
+            target_class,
+            lookup_class,
+            &name,
+            lookup.class_loader,
+            Some(&self.resolved_class_cache),
+        )?;
+        let kind = Self::classify_member(&declaring, &search_name, lookup.access_hint)?;
+        self.declared_member_location(lookup, &fqn, &declaring, &search_name, kind)
     }
 
     /// Look the member up on one candidate class of the subject.
@@ -613,13 +696,26 @@ impl Backend {
         search_name: &str,
         member_kind: MemberKind,
     ) -> Option<Location> {
+        self.location_in_class_file(declaring_fqn, uri, content, |source| {
+            Self::find_member_position(source, search_name, member_kind, declaring_class)
+        })
+    }
+
+    /// The location `find` picks in the source of the file that declares
+    /// `declaring_fqn`, unless that is an embedded stub.
+    fn location_in_class_file(
+        &self,
+        declaring_fqn: &str,
+        uri: &str,
+        content: &str,
+        find: impl FnOnce(&str) -> Option<Position>,
+    ) -> Option<Location> {
         let (class_uri, class_content) =
             self.find_class_file_content(declaring_fqn, uri, content)?;
         if crate::stubs::is_embedded_stub_uri(&class_uri) {
             return None;
         }
-        let member_position =
-            Self::find_member_position(&class_content, search_name, member_kind, declaring_class)?;
+        let member_position = find(&class_content)?;
         let parsed_uri = crate::util::parse_url(&class_uri)?;
         Some(point_location(parsed_uri, member_position))
     }

@@ -16,7 +16,9 @@ use crate::php_type::PhpType;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SubjectText};
 use crate::type_engine::resolver::resolve_target_classes;
-use crate::type_engine::variable::closure_resolution::with_private_member_owners_at;
+use crate::type_engine::variable::closure_resolution::{
+    VirtualMember, virtual_member_for_hidden_at, with_private_member_owners_at,
+};
 use crate::types::*;
 use crate::util::short_name;
 
@@ -545,6 +547,45 @@ impl Backend {
                 }
             }
 
+            // Code that cannot see the declaration goes through a magic
+            // method, which the virtual member beside it describes.
+            let mut described_by = None;
+            if kind != MemberRefKind::Constant
+                && let Some(described) = [target_class, &merged].into_iter().find_map(|class| {
+                    virtual_member_for_hidden_at(
+                        class,
+                        member_name,
+                        kind == MemberRefKind::Method,
+                        is_static,
+                        subject,
+                        &rctx,
+                    )
+                })
+            {
+                let is_method = matches!(described, VirtualMember::Method(_));
+                described_by = Some(
+                    resolved_class_loader(Fqn::new(&merged.fqn()))
+                        .and_then(|raw| {
+                            Self::find_virtual_member_declarer(
+                                &raw,
+                                member_name,
+                                is_method,
+                                &resolved_class_loader,
+                            )
+                        })
+                        .map_or_else(|| merged.clone(), |(declaring, _)| Arc::new(declaring)),
+                );
+                member_result = Some(match described {
+                    VirtualMember::Method(m) => HoverMemberHit::Method(Box::new(m.clone())),
+                    VirtualMember::Property(p) => HoverMemberHit::Property(Box::new(p.clone())),
+                });
+            }
+            let declaring_class = |name: &str, kind: MemberKindForOrigin| {
+                described_by.clone().unwrap_or_else(|| {
+                    find_declaring_class(&owner, name, &kind, &resolved_class_loader)
+                })
+            };
+
             let hover = match member_result {
                 Some(HoverMemberHit::Method(ref method)) => {
                     let mut method = method.clone();
@@ -566,12 +607,7 @@ impl Backend {
                     {
                         name_static_in_return(&mut method, called_class);
                     }
-                    let declaring = find_declaring_class(
-                        &owner,
-                        member_name,
-                        &MemberKindForOrigin::Method,
-                        &resolved_class_loader,
-                    );
+                    let declaring = declaring_class(member_name, MemberKindForOrigin::Method);
                     let mut hover = self.hover_for_method(
                         &method,
                         &declaring,
@@ -593,24 +629,14 @@ impl Backend {
                     Some((declaring.fqn().to_string(), hover))
                 }
                 Some(HoverMemberHit::Property(ref prop)) => {
-                    let declaring = find_declaring_class(
-                        &owner,
-                        &prop.name,
-                        &MemberKindForOrigin::Property,
-                        &resolved_class_loader,
-                    );
+                    let declaring = declaring_class(&prop.name, MemberKindForOrigin::Property);
                     Some((
                         declaring.fqn().to_string(),
                         self.hover_for_property(prop, &declaring, &resolved_class_loader),
                     ))
                 }
                 Some(HoverMemberHit::Constant(ref constant)) => {
-                    let declaring = find_declaring_class(
-                        &owner,
-                        &constant.name,
-                        &MemberKindForOrigin::Constant,
-                        &resolved_class_loader,
-                    );
+                    let declaring = declaring_class(&constant.name, MemberKindForOrigin::Constant);
                     Some((
                         declaring.fqn().to_string(),
                         self.hover_for_constant(constant, &declaring, &resolved_class_loader),
