@@ -1,0 +1,19 @@
+// test: a type check on a truthy value of unknown type can pass, so what its branch assigns is kept
+// feature: hover
+// expect: $kept = null|DateTime
+---
+<?php
+
+class DateTime {}
+
+function f($t): void
+{
+    if (!empty($t) && is_array($t)) {
+        $d = null;
+        foreach ($t as $i) {
+            if ($i) { $d = new DateTime(); break; }
+        }
+        $kept = $d;
+        echo $ke<>pt;
+    }
+}

@@ -388,6 +388,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ruling out `PHP_INT_MIN` or `PHP_INT_MAX`.** `$i !== PHP_INT_MIN` narrows an `int` to the range above it rather than to every integer.
 - **A failed `isset()` with several arguments no longer makes them all `null`.** After `if (isset($a, $b)) { throw …; }`, `$a` and `$b` keep their nullable types, since only one of them needs to be unset.
 - **A `throw` inside an expression narrows what follows.** After `$x ?? throw …`, `$x === null ? throw … : $x`, `$x || throw …` or `!$x && exit()`, `$x` is narrowed as it would be after `if (…) { throw …; }`. A call to a `never`-returning function works the same way.
+- **A type check after `!empty()` keeps what its branch assigns.** Inside `if (!empty($rows) && is_array($rows))` on a value of unknown type, a variable assigned in a nested `if` or loop no longer loses that value, and `$rows` is a `non-empty-array`. The same goes for `is_string()` and the other type checks, and for `if ($rows)`.
 - **`key_exists()` narrows like `array_key_exists()`.** The key and the array are narrowed by the alias too.
 - **A `for` loop whose only change is in its update clause.** After `for ($i = 0; $i < 7; $i += 1) {}` the counter is `7` instead of an impossible type.
 - **`method_exists()` and `property_exists()` narrow a plain object.** Inside the guard, an `object` reads as `object&hasMethod(name)` or `object&hasProperty(name)`, and goes back to `object` once the branches join.

@@ -28,6 +28,44 @@ fn type_at_marker(php: &str) -> String {
         .unwrap_or_else(|| panic!("no type in hover: {text}"))
 }
 
+// ─── a type check on a truthy value of unknown type ─────────────────────────
+
+#[test]
+fn a_type_check_on_a_truthy_value_leaves_the_truthy_part_of_what_it_accepts() {
+    for (check, expected) in [
+        ("is_array($v)", "non-empty-array"),
+        ("is_string($v)", "non-falsy-string"),
+        ("is_int($v)", "int<min, -1>|int<1, max>"),
+        ("is_bool($v)", "true"),
+        ("is_object($v)", "object"),
+        ("!is_object($v)", "non-empty-mixed"),
+        ("is_null($v)", "never"),
+    ] {
+        for truthy in ["!empty($v)", "$v"] {
+            let php = format!(
+                "<?php\nfunction f($v): void {{\n    if ({truthy} && {check}) {{\n        $v; // here\n    }}\n}}\n"
+            );
+            assert_eq!(type_at_marker(&php), expected, "{truthy} && {check}");
+        }
+    }
+}
+
+#[test]
+fn a_type_check_on_a_truthy_value_keeps_its_branch_reachable() {
+    for check in [
+        "is_array",
+        "is_string",
+        "is_int",
+        "is_callable",
+        "is_numeric",
+    ] {
+        let php = format!(
+            "<?php\nfunction f($v, $c): void {{\n    if (!empty($v) && {check}($v)) {{\n        $d = null;\n        if ($c) {{ $d = 'x'; }}\n        $d; // here\n    }}\n}}\n"
+        );
+        assert_eq!(type_at_marker(&php), "null|'x'", "{check}");
+    }
+}
+
 // ─── switch ─────────────────────────────────────────────────────────────────
 
 #[test]

@@ -14,6 +14,7 @@ use mago_syntax::cst::*;
 
 use super::super::int_interval::IntInterval;
 use crate::type_engine::resolver::WrittenNames;
+use crate::type_engine::variable::forward_walk::truthy_part;
 
 use super::*;
 
@@ -1239,6 +1240,8 @@ fn guard_cannot_pass(rt: &ResolvedType, kind: TypeGuardKind) -> bool {
     let kind_of = |ty: &PhpType| -> Option<u8> {
         if ty.is_mixed() || ty.is_untyped() {
             None
+        } else if is_truthy_mixed(ty) {
+            Some(!NULL)
         } else if ty.is_null() {
             Some(NULL)
         } else if ty.is_bool() || ty.is_true() || ty.is_false() {
@@ -1335,6 +1338,9 @@ fn filter_type_by_guard(
         return filter_type_by_guard(bound, kind, keep_matching, class_loader)
             .map(|left| PhpType::narrowed_template(name, left));
     }
+    if let Some(split) = split_truthy_mixed(ty, kind, keep_matching, class_loader) {
+        return split;
+    }
     // Expand compound pseudo-types into their constituent unions so
     // that type guards can filter individual members.  For example,
     // `array-key` → `int|string`, so `is_string()` on `array-key`
@@ -1428,6 +1434,55 @@ fn filter_type_by_guard(
             }
         }
     }
+}
+
+/// [`filter_type_by_guard`] for a type with a `non-empty-mixed` alternative,
+/// or `None` when it has none.
+///
+/// A truthy value of unknown type can be of any kind but `null`, so a check
+/// that passes leaves the truthy values it accepts (`non-empty-array` for
+/// `is_array()`), and one that fails rules out nothing the type can say.
+fn split_truthy_mixed(
+    ty: &PhpType,
+    kind: TypeGuardKind,
+    keep_matching: bool,
+    class_loader: GuardClassLoader<'_>,
+) -> Option<Option<PhpType>> {
+    let null = PhpType::null();
+    let members: Vec<&PhpType> = match ty.kind() {
+        TypeKind::Named(_) if is_truthy_mixed(ty) => vec![ty],
+        TypeKind::Nullable(inner) if is_truthy_mixed(inner) => vec![inner, &null],
+        TypeKind::Union(members) if members.iter().any(is_truthy_mixed) => members.iter().collect(),
+        _ => return None,
+    };
+    let mut kept: Vec<PhpType> = Vec::with_capacity(members.len());
+    let mut changed = false;
+    for member in members {
+        let left = if !is_truthy_mixed(member) {
+            match filter_type_by_guard(member, kind, keep_matching, class_loader) {
+                None => Some(member.clone()),
+                Some(left) => (!left.is_empty_sentinel()).then_some(left),
+            }
+        } else if keep_matching {
+            truthy_part(&guard_kind_to_narrowed_type(kind))
+        } else {
+            Some(member.clone())
+        };
+        changed |= left.as_ref() != Some(member);
+        kept.extend(left);
+    }
+    Some(changed.then(|| {
+        if kept.is_empty() {
+            PhpType::empty_sentinel()
+        } else {
+            PhpType::union(kept)
+        }
+    }))
+}
+
+/// Whether `ty` is `non-empty-mixed`: any truthy value.
+fn is_truthy_mixed(ty: &PhpType) -> bool {
+    ty.is_named_ci("non-empty-mixed")
 }
 
 /// What `is_callable()` passing leaves of `ty` when some alternative names

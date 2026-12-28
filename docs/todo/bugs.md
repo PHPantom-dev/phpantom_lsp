@@ -37,26 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1231. A variable set in a `foreach` with a `break` stays `null` after `!empty($t) && is_array($t)`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function f($t): void {
-    if (!empty($t) && is_array($t)) {
-        $d = null;
-        foreach ($t as $i) {
-            if ($i) { $d = new DateTime(); break; }
-        }
-        if ($d) { $d->getTimestamp(); } // Cannot call method getTimestamp() on never
-    }
-}
-```
-
-`$d` is `DateTime|null` after the loop. Writing the two checks the other
-way round (`is_array($t) && !empty($t)`), or leaving out either the `if` in
-the loop or `!empty($t)`, gives the right answer. Seen in Magento's
-`Fedex/Model/Carrier.php` 1662.
+No outstanding items.
 
 ## Array types
 
