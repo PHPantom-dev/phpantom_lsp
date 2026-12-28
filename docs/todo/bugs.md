@@ -301,36 +301,3 @@ and `private_member_owner()` take the class around the closure instead,
 and only a receiver written `$this`, `self` or `static` is let through.
 What a call returns already uses the bound class
 (`find_closure_scope_types()`).
-
-### B1226. `array_map()` in a rebound closure reads `$this` as the class around it
-
-**Impact: Low · Complexity: Medium**
-
-```php
-class Item {}
-
-class Bound {
-    public function item(int $i): Item { return new Item(); }
-}
-
-class Host {
-    /** @param-closure-this Bound $callback */
-    public static function bind(callable $callback): void {}
-}
-
-class Other {}
-
-class Provider {
-    public function __call(string $name, array $args): Other { return new Other(); }
-
-    public function boot(): void {
-        Host::bind(function () {
-            $a = array_map([$this, 'item'], [1]);           // Other, should be Item
-            $b = array_map(fn ($i) => $this->item($i), [1]); // Other, should be Item
-        });
-    }
-}
-```
-
-The callback's `$this` is looked up on `Provider`, not on what the closure
-is bound to, when the elements `$a` and `$b` hold are read.

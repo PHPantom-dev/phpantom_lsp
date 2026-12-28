@@ -1394,3 +1394,131 @@ function probe(Maker $maker, bool $flag): void {
         ]
     );
 }
+
+const REBOUND_CLOSURE_CLASSES: &str = r#"<?php
+class Item {}
+class Other {}
+class Bound {
+    public Item $prop;
+    public function item(int $i): Item { return new Item(); }
+}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+class Provider {
+    public Other $prop;
+    public function __call(string $name, array $args): Other { return new Other(); }
+"#;
+
+/// A callback written in a closure that a call binds to another object reads
+/// that object as `$this`, not the class around the closure.
+#[test]
+fn array_map_callback_in_a_rebound_closure_reads_the_bound_this() {
+    let content = format!(
+        "{REBOUND_CLOSURE_CLASSES}{}",
+        r#"    public function boot(): void {
+        $outside = array_map(fn ($i) => $this->item($i), [1]);
+        Host::bind(function () {
+            $array = array_map([$this, 'item'], [1]);
+            $arrow = array_map(fn ($i) => $this->item($i), [1]);
+            $closure = array_map(function ($i) { return $this->item($i); }, [1]);
+            $firstClass = array_map($this->item(...), [1]);
+            $property = array_map(fn ($i) => $this->prop, [1]);
+            $self = array_map(fn ($i) => $this, [1]);
+            $nested = array_map(fn ($i) => array_map(fn ($j) => $this->item($j), [1]), [1]);
+            $element = $arrow[0];
+            $inline = array_map(fn ($i) => $this->item($i), [1])[0];
+        });
+    }
+}
+"#
+    );
+    assert_assigned_types(
+        &content,
+        &[
+            ("$outside", "array{Other}"),
+            ("$array", "array{Item}"),
+            ("$arrow", "array{Item}"),
+            ("$closure", "array{Item}"),
+            ("$firstClass", "array{Item}"),
+            ("$property", "array{Item}"),
+            ("$self", "array{Bound}"),
+            ("$nested", "array{array{Item}}"),
+            ("$element", "Item"),
+            ("$inline", "Item"),
+        ],
+    );
+}
+
+/// The same holds when a member is read off an element of the result.
+#[test]
+fn a_member_of_what_a_callback_in_a_rebound_closure_returns_is_checked_on_its_class() {
+    let php = format!(
+        "{REBOUND_CLOSURE_CLASSES}{}",
+        r#"    public function boot(): void {
+        Host::bind(function () {
+            $a = array_map([$this, 'item'], [1]);
+            $b = array_map(fn ($i) => $this->item($i), [1]);
+            $a[0]->first();
+            $b[0]->second();
+            foreach ($a as $x) { $x->third(); }
+            foreach ($b as $y) { $y->fourth(); }
+            foreach (array_map(fn ($i) => $this->item($i), [1]) as $z) { $z->fifth(); }
+            [$p] = $b;
+            $p->sixth();
+        });
+    }
+}
+"#
+    );
+    let diagnostics = collect_diagnostics_with(
+        &create_test_backend_with_full_stubs(),
+        &php,
+        Backend::collect_unknown_member_diagnostics,
+    );
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "Method Item::first() not found",
+            "Method Item::second() not found",
+            "Method Item::third() not found",
+            "Method Item::fourth() not found",
+            "Method Item::fifth() not found",
+            "Method Item::sixth() not found",
+        ]
+    );
+}
+
+/// An arrow function captures the variables around it, except those its own
+/// parameters hide.
+#[test]
+fn array_map_arrow_function_reads_the_variables_around_it() {
+    let content = r#"<?php
+class Item {}
+class Other { public ?Item $prop; }
+class Holder { public ?Other $prop; }
+/** @param list<Holder> $holders */
+function probe(Item $item, Other $holder, array $holders): void {
+    $captured = array_map(fn ($i) => $item, [1]);
+    $hidden = array_map(fn ($item) => $item, [1]);
+    if ($holder->prop !== null) {
+        $path = array_map(fn ($i) => $holder->prop, [1]);
+        $hiddenPath = array_map(fn ($holder) => $holder->prop, $holders);
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$captured", "array{Item}"),
+            ("$hidden", "array{1}"),
+            ("$path", "array{Item}"),
+            ("$hiddenPath", "list<?Other>"),
+        ],
+    );
+}

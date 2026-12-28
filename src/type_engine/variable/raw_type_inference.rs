@@ -1423,12 +1423,24 @@ fn infer_callback_return_type(
         })
         .collect();
 
-    let scope_resolver = move |var: &str| -> Vec<ResolvedType> {
-        seeded
-            .iter()
-            .find(|(name, _)| name == var)
-            .map(|(_, types)| types.clone())
-            .unwrap_or_default()
+    // The rest is captured from the scope around the callback, `$this`
+    // included: a closure around it may be bound to another object.  A
+    // parameter hides the outer variable of its name, and what a check
+    // proved about a path through that one.
+    let is_param_read = |key: &str| {
+        arrow.parameter_list.parameters.iter().any(|param| {
+            let name = bytes_to_str(param.variable.name);
+            key == name || condition_facts::key_reads_variable(key, name)
+        })
+    };
+    let scope_resolver = |var: &str| -> Vec<ResolvedType> {
+        if let Some((_, types)) = seeded.iter().find(|(name, _)| name == var) {
+            return types.clone();
+        }
+        if is_param_read(var) {
+            return Vec::new();
+        }
+        crate::type_engine::variable::rhs_resolution::resolve_var_types(var, ctx, ctx.cursor_offset)
     };
 
     // Create a synthetic context with the scope resolver.  A static arrow
