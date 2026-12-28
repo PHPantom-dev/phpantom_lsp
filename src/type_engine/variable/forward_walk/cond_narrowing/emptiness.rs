@@ -250,6 +250,7 @@ pub(super) fn apply_literal_identity_narrowing(
             write_offset_into_enclosing_shapes(&var_name, scope, ctx);
         } else if types.iter().any(|rt| admits(&rt.type_string)) {
             narrow_to_in_scope(&var_name, scope, literal.clone(), admits);
+            scope.prove_offset(&var_name);
             write_offset_into_enclosing_shapes(&var_name, scope, ctx);
         } else if types
             .iter()
@@ -273,7 +274,7 @@ pub(super) fn apply_literal_identity_narrowing(
         })
         .collect();
     if kept.is_empty() {
-        mark_exhausted(&var_name, scope);
+        mark_exhausted_unless_missing(&var_name, scope);
     } else {
         scope.set(&var_name, kept);
         write_offset_into_enclosing_shapes(&var_name, scope, ctx);

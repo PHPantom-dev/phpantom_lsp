@@ -298,7 +298,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
-- **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`.
+- **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it.
+- **A check on an array entry allows for a missing key.** Inside `if (empty($users[$id]))` on an `array<string, User>`, `$users` keeps its type instead of turning into `never`, the entry is `null`, and what the branch assigns is known after it. The same goes for `!$users[$id]`, `is_null()`, the `else` of a type check, and objects read like arrays, such as `ArrayObject`.
+- **`is_countable()` narrows.** An `iterable` or a `Traversable` that passes is accepted by `count()`, and one that fails is no array.
+- **A failed `static` assertion keeps the receiver's class.** When `$user->same($other)` carries `@phpstan-assert-if-true static $other` and returns false, `$other` may still be a `User`, since `$user` can be of a subclass. Only a final class is ruled out.
 - **Classes that share a short name are told apart when narrowing.** On an `App\Pen|Lib\Pen`, a failed `instanceof App\Pen` now leaves `Lib\Pen` instead of `never`.
 - **`gettype()` compared with the `gettype()` of a literal.** `gettype($x) === gettype(3)` narrows `$x` whichever side the variable is on.
 - **`array_filter()` drops classes its callable rejects.** Filtering an `array<Pen|Ink>` with a named callable that asserts `Pen` no longer keeps `Ink`.
@@ -557,6 +560,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Array shapes keep their key order after a branch.** A key that one branch of an `if` removed, such as one ruled out by `array_key_exists()`, stays where it was declared when the branches join instead of moving to the end of the shape.
 - **Reading an offset of a `non-empty-array` is `mixed`.** It used to have no type at all, so a check on the offset narrowed nothing.
 - **`unset()` of an integer key.** `unset($a[1])` removes that entry from an array shape, so `[1, 2, 3]` becomes `array{0: 1, 2: 3}`, and a list loses its list promise.
+- **`unset()` through an `ArrayAccess` object keeps the object.** After `unset($this->config[$a][$b])` on an `ArrayObject` property, the property is still an `ArrayObject` rather than an `array`, so calling its methods is no longer reported.
 - **`count()` of a fixed-size array.** `count()` and `sizeof()` of an array shape give its size, or the range its optional entries allow, also with a `COUNT_NORMAL` or `COUNT_RECURSIVE` mode when no entry can hold an array.
 - **`array_flip()` of an array shape keeps each key with its value.** Flipping `array{X: 'x', Y: 'y'}` gives `array{x: 'X', y: 'Y'}`, and a union of shapes flips each of them, so the result still fits an `array<string, string>` parameter.
 

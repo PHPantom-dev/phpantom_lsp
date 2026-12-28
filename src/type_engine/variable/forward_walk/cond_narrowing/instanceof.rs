@@ -45,7 +45,7 @@ pub(super) fn exclude_classes_in_scope(
     if !results.is_empty() {
         scope.set(var_name, results);
     } else if had_types && !native_survives_exclusion(var_name, classes, exact, var_ctx, scope) {
-        mark_exhausted(var_name, scope);
+        mark_exhausted_unless_missing(var_name, scope);
     }
 }
 
@@ -557,6 +557,7 @@ pub(super) fn commit_instanceof_narrowing(
         exact,
         conjoined,
     } = shape;
+    scope.prove_offset(var_name);
     if intersected {
         ResolvedType::tag_as_intersection(&mut narrowed);
     }

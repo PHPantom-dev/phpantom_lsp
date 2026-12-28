@@ -142,7 +142,7 @@ pub(super) fn apply_null_order_equality_narrowing<'b>(
     };
     if equal == (truthy != negated) {
         seed_synthetic_key_if_needed(&key, scope, ctx);
-        narrow_to_loosely_null_in_scope(&key, scope);
+        narrow_to_loosely_null_in_scope(&key, scope, ctx);
     } else {
         strip_null_from_subject(&key, scope, ctx);
     }
@@ -165,7 +165,7 @@ fn comparand_truthiness(
         if member.is_mixed() || member.is_subtype_of(&PhpType::string()) {
             return None;
         }
-        let member_truthiness = member.truthiness()?;
+        let member_truthiness = condition_facts::truthiness(member, ctx.file.class_loader)?;
         if truthiness.is_some_and(|t| t != member_truthiness) {
             return None;
         }
@@ -283,7 +283,7 @@ pub(super) fn apply_identity_comparand_narrowing<'b>(
             })
             .collect();
         if kept.is_empty() {
-            mark_exhausted(&key, scope);
+            mark_exhausted_unless_missing(&key, scope);
         } else {
             scope.set(&key, kept);
             write_offset_into_enclosing_shapes(&key, scope, ctx);

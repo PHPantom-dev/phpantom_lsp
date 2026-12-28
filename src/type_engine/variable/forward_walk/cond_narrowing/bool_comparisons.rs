@@ -99,7 +99,7 @@ fn truthy_beside_boolean<'b>(
     }
     let mut truthiness = None;
     for member in ResolvedType::types_joined(&resolved).union_members() {
-        let member_truthiness = member.truthiness()?;
+        let member_truthiness = condition_facts::truthiness(member, ctx.file.class_loader)?;
         if truthiness.is_some_and(|t| t != member_truthiness) {
             return None;
         }

@@ -227,6 +227,7 @@ impl ScopeState {
         if !self.native_bounds.is_empty() {
             self.native_bounds.remove(&key);
         }
+        self.prove_offset(var_name);
         self.closure_captures.remove(&key);
         self.forget_closure_literal(&key);
         self.unlink_object_aliases(var_name);

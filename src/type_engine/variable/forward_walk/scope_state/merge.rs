@@ -39,6 +39,7 @@ impl ScopeState {
             || self.locals.maybe_undefined() != other.locals.maybe_undefined()
             || self.unresolved != other.unresolved
             || self.native_bounds != other.native_bounds
+            || self.unproven_offsets != other.unproven_offsets
             || self.assertions != other.assertions
             || self.non_null_implications != other.non_null_implications
             || self.preg_outcomes != other.preg_outcomes
@@ -156,6 +157,7 @@ impl ScopeState {
             return;
         }
         self.join_native_bounds(other);
+        self.join_unproven_offsets(other);
         // Two paths that agree on everything join to what they already
         // say.  This is the common shape for a loop or `switch` exit
         // edge — the trailing `break;` of an arm leaves with exactly the
@@ -245,6 +247,26 @@ impl ScopeState {
         self.non_null_implications = implications;
         self.implied_narrowings = narrowings;
         self.ruled_out = exclusions;
+    }
+
+    /// Join the two paths' [`unproven_offsets`](Self::unproven_offsets): a
+    /// key either path has not shown is there may be missing past the join.
+    fn join_unproven_offsets(&mut self, other: &ScopeState) {
+        if other.unproven_offsets.is_empty() {
+            return;
+        }
+        let mut added: Vec<Atom> = Vec::new();
+        let _ = self
+            .unproven_offsets
+            .diff::<()>(&other.unproven_offsets, |key, mine, _| {
+                if mine.is_none() {
+                    added.push(*key);
+                }
+                ControlFlow::Continue(())
+            });
+        for key in added {
+            self.unproven_offsets.insert(key, ());
+        }
     }
 
     /// Join the two paths' [`native_bounds`](Self::native_bounds), before

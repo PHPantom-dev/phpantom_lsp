@@ -63,7 +63,9 @@ pub(crate) fn apply_type_guard_on_operands(
                 let effective_truthy = if negated { !truthy } else { truthy };
                 let splits_iterable = matches!(
                     kind,
-                    condition_facts::TypeGuardKind::Array | condition_facts::TypeGuardKind::Object
+                    condition_facts::TypeGuardKind::Array
+                        | condition_facts::TypeGuardKind::Object
+                        | condition_facts::TypeGuardKind::Countable
                 );
                 let mut results = splits_iterable
                     .then(|| {
@@ -85,6 +87,11 @@ pub(crate) fn apply_type_guard_on_operands(
                     }
                     continue;
                 }
+                let null_passes =
+                    effective_truthy == (kind == condition_facts::TypeGuardKind::Null);
+                if !null_passes {
+                    scope.prove_offset(var_name);
+                }
                 if effective_truthy {
                     condition_facts::apply_type_guard_inclusion(
                         kind,
@@ -99,7 +106,11 @@ pub(crate) fn apply_type_guard_on_operands(
                     );
                 }
                 if results.is_empty() {
-                    mark_exhausted(var_name, scope);
+                    if null_passes {
+                        mark_exhausted_unless_missing(var_name, scope);
+                    } else {
+                        mark_exhausted(var_name, scope);
+                    }
                 } else {
                     scope.set(var_name, results);
                 }
@@ -167,7 +178,7 @@ pub(crate) fn apply_gettype_comparand_narrowing(
     let loader = Some(ctx.file.class_loader);
     let mut narrowed: Vec<ResolvedType> = Vec::new();
     if held {
-        for kind in kinds {
+        for &kind in &kinds {
             let mut part = current.clone();
             condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
             ResolvedType::extend_unique(&mut narrowed, part);
@@ -177,7 +188,11 @@ pub(crate) fn apply_gettype_comparand_narrowing(
         condition_facts::apply_type_guard_exclusion(kinds[0], &mut narrowed, loader);
     }
     if narrowed.is_empty() {
-        mark_exhausted(&key, scope);
+        if held || kinds[0] == condition_facts::TypeGuardKind::Null {
+            mark_exhausted(&key, scope);
+        } else {
+            mark_exhausted_unless_missing(&key, scope);
+        }
     } else {
         scope.set(&key, narrowed);
     }

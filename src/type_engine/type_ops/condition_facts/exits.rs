@@ -337,7 +337,12 @@ pub(crate) fn condition_always_holds_at(
     let ctx = ctx.with_cursor_offset(condition.span().start.offset);
     let resolved =
         crate::type_engine::variable::rhs_resolution::resolve_rhs_expression(condition, &ctx);
-    !resolved.is_empty() && ResolvedType::types_joined(&resolved).falsy_type().is_none()
+    !resolved.is_empty()
+        && super::falsy_part(
+            &ResolvedType::types_joined(&resolved),
+            ctx.file.class_loader,
+        )
+        .is_none()
 }
 
 /// Whether some `case` of a `switch` matches every value its subject can

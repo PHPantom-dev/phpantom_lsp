@@ -15,14 +15,127 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
     // An offset that holds nothing leaves nothing for the array it was read
     // from either: `!array_key_exists('inner', $arr['key'])` on a required
     // `inner` rules out every value of `$arr`, not only of `$arr['key']`.
+    // An array that may lack the key is not contradicted, so it and
+    // whatever it was read from keep what they hold.
     let mut key = var_name;
-    while let Some((base, _)) = condition_facts::split_trailing_bracket(key) {
+    while let Some((base, offset)) = condition_facts::split_trailing_bracket(key) {
+        if !container_type(base, scope).is_some_and(|ty| requires_offset(&ty, offset)) {
+            break;
+        }
         if scope.contains(base) {
             scope.set(base, vec![ResolvedType::from_type_string(PhpType::never())]);
         }
         key = base;
     }
     scope.unreachable = true;
+}
+
+/// [`mark_exhausted`] for a check that a `null` passes.
+///
+/// The types an array declares say what its entries hold, not which keys it
+/// has, and reading a missing key gives `null`.  So a check that rules out
+/// every value an entry could hold (`!$users[$id]` on an
+/// `array<string, User>`) is one a missing key still passes, and the entry
+/// is `null` there rather than the path being dead.
+///
+/// Where one of the arrays says nothing about the entry at all
+/// (`array{name: ''}|array`), a read answers with what the others say, and
+/// ruling that out leaves the entry unknown rather than missing.
+///
+/// Returns whether the entry was one that may be missing.
+pub(crate) fn mark_exhausted_unless_missing(var_name: &str, scope: &mut ScopeState) -> bool {
+    let missing = offset_may_be_missing(var_name, scope);
+    if missing {
+        let left = if entry_may_be_undescribed(var_name, scope) {
+            PhpType::mixed()
+        } else {
+            PhpType::null()
+        };
+        scope.set(var_name, vec![ResolvedType::from_type_string(left)]);
+    } else {
+        mark_exhausted(var_name, scope);
+    }
+    missing
+}
+
+/// Whether `key` is an array offset that some array it is read through may
+/// lack: nothing has shown the key is there, and the array's type does not
+/// require it.
+pub(super) fn offset_may_be_missing(key: &str, scope: &ScopeState) -> bool {
+    let mut element = key;
+    while let Some((base, offset)) = condition_facts::split_trailing_bracket(element) {
+        // An element the scope holds that a check or a write proved is
+        // there was read from arrays that are there too.
+        let element_key = atom(element);
+        if scope.locals.contains_key(&element_key)
+            && !scope.unproven_offsets.contains_key(&element_key)
+        {
+            return false;
+        }
+        if !container_type(base, scope).is_some_and(|ty| requires_offset(&ty, offset)) {
+            return true;
+        }
+        element = base;
+    }
+    false
+}
+
+/// Whether some array the offset `key` is read from may hold the entry
+/// without saying anything about what it is, by not listing it or by
+/// listing it as `mixed`.
+fn entry_may_be_undescribed(key: &str, scope: &ScopeState) -> bool {
+    let Some((base, offset)) = condition_facts::split_trailing_bracket(key) else {
+        return false;
+    };
+    let Some(container) = container_type(base, scope) else {
+        return false;
+    };
+    container.union_members().into_iter().any(|member| {
+        if let Some(shape) = member.shape_parts() {
+            let listed = literal_offset(offset).and_then(|name| shape_entry_at(member, name));
+            return match listed {
+                Some(entry) => entry.value_type.is_mixed(),
+                None => shape.tail.is_some_and(|(_, value)| value.is_mixed()),
+            };
+        }
+        member.is_array_like()
+            && member
+                .iterable_element_type()
+                .is_none_or(|value| value.is_mixed())
+    })
+}
+
+/// What the array at `key` holds: its own scope entry, or the entry the
+/// shape around it declares.
+fn container_type(key: &str, scope: &ScopeState) -> Option<PhpType> {
+    let types = scope.get(key);
+    if !types.is_empty() {
+        return Some(ResolvedType::types_joined(types));
+    }
+    let (base, offset) = condition_facts::split_trailing_bracket(key)?;
+    let name = literal_offset(offset)?;
+    let entries: Vec<PhpType> = container_type(base, scope)?
+        .union_members()
+        .into_iter()
+        .map(|shape| shape_entry_at(shape, name).map(|entry| entry.value_type.clone()))
+        .collect::<Option<_>>()?;
+    Some(PhpType::union(entries))
+}
+
+/// Whether every array `ty` describes has the key a subject key spells as
+/// `offset`.
+fn requires_offset(ty: &PhpType, offset: &str) -> bool {
+    literal_offset(offset).is_some_and(|name| {
+        ty.union_members()
+            .into_iter()
+            .all(|shape| shape_entry_at(shape, name).is_some_and(|entry| !entry.optional))
+    })
+}
+
+/// The key a subject key's bracket segment names, when it is written out
+/// rather than read from an expression.
+fn literal_offset(offset: &str) -> Option<&str> {
+    offset.strip_prefix('"')?.strip_suffix('"')
 }
 
 /// Rewrite every type a variable could hold with `refine`, dropping the
@@ -37,7 +150,9 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
 /// Returns whether anything survived. A variable with no recorded type is
 /// left alone and reports `true`: nothing was ruled out, there was just
 /// nothing to rule out. A variable `refine` emptied is
-/// [exhausted](mark_exhausted).
+/// [exhausted](mark_exhausted), unless it is an array entry that may be
+/// missing and `refine` keeps the `null` such an entry reads as, or one
+/// that not every array it is read from describes.
 pub(super) fn refine_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
@@ -61,10 +176,20 @@ pub(super) fn refine_in_scope(
         })
         .collect();
     if refined.is_empty() {
+        if refine(ResolvedType::from_type_string(PhpType::null())).is_some()
+            || entry_may_be_undescribed(var_name, scope)
+        {
+            return mark_exhausted_unless_missing(var_name, scope);
+        }
         mark_exhausted(var_name, scope);
         return false;
     }
     scope.set(var_name, refined);
+    if !scope.unproven_offsets.is_empty()
+        && refine(ResolvedType::from_type_string(PhpType::null())).is_none()
+    {
+        scope.prove_offset(var_name);
+    }
     true
 }
 
@@ -281,7 +406,11 @@ pub(crate) fn narrow_to_false_in_scope(var_name: &str, scope: &mut ScopeState) {
 ///
 /// A variable nothing falsy could have been is exhausted: the branch is
 /// dead.
-pub(crate) fn narrow_to_falsy_in_scope(var_name: &str, scope: &mut ScopeState) {
+pub(crate) fn narrow_to_falsy_in_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     // An untyped subject could have held anything, so what fails is any
     // falsy value, the mirror of [`strip_falsy_from_scope`].
     if scope.get(var_name).is_empty() {
@@ -292,7 +421,9 @@ pub(crate) fn narrow_to_falsy_in_scope(var_name: &str, scope: &mut ScopeState) {
         }
         return;
     }
-    narrow_to_falsy_part_in_scope(var_name, scope, PhpType::falsy_type);
+    narrow_to_falsy_part_in_scope(var_name, scope, |ty| {
+        condition_facts::falsy_part(ty, ctx.file.class_loader)
+    });
 }
 
 /// Whether `var_name` is a subject the scope tracks without knowing its
@@ -351,8 +482,14 @@ pub(crate) fn subtract_from_mixed_in_scope(
 ///
 /// PHP compares `null` against a string as `''`, so `'0'` is the one falsy
 /// value that is not loosely equal to `null`; everything else falsy is.
-pub(crate) fn narrow_to_loosely_null_in_scope(var_name: &str, scope: &mut ScopeState) {
-    narrow_to_falsy_part_in_scope(var_name, scope, loosely_null_part);
+pub(crate) fn narrow_to_loosely_null_in_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    narrow_to_falsy_part_in_scope(var_name, scope, |ty| {
+        loosely_null_part(ty, ctx.file.class_loader)
+    });
 }
 
 /// Keep only what a variable could hold and still compare `!= null`.
@@ -360,8 +497,12 @@ pub(crate) fn narrow_to_loosely_null_in_scope(var_name: &str, scope: &mut ScopeS
 /// PHP holds `null` equal to `false`, `0`, `0.0`, `''` and `[]` as well as
 /// to itself, so all of them go; `'0'` stays, since `null` compares with a
 /// string as `''`.
-pub(crate) fn strip_loosely_null_from_scope(var_name: &str, scope: &mut ScopeState) {
-    if let Some(null_like) = loosely_null_part(&PhpType::mixed())
+pub(crate) fn strip_loosely_null_from_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if let Some(null_like) = loosely_null_part(&PhpType::mixed(), ctx.file.class_loader)
         && subtract_from_mixed_in_scope(var_name, &null_like, scope)
     {
         return;
@@ -384,7 +525,7 @@ pub(crate) fn strip_loosely_null_from_subject(
     ctx: &ForwardWalkCtx<'_>,
 ) {
     seed_synthetic_key_if_needed(var_name, scope, ctx);
-    strip_loosely_null_from_scope(var_name, scope);
+    strip_loosely_null_from_scope(var_name, scope, ctx);
     write_offset_into_enclosing_shapes(var_name, scope, ctx);
 }
 

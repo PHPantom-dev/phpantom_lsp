@@ -1125,3 +1125,56 @@ pub(in crate::type_engine) fn class_first_intersection(
         };
     PhpType::intersection(vec![first, second])
 }
+
+/// The one built-in class whose objects can be falsy that a project can
+/// extend: `GMP` and `BcMath\Number` are final.
+const FALSY_OBJECT_FQN: &str = "SimpleXMLElement";
+
+/// [`PhpType::truthiness`] of one member, told apart by the class hierarchy
+/// where the class name alone does not decide it: an element of a class
+/// extending `SimpleXMLElement` is falsy when it is empty.
+pub(in crate::type_engine) fn truthiness(
+    member: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<bool> {
+    let truthiness = member.truthiness();
+    (truthiness != Some(true) || !extends_falsy_object(member, class_loader))
+        .then_some(truthiness)
+        .flatten()
+}
+
+/// [`PhpType::falsy_type`], keeping the classes [`truthiness`] knows can be
+/// falsy.
+pub(in crate::type_engine) fn falsy_part(
+    ty: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let mut kept: Vec<PhpType> = ty
+        .union_members()
+        .into_iter()
+        .flat_map(|member| match member.kind() {
+            TypeKind::Nullable(inner) => inner.union_members(),
+            _ => vec![member],
+        })
+        .filter(|member| extends_falsy_object(member, class_loader))
+        .cloned()
+        .collect();
+    let falsy = ty.falsy_type();
+    if kept.is_empty() {
+        return falsy;
+    }
+    kept.extend(falsy);
+    Some(PhpType::union(kept))
+}
+
+/// Whether `ty` names a class below [`FALSY_OBJECT_FQN`].
+fn extends_falsy_object(ty: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    let name = match ty.kind() {
+        TypeKind::Named(name) => name,
+        TypeKind::Generic(generic) => &generic.name,
+        _ => return false,
+    };
+    !crate::php_type::is_keyword_type(name)
+        && ty.truthiness() == Some(true)
+        && crate::class_lookup::is_subtype_of_names(name, FALSY_OBJECT_FQN, class_loader)
+}

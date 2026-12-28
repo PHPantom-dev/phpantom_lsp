@@ -15,6 +15,7 @@ use crate::virtual_members::ResolvedClassCache;
 
 use super::arithmetic::OverloadedNumber;
 use super::scalar_fold;
+use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::type_ops::int_interval::{self, IntInterval};
 
 /// The type a unary prefix expression produces, for the operators whose
@@ -208,7 +209,7 @@ pub(crate) fn cast_result_type(
         CastKind::Int => int_cast_type(&operand),
         CastKind::Float => float_cast_type(&operand),
         CastKind::String => string_cast_type(&operand, class_loader, cache),
-        CastKind::Bool => bool_cast_type(&operand),
+        CastKind::Bool => bool_cast_type(&operand, class_loader),
         CastKind::Array => array_cast_type(operand, class_loader, cache),
         CastKind::Object => {
             object_cast_type((!operand.is_empty()).then(|| ResolvedType::types_joined(&operand)))
@@ -306,13 +307,13 @@ fn float_cast_type(operand: &[ResolvedType]) -> PhpType {
 
 /// The type `(bool)` gives an operand of the resolved type: `true` or
 /// `false` for each member whose truthiness is known, else `bool`.
-fn bool_cast_type(operand: &[ResolvedType]) -> PhpType {
+fn bool_cast_type(operand: &[ResolvedType], class_loader: &ResolvedClassLoader<'_>) -> PhpType {
     if operand.is_empty() {
         return PhpType::bool();
     }
     let mut cast: Vec<PhpType> = Vec::new();
     for member in operand_members(operand) {
-        match member.truthiness() {
+        match condition_facts::truthiness(&member, class_loader) {
             Some(true) => cast.push(PhpType::true_()),
             Some(false) => cast.push(PhpType::false_()),
             None => return PhpType::bool(),

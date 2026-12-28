@@ -31,6 +31,21 @@ fn hover_marked(backend: &Backend, uri: &str, content: &str) -> String {
     hover_text(&hover_at(backend, uri, content, line, column).expect("expected hover")).to_string()
 }
 
+/// The whole hover on the assignment to `var`, which shows each class of a
+/// union in a block of its own.
+fn hover_assignment(backend: &Backend, content: &str, var: &str) -> String {
+    let needle = format!("{var} = ");
+    let (line, text) = content
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.trim_start().starts_with(&needle))
+        .expect("the fixture should assign the variable");
+    let column = (text.len() - text.trim_start().len()) as u32 + 1;
+    let uri = "file:///hover_assignment.php";
+    hover_text(&hover_at(backend, uri, content, line as u32, column).expect("expected hover"))
+        .to_string()
+}
+
 const SCAFFOLD: &str = r#"
 class Configuration {}
 class Node {}
@@ -5465,4 +5480,401 @@ function g(array $map): void {
     let backend = create_test_backend();
     let errors = argument_type_errors(&backend, "file:///array_key_string.php", php);
     assert!(errors.is_empty(), "expected no mismatch, got: {errors:?}");
+}
+
+// ─── An array entry that may be missing ─────────────────────────────────────
+
+/// A check that rules out every value an entry could hold still passes for
+/// a key the array does not have, which reads as `null`. The array keeps
+/// its type and the branch runs.
+#[test]
+fn a_check_no_entry_passes_leaves_the_array_and_the_branch() {
+    for (name, condition) in [
+        ("empty", "empty($users[$k])"),
+        ("not", "!$users[$k]"),
+        ("loose_null", "$users[$k] == null"),
+        ("is_null", "is_null($users[$k])"),
+        ("not_instanceof", "!($users[$k] instanceof User)"),
+        ("not_object", "!is_object($users[$k])"),
+        ("literal_key", "!$users['a']"),
+        ("gettype", "gettype($users[$k]) === 'NULL'"),
+    ] {
+        let content = format!(
+            r#"<?php
+class User {{}}
+/** @param array<string, User> $users */
+function f(array $users, string $k): void {{
+    if ({condition}) {{
+        $inside = $users;
+        $y = 1;
+    }} else {{
+        $y = 'hit';
+    }}
+    $after = $y;
+    $whole = $users;
+}}
+"#
+        );
+        let backend = create_test_backend();
+        let uri = format!("file:///missing_entry_{name}.php");
+        let types =
+            ["$inside", "$after", "$whole"].map(|v| assigned_type(&backend, &uri, &content, v));
+        assert_eq!(types[0], "array<string, User>", "{condition}");
+        assert!(
+            types[1].contains('1') && types[1].contains("'hit'"),
+            "{condition}: {}",
+            types[1]
+        );
+        assert!(!types[2].contains("never"), "{condition}: {}", types[2]);
+    }
+}
+
+/// The same through the `else` of a truthy check, a nested offset, a list,
+/// and an object read like an array.
+#[test]
+fn a_check_no_entry_passes_leaves_every_kind_of_container() {
+    let content = r#"<?php
+class User {}
+/**
+ * @param array<string, array<string, User>> $nested
+ * @param list<User> $list
+ * @param array{a?: User} $optional
+ * @param ArrayObject<string, User> $object
+ * @param array<string, array{u: User}> $rows
+ */
+function f(array $nested, array $list, array $optional, ArrayObject $object, array $rows, string $k): void {
+    if ($nested[$k]['x']) {} else {
+        $inNested = $nested;
+        $entry = $nested[$k]['x'];
+    }
+    if (!$list[0]) {
+        $inList = $list;
+    }
+    if (!$optional['a']) {
+        $inOptional = $optional;
+    }
+    if ($object[$k] === false) {
+        $inObject = $object;
+    }
+    if (!$object[$k]) {
+        $inFalsyObject = $object;
+    }
+    if (!$rows[$k]['u']) {
+        $inRows = $rows;
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$inNested", "array<string, array<string, User>>"),
+            ("$entry", "null"),
+            ("$inList", "list<User>"),
+            ("$inOptional", "array{a?: User}"),
+            ("$inObject", "ArrayObject<string, User>"),
+            ("$inFalsyObject", "ArrayObject<string, User>"),
+            ("$inRows", "array<string, array{u: User}>"),
+        ],
+    );
+}
+
+/// A key the shape requires is there, so a check none of its values passes
+/// rules out the whole array.
+#[test]
+fn a_check_a_required_entry_cannot_pass_rules_out_the_array() {
+    let content = r#"<?php
+class User {}
+/** @param array{a: User} $row */
+function f(array $row): void {
+    if (!$row['a']) {
+        $inside = $row;
+        $y = 1;
+    } else {
+        $y = 'hit';
+    }
+    $after = $y;
+}
+"#;
+    assert_assigned_types(content, &[("$inside", "never"), ("$after", "'hit'")]);
+}
+
+// ─── is_countable() ─────────────────────────────────────────────────────────
+
+#[test]
+fn is_countable_keeps_arrays_and_countable_objects() {
+    let content = r#"<?php
+class Plain {}
+final class Sealed {}
+final class Counted implements Countable { public function count(): int { return 0; } }
+function f(iterable $it, Traversable $t, mixed $m, Plain|Counted|int $u, Sealed|array $s, ?array $n, object $o): void {
+    if (is_countable($it)) {
+        $itIn = $it;
+    } else {
+        $itOut = $it;
+    }
+    if (is_countable($t)) {
+        $tIn = $t;
+    } else {
+        $tOut = $t;
+    }
+    if (is_countable($m)) {
+        $mIn = $m;
+    }
+    if (is_countable($u)) {
+        $uIn = $u;
+    } else {
+        $uOut = $u;
+    }
+    if (is_countable($s)) {
+        $sIn = $s;
+    } else {
+        $sOut = $s;
+    }
+    if (is_countable($n)) {
+        $nIn = $n;
+    } else {
+        $nOut = $n;
+    }
+    if (is_countable($o)) {
+        $oIn = $o;
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$itIn", "array|(Traversable&Countable)"),
+            ("$itOut", "Traversable"),
+            ("$tIn", "Traversable&Countable"),
+            ("$tOut", "Traversable"),
+            ("$mIn", "array|Countable"),
+            ("$uOut", "Plain|int"),
+            ("$sIn", "array"),
+            ("$sOut", "Sealed"),
+            ("$nIn", "array"),
+            ("$nOut", "null"),
+            ("$oIn", "object&Countable"),
+        ],
+    );
+    let hover = hover_assignment(&create_test_backend_with_full_stubs(), content, "$uIn");
+    assert!(
+        hover.contains("Plain&Countable") && hover.contains("Counted"),
+        "both can be countable: {hover}"
+    );
+}
+
+#[test]
+fn count_accepts_what_is_countable_let_through() {
+    let php = r#"<?php
+function size(iterable $it): int { return is_countable($it) ? count($it) : 0; }
+function walked(Traversable $t): int { return is_countable($t) ? count($t) : 0; }
+function unchecked(Traversable $t): int { return count($t); }
+"#;
+    let backend = create_test_backend_with_full_stubs();
+    let errors = argument_type_errors(&backend, "file:///is_countable.php", php);
+    assert_eq!(errors.len(), 1, "only the unchecked call, got: {errors:?}");
+}
+
+// ─── `static` in an assertion that failed ───────────────────────────────────
+
+/// The receiver may be of a subclass, so an object that is not a `static`
+/// may still be of the class the receiver's type names. A class written by
+/// name, or a final one, is exact.
+#[test]
+fn a_failed_static_assertion_rules_out_only_an_exact_class() {
+    let content = r#"<?php
+class User {
+    /** @phpstan-assert-if-true static $x */
+    public function same(object $x): bool { return $x instanceof static; }
+    /** @phpstan-assert-if-true static $x */
+    public static function is(object $x): bool { return $x instanceof static; }
+    /** @phpstan-assert !static $x */
+    public function differ(object $x): void {}
+    public static function inner(User|Other $o): void {
+        if (!static::is($o)) {
+        $forwarded = $o;
+    }
+    }
+}
+final class Admin extends User {}
+final class Other {}
+function f(User $u, Admin $a, User|Other $o, Admin|Other $p, User|Other $q): void {
+    if (!$u->same($o)) {
+        $open = $o;
+    }
+    if (!$a->same($p)) {
+        $final = $p;
+    }
+    if (!User::is($o)) {
+        $named = $o;
+    }
+    $u->differ($q);
+    $asserted = $q;
+}
+"#;
+    assert_assigned_types(content, &[("$final", "Other"), ("$named", "Other")]);
+    let backend = create_test_backend_with_full_stubs();
+    for var in ["$open", "$forwarded", "$asserted"] {
+        let hover = hover_assignment(&backend, content, var);
+        assert!(
+            hover.contains("User") && hover.contains("Other"),
+            "{var} should keep both classes: {hover}"
+        );
+    }
+}
+
+/// A key an earlier check showed is there is not missing, so a check none
+/// of its values passes is one the path cannot get past.
+#[test]
+fn a_proven_entry_that_no_value_passes_ends_the_path() {
+    let content = r#"<?php
+class User {}
+/** @param array<string, User> $users */
+function f(array $users, string $k): void {
+    $y = 'start';
+    if (isset($users[$k])) {
+        if (!$users[$k]) {
+            $y = 'dead';
+        }
+        $proven = $y;
+    }
+    if (is_object($users[$k])) {
+    } elseif ($users[$k] instanceof User) {
+    } else {
+        $y = 'missing';
+    }
+    $chain = $y;
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[("$proven", "'start'"), ("$chain", "'start'|'missing'")],
+    );
+}
+
+/// Where one branch wrote the key and the other knows nothing about it,
+/// ruling out what was written leaves an unknown entry, not a missing one.
+#[test]
+fn an_entry_only_one_branch_describes_is_unknown_once_that_is_ruled_out() {
+    let content = r#"<?php
+function f(array $q, array $r, array $l, bool $b, string $k): void {
+    if ($b) {
+        $q['name'] = '';
+        $r['name'] = '';
+    } else {
+        $q['other'] = 1;
+    }
+    if ('' !== $q['name']) {
+        $compared = $q['name'];
+    }
+    $y = 'start';
+    if ($r['name']) {
+        $y = 'truthy';
+    }
+    $reached = $y;
+    $l['id'] = 1;
+    foreach ($r as $_) {
+        if (empty($l[$k])) {
+            continue;
+        }
+        if ($b) {
+            $l['name'] = $l[$k];
+        } else {
+            $l['path'] = $l[$k];
+            $l['name'] = '';
+        }
+        break;
+    }
+    if ('' !== $l['name']) {
+        $listed = $l['name'];
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$compared", "mixed"),
+            ("$reached", "'start'|'truthy'"),
+            ("$listed", "mixed"),
+        ],
+    );
+}
+
+/// Removing an entry below an `ArrayAccess` object goes through the object,
+/// which is still what the variable or property holds.
+#[test]
+fn unset_below_an_array_access_object_keeps_the_object() {
+    let content = r#"<?php
+class Storage {
+    /** @var \ArrayObject */
+    protected $config;
+    public function delete(string $c, string $n): void {
+        if (isset($this->config[$c][$n])) {
+            unset($this->config[$c][$n]);
+            $property = $this->config;
+            if (empty($this->config[$c])) {
+                $emptied = $this->config;
+            }
+        }
+    }
+}
+/** @param array{store: ArrayObject} $row */
+function f(ArrayObject $o, array $row): void {
+    unset($o['a']['b']);
+    $variable = $o;
+    unset($row['store']['a']['b']);
+    $nested = $row['store'];
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$property", "ArrayObject"),
+            ("$emptied", "ArrayObject"),
+            ("$variable", "ArrayObject"),
+            ("$nested", "ArrayObject"),
+        ],
+    );
+}
+
+// ─── A subclass of SimpleXMLElement can be falsy ────────────────────────────
+
+#[test]
+fn a_subclass_of_simple_xml_element_can_be_falsy() {
+    let content = r#"<?php
+class Feed extends SimpleXMLElement {}
+class News extends Feed {}
+class User {}
+function f(Feed $feed, ?News $news, User|Feed $either, User $user, Feed $loose, Feed $null): void {
+    $cast = (bool) $feed;
+    $userCast = (bool) $user;
+    if (!$feed) {
+        $falsy = $feed;
+    }
+    if (empty($news)) {
+        $nullable = $news;
+    }
+    if (!$either) {
+        $kept = $either;
+    }
+    if ($loose == false) {
+        $looseIn = $loose;
+    }
+    if ($null == null) {
+        $nullIn = $null;
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$cast", "bool"),
+            ("$userCast", "true"),
+            ("$falsy", "Feed"),
+            ("$nullable", "News|null"),
+            ("$kept", "Feed"),
+            ("$looseIn", "Feed"),
+            ("$nullIn", "Feed"),
+        ],
+    );
 }

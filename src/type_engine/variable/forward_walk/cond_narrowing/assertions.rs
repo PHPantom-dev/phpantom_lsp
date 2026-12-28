@@ -769,7 +769,7 @@ fn values_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
 }
 
 /// The entry the shape `ty` holds under the runtime key `key`.
-fn shape_entry_at<'t>(ty: &'t PhpType, key: &str) -> Option<&'t ShapeEntry> {
+pub(super) fn shape_entry_at<'t>(ty: &'t PhpType, key: &str) -> Option<&'t ShapeEntry> {
     // The entries an unsealed shape lists are as much its own as a sealed
     // shape's are.
     let entries = ty.shape_parts()?.entries;
@@ -921,9 +921,15 @@ pub(super) fn apply_assertion_to_key(
         ctx,
         scope_resolver,
     );
+    let null_passes = should_exclude != asserted_type.accepts_null();
+    if !null_passes {
+        scope.prove_offset(target);
+    }
     if !results.is_empty() {
         scope.set(target, results);
         write_offset_into_enclosing_shapes(target, scope, ctx);
+    } else if exhaustible && should_exclude && null_passes {
+        mark_exhausted_unless_missing(target, scope);
     } else if exhaustible {
         mark_exhausted(target, scope);
     }

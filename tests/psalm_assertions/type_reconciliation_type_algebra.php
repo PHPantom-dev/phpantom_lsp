@@ -2144,7 +2144,9 @@ namespace PsalmTest_type_reconciliation_type_algebra_108 {
         }
         $item = $t[$i];
 
-        assertType('list{"", int}', $item);
+        // Psalm takes `$t[$i]` to be there. Where it is not, `$t[$i][0]` is
+        // `null`, the check holds, and the write runs.
+        assertType('array{""|"g", int}', $item);
     }
 
 }

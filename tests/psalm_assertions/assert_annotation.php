@@ -1562,7 +1562,7 @@ namespace PsalmTest_assert_annotation_44 {
         if ($u->same($o)) {
             assertType('User&static', $o); // SKIP: PHPantom gives `User`
         } else {
-            assertType('Other|User', $o); // SKIP: PHPantom gives `Other`
+            assertType('Other|User', $o);
         }
     }
 

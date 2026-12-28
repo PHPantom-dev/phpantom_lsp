@@ -92,7 +92,9 @@ fn narrow_key_existence(
     // Seed the element key after the shape is refined, so an offset
     // read consulting it sees the present-key type rather than the
     // optional one it would have resolved a moment earlier.
-    seed_synthetic_key_if_needed(&format!("{base_key}[\"{key_name}\"]"), scope, ctx);
+    let element_key = format!("{base_key}[\"{key_name}\"]");
+    seed_synthetic_key_if_needed(&element_key, scope, ctx);
+    scope.prove_offset(&element_key);
     // An array read from another array's entry (`$a['sub']`) proves that
     // entry is there and holds what the check left of it.
     write_offset_into_enclosing_shapes(base_key, scope, ctx);
@@ -117,6 +119,7 @@ pub(super) fn record_proven_offset(
     }
     if let Some(element_key) = array_write_synthetic_key(base_key, &[unwrap_parens(key_expr)]) {
         seed_synthetic_key_if_needed(&element_key, scope, ctx);
+        scope.prove_offset(&element_key);
     }
 }
 
@@ -188,7 +191,11 @@ pub(crate) fn apply_in_array_narrowing<'b>(
                     })
                     .collect();
                 if had_types && results.is_empty() {
-                    mark_exhausted(var_name, scope);
+                    if held.iter().any(PhpType::is_null) {
+                        mark_exhausted(var_name, scope);
+                    } else {
+                        mark_exhausted_unless_missing(var_name, scope);
+                    }
                     continue;
                 }
             } else {

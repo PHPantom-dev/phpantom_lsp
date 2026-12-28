@@ -372,6 +372,15 @@ pub(crate) struct ScopeState {
     /// the declaration any more certain.
     pub native_bounds: AtomTrie<PhpType>,
 
+    /// The array offsets in [`Self::locals`] that hold what the array
+    /// declares for its entries while nothing has shown the key is there.
+    ///
+    /// Reading a missing key gives `null`, which no declared entry type
+    /// mentions, so a check `null` passes does not contradict such an
+    /// offset however little its type leaves.  A check `null` cannot pass
+    /// proves the key ([`Self::prove_offset`]), and so does a write to it.
+    pub unproven_offsets: AtomTrie<()>,
+
     /// Variable name → what invoking the closure literal it was last
     /// assigned does to its captures, precomputed at the assignment so a
     /// later call through the variable can apply it without the closure's
@@ -467,6 +476,7 @@ impl ScopeState {
             unresolved: AtomTrie::default(),
             ruled_out: ProofMap::default(),
             native_bounds: AtomTrie::default(),
+            unproven_offsets: AtomTrie::default(),
             closure_captures: AtomTrie::default(),
             closure_literals: AtomMap::default(),
             key_facts: None,
@@ -694,6 +704,20 @@ impl ScopeState {
     /// that PHP guarantees no more about it than `native`.
     pub fn set_native_bound(&mut self, var_name: &str, native: PhpType) {
         self.native_bounds.insert(atom(var_name), native);
+    }
+
+    /// Record that `key` is an array offset nothing has shown is there; see
+    /// [`Self::unproven_offsets`].
+    pub fn note_unproven_offset(&mut self, key: &str) {
+        self.unproven_offsets.insert(atom(key), ());
+    }
+
+    /// Record that a check `null` cannot pass held for `key`, so an offset
+    /// it names is there.
+    pub fn prove_offset(&mut self, key: &str) {
+        if !self.unproven_offsets.is_empty() {
+            self.unproven_offsets.remove(&atom(key));
+        }
     }
 
     /// Give `var_name` the types a docblock declares for it that PHP does

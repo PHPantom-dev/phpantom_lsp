@@ -207,6 +207,15 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     continue;
                 }
                 let should_exclude = assertion.negated ^ !applies_positively;
+                if should_exclude
+                    && assertion.asserted_type.contains_late_bound()
+                    && !condition_facts::static_call_names_called_class(
+                        static_call.class,
+                        &class_info,
+                    )
+                {
+                    continue;
+                }
                 let asserted_type = condition_facts::bind_call_templates(
                     &assertion.asserted_type,
                     method.template_params(),
@@ -408,6 +417,14 @@ fn collect_receiver_member_assertions(
                 continue;
             }
             let should_exclude = assertion.negated ^ !applies_positively;
+            // `static` is the class of the receiver, which may be below the
+            // one its type names, so failing the check rules nothing out.
+            if should_exclude
+                && assertion.asserted_type.contains_late_bound()
+                && !receiver.is_final_for_types()
+            {
+                continue;
+            }
             let asserted_type = match (&method, &member) {
                 (Some(method), ReceiverMember::Method { argument_list, .. }) => {
                     condition_facts::bind_call_templates(

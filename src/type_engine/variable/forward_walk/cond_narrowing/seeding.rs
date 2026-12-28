@@ -293,6 +293,9 @@ fn seed_synthetic_key(
         return;
     }
     let types = resolve_synthetic_key_type(key, scope, ctx);
+    if !types.is_empty() && condition_facts::split_trailing_bracket(key).is_some() {
+        scope.note_unproven_offset(key);
+    }
     scope.set(key, types);
 }
 
@@ -627,11 +630,45 @@ fn seed_call_subject(expr: &Expression<'_>, scope: &mut ScopeState, ctx: &Forwar
     // expression locates: an unqualified name may be the namespace's.
     let is_constant = matches!(unwrap_parens(expr), Expression::ConstantAccess(_));
     if seeds_from_expression(&key) || is_constant {
-        let types = super::assignment::resolve_rhs_with_receivers_set(expr, scope, ctx);
+        let mut types = super::assignment::resolve_rhs_with_receivers_set(expr, scope, ctx);
+        if let Some(offset) = type_check_of_missing_offset(expr, scope) {
+            let mut missing = scope.clone();
+            missing.set(
+                &offset,
+                vec![ResolvedType::from_type_string(PhpType::null())],
+            );
+            ResolvedType::extend_unique(
+                &mut types,
+                super::assignment::resolve_rhs_with_receivers_set(expr, &missing, ctx),
+            );
+        }
         scope.set(&key, types);
     } else if condition_facts::is_call_key(&key) {
         seed_synthetic_key(&key, Some(expr), true, scope, ctx);
     }
+}
+
+/// The array offset `expr` asks the type of (`is_null($a[$k])`,
+/// `gettype($a[$k])`), when the array may lack it.
+///
+/// The answer such a call gives for the declared entry type leaves out the
+/// one it gives for a missing key, which reads as `null`.
+fn type_check_of_missing_offset(expr: &Expression<'_>, scope: &ScopeState) -> Option<String> {
+    let Expression::Call(Call::Function(call)) = unwrap_parens(expr) else {
+        return None;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return None;
+    };
+    let name = crate::util::strip_fqn_prefix(bytes_to_str(ident.value()));
+    if condition_facts::type_guard_kind_from_name(name).is_none()
+        && !name.eq_ignore_ascii_case("gettype")
+    {
+        return None;
+    }
+    let argument = call.argument_list.arguments.first()?;
+    let offset = condition_facts::expr_to_subject_key(condition_facts::argument_value(argument))?;
+    offset_may_be_missing(&offset, scope).then_some(offset)
 }
 
 /// Whether a call key has to be seeded from the expression it was built

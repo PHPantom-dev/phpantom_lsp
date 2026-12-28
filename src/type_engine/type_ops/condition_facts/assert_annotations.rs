@@ -62,6 +62,9 @@ pub(in crate::type_engine) struct CallAssertionInfo<'a> {
     /// For a method, the class that declares it and the class it was
     /// called on, which `self` and `static` in its tags name.
     self_refs: Option<(Atom, Atom)>,
+    /// Whether `static` is exactly the class the method was called on,
+    /// rather than that class or one below it.
+    static_is_exact: bool,
     /// The receiver's class templates, filled from its generic arguments:
     /// `@phpstan-assert T $arg` called on a `Bar<stdClass>` asserts a
     /// `stdClass`.
@@ -98,6 +101,7 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
                 template_param_bounds: func_info.template_param_bounds,
                 default_namespace: func_info.namespace.as_deref().map(atom),
                 self_refs: None,
+                static_is_exact: true,
                 receiver_subs: HashMap::new(),
             })
         }
@@ -107,14 +111,16 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
                 _ => return None,
             };
             let class_info = resolve_static_receiver_class(static_call.class, ctx)?;
-            build_method_assertion_info(
+            let mut info = build_method_assertion_info(
                 &class_info,
                 method_name,
                 &static_call.argument_list,
                 None,
                 &[],
                 ctx,
-            )
+            )?;
+            info.static_is_exact = static_call_names_called_class(static_call.class, &class_info);
+            Some(info)
         }
         // `->` and `?->` reach the same method; only the receiver's
         // nullability differs, which says nothing about its assertions.
@@ -232,6 +238,18 @@ pub(super) fn resolve_static_receiver_class(
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<Arc<ClassInfo>> {
     ctx.written_names().static_receiver_class(class_expr)
+}
+
+/// Whether `static` in a method called as `class_expr::method()` is exactly
+/// `class`, the class `class_expr` resolves to.
+///
+/// A class written by name is the called class.  `self`, `static` and
+/// `parent` forward the caller's own, which may be any class below.
+pub(in crate::type_engine) fn static_call_names_called_class(
+    class_expr: &Expression<'_>,
+    class: &ClassInfo,
+) -> bool {
+    matches!(class_expr.unparenthesized(), Expression::Identifier(_)) || class.is_final_for_types()
 }
 
 /// Resolve the receiver class of an instance method call (the `$x` in
@@ -387,6 +405,7 @@ fn build_method_assertion_info<'a>(
             .unwrap_or_default(),
         default_namespace: extras.and_then(|e| e.default_namespace),
         self_refs: Some((declaring, class.fqn())),
+        static_is_exact: class.is_final_for_types(),
         receiver_subs: receiver_template_subs(class, &method, receiver_type_args),
     })
 }
@@ -846,6 +865,15 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
         if let Some(arg_var) = assertion_subject_key(&assertion.param_name, &info)
             && arg_var == ctx.var_name
         {
+            // Not being a `static` that may be a subclass of what is known
+            // rules out nothing that is known.
+            if assertion.negated
+                && !info.static_is_exact
+                && assertion.asserted_type.contains_late_bound()
+            {
+                continue;
+            }
+
             // Resolve the asserted type.  When the type is a template
             // parameter (e.g. `ExpectedType` from `@phpstan-assert
             // ExpectedType $actual`), substitute what the call-site

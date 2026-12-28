@@ -1,4 +1,5 @@
 use super::*;
+use crate::class_lookup::ResolvedClassLoader;
 
 /// Apply what a loose comparison against a literal (`$x == 'one'`,
 /// `$x != 3.5`, `$a == []`) proves about the subject, in whichever
@@ -85,16 +86,17 @@ pub(crate) fn apply_loose_in_array_narrowing<'b>(
     if literals.is_empty() || !literals.iter().all(is_any_loose_comparand) {
         return;
     }
+    let loader = ctx.file.class_loader;
     refine_subject(&var_name, scope, ctx, |ty| {
         if found {
             let parts: Vec<PhpType> = literals
                 .iter()
-                .filter_map(|comparand| loosely_equal_to(ty, comparand))
+                .filter_map(|comparand| loosely_equal_to(ty, comparand, loader))
                 .collect();
             (!parts.is_empty()).then(|| PhpType::join_runtime_value_types(parts))
         } else {
             literals.iter().try_fold(ty.clone(), |kept, comparand| {
-                loosely_unequal_to(&kept, comparand)
+                loosely_unequal_to(&kept, comparand, loader)
             })
         }
     });
@@ -111,15 +113,19 @@ fn is_any_loose_comparand(ty: &PhpType) -> bool {
 }
 
 /// The part of `ty` that can loosely equal the single value `comparand`.
-fn loosely_equal_to(ty: &PhpType, comparand: &PhpType) -> Option<PhpType> {
+fn loosely_equal_to(
+    ty: &PhpType,
+    comparand: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
     if comparand.is_null() {
-        return loosely_null_part(ty);
+        return loosely_null_part(ty, class_loader);
     }
     if comparand.is_true() {
         return truthy_part(ty);
     }
     if comparand.is_false() {
-        return ty.falsy_type();
+        return condition_facts::falsy_part(ty, class_loader);
     }
     if comparand.as_enum_case().is_some() {
         let parts: Vec<PhpType> = expand_nullable(ty)
@@ -132,12 +138,16 @@ fn loosely_equal_to(ty: &PhpType, comparand: &PhpType) -> Option<PhpType> {
 }
 
 /// The part of `ty` that cannot loosely equal the single value `comparand`.
-fn loosely_unequal_to(ty: &PhpType, comparand: &PhpType) -> Option<PhpType> {
+fn loosely_unequal_to(
+    ty: &PhpType,
+    comparand: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
     if comparand.is_null() {
         return loosely_non_null_type(ty);
     }
     if comparand.is_true() {
-        return ty.falsy_type();
+        return condition_facts::falsy_part(ty, class_loader);
     }
     if comparand.is_false() {
         return truthy_part(ty);
@@ -193,8 +203,11 @@ fn loosely_equal_enum_case(member: &PhpType, case: &PhpType) -> Option<PhpType> 
 
 /// The part of `ty` that is loosely equal to `null`: every falsy value but
 /// `'0'`, which `null` meets as `''`.
-pub(super) fn loosely_null_part(ty: &PhpType) -> Option<PhpType> {
-    let falsy = ty.falsy_type()?;
+pub(super) fn loosely_null_part(
+    ty: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let falsy = condition_facts::falsy_part(ty, class_loader)?;
     let is_zero_string = |m: &PhpType| {
         m.as_literal()
             .and_then(LiteralValue::string_content)
@@ -305,10 +318,14 @@ fn refine_subject(
     refine: impl Fn(&PhpType) -> Option<PhpType>,
 ) {
     seed_synthetic_key_if_needed(var_name, scope, ctx);
-    let types = scope.get(var_name);
-    if types.is_empty() {
+    if scope.get(var_name).is_empty() {
         return;
     }
+    let null_passes = refine(&PhpType::null()).is_some();
+    if !null_passes {
+        scope.prove_offset(var_name);
+    }
+    let types = scope.get(var_name);
     let mut changed = false;
     let mut narrowed = Vec::with_capacity(types.len());
     for rt in types {
@@ -328,7 +345,11 @@ fn refine_subject(
     }
     // Nothing left means the branch cannot run with what the subject holds.
     if narrowed.is_empty() {
-        mark_exhausted(var_name, scope);
+        if null_passes {
+            mark_exhausted_unless_missing(var_name, scope);
+        } else {
+            mark_exhausted(var_name, scope);
+        }
     } else {
         scope.set(var_name, narrowed);
         write_offset_into_enclosing_shapes(var_name, scope, ctx);

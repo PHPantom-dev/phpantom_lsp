@@ -113,17 +113,25 @@ pub(crate) fn process_statement<'b>(
                                 *last = super::super::array_shape_writes::extract_unset_key(index);
                             }
                             let unset_below = |scope: &mut ScopeState, subject: &str, depth| {
-                                let Some(subject_type) =
-                                    scope.get(subject).last().map(|rt| rt.type_string.clone())
-                                else {
+                                let held = scope.get(subject);
+                                if held.is_empty() {
                                     return;
-                                };
-                                let updated =
-                                    super::super::array_shape_writes::apply_nested_array_unset(
-                                        &subject_type,
-                                        &keys[depth..],
-                                    );
-                                scope.set(subject, vec![ResolvedType::from_type_string(updated)]);
+                                }
+                                let updated = held
+                                    .iter()
+                                    .map(|rt| {
+                                        let left = super::super::array_shape_writes::apply_nested_array_unset(
+                                            &rt.type_string,
+                                            &keys[depth..],
+                                        );
+                                        if left == rt.type_string {
+                                            rt.clone()
+                                        } else {
+                                            ResolvedType::from_type_string(left)
+                                        }
+                                    })
+                                    .collect();
+                                scope.set(subject, updated);
                             };
                             unset_below(scope, &base_name, 0);
                             // Removing an element changes the array as a

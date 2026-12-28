@@ -37,59 +37,23 @@ No outstanding items.
 
 ## Narrowing
 
-### B1204. A project's subclass of `SimpleXMLElement` counts as always truthy
+### B1204. `array_filter()` counts a subclass of `SimpleXMLElement` as always truthy
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
 class Feed extends SimpleXMLElement {}
 
-function f(Feed $feed): void {
-    $empty = (bool) $feed; // typed `true`, but an empty element is `false`
-    if (!$feed) {
-        $feed;             // the class drops out, though it can get here
-    }
+/** @param array{feed: Feed} $row */
+function f(array $row): void {
+    array_filter($row); // array{feed: Feed}, should be array{feed?: Feed}
 }
 ```
 
-`PhpType::truthiness()` decides from the class name alone, so it knows
-the built-in classes that convert to `false` (`GMP`, `BcMath\Number`,
-`SimpleXMLElement`, `SimpleXMLIterator`) but not a class extending one.
-The two numeric classes are final, so only the XML ones are affected. The
-callers that narrow or cast need the hierarchy to answer this.
-
-### B1219. A falsy check on an array entry turns the whole array into `never`
-
-**Impact: High · Complexity: Medium**
-
-```php
-/** @param array<string, User> $users */
-function f(array $users, string $k): void {
-    if (empty($users[$k])) {
-        $users; // never, should be array<string, User>
-        $y = 1;
-    } else {
-        $y = 'hit';
-    }
-    $y;         // 'hit', should be 1|'hit'
-}
-```
-
-An object is never falsy, so the entry is exhausted, and `mark_exhausted`
-(`cond_narrowing/scope_edits.rs`) then sets every container the offset was
-read from to `never` and marks the branch unreachable. Both are only right
-when the offset must exist (a required shape key, the case the container
-loop was added for in `a7db6e29f`). Any other key can be missing, and
-reading it gives `null`.
-
-`!$a[$k]`, `$a[$k] == null`, `is_null($a[$k])`, `$a[$k] === false`, the
-`else` of `if ($a[$k])`, nested offsets, lists, and `ArrayAccess` objects
-all do it: `ArrayObject`, `ArrayIterator`, `SplObjectStorage`,
-`SplFixedArray`, and a generic collection that is bare or holds objects.
-On an object it reports "Cannot call method … on never"; on an array it is
-silent, so hover, completion and later types are wrong with no diagnostic.
-`isset()`, `=== null` and `?? null` are right. 1.1.0 kept the container's
-type in all of these, but already lost the branch's `$y`.
+Without a callback, `filter_one_shape()` asks `PhpType::falsy_type()`,
+which knows `SimpleXMLElement` by name but not a class extending it. The
+checks and casts ask `condition_facts::falsy_part()`, which reads the class
+hierarchy, but `ArrayFuncArgs` gives the rule no class loader to pass it.
 
 ### B1205. A check that contradicts a docblock type still gives `never` for calls, properties, and array entries
 
@@ -120,39 +84,6 @@ records a native bound (`set_native_bound`) for those. Still `never`:
 The rest are regressions since 1.1.0, and there are about 50 "on never"
 reports across Drupal, WordPress, and Magento core. Not all are this bug:
 a conditional `@return` that rules the branch out is right.
-
-### B1208. `is_countable()` does not narrow
-
-**Impact: Medium · Complexity: Low**
-
-```php
-function size(iterable $it): int {
-    return is_countable($it) ? count($it) : 0; // expects Countable|array, got iterable
-}
-```
-
-The true branch should be `array|(Traversable&Countable)`. The same goes
-for a `Traversable` subject. Nothing in `src/` handles the function.
-
-### B1215. The false branch of a `static` assertion rules out the receiver's class
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-class User {
-    /** @phpstan-assert-if-true static $x */
-    public function same(object $x): bool { return $x instanceof static; }
-}
-
-function f(User $u, User|Other $o): void {
-    if ($u->same($o)) { return; }
-    $o;   // Other, should be User|Other
-}
-```
-
-`$u` may be an object of a subclass, so a plain `User` fails the check.
-`static` may only be ruled out when the receiver's class is final. Marked
-in `tests/psalm_assertions/assert_annotation.php`.
 
 ## Array types
 
@@ -260,6 +191,29 @@ Moodle finishes every other file and then sits on this one for more than
 ten minutes. Its `closeHTMLTagHandler()` alone went from 1.4 s to 23 s with
 that commit. 1.1.0 (release build) does not finish the whole file within 85 s
 either, so check the whole file after the fix, not only the method.
+
+### B1229. Each check on another key of an `object|array` doubles the work
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param stdClass|array<string, mixed> $p */
+function insert($p): void {
+    if (!empty($p['k0'])) { echo 1; }
+    if (!empty($p['k1'])) { echo 1; }
+    // … and so on
+}
+```
+
+With 8, 10, and 12 of these checks, `analyze` on a debug build takes 0.7 s,
+7 s, and more than 20 s of CPU. A plain `array<string, mixed>` stays at
+0.1 s, so what grows is the union: the two sides of each `if` look to be
+kept as separate alternatives instead of being joined, as they are for an
+array on its own.
+
+**Real code:** WordPress's `wp_insert_post()`, whose `$postarr` comes from
+`sanitize_post()`. It is fast in a full WordPress checkout, but where
+`WP_Post` cannot be loaded, `post.php` does not finish within six minutes.
 
 ### B1214. A `?->` call on a property of a nullable object loses the `null`
 

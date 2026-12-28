@@ -358,6 +358,9 @@ pub(crate) enum TypeGuardKind {
     /// `is_iterable` / `@phpstan-assert iterable`: an array or anything
     /// `foreach` can walk, i.e. a `Traversable`.
     Iterable,
+    /// `is_countable`: an array or a `Countable` object, what `count()`
+    /// accepts.
+    Countable,
     /// `ctype_digit`: a non-empty string of the digits `0`-`9`, or an
     /// integer whose byte or decimal spelling is one (see
     /// [`CTYPE_DIGIT_INTS`]).
@@ -391,6 +394,9 @@ pub(crate) fn guard_kind_to_narrowed_type(kind: TypeGuardKind) -> PhpType {
         // `iterable` is PHP's own name for exactly this union, so keeping
         // the keyword says more than spelling it out would.
         TypeGuardKind::Iterable => PhpType::named(atom("iterable")),
+        TypeGuardKind::Countable => {
+            PhpType::union(vec![PhpType::array(), PhpType::named(atom(COUNTABLE_FQN))])
+        }
         TypeGuardKind::CtypeDigit => {
             let mut members: Vec<PhpType> = CTYPE_DIGIT_INTS
                 .iter()
@@ -404,6 +410,9 @@ pub(crate) fn guard_kind_to_narrowed_type(kind: TypeGuardKind) -> PhpType {
 
 /// The interface every non-array iterable implements.
 const TRAVERSABLE_FQN: &str = "Traversable";
+
+/// The interface every object `count()` accepts implements.
+const COUNTABLE_FQN: &str = "Countable";
 
 /// The domain a `is_*()` builtin tests its argument against.
 ///
@@ -423,6 +432,7 @@ pub(crate) fn type_guard_kind_from_name(name: &str) -> Option<TypeGuardKind> {
         "is_scalar" => TypeGuardKind::Scalar,
         "is_resource" => TypeGuardKind::Resource,
         "is_iterable" => TypeGuardKind::Iterable,
+        "is_countable" => TypeGuardKind::Countable,
         "ctype_digit" => TypeGuardKind::CtypeDigit,
         _ => return None,
     })
@@ -592,7 +602,10 @@ fn narrow_by_condition_inner(
         let narrowed = if truthy == holds {
             ty.truthy_type()
         } else {
-            ty.falsy_type()
+            match class_loader {
+                Some(loader) => falsy_part(ty, loader),
+                None => ty.falsy_type(),
+            }
         };
         return Some(narrowed.unwrap_or_else(PhpType::empty_sentinel));
     }
@@ -904,10 +917,11 @@ pub(in crate::type_engine) fn try_extract_ctype_digit_int_cast(
 /// Resolution `type_matches_guard` needs for the kinds whose answer is
 /// nominal rather than structural.
 ///
-/// Only `Iterable` uses it: whether a class is `foreach`-able is a
-/// question about its interfaces, which the type alone cannot answer.
+/// Only `Iterable` and `Countable` use it: whether a class is
+/// `foreach`-able or countable is a question about its interfaces, which
+/// the type alone cannot answer.
 /// `None` means no loader was available, in which case a class type is
-/// assumed iterable — a guard that has already passed at runtime is
+/// assumed to pass — a guard that has already passed at runtime is
 /// better evidence than an unresolvable name.
 pub(crate) type GuardClassLoader<'a> = Option<&'a ResolvedClassLoader<'a>>;
 
@@ -940,7 +954,10 @@ fn type_matches_guard(
                 || ty.is_subtype_of(&PhpType::bool())
         }
         TypeGuardKind::Resource => ty.is_subtype_of(&PhpType::named(atom("resource"))),
-        TypeGuardKind::Iterable => type_is_iterable(ty, class_loader),
+        TypeGuardKind::Iterable => type_is_array_or(ty, TRAVERSABLE_FQN, class_loader),
+        TypeGuardKind::Countable => {
+            !ty.is_iterable() && type_is_array_or(ty, COUNTABLE_FQN, class_loader)
+        }
         TypeGuardKind::CtypeDigit => ctype_digit_split(ty)
             .is_some_and(|(passing, failing)| passing.is_some() && failing.is_none()),
     }
@@ -989,7 +1006,38 @@ fn guard_member_survives(
             true
         };
     }
+    // An object whose class does not implement `Countable` may still be of
+    // a subclass that does.
+    if kind == TypeGuardKind::Countable
+        && keep_matching
+        && may_have_countable_subclass(ty, class_loader)
+    {
+        return true;
+    }
     type_matches_guard(ty, kind, class_loader) == keep_matching
+}
+
+/// Whether an object of type `ty` may be of a class below it that
+/// implements `Countable`: any `object`, and a class or interface that can
+/// be extended.
+fn may_have_countable_subclass(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> bool {
+    if ty.is_object() {
+        return true;
+    }
+    let name = match ty.kind() {
+        TypeKind::Named(name) => name,
+        TypeKind::Generic(generic) => &generic.name,
+        TypeKind::Intersection(members) => {
+            return members
+                .iter()
+                .all(|member| may_have_countable_subclass(member, class_loader));
+        }
+        _ => return false,
+    };
+    !crate::php_type::is_keyword_type(name)
+        && class_loader
+            .and_then(|loader| loader(Fqn::new(name)))
+            .is_some_and(|class| !class.is_final_for_types() && class.kind != ClassLikeKind::Enum)
 }
 
 /// What is left of the non-union member `ty` in the branch of a type guard
@@ -1019,6 +1067,15 @@ fn guard_member_after(
         && !type_matches_guard(ty, kind, class_loader)
     {
         return Some(guard_kind_to_narrowed_type(kind));
+    }
+    if kind == TypeGuardKind::Countable
+        && keep_matching
+        && !type_matches_guard(ty, kind, class_loader)
+    {
+        return Some(PhpType::intersection(vec![
+            ty.clone(),
+            PhpType::named(atom(COUNTABLE_FQN)),
+        ]));
     }
     if keep_matching
         && is_open_callable(ty)
@@ -1079,22 +1136,22 @@ fn is_open_callable(ty: &PhpType) -> bool {
     }
 }
 
-/// Whether `foreach` can walk a value of `ty`: an array (in any of its
-/// spellings, `iterable` included) or an object implementing
+/// Whether `ty` is an array (in any of its spellings, `iterable` included)
+/// or an object implementing `interface`: what `foreach` can walk for
 /// `Traversable`.
 ///
 /// A `Generator`, an `ArrayIterator`, and a collection declaring
 /// `IteratorAggregate` all qualify through the interface walk, which
 /// follows transitive extension, so `Traversable` need not be named
 /// directly.
-fn type_is_iterable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> bool {
+fn type_is_array_or(ty: &PhpType, interface: &str, class_loader: GuardClassLoader<'_>) -> bool {
     if ty.is_array_like() {
         return true;
     }
     let name = match ty.kind() {
         TypeKind::Named(n) => n.as_str(),
         TypeKind::Generic(g) => g.name.as_str(),
-        TypeKind::Nullable(inner) => return type_is_iterable(inner, class_loader),
+        TypeKind::Nullable(inner) => return type_is_array_or(inner, interface, class_loader),
         // An object shape is a `stdClass`-alike, which is not traversable.
         _ => return false,
     };
@@ -1103,13 +1160,13 @@ fn type_is_iterable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> bool {
     }
     if name
         .trim_start_matches('\\')
-        .eq_ignore_ascii_case(TRAVERSABLE_FQN)
+        .eq_ignore_ascii_case(interface)
     {
         return true;
     }
     match class_loader {
         Some(loader) => loader(Fqn::new(name))
-            .is_some_and(|cls| crate::class_lookup::is_subtype_of(&cls, TRAVERSABLE_FQN, loader)),
+            .is_some_and(|cls| crate::class_lookup::is_subtype_of(&cls, interface, loader)),
         None => true,
     }
 }
@@ -1173,7 +1230,7 @@ fn guard_cannot_pass(rt: &ResolvedType, kind: TypeGuardKind) -> bool {
         TypeGuardKind::Numeric => INT | FLOAT | STRING,
         TypeGuardKind::CtypeDigit => INT | STRING,
         TypeGuardKind::Callable => STRING | ARRAY | OBJECT,
-        TypeGuardKind::Iterable => ARRAY | OBJECT,
+        TypeGuardKind::Iterable | TypeGuardKind::Countable => ARRAY | OBJECT,
         TypeGuardKind::Resource => return false,
     };
     let members = rt.type_string.union_members();
@@ -1286,9 +1343,12 @@ fn filter_type_by_guard(
         return filter_type_by_guard(&expanded, kind, keep_matching, class_loader);
     }
     // `is_array()` and `is_object()` each keep one half of an `iterable`,
-    // so it has to be split before they can drop the other.
-    if matches!(kind, TypeGuardKind::Array | TypeGuardKind::Object)
-        && let Some(split) = ty.split_iterable()
+    // and `is_countable()` treats the two differently, so it has to be
+    // split first.
+    if matches!(
+        kind,
+        TypeGuardKind::Array | TypeGuardKind::Object | TypeGuardKind::Countable
+    ) && let Some(split) = ty.split_iterable()
     {
         return filter_type_by_guard(&split, kind, keep_matching, class_loader);
     }

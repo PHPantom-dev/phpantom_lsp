@@ -312,7 +312,7 @@ namespace PsalmTest_type_reconciliation_value_17 {
             assertType('callable', $c);
         }
         if (!is_countable($i)) { // a Generator
-            assertType('iterable<mixed, mixed>', $i);
+            assertType('Traversable', $i);
         }
     }
 

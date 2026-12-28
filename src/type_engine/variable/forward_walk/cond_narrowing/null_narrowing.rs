@@ -53,7 +53,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     if let Some(var_name) = extract_null_equality_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if is_loose_comparison(condition) {
-            narrow_to_loosely_null_in_scope(&var_name, scope);
+            narrow_to_loosely_null_in_scope(&var_name, scope, ctx);
         } else {
             narrow_to_null_in_scope(&var_name, scope);
         }
@@ -126,7 +126,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     // `false` there.
     if let Some(var_name) = extract_falsy_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        narrow_to_falsy_in_scope(&var_name, scope);
+        narrow_to_falsy_in_scope(&var_name, scope, ctx);
     }
     // Bare truthy check: `if ($x) { ... }` — $x is truthy in the
     // then-body, so strip null and false from its type.
@@ -174,7 +174,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     if let Some(var_name) = extract_non_null_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if is_loose_comparison(condition) {
-            narrow_to_loosely_null_in_scope(&var_name, scope);
+            narrow_to_loosely_null_in_scope(&var_name, scope, ctx);
         } else {
             narrow_to_null_in_scope(&var_name, scope);
         }
@@ -271,7 +271,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     // against.
     if let Some(var_name) = expr_to_subject(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        narrow_to_falsy_in_scope(&var_name, scope);
+        narrow_to_falsy_in_scope(&var_name, scope, ctx);
     }
     // `isset($x)` — inverse (else) means $x was null: narrow to null.  With
     // several arguments only one of them need have been.

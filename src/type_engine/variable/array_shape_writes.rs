@@ -475,6 +475,11 @@ pub(super) fn apply_nested_array_unset(base: &PhpType, keys: &[Option<String>]) 
     if base.is_mixed() || base.is_named("non-empty-mixed") {
         return PhpType::mixed();
     }
+    // An `ArrayAccess` object is still that object once an entry it gives
+    // access to is gone.
+    if base.is_object_like() && !base.is_array_like() {
+        return base.clone();
+    }
     let inner_base = match key {
         Some(k) => shape_slot_base(base, k),
         None => keyed_slot_base(base),
