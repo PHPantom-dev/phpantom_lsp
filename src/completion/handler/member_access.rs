@@ -317,11 +317,12 @@ impl Backend {
     ) -> Option<Vec<CompletionItem>> {
         use crate::completion::context::override_completion::{
             OverrideCompletionOpts, build_constant_override_completions,
-            build_override_completions, build_property_override_completions,
-            collect_overridable_constants, collect_overridable_methods,
-            collect_overridable_properties, enclosing_class_at_position,
-            extract_method_name_partial, indent_for_position, is_after_const_keyword,
-            is_after_function_keyword, is_property_declaration_name_position, line_start_position,
+            build_magic_method_completions, build_override_completions,
+            build_property_override_completions, collect_overridable_constants,
+            collect_overridable_methods, collect_overridable_properties,
+            enclosing_class_at_position, extract_method_name_partial, indent_for_position,
+            is_after_const_keyword, is_after_function_keyword,
+            is_property_declaration_name_position, line_start_position,
         };
 
         let class = enclosing_class_at_position(&ctx.classes, content, position)?;
@@ -331,14 +332,6 @@ impl Backend {
         ) {
             return None;
         }
-        if class.parent_class.is_none()
-            && class.interfaces.is_empty()
-            && class.used_traits.is_empty()
-        {
-            return None;
-        }
-
-        let class_loader = self.resolved_class_loader(ctx);
 
         let (partial, range) = extract_method_name_partial(content, position)?;
         let php_version = self.php_version();
@@ -354,13 +347,26 @@ impl Backend {
         };
 
         if is_after_function_keyword(content, position) {
-            let methods = collect_overridable_methods(class, &partial, &class_loader);
-            if methods.is_empty() {
-                return None;
+            let mut items = build_magic_method_completions(class, &partial, false, range);
+            if class.parent_class.is_some()
+                || !class.interfaces.is_empty()
+                || !class.used_traits.is_empty()
+            {
+                let class_loader = self.resolved_class_loader(ctx);
+                let methods = collect_overridable_methods(class, &partial, &class_loader);
+                items.extend(build_override_completions(&methods, &opts));
             }
-            let items = build_override_completions(&methods, &opts);
             return if items.is_empty() { None } else { Some(items) };
         }
+
+        if class.parent_class.is_none()
+            && class.interfaces.is_empty()
+            && class.used_traits.is_empty()
+        {
+            return None;
+        }
+
+        let class_loader = self.resolved_class_loader(ctx);
 
         if is_after_const_keyword(content, position) {
             let constants =
@@ -402,11 +408,11 @@ impl Backend {
     ) -> Option<Vec<CompletionItem>> {
         use crate::completion::context::override_completion::{
             OverrideCompletionOpts, build_constant_override_completions,
-            build_override_completions, build_property_override_completions,
-            class_body_partial_starts_with_dollar, collect_overridable_constants,
-            collect_overridable_methods, collect_overridable_properties,
-            extract_method_name_partial, indent_for_position, is_class_body_member_start,
-            line_start_position,
+            build_magic_method_completions, build_override_completions,
+            build_property_override_completions, class_body_partial_starts_with_dollar,
+            collect_overridable_constants, collect_overridable_methods,
+            collect_overridable_properties, extract_method_name_partial, indent_for_position,
+            is_class_body_member_start, line_start_position,
         };
         use crate::types::ClassLikeKind;
 
@@ -464,6 +470,10 @@ impl Backend {
                 keyword_ctx,
             )
         };
+
+        if !dollar_prefixed && matches!(class.kind, ClassLikeKind::Class | ClassLikeKind::Trait) {
+            items.extend(build_magic_method_completions(class, &partial, true, range));
+        }
 
         // Interfaces redeclaring inherited members is unusual — offer
         // keywords only there.

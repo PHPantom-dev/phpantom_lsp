@@ -1,6 +1,7 @@
 //! Member override completion in a class body.
 //!
 //! - Methods: after `function get|` — parent/interface methods with signatures
+//! - Magic methods: after `__` or `function __` — PHP's built-in magic methods
 //! - Properties: after `protected $tit|` — parent public/protected properties
 //! - Constants: after `public const FO|` — parent public/protected constants
 //!
@@ -417,6 +418,178 @@ pub(crate) fn build_override_completions(
         });
     }
 
+    items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
+    items
+}
+
+struct MagicMethodStub {
+    name: &'static str,
+    params: &'static str,
+    return_clause: &'static str,
+    is_static: bool,
+}
+
+const MAGIC_METHOD_STUBS: &[MagicMethodStub] = &[
+    MagicMethodStub {
+        name: "__construct",
+        params: "",
+        return_clause: "",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__destruct",
+        params: "",
+        return_clause: "",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__call",
+        params: "string $name, array $arguments",
+        return_clause: ": mixed",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__callStatic",
+        params: "string $name, array $arguments",
+        return_clause: ": mixed",
+        is_static: true,
+    },
+    MagicMethodStub {
+        name: "__get",
+        params: "string $name",
+        return_clause: ": mixed",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__set",
+        params: "string $name, mixed $value",
+        return_clause: ": void",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__isset",
+        params: "string $name",
+        return_clause: ": bool",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__unset",
+        params: "string $name",
+        return_clause: ": void",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__sleep",
+        params: "",
+        return_clause: ": array",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__wakeup",
+        params: "",
+        return_clause: ": void",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__serialize",
+        params: "",
+        return_clause: ": array",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__unserialize",
+        params: "array $data",
+        return_clause: ": void",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__toString",
+        params: "",
+        return_clause: ": string",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__invoke",
+        params: "",
+        return_clause: ": mixed",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__set_state",
+        params: "array $properties",
+        return_clause: ": object",
+        is_static: true,
+    },
+    MagicMethodStub {
+        name: "__clone",
+        params: "",
+        return_clause: ": void",
+        is_static: false,
+    },
+    MagicMethodStub {
+        name: "__debugInfo",
+        params: "",
+        return_clause: ": ?array",
+        is_static: false,
+    },
+];
+
+/// Build completion items for PHP's built-in magic methods matching `partial`.
+///
+/// PHP's magic methods are declared against the language rather than inherited
+/// from an ancestor, so they come from a fixed list rather than
+/// `collect_overridable_methods`. Names the class already declares are skipped.
+pub(crate) fn build_magic_method_completions(
+    class: &ClassInfo,
+    partial: &str,
+    include_declaration: bool,
+    replace_range: Range,
+) -> Vec<CompletionItem> {
+    if !partial.starts_with("__") {
+        return Vec::new();
+    }
+    let mut items = Vec::new();
+    for stub in MAGIC_METHOD_STUBS {
+        // `static` comes before `function`, so after `function` a static magic
+        // method cannot be completed into valid syntax.
+        if stub.is_static && !include_declaration {
+            continue;
+        }
+        if !starts_with_ignore_ascii_case(stub.name, partial)
+            || class
+                .methods
+                .iter()
+                .any(|m| m.name.eq_ignore_ascii_case(stub.name))
+        {
+            continue;
+        }
+        // Escape `$` in parameter types so LSP snippet parsing does not eat them.
+        let params_escaped = stub.params.replace('$', "\\$");
+        let declaration = if include_declaration {
+            let static_kw = if stub.is_static { "static " } else { "" };
+            format!("public {static_kw}function ")
+        } else {
+            String::new()
+        };
+        let insert_text = format!(
+            "{declaration}{}({params_escaped}){}\n{{\n    $0\n}}",
+            stub.name, stub.return_clause
+        );
+        items.push(CompletionItem {
+            label: format!("{}({}){}", stub.name, stub.params, stub.return_clause),
+            kind: Some(CompletionItemKind::Method),
+            detail: Some("magic method".to_string()),
+            filter_text: Some(stub.name.to_string()),
+            sort_text: Some(format!("1_{}", stub.name.to_ascii_lowercase())),
+            insert_text: Some(insert_text.clone()),
+            insert_text_format: Some(InsertTextFormat::Snippet),
+            text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                range: replace_range,
+                new_text: insert_text,
+            })),
+            ..CompletionItem::default()
+        });
+    }
     items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
     items
 }
