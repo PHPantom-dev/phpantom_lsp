@@ -20,7 +20,7 @@ use crate::types::{ClassInfo, ResolvedType};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::closure_resolution::with_calling_scope_of;
 
-use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
+use super::nullsafe::ReceiverNullability;
 use super::scope_reads::no_this_outside_walk;
 use super::{resolve_rhs_expression, resolved_type_with_lookup};
 
@@ -332,9 +332,13 @@ fn static_property_type(
     vec![]
 }
 
-/// Instance property access, `$obj->prop` or (`nullsafe`) `$obj?->prop`:
-/// what the read is known to hold here when it is narrower than the
-/// declaration, else the declared type on each class the receiver can be.
+/// Instance property access, `$obj->prop` or `$obj?->prop`: what the read
+/// is known to hold here when it is narrower than the declaration, else the
+/// declared type on each class the receiver can be.
+///
+/// The result is what the property holds on a receiver that is set.  It
+/// comes with whether the receiver can be `null`, for the caller to fold in
+/// what a `?->` makes of that.
 ///
 /// A `Some(receiver)` is what `object` resolved to, which skips resolving
 /// it: that is how a member chain is walked outward from its base without
@@ -343,27 +347,24 @@ fn static_property_type(
 pub(super) fn instance_property_type(
     object: &Expression<'_>,
     prop_name: &str,
-    nullsafe: bool,
     receiver: Option<Vec<ResolvedType>>,
     ctx: &VarResolutionCtx<'_>,
-) -> Vec<ResolvedType> {
+) -> (Vec<ResolvedType>, ReceiverNullability) {
     let receiver = match receiver {
         Some(resolved) => PropertyReceiver::holding(resolved),
         None => {
             if let Some(narrowed) = narrowed_property_read(object, prop_name, ctx) {
-                return narrowed;
+                return (narrowed, ReceiverNullability::Never);
             }
             PropertyReceiver::of(object, prop_name, ctx)
         }
     };
     if let Some(literals) = receiver.enum_case_property_literals(prop_name) {
-        return vec![ResolvedType::from_type_string(literals)];
+        let resolved = vec![ResolvedType::from_type_string(literals)];
+        return (resolved, receiver.nullability);
     }
-    let mut resolved = receiver.declared_property_types(prop_name, ctx);
-    if !ctx.nullsafe_receivers_set {
-        apply_nullsafe_short_circuit(&mut resolved, receiver.nullability, nullsafe, object);
-    }
-    resolved
+    let resolved = receiver.declared_property_types(prop_name, ctx);
+    (resolved, receiver.nullability)
 }
 
 /// What a read of `prop_name` on `object` is known to hold here, more

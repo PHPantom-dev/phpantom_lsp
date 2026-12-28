@@ -40,6 +40,14 @@ impl ReceiverNullability {
             (false, false) => Self::Never,
         }
     }
+
+    /// The nullability of a receiver whose types say `self`, when it was
+    /// itself read off a receiver that is `null` as often as `read_from`
+    /// says.  A property read from `null` is `null`, which its own type
+    /// does not show.
+    pub(super) fn or_read_from(self, read_from: Self) -> Self {
+        if self == Self::Never { read_from } else { self }
+    }
 }
 
 /// Whether a member access chain runs through a `?->` before reaching

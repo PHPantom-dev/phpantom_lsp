@@ -151,20 +151,3 @@ array on its own.
 **Real code:** WordPress's `wp_insert_post()`, whose `$postarr` comes from
 `sanitize_post()`. It is fast in a full WordPress checkout, but where
 `WP_Post` cannot be loaded, `post.php` does not finish within six minutes.
-
-### B1214. A `?->` call on a property of a nullable object loses the `null`
-
-**Impact: Medium · Complexity: Low**
-
-```php
-final class Holder { public function __construct(public Item $item) {} }
-
-function f(?Holder $h): void {
-    $h->item?->get();   // bool, should be bool|null
-}
-```
-
-Reading `item` from `null` gives `null` (with a warning), and `?->` then
-gives `null`. A property read the same way (`$h->item?->flag`) and
-`$h?->item->get()` are right. Marked in
-`tests/psalm_assertions/property_type.php`.

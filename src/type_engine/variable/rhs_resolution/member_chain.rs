@@ -172,8 +172,14 @@ pub(super) fn resolve_member_chain<'b>(
         }
     }
 
+    // Whether the receiver being folded was read with a plain `->` off a
+    // value that can be `null`.  PHP gives `null` for that read (with a
+    // warning), so a `?->` after it short-circuits: `$h->item?->get()` on
+    // a `?Holder $h`.  The read keeps its declared type, because the
+    // mistake is the read off `null`, not whatever is done with the result.
+    let mut read_from = ReceiverNullability::Never;
     for link in links[..fold].iter_mut().rev() {
-        let resolved = match link.argument_list {
+        let (mut resolved, nullability) = match link.argument_list {
             Some(argument_list) => {
                 let (owners, receiver_resolved) = match receiver.take() {
                     Some(resolved) => {
@@ -203,54 +209,47 @@ pub(super) fn resolve_member_chain<'b>(
                 {
                     resolved = refine_remembered_call(narrowed, resolved, ctx);
                 }
-                if !ctx.nullsafe_receivers_set {
-                    apply_nullsafe_short_circuit(
-                        &mut resolved,
-                        nullability,
-                        link.nullsafe,
-                        link.object,
-                    );
-                }
-                resolved
+                (resolved, nullability)
             }
             None => match (link.narrowed.take(), link.selector) {
-                (Some(mut narrowed), _) => {
+                (Some(narrowed), _) => {
                     let receiver = receiver
                         .take()
                         .unwrap_or_else(|| resolve_rhs_expression(link.object, ctx));
-                    apply_nullsafe_short_circuit(
-                        &mut narrowed,
-                        ReceiverNullability::of(&receiver),
-                        link.nullsafe,
-                        link.object,
-                    );
-                    narrowed
+                    (narrowed, ReceiverNullability::of(&receiver))
                 }
                 (None, ClassLikeMemberSelector::Identifier(ident)) => instance_property_type(
                     link.object,
                     bytes_to_str(ident.value),
-                    link.nullsafe,
                     receiver.take(),
                     ctx,
                 ),
                 (None, _) => {
                     let receiver = receiver.take();
                     let mut results: Vec<ResolvedType> = Vec::new();
+                    let mut nullability = ReceiverNullability::Never;
                     for name in &link.names {
-                        let read = instance_property_type(
-                            link.object,
-                            name,
-                            link.nullsafe,
-                            receiver.clone(),
-                            ctx,
-                        );
+                        let (read, read_nullability) =
+                            instance_property_type(link.object, name, receiver.clone(), ctx);
+                        nullability = nullability.or_read_from(read_nullability);
                         for rt in read {
                             ResolvedType::push_unique(&mut results, rt);
                         }
                     }
-                    results
+                    (results, nullability)
                 }
             },
+        };
+        let nullability = nullability.or_read_from(read_from);
+        if !ctx.nullsafe_receivers_set {
+            apply_nullsafe_short_circuit(&mut resolved, nullability, link.nullsafe, link.object);
+        }
+        // A plain call on `null` throws, so what it returns was never read
+        // from one, and a `?->` has put its `null` in the type already.
+        read_from = if link.nullsafe || link.argument_list.is_some() {
+            ReceiverNullability::Never
+        } else {
+            nullability
         };
         receiver = Some(resolved);
     }

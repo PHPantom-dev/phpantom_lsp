@@ -384,7 +384,7 @@ namespace PsalmTest_property_type_21 {
     $_r = $h->item?->get();
 
     assertType('Holder|null', $_h);
-    assertType('bool|null', $_r); // SKIP: PHPantom gives `bool`
+    assertType('bool|null', $_r);
 }
 
 // Test: nullsafeDoubleChainOnAnUnreadNonNullPropertyReceiverIsNotNullable
@@ -546,4 +546,38 @@ namespace PsalmTest_property_type_32 {
         assertType('\'a\'', $q);
     }
 
+}
+
+// Test: nullsafeAfterAPropertyReadOffANullableHolderIsNullable
+// Requires PHP 8.0
+namespace PsalmTest_property_type_33 {
+    final class Sub {
+        public bool $flag = true;
+        public function get(): bool { return true; }
+    }
+    final class Item {
+        public function __construct(public Sub $sub) {}
+        public function sub(): Sub { return $this->sub; }
+    }
+    final class Holder { public function __construct(public Item $item) {} }
+
+    function fetch(?Holder $h): void { assertType('bool|null', $h->item?->sub->flag); }
+    function deepFetch(?Holder $h): void { assertType('bool|null', $h->item->sub?->flag); }
+    function deepCall(?Holder $h): void { assertType('bool|null', $h->item->sub?->get()); }
+    function plainRead(?Holder $h): void { assertType('PsalmTest_property_type_33\Item', $h->item); }
+
+    // A plain call on `null` throws, so what it returned is a `Sub`.
+    function afterACall(?Holder $h): void { assertType('bool', $h->item->sub()?->get()); }
+
+    function guarded(?Holder $h): void {
+        if ($h !== null) {
+            assertType('bool', $h->item?->sub->get());
+        }
+    }
+
+    function checked(?Holder $h): void {
+        if ($h->item?->sub->get()) {
+            assertType('true', $h->item?->sub->get());
+        }
+    }
 }
