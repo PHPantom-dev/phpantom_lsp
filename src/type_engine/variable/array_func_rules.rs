@@ -199,6 +199,13 @@ pub(crate) trait ArrayFuncArgs {
         )
     }
 
+    /// The part of `ty` that can be falsy, or `None` when none of it can.
+    /// A caller that can load classes also keeps the ones whose objects
+    /// can be falsy by inheritance.
+    fn falsy_part(&self, ty: &PhpType) -> Option<PhpType> {
+        ty.falsy_type()
+    }
+
     /// What reading the instance property `name` off an object of type
     /// `object` gives from where the call is written, or `None` when the
     /// object's class cannot be loaded.
@@ -298,6 +305,9 @@ impl ArrayFuncArgs for SwappedArg<'_> {
     }
     fn same_arg_expression(&self, a: usize, b: usize) -> bool {
         a != self.index && b != self.index && self.args.same_arg_expression(a, b)
+    }
+    fn falsy_part(&self, ty: &PhpType) -> Option<PhpType> {
+        self.args.falsy_part(ty)
     }
     fn object_property(&self, object: &PhpType, name: &str) -> Option<ObjectProperty> {
         self.args.object_property(object, name)

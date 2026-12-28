@@ -298,7 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
-- **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it.
+- **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it. `array_filter()` treats such an entry as one it may drop.
 - **A check on an array entry allows for a missing key.** Inside `if (empty($users[$id]))` on an `array<string, User>`, `$users` keeps its type instead of turning into `never`, the entry is `null`, and what the branch assigns is known after it. The same goes for `!$users[$id]`, `is_null()`, the `else` of a type check, and objects read like arrays, such as `ArrayObject`.
 - **`is_countable()` narrows.** An `iterable` or a `Traversable` that passes is accepted by `count()`, and one that fails is no array.
 - **A failed `static` assertion keeps the receiver's class.** When `$user->same($other)` carries `@phpstan-assert-if-true static $other` and returns false, `$other` may still be a `User`, since `$user` can be of a subclass. Only a final class is ruled out.

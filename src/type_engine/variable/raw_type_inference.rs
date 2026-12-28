@@ -1149,6 +1149,10 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         )
     }
 
+    fn falsy_part(&self, ty: &PhpType) -> Option<PhpType> {
+        crate::type_engine::type_ops::condition_facts::falsy_part(ty, self.ctx.file.class_loader)
+    }
+
     fn object_property(
         &self,
         object: &PhpType,

@@ -42,7 +42,10 @@ pub(super) fn filter_shape_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 fn filter_one_shape(entries: &[ShapeEntry], args: &dyn ArrayFuncArgs) -> Option<Vec<PhpType>> {
     if !args.has_arg(1) {
         return Some(vec![filtered_shape(entries, |_, value| {
-            Some((truthy_part_of_ranges(value), value.falsy_type().is_some()))
+            Some((
+                truthy_part_of_ranges(value),
+                args.falsy_part(value).is_some(),
+            ))
         })?]);
     }
     let value_param = filter_value_param_index(args);
@@ -155,7 +158,7 @@ fn filter_member_split(
         if result.truthy_type().is_none() {
             return (None, true);
         }
-        if result.falsy_type().is_none() {
+        if args.falsy_part(&result).is_none() {
             may_reject = false;
         }
     }

@@ -5878,3 +5878,23 @@ function f(Feed $feed, ?News $news, User|Feed $either, User $user, Feed $loose, 
         ],
     );
 }
+
+#[test]
+fn array_filter_may_drop_a_subclass_of_simple_xml_element() {
+    let content = r#"<?php
+class Feed extends SimpleXMLElement {}
+class User {}
+/** @param array{feed: Feed, user: User} $row */
+function f(array $row): void {
+    $plain = array_filter($row);
+    $returned = array_filter($row, fn ($v) => $v);
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$plain", "array{feed?: Feed, user: User}"),
+            ("$returned", "array{feed?: Feed, user: User}"),
+        ],
+    );
+}

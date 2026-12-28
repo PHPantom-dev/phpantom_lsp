@@ -234,6 +234,10 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
         crate::class_lookup::is_subtype_of_typed(inferred, declared, self.ctx.file.class_loader)
     }
 
+    fn falsy_part(&self, ty: &PhpType) -> Option<PhpType> {
+        crate::type_engine::type_ops::condition_facts::falsy_part(ty, self.ctx.file.class_loader)
+    }
+
     fn guard_split(&self, guard: &str, subject: &PhpType) -> Option<(Option<PhpType>, bool)> {
         crate::type_engine::type_ops::condition_facts::split_type_by_guard_name(
             guard,

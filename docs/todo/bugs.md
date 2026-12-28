@@ -37,24 +37,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1204. `array_filter()` counts a subclass of `SimpleXMLElement` as always truthy
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Feed extends SimpleXMLElement {}
-
-/** @param array{feed: Feed} $row */
-function f(array $row): void {
-    array_filter($row); // array{feed: Feed}, should be array{feed?: Feed}
-}
-```
-
-Without a callback, `filter_one_shape()` asks `PhpType::falsy_type()`,
-which knows `SimpleXMLElement` by name but not a class extending it. The
-checks and casts ask `condition_facts::falsy_part()`, which reads the class
-hierarchy, but `ArrayFuncArgs` gives the rule no class loader to pass it.
-
 ### B1205. A check that contradicts a docblock type still gives `never` for calls, properties, and array entries
 
 **Impact: High · Complexity: Medium**
