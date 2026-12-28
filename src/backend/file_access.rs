@@ -772,7 +772,9 @@ impl ImportBlock {
 /// The span list stays `None` for the single-namespace case so that
 /// building a [`FileContext`] costs no extra allocation there; see
 /// [`FileContext::namespace_spans`].
-fn namespace_and_spans(spans: &[NamespaceSpan]) -> (Option<String>, Option<Vec<NamespaceSpan>>) {
+pub(crate) fn namespace_and_spans(
+    spans: &[NamespaceSpan],
+) -> (Option<String>, Option<Vec<NamespaceSpan>>) {
     let first = spans.first().and_then(|s| s.namespace.clone());
     if spans.len() > 1 {
         (first, Some(spans.to_vec()))

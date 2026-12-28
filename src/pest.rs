@@ -165,6 +165,16 @@ impl Backend {
             .read()
             .get(uri)
             .and_then(|state| state.pest_uses.clone());
+        self.pest_uses_with(uri, own)
+    }
+
+    /// [`pest_uses_for`](Self::pest_uses_for) a file whose own `uses()` bind
+    /// `own`.
+    pub(crate) fn pest_uses_with(
+        &self,
+        uri: &str,
+        own: Option<Arc<[String]>>,
+    ) -> Option<Arc<[String]>> {
         let Some(config) = self.pest_config_for(uri) else {
             return own;
         };

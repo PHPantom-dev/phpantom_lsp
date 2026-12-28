@@ -64,7 +64,7 @@ struct PackageFile {
 /// byte of a multi-byte character), folded to ASCII lower case, since PHP's
 /// class, function and method names are case-insensitive.  Empty when the
 /// file could not be read, which lets every name through.
-struct WordFilter(Box<[u64]>);
+pub(super) struct WordFilter(Box<[u64]>);
 
 /// Bits of filter per distinct word, and bits set per word.  Twelve and
 /// five give a false-positive rate near 0.5%.
@@ -92,12 +92,12 @@ fn word_hash(word: &[u8]) -> u64 {
 
 /// The hash a [`WordFilter`] is asked about for `name`, or `None` when
 /// `name` is not a single word and so has to be looked for in every file.
-fn name_word_hash(name: &str) -> Option<u64> {
+pub(super) fn name_word_hash(name: &str) -> Option<u64> {
     (!name.is_empty() && name.bytes().all(is_word_byte)).then(|| word_hash(name.as_bytes()))
 }
 
 impl WordFilter {
-    fn build(content: &[u8]) -> Self {
+    pub(super) fn build(content: &[u8]) -> Self {
         let mut hashes: Vec<u64> = content
             .split(|&byte| !is_word_byte(byte))
             .filter(|word| !word.is_empty())
@@ -116,7 +116,7 @@ impl WordFilter {
         Self(bits)
     }
 
-    fn may_contain(&self, hash: u64) -> bool {
+    pub(super) fn may_contain(&self, hash: u64) -> bool {
         if self.0.is_empty() {
             return true;
         }

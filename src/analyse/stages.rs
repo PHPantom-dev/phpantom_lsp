@@ -318,8 +318,8 @@ mod tests {
         );
     }
 
-    /// Nothing a plain project diagnoses reads the whole workspace, so a run
-    /// limited to one file does not pay for walking it.
+    /// Nothing a plain project diagnoses needs the whole workspace indexed, so
+    /// a run limited to one file does not pay for that up front.
     #[tokio::test]
     async fn plain_project_skips_the_workspace_walk() {
         let dir = tempfile::tempdir().unwrap();

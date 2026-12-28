@@ -40,6 +40,7 @@ pub(crate) mod members;
 pub(crate) mod packages;
 mod receivers;
 mod string_keys;
+pub(crate) mod unparsed;
 mod variables;
 
 pub(crate) use member_scope::{AccessReceiver, enclosing_class_for_member};
@@ -197,9 +198,11 @@ impl Backend {
     /// their symbol maps as published.
     ///
     /// Waits for the workspace index, so that no file is missed.  A backend
-    /// that skips the reference index asks each file it has parsed instead:
-    /// it asks from the middle of a diagnostic pass, and parsing the files
-    /// the run leaves out there would change what other files are judged by.
+    /// that skips the reference index asks each file it has parsed instead,
+    /// and leaves the rest of the project to
+    /// [`unparsed_files_accessing_members_in_closures`].
+    ///
+    /// [`unparsed_files_accessing_members_in_closures`]: Self::unparsed_files_accessing_members_in_closures
     pub(crate) fn user_files_accessing_members(
         &self,
         names: &[Atom],

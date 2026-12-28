@@ -1074,14 +1074,6 @@ fn apply_trait_source(source: &str, body: &mut Body) {
 /// A class body with members its own code leaves unused, and its class.
 type JudgedBody<'a> = (&'a mut Body, &'a Arc<ClassInfo>);
 
-/// Whether the code at `offset` of `map` is written in a closure or arrow
-/// function, the only code a call can bind to another class.
-fn is_written_in_closure(map: &SymbolMap, offset: u32) -> bool {
-    map.body_scopes
-        .iter()
-        .any(|&(start, end)| (start..=end).contains(&offset))
-}
-
 /// Mark the members of `bodies` that a closure in `file` uses while bound to
 /// their class.  Returns whether there was one.
 ///
@@ -1110,7 +1102,7 @@ fn mark_uses_in_bound_closures(
             else {
                 continue;
             };
-            if map.is_implicit_access(index) || !is_written_in_closure(map, span.start) {
+            if map.is_implicit_access(index) || !map.is_in_closure(span.start) {
                 continue;
             }
             let names_it = |member: &Declared| {
@@ -1332,20 +1324,12 @@ impl Backend {
         if names.is_empty() {
             return;
         }
-        for (other_uri, map) in self.user_files_accessing_members(&names) {
-            let in_closure = |name: &Atom| {
-                map.member_access_indices
-                    .get(name)
-                    .into_iter()
-                    .flatten()
-                    .any(|&index| is_written_in_closure(&map, map.access(index).start))
-            };
-            if other_uri == uri || !names.iter().any(in_closure) {
-                continue;
-            }
-            let Some(text) = self.reference_file_content_arc(&other_uri) else {
-                continue;
-            };
+        let mark_in = |other_uri: &str,
+                       map: &SymbolMap,
+                       text: Arc<String>,
+                       file: &dyn Fn() -> FileContext,
+                       names: &[Atom],
+                       bodies: &mut [JudgedBody<'_>]| {
             // The snapshots and chains cached on this thread describe the
             // file being diagnosed, at offsets that mean something else in
             // this one.
@@ -1354,11 +1338,33 @@ impl Backend {
                 crate::type_engine::resolver::with_isolated_chain_cache(),
             );
             let _parse_guard = with_parse_cache_arc(Arc::clone(&text));
-            let file = self.file_context(&other_uri);
-            if mark_uses_in_bound_closures(self, &file, &text, &map, &names, bodies) {
+            if mark_uses_in_bound_closures(self, &file(), &text, map, names, bodies) {
                 // Saving that file has to check this one again.
-                crate::type_engine::body_reads::record(&other_uri, 0);
+                crate::type_engine::body_reads::record(other_uri, 0);
             }
+        };
+        for (other_uri, map) in self.user_files_accessing_members(&names) {
+            if other_uri == uri || !names.iter().any(|name| map.accesses_in_closure(name)) {
+                continue;
+            }
+            let Some(text) = self.reference_file_content_arc(&other_uri) else {
+                continue;
+            };
+            let file = || self.file_context(&other_uri);
+            mark_in(&other_uri, &map, text, &file, &names, bodies);
+        }
+
+        let names = unused_names(bodies);
+        if names.is_empty() {
+            return;
+        }
+        for (other_uri, file) in self.unparsed_files_accessing_members_in_closures(&names) {
+            if other_uri == uri {
+                continue;
+            }
+            let context = || self.unpublished_file_context(&file);
+            let text = Arc::clone(&file.text);
+            mark_in(other_uri, &file.symbol_map, text, &context, &names, bodies);
         }
     }
 

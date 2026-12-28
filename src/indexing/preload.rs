@@ -433,6 +433,24 @@ impl Backend {
         refresh_walk
     }
 
+    /// The PHP files the workspace index would parse and nothing has parsed
+    /// yet, as `(uri, path)`, for a run that reads them without indexing them.
+    pub(crate) fn unindexed_php_files(&self) -> Vec<(String, PathBuf)> {
+        let root = self.workspace.workspace_root.read().clone();
+        let work = self.discover_workspace_index_work(
+            root.as_deref(),
+            None,
+            Some(crate::parallel::available_cores()),
+        );
+        *self.workspace_index.status.lock() = None;
+        let mut files = work.phase2_work;
+        files.extend(work.phase1_uris.into_iter().filter_map(|uri| {
+            let path = crate::util::uri_to_path(&uri)?;
+            Some((uri, path))
+        }));
+        files
+    }
+
     /// Find the files the workspace index has yet to parse: the user files
     /// the class index knows (Phase 1), the PHP files a walk of the
     /// workspace finds (Phase 2), and the resource files that walk finds.

@@ -62,6 +62,7 @@ mod recovery;
 mod signature;
 mod string_literals;
 mod stub_attributes;
+mod unpublished;
 mod use_statements;
 
 pub(crate) use ast_helpers::*;
@@ -74,6 +75,7 @@ pub(crate) use params::*;
 pub(crate) use parse_cache::*;
 pub(crate) use string_literals::*;
 pub(crate) use stub_attributes::*;
+pub(crate) use unpublished::UnpublishedFile;
 
 use crate::atom::{atom, bytes_to_str};
 

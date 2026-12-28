@@ -721,6 +721,9 @@ pub struct BackendState {
     pub(crate) package_files: references::packages::PackageFileCache,
     /// The files of those packages that the running searches parsed.
     pub(crate) package_parses: references::packages::PackageParses,
+    /// The project files a command-line run limited to some of them has not
+    /// parsed.
+    pub(crate) unparsed_files: references::unparsed::UnparsedFiles,
     /// Embedded PHP stubs for built-in functions (e.g. `array_map`,
     /// `str_contains`, …).  Maps function name → raw PHP source code.
     ///

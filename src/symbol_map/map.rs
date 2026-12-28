@@ -473,6 +473,32 @@ impl SymbolMap {
         }
     }
 
+    /// Whether `offset` is written in a closure or arrow function, the only
+    /// code a call can bind to another class.
+    pub(crate) fn is_in_closure(&self, offset: u32) -> bool {
+        self.body_scopes
+            .iter()
+            .any(|&(start, end)| (start..=end).contains(&offset))
+    }
+
+    /// Whether a closure or arrow function accesses the member spelled
+    /// `name`.
+    pub(crate) fn accesses_in_closure(&self, name: &str) -> bool {
+        self.member_access_indices(name)
+            .iter()
+            .any(|&index| self.is_in_closure(self.access(index).start))
+    }
+
+    /// Whether a closure or arrow function accesses any member.
+    pub(crate) fn accesses_any_in_closure(&self) -> bool {
+        !self.body_scopes.is_empty()
+            && self
+                .member_access_indices
+                .values()
+                .flatten()
+                .any(|&index| self.is_in_closure(self.access(index).start))
+    }
+
     /// Whether [`Self::access`] answers `index` with one of
     /// [`Self::implicit_accesses`], which only the class it resolves to
     /// makes a use of the member.

@@ -301,28 +301,3 @@ still take the class around the closure:
   directly;
 - member completion's visibility filter, the uncaught-exception analysis,
   and a callable array's method (`with_callable_method()`).
-
-### B1232. Analyzing part of a project reports a private member a closure elsewhere uses
-
-**Impact: Low · Complexity: Medium**
-
-```php
-// src/Bound.php
-class Bound {
-    private function hidden(): void {}   // "Unused method Bound::hidden()"
-}
-
-// src/Provider.php
-(function () { $this->hidden(); })->call(new Bound());
-```
-
-`phpantom_lsp analyze` counts the use, and so does the editor.
-`phpantom_lsp analyze src/Bound.php` does not, unless the project is one
-whose workspace index a run settles up front (Laravel, Symfony, Twig, Yii).
-`user_files_accessing_members()` reads only the files a headless run has
-parsed, and `src/Provider.php` is not one of them.
-
-Building the workspace index there is not the fix. It parses files the
-configuration excludes in the middle of the pass, and the classes in them
-change what other files are judged by: a trait's `$this` takes the type of
-every class that uses the trait, test fixtures included.

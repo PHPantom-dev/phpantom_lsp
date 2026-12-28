@@ -8,6 +8,7 @@ mod analyze_composer_layout;
 #[cfg(feature = "laravel")]
 mod analyze_laravel_schema;
 mod analyze_resolutions;
+mod analyze_unused_private_member;
 mod array_func_generics;
 mod array_key_types;
 #[cfg(feature = "laravel")]
