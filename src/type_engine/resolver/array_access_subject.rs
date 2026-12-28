@@ -8,6 +8,9 @@ use crate::Backend;
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
 use crate::type_engine::subject_expr::{BracketSegment, SubjectExpr};
+use crate::type_engine::variable::closure_resolution::{
+    property_read_type_at, static_property_read_type_at,
+};
 use crate::types::*;
 
 use super::chain_keys::{lookup_scope_for_subject, subject_scope_key};
@@ -143,14 +146,7 @@ pub(super) fn resolve_array_access_subject(
         owner_arcs.iter().find_map(|cls| {
             let hints: Vec<PhpType> = names
                 .iter()
-                .filter_map(|name| {
-                    crate::inheritance::resolve_property_read_type(
-                        cls,
-                        name,
-                        ctx.current_class,
-                        class_loader,
-                    )
-                })
+                .filter_map(|name| property_read_type_at(cls, name, ctx))
                 .collect();
             (!hints.is_empty()).then(|| PhpType::union(hints))
         })
@@ -159,14 +155,7 @@ pub(super) fn resolve_array_access_subject(
     {
         resolve_static_owner_classes(class, ctx)
             .iter()
-            .find_map(|cls| {
-                crate::inheritance::resolve_static_property_read_type(
-                    cls,
-                    property,
-                    ctx.current_class,
-                    class_loader,
-                )
-            })
+            .find_map(|cls| static_property_read_type_at(cls, property, ctx))
     } else {
         None
     };

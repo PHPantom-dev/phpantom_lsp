@@ -510,11 +510,10 @@ impl Collect<'_, '_> {
             return;
         };
         let method_name = bytes_to_str(ident.value);
-        let bound_scope = self.scope.and_then(|scope| scope.bound_scope.as_deref());
         for class_name in classes {
             let owner = (self.ctx.file.class_loader)(Fqn::new(&class_name)).map(|class| {
                 self.ctx
-                    .method_owner(&class, method_name, through_class, bound_scope)
+                    .method_owner(&class, method_name, through_class, self.scope)
             });
             match owner
                 .as_ref()

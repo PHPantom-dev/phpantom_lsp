@@ -2315,7 +2315,7 @@ fn class_method_effect(
         .private_member_owner(
             cls,
             AccessedMember::method(method_name, through_class),
-            scope.bound_scope.as_deref(),
+            Some(scope),
         )
         .and_then(|owner| owner.class_info);
     let cls = private_owner.as_deref().unwrap_or(cls);

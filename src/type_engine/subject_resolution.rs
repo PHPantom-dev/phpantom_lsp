@@ -9,15 +9,18 @@
 //!
 //! Consumers: deprecated diagnostics, find-references, code actions.
 
-use crate::atom::{Atom, atom};
-use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::atom::{Atom, atom};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use crate::names::resolve_to_fqn;
 use crate::php_type::PhpType;
 use crate::type_engine::resolver::{FileCtx, Loaders};
 use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::variable::closure_resolution::{
+    find_closure_scope_types, find_closure_this_types,
+};
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::{ANONYMOUS_CLASS_PREFIX, AccessKind, ClassInfo, ResolvedType};
 
@@ -67,6 +70,14 @@ pub(crate) fn resolve_subject_type(
     ctx: &SubjectResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let trimmed = subject_text.trim();
+
+    // A call can bind the closure around the access to another object and
+    // class, which the keywords then name.
+    if matches!(trimmed, "$this" | "self" | "static" | "parent")
+        && let Some(bound) = bound_keyword_type(trimmed, access_offset, ctx)
+    {
+        return Some(bound);
+    }
 
     match trimmed {
         "self" => {
@@ -146,6 +157,38 @@ pub(crate) fn resolve_subject_type(
             Some(ResolvedType::types_joined(&resolved))
         }
     }
+}
+
+/// What the class keyword `keyword` names in the closure around
+/// `access_offset`, when a call binds that closure.
+fn bound_keyword_type(
+    keyword: &str,
+    access_offset: u32,
+    ctx: &SubjectResolutionCtx<'_>,
+) -> Option<PhpType> {
+    let rctx = crate::type_engine::resolver::ResolutionCtx {
+        resolved_class_cache: ctx.backend.map(|b| &b.resolved_class_cache),
+        function_loader: Some(ctx.function_loader),
+        ..crate::type_engine::resolver::ResolutionCtx::new(
+            ctx.file(),
+            find_class_at_offset(ctx.local_classes, access_offset),
+            access_offset,
+        )
+    };
+    let bound = if keyword == "$this" {
+        find_closure_this_types(&rctx)
+    } else {
+        find_closure_scope_types(&rctx)
+    }?;
+    if keyword == "parent" {
+        let parents: Vec<PhpType> = bound
+            .iter()
+            .filter_map(|rt| rt.class_info.as_ref()?.parent_class)
+            .map(PhpType::named)
+            .collect();
+        return (!parents.is_empty()).then(|| PhpType::union(parents));
+    }
+    (!bound.is_empty()).then(|| ResolvedType::types_joined(&bound))
 }
 
 /// Find the FQN of the innermost class enclosing `offset`, anonymous ones

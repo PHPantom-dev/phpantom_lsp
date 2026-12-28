@@ -35,7 +35,7 @@ pub(super) fn resolve_synthetic_key_type(
     } else if key.contains("->") {
         resolve_member_key_type(key, scope, ctx)
     } else if let Some((class_key, prop_name)) = split_static_property_key(key) {
-        resolve_static_property_key_type(class_key, prop_name, ctx)
+        resolve_static_property_key_type(class_key, prop_name, scope, ctx)
     } else {
         match scope.get(key) {
             [] if key.starts_with('\\') => resolve_constant_key_type(key, ctx),
@@ -79,6 +79,7 @@ pub(super) fn split_static_property_key(key: &str) -> Option<(&str, &str)> {
 fn resolve_static_property_key_type(
     class_key: &str,
     prop_name: &str,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<ResolvedType> {
     // `self`/`static` name the class the walk is already inside, so its
@@ -86,7 +87,7 @@ fn resolve_static_property_key_type(
     // instead would miss a class the index does not carry — the document
     // being edited is exactly that case.
     if matches!(class_key, "self" | "static") {
-        let own = static_property_hint_of(ctx.current_class, prop_name, ctx);
+        let own = static_property_hint_of(ctx.current_class, prop_name, scope, ctx);
         if !own.is_empty() {
             return own;
         }
@@ -97,7 +98,7 @@ fn resolve_static_property_key_type(
             &ctx.as_resolution_ctx(),
         )
         .iter()
-        .map(|owner| static_property_hint_of(owner, prop_name, ctx))
+        .map(|owner| static_property_hint_of(owner, prop_name, scope, ctx))
         .find(|resolved| !resolved.is_empty())
         .unwrap_or_default();
     }
@@ -116,7 +117,7 @@ fn resolve_static_property_key_type(
         ctx.file.class_loader,
     );
     for owner in &owners {
-        let resolved = static_property_hint_of(owner, prop_name, ctx);
+        let resolved = static_property_hint_of(owner, prop_name, scope, ctx);
         if !resolved.is_empty() {
             return resolved;
         }
@@ -128,14 +129,10 @@ fn resolve_static_property_key_type(
 fn static_property_hint_of(
     owner: &crate::types::ClassInfo,
     prop_name: &str,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<ResolvedType> {
-    let Some(hint) = crate::inheritance::resolve_static_property_read_type(
-        owner,
-        prop_name,
-        Some(ctx.current_class),
-        ctx.file.class_loader,
-    ) else {
+    let Some(hint) = ctx.property_read_type(owner, prop_name, true, scope) else {
         return Vec::new();
     };
     ctx.resolved_types_for(hint)
@@ -311,7 +308,7 @@ fn resolve_member_key_type(
         let type_hint = if is_call {
             let member = crate::inheritance::AccessedMember::method(member_name, false);
             let private_owner = ctx
-                .private_member_owner(cls, member, scope.bound_scope.as_deref())
+                .private_member_owner(cls, member, Some(scope))
                 .and_then(|owner| owner.class_info);
             crate::inheritance::resolve_method_return_type(
                 private_owner.as_ref().unwrap_or(cls),
@@ -319,12 +316,7 @@ fn resolve_member_key_type(
                 ctx.file.class_loader,
             )
         } else {
-            crate::inheritance::resolve_property_read_type(
-                cls,
-                member_name,
-                Some(ctx.current_class),
-                ctx.file.class_loader,
-            )
+            ctx.property_read_type(cls, member_name, false, scope)
         };
         let Some(hint) = type_hint else {
             continue;

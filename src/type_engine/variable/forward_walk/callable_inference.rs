@@ -291,9 +291,7 @@ pub(crate) fn infer_callable_params_from_receiver_fw(
         .map(|rt| {
             rt.class_info
                 .as_ref()
-                .and_then(|class| {
-                    ctx.private_member_owner(class, member, scope.bound_scope.as_deref())
-                })
+                .and_then(|class| ctx.private_member_owner(class, member, Some(scope)))
                 .unwrap_or_else(|| rt.clone())
         })
         .collect();
@@ -676,7 +674,7 @@ fn callable_params_on_static_owner(
         .private_member_owner(
             owner,
             AccessedMember::method(method_name, true),
-            scope.bound_scope.as_deref(),
+            Some(scope),
         )
         .and_then(|private| private.class_info);
     let owner = private_owner.as_ref().unwrap_or(owner);

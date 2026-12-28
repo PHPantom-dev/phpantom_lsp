@@ -76,14 +76,13 @@
 //! could load and drops the rest, so a branch that names an unindexed
 //! class is not visible here at all.
 
-use std::cell::OnceCell;
 use std::sync::Arc;
 
 use super::member_lookup::{MemberKind, declared_member, declared_property, display_class_name};
 use super::readonly_writes::holds_an_array;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
-use crate::inheritance::ancestors;
+use crate::inheritance::{CallingScope, ancestors};
 use crate::symbol_map::PropertyUse;
 use crate::types::{ClassInfo, ClassLikeKind, PropertyInfo, Visibility};
 
@@ -141,54 +140,27 @@ impl Restriction {
 /// The classes an access counts as written inside, which are the ones
 /// whose non-public members it may reach.
 pub(crate) struct AccessScope<'a> {
-    /// The class the access is written in.
-    current_class: Option<&'a ClassInfo>,
+    /// The scope the access runs in, whatever its subject.
+    pub(crate) calling: CallingScope<'a>,
     /// Whether the subject is written as `$this`, `self`, or `static`: the
     /// forms that name whatever class the code is *bound* to.  It stands
-    /// in for a binding `bound` cannot see, such as a callback registered
+    /// in for a binding `calling` cannot see, such as a callback registered
     /// with Laravel's `Macroable`: the receiver is then the class the code
     /// runs in, so it counts as a scope too.  `parent::` is deliberately
     /// not included: it names a class to look the member up in, while the
     /// scope stays the class doing the looking.
-    subject_binds_scope: bool,
-    /// Finds the classes a call binds the closure around the access to
-    /// (`@param-closure-this`, `Closure::call()`).  The closure runs in
-    /// their scope, and no longer in the one of the class it is written in.
-    ///
-    /// Finding them resolves the binding call, so they are asked for only
-    /// once a non-public member is in question.
-    find_bound: &'a dyn Fn() -> Vec<Arc<ClassInfo>>,
-    bound: OnceCell<Vec<Arc<ClassInfo>>>,
+    pub(crate) subject_binds_scope: bool,
 }
 
-impl<'a> AccessScope<'a> {
-    pub(crate) fn new(
-        current_class: Option<&'a ClassInfo>,
-        subject_binds_scope: bool,
-        find_bound: &'a dyn Fn() -> Vec<Arc<ClassInfo>>,
-    ) -> Self {
-        Self {
-            current_class,
-            subject_binds_scope,
-            find_bound,
-            bound: OnceCell::new(),
+impl AccessScope<'_> {
+    /// Every class an access on `receiver` counts as being written inside.
+    /// A subject that names its own binding adds the class it binds to.
+    fn classes_for<'s>(&'s self, receiver: &'s ClassInfo) -> Vec<&'s ClassInfo> {
+        let mut classes = self.calling.classes();
+        if self.subject_binds_scope {
+            classes.push(receiver);
         }
-    }
-
-    /// The scope of code no call rebinds, written in `current_class`.
-    pub(crate) fn written_in(current_class: Option<&'a ClassInfo>) -> Self {
-        Self::new(current_class, false, &Vec::new)
-    }
-
-    /// The classes whose scope the access runs in, whatever its subject:
-    /// the bound ones, else the one it is written in.
-    fn classes(&self) -> Vec<&ClassInfo> {
-        let bound = self.bound.get_or_init(self.find_bound);
-        if bound.is_empty() {
-            self.current_class.into_iter().collect()
-        } else {
-            bound.iter().map(Arc::as_ref).collect()
-        }
+        classes
     }
 }
 
@@ -222,7 +194,7 @@ pub(crate) fn inaccessible_member_message(
     scope: &AccessScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<String> {
-    let current_class = scope.current_class;
+    let current_class = scope.calling.written_in();
     // Inside a trait the host class that supplies `$this` is unknown,
     // so every visibility answer would be a guess.
     if current_class.is_some_and(|c| c.kind == ClassLikeKind::Trait) {
@@ -300,6 +272,7 @@ fn judge_branch(
         ) {
             Some(rejection)
                 if !scope
+                    .calling
                     .classes()
                     .into_iter()
                     .any(|class| is_accessible(&rejection, class, class_loader)) =>
@@ -328,7 +301,7 @@ fn judge_branch(
             is_method_call,
             restriction,
             kind,
-            scope,
+            scope.classes_for(merged),
             class_loader,
         );
         if !matches!(verdict, BranchVerdict::Permitted) {
@@ -368,7 +341,7 @@ fn judge_branch(
         } else {
             MemberKind::Property
         },
-        scope,
+        scope.classes_for(merged),
         class_loader,
     ) {
         BranchVerdict::Rejected(rejection) => BranchVerdict::Rejected(Rejection {
@@ -395,7 +368,7 @@ fn write_reaches_property(property: &PropertyInfo, usage: PropertyUse) -> bool {
     }
 }
 
-/// Whether a call written in `current_class` reaches the non-public
+/// Whether a call from `scope` reaches the non-public
 /// method `method_name` on `merged` directly, rather than being routed to
 /// `__call` / `__callStatic` (or rejected) because it cannot see it.
 ///
@@ -407,7 +380,7 @@ pub(crate) fn call_site_reaches_method(
     method_name: &str,
     visibility: Visibility,
     is_static: bool,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
     access_site_reaches_member(
@@ -416,14 +389,14 @@ pub(crate) fn call_site_reaches_method(
         visibility,
         is_static,
         true,
-        current_class,
+        scope,
         class_loader,
     )
 }
 
-/// Whether an instance property read written in `current_class` reaches
+/// Whether an instance property access from `scope` reaches
 /// the non-public property `property_name` on `merged` directly, rather
-/// than being routed to `__get` (or rejected) because it cannot see it.
+/// than being routed to `__get` or `__set` (or rejected) because it cannot see it.
 ///
 /// Answers `true` whenever the access cannot be judged, as
 /// [`call_site_reaches_method`] does.
@@ -431,7 +404,7 @@ pub(crate) fn access_site_reaches_property(
     merged: &Arc<ClassInfo>,
     property_name: &str,
     visibility: Visibility,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
     access_site_reaches_member(
@@ -440,7 +413,7 @@ pub(crate) fn access_site_reaches_property(
         visibility,
         false,
         false,
-        current_class,
+        scope,
         class_loader,
     )
 }
@@ -451,14 +424,14 @@ fn access_site_reaches_member(
     visibility: Visibility,
     is_static: bool,
     is_method_call: bool,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
     let Some(restriction) = Restriction::from_visibility(visibility) else {
         return true;
     };
-    if current_class.is_some_and(|c| c.kind == ClassLikeKind::Trait)
-        || merged.kind == ClassLikeKind::Trait
+    let scopes = scope.classes();
+    if merged.kind == ClassLikeKind::Trait || scopes.iter().any(|c| c.kind == ClassLikeKind::Trait)
     {
         return true;
     }
@@ -475,7 +448,7 @@ fn access_site_reaches_member(
             is_method_call,
             restriction,
             kind,
-            &AccessScope::written_in(current_class),
+            scopes,
             class_loader,
         ),
         BranchVerdict::Rejected(_)
@@ -483,7 +456,7 @@ fn access_site_reaches_member(
 }
 
 /// Judge a non-public member that is present on the assembled class
-/// against the scopes the access is written in.
+/// against `scopes`, every class the access counts as being written inside.
 #[allow(clippy::too_many_arguments)]
 fn judge_scope(
     merged: &Arc<ClassInfo>,
@@ -492,16 +465,9 @@ fn judge_scope(
     is_method_call: bool,
     restriction: Restriction,
     kind: MemberKind,
-    scope: &AccessScope<'_>,
+    scopes: Vec<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> BranchVerdict {
-    // Every class the access counts as being written inside.  A subject
-    // that names its own binding adds the class it binds to.
-    let mut scopes = scope.classes();
-    if scope.subject_binds_scope {
-        scopes.push(merged);
-    }
-
     // With no scope at all nothing non-public can be reached, whichever
     // class declared it — the verdict needs no provenance here.  The
     // message does: `protected` is spelled in terms of the class that

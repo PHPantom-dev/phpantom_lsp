@@ -18,6 +18,7 @@ use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
 use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::variable::closure_resolution::with_calling_scope_of;
 
 use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
 use super::scope_reads::no_this_outside_walk;
@@ -67,26 +68,28 @@ pub(super) fn resolve_static_property_read(
 /// `templates` stands in for the owner's templates the type names, for a
 /// read through `$this` (see [`class_template_markers`]).
 ///
-/// `scope` is the class the read is written in, which decides whether an
-/// instance read (`$obj->prop`) reaches a non-public property or goes
-/// through `__get`, and which class's private property it reaches.
+/// The scope the read runs in decides whether an instance read
+/// (`$obj->prop`) reaches a non-public property or goes through `__get`, and
+/// which class's private property it reaches.
 ///
 /// [`class_template_markers`]: crate::type_engine::variable::resolution::class_template_markers
 fn resolve_property_with_hint(
     prop_name: &str,
     owner: &ClassInfo,
-    all_classes: &[Arc<ClassInfo>],
-    class_loader: &ResolvedClassLoader<'_>,
     templates: Option<&std::collections::HashMap<String, PhpType>>,
-    scope: &ClassInfo,
     is_static: bool,
+    ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
+    let all_classes = ctx.file.all_classes;
+    let class_loader = ctx.file.class_loader;
     let read_type = if is_static {
         crate::inheritance::resolve_static_property_read_type
     } else {
         crate::inheritance::resolve_property_read_type
     };
-    let type_hint = read_type(owner, prop_name, Some(scope), class_loader);
+    let type_hint = with_calling_scope_of(ctx, |scope| {
+        read_type(owner, prop_name, scope, class_loader)
+    });
     let type_hint = match (type_hint, templates) {
         (Some(hint), Some(templates)) if !templates.is_empty() => Some(hint.substitute(templates)),
         (hint, _) => hint,
@@ -302,15 +305,7 @@ fn static_property_type(
         Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
     );
     for cls in &target_classes {
-        let resolved = resolve_property_with_hint(
-            prop_name,
-            cls,
-            ctx.file.all_classes,
-            ctx.file.class_loader,
-            None,
-            ctx.current_class,
-            true,
-        );
+        let resolved = resolve_property_with_hint(prop_name, cls, None, true, ctx);
         if !resolved.is_empty() {
             return resolved
                 .into_iter()
@@ -653,15 +648,8 @@ impl PropertyReceiver {
             let templates = self
                 .is_this
                 .then(|| crate::type_engine::variable::resolution::class_template_markers(owner));
-            let resolved = resolve_property_with_hint(
-                prop_name,
-                owner,
-                ctx.file.all_classes,
-                ctx.file.class_loader,
-                templates.as_ref(),
-                ctx.current_class,
-                false,
-            );
+            let resolved =
+                resolve_property_with_hint(prop_name, owner, templates.as_ref(), false, ctx);
             let resolved = with_assigned_classes(resolved, owner, prop_name, ctx);
             for mut rt in resolved {
                 // A synthetic owner (`__object_shape`) leaves `self` to the

@@ -6394,3 +6394,101 @@ class TemplateHelper {
         "the `$this->tiles()` call is on the hinted `Block`: {results:?}"
     );
 }
+
+/// In a closure bound to a class, an access on a subclass reaches the private
+/// member of the bound class, wherever the closure is written.
+#[tokio::test]
+async fn private_member_references_follow_the_class_a_closure_is_bound_to() {
+    let backend = create_test_backend();
+    let base_uri = Uri::parse("file:///base.php").unwrap();
+    open_file(
+        &backend,
+        base_uri.as_str(),
+        r#"<?php
+class Base {
+    private function secret(): int { return 1; }
+    private static function make(): int { return 1; }
+}
+class Child extends Base {
+    public function secret(): string { return ''; }
+}
+class Host {
+    /** @param-closure-this Base $callback */
+    public static function bind(callable $callback): void {}
+}
+"#,
+    );
+    let provider_uri = Uri::parse("file:///provider.php").unwrap();
+    open_file(
+        &backend,
+        provider_uri.as_str(),
+        r#"<?php
+class Provider {
+    public function boot(Child $child): void {
+        Host::bind(function (Child $child) {
+            $child->secret();
+        });
+        $child->secret();
+    }
+}
+"#,
+    );
+    let static_uri = Uri::parse("file:///static.php").unwrap();
+    open_file(
+        &backend,
+        static_uri.as_str(),
+        r#"<?php
+class StaticProvider {
+    public function boot(): void {
+        Host::bind(function () {
+            Child::make();
+        });
+    }
+}
+"#,
+    );
+    let this_uri = Uri::parse("file:///this.php").unwrap();
+    open_file(
+        &backend,
+        this_uri.as_str(),
+        r#"<?php
+class ThisProvider {
+    public function boot(): void {
+        Host::bind(function () {
+            $this->secret();
+        });
+    }
+}
+"#,
+    );
+
+    let lines = |locations: &[Location]| -> Vec<(String, u32)> {
+        let mut lines: Vec<(String, u32)> = locations
+            .iter()
+            .map(|l| (l.uri.path().to_string(), l.range.start.line))
+            .collect();
+        lines.sort();
+        lines
+    };
+    let base = references_at(&backend, &base_uri, 2, 23, false).await;
+    assert_eq!(
+        lines(&base),
+        [
+            ("/provider.php".to_string(), 4),
+            ("/this.php".to_string(), 4)
+        ],
+        "Base::secret()"
+    );
+    let child = references_at(&backend, &base_uri, 6, 22, false).await;
+    assert_eq!(
+        lines(&child),
+        [("/provider.php".to_string(), 6)],
+        "Child::secret()"
+    );
+    let make = references_at(&backend, &base_uri, 3, 31, false).await;
+    assert_eq!(
+        lines(&make),
+        [("/static.php".to_string(), 4)],
+        "Base::make()"
+    );
+}

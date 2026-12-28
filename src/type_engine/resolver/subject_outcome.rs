@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::resolve_property_read_type;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::variable::closure_resolution::property_read_type_at;
 use crate::types::*;
 use crate::virtual_members::resolve_class_fully_maybe_cached;
 
@@ -333,14 +333,7 @@ pub(crate) fn resolve_subject_outcome(
             );
             let hints: Vec<PhpType> = names
                 .iter()
-                .filter_map(|name| {
-                    resolve_property_read_type(
-                        &merged,
-                        name,
-                        ctx.current_class,
-                        ctx.file.class_loader,
-                    )
-                })
+                .filter_map(|name| property_read_type_at(&merged, name, ctx))
                 .collect();
             if !hints.is_empty() {
                 let parsed = PhpType::union(hints);

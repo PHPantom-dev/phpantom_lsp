@@ -36,7 +36,8 @@ impl Backend {
             }
             let class = self.resolved_class_loader(ctx)(Fqn::new(class))?;
             let cursor = crate::text_position::position_to_offset(content, position);
-            return self.string_static_method_name_completions(uri, ctx, cursor, class, method);
+            return self
+                .string_static_method_name_completions(uri, content, ctx, cursor, class, method);
         }
         if typed.contains(|c: char| !(c.is_alphanumeric() || c == '_' || c == '\\')) {
             return None;

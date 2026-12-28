@@ -15,11 +15,13 @@ use crate::completion::named_args::{NamedArgContext, build_named_arg_completions
 use crate::completion::source::code_context::{CodeContext, code_context_at};
 use crate::completion::source::string_argument::{StringArgumentPosition, string_argument};
 use crate::completion::source::string_call::extract_identifier_backwards;
+use crate::inheritance::CallingScope;
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::{byte_range_to_lsp_range, position_to_offset};
 use crate::type_engine::call_resolution::{
     literal_arg_type, with_array_callable_method, with_callable_method,
 };
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
 use crate::types::{ClassInfo, FileContext, MethodInfo, ParameterInfo, SharedVec, Visibility};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -194,14 +196,12 @@ impl Backend {
         let loaders = self.file_loaders(ctx);
         let rctx = loaders.resolution_ctx_at(content, offset);
         let ty = literal_arg_type(text).or_else(|| Self::resolve_arg_text_to_type(text, &rctx))?;
-        let current = rctx
-            .current_class
-            .map(|class| class.fqn())
-            .unwrap_or_default();
+        let find_bound = || closure_scope_classes(&rctx);
+        let scope = CallingScope::new(rctx.current_class, &find_bound);
         if let Some(callable) = with_array_callable_method(
             &ty,
             &rctx.file,
-            &current,
+            &scope,
             Some(&self.resolved_class_cache),
             &mut method_callable,
         ) {
@@ -214,7 +214,7 @@ impl Backend {
                         &PhpType::named(atom(class.trim_start_matches('\\'))),
                         method,
                         &rctx.file,
-                        &current,
+                        &scope,
                         Some(&self.resolved_class_cache),
                         &mut method_callable,
                     );
@@ -224,7 +224,7 @@ impl Backend {
                         &PhpType::named(atom(name.trim_start_matches('\\'))),
                         method,
                         &rctx.file,
-                        &current,
+                        &scope,
                         Some(&self.resolved_class_cache),
                         &mut method_callable,
                     );
@@ -243,7 +243,7 @@ impl Backend {
                 &instance,
                 "__invoke",
                 &rctx.file,
-                &current,
+                &scope,
                 Some(&self.resolved_class_cache),
                 &mut method_callable,
             ) {
@@ -264,7 +264,7 @@ impl Backend {
             instance,
             default_method.unwrap_or("__invoke"),
             &rctx.file,
-            &current,
+            &scope,
             Some(&self.resolved_class_cache),
             &mut method_callable,
         )

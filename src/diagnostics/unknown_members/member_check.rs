@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
-use crate::inheritance::AccessedMember;
+use crate::inheritance::{AccessedMember, CallingScope};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
@@ -271,13 +271,15 @@ impl UnknownMemberPass<'_> {
         };
         // Drupal calls a callback from outside every class.
         let scope = if access.drupal_callback {
-            AccessScope::written_in(None)
+            AccessScope {
+                calling: CallingScope::unbound(None),
+                subject_binds_scope: false,
+            }
         } else {
-            AccessScope::new(
-                access.current_class,
-                access.subject_binds_scope(),
-                &find_bound,
-            )
+            AccessScope {
+                calling: CallingScope::new(access.current_class, &find_bound),
+                subject_binds_scope: access.subject_binds_scope(),
+            }
         };
         let Some(message) = inaccessible_member_message(
             classes,

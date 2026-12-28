@@ -11,6 +11,7 @@
 //! class name) are answered from the symbol map without opening it.
 
 use super::*;
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
 
 use std::cell::OnceCell;
 
@@ -18,7 +19,7 @@ use tower_lsp_server::gen_lsp_types::Range;
 
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, find_class_at_offset};
-use crate::inheritance::{AccessedMember, private_member_scope};
+use crate::inheritance::{AccessedMember, CallingScope, ancestor_declares_private_member};
 use crate::references::MemberRefKind;
 use crate::references::member_scope::{AccessReceiver, MemberScope};
 use crate::symbol_map::SymbolMap;
@@ -220,11 +221,21 @@ impl Backend {
             _ => {
                 // Code of a parent class reaches its own private members on
                 // a subclass.
-                let current_class = find_class_at_offset(&ctx.classes, access_offset);
+                let find_bound = || {
+                    closure_scope_classes(
+                        &self
+                            .file_loaders(ctx)
+                            .resolution_ctx_at(content, access_offset),
+                    )
+                };
+                let calling = CallingScope::new(
+                    find_class_at_offset(&ctx.classes, access_offset),
+                    &find_bound,
+                );
                 for fqn in &mut fqns {
                     if let Some(class) = class_loader(Fqn::new(fqn))
                         && let Some(scope) =
-                            private_member_scope(&class, member, current_class, &class_loader)
+                            calling.private_member_scope(&class, member, &class_loader)
                     {
                         *fqn = scope.fqn().to_string();
                     }
@@ -324,6 +335,19 @@ impl Backend {
                     continue;
                 };
                 let file_ctx = file_ctx.get_or_init(|| self.file_context(uri));
+                let accessed = AccessedMember::of(member_name, *is_method_call, *is_static);
+                let offset = symbol_map.receiver_offset(span_index);
+                if symbol_map.is_in_closure(offset)
+                    && self.closure_binding_decides_receiver(
+                        &subject_text,
+                        *is_static,
+                        accessed,
+                        file_ctx,
+                        offset,
+                    )
+                {
+                    return false;
+                }
                 // The content argument is unused for these subjects: every
                 // one of them resolves from the enclosing class or the
                 // import table, which is precisely what makes them settled.
@@ -332,10 +356,10 @@ impl Backend {
                         subject_text: &subject_text,
                         is_static: *is_static,
                         docblock_ref: *docblock_ref,
-                        member: AccessedMember::of(member_name, *is_method_call, *is_static),
+                        member: accessed,
                     },
                     file_ctx,
-                    symbol_map.receiver_offset(span_index),
+                    offset,
                     "",
                 );
                 if subject_fqns.iter().any(|fqn| hierarchy.contains(self, fqn)) {
@@ -344,6 +368,31 @@ impl Backend {
             }
         }
         true
+    }
+
+    /// Whether what a call binds the closure around an access to can change
+    /// the class its settled receiver reaches `member` on, which only the
+    /// file's text says.
+    ///
+    /// The class keywords name the bound class.  A class name stays the
+    /// class it is, but the bound class reaches its own private members on
+    /// a subclass.
+    fn closure_binding_decides_receiver(
+        &self,
+        subject_text: &str,
+        is_static: bool,
+        member: AccessedMember<'_>,
+        ctx: &crate::types::FileContext,
+        offset: u32,
+    ) -> bool {
+        if matches!(subject_text, "$this" | "self" | "static" | "parent") {
+            return true;
+        }
+        let class_loader = self.resolved_class_loader_with(&ctx.classes);
+        self.resolve_subject_to_fqns(subject_text, is_static, ctx, offset, "")
+            .iter()
+            .filter_map(|fqn| class_loader(Fqn::new(fqn)))
+            .any(|class| ancestor_declares_private_member(&class, member, &class_loader))
     }
 
     /// Resolve the receiver class of a file's member accesses and record

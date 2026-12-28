@@ -609,23 +609,29 @@ fn forget_writable_property_reads_in_closure(
     forget_writable_property_reads(&reads, scope, ctx);
 }
 
-/// The scope to enter the closure literal of `(closure)->call($obj)` from,
-/// or `None` when `mc` is not that call.
+/// The scope to enter the closure literal `mc` is called on from, and when
+/// it runs, or `None` when `mc` does not rebind it.
 ///
 /// `Closure::call()` runs the closure with `$this` bound to its first
 /// argument, so the closure captures that instead of the enclosing
-/// `$this`, along with nothing recorded against the old one.
-pub(crate) fn closure_call_scope(
-    mc: &MethodCall<'_>,
+/// `$this`, along with nothing recorded against the old one.  `bindTo()`
+/// gives it a scope to run in later.
+pub(crate) fn closure_receiver_scope(
+    call: &Call<'_>,
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-) -> Option<ScopeState> {
+) -> Option<(ScopeState, ClosureRun)> {
+    let Call::Method(mc) = call else {
+        return None;
+    };
     let ClassLikeMemberSelector::Identifier(ident) = &mc.method else {
         return None;
     };
-    if !bytes_to_str(ident.value).eq_ignore_ascii_case("call")
-        || !is_bindable_closure(crate::parser::unwrap_parens(mc.object))
-    {
+    if !bytes_to_str(ident.value).eq_ignore_ascii_case("call") {
+        return closure_bind_scope(call, mc.object, outer, ctx)
+            .map(|scope| (scope, ClosureRun::Later));
+    }
+    if !is_bindable_closure(crate::parser::unwrap_parens(mc.object)) {
         return None;
     }
     let new_this = mc.argument_list.arguments.first()?.value();
@@ -633,7 +639,51 @@ pub(crate) fn closure_call_scope(
     if bound.is_empty() {
         return None;
     }
-    Some(rebind_this(outer, bound))
+    Some((rebind_this(outer, bound), ClosureRun::DuringCall))
+}
+
+/// The scope to enter the closure `literal` from when `call` is the
+/// `Closure::bind()` or `bindTo()` that gives it a class to run in.
+fn closure_bind_scope(
+    call: &Call<'_>,
+    literal: &Expression<'_>,
+    outer: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ScopeState> {
+    let bound = with_resolution_ctx(outer, ctx, |rctx| {
+        crate::type_engine::variable::closure_resolution::closure_bind_scope_of(call, literal, rctx)
+    })?;
+    let mut scope = outer.clone();
+    scope.bound_scope = Some(bound.into());
+    Some(scope)
+}
+
+/// The scope to enter the closure `literal`, argument `arg_idx` of `call`,
+/// from when the call binds it.
+pub(crate) fn closure_argument_scope(
+    call: &Call<'_>,
+    arg_idx: usize,
+    literal: &Expression<'_>,
+    outer: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ScopeState> {
+    if let Some(scope) = closure_bind_scope(call, literal, outer, ctx) {
+        return Some(scope);
+    }
+    if !matches!(
+        literal,
+        Expression::Closure(_) | Expression::ArrowFunction(_)
+    ) {
+        return None;
+    }
+    let bound = closure_this_argument_types(call, arg_idx, outer, ctx)?;
+    if is_bindable_closure(literal) {
+        return Some(rebind_this(outer, bound));
+    }
+    // A static closure has no `$this`, but still runs in the class's scope.
+    let mut scope = outer.clone();
+    scope.bound_scope = Some(bound.into());
+    Some(scope)
 }
 
 /// Whether `expr` is a closure or arrow function literal a callee can bind
@@ -684,22 +734,6 @@ pub(crate) fn enter_arrow_function_scope(
     );
 }
 
-/// The scope to enter a closure passed as argument `arg_idx` of `call`
-/// from, or `None` when the parameter receiving it does not carry
-/// `@param-closure-this`.
-///
-/// The tag declares what the callee binds the closure's `$this` to, the
-/// way `Closure::call()` does for [`closure_call_scope`].
-pub(crate) fn closure_this_argument_scope(
-    call: &Call<'_>,
-    arg_idx: usize,
-    outer: &ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) -> Option<ScopeState> {
-    let bound = closure_this_argument_types(call, arg_idx, outer, ctx)?;
-    Some(rebind_this(outer, bound))
-}
-
 /// What the callee binds `$this` to in a closure passed as argument
 /// `arg_idx` of `call`, or `None` when the parameter receiving it does not
 /// carry `@param-closure-this`.
@@ -709,8 +743,21 @@ pub(crate) fn closure_this_argument_types(
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
+    with_resolution_ctx(outer, ctx, |rctx| {
+        crate::type_engine::variable::closure_resolution::closure_this_for_argument(
+            call, arg_idx, rctx,
+        )
+    })
+}
+
+/// `answer`, given a context that reads its variables from `scope`.
+fn with_resolution_ctx<T>(
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    answer: impl FnOnce(&crate::type_engine::resolver::ResolutionCtx<'_>) -> T,
+) -> T {
     let scope_resolver = |var_name: &str| -> Vec<ResolvedType> {
-        outer
+        scope
             .locals
             .get(&crate::atom::atom(var_name))
             .cloned()
@@ -720,13 +767,9 @@ pub(crate) fn closure_this_argument_types(
         "$__infer",
         ctx.cursor_offset,
         &scope_resolver,
-        Some(outer.proofs()),
+        Some(scope.proofs()),
     );
-    crate::type_engine::variable::closure_resolution::closure_this_for_argument(
-        call,
-        arg_idx,
-        &var_ctx.as_resolution_ctx(),
-    )
+    answer(&var_ctx.as_resolution_ctx())
 }
 
 /// `outer` with `$this` bound to `bound`, keeping nothing recorded
@@ -980,9 +1023,8 @@ fn try_enter_closure_in_call_args<'b>(
         } else {
             ClosureRun::Later
         };
-        if is_bindable_closure(arg_expr)
-            && holds_cursor
-            && let Some(mut rebound) = closure_this_argument_scope(call, arg_idx, scope, ctx)
+        if holds_cursor
+            && let Some(mut rebound) = closure_argument_scope(call, arg_idx, arg_expr, scope, ctx)
         {
             if try_enter_closure_literal(arg_expr, &mut rebound, ctx, inferred_opt, run) {
                 *scope = rebound;
@@ -1053,13 +1095,13 @@ pub(crate) fn try_enter_closure_expr<'b>(
             }
             Expression::Call(call) => {
                 if let Call::Method(mc) = call
-                    && let Some(mut call_scope) = closure_call_scope(mc, scope, ctx)
+                    && let Some((mut call_scope, run)) = closure_receiver_scope(call, scope, ctx)
                     && try_enter_closure_literal(
                         crate::parser::unwrap_parens(mc.object),
                         &mut call_scope,
                         ctx,
                         None,
-                        ClosureRun::DuringCall,
+                        run,
                     )
                 {
                     *scope = call_scope;

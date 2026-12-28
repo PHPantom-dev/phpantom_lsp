@@ -14,7 +14,9 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::inheritance::CallingScope;
 use crate::text_position::position_to_offset;
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
 use crate::types::{AccessKind, ClassInfo, FileContext};
 
 // ─── Context ────────────────────────────────────────────────────────────────
@@ -247,10 +249,10 @@ impl Backend {
                 ctx,
             )))?
         } else if ac_ctx.subject == "$this" {
-            Arc::clone(crate::class_lookup::find_shared_class_at_offset(
-                &ctx.classes,
-                cursor_offset,
-            )?)
+            let rctx = loaders.resolution_ctx_at(content, cursor_offset);
+            crate::type_engine::resolver::resolve_target_classes("$this", AccessKind::Arrow, &rctx)
+                .into_iter()
+                .find_map(|rt| rt.class_info)?
         } else {
             // Any other variable: the first class its type names.
             loaders
@@ -260,7 +262,14 @@ impl Backend {
                 .find_map(|rt| load(Fqn::new(rt.type_string.base_name()?)))?
         };
 
-        self.string_method_name_completions(uri, ctx, cursor_offset, &[class_info], &ac_ctx.prefix)
+        self.string_method_name_completions(
+            uri,
+            content,
+            ctx,
+            cursor_offset,
+            &[class_info],
+            &ac_ctx.prefix,
+        )
     }
 
     /// The methods of `classes` offered for a method name being typed
@@ -284,12 +293,15 @@ impl Backend {
     pub(crate) fn string_method_name_completions(
         &self,
         uri: &str,
+        content: &str,
         ctx: &FileContext,
         cursor_offset: u32,
         classes: &[Arc<ClassInfo>],
         prefix: &str,
     ) -> Option<CompletionResponse> {
-        self.string_method_completions(uri, ctx, cursor_offset, classes, prefix, AccessKind::Arrow)
+        let items =
+            self.string_method_items(uri, content, ctx, cursor_offset, classes, AccessKind::Arrow);
+        string_method_response(items, prefix)
     }
 
     /// The static methods of `class` offered for the method a
@@ -297,63 +309,75 @@ impl Backend {
     pub(crate) fn string_static_method_name_completions(
         &self,
         uri: &str,
+        content: &str,
         ctx: &FileContext,
         cursor_offset: u32,
         class: Arc<ClassInfo>,
         prefix: &str,
     ) -> Option<CompletionResponse> {
-        self.string_method_completions(
+        let items = self.string_method_items(
             uri,
+            content,
             ctx,
             cursor_offset,
             &[class],
-            prefix,
             AccessKind::DoubleColon,
-        )
+        );
+        string_method_response(items, prefix)
     }
 
-    /// The methods of `classes` reached through `access`, as
-    /// [`Self::string_method_name_completions`] offers them.
-    fn string_method_completions(
+    /// The members of `classes` that code at the cursor reaches through
+    /// `access`.
+    fn string_method_items(
         &self,
         uri: &str,
+        content: &str,
         ctx: &FileContext,
         cursor_offset: u32,
         classes: &[Arc<ClassInfo>],
-        prefix: &str,
         access: AccessKind,
-    ) -> Option<CompletionResponse> {
-        let mut items = super::builder::build_union_completion_items(
+    ) -> Vec<CompletionItem> {
+        let loaders = self.file_loaders(ctx);
+        let find_bound =
+            || closure_scope_classes(&loaders.resolution_ctx_at(content, cursor_offset));
+        super::builder::build_union_completion_items(
             classes,
             access,
             false,
-            crate::class_lookup::find_class_at_offset(&ctx.classes, cursor_offset),
-            &self.resolved_class_loader(ctx),
+            &CallingScope::new(loaders.enclosing_class(cursor_offset), &find_bound),
+            loaders.resolved_class_loader(),
             &self.resolved_class_cache,
             uri,
-        );
-
-        // Only methods: a callable names nothing else.
-        items.retain(|item| item.kind == Some(CompletionItemKind::Method));
-        if !prefix.is_empty() {
-            let prefix_lower = prefix.to_lowercase();
-            items.retain(|item| {
-                item.filter_text
-                    .as_ref()
-                    .unwrap_or(&item.label)
-                    .to_lowercase()
-                    .starts_with(&prefix_lower)
-            });
-        }
-        for item in &mut items {
-            if let Some(ref filter) = item.filter_text {
-                item.insert_text = Some(filter.clone());
-            }
-            item.insert_text_format = None;
-        }
-
-        (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
+        )
     }
+}
+
+/// The methods among `items` that start with `prefix`, offered as the bare
+/// name a callable string spells.
+fn string_method_response(
+    mut items: Vec<CompletionItem>,
+    prefix: &str,
+) -> Option<CompletionResponse> {
+    // Only methods: a callable names nothing else.
+    items.retain(|item| item.kind == Some(CompletionItemKind::Method));
+    if !prefix.is_empty() {
+        let prefix_lower = prefix.to_lowercase();
+        items.retain(|item| {
+            item.filter_text
+                .as_ref()
+                .unwrap_or(&item.label)
+                .to_lowercase()
+                .starts_with(&prefix_lower)
+        });
+    }
+    for item in &mut items {
+        if let Some(ref filter) = item.filter_text {
+            item.insert_text = Some(filter.clone());
+        }
+        item.insert_text_format = None;
+    }
+
+    (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
 }
 
 /// Resolve a class name written in the file (`Foo` in `[Foo::class, '…']`)

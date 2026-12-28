@@ -1110,14 +1110,7 @@ pub(super) fn adopt_declared_type_args(
         }
         _ => ResolvedType::into_arced_classes(resolve_rhs_with_scope(object, scope, ctx))
             .iter()
-            .find_map(|owner| {
-                crate::inheritance::resolve_property_read_type(
-                    owner,
-                    prop_name,
-                    Some(ctx.current_class),
-                    ctx.file.class_loader,
-                )
-            }),
+            .find_map(|owner| ctx.property_read_type(owner, prop_name, false, scope)),
     };
     let Some(declared) = declared else {
         return;

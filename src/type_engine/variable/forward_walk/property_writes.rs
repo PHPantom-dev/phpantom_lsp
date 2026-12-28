@@ -273,7 +273,7 @@ fn written_property_declaration(
     };
     owners.iter().find_map(|owner| {
         let private_owner = ctx
-            .private_member_owner(owner, member, scope.bound_scope.as_deref())
+            .private_member_owner(owner, member, Some(scope))
             .and_then(|private| private.class_info);
         let owner = private_owner.as_ref().unwrap_or(owner);
         if let Some(found) = owner.properties.iter().find(|p| p.name == name) {
@@ -529,6 +529,7 @@ pub(crate) fn is_property_target(expr: &Expression<'_>) -> bool {
 fn writes_hidden_property_through_set(
     cls: &ClassInfo,
     prop_name: &str,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
     let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
@@ -543,18 +544,16 @@ fn writes_hidden_property_through_set(
     else {
         return false;
     };
-    let here = ctx.current_class.fqn();
-    let owner = cls.fqn();
-    let visible = match property.visibility {
-        crate::types::Visibility::Public => true,
-        crate::types::Visibility::Private => here.eq_ignore_ascii_case(&owner),
-        crate::types::Visibility::Protected => {
-            here.eq_ignore_ascii_case(&owner)
-                || crate::class_lookup::is_subclass_of(&here, &owner, ctx.file.class_loader)
-                || crate::class_lookup::is_subclass_of(&owner, &here, ctx.file.class_loader)
-        }
-    };
-    !visible && merged.has_method("__set")
+    if property.visibility == crate::types::Visibility::Public || !merged.has_method("__set") {
+        return false;
+    }
+    !crate::diagnostics::member_visibility::access_site_reaches_property(
+        &merged,
+        prop_name,
+        property.visibility,
+        &ctx.calling_scope(Some(scope)),
+        ctx.file.class_loader,
+    )
 }
 
 /// Whether `$obj->prop = …` writes through the subject class's `__set`
@@ -580,10 +579,7 @@ pub(super) fn property_write_dispatches_to_magic_set(
     let is_magic = |cls: &ClassInfo| {
         // A parent class writes its own private property on a subclass.
         let member = AccessedMember::property(prop_name, false);
-        if ctx
-            .private_member_owner(cls, member, scope.bound_scope.as_deref())
-            .is_some()
-        {
+        if ctx.private_member_owner(cls, member, Some(scope)).is_some() {
             return false;
         }
         crate::virtual_members::property_write_is_magic(
@@ -591,7 +587,7 @@ pub(super) fn property_write_dispatches_to_magic_set(
             prop_name,
             ctx.file.class_loader,
             ctx.resolved_class_cache,
-        ) || writes_hidden_property_through_set(cls, prop_name, ctx)
+        ) || writes_hidden_property_through_set(cls, prop_name, scope, ctx)
     };
 
     // `$this` and plain variables are answered from the walker's own

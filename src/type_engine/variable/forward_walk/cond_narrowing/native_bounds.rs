@@ -83,6 +83,7 @@ pub(crate) fn native_bound_of_value(
             &receiver_classes(call.object, scope, ctx),
             false,
             types,
+            scope,
             ctx,
         ),
         Expression::Call(Call::NullSafeMethod(call)) => method_call_bound(
@@ -90,6 +91,7 @@ pub(crate) fn native_bound_of_value(
             &receiver_classes(call.object, scope, ctx),
             false,
             types,
+            scope,
             ctx,
         ),
         Expression::Call(Call::StaticMethod(call)) => method_call_bound(
@@ -97,6 +99,7 @@ pub(crate) fn native_bound_of_value(
             &static_receiver_classes(call.class, scope, ctx),
             true,
             types,
+            scope,
             ctx,
         ),
         read @ (Expression::Access(
@@ -151,25 +154,25 @@ pub(super) fn declared_key_bound(
         let owners = receiver.iter().filter_map(|rt| rt.class_info.as_deref());
         let bounds = if is_call {
             owners
-                .map(|owner| method_return_bound(owner, member, false, ctx))
+                .map(|owner| method_return_bound(owner, member, false, scope, ctx))
                 .collect()
         } else {
             owners
-                .map(|owner| property_bound(owner, member, false, ctx))
+                .map(|owner| property_bound(owner, member, false, scope, ctx))
                 .collect()
         };
         return join_bounds(bounds, &[]);
     }
     let (class_key, property) = split_static_property_key(key)?;
     if matches!(class_key, "self" | "static") {
-        return property_bound(ctx.current_class, property, true, ctx);
+        return property_bound(ctx.current_class, property, true, scope, ctx);
     }
     let class = match class_key {
         "parent" => ctx.current_class.parent_class?.to_string(),
         written => ctx.written_names().resolve_class(written),
     };
     let owner = (ctx.file.class_loader)(crate::class_lookup::Fqn::new(&class))?;
-    property_bound(&owner, property, true, ctx)
+    property_bound(&owner, property, true, scope, ctx)
 }
 
 /// The bound of a value that is one of several, given the bound of each:
@@ -231,6 +234,7 @@ fn method_call_bound(
     classes: &[Arc<ClassInfo>],
     through_class: bool,
     types: &[ResolvedType],
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<PhpType> {
     let ClassLikeMemberSelector::Identifier(ident) = selector else {
@@ -239,7 +243,7 @@ fn method_call_bound(
     let name = bytes_to_str(ident.value);
     let bounds = classes
         .iter()
-        .map(|class| method_return_bound(class, name, through_class, ctx))
+        .map(|class| method_return_bound(class, name, through_class, scope, ctx))
         .collect();
     join_bounds(bounds, types)
 }
@@ -254,9 +258,10 @@ fn method_return_bound(
     class: &ClassInfo,
     method_name: &str,
     through_class: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<PhpType> {
-    let owner = ctx.method_owner(class, method_name, through_class);
+    let owner = ctx.method_owner(class, method_name, through_class, Some(scope));
     let Some(method) = owner.get_method_ci(method_name) else {
         return Some(PhpType::mixed());
     };
@@ -284,13 +289,14 @@ fn property_bound(
     class: &ClassInfo,
     name: &str,
     is_static: bool,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<PhpType> {
     let declared = crate::inheritance::with_read_property(
         class,
         crate::inheritance::AccessedMember::property(name, is_static),
         name,
-        Some(ctx.current_class),
+        &ctx.calling_scope(Some(scope)),
         ctx.file.class_loader,
         |property, owner| match (&property.native_type_hint, &property.type_hint) {
             (Some(native), Some(declared)) if native == declared => None,

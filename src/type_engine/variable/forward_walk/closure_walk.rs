@@ -573,19 +573,19 @@ fn walk_closures_in_member_chain<'b>(
     // rebound, and only a literal closure receiver can be rebound, so only
     // the link on the base can do it.
     let rebound = match links.last() {
-        Some(Some(Call::Method(mc))) => {
-            closure_call_scope(mc, outer_scope, ctx).map(|scope| (mc, scope))
+        Some(Some(call @ Call::Method(mc))) => {
+            closure_receiver_scope(call, outer_scope, ctx).map(|scope| (mc, scope))
         }
         _ => None,
     };
     match rebound {
-        Some((mc, call_scope)) => {
+        Some((mc, (call_scope, run))) => {
             walk_closure_literal(
                 crate::parser::unwrap_parens(base),
                 &call_scope,
                 ctx,
                 None,
-                ClosureRun::DuringCall,
+                run,
             );
             // Only the closure runs with `$this` rebound: the arguments,
             // the new `$this` among them, are read in the scope around the
@@ -650,9 +650,8 @@ pub(super) fn walk_closure_argument<'b>(
     let inferred = call.map_or_else(Vec::new, |call| {
         infer_callable_params_for_call(call, arg_idx, outer_scope, ctx)
     });
-    let rebound = call
-        .filter(|_| is_bindable_closure(arg_expr))
-        .and_then(|call| closure_this_argument_scope(call, arg_idx, outer_scope, ctx));
+    let rebound =
+        call.and_then(|call| closure_argument_scope(call, arg_idx, arg_expr, outer_scope, ctx));
     let run = call.map_or(ClosureRun::Later, |call| {
         closure_argument_run(call, selector, arg_expr, outer_scope, ctx)
     });

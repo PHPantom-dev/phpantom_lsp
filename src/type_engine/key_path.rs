@@ -112,7 +112,7 @@ pub(crate) fn segment_type(
             None => crate::inheritance::resolve_property_read_type(
                 class,
                 segment,
-                ctx.current_class,
+                &crate::inheritance::CallingScope::unbound(ctx.current_class),
                 ctx.file.class_loader,
             ),
         })

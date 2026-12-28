@@ -158,13 +158,9 @@ pub(super) fn narrow_union_by_property_check(
         // subject may also hold) carry no property to read, so the check
         // says nothing about them.
         let admitted = match rt.class_info.as_ref() {
-            Some(cls) => crate::inheritance::resolve_property_read_type(
-                cls,
-                &check.property,
-                Some(ctx.current_class),
-                ctx.file.class_loader,
-            )
-            .is_none_or(|hint| check.test.admits(&hint, ctx.file.class_loader)),
+            Some(cls) => ctx
+                .property_read_type(cls, &check.property, false, scope)
+                .is_none_or(|hint| check.test.admits(&hint, ctx.file.class_loader)),
             None => true,
         };
         if admitted {

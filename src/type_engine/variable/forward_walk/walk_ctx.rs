@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use mago_span::HasSpan;
 
+use crate::inheritance::{AccessedMember, CallingScope};
 use crate::php_type::PhpType;
 use crate::type_engine::call_resolution::static_writes::StaticCallee;
 use crate::type_engine::resolver::{
@@ -272,36 +273,53 @@ impl CursorScope {
 }
 
 impl<'a> ForwardWalkCtx<'a> {
+    /// The scope code at `scope` runs in: what a callee binds the closure
+    /// being walked to (see [`ScopeState::bound_scope`]), else the walked
+    /// class.
+    pub(crate) fn calling_scope(&self, scope: Option<&ScopeState>) -> CallingScope<'a> {
+        CallingScope::bound_to(
+            self.current_class,
+            scope.and_then(|scope| scope.bound_scope.as_deref()),
+        )
+    }
+
     /// The class declaring the private `member` an access on `class`
-    /// reaches (see
-    /// [`private_member_owner`](crate::inheritance::private_member_owner)).
-    /// The calling class is one of `bound_scope`, what a callee binds the
-    /// closure being walked to (see [`ScopeState::bound_scope`]), else the
-    /// walked class.
+    /// reaches (see [`CallingScope::private_member_owner`]).
     pub(crate) fn private_member_owner(
         &self,
         class: &ClassInfo,
-        member: crate::inheritance::AccessedMember<'_>,
-        bound_scope: Option<&[ResolvedType]>,
+        member: AccessedMember<'_>,
+        scope: Option<&ScopeState>,
     ) -> Option<ResolvedType> {
-        let owner_from = |calling: &ClassInfo| {
-            crate::inheritance::private_member_owner(
+        self.calling_scope(scope).private_member_owner(
+            class,
+            member,
+            self.file.class_loader,
+            self.resolved_class_cache,
+        )
+    }
+
+    /// The type a read of the property `prop_name` on `class` yields at
+    /// `scope`, one written `Foo::$bar` when `through_class`.
+    pub(crate) fn property_read_type(
+        &self,
+        class: &ClassInfo,
+        prop_name: &str,
+        through_class: bool,
+        scope: &ScopeState,
+    ) -> Option<PhpType> {
+        let calling = self.calling_scope(Some(scope));
+        let class_loader = self.file.class_loader;
+        if through_class {
+            crate::inheritance::resolve_static_property_read_type(
                 class,
-                member,
-                Some(calling),
-                self.file.class_loader,
-                self.resolved_class_cache,
+                prop_name,
+                &calling,
+                class_loader,
             )
-        };
-        let mut bound = bound_scope
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|rt| rt.class_info.as_deref())
-            .peekable();
-        if bound.peek().is_none() {
-            return owner_from(self.current_class);
+        } else {
+            crate::inheritance::resolve_property_read_type(class, prop_name, &calling, class_loader)
         }
-        bound.find_map(owner_from)
     }
 
     /// The class, with everything it inherits merged in, that a call to
@@ -314,10 +332,10 @@ impl<'a> ForwardWalkCtx<'a> {
         class: &ClassInfo,
         method_name: &str,
         through_class: bool,
-        bound_scope: Option<&[ResolvedType]>,
+        scope: Option<&ScopeState>,
     ) -> Arc<ClassInfo> {
-        let member = crate::inheritance::AccessedMember::method(method_name, through_class);
-        self.private_member_owner(class, member, bound_scope)
+        let member = AccessedMember::method(method_name, through_class);
+        self.private_member_owner(class, member, scope)
             .and_then(|owner| owner.class_info)
             .unwrap_or_else(|| {
                 crate::virtual_members::resolve_class_fully_maybe_cached(

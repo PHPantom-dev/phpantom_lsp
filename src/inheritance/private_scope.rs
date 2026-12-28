@@ -19,7 +19,9 @@
 //! Code in a trait runs in the class using the trait, so it reaches the
 //! private members of whichever parent of the receiver uses it.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
@@ -101,10 +103,134 @@ impl<'a> AccessedMember<'a> {
     }
 }
 
+/// The class code runs in the scope of, which decides the non-public members
+/// it reaches: the ones a call binds the closure around it to
+/// (`@param-closure-this`, `Closure::call()`, `Closure::bind()`), else the
+/// class it is written in.
+pub(crate) struct CallingScope<'a> {
+    written_in: Option<&'a ClassInfo>,
+    /// Finds the classes the closure is bound to.  That resolves the
+    /// binding call, so they are asked for only once they can matter.
+    find_bound: Option<&'a dyn Fn() -> Vec<Arc<ClassInfo>>>,
+    bound: OnceCell<Vec<Arc<ClassInfo>>>,
+}
+
+impl<'a> CallingScope<'a> {
+    pub(crate) fn new(
+        written_in: Option<&'a ClassInfo>,
+        find_bound: &'a dyn Fn() -> Vec<Arc<ClassInfo>>,
+    ) -> Self {
+        Self {
+            written_in,
+            find_bound: Some(find_bound),
+            bound: OnceCell::new(),
+        }
+    }
+
+    /// The scope of code written in `written_in` and known to be bound to
+    /// `bound`, or to nothing when that is empty.
+    pub(crate) fn known(written_in: Option<&'a ClassInfo>, bound: Vec<Arc<ClassInfo>>) -> Self {
+        Self {
+            written_in,
+            find_bound: None,
+            bound: OnceCell::from(bound),
+        }
+    }
+
+    /// The scope of code written in `written_in`, in a closure known to be
+    /// bound to `bound` or, when that is `None`, known not to be bound.
+    pub(crate) fn bound_to(written_in: &'a ClassInfo, bound: Option<&[ResolvedType]>) -> Self {
+        let bound = bound.unwrap_or_default();
+        Self::known(
+            Some(written_in),
+            bound
+                .iter()
+                .filter_map(|rt| rt.class_info.clone())
+                .collect(),
+        )
+    }
+
+    /// The scope of code no call rebinds, written in `written_in`.
+    pub(crate) fn unbound(written_in: Option<&'a ClassInfo>) -> Self {
+        Self::known(written_in, Vec::new())
+    }
+
+    /// The class the code is written in, whatever it is bound to.
+    pub(crate) fn written_in(&self) -> Option<&'a ClassInfo> {
+        self.written_in
+    }
+
+    fn bound(&self) -> &[Arc<ClassInfo>] {
+        self.bound
+            .get_or_init(|| self.find_bound.map(|find| find()).unwrap_or_default())
+    }
+
+    /// The classes whose scope the code runs in, one for each alternative
+    /// of a union binding.
+    pub(crate) fn classes(&self) -> Vec<&ClassInfo> {
+        let bound = self.bound();
+        if bound.is_empty() {
+            self.written_in.into_iter().collect()
+        } else {
+            bound.iter().map(Arc::as_ref).collect()
+        }
+    }
+
+    /// Whether the code is known, without looking for a binding, to run in
+    /// the scope of `class`.
+    pub(super) fn is_settled_in(&self, class: &ClassInfo) -> bool {
+        self.bound.get().is_some_and(Vec::is_empty) && self.is_written_in(class)
+    }
+
+    pub(super) fn is_written_in(&self, class: &ClassInfo) -> bool {
+        self.written_in.is_some_and(|c| c.fqn() == class.fqn())
+    }
+
+    /// The parent of `class` whose private `member` an access from this
+    /// scope reaches (see [`private_member_scope`]).
+    pub(crate) fn private_member_scope(
+        &self,
+        class: &ClassInfo,
+        member: AccessedMember<'_>,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<ClassRef<'_>> {
+        let written_in = private_member_scope(class, member, self.written_in, class_loader);
+        // A bound class reaches nothing but a private member of a parent of
+        // `class`, so without one there is no need to look for a binding.
+        if self.bound.get().is_none()
+            && written_in.is_none()
+            && !ancestor_declares_private_member(class, member, class_loader)
+        {
+            return None;
+        }
+        let bound = self.bound();
+        if bound.is_empty() {
+            return written_in;
+        }
+        bound
+            .iter()
+            .find_map(|scope| private_member_scope(class, member, Some(scope), class_loader))
+    }
+
+    /// [`Self::private_member_scope`] as the type to look the member up on:
+    /// the declaring class, assembled, with the type arguments `class` hands
+    /// it.
+    pub(crate) fn private_member_owner(
+        &self,
+        class: &ClassInfo,
+        member: AccessedMember<'_>,
+        class_loader: &ResolvedClassLoader<'_>,
+        cache: Option<&ResolvedClassCache>,
+    ) -> Option<ResolvedType> {
+        let scope = self.private_member_scope(class, member, class_loader)?;
+        Some(assembled_owner(class, &scope, class_loader, cache))
+    }
+}
+
 /// The parent of `class` whose private `member` an access written in
 /// `current_class` reaches, or `None` when the access goes by what `class`
 /// itself carries.
-pub(crate) fn private_member_scope<'a>(
+fn private_member_scope<'a>(
     class: &ClassInfo,
     member: AccessedMember<'_>,
     current_class: Option<&'a ClassInfo>,
@@ -148,7 +274,7 @@ pub(crate) fn private_member_scope<'a>(
 }
 
 /// Whether a parent of `class` declares `member` as private, which is what
-/// [`private_member_scope`] takes to answer for any calling class other
+/// [`CallingScope::private_member_scope`] takes to answer for any calling class other
 /// than a trait.
 pub(crate) fn ancestor_declares_private_member(
     class: &ClassInfo,
@@ -159,34 +285,29 @@ pub(crate) fn ancestor_declares_private_member(
         && ancestors(class, class_loader).any(|(_, ancestor)| member.is_private_in(&ancestor))
 }
 
-/// [`private_member_scope`] as the type to look the member up on: the
-/// declaring class, assembled, with the type arguments `class` hands it.
-pub(crate) fn private_member_owner(
+/// `scope`, a parent of `class`, assembled with the type arguments `class`
+/// hands it.
+fn assembled_owner(
     class: &ClassInfo,
-    member: AccessedMember<'_>,
-    current_class: Option<&ClassInfo>,
+    scope: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
     cache: Option<&ResolvedClassCache>,
-) -> Option<ResolvedType> {
-    let scope = private_member_scope(class, member, current_class, class_loader)?;
+) -> ResolvedType {
     let fqn = scope.fqn();
     if scope.template_params.is_empty() {
-        let owner = resolve_class_fully_with_type_args(&scope, class_loader, cache, &[]);
-        return Some(ResolvedType::from_both_arc(PhpType::named(fqn), owner));
+        let owner = resolve_class_fully_with_type_args(scope, class_loader, cache, &[]);
+        return ResolvedType::from_both_arc(PhpType::named(fqn), owner);
     }
     let mut subs: HashMap<String, PhpType> = generic_args_of_ancestor(class, &fqn, class_loader)
-        .map(|args| super::build_generic_subs(&scope, &args))
+        .map(|args| super::build_generic_subs(scope, &args))
         .unwrap_or_default();
-    super::fill_template_bounds(&scope, &mut subs);
+    super::fill_template_bounds(scope, &mut subs);
     let args: Vec<PhpType> = scope
         .template_params
         .iter()
-        .zip(default_type_args(&scope))
+        .zip(default_type_args(scope))
         .map(|(param, default)| subs.remove(param.as_str()).unwrap_or(default))
         .collect();
-    let owner = resolve_class_fully_with_type_args(&scope, class_loader, cache, &args);
-    Some(ResolvedType::from_both_arc(
-        PhpType::generic_atom(fqn, args),
-        owner,
-    ))
+    let owner = resolve_class_fully_with_type_args(scope, class_loader, cache, &args);
+    ResolvedType::from_both_arc(PhpType::generic_atom(fqn, args), owner)
 }

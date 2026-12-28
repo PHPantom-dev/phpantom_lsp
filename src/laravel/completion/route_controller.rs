@@ -261,6 +261,7 @@ impl Backend {
         let class_info = self.resolved_class_loader(ctx)(Fqn::new(&fqn))?;
         self.string_method_name_completions(
             uri,
+            content,
             ctx,
             position_to_offset(content, position),
             &[class_info],
@@ -335,7 +336,7 @@ impl Backend {
             )?
         };
         let class_info = self.resolved_class_loader(ctx)(Fqn::new(&controller))?;
-        self.string_method_name_completions(uri, ctx, cursor as u32, &[class_info], prefix)
+        self.string_method_name_completions(uri, content, ctx, cursor as u32, &[class_info], prefix)
     }
 }
 

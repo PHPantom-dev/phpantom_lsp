@@ -62,9 +62,11 @@ use std::sync::Arc;
 use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static};
-use crate::inheritance::resolve_property_read_type;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::variable::closure_resolution::{
+    property_read_type_at, static_property_read_type_at,
+};
 use crate::types::*;
 
 use crate::type_engine::variable::class_string_resolution::classes_named_by_type;
@@ -531,12 +533,7 @@ fn resolve_static_access_subject(
         let forwards_static = is_self_or_static(class) || class.eq_ignore_ascii_case("parent");
         let mut results: Vec<ResolvedType> = Vec::new();
         for cls in &owner_classes {
-            let Some(hint) = crate::inheritance::resolve_static_property_read_type(
-                cls,
-                prop_name,
-                ctx.current_class,
-                class_loader,
-            ) else {
+            let Some(hint) = static_property_read_type_at(cls, prop_name, ctx) else {
                 continue;
             };
             // Only the class keywords forward late static binding; a class
@@ -796,8 +793,7 @@ fn resolve_property_chain_subject(
     let property_hints = || {
         base_arcs.iter().flat_map(|cls| {
             names.iter().filter_map(move |property| {
-                resolve_property_read_type(cls, property, ctx.current_class, class_loader)
-                    .map(|hint| (cls, hint))
+                property_read_type_at(cls, property, ctx).map(|hint| (cls, hint))
             })
         })
     };
@@ -805,7 +801,7 @@ fn resolve_property_chain_subject(
     let mut hints: Vec<PhpType> = Vec::new();
     for cls in &base_arcs {
         for property in &names {
-            let hint = resolve_property_read_type(cls, property, ctx.current_class, class_loader);
+            let hint = property_read_type_at(cls, property, ctx);
             let resolved = match &hint {
                 Some(hint) => super::type_resolution::type_hint_to_classes_typed(
                     hint,

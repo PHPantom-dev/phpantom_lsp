@@ -11,10 +11,12 @@ use mago_syntax::cst::{Expression, Program, Statement};
 
 use crate::Backend;
 use crate::atom::Atom;
+use crate::inheritance::CallingScope;
 use crate::parser::ParsedFile;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{Loaders, ResolutionCtx, with_isolated_chain_cache};
 use crate::type_engine::variable::closure_resolution::bind_closure_signature_type;
+use crate::type_engine::variable::closure_resolution::{closure_scope_classes, with_calling_scope};
 use crate::type_engine::variable::forward_walk::{
     ForwardWalkCtx, ScopeState, WalkFlow, suspend_diagnostic_scope, walk_closure_body_exits,
 };
@@ -266,12 +268,12 @@ impl Backend {
         ctx: &ResolutionCtx<'_>,
     ) -> Option<PhpType> {
         const RECEIVER: &str = "$__phpantom_receiver";
-        let current_class_fqn = ctx.current_class.map(|class| class.fqn());
-        let current_class_fqn = current_class_fqn.as_deref().unwrap_or("");
+        let find_bound = || closure_scope_classes(ctx);
+        let scope = CallingScope::new(ctx.current_class, &find_bound);
         let (callees, _) = super::named_callees(
             [callable],
             &ctx.file,
-            current_class_fqn,
+            &scope,
             ctx.function_loader,
             ctx.resolved_class_cache,
         );
@@ -298,7 +300,7 @@ impl Backend {
                     callable,
                     "__invoke",
                     &ctx.file,
-                    current_class_fqn,
+                    &scope,
                     ctx.resolved_class_cache,
                     &mut |_, _| Some(()),
                 )?;
@@ -339,14 +341,15 @@ impl Backend {
     /// rebuilt call does: a `class-string<Box<Book>>`'s type arguments, and
     /// the object a closure is bound to.
     fn callee_return_follows_args(callable: &PhpType, ctx: &ResolutionCtx<'_>) -> bool {
-        let current_class_fqn = ctx.current_class.map(|class| class.fqn());
-        let (callees, _) = super::named_callees(
-            [callable],
-            &ctx.file,
-            current_class_fqn.as_deref().unwrap_or(""),
-            ctx.function_loader,
-            ctx.resolved_class_cache,
-        );
+        let (callees, _) = with_calling_scope(ctx, |scope| {
+            super::named_callees(
+                [callable],
+                &ctx.file,
+                scope,
+                ctx.function_loader,
+                ctx.resolved_class_cache,
+            )
+        });
         let Some(super::OutParamCallee::Method(class, name)) = callees.first() else {
             return true;
         };

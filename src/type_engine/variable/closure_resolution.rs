@@ -25,9 +25,10 @@ use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::inheritance::{AccessedMember, CallingScope};
 use crate::laravel::ELOQUENT_BUILDER_FQN;
 use crate::php_type::{PhpType, TypeKind};
-use crate::type_engine::resolver::ResolutionCtx;
+use crate::type_engine::resolver::{ResolutionCtx, VarResolutionCtx};
 
 thread_local! {
     /// Positions currently being resolved by
@@ -153,43 +154,79 @@ pub(crate) fn closure_scope_classes(ctx: &ResolutionCtx<'_>) -> Vec<Arc<ClassInf
         .unwrap_or_default()
 }
 
-/// [`private_member_owner`] for an access written at the cursor, whose
-/// calling class is the one the closure around it is bound to (see
-/// [`find_closure_scope_types`]), else the class it is written in.
-///
-/// [`private_member_owner`]: crate::inheritance::private_member_owner
+/// `answer`, given the scope the code at the cursor runs in: the classes a
+/// call binds the closure around it to, else the class it is written in.
+pub(crate) fn with_calling_scope<T>(
+    ctx: &ResolutionCtx<'_>,
+    answer: impl FnOnce(&CallingScope<'_>) -> T,
+) -> T {
+    let find_bound = || closure_scope_classes(ctx);
+    answer(&CallingScope::new(ctx.current_class, &find_bound))
+}
+
+/// [`with_calling_scope`] for an expression being resolved.  Where the
+/// forward walker is the one resolving it, the walk has entered the closures
+/// around it and knows what they are bound to, so nothing is looked for.
+pub(crate) fn with_calling_scope_of<T>(
+    ctx: &VarResolutionCtx<'_>,
+    answer: impl FnOnce(&CallingScope<'_>) -> T,
+) -> T {
+    let Some(proofs) = ctx.scope_proofs else {
+        return with_calling_scope(&ctx.as_resolution_ctx(), answer);
+    };
+    answer(&CallingScope::bound_to(
+        ctx.current_class,
+        proofs.bound_scope,
+    ))
+}
+
+/// [`CallingScope::private_member_owner`] for an access written at the
+/// cursor.
 pub(crate) fn private_member_owner_at(
     class: &ClassInfo,
-    member: crate::inheritance::AccessedMember<'_>,
+    member: AccessedMember<'_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<ResolvedType> {
-    let class_loader = ctx.file.class_loader;
-    let written_in = crate::inheritance::private_member_owner(
-        class,
-        member,
-        ctx.current_class,
-        class_loader,
-        ctx.resolved_class_cache,
-    );
-    // Finding the binding resolves the call the closure is passed to, so it
-    // is looked for only where it can change the answer: a bound class
-    // reaches nothing but a private member of a parent of `class`.
-    if written_in.is_none()
-        && !crate::inheritance::ancestor_declares_private_member(class, member, class_loader)
-    {
-        return None;
-    }
-    let bound = closure_scope_classes(ctx);
-    if bound.is_empty() {
-        return written_in;
-    }
-    bound.iter().find_map(|scope| {
-        crate::inheritance::private_member_owner(
+    with_calling_scope(ctx, |scope| {
+        scope.private_member_owner(
             class,
             member,
-            Some(scope),
-            class_loader,
+            ctx.file.class_loader,
             ctx.resolved_class_cache,
+        )
+    })
+}
+
+/// [`resolve_property_read_type`](crate::inheritance::resolve_property_read_type)
+/// for a read written at the cursor.
+pub(crate) fn property_read_type_at(
+    class: &ClassInfo,
+    prop_name: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    with_calling_scope(ctx, |scope| {
+        crate::inheritance::resolve_property_read_type(
+            class,
+            prop_name,
+            scope,
+            ctx.file.class_loader,
+        )
+    })
+}
+
+/// [`resolve_static_property_read_type`](crate::inheritance::resolve_static_property_read_type)
+/// for a read written at the cursor.
+pub(crate) fn static_property_read_type_at(
+    class: &ClassInfo,
+    prop_name: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    with_calling_scope(ctx, |scope| {
+        crate::inheritance::resolve_static_property_read_type(
+            class,
+            prop_name,
+            scope,
+            ctx.file.class_loader,
         )
     })
 }
@@ -199,7 +236,7 @@ pub(crate) fn private_member_owner_at(
 /// when that is the calling class (see [`private_member_owner_at`]).
 pub(crate) fn with_private_member_owners_at(
     mut classes: Vec<Arc<ClassInfo>>,
-    member: crate::inheritance::AccessedMember<'_>,
+    member: AccessedMember<'_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<Arc<ClassInfo>> {
     for class in &mut classes {
@@ -695,13 +732,16 @@ fn closure_call_this(
     (!types.is_empty()).then_some(types)
 }
 
-/// The scope `Closure::bind(function () { … }, $obj, Foo::class)` and
-/// `(function () { … })->bindTo($obj, Foo::class)` run the closure literal
-/// they are written with in.
+/// The closure literal `Closure::bind(function () { … }, $obj, Foo::class)`
+/// and `(function () { … })->bindTo($obj, Foo::class)` are written with, and
+/// the scope they give it.
 ///
 /// `None` when the call names no scope, or the scope `'static'`: either
 /// keeps the one the closure already has.
-fn closure_bind_scope(call: &Call<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+fn closure_bind_parts<'a, 'arena>(
+    call: &'a Call<'arena>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<(&'a Expression<'arena>, &'a Expression<'arena>)> {
     fn argument<'a, 'arena>(
         args: &'a ArgumentList<'arena>,
         position: usize,
@@ -740,6 +780,18 @@ fn closure_bind_scope(call: &Call<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
         }
         _ => return None,
     };
+    if let Expression::Literal(Literal::String(literal)) = scope
+        && literal.value == Some(b"static".as_slice())
+    {
+        return None;
+    }
+    Some((closure, scope))
+}
+
+/// The scope a [`closure_bind_parts`] call runs its closure literal in, when
+/// the cursor is in that literal.
+fn closure_bind_scope(call: &Call<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+    let (closure, scope) = closure_bind_parts(call, ctx)?;
     let closure = crate::parser::unwrap_parens(closure);
     if !cursor_inside_closure_body(closure, ctx) {
         return None;
@@ -750,11 +802,24 @@ fn closure_bind_scope(call: &Call<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
     if cursor_inside_class_within(closure, ctx) {
         return None;
     }
-    if let Expression::Literal(Literal::String(literal)) = scope
-        && literal.value == Some(b"static".as_slice())
-    {
-        return None;
-    }
+    bind_scope_types(scope, ctx)
+}
+
+/// The scope `call` runs `literal`, a closure written in it, in when it is
+/// a [`closure_bind_parts`] call binding that literal.
+pub(in crate::type_engine) fn closure_bind_scope_of(
+    call: &Call<'_>,
+    literal: &Expression<'_>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    let (closure, scope) = closure_bind_parts(call, ctx)?;
+    (crate::parser::unwrap_parens(closure).span() == crate::parser::unwrap_parens(literal).span())
+        .then(|| bind_scope_types(scope, ctx))
+        .flatten()
+}
+
+/// The classes the scope argument `scope` of a `Closure::bind()` names.
+fn bind_scope_types(scope: &Expression<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
     let classes: Vec<ResolvedType> = resolve_static_receiver_classes(scope, ctx)
         .iter()
         .map(|class| {
@@ -1031,7 +1096,7 @@ fn private_method_owner(
     through_class: bool,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Arc<ClassInfo>> {
-    let member = crate::inheritance::AccessedMember::method(method_name, through_class);
+    let member = AccessedMember::method(method_name, through_class);
     private_member_owner_at(class, member, ctx)?.class_info
 }
 

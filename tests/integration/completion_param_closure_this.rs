@@ -1641,3 +1641,67 @@ function bindContext(\Closure $callback): void {{}}
         assert!(!names.contains(&"hostOnly"), "{keyword}: {names:?}");
     }
 }
+
+// ─── Visibility in a bound closure ──────────────────────────────────────────
+
+/// A closure runs in the scope of the class it is bound to, so completion
+/// offers the non-public members of that class on any object, and no longer
+/// those of the class the closure is written in.
+#[tokio::test]
+async fn test_param_closure_this_decides_member_visibility() {
+    let classes = r#"<?php
+class Bound {
+    private int $boundCount = 1;
+    private function boundSecret(): void {}
+    protected function boundGuarded(): void {}
+}
+class SubBound extends Bound {}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+class Provider {
+    private function ownSecret(): void {}
+    public function open(): void {}
+    public function boot(): void {
+        Host::bind(function (Bound $other, SubBound $sub, Provider $provider) {
+            SUBJECT->
+        });
+        OUTSIDE
+    }
+}
+"#;
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test/closure_this_visibility.php").unwrap();
+    for subject in ["$other", "$sub"] {
+        let src = classes.replace("SUBJECT", subject).replace("OUTSIDE", "");
+        let column = 12 + subject.len() as u32 + 2;
+        let items = complete_at(&backend, &uri, &src, 16, column).await;
+        let methods = method_names(&items);
+        assert!(
+            methods.contains(&"boundSecret") && methods.contains(&"boundGuarded"),
+            "{subject} should offer the bound class's members, got {methods:?}"
+        );
+        assert!(
+            property_names(&items).contains(&"boundCount"),
+            "{subject} should offer $boundCount, got {:?}",
+            property_names(&items)
+        );
+    }
+
+    let src = classes
+        .replace("SUBJECT", "$provider")
+        .replace("OUTSIDE", "");
+    let items = complete_at(&backend, &uri, &src, 16, 23).await;
+    assert_eq!(method_names(&items), ["boot", "open"]);
+
+    let src = classes
+        .replace("SUBJECT->", "")
+        .replace("OUTSIDE", "$bound = new Bound(); $bound->");
+    let items = complete_at(&backend, &uri, &src, 18, 38).await;
+    assert!(
+        method_names(&items).is_empty(),
+        "outside the closure nothing of Bound is visible, got {:?}",
+        method_names(&items)
+    );
+}

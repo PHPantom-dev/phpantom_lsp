@@ -7,8 +7,10 @@
 use std::sync::Arc;
 
 use super::{CallScope, OutParamCallee, typed_magic_call_handler};
+use crate::inheritance::{AccessedMember, CallingScope};
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 use crate::type_engine::resolver::{FileCtx, FunctionLoaderFn, ResolutionCtx};
+use crate::type_engine::variable::closure_resolution::with_calling_scope;
 use crate::types::{ClassInfo, MethodInfo};
 use crate::virtual_members::ResolvedClassCache;
 
@@ -23,32 +25,33 @@ pub(crate) fn array_callable_return_type(
     callable: &PhpType,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let current_class_fqn = ctx.current_class.map(|class| class.fqn());
-    with_array_callable_method(
-        callable,
-        &ctx.file,
-        current_class_fqn.as_deref().unwrap_or(""),
-        ctx.resolved_class_cache,
-        |owner, method| {
-            let receiver = &callable.shape_entries()?.first()?.value_type;
-            let run = typed_magic_call_handler(
-                method,
-                owner,
-                &method.name,
-                !receiver.is_object_like(),
-                CallScope {
-                    ctx,
-                    receiver_binds_scope: receiver.holds_late_bound(),
-                },
-            )
-            .unwrap_or(method);
-            Some(
-                run.return_type
-                    .as_ref()?
-                    .replace_self_bound(&owner.fqn(), None),
-            )
-        },
-    )
+    with_calling_scope(ctx, |scope| {
+        with_array_callable_method(
+            callable,
+            &ctx.file,
+            scope,
+            ctx.resolved_class_cache,
+            |owner, method| {
+                let receiver = &callable.shape_entries()?.first()?.value_type;
+                let run = typed_magic_call_handler(
+                    method,
+                    owner,
+                    &method.name,
+                    !receiver.is_object_like(),
+                    CallScope {
+                        ctx,
+                        receiver_binds_scope: receiver.holds_late_bound(),
+                    },
+                )
+                .unwrap_or(method);
+                Some(
+                    run.return_type
+                        .as_ref()?
+                        .replace_self_bound(&owner.fqn(), None),
+                )
+            },
+        )
+    })
 }
 
 /// The return type of what the callable string `callable` names: the
@@ -133,7 +136,7 @@ fn string_callee(
 pub(crate) fn named_callees<'t>(
     types: impl IntoIterator<Item = &'t PhpType>,
     file: &FileCtx<'_>,
-    current_class_fqn: &str,
+    scope: &CallingScope<'_>,
     function_loader: FunctionLoaderFn<'_>,
     resolved_class_cache: Option<&ResolvedClassCache>,
 ) -> (Vec<OutParamCallee>, bool) {
@@ -149,7 +152,7 @@ pub(crate) fn named_callees<'t>(
                     with_array_callable_method(
                         member,
                         file,
-                        current_class_fqn,
+                        scope,
                         resolved_class_cache,
                         |class, method| {
                             Some(OutParamCallee::Method(Arc::clone(class), method.name))
@@ -169,7 +172,7 @@ pub(crate) fn named_callees<'t>(
 pub(crate) fn with_array_callable_method<T>(
     callable: &PhpType,
     file: &FileCtx<'_>,
-    current_class_fqn: &str,
+    scope: &CallingScope<'_>,
     resolved_class_cache: Option<&ResolvedClassCache>,
     mut visit: impl FnMut(&Arc<ClassInfo>, &MethodInfo) -> Option<T>,
 ) -> Option<T> {
@@ -191,7 +194,7 @@ pub(crate) fn with_array_callable_method<T>(
         receiver,
         &method_name,
         file,
-        current_class_fqn,
+        scope,
         resolved_class_cache,
         &mut visit,
     )
@@ -202,7 +205,7 @@ pub(crate) fn with_callable_method<T>(
     receiver: &PhpType,
     method_name: &str,
     file: &FileCtx<'_>,
-    current_class_fqn: &str,
+    scope: &CallingScope<'_>,
     resolved_class_cache: Option<&ResolvedClassCache>,
     visit: &mut dyn FnMut(&Arc<ClassInfo>, &MethodInfo) -> Option<T>,
 ) -> Option<T> {
@@ -212,7 +215,7 @@ pub(crate) fn with_callable_method<T>(
                 inner,
                 method_name,
                 file,
-                current_class_fqn,
+                scope,
                 resolved_class_cache,
                 visit,
             );
@@ -223,7 +226,7 @@ pub(crate) fn with_callable_method<T>(
                     member,
                     method_name,
                     file,
-                    current_class_fqn,
+                    scope,
                     resolved_class_cache,
                     visit,
                 )
@@ -232,17 +235,18 @@ pub(crate) fn with_callable_method<T>(
         _ => {}
     }
     let static_only = !receiver.is_object_like();
+    let current_class_fqn = scope.written_in().map(ClassInfo::fqn).unwrap_or_default();
     let owners = if static_only {
         crate::type_engine::variable::class_string_resolution::classes_named_by_type(
             receiver,
-            current_class_fqn,
+            &current_class_fqn,
             file.all_classes,
             file.class_loader,
         )
     } else {
         crate::type_engine::type_resolution::type_hint_to_classes_typed(
             receiver,
-            current_class_fqn,
+            &current_class_fqn,
             file.all_classes,
             file.class_loader,
         )
@@ -258,18 +262,12 @@ pub(crate) fn with_callable_method<T>(
         TypeKind::Generic(generic) => generic.args.as_slice(),
         _ => &[],
     };
-    let current_class = crate::type_engine::variable::closure_resolution::find_owner_by_name(
-        current_class_fqn,
-        file.all_classes,
-        file.class_loader,
-    );
     owners.iter().find_map(|owner| {
         // A callable the enclosing class builds from its own private method
         // of a subclass.  `static` still names the subclass.
-        if let Some(private) = crate::inheritance::private_member_owner(
+        if let Some(private) = scope.private_member_owner(
             owner,
-            crate::inheritance::AccessedMember::method(method_name, static_only),
-            current_class.as_deref(),
+            AccessedMember::method(method_name, static_only),
             file.class_loader,
             resolved_class_cache,
         ) {

@@ -15,6 +15,7 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
 use crate::php_type::{CallableParam, PhpType, TypeKind};
+use crate::type_engine::variable::closure_resolution::{property_read_type_at, with_calling_scope};
 use crate::types::{ClassInfo, ParameterInfo, ResolvedType, SharedVec};
 
 use crate::type_engine::call_resolution::{OutParamCallee, effective_out_type, named_callees};
@@ -173,12 +174,7 @@ pub(crate) fn resolve_arg_variable_raw_type(
                 ),
             );
             for cls in &base_classes {
-                if let Some(hint) = crate::inheritance::resolve_property_read_type(
-                    cls,
-                    prop,
-                    rctx.current_class,
-                    rctx.file.class_loader,
-                ) {
+                if let Some(hint) = property_read_type_at(cls, prop, rctx) {
                     // `(self::VARIANCE_*)[]` names its values only once the
                     // constants are read, against the class that declares
                     // them rather than the caller's.
@@ -1396,13 +1392,15 @@ fn named_callee_parameters(
     types: &[ResolvedType],
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<SharedVec<ParameterInfo>> {
-    let (mut callees, all_named) = named_callees(
-        types.iter().map(|rt| &rt.type_string),
-        &ctx.file,
-        &ctx.current_class.fqn(),
-        ctx.function_loader(),
-        ctx.resolved_class_cache,
-    );
+    let (mut callees, all_named) = with_calling_scope(&ctx.as_resolution_ctx(), |scope| {
+        named_callees(
+            types.iter().map(|rt| &rt.type_string),
+            &ctx.file,
+            scope,
+            ctx.function_loader(),
+            ctx.resolved_class_cache,
+        )
+    });
     if !all_named || callees.len() != 1 {
         return None;
     }

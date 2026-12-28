@@ -11,10 +11,12 @@ use tower_lsp_server::gen_lsp_types::{
 
 use crate::Backend;
 use crate::class_lookup::find_class_at_offset;
+use crate::inheritance::CallingScope;
 use crate::symbol_map::SymbolKind;
 use crate::text_position::position_to_offset;
 use crate::type_engine::resolver::resolve_target_classes;
-use crate::types::{ClassInfo, CompletionTarget, FileContext, ResolvedType};
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
+use crate::types::{CompletionTarget, FileContext, ResolvedType};
 
 impl Backend {
     // ─── Strategy: member access completion ──────────────────────────────
@@ -107,13 +109,9 @@ impl Backend {
             .map(|rt| rt.type_string.to_string())
             .collect();
         let is_write = super::assignment_follows_cursor(content, position);
-        let cache_key = Self::member_completion_cache_key(
-            uri,
-            &target,
-            is_write,
-            current_class,
-            &resolved_types,
-        );
+        let scope = CallingScope::known(current_class, closure_scope_classes(&rctx));
+        let cache_key =
+            Self::member_completion_cache_key(uri, &target, is_write, &scope, &resolved_types);
 
         // Wrap resolution + inheritance merging in catch_unwind so
         // that a stack overflow (e.g. from deep trait/inheritance
@@ -154,7 +152,7 @@ impl Backend {
                         &candidates,
                         effective_access,
                         is_write,
-                        current_class,
+                        &scope,
                         &resolved_class_loader,
                         &self.resolved_class_cache,
                         uri,
@@ -236,7 +234,7 @@ impl Backend {
         uri: &str,
         target: &CompletionTarget,
         is_write: bool,
-        current_class: Option<&ClassInfo>,
+        scope: &CallingScope<'_>,
         resolved_types: &[String],
     ) -> String {
         format!(
@@ -245,9 +243,12 @@ impl Backend {
             target.access_kind,
             is_write,
             target.subject,
-            current_class
+            scope
+                .classes()
+                .iter()
                 .map(|c| c.fqn().to_string())
-                .unwrap_or_default(),
+                .collect::<Vec<_>>()
+                .join(","),
             resolved_types.join(",")
         )
     }

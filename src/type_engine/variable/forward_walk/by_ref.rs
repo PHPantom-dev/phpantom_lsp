@@ -341,12 +341,7 @@ fn every_callee_param(
     }
     let mut all = true;
     for class in &classes {
-        let merged = ctx.method_owner(
-            class,
-            method_name,
-            through_class,
-            scope.bound_scope.as_deref(),
-        );
+        let merged = ctx.method_owner(class, method_name, through_class, Some(scope));
         let method = merged.get_method(method_name)?;
         all &= test(&method.parameters, selector, false);
     }
@@ -1085,7 +1080,7 @@ fn value_calls<'b>(
     let (callees, _) = named_callees(
         types.iter().map(|rt| &rt.type_string),
         &ctx.file,
-        &ctx.current_class.fqn(),
+        &ctx.calling_scope(Some(scope)),
         ctx.loaders.function_loader,
         ctx.resolved_class_cache,
     );
@@ -1164,12 +1159,7 @@ fn method_call_on<'b>(
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ByRefCall<'b>> {
     classes.iter().find_map(|class| {
-        let merged = ctx.method_owner(
-            class,
-            method_name,
-            through_class,
-            scope.bound_scope.as_deref(),
-        );
+        let merged = ctx.method_owner(class, method_name, through_class, Some(scope));
         let parameters = merged.get_method(method_name)?.parameters.clone();
         Some(ByRefCall {
             arguments,

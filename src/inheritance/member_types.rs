@@ -4,7 +4,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
 
-use super::{AccessedMember, private_member_owner};
+use super::{AccessedMember, CallingScope};
 
 /// Look up a method's return type through the inheritance chain.
 ///
@@ -166,22 +166,24 @@ fn property_type_hint_in(
 }
 
 /// The type an instance read of `prop_name` on `class` yields when the
-/// read is written in `current_class`.
+/// read runs in `scope`.
 ///
 /// Outside the scope that may see a protected or private property, PHP
 /// does not read it: it calls `__get` when the class has one, and the
 /// read is whatever `__get` returns.  Inside a parent of `class`, PHP reads
-/// that parent's own private property (see [`private_member_owner`]).
+/// that parent's own private property (see
+/// [`CallingScope::private_member_owner`]).
 /// Everywhere else this is [`resolve_property_type_hint`].
 pub(crate) fn resolve_property_read_type(
     class: &ClassInfo,
     prop_name: &str,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
     let cache = crate::virtual_members::active_resolved_class_cache();
     let member = AccessedMember::property(prop_name, false);
-    if let Some(owner) = private_member_owner(class, member, current_class, class_loader, cache)
+    if let Some(owner) = scope
+        .private_member_owner(class, member, class_loader, cache)
         .and_then(|owner| owner.class_info)
     {
         return resolve_property_type_hint(&owner, prop_name, class_loader);
@@ -189,7 +191,7 @@ pub(crate) fn resolve_property_read_type(
     // A public property, which is nearly every read, and a read from
     // inside the class itself, which covers `$this->prop`, are settled
     // without assembling the hierarchy.
-    let reaches_directly = current_class.is_some_and(|c| c.fqn() == class.fqn())
+    let reaches_directly = scope.is_settled_in(class)
         || class
             .properties
             .iter()
@@ -210,7 +212,7 @@ pub(crate) fn resolve_property_read_type(
             &merged,
             prop_name,
             property.visibility,
-            current_class,
+            scope,
             class_loader,
         )
     {
@@ -225,38 +227,43 @@ pub(crate) fn resolve_property_read_type(
         return resolve_magic_get_return_type(class, prop_name)
             .or_else(|| resolve_magic_get_return_type(&merged, prop_name));
     }
+    if scope.is_written_in(class) {
+        return resolve_property_type_hint(class, prop_name, class_loader);
+    }
     property_type_hint_in(class, &merged, prop_name)
 }
 
 /// The type a static read of `prop_name` on `class` (`Foo::$bar`) yields
-/// when the read is written in `current_class`.
+/// when the read runs in `scope`.
 pub(crate) fn resolve_static_property_read_type(
     class: &ClassInfo,
     prop_name: &str,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
     let cache = crate::virtual_members::active_resolved_class_cache();
     let member = AccessedMember::property(prop_name, true);
-    let private_owner = private_member_owner(class, member, current_class, class_loader, cache)
+    let private_owner = scope
+        .private_member_owner(class, member, class_loader, cache)
         .and_then(|owner| owner.class_info);
     let owner = private_owner.as_deref().unwrap_or(class);
     resolve_property_type_hint(owner, prop_name, class_loader)
 }
 
 /// Apply `answer` to the declaration a read of the property `prop_name`
-/// from inside `current_class` goes by, along with the class it was found
+/// from `scope` goes by, along with the class it was found
 /// on.  `None` when no such property is declared.
 pub(crate) fn with_read_property<T>(
     class: &ClassInfo,
     member: AccessedMember<'_>,
     prop_name: &str,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
     answer: impl FnOnce(&crate::types::PropertyInfo, &ClassInfo) -> T,
 ) -> Option<T> {
     let cache = crate::virtual_members::active_resolved_class_cache();
-    let private_owner = private_member_owner(class, member, current_class, class_loader, cache)
+    let private_owner = scope
+        .private_member_owner(class, member, class_loader, cache)
         .and_then(|owner| owner.class_info);
     let owner = private_owner.as_deref().unwrap_or(class);
     if let Some(property) = read_declaration(owner, prop_name).filter(|p| p.type_hint.is_some()) {

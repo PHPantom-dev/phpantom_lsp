@@ -23,7 +23,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use super::resolve::CompletionItemData;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::hover::{MemberKindForOrigin, find_declaring_class, shorten_php_type};
-use crate::inheritance::{AccessedMember, private_member_owner};
+use crate::inheritance::{AccessedMember, CallingScope};
 use crate::types::Visibility;
 use crate::types::*;
 
@@ -671,12 +671,12 @@ pub(crate) fn build_union_completion_items(
     candidates: &[Arc<ClassInfo>],
     effective_access: AccessKind,
     is_write: bool,
-    current_class: Option<&ClassInfo>,
+    scope: &CallingScope<'_>,
     class_loader: &ResolvedClassLoader<'_>,
     cache: &crate::virtual_members::ResolvedClassCache,
     uri: &str,
 ) -> Vec<CompletionItem> {
-    let current_class_fqn = current_class.map(ClassInfo::fqn);
+    let callers = scope.classes();
     let num_candidates = candidates.len();
 
     // Track how many candidate classes contributed each label so we can
@@ -726,24 +726,38 @@ pub(crate) fn build_union_completion_items(
             resolved
         };
 
-        let self_or_ancestor = is_ancestor_of(current_class, target_class, class_loader);
-        let descendant = !self_or_ancestor
-            && current_class
-                .is_some_and(|current| is_ancestor_of(Some(target_class), current, class_loader));
+        let target_fqn = target_class.fqn();
+        let caller_fqn = callers
+            .iter()
+            .find(|caller| caller.fqn() == target_fqn)
+            .or(callers.first())
+            .map(|caller| caller.fqn());
+        let self_or_ancestor = callers
+            .iter()
+            .any(|caller| is_ancestor_of(Some(caller), target_class, class_loader));
+        // The callers the target extends.
+        let parents: Vec<&ClassInfo> = callers
+            .iter()
+            .copied()
+            .filter(|caller| {
+                caller.fqn() != target_fqn
+                    && is_ancestor_of(Some(target_class), caller, class_loader)
+            })
+            .collect();
 
         let mut items = build_completion_items(
             &merged,
             effective_access,
-            current_class_fqn.as_deref(),
+            caller_fqn.as_deref(),
             self_or_ancestor,
-            descendant,
+            !parents.is_empty(),
             is_write,
             uri,
         );
         for item in &mut items {
             apply_declaring_class_label(item, &merged, class_loader);
         }
-        if descendant && let Some(scope) = current_class {
+        for scope in parents {
             add_private_members_of_scope(
                 &mut items,
                 &merged,
@@ -803,11 +817,12 @@ fn add_private_members_of_scope(
         .iter()
         .filter(|p| p.visibility == Visibility::Private)
         .map(|p| AccessedMember::property(&p.name, through_class));
+    let calling = CallingScope::unbound(Some(scope));
     let mut owner = None;
     let mut reached: HashSet<(&str, &str)> = HashSet::new();
     for member in methods.chain(properties) {
         let Some(found) =
-            private_member_owner(target_class, member, Some(scope), class_loader, Some(cache))
+            calling.private_member_owner(target_class, member, class_loader, Some(cache))
         else {
             continue;
         };

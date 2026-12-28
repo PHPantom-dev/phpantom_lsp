@@ -23,6 +23,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader, SourceClassLoader};
 use crate::completion::source::comment_position::{docblock_start_at, position_to_byte_offset};
 use crate::php_type::PhpType;
 use crate::type_engine::resolver::{FileCtx, Loaders, VarResolutionCtx};
+use crate::type_engine::variable::closure_resolution::private_member_owner_at;
 use crate::type_engine::variable::forward_walk::{self, ThrowSiteSink, walk_throw_sites};
 use crate::types::{ClassInfo, FunctionLoader, PerBlock};
 
@@ -455,14 +456,10 @@ impl Analysis<'_, '_> {
             let Some(class) = (self.resolved_class_loader)(Fqn::new(&class_name)) else {
                 continue;
             };
-            let private_owner = crate::inheritance::private_member_owner(
+            let private_owner = private_member_owner_at(
                 &class,
                 crate::inheritance::AccessedMember::method(method_name, through_class),
-                Some(self.current_class(range.0)),
-                self.resolved_class_loader,
-                self.ctx
-                    .backend
-                    .map(|backend| &backend.resolved_class_cache),
+                &self.var_ctx(range.0).as_resolution_ctx(),
             )
             .and_then(|owner| owner.class_info);
             let owner = private_owner.or_else(|| self.merged(&class_name));

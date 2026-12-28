@@ -24,6 +24,7 @@ use crate::class_lookup::Fqn;
 use crate::config::SemanticTokensMode;
 use crate::diagnostics::member_lookup::member_exists;
 use crate::symbol_map::{ClassRefContext, SelfStaticParentKind, SymbolKind, SymbolMap, VarDefKind};
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
 use crate::types::{ClassInfo, ClassLikeKind};
 
 // ─── Token type indices ─────────────────────────────────────────────────────
@@ -359,6 +360,8 @@ impl Backend {
                         docblock_ref.is_reference(),
                         static_property_syntax,
                         span.start,
+                        content,
+                        symbol_map,
                         ctx,
                     ) {
                         Some((tt, mods)) => {
@@ -624,6 +627,8 @@ impl Backend {
         is_docblock_reference: bool,
         static_property_syntax: bool,
         offset: u32,
+        content: &str,
+        symbol_map: &SymbolMap,
         ctx: &crate::types::FileContext,
     ) -> Option<(u32, u32)> {
         // The subject could not be verified — emit the token as-is.
@@ -708,12 +713,10 @@ impl Backend {
 
         let current_class = crate::class_lookup::find_class_at_offset(&ctx.classes, offset);
         let member = crate::inheritance::AccessedMember::of(member_name, is_method_call, is_static);
-        if let Some(scope) = crate::inheritance::private_member_scope(
-            &resolved,
-            member,
-            current_class,
-            &class_loader,
-        ) {
+        let find_bound =
+            || closure_scope_classes(&self.file_loaders(ctx).resolution_ctx_at(content, offset));
+        let calling = crate::inheritance::CallingScope::new(current_class, &find_bound);
+        if let Some(scope) = calling.private_member_scope(&resolved, member, &class_loader) {
             let (tt, mods) = (
                 member_access_token_type(
                     &scope,
@@ -749,6 +752,14 @@ impl Backend {
                 .methods
                 .iter()
                 .any(|m| m.name.eq_ignore_ascii_case("__get"))
+        {
+            return unverified;
+        }
+
+        // A call can bind a closure to another class, which these then name.
+        // Finding out takes a full resolution.
+        if matches!(subject_text, "$this" | "self" | "static" | "parent")
+            && symbol_map.is_in_closure(offset)
         {
             return unverified;
         }

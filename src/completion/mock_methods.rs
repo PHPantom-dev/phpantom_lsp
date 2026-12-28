@@ -114,6 +114,7 @@ impl Backend {
 
         self.string_method_name_completions(
             uri,
+            content,
             ctx,
             cursor,
             &classes,

@@ -1746,3 +1746,38 @@ class Repo {}
         );
     }
 }
+
+/// A closure sees the private members of the class it is bound to, so the
+/// ones it names are highlighted.
+#[test]
+fn private_members_of_the_class_a_closure_is_bound_to() {
+    let php = r#"<?php
+class Base {
+    /** @deprecated */
+    private static function make(): void {}
+    private function secret(): void {}
+}
+class Child extends Base {}
+class Host {
+    /** @param-closure-this Base $callback */
+    public static function bind(callable $callback): void {}
+}
+class Provider {
+    public function boot(): void {
+        Host::bind(function () {
+            Child::make();
+            $this->secret();
+        });
+        Child::make();
+    }
+}
+"#;
+    let decoded = decode_tokens(&get_tokens(php));
+    let bound = find_decoded(&decoded, 14, 19).expect("Child::make() in the bound closure");
+    assert!(has_modifier(bound, TM_DEPRECATED), "got {bound:?}");
+    assert!(find_decoded(&decoded, 15, 19).is_some(), "$this->secret()");
+    assert!(
+        find_decoded(&decoded, 17, 15).is_none(),
+        "Provider does not see Child::make()"
+    );
+}

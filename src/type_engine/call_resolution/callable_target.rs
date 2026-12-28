@@ -7,8 +7,10 @@ use std::sync::Arc;
 use crate::Backend;
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset, resolve_class_keyword};
+use crate::inheritance::CallingScope;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::variable::closure_resolution::{property_read_type_at, with_calling_scope};
 use crate::types::*;
 
 use crate::text_position::position_to_offset;
@@ -1127,14 +1129,15 @@ impl Backend {
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
     ) -> Option<ResolvedCallableTarget> {
-        let current_class = rctx.current_class.map(|class| class.fqn());
-        let (callees, all_named) = super::named_callees(
-            types,
-            &rctx.file,
-            current_class.as_deref().unwrap_or(""),
-            rctx.function_loader,
-            rctx.resolved_class_cache,
-        );
+        let (callees, all_named) = with_calling_scope(rctx, |scope| {
+            super::named_callees(
+                types,
+                &rctx.file,
+                scope,
+                rctx.function_loader,
+                rctx.resolved_class_cache,
+            )
+        });
         let mut targets: Vec<ResolvedCallableTarget> = callees
             .iter()
             .filter_map(|callee| match callee {
@@ -1190,17 +1193,8 @@ pub(crate) struct CallScope<'a> {
     pub ctx: &'a ResolutionCtx<'a>,
     /// Whether the receiver is written `$this`, `self` or `static`, which
     /// name the class the code is bound to.  It stands in for a binding
-    /// [`CallScope::bound_classes`] cannot see, such as a Laravel macro's.
+    /// [`with_calling_scope`] cannot see, such as a Laravel macro's.
     pub receiver_binds_scope: bool,
-}
-
-impl CallScope<'_> {
-    /// The classes a call binds the closure around this one to, one for each
-    /// alternative of a union binding.  They are its scope in place of the
-    /// class it is written in.
-    fn bound_classes(&self) -> Vec<Arc<ClassInfo>> {
-        crate::type_engine::variable::closure_resolution::closure_scope_classes(self.ctx)
-    }
 }
 
 /// The `__call` / `__callStatic` of `class` that PHP runs for a call to
@@ -1221,41 +1215,41 @@ fn magic_call_handler<'c>(
         return None;
     }
     let class_loader = scope.ctx.file.class_loader;
-    let bound = scope.bound_classes();
-    let scope_classes: Vec<&ClassInfo> = if bound.is_empty() {
-        scope.ctx.current_class.into_iter().collect()
-    } else {
-        bound.iter().map(Arc::as_ref).collect()
-    };
-    let handler = if is_static {
-        // A `::` call PHP cannot route to the method goes to `__call` when
-        // made from an instance of the class (`parent::hidden()`), which is
-        // only possible from inside its hierarchy, else to `__callStatic`.
-        let in_hierarchy = scope_classes.iter().any(|current| {
-            current.fqn() == class.fqn()
-                || crate::class_lookup::is_subtype_of(current, class.fqn().as_str(), class_loader)
-        });
-        in_hierarchy
-            .then(|| class.get_method_ci("__call"))
-            .flatten()
-            .or_else(|| class.get_method_ci("__callStatic"))
-    } else {
-        class.get_method_ci("__call")
-    }?;
-    let reached_from = |from: Option<&ClassInfo>| {
-        crate::diagnostics::member_visibility::call_site_reaches_method(
-            class,
-            method_name,
-            method.visibility,
-            is_static,
-            from,
-            class_loader,
-        )
-    };
-    let reaches = scope_classes.iter().any(|from| reached_from(Some(from)))
-        || (scope_classes.is_empty() && reached_from(None))
-        || (scope.receiver_binds_scope && reached_from(Some(class.as_ref())));
-    (!reaches).then_some(handler)
+    with_calling_scope(scope.ctx, |calling| {
+        let handler = if is_static {
+            // A `::` call PHP cannot route to the method goes to `__call` when
+            // made from an instance of the class (`parent::hidden()`), which is
+            // only possible from inside its hierarchy, else to `__callStatic`.
+            let in_hierarchy = calling.classes().iter().any(|current| {
+                current.fqn() == class.fqn()
+                    || crate::class_lookup::is_subtype_of(
+                        current,
+                        class.fqn().as_str(),
+                        class_loader,
+                    )
+            });
+            in_hierarchy
+                .then(|| class.get_method_ci("__call"))
+                .flatten()
+                .or_else(|| class.get_method_ci("__callStatic"))
+        } else {
+            class.get_method_ci("__call")
+        }?;
+        let reached_from = |from: &CallingScope<'_>| {
+            crate::diagnostics::member_visibility::call_site_reaches_method(
+                class,
+                method_name,
+                method.visibility,
+                is_static,
+                from,
+                class_loader,
+            )
+        };
+        let reaches = reached_from(calling)
+            || (scope.receiver_binds_scope
+                && reached_from(&CallingScope::unbound(Some(class.as_ref()))));
+        (!reaches).then_some(handler)
+    })
 }
 
 /// The [`magic_call_handler`] whose declared type a call to `method` has.
@@ -1361,14 +1355,11 @@ pub(crate) fn invoked_value_types(
                 ctx,
             ),
         );
-        types.extend(owners.iter().filter_map(|owner| {
-            crate::inheritance::resolve_property_read_type(
-                owner,
-                property,
-                ctx.current_class,
-                ctx.file.class_loader,
-            )
-        }));
+        types.extend(
+            owners
+                .iter()
+                .filter_map(|owner| property_read_type_at(owner, property, ctx)),
+        );
     }
     types
 }

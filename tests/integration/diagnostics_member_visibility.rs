@@ -1484,6 +1484,193 @@ class SubProvider extends Provider {}
     );
 }
 
+/// The classes the closure tests below bind to, and a host that binds.
+const BOUND_CLASSES: &str = r#"<?php
+class Base {
+    private int $count = 1;
+    private static int $total = 1;
+    private function hidden(): int { return 1; }
+    public function __get(string $name): string { return ''; }
+    public function __set(string $name, mixed $value): void {}
+}
+class Child extends Base {}
+
+class Host {
+    /** @param-closure-this Base $callback */
+    public static function bind(callable $callback): void {}
+}
+"#;
+
+fn missing_calls(body: &str) -> Vec<String> {
+    all_messages(&format!("{BOUND_CLASSES}{body}"))
+        .into_iter()
+        .filter(|msg| msg.contains("missing()"))
+        .collect()
+}
+
+#[test]
+fn a_property_read_in_a_bound_closure_reaches_the_bound_class() {
+    let msgs = missing_calls(
+        r#"
+class Provider {
+    public function boot(Child $child): void {
+        Host::bind(function (Base $other) use ($child) {
+            $other->count->missing();
+            $child->count->missing();
+            $count = $other->count;
+            $count->missing();
+            Base::$total->missing();
+        });
+        Host::bind(static function (Base $other) {
+            $other->count->missing();
+        });
+        (function (Base $other) {
+            $other->count->missing();
+        })->call(new Base(), new Base());
+        \Closure::bind(function (Base $other) {
+            $other->count->missing();
+        }, null, Base::class);
+        $child->count->missing();
+    }
+}
+"#,
+    );
+    assert_eq!(
+        msgs,
+        [
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on string",
+        ]
+    );
+}
+
+#[test]
+fn a_closure_bound_elsewhere_reads_its_own_class_through_get() {
+    let msgs = missing_calls(
+        r#"
+class Provider {
+    private int $own = 1;
+    public function __get(string $name): string { return ''; }
+    public function boot(): void {
+        Host::bind(function (Provider $other) {
+            $other->own->missing();
+        });
+        $this->own->missing();
+    }
+}
+"#,
+    );
+    assert_eq!(
+        msgs,
+        [
+            "Cannot call method missing() on string",
+            "Cannot call method missing() on int",
+        ]
+    );
+}
+
+#[test]
+fn a_property_write_in_a_bound_closure_goes_past_set() {
+    let msgs = missing_calls(
+        r#"
+class Provider {
+    private ?int $own = 1;
+    public function __get(string $name): string { return ''; }
+    public function __set(string $name, mixed $value): void {}
+    public function boot(): void {
+        Host::bind(function (Base $other, Provider $provider) {
+            $other->count = 5;
+            $other->count->missing();
+            $provider->own = 5;
+            $provider->own->missing();
+        });
+    }
+}
+"#,
+    );
+    assert_eq!(
+        msgs,
+        [
+            "Cannot call method missing() on 5",
+            "Cannot call method missing() on string",
+        ]
+    );
+}
+
+#[test]
+fn a_closure_given_a_scope_narrows_and_writes_in_it() {
+    for (open, close) in [
+        ("\\Closure::bind(function", ", null, Base::class);"),
+        ("\\Closure::bind(static function", ", null, Base::class);"),
+        ("(function", ")->bindTo(null, Base::class);"),
+    ] {
+        let msgs = missing_calls(&format!(
+            r#"
+class Provider {{
+    private ?int $own = 1;
+    public function __get(string $name): string {{ return ''; }}
+    public function __set(string $name, mixed $value): void {{}}
+    public function boot(): void {{
+        {open} (Base $other, Provider $provider) {{
+            if ($other->count) {{
+                $other->count->missing();
+            }}
+            $other->count = 5;
+            $other->count->missing();
+            $provider->own = 5;
+            $provider->own->missing();
+        }}{close}
+    }}
+}}
+"#
+        ));
+        assert_eq!(msgs.len(), 3, "{open}: {msgs:?}");
+        assert!(
+            msgs[0].contains("on int") || msgs[0].contains("on non-zero-int"),
+            "{open}: {msgs:?}"
+        );
+        assert_eq!(
+            msgs[1..],
+            [
+                "Cannot call method missing() on 5",
+                "Cannot call method missing() on string",
+            ],
+            "{open}"
+        );
+    }
+}
+
+#[test]
+fn an_array_callable_in_a_bound_closure_names_the_bound_classes_method() {
+    let msgs = missing_calls(
+        r#"
+class Middle extends Base {
+    private function hidden(): string { return ''; }
+    public function boot(Leaf $leaf): void {
+        Host::bind(function () use ($leaf) {
+            [$leaf, 'hidden']()->missing();
+        });
+        [$leaf, 'hidden']()->missing();
+    }
+}
+class Leaf extends Middle {}
+"#,
+    );
+    assert_eq!(
+        msgs,
+        [
+            "Cannot call method missing() on int",
+            "Cannot call method missing() on string",
+        ]
+    );
+}
+
 // ─── Cross-file ─────────────────────────────────────────────────────────────
 
 #[test]
