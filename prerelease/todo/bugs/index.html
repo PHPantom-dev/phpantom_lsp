@@ -1069,17 +1069,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1214. A <code>?-&gt;</code> call on a property of a nullable object loses the <code>null</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1759,17 +1748,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1214. A <code>?-&gt;</code> call on a property of a nullable object loses the <code>null</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1907,18 +1885,6 @@ array on its own.</p>
 <p><strong>Real code:</strong> WordPress's <code>wp_insert_post()</code>, whose <code>$postarr</code> comes from
 <code>sanitize_post()</code>. It is fast in a full WordPress checkout, but where
 <code>WP_Post</code> cannot be loaded, <code>post.php</code> does not finish within six minutes.</p>
-<h3 id="b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null">B1214. A <code>?-&gt;</code> call on a property of a nullable object loses the <code>null</code><a class="headerlink" href="#b1214-a-call-on-a-property-of-a-nullable-object-loses-the-null" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">final class Holder { public function __construct(public Item $item) {} }</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">function f(?Holder $h): void {</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    $h-&gt;item?-&gt;get();   // bool, should be bool|null</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>Reading <code>item</code> from <code>null</code> gives <code>null</code> (with a warning), and <code>?-&gt;</code> then
-gives <code>null</code>. A property read the same way (<code>$h-&gt;item?-&gt;flag</code>) and
-<code>$h?-&gt;item-&gt;get()</code> are right. Marked in
-<code>tests/psalm_assertions/property_type.php</code>.</p>
 
 
 
