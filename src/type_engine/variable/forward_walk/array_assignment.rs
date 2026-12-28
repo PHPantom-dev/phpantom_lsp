@@ -72,7 +72,7 @@ pub(crate) fn process_destructuring_assignment<'b>(
                         ctx,
                     );
                 }
-                _ => forget_destructured_vars(assignment.lhs, scope),
+                _ => forget_destructured_vars(assignment.lhs, scope, ctx),
             }
         }
     }
@@ -144,13 +144,17 @@ pub(crate) fn destructuring_rhs_type(
     )
 }
 
-/// Record every direct variable in a destructuring LHS pattern as holding
-/// an unknown value.  A destructuring writes each of its targets whatever
+/// Record every target in a destructuring LHS pattern as holding an
+/// unknown value.  A destructuring writes each of its targets whatever
 /// the RHS turns out to be, so one whose element could not be typed loses
 /// the value it held before, the way a plain assignment from an
 /// unresolvable RHS does.  The entry stays in scope, which lets later
 /// assert narrowing seed a type for it.
-fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState) {
+pub(crate) fn forget_destructured_vars<'b>(
+    lhs: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     let elements: Vec<&ArrayElement<'b>> = match lhs {
         Expression::Array(arr) => arr.elements.iter().collect(),
         Expression::List(list) => list.elements.iter().collect(),
@@ -170,14 +174,17 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
                 scope.set_unknown(name);
             }
             Expression::Array(_) | Expression::List(_) => {
-                forget_destructured_vars(value_expr, scope);
+                forget_destructured_vars(value_expr, scope, ctx);
             }
             target if super::property_writes::is_property_target(target) => {
                 if let Some(key) = condition_facts::expr_to_subject_key(target) {
                     scope.remove(&key);
                 }
             }
-            _ => {}
+            target => {
+                let key_types = process_write_keys(target, scope, ctx);
+                process_element_target_write(target, Vec::new(), scope, ctx, Some(&key_types));
+            }
         }
     }
 }
@@ -270,7 +277,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
         };
         // PHP takes the elements in turn, finding where each one goes
         // (`[$a[$i++], $b[$i]] = …`) once the ones before it are written.
-        process_write_keys(value_expr, scope, ctx);
+        let target_key_types = process_write_keys(value_expr, scope, ctx);
         let bind_element = |name: &str, scope: &mut ScopeState| {
             if let Some((base, keys)) = element_source.clone()
                 && by_reference
@@ -362,9 +369,12 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 bind_element(name, scope);
             }
             (Expression::Array(_) | Expression::List(_), None) => {
-                forget_destructured_vars(value_expr, scope);
+                forget_destructured_vars(value_expr, scope, ctx);
             }
-            _ => {}
+            (target, elem_type) => {
+                let types = elem_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+                process_element_target_write(target, types, scope, ctx, Some(&target_key_types));
+            }
         }
     }
     record_destructured_pairings(&bound, rhs_type, scope, ctx);
@@ -647,16 +657,49 @@ pub(crate) fn process_array_append<'b>(
     ctx: &ForwardWalkCtx<'_>,
     expr_types: Option<&ExprTypes>,
 ) {
+    let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
+    process_array_append_write(array_append, rhs_types, scope, ctx, expr_types);
+}
+
+/// Store `value_types` at the array element `target` names (`$a['k']`,
+/// `$a[]`), as a destructuring or a `foreach` does with each value it hands
+/// out.  Any other target is left alone.  `key_types` is as for
+/// [`process_array_key_write`].
+pub(crate) fn process_element_target_write<'b>(
+    target: &'b Expression<'b>,
+    value_types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
+) {
+    match target {
+        Expression::ArrayAccess(access) => {
+            process_array_key_write(access, value_types, scope, ctx, key_types);
+        }
+        Expression::ArrayAppend(append) => {
+            process_array_append_write(append, value_types, scope, ctx, key_types);
+        }
+        _ => {}
+    }
+}
+
+/// Append `value_types` to the array `$var[]` or `$var['a'][$i][]` names.
+/// `key_types` is as for [`process_array_key_write`].
+fn process_array_append_write<'b>(
+    array_append: &'b ArrayAppend<'b>,
+    value_types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    key_types: Option<&ExprTypes>,
+) {
     match array_append.array {
         Expression::Variable(Variable::Direct(dv)) => {
-            let base_name = bytes_to_str(dv.name).to_string();
-            let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-            apply_array_write(&base_name, &[], true, rhs_types, scope, ctx, None);
+            let base_name = bytes_to_str(dv.name);
+            apply_array_write(base_name, &[], true, value_types, scope, ctx, None);
         }
         target @ Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
             if let Some(base_name) = condition_facts::expr_to_subject_key(target) {
-                let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
-                apply_array_write(&base_name, &[], true, rhs_types, scope, ctx, None);
+                apply_array_write(&base_name, &[], true, value_types, scope, ctx, None);
             }
         }
         // `$var['a'][$i][] = …` — the append lands on the innermost level
@@ -665,9 +708,14 @@ pub(crate) fn process_array_append<'b>(
             if let Some((base_name, key_chain)) =
                 super::super::array_shape_writes::extract_nested_array_access_chain(inner)
             {
-                let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
                 apply_array_write(
-                    &base_name, &key_chain, true, rhs_types, scope, ctx, expr_types,
+                    &base_name,
+                    &key_chain,
+                    true,
+                    value_types,
+                    scope,
+                    ctx,
+                    key_types,
                 );
             }
         }

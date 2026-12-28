@@ -31,7 +31,8 @@ pub(crate) struct LoopAssignments {
 /// The [`LoopAssignments`] of a loop body, from a cheap AST walk (no type
 /// resolution), plus a `for` loop's update clause: it reassigns variables
 /// between two body executions, so its assignments belong in the same
-/// dependency graph as the body's.
+/// dependency graph as the body's.  So do the array elements a `foreach`
+/// (`header`) writes at the top of every pass.
 ///
 /// Variables `entry` binds to each other by reference are one value, so a
 /// write through one name computed from the other (`$r = &$a;` then
@@ -39,6 +40,7 @@ pub(crate) struct LoopAssignments {
 pub(crate) fn loop_assignments<'a>(
     statements: &[&Statement<'_>],
     updates: impl Iterator<Item = &'a Expression<'a>>,
+    header: Option<&Foreach<'_>>,
     entry: &ScopeState,
 ) -> LoopAssignments {
     // Build dependency map: assigned_var → set of RHS variables
@@ -49,6 +51,13 @@ pub(crate) fn loop_assignments<'a>(
     }
     for update in updates {
         collect_nested_expr_assignment_deps(update, &mut deps);
+    }
+    // A header that only binds variables gives them their value afresh on
+    // every pass, so nothing in it can grow from one to the next.
+    if let Some(foreach) = header
+        && foreach_writes_elements(foreach)
+    {
+        collect_foreach_header_deps(foreach, &mut deps);
     }
 
     let groups = reference_groups(entry);
@@ -333,46 +342,62 @@ pub(crate) fn collect_expr_assignment_deps(
         note_self_dependent_member(assign.lhs, deps);
     }
 
+    collect_target_deps(assign.lhs, rhs_vars, deps);
+}
+
+/// Record what the variables the assignment target `target` writes depend
+/// on, given the variables its value reads.  Each target of a destructuring
+/// is a write of its own.
+pub(crate) fn collect_target_deps(
+    target: &Expression<'_>,
+    mut rhs_vars: HashSet<String>,
+    deps: &mut HashMap<String, HashSet<String>>,
+) {
+    if matches!(target, Expression::Array(_) | Expression::List(_)) {
+        for element in destructuring_element_exprs(target) {
+            collect_target_deps(element, rhs_vars.clone(), deps);
+        }
+        return;
+    }
+
     // A write through an index or a property (`$a[$k] = …`, `$a->p = …`)
     // keeps everything the target already held, so the new type of the
     // base variable depends on its own previous type as well as on the
     // RHS.  Recording that self-edge is what makes a loop that both
     // reads and writes the same array iterate until the element type
     // settles, instead of stopping after the first walk.
-    let mut targets = HashSet::new();
-    collect_assignment_target_vars(assign.lhs, &mut targets);
+    let mut written = HashSet::new();
+    collect_assignment_target_vars(target, &mut written);
     let indexed_write = !matches!(
-        assign.lhs,
+        target,
         Expression::Variable(mago_syntax::cst::variable::Variable::Direct(_))
-            | Expression::Array(_)
-            | Expression::List(_)
     );
     if indexed_write {
         // The index/receiver sub-expressions are reads, not writes.
-        collect_lhs_index_variables(assign.lhs, &mut rhs_vars);
+        collect_lhs_index_variables(target, &mut rhs_vars);
         // `$this->rows[$k] = …` keeps the rest of the property's array.
         if matches!(
-            assign.lhs,
+            target,
             Expression::ArrayAccess(_) | Expression::ArrayAppend(_)
         ) {
-            note_self_dependent_member(assign.lhs, deps);
+            note_self_dependent_member(target, deps);
         }
         // A key can write too: `$arr[$i++] = …` steps `$i` every pass.
-        let mut target = match assign.lhs {
+        let mut level = match target {
             Expression::ArrayAppend(append) => append.array,
-            lhs => lhs,
+            other => other,
         };
-        while let Expression::ArrayAccess(ArrayAccess { array, index, .. }) = target {
+        while let Expression::ArrayAccess(ArrayAccess { array, index, .. }) = level {
             collect_expr_assignment_deps(index, deps);
-            target = array;
+            level = array;
         }
     }
 
-    for target in targets {
-        let entry = deps.entry(target.clone()).or_default();
+    for name in written {
+        let entry = deps.entry(name.clone()).or_default();
         entry.extend(rhs_vars.iter().cloned());
         if indexed_write {
-            entry.insert(target);
+            entry.insert(name);
         }
     }
 }
@@ -479,7 +504,9 @@ fn collect_lhs_index_variables(target: &Expression<'_>, vars: &mut HashSet<Strin
 }
 
 /// The value expressions of a destructuring pattern's elements.
-fn destructuring_element_exprs<'b>(pattern: &'b Expression<'b>) -> Vec<&'b Expression<'b>> {
+pub(crate) fn destructuring_element_exprs<'b>(
+    pattern: &'b Expression<'b>,
+) -> Vec<&'b Expression<'b>> {
     let elements: Vec<&ArrayElement<'b>> = match pattern {
         Expression::Array(arr) => arr.elements.iter().collect(),
         Expression::List(list) => list.elements.iter().collect(),

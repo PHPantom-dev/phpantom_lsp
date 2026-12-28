@@ -888,6 +888,9 @@ function probe(string $output, array $rows): void
     $joined = "prefix" . "\x8b" . "suffix";
     echo $joined;
 
+    $interpolated = "$output\x8b";
+    echo $interpolated;
+
     if (preg_match("/\x8b(?<name>\d+)/", $output, $m)) {
         echo $m['name'];
     }

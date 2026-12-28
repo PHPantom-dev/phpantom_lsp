@@ -30,7 +30,12 @@ pub(crate) fn process_while<'b>(
     };
     // The condition runs between two walks of the body, so what it writes
     // (`while ($i-- > 0)`) is loop-carried like the body's own writes.
-    let assignments = loop_assignments(&body_stmts, std::iter::once(while_stmt.condition), scope);
+    let assignments = loop_assignments(
+        &body_stmts,
+        std::iter::once(while_stmt.condition),
+        None,
+        scope,
+    );
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -167,6 +172,7 @@ pub(crate) fn process_for<'b>(
             .iter()
             .chain(for_stmt.conditions.iter())
             .copied(),
+        None,
         scope,
     );
 
@@ -339,7 +345,7 @@ pub(crate) fn process_do_while<'b>(
 
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = vec![dw.statement];
-    let assignments = loop_assignments(&body_stmts, std::iter::once(dw.condition), scope);
+    let assignments = loop_assignments(&body_stmts, std::iter::once(dw.condition), None, scope);
     let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);

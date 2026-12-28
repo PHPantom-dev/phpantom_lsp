@@ -16,7 +16,7 @@ use mago_syntax::cst::string::{CompositeString, StringPart};
 use mago_syntax::cst::unary::UnaryPrefixOperator;
 use mago_syntax::cst::{Access, ClassLikeConstantSelector, Expression, Variable};
 
-use crate::atom::bytes_to_str;
+use crate::atom::{bytes_to_str, literal_bytes_to_str};
 use crate::php_type::{LiteralValue, PhpType, TypeKind, with_keyword_lowercase};
 use crate::type_engine::type_ops::int_interval::IntInterval;
 use crate::types::ResolvedType;
@@ -831,10 +831,9 @@ pub(super) fn interpolated_type<'b>(
     for part in string.parts().iter() {
         let part_types = match part {
             StringPart::Literal(literal) => {
-                let Some(value) = literal.value else {
+                let Some(literal) = literal.value.and_then(literal_bytes_to_str) else {
                     return PhpType::string();
                 };
-                let literal = bytes_to_str(value);
                 if let Joined::Strings(texts) = &mut joined {
                     for text in texts {
                         text.push_str(literal);

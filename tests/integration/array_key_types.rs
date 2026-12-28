@@ -1638,3 +1638,135 @@ function cast_keys(array $rows, bool $flag): void {
         ],
     );
 }
+
+/// A destructuring target that is an array element is written as `$a['k'] = …`
+/// writes it, at any depth, by position or by key.
+#[test]
+fn destructuring_into_an_array_element_updates_the_array() {
+    let content = r#"<?php
+function elements(int $n): void
+{
+    $keyed = ['k' => 1];
+    [$keyed['k']] = ['s'];
+    echo /*KEYED*/$keyed;
+
+    $added = ['k' => 1];
+    ['x' => $added['n']['m'], 'y' => $rest] = ['x' => true, 'y' => 2];
+    echo /*ADDED*/$added;
+
+    $nested = [];
+    [[$nested['a']], list($nested['b'])] = [[1], ['s']];
+    echo /*NESTED*/$nested;
+
+    $appended = [];
+    [$appended[], $appended[]] = [1, 's'];
+    echo /*APPENDED*/$appended;
+
+    $deep = [];
+    [$deep['l'][]] = ['s'];
+    echo /*DEEP*/$deep;
+
+    $i = 0;
+    $stepped = [];
+    [$stepped[$i++], $stepped[$i++]] = ['a', 'b'];
+    echo /*STEPPED*/$stepped;
+
+    $swap = [1, 's'];
+    [$swap[0], $swap[1]] = [$swap[1], $swap[0]];
+    echo /*SWAP*/$swap;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("KEYED", "array{k: 's'}"),
+            ("ADDED", "array{k: 1, n: array{m: true}}"),
+            ("NESTED", "array{a: 1, b: 's'}"),
+            ("APPENDED", "array{1, 's'}"),
+            ("DEEP", "array{l: array{'s'}}"),
+            ("STEPPED", "array{'a', 'b'}"),
+            ("SWAP", "array{'s', 1}"),
+        ],
+    );
+}
+
+/// The element is written whatever the value turns out to be, so one whose
+/// type nothing settles no longer holds the old value.
+#[test]
+fn destructuring_an_unknown_value_into_an_array_element_forgets_the_old_one() {
+    let content = r#"<?php
+function unknown(): void
+{
+    $a = ['k' => 1];
+    [$a['k']] = undefined_function();
+    echo /*UNKNOWN*/$a;
+
+    $b = ['k' => 1];
+    [[$b['k']]] = undefined_function();
+    echo /*INNER*/$b;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[("UNKNOWN", "array{k: mixed}"), ("INNER", "array{k: mixed}")],
+    );
+}
+
+/// A loop writing an array it also reads through a destructuring settles on
+/// every value the passes leave there, and a `foreach` pattern writes its
+/// element targets on each pass.
+#[test]
+fn destructuring_into_an_array_element_in_a_loop() {
+    let content = r#"<?php
+/** @param list<array{int, string}> $rows */
+function loops(array $rows): void
+{
+    $a = ['n' => 0];
+    while (rand(0, 1)) {
+        [$a['n']] = [$a['n'] + 1];
+    }
+    echo /*COUNTED*/$a;
+
+    $p = ['n' => 0];
+    while (rand(0, 1)) {
+        $p['n'] = $p['n'] + 1;
+    }
+    echo /*PLAIN*/$p;
+
+    $names = [];
+    foreach ($rows as [, $names[]]) {
+    }
+    echo /*NAMES*/$names;
+
+    $last = ['id' => null];
+    foreach ($rows as [$last['id']]) {
+    }
+    echo /*LAST*/$last;
+
+    $whole = [];
+    foreach ($rows as $whole['row']) {
+        echo /*WHOLE*/$whole['row'];
+    }
+}
+
+/** @param list<array{array{int, string}, bool}> $rows */
+function nested(array $rows): void
+{
+    foreach ($rows as [[$id, $name], $flag]) {
+        echo /*ID*/$id, /*NAME*/$name, /*FLAG*/$flag;
+    }
+}
+"#;
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///destructured_loops.php";
+    backend.update_ast(uri, content);
+    let at = |marker| type_at_marker(&backend, uri, content, marker);
+    assert_eq!(at("COUNTED"), at("PLAIN"));
+    assert_eq!(at("PLAIN"), "array{n: 0}|array{n: int<1, max>}");
+    assert_eq!(at("NAMES"), "list<string>");
+    assert_eq!(at("LAST"), "array{id: null}|array{id: int}");
+    assert_eq!(at("WHOLE"), "array{row: array{int, string}}");
+    assert_eq!(at("ID"), "int");
+    assert_eq!(at("NAME"), "string");
+    assert_eq!(at("FLAG"), "bool");
+}

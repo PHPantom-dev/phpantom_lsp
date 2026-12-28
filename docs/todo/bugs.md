@@ -41,20 +41,7 @@ No outstanding items.
 
 ## Array types
 
-### B1220. Destructuring into an array element does not update the array
-
-**Impact: Low · Complexity: Low**
-
-```php
-$a = ['k' => 1];
-[$a['k']] = ['s'];
-$a;   // array{k: 1}, should be array{k: 's'}
-```
-
-`bind_destructured_pattern` writes variables, properties, and nested
-patterns, and ignores an `ArrayAccess` or `ArrayAppend` target. The keys of
-such a target are already evaluated there, so the write only has to go
-through the path `$a['k'] = …` uses.
+No outstanding items.
 
 ## Enums
 

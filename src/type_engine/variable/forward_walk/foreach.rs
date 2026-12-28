@@ -20,44 +20,59 @@ use crate::types::ResolvedType;
 ///
 /// Without this edge a loop that destructures an array it also writes to
 /// looks dependency-free, so the fixed-point walk stops before the
-/// element type it wrote has been read back.
+/// element type it wrote has been read back.  A target that is an element
+/// (`foreach ($rows as [, $names[]])`) also keeps what its array held.
 pub(crate) fn collect_foreach_header_deps(
     foreach: &Foreach<'_>,
     deps: &mut HashMap<String, HashSet<String>>,
 ) {
     let mut iter_vars = HashSet::new();
     collect_rhs_variables(foreach.expression, &mut iter_vars);
-    if iter_vars.is_empty() {
-        return;
-    }
-
-    let mut bound = HashSet::new();
+    let mut bind = |target| {
+        collect_target_deps(unwrap_reference(target), iter_vars.clone(), deps);
+    };
     match &foreach.target {
-        ForeachTarget::Value(val) => collect_foreach_bound_vars(val.value, &mut bound),
+        ForeachTarget::Value(val) => bind(val.value),
         ForeachTarget::KeyValue(kv) => {
-            collect_foreach_bound_vars(kv.key, &mut bound);
-            collect_foreach_bound_vars(kv.value, &mut bound);
+            bind(kv.key);
+            bind(kv.value);
         }
-    }
-
-    for name in bound {
-        deps.entry(name)
-            .or_default()
-            .extend(iter_vars.iter().cloned());
     }
 }
 
-/// Collect the variables a `foreach` target binds, unwrapping `&$v` and
-/// recursing through destructuring patterns.
-fn collect_foreach_bound_vars(target: &Expression<'_>, out: &mut HashSet<String>) {
-    let target = if let Expression::UnaryPrefix(up) = target
-        && matches!(up.operator, UnaryPrefixOperator::Reference(_))
-    {
-        up.operand
-    } else {
-        target
-    };
-    collect_assignment_target_vars(target, out);
+/// Whether the header of `foreach` writes an array element
+/// (`foreach ($rows as [, $names[]])`), which keeps what the passes before
+/// left in the array.
+pub(crate) fn foreach_writes_elements(foreach: &Foreach<'_>) -> bool {
+    fn writes_element(target: &Expression<'_>) -> bool {
+        let target = unwrap_reference(target);
+        is_element_target(target)
+            || destructuring_element_exprs(target)
+                .into_iter()
+                .any(writes_element)
+    }
+    match &foreach.target {
+        ForeachTarget::Value(val) => writes_element(val.value),
+        ForeachTarget::KeyValue(kv) => writes_element(kv.key) || writes_element(kv.value),
+    }
+}
+
+/// Whether `target` is an array element (`$a['k']`, `$a[]`).
+fn is_element_target(target: &Expression<'_>) -> bool {
+    matches!(
+        target,
+        Expression::ArrayAccess(_) | Expression::ArrayAppend(_)
+    )
+}
+
+/// The variable a by-reference target (`&$v`) binds, or `target` itself.
+fn unwrap_reference<'b>(target: &'b Expression<'b>) -> &'b Expression<'b> {
+    match target {
+        Expression::UnaryPrefix(up) if matches!(up.operator, UnaryPrefixOperator::Reference(_)) => {
+            up.operand
+        }
+        _ => target,
+    }
 }
 
 /// Narrow the collection a loop iterated to what the loop proved about
@@ -490,7 +505,7 @@ pub(crate) fn process_foreach<'b>(
         ForeachBody::Statement(inner) => vec![*inner],
         ForeachBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
-    let assignments = loop_assignments(&body_stmts, std::iter::empty(), scope);
+    let assignments = loop_assignments(&body_stmts, std::iter::empty(), Some(foreach), scope);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -518,7 +533,9 @@ pub(crate) fn process_foreach<'b>(
             entry
         });
     let loop_entry_scope = narrowed_entry.as_ref().unwrap_or(&pre_loop_scope);
-    binding.bind(scope, ctx);
+    // A target can write an array the passes before wrote too.
+    let bind_ctx = &loop_ctxs.body_ctx;
+    binding.bind(scope, bind_ctx);
 
     // What one entry looks like before the body has said anything about
     // it, which is the baseline the loop's own guards narrow.
@@ -614,7 +631,7 @@ pub(crate) fn process_foreach<'b>(
                 // Re-bind the foreach variables for the next iteration,
                 // discarding what the previous one wrote to them.
                 binding.reset(next_scope, Some(&pre_loop_scope));
-                binding.bind(next_scope, ctx);
+                binding.bind(next_scope, bind_ctx);
                 for (key, types) in carried.drain(..) {
                     if !next_scope.contains(key) {
                         next_scope.set(key, types);
@@ -1734,8 +1751,9 @@ pub(crate) fn bind_foreach_value<'b>(
         value_expr
     };
     // `foreach ($items as $this->current)` writes each element to the
-    // property in turn.
-    if super::property_writes::is_property_target(value_expr) {
+    // property in turn, and `as $row['current']` to the array element.
+    let is_property = super::property_writes::is_property_target(value_expr);
+    if is_property || is_element_target(value_expr) {
         let types = iter_type
             .as_ref()
             .and_then(|it| {
@@ -1745,7 +1763,11 @@ pub(crate) fn bind_foreach_value<'b>(
                 )
             })
             .map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
-        super::property_writes::record_property_write(value_expr, types, scope, ctx);
+        if is_property {
+            super::property_writes::record_property_write(value_expr, types, scope, ctx);
+        } else {
+            write_element_target(value_expr, types, scope, ctx);
+        }
         return;
     }
     if let Expression::Variable(Variable::Direct(dv)) = value_expr {
@@ -1868,6 +1890,18 @@ pub(crate) fn bind_foreach_value<'b>(
                 continue;
             }
             let Expression::Variable(Variable::Direct(dv)) = target else {
+                match resolved_type {
+                    Some(ty) if matches!(target, Expression::Array(_) | Expression::List(_)) => {
+                        bind_destructured_pattern(target, &ty, false, None, scope, ctx);
+                    }
+                    None if matches!(target, Expression::Array(_) | Expression::List(_)) => {
+                        forget_destructured_vars(target, scope, ctx);
+                    }
+                    ty => {
+                        let types = ty.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+                        write_element_target(target, types, scope, ctx);
+                    }
+                }
                 continue;
             };
             let types = resolved_type.map_or_else(
@@ -1882,6 +1916,23 @@ pub(crate) fn bind_foreach_value<'b>(
             super::array_assignment::record_destructured_pairings(&bound, element_type, scope, ctx);
         }
     }
+}
+
+/// Store what a `foreach` hands the array element `target` on a pass.
+fn write_element_target<'b>(
+    target: &'b Expression<'b>,
+    types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let key_types = process_write_keys(target, scope, ctx);
+    super::array_assignment::process_element_target_write(
+        target,
+        types,
+        scope,
+        ctx,
+        Some(&key_types),
+    );
 }
 
 /// Returns `true` when `expr` is a non-empty array literal such as
