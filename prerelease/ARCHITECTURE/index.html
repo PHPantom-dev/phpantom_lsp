@@ -4652,7 +4652,7 @@ first, which reads the aliases only discovery has seen that a class extends.</p>
 <li><strong>Class own members</strong> always win.</li>
 <li><strong>Trait members</strong> override inherited members but not own members.</li>
 <li><strong>Parent members</strong> fill in anything not already present.</li>
-<li><strong>Virtual members</strong> from providers sit below all real declared members (own, trait, parent). Higher-priority providers shadow lower-priority ones. Within the PHPDoc provider, <code>@method</code> / <code>@property</code> tags beat <code>@mixin</code> members.</li>
+<li><strong>Virtual members</strong> from providers sit below all real declared members (own, trait, parent). One that shares its name with a real private or protected member is kept after it, for the accesses that cannot see the real one and go through a magic method. Higher-priority providers shadow lower-priority ones. Within the PHPDoc provider, <code>@method</code> / <code>@property</code> tags beat <code>@mixin</code> members.</li>
 <li><strong>Private members</strong> are never inherited from parents (but trait private members are copied, matching PHP semantics).</li>
 </ul>
 <h3 id="scope-methods-on-builder-instances">Scope Methods on Builder Instances<a class="headerlink" href="#scope-methods-on-builder-instances" title="Permanent link">&para;</a></h3>
