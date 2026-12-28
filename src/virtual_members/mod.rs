@@ -164,6 +164,10 @@ pub trait VirtualMemberProvider {
 /// what is already there; [`apply_virtual_members`] drops one that does
 /// not before it gets here.
 ///
+/// A virtual method beside a real private or protected one is kept as well,
+/// after it: the real one answers code that can see it, the virtual one
+/// the calls that go through `__call`.
+///
 /// Properties are deduplicated by name.  When a property with the same
 /// name already exists, the **more specific** type wins regardless of
 /// which provider contributed it.  Specificity is ranked as:
@@ -210,6 +214,21 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
                 // For scope attributes, the original is an implementation detail.
                 // For query methods, we want to return the custom builder.
                 class.methods.make_mut()[idx] = method;
+            } else if !class.methods[idx].is_virtual
+                && class.methods[idx].visibility != Visibility::Public
+                && method.visibility == Visibility::Public
+                && !class.methods.iter().any(|m| {
+                    m.is_virtual
+                        && m.is_static == method.is_static
+                        && m.name.eq_ignore_ascii_case(&method.name)
+                })
+            {
+                // A real non-public method is what code inside the class
+                // calls, but a call from outside cannot see it and goes
+                // through `__call`, which the virtual method describes.  It
+                // is kept as an entry of its own after the real one, where a
+                // lookup by name still finds the declaration first.
+                class.methods.push(method);
             }
             // Otherwise: real declared member — keep the original.
         } else {

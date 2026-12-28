@@ -12,7 +12,9 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, ResolvedType};
 
-use crate::type_engine::call_resolution::{CallScope, MethodReturnCtx, typed_magic_call_handler};
+use crate::type_engine::call_resolution::{
+    CallScope, CalledMethod, MethodReturnCtx, typed_magic_call_handler,
+};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
 
@@ -491,9 +493,31 @@ pub(super) fn resolve_owner_method_call(
             },
         )
     });
-    let method_name = handler.map_or(method_name, |handler| handler.name.as_str());
-    let owner_method = owner.get_method_ci(method_name);
-    let merged_method = merged.get_method_ci(method_name);
+    let called = handler.map_or(CalledMethod::Named(method_name), CalledMethod::of);
+    // The caller bound the templates of the method the name finds, not the
+    // ones a tag that answers in its place declares.
+    let tag_subs = handler
+        .filter(|tag| tag.is_virtual && !tag.template_params().is_empty())
+        .map(|_| {
+            let arg_refs: Vec<&str> = arg_texts.iter().map(String::as_str).collect();
+            let walker_types = argument_list.map(|list| super::walker_arg_types(list, ctx));
+            let mut subs = template_subs.clone();
+            subs.extend(Backend::build_method_template_subs_walked(
+                owner,
+                called,
+                &arg_refs,
+                walker_types
+                    .as_ref()
+                    .map(|lookup| lookup as super::ArgWalkerTypes<'_>),
+                receiver_type,
+                &rctx,
+            ));
+            subs
+        });
+    let template_subs = tag_subs.as_ref().unwrap_or(template_subs);
+    let method_name = called.name();
+    let owner_method = called.on(owner);
+    let merged_method = called.on(&merged);
     // A Magento data object's `__call` answers a setter with the object
     // and `has*()` with a `bool`, which its declaration cannot say.
     let magic_accessor = if owner_method.is_none() && merged_method.is_none() && !is_static {
@@ -733,7 +757,7 @@ pub(super) fn resolve_owner_method_call(
     }
 
     let results =
-        Backend::resolve_method_return_types_with_args(owner, method_name, &text_args, &mr_ctx);
+        Backend::resolve_method_return_types_with_args(owner, called, &text_args, &mr_ctx);
     if !results.is_empty() {
         // A `mixed` hint carries no information. `results` being non-empty
         // despite it means `resolve_method_return_types_with_args` reached

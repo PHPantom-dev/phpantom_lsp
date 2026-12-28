@@ -346,7 +346,7 @@ fn static_call_on_class(
         .map(|list| super::walker_arg_types(list, ctx));
     let template_subs = Backend::build_method_template_subs_walked(
         owner,
-        method_name,
+        method_name.into(),
         &arg_refs,
         walker_types
             .as_ref()

@@ -454,7 +454,7 @@ impl Backend {
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
             );
-            let method_name = method_run_by_call(&merged, method_name, false, base, ctx);
+            let called = method_run_by_call(&merged, method_name, false, base, ctx);
 
             // Extract class-level generic type arguments from the
             // resolved type string (e.g. `Collection<Product>` →
@@ -480,7 +480,7 @@ impl Backend {
             };
 
             let arg_refs = split_args.as_slice();
-            let method_subs = Self::build_method_template_subs(&owner, method_name, arg_refs, ctx);
+            let method_subs = Self::build_method_template_subs(&owner, called, arg_refs, ctx);
 
             // Merge class-level generic substitutions with
             // method-level template substitutions.  Class-level
@@ -500,7 +500,7 @@ impl Backend {
             // template binding would see unsubstituted params.
             if !hint_captured
                 && let Some(ref mut hint_out) = return_type_hint_out
-                && let Some(m) = merged.get_method_ci(method_name)
+                && let Some(m) = called.on(&merged)
             {
                 // Try the conditional return type first, exactly
                 // as `resolve_method_return_types_with_args`
@@ -585,7 +585,7 @@ impl Backend {
                 false,
             );
             if let Some((date_class, date_return_type)) =
-                Self::configured_laravel_date_return(&owner, method_name, ctx.file.class_loader)
+                Self::configured_laravel_date_return(&owner, called.name(), ctx.file.class_loader)
             {
                 ClassInfo::push_unique_arc(&mut results, date_class);
                 if let Some(ref mut hint_out) = return_type_hint_out {
@@ -601,17 +601,12 @@ impl Backend {
                 // link, growing 2^n over the chain.
                 ClassInfo::extend_unique_arc(
                     &mut results,
-                    Self::resolve_method_return_types_with_args(
-                        &owner,
-                        method_name,
-                        text_args,
-                        &mr_ctx,
-                    ),
+                    Self::resolve_method_return_types_with_args(&owner, called, text_args, &mr_ctx),
                 );
                 // A late-bound return on an intersection receiver is every
                 // member of it, where the classes above only name the one
                 // that declares the method.
-                if let Some(late_bound) = late_bound_intersection(&owner, method_name, rt, ctx) {
+                if let Some(late_bound) = late_bound_intersection(&owner, called, rt, ctx) {
                     ClassInfo::extend_unique_arc(
                         &mut results,
                         crate::type_engine::type_resolution::type_hint_to_classes_typed(
@@ -678,11 +673,10 @@ impl Backend {
                     ctx.file.class_loader,
                     ctx.resolved_class_cache,
                 );
-                let method_name = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
+                let called = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
                 let split_args = split_top_level_commas(text_args);
                 let arg_refs = split_args.to_vec();
-                let template_subs =
-                    Self::build_method_template_subs(owner, method_name, &arg_refs, ctx);
+                let template_subs = Self::build_method_template_subs(owner, called, &arg_refs, ctx);
                 let var_resolver = build_var_resolver(ctx);
                 let arg_ty_resolver = |t: &str| Self::resolve_arg_text_to_type(t, ctx);
                 let default_ty_resolver = |t: &str, namespace: Option<&str>| {
@@ -699,12 +693,7 @@ impl Backend {
                 );
                 ClassInfo::extend_unique_arc(
                     &mut union_results,
-                    Self::resolve_method_return_types_with_args(
-                        owner,
-                        method_name,
-                        text_args,
-                        &mr_ctx,
-                    ),
+                    Self::resolve_method_return_types_with_args(owner, called, text_args, &mr_ctx),
                 );
             }
             if !union_results.is_empty() {
@@ -854,17 +843,16 @@ impl Backend {
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
             );
-            let method_name = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
+            let called = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
 
             let split_args = split_top_level_commas(text_args);
             let arg_refs = split_args.to_vec();
-            let template_subs =
-                Self::build_method_template_subs(&merged, method_name, &arg_refs, ctx);
+            let template_subs = Self::build_method_template_subs(&merged, called, &arg_refs, ctx);
 
             // `parent::` forwards late static binding, so a `static`
             // return names the calling class rather than the parent that
             // declares it.  (`self::`/`static::` already name the caller.)
-            let target = merged.get_method_ci(method_name);
+            let target = called.on(&merged);
             let lsb_caller = ctx
                 .current_class
                 .filter(|caller| !caller.name.is_empty() && class.eq_ignore_ascii_case("parent"));
@@ -898,7 +886,7 @@ impl Backend {
             }
 
             if let Some(ref mut hint_out) = return_type_hint_out
-                && let Some(m) = merged.get_method_ci(method_name)
+                && let Some(m) = called.on(&merged)
                 && let Some(substituted) = method_call_return_hint(
                     m,
                     &merged,
@@ -949,7 +937,7 @@ impl Backend {
                 true,
             );
             if let Some((date_class, date_return_type)) =
-                Self::configured_laravel_date_return(&merged, method_name, ctx.file.class_loader)
+                Self::configured_laravel_date_return(&merged, called.name(), ctx.file.class_loader)
             {
                 if let Some(ref mut hint_out) = return_type_hint_out {
                     **hint_out = Some(date_return_type);
@@ -957,10 +945,7 @@ impl Backend {
                 return vec![date_class];
             }
             return Self::resolve_method_return_types_with_args(
-                &merged,
-                method_name,
-                text_args,
-                &mr_ctx,
+                &merged, called, text_args, &mr_ctx,
             );
         }
         vec![]
@@ -1667,16 +1652,16 @@ impl Backend {
     }
 }
 
-/// The name of the method a call to `method_name` on `merged` runs: the
-/// magic call handler when the call site cannot see the method and the
-/// handler declares a type, else `method_name` itself.  `receiver` is what the call is written on.
+/// The method a call to `method_name` on `merged` runs: what answers in its
+/// place when the call site cannot see it (see [`typed_magic_call_handler`]),
+/// else the one of that name.  `receiver` is what the call is written on.
 pub(crate) fn method_run_by_call<'n>(
     merged: &'n Arc<ClassInfo>,
     method_name: &'n str,
     is_static: bool,
     receiver: &SubjectExpr,
     ctx: &ResolutionCtx<'_>,
-) -> &'n str {
+) -> CalledMethod<'n> {
     merged
         .get_method_ci(method_name)
         .and_then(|method| {
@@ -1691,7 +1676,7 @@ pub(crate) fn method_run_by_call<'n>(
                 },
             )
         })
-        .map_or(method_name, |handler| handler.name.as_str())
+        .map_or(CalledMethod::Named(method_name), CalledMethod::of)
 }
 
 /// The class declaring the private method a `Class::method()` call written in
@@ -1796,7 +1781,7 @@ pub(crate) fn first_literal_text_arg<'t>(text_args: &'t str, name: &str) -> Opti
 /// return type.
 fn late_bound_intersection(
     owner: &ClassInfo,
-    method_name: &str,
+    called: CalledMethod<'_>,
     rt: &ResolvedType,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
@@ -1808,7 +1793,7 @@ fn late_bound_intersection(
         ctx.file.class_loader,
         ctx.resolved_class_cache,
     );
-    let ret = merged.get_method_ci(method_name)?.return_type.as_ref()?;
+    let ret = called.on(&merged)?.return_type.as_ref()?;
     if !ret.is_self_like() {
         return None;
     }

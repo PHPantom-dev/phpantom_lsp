@@ -223,20 +223,27 @@ A call answered by `__call()` or `__callStatic()` has its own arguments
 bound to the handler's parameters. PHP passes the method name as `$name`
 and the arguments as one array.
 
-### B1222. A `@method` tag beside a private method of the same name is dropped
+### B1233. Hover and go-to-definition outside a class show the private member a tag stands beside
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
-/** @method float total() */
+/**
+ * @method float total()
+ * @property float $sum
+ */
 class Order {
+    private string $sum = '';
     public function __call(string $name, array $args): mixed { return 1.5; }
+    public function __get(string $name): mixed { return 1.5; }
     private function total(): string { return ''; }
 }
 
-(new Order())->total();   // string, should be float
+(new Order())->total();   // hover: private function total(): string
+(new Order())->sum;       // hover: private string $sum
 ```
 
-The tag describes what `__call()` returns for code outside the class.
-Merging virtual members keeps only the real method, where a `@property` tag
-beside a non-public property is kept as an entry of its own.
+Both accesses go through the magic method and have the type `float`, which
+is what the tag says. Hover and go-to-definition look the member up by name
+and find the private declaration. They should show the tag where the code
+cannot see the declaration.

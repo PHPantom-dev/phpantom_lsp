@@ -612,7 +612,7 @@ fn method_template_subs_for_call(
         ctx.file.content,
     );
     let arg_refs: Vec<&str> = arg_texts.iter().map(String::as_str).collect();
-    crate::Backend::build_method_template_subs(owner, method_name, &arg_refs, rctx)
+    crate::Backend::build_method_template_subs(owner, method_name.into(), &arg_refs, rctx)
 }
 
 /// Infer callable parameter types for a closure passed at position

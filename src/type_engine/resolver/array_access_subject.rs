@@ -307,14 +307,14 @@ fn raw_return_type_with_magic_fallback(
             ctx.file.class_loader,
             ctx.resolved_class_cache,
         );
-        let method = crate::type_engine::call_resolution::method_run_by_call(
+        let called = crate::type_engine::call_resolution::method_run_by_call(
             &merged,
             method,
             magic_name == "__callStatic",
             receiver,
             ctx,
         );
-        let declared = merged.get_method_ci(method);
+        let declared = called.on(&merged);
         if let Some(m) = declared {
             if let Some(ref ret) = m.return_type {
                 return Some(ret.clone());

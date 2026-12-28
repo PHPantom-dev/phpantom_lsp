@@ -1089,7 +1089,7 @@ The full inventory is in the module documentation.
 - **Class own members** always win.
 - **Trait members** override inherited members but not own members.
 - **Parent members** fill in anything not already present.
-- **Virtual members** from providers sit below all real declared members (own, trait, parent). Higher-priority providers shadow lower-priority ones. Within the PHPDoc provider, `@method` / `@property` tags beat `@mixin` members.
+- **Virtual members** from providers sit below all real declared members (own, trait, parent). One that shares its name with a real private or protected member is kept after it, for the accesses that cannot see the real one and go through a magic method. Higher-priority providers shadow lower-priority ones. Within the PHPDoc provider, `@method` / `@property` tags beat `@mixin` members.
 - **Private members** are never inherited from parents (but trait private members are copied, matching PHP semantics).
 
 ### Scope Methods on Builder Instances

@@ -35,6 +35,7 @@ use crate::type_engine::conditional_resolution::{
 };
 use crate::type_engine::resolver::ResolutionCtx;
 
+use super::CalledMethod;
 use super::arg_type_resolution::TextArrayFuncArgs;
 use super::target_cache::try_infer_body_return_type;
 
@@ -510,10 +511,11 @@ impl Backend {
     /// the raw argument text from the source, e.g. `"CurrentCart::class"`).
     pub(crate) fn resolve_method_return_types_with_args(
         class_info: &ClassInfo,
-        method_name: &str,
+        called: CalledMethod<'_>,
         text_args: &str,
         mr_ctx: &MethodReturnCtx<'_>,
     ) -> Vec<Arc<ClassInfo>> {
+        let method_name = called.name();
         let all_classes = mr_ctx.all_classes;
         let class_loader = mr_ctx.class_loader;
         let template_values =
@@ -761,12 +763,12 @@ impl Backend {
         // too when the declaration only restates what it inherits, and
         // when the call's template values would be substituted into a
         // copy of the method that already holds them.
-        if let Some(method) = class_info.get_method(method_name)
+        if let Some(method) = called.on(class_info)
             && !method
                 .return_type
                 .as_ref()
                 .is_some_and(PhpType::is_self_like)
-            && !merged.get_method(method_name).is_some_and(|mm| {
+            && !called.on(&merged).is_some_and(|mm| {
                 answers_with_merged_method(method, mm)
                     || super::template_values_name_own_templates(class_info, mr_ctx.template_subs)
             })
@@ -784,7 +786,7 @@ impl Backend {
         // fallback below.
         let magic_method = merged.get_method_ci(magic_name);
 
-        if let Some(method) = merged.get_method(method_name) {
+        if let Some(method) = called.on(&merged) {
             if method.is_virtual {
                 // ── Virtual method (from @method, @mixin, etc.) ─────
                 // At runtime these are dispatched through __call /
@@ -852,7 +854,7 @@ impl Backend {
             };
             return Self::resolve_method_return_types_with_args(
                 &preferred,
-                method_name,
+                called,
                 text_args,
                 &preferred_ctx,
             );

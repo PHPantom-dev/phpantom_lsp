@@ -691,6 +691,126 @@ function outside(Dynamic $d): void {
     assert_eq!(access_messages(php), expected);
 }
 
+/// A `@method` tag beside a method the call cannot see describes what the
+/// handler returns for that name, wherever the tag is inherited from.
+#[test]
+fn an_unreachable_method_answers_with_the_method_tag_beside_it() {
+    let php = r#"<?php
+class Payload {}
+class Other {}
+
+/**
+ * @method Other hidden(int $id)
+ * @method static Other make()
+ * @method T pick<T>(T $value)
+ */
+class Dynamic {
+    public function __call(string $name, array $arguments): mixed { return null; }
+    public static function __callStatic(string $name, array $arguments): mixed { return null; }
+    private function hidden(): Payload { return new Payload(); }
+    private static function make(): Payload { return new Payload(); }
+    private function pick(): Payload { return new Payload(); }
+
+    public function inside(Dynamic $other): void
+    {
+        $this->hidden()->onInside();
+        $other->hidden()->onInside();
+        self::make()->onInside();
+        $called = [$this, 'hidden']();
+        $called->onInside();
+    }
+}
+
+class Child extends Dynamic {
+    protected function hidden(): Payload { return new Payload(); }
+}
+
+function outside(Dynamic $d, Child $c): void {
+    $d->hidden(1)->onOther();
+    $assigned = $d->hidden(1);
+    $assigned->onOther();
+    $d->hidden(...)(1)->onOther();
+    $called = [$d, 'hidden'](1);
+    $called->onOther();
+    $c->hidden(1)->onOther();
+    Dynamic::make()->onOther();
+    $made = Dynamic::make();
+    $made->onOther();
+    $d->pick(new Other())->onOther();
+    $picked = $d->pick(new Other());
+    $picked->onOther();
+}
+"#;
+    let expected: Vec<String> = [("Payload", "onInside", 4), ("Other", "onOther", 9)]
+        .iter()
+        .flat_map(|(class, method, count)| {
+            std::iter::repeat_n(format!("Method {class}::{method}() not found"), *count)
+        })
+        .collect();
+    assert_eq!(access_messages(php), expected);
+}
+
+/// The call is checked against the tag's parameters, and has its scalar type.
+#[test]
+fn a_method_tag_beside_a_private_method_types_the_call_outside_the_class() {
+    let php = r#"<?php
+/** @method float total(int $scale) */
+class Order {
+    public function __call(string $name, array $args): mixed { return 1.5; }
+    private function total(): string { return ''; }
+    public function inside(): void { takesArray($this->total()); }
+}
+function takesArray(array $value): void {}
+function outside(Order $order): void {
+    takesArray($order->total(1));
+    $total = $order->total(2);
+    takesArray($total);
+    $order->total('x');
+}
+"#;
+    let messages: Vec<String> = collect_diagnostics_with(
+        &create_test_backend(),
+        php,
+        Backend::collect_slow_diagnostics,
+    )
+    .into_iter()
+    .map(|d| message_text(&d.message).to_string())
+    .filter(|m| m.contains("expects"))
+    .collect();
+    let got: Vec<&str> = messages
+        .iter()
+        .filter_map(|m| m.rsplit("got ").next())
+        .collect();
+    assert_eq!(got, ["string", "float", "float", "'x'"], "{messages:?}");
+}
+
+/// Completion offers the member the code can reach, once.
+#[test]
+fn completion_offers_a_method_beside_its_tag_once() {
+    let php = r#"<?php
+/** @method float total() */
+class Order {
+    public function __call(string $name, array $args): mixed { return 1.5; }
+    private function total(): string { return ''; }
+    public function inside(): void { $this->total(); }
+}
+function outside(Order $order): void { $order->total(); }
+"#;
+    let backend = create_test_backend();
+    let uri: Uri = "file:///test.php".parse().unwrap();
+    block_on(open_php(&backend, &uri, php));
+    for (access, expected) in [("$this->", "string"), ("$order->", "float")] {
+        let at = position_after(php, access);
+        let items = block_on(complete_at_opened(&backend, &uri, at.line, at.character));
+        let details: Vec<_> = items
+            .iter()
+            .filter(|i| i.filter_text.as_deref() == Some("total"))
+            .map(|i| i.detail.as_deref())
+            .collect();
+        assert_eq!(details, [Some(expected)], "{access}");
+    }
+}
+
 /// A handler that declares nothing or `mixed` says nothing about the call,
 /// and often passes it on to the method it hides.
 #[test]

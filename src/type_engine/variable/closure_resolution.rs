@@ -1275,8 +1275,12 @@ fn closure_this_from_method_params(
     let mut php_type = Cow::Borrowed(declared);
     let mut subs = HashMap::new();
     if !method.template_params().is_empty() {
-        subs =
-            crate::Backend::build_method_template_subs(declaring, &method.name, &args.each(), ctx);
+        subs = crate::Backend::build_method_template_subs(
+            declaring,
+            method.name.as_str().into(),
+            &args.each(),
+            ctx,
+        );
         if !subs.is_empty() {
             php_type = Cow::Owned(php_type.substitute(&subs));
         }

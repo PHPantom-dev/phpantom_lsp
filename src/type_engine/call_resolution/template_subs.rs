@@ -16,6 +16,7 @@ use crate::type_engine::variable::rhs_resolution::{
     ArgWalkerTypes, TemplateBindingMode, classify_template_binding,
 };
 
+use super::CalledMethod;
 use super::constant_operands::constant_operand_subs;
 
 impl Backend {
@@ -35,11 +36,11 @@ impl Backend {
     /// bindings, or if argument types cannot be resolved.
     pub(crate) fn build_method_template_subs(
         class_info: &ClassInfo,
-        method_name: &str,
+        called: CalledMethod<'_>,
         arg_texts: &[&str],
         ctx: &ResolutionCtx<'_>,
     ) -> HashMap<String, PhpType> {
-        Self::build_method_template_subs_walked(class_info, method_name, arg_texts, None, None, ctx)
+        Self::build_method_template_subs_walked(class_info, called, arg_texts, None, None, ctx)
     }
 
     /// [`Self::build_method_template_subs`] for a caller holding the call's
@@ -49,7 +50,7 @@ impl Backend {
     /// (see [`TemplateCallee::this_type`](super::TemplateCallee::this_type)).
     pub(crate) fn build_method_template_subs_walked(
         class_info: &ClassInfo,
-        method_name: &str,
+        called: CalledMethod<'_>,
         arg_texts: &[&str],
         walker_types: Option<ArgWalkerTypes<'_>>,
         receiver: Option<&PhpType>,
@@ -62,7 +63,7 @@ impl Backend {
         // looked up again only on a class with none of its own: a generic
         // class may arrive here with its arguments already substituted,
         // which the merge would forget.
-        let own = class_info.get_method(method_name);
+        let own = called.on(class_info);
         let may_inherit = class_info.parent_class.is_some()
             || !class_info.interfaces.is_empty()
             || !class_info.used_traits.is_empty();
@@ -80,10 +81,7 @@ impl Backend {
                     ctx.file.class_loader,
                     ctx.resolved_class_cache,
                 );
-                merged
-                    .get_method(method_name)
-                    .cloned()
-                    .or_else(|| own.cloned())
+                called.on(&merged).cloned().or_else(|| own.cloned())
             }
         };
 
@@ -304,7 +302,7 @@ pub(crate) fn build_call_template_subs(
     let receiver = receiver_type.filter(|ty| !ty.is_self_like());
     let method_template_subs = Backend::build_method_template_subs_walked(
         owner,
-        method_name,
+        method_name.into(),
         arg_texts,
         walker_types,
         receiver,

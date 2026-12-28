@@ -20,6 +20,7 @@ use crate::type_engine::resolver::{CtxLoaders, FileCtx, ResolutionCtx};
 use tower_lsp_server::gen_lsp_types::Position;
 
 use super::OutParamCallee;
+use super::called_method::{CalledMethod, virtual_method_for_call};
 use super::constant_operands::evaluate_constant_operands;
 use super::target_cache::CALLABLE_TARGET_CACHE;
 
@@ -36,7 +37,7 @@ impl Backend {
     fn bind_method_to_call_site(
         declared: &MethodInfo,
         owner: &ClassInfo,
-        method_name: &str,
+        called: CalledMethod<'_>,
         args_text: Option<&str>,
         rctx: &ResolutionCtx<'_>,
     ) -> (MethodInfo, crate::atom::AtomMap<Option<PhpType>>) {
@@ -74,7 +75,7 @@ impl Backend {
         };
 
         let split_args = crate::text_scan::split_top_level_commas(at);
-        let method_subs = Self::build_method_template_subs(owner, method_name, &split_args, rctx);
+        let method_subs = Self::build_method_template_subs(owner, called, &split_args, rctx);
         if !method_subs.is_empty() {
             crate::inheritance::apply_substitution_to_method(&mut bound, &method_subs);
             self_bound_params = super::template_subs::self_bound_template_params(
@@ -309,28 +310,13 @@ impl Backend {
             let site_dependent = reachability_depends_on_call_site(m, &effective);
             if site_dependent
                 && let Some(target) =
-                    unreachable_method_target(m, &effective, method_name, false, rctx)
+                    unreachable_method_target(m, &effective, method_name, false, args_text, rctx)
             {
                 return Some(target);
             }
 
-            let (result_method, self_bound_params) =
-                Self::bind_method_to_call_site(m, &effective, method_name, args_text, rctx);
-
-            let target = ResolvedCallableTarget {
-                parameters: result_method.parameters.clone(),
-                return_type: result_method.return_type.clone(),
-                reads_func_args: result_method.reads_func_args,
-                binds_named_args: !m.is_virtual,
-                no_discard: result_method.is_no_discard,
-                native_void: result_method
-                    .native_return_type
-                    .as_ref()
-                    .is_some_and(PhpType::is_void),
-                owner_class: Some(owner.fqn()),
-                self_bound_params,
-                ..Default::default()
-            };
+            let target =
+                Self::method_target_at_call(m, &effective, method_name.into(), args_text, rctx);
 
             // Store positive result in the callable target cache.
             if !site_dependent && let Some(ref key) = callable_cache_key {
@@ -352,7 +338,8 @@ impl Backend {
         if let Some(m) = owner.get_method_ci(method_name) {
             let site_dependent = reachability_depends_on_call_site(m, &owner);
             if site_dependent
-                && let Some(target) = unreachable_method_target(m, &owner, method_name, false, rctx)
+                && let Some(target) =
+                    unreachable_method_target(m, &owner, method_name, false, args_text, rctx)
             {
                 return Some(target);
             }
@@ -479,28 +466,46 @@ impl Backend {
         let m = merged.get_method_ci(method_name)?;
 
         if reachability_depends_on_call_site(m, merged)
-            && let Some(target) = unreachable_method_target(m, merged, method_name, is_static, rctx)
+            && let Some(target) =
+                unreachable_method_target(m, merged, method_name, is_static, args_text, rctx)
         {
             return Some(target);
         }
 
-        let (result_method, self_bound_params) =
-            Self::bind_method_to_call_site(m, merged, method_name, args_text, rctx);
+        Some(Self::method_target_at_call(
+            m,
+            merged,
+            method_name.into(),
+            args_text,
+            rctx,
+        ))
+    }
 
-        Some(ResolvedCallableTarget {
-            parameters: result_method.parameters.clone(),
-            return_type: result_method.return_type.clone(),
-            reads_func_args: result_method.reads_func_args,
-            binds_named_args: !m.is_virtual,
-            no_discard: result_method.is_no_discard,
-            native_void: result_method
+    /// The [`ResolvedCallableTarget`] of a call that runs `method`, which
+    /// is `called` on `class`, a class with everything it inherits merged in.
+    fn method_target_at_call(
+        method: &MethodInfo,
+        class: &ClassInfo,
+        called: CalledMethod<'_>,
+        args_text: Option<&str>,
+        rctx: &ResolutionCtx<'_>,
+    ) -> ResolvedCallableTarget {
+        let (bound, self_bound_params) =
+            Self::bind_method_to_call_site(method, class, called, args_text, rctx);
+        ResolvedCallableTarget {
+            parameters: bound.parameters.clone(),
+            return_type: bound.return_type.clone(),
+            reads_func_args: bound.reads_func_args,
+            binds_named_args: !method.is_virtual,
+            no_discard: bound.is_no_discard,
+            native_void: bound
                 .native_return_type
                 .as_ref()
                 .is_some_and(PhpType::is_void),
-            owner_class: Some(merged.fqn()),
+            owner_class: Some(class.fqn()),
             self_bound_params,
             ..Default::default()
-        })
+        }
     }
 
     /// Build a [`ResolvedCallableTarget`] from a resolved [`FunctionInfo`].
@@ -643,7 +648,8 @@ impl Backend {
             && !ctor.template_bindings().is_empty()
         {
             let split_args = crate::text_scan::split_top_level_commas(at);
-            let subs = Self::build_method_template_subs(&merged, "__construct", &split_args, rctx);
+            let subs =
+                Self::build_method_template_subs(&merged, "__construct".into(), &split_args, rctx);
             if !subs.is_empty() {
                 // A bound naming sibling templates
                 // (`T of RecursiveIterator<TKey, TValue>`) is checked for
@@ -1197,6 +1203,15 @@ pub(crate) struct CallScope<'a> {
     pub receiver_binds_scope: bool,
 }
 
+/// What answers a call to a method the call site cannot see.
+struct MagicCall<'c> {
+    /// The `__call` / `__callStatic` PHP runs.
+    handler: &'c MethodInfo,
+    /// The virtual method (a `@method` tag) that describes what the handler
+    /// does for this name.
+    described: Option<&'c MethodInfo>,
+}
+
 /// The `__call` / `__callStatic` of `class` that PHP runs for a call to
 /// `method` made where the method cannot be seen.
 ///
@@ -1210,7 +1225,7 @@ fn magic_call_handler<'c>(
     method_name: &str,
     is_static: bool,
     scope: CallScope<'_>,
-) -> Option<&'c MethodInfo> {
+) -> Option<MagicCall<'c>> {
     if !reachability_depends_on_call_site(method, class) {
         return None;
     }
@@ -1248,16 +1263,21 @@ fn magic_call_handler<'c>(
         let reaches = reached_from(calling)
             || (scope.receiver_binds_scope
                 && reached_from(&CallingScope::unbound(Some(class.as_ref()))));
-        (!reaches).then_some(handler)
+        (!reaches).then(|| MagicCall {
+            handler,
+            described: virtual_method_for_call(class, method_name, is_static),
+        })
     })
 }
 
-/// The [`magic_call_handler`] whose declared type a call to `method` has.
+/// The method whose declared type a call to `method` has when PHP runs a
+/// magic call handler instead: the `@method` tag that describes the call,
+/// else the handler.
 ///
-/// `None` as well when the handler declares nothing, or `mixed`, which
-/// leaves the method's own type as the best answer: such a handler commonly
-/// passes the call on to the method it hides, as Eloquent's does for
-/// `$model->increment()`.
+/// `None` as well when there is no such tag and the handler declares
+/// nothing, or `mixed`, which leaves the method's own type as the best
+/// answer: such a handler commonly passes the call on to the method it
+/// hides, as Eloquent's does for `$model->increment()`.
 pub(crate) fn typed_magic_call_handler<'c>(
     method: &MethodInfo,
     class: &'c Arc<ClassInfo>,
@@ -1265,18 +1285,21 @@ pub(crate) fn typed_magic_call_handler<'c>(
     is_static: bool,
     scope: CallScope<'_>,
 ) -> Option<&'c MethodInfo> {
-    magic_call_handler(method, class, method_name, is_static, scope).filter(|handler| {
-        handler.conditional_return().is_some()
-            || handler
-                .return_type
-                .as_ref()
-                .is_some_and(|ret| !ret.is_mixed())
-    })
+    let MagicCall { handler, described } =
+        magic_call_handler(method, class, method_name, is_static, scope)?;
+    let declares = |method: &MethodInfo, informative: fn(&PhpType) -> bool| {
+        method.conditional_return().is_some()
+            || method.return_type.as_ref().is_some_and(informative)
+    };
+    described
+        .filter(|tag| declares(tag, |_| true))
+        .or_else(|| declares(handler, |ret| !ret.is_mixed()).then_some(handler))
 }
 
 /// The target a call to `method` really runs when the call site cannot
-/// see it and `class` routes it to `__call` / `__callStatic`, which takes
-/// any arguments under any names.
+/// see it and `class` routes it to `__call` / `__callStatic`: the `@method`
+/// tag that describes the call, else the handler, which takes any arguments
+/// under any names.
 ///
 /// `None` when the call site can see the method, or when no handler
 /// takes the call (PHP rejects it, which the visibility diagnostic
@@ -1286,9 +1309,10 @@ fn unreachable_method_target(
     class: &Arc<ClassInfo>,
     method_name: &str,
     is_static: bool,
+    args_text: Option<&str>,
     rctx: &ResolutionCtx<'_>,
 ) -> Option<ResolvedCallableTarget> {
-    let handler = magic_call_handler(
+    let MagicCall { handler, described } = magic_call_handler(
         method,
         class,
         method_name,
@@ -1298,6 +1322,14 @@ fn unreachable_method_target(
             receiver_binds_scope: false,
         },
     )?;
+    if let Some(tag) = described {
+        let mut target =
+            Backend::method_target_at_call(tag, class, CalledMethod::of(tag), args_text, rctx);
+        if target.return_type.is_none() {
+            target.return_type = handler.return_type.clone();
+        }
+        return Some(target);
+    }
     Some(ResolvedCallableTarget {
         parameters: vec![ParameterInfo {
             name: atom("$arguments"),

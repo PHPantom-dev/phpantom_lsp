@@ -229,6 +229,8 @@ struct DocTags {
     methods: Vec<Arc<MethodInfo>>,
     properties: Vec<PropertyInfo>,
     /// Seeded from the base-resolved class's methods (real and inherited).
+    /// A private or protected one is left out when collecting for the class
+    /// itself: a tag of that name describes the calls that cannot see it.
     seen_methods: AtomSet,
     /// Not seeded from the class's properties: the class's own
     /// `@property` tags are always emitted, so that
@@ -261,7 +263,12 @@ impl DocTags {
         let mut tags = DocTags {
             methods: Vec::new(),
             properties: Vec::new(),
-            seen_methods: class.methods.iter().map(|m| m.name).collect(),
+            seen_methods: class
+                .methods
+                .iter()
+                .filter(|m| !own || m.visibility == Visibility::Public)
+                .map(|m| m.name)
+                .collect(),
             seen_props: AtomSet::default(),
         };
 
