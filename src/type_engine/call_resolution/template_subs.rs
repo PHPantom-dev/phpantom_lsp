@@ -16,7 +16,7 @@ use crate::type_engine::variable::rhs_resolution::{
     ArgWalkerTypes, TemplateBindingMode, classify_template_binding,
 };
 
-use super::CalledMethod;
+use super::called_method::{CalledMethod, handler_arg_texts};
 use super::constant_operands::constant_operand_subs;
 
 impl Backend {
@@ -87,6 +87,19 @@ impl Backend {
 
         let Some(method) = method else {
             return HashMap::new();
+        };
+        let handed: Vec<String>;
+        let handed_refs: Vec<&str>;
+        let arg_texts = match called {
+            CalledMethod::Handler { called, .. }
+                if !method.template_params().is_empty()
+                    || !class_info.template_params.is_empty() =>
+            {
+                handed = handler_arg_texts(called, arg_texts);
+                handed_refs = handed.iter().map(String::as_str).collect();
+                handed_refs.as_slice()
+            }
+            _ => arg_texts,
         };
         let class_subs = static_call_class_subs(class_info, &method, arg_texts, walker_types, ctx);
         if method.template_params().is_empty() {

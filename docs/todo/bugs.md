@@ -29,7 +29,22 @@ No outstanding items.
 
 ## Conditional return types
 
-No outstanding items.
+### B1234. A non-empty array argument leaves an `array{}` condition open
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Repository {
+    /** @return ($args is array{} ? int : string) */
+    public function find(array $args): mixed { return 1; }
+}
+
+(new Repository())->find([]);         // int
+(new Repository())->find(['b', 2]);   // int|string, should be string
+```
+
+An array literal with entries can never be the empty array, so the
+condition should select the `else` branch.
 
 ## Standard-library return types
 
@@ -172,21 +187,3 @@ Reading `item` from `null` gives `null` (with a warning), and `?->` then
 gives `null`. A property read the same way (`$h->item?->flag`) and
 `$h?->item->get()` are right. Marked in
 `tests/psalm_assertions/property_type.php`.
-
-### B1221. `__call()`'s conditional return type is decided by the wrong argument
-
-**Impact: Low · Complexity: Medium**
-
-```php
-class Dynamic {
-    /** @return ($name is 'a' ? int : string) */
-    public function __call(string $name, array $args): mixed { return 1; }
-}
-
-(new Dynamic())->a('b');   // string, should be int
-(new Dynamic())->b('a');   // int, should be string
-```
-
-A call answered by `__call()` or `__callStatic()` has its own arguments
-bound to the handler's parameters. PHP passes the method name as `$name`
-and the arguments as one array.

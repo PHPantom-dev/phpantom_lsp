@@ -480,7 +480,12 @@ impl Backend {
             };
 
             let arg_refs = split_args.as_slice();
-            let method_subs = Self::build_method_template_subs(&owner, called, arg_refs, ctx);
+            let method_subs = Self::build_method_template_subs(
+                &owner,
+                called.or_handler(&merged, false),
+                arg_refs,
+                ctx,
+            );
 
             // Merge class-level generic substitutions with
             // method-level template substitutions.  Class-level
@@ -516,7 +521,7 @@ impl Backend {
                 let substituted = method_call_return_hint(
                     m,
                     &merged,
-                    text_args,
+                    &called.handed_args(m, text_args),
                     &template_subs,
                     &var_resolver,
                     &written,
@@ -676,7 +681,12 @@ impl Backend {
                 let called = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
                 let split_args = split_top_level_commas(text_args);
                 let arg_refs = split_args.to_vec();
-                let template_subs = Self::build_method_template_subs(owner, called, &arg_refs, ctx);
+                let template_subs = Self::build_method_template_subs(
+                    owner,
+                    called.or_handler(&merged, true),
+                    &arg_refs,
+                    ctx,
+                );
                 let var_resolver = build_var_resolver(ctx);
                 let arg_ty_resolver = |t: &str| Self::resolve_arg_text_to_type(t, ctx);
                 let default_ty_resolver = |t: &str, namespace: Option<&str>| {
@@ -847,7 +857,12 @@ impl Backend {
 
             let split_args = split_top_level_commas(text_args);
             let arg_refs = split_args.to_vec();
-            let template_subs = Self::build_method_template_subs(&merged, called, &arg_refs, ctx);
+            let template_subs = Self::build_method_template_subs(
+                &merged,
+                called.or_handler(&merged, true),
+                &arg_refs,
+                ctx,
+            );
 
             // `parent::` forwards late static binding, so a `static`
             // return names the calling class rather than the parent that
@@ -866,7 +881,7 @@ impl Backend {
                     && let Some(substituted) = method_call_return_hint(
                         m,
                         &merged,
-                        text_args,
+                        &called.handed_args(m, text_args),
                         &template_subs,
                         &build_var_resolver(ctx),
                         &written,
@@ -890,7 +905,7 @@ impl Backend {
                 && let Some(substituted) = method_call_return_hint(
                     m,
                     &merged,
-                    text_args,
+                    &called.handed_args(m, text_args),
                     &template_subs,
                     &build_var_resolver(ctx),
                     &written,
@@ -1676,7 +1691,9 @@ pub(crate) fn method_run_by_call<'n>(
                 },
             )
         })
-        .map_or(CalledMethod::Named(method_name), CalledMethod::of)
+        .map_or(CalledMethod::Named(method_name), |answer| {
+            CalledMethod::answered_by(answer, method_name)
+        })
 }
 
 /// The class declaring the private method a `Class::method()` call written in

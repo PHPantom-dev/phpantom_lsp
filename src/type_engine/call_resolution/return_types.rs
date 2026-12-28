@@ -533,7 +533,7 @@ impl Backend {
         // `static<($groupBy is array|string ? array-key : …), …>`) is decided
         // by this call's arguments before the classes are resolved from it,
         // or the type arguments the classes are built with stay raw.
-        let decide_nested = |method: &MethodInfo, ty: PhpType| -> PhpType {
+        let decide_nested = |method: &MethodInfo, ty: PhpType, text_args: &str| -> PhpType {
             if !ty.contains_conditional() {
                 return ty;
             }
@@ -587,7 +587,8 @@ impl Backend {
         };
         // Helper: try to resolve a method's conditional return type, falling
         // back to template-substituted return type, then plain return type.
-        let resolve_method = |method: &MethodInfo| -> Vec<Arc<ClassInfo>> {
+        let resolve_method = |method: &MethodInfo, run: CalledMethod<'_>| -> Vec<Arc<ClassInfo>> {
+            let text_args = &*run.handed_args(method, text_args);
             // Try conditional return type first (PHPStan syntax)
             if let Some(effective) = resolve_conditional_return_hint(
                 method,
@@ -622,7 +623,7 @@ impl Backend {
                     method.template_param_bounds(),
                 );
                 if &substituted != ret {
-                    let substituted = bind_receiver(decide_nested(method, substituted));
+                    let substituted = bind_receiver(decide_nested(method, substituted, text_args));
                     let classes: Vec<Arc<ClassInfo>> =
                         crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                             &substituted,
@@ -679,7 +680,11 @@ impl Backend {
                     {
                         let classes =
                             crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
-                                &bind_receiver(decide_nested(method, seen_by_receiver.clone())),
+                                &bind_receiver(decide_nested(
+                                    method,
+                                    seen_by_receiver.clone(),
+                                    text_args,
+                                )),
                                 &class_info.fqn(),
                                 all_classes,
                                 class_loader,
@@ -699,7 +704,7 @@ impl Backend {
                     );
                 }
                 return crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
-                    &bind_receiver(decide_nested(method, ret.clone())),
+                    &bind_receiver(decide_nested(method, ret.clone(), text_args)),
                     &class_info.fqn(),
                     all_classes,
                     class_loader,
@@ -718,6 +723,8 @@ impl Backend {
                     method,
                     &mr_ctx
                         .call_args
+                        // The call's arguments are not the handler's.
+                        .filter(|_| !matches!(run, CalledMethod::Handler { .. }))
                         .map(|resolve| resolve())
                         .unwrap_or_default(),
                 )
@@ -773,7 +780,7 @@ impl Backend {
                     || super::template_values_name_own_templates(class_info, mr_ctx.template_subs)
             })
         {
-            let result = resolve_method(method);
+            let result = resolve_method(method, called);
             if !result.is_empty() {
                 return result;
             }
@@ -819,7 +826,7 @@ impl Backend {
                             None => true,
                         };
                     if trusted {
-                        return resolve_method(method);
+                        return resolve_method(method, called);
                     }
                 }
                 // Virtual method with no return type (or whose type was
@@ -830,7 +837,7 @@ impl Backend {
                 // Real methods are invoked directly at runtime, never
                 // through __call.  Use whatever resolve_method
                 // returns, even if empty.
-                return resolve_method(method);
+                return resolve_method(method, called);
             }
         }
 
@@ -882,10 +889,13 @@ impl Backend {
                 class_loader,
             )
         {
-            return resolve_method(&MethodInfo::virtual_method_typed(method_name, Some(&ret)));
+            return resolve_method(
+                &MethodInfo::virtual_method_typed(method_name, Some(&ret)),
+                called,
+            );
         }
         if let Some(magic) = magic_method {
-            let result = resolve_method(magic);
+            let result = resolve_method(magic, CalledMethod::answered_by(magic, method_name));
             if !result.is_empty() {
                 return result;
             }

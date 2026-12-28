@@ -518,6 +518,7 @@ mod magento_webapi_actions;
 mod magento_webapi_docblocks;
 #[cfg(feature = "magento")]
 mod magento_xml_names;
+mod magic_call_arguments;
 mod mock_method_names;
 mod mockery_mocks;
 mod move_cli;

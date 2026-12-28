@@ -13,7 +13,7 @@ use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, ResolvedType};
 
 use crate::type_engine::call_resolution::{
-    CallScope, CalledMethod, MethodReturnCtx, typed_magic_call_handler,
+    CallScope, CalledMethod, MethodReturnCtx, UNKNOWN_ARGS, typed_magic_call_handler,
 };
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::variable::resolution::build_var_resolver_from_ctx;
@@ -493,28 +493,9 @@ pub(super) fn resolve_owner_method_call(
             },
         )
     });
-    let called = handler.map_or(CalledMethod::Named(method_name), CalledMethod::of);
-    // The caller bound the templates of the method the name finds, not the
-    // ones a tag that answers in its place declares.
-    let tag_subs = handler
-        .filter(|tag| tag.is_virtual && !tag.template_params().is_empty())
-        .map(|_| {
-            let arg_refs: Vec<&str> = arg_texts.iter().map(String::as_str).collect();
-            let walker_types = argument_list.map(|list| super::walker_arg_types(list, ctx));
-            let mut subs = template_subs.clone();
-            subs.extend(Backend::build_method_template_subs_walked(
-                owner,
-                called,
-                &arg_refs,
-                walker_types
-                    .as_ref()
-                    .map(|lookup| lookup as super::ArgWalkerTypes<'_>),
-                receiver_type,
-                &rctx,
-            ));
-            subs
-        });
-    let template_subs = tag_subs.as_ref().unwrap_or(template_subs);
+    let called = handler.map_or(CalledMethod::Named(method_name), |answer| {
+        CalledMethod::answered_by(answer, method_name)
+    });
     let method_name = called.name();
     let owner_method = called.on(owner);
     let merged_method = called.on(&merged);
@@ -530,6 +511,43 @@ pub(super) fn resolve_owner_method_call(
     } else {
         None
     };
+    // A method not found is answered by the magic call handler.
+    let run = if magic_accessor.is_none() {
+        called.or_handler(&merged, is_static)
+    } else {
+        called
+    };
+    // A handler receives other arguments than the call is written with.
+    let answered_by_handler = matches!(run, CalledMethod::Handler { .. });
+    let args_unknown = answered_by_handler && argument_list.is_none();
+    // The caller bound the templates of the method the name finds, not the
+    // ones of the tag or handler that answers in its place.
+    let answer_subs = run
+        .on(&merged)
+        .filter(|answer| {
+            !matches!(run, CalledMethod::Named(_)) && !answer.template_params().is_empty()
+        })
+        .map(|_| {
+            let arg_refs: Vec<&str> = if args_unknown {
+                vec![UNKNOWN_ARGS]
+            } else {
+                arg_texts.iter().map(String::as_str).collect()
+            };
+            let walker_types = argument_list.map(|list| super::walker_arg_types(list, ctx));
+            let mut subs = template_subs.clone();
+            subs.extend(Backend::build_method_template_subs_walked(
+                owner,
+                run,
+                &arg_refs,
+                walker_types
+                    .as_ref()
+                    .map(|lookup| lookup as super::ArgWalkerTypes<'_>),
+                receiver_type,
+                &rctx,
+            ));
+            subs
+        });
+    let template_subs = answer_subs.as_ref().unwrap_or(template_subs);
     // Prefer the merged method when the owner's own declaration only
     // restates what it inherits (e.g. `V|null` → `User|null` from
     // `@implements Collection<string, User>`), and when the call's
@@ -548,9 +566,16 @@ pub(super) fn resolve_owner_method_call(
         (Some(om), _) => Some(om),
         (None, Some(mm)) => Some(mm),
         // Method not found — fall back to the magic method's return type.
-        (None, None) => magic_accessor
-            .as_ref()
-            .or_else(|| merged.get_method_ci(if is_static { "__callStatic" } else { "__call" })),
+        (None, None) => magic_accessor.as_ref().or_else(|| run.on(&merged)),
+    };
+    let call_text_args = if args_unknown {
+        UNKNOWN_ARGS
+    } else {
+        &text_args
+    };
+    let text_args = match method_ref {
+        Some(method) => run.handed_args(method, call_text_args),
+        None => call_text_args.into(),
     };
     // A method that returns `$this` hands back the object as the call left
     // it, which is what its `@phpstan-self-out` type says.
@@ -714,8 +739,9 @@ pub(super) fn resolve_owner_method_call(
     // The argument types, resolved at most once however many of the
     // fallbacks below end up asking for them.
     let resolved_args = std::cell::OnceCell::new();
+    let own_arguments = argument_list.filter(|_| !answered_by_handler);
     let call_args =
-        || resolve_call_site_arg_types(method_ref, argument_list, ctx, &resolved_args).to_vec();
+        || resolve_call_site_arg_types(method_ref, own_arguments, ctx, &resolved_args).to_vec();
 
     let ret_type_string = native_ret_type_string
         .map(|d| refine_declared_return(d, method_ref, owner, ctx, &call_args))
@@ -757,7 +783,7 @@ pub(super) fn resolve_owner_method_call(
     }
 
     let results =
-        Backend::resolve_method_return_types_with_args(owner, called, &text_args, &mr_ctx);
+        Backend::resolve_method_return_types_with_args(owner, called, call_text_args, &mr_ctx);
     if !results.is_empty() {
         // A `mixed` hint carries no information. `results` being non-empty
         // despite it means `resolve_method_return_types_with_args` reached

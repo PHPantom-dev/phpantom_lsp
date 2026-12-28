@@ -255,11 +255,13 @@ impl Backend {
                 // Code that cannot see the method calls a magic one instead.
                 let called = method_run_by_call(&merged, member_name, is_static, receiver, rctx);
                 match called {
-                    CalledMethod::Named(name) => crate::inheritance::resolve_method_return_type(
-                        target_class,
-                        name,
-                        class_loader,
-                    ),
+                    CalledMethod::Named(name) | CalledMethod::Handler { handler: name, .. } => {
+                        crate::inheritance::resolve_method_return_type(
+                            target_class,
+                            name,
+                            class_loader,
+                        )
+                    }
                     CalledMethod::Virtual { .. } => called
                         .on(target_class)
                         .or_else(|| called.on(&merged))
