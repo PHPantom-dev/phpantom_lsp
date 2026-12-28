@@ -1131,7 +1131,7 @@ fn callee_leaf(call_body: &str) -> SubjectExpr {
 /// Scans from the end, so the cost is the length of the last link rather
 /// than of the whole subject: parsing a chain splits it once per link, and
 /// a scan from the front would make that quadratic in the chain's length.
-fn split_last_arrow_raw(subject: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_last_arrow_raw(subject: &str) -> Option<(&str, &str)> {
     let bytes = subject.as_bytes();
     let arrow_end = scan_top_level_backward(bytes, |bytes, i| {
         if bytes[i] == b'>' && i > 0 && bytes[i - 1] == b'-' {

@@ -19715,3 +19715,39 @@ function test(): void {
     let diags = collect_with_full_stubs("<?php\nnew IntlGregorianCalendar([], 'en');\n");
     assert!(has_type_error(&diags), "an array is no timezone");
 }
+
+#[test]
+fn a_template_binds_from_an_argument_read_through_several_members() {
+    let php = r#"<?php
+class View {
+    public int $selected = 0;
+    public ?View $next = null;
+}
+class State {
+    public View $view;
+    /** @var View[] */
+    public array $views = [];
+    public function view(): View { return $this->view; }
+}
+class A { public int $value = 0; }
+class B { public string $value = ''; }
+/**
+ * @template T
+ * @param T $a
+ * @param T $b
+ */
+function same($a, $b): void {}
+function test(State $state, ?State $maybe, A|B $either, View $view, int $n): void {
+    same(0, $state->view->selected);
+    same(0, $state->view->next->selected);
+    same(0, $state->view()->selected);
+    same(0, $state->views[$view->selected]->selected);
+    same(0, $maybe?->view->selected);
+    same(0, $either->value);
+    same(0, $n++);
+    same(0, $state->view->selected--);
+}
+"#;
+    let diags = collect(php);
+    assert!(!has_type_error(&diags), "got: {diags:?}");
+}

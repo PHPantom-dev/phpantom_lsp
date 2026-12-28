@@ -72,26 +72,7 @@ No outstanding items.
 
 ## Templates
 
-### B1206. A template bound to a literal rejects an argument read through two properties
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/**
- * @template T of int|float
- * @param T $a
- * @param T $b
- * @return T
- */
-function larger(int|float $a, int|float $b): int|float { return $a > $b ? $a : $b; }
-
-larger(0, $state->view->selected - 1); // Argument 2 ($b) expects 0, got int
-```
-
-`T` is bound to `0` from the first argument alone. With `$n`, `$n - 1` or
-`$view->selected - 1` as the second argument it is `int`, so the type of
-the longer property chain is probably not available when the template is
-bound, though the argument check has it.
+No outstanding items.
 
 ## Framework names in strings
 

@@ -213,6 +213,14 @@ impl Backend {
             return Some(ty);
         }
 
+        // `$n++` hands over the value from before the step.
+        if let Some(operand) = trimmed
+            .strip_suffix("++")
+            .or_else(|| trimmed.strip_suffix("--"))
+        {
+            return Self::resolve_arg_text_to_type(operand, ctx);
+        }
+
         // When the expression contains a `->` chain (e.g.
         // `Country::DK->value`, `new Decimal($x)->toFixed(2)`),
         // skip the static-access and new-expression shortcuts —

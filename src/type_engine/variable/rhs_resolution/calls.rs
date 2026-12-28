@@ -20,6 +20,7 @@ use crate::types::{ClassInfo, ParameterInfo, ResolvedType, SharedVec};
 
 use crate::type_engine::call_resolution::{OutParamCallee, effective_out_type, named_callees};
 use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::subject_expr::split_last_arrow_raw;
 use crate::type_engine::variable::closure_resolution::resolve_static_receiver_classes;
 
 use super::function_calls::{
@@ -30,6 +31,7 @@ use super::method_calls::{
     resolve_member_call_on_receiver, resolve_method_receiver, resolve_rhs_method_call_inner,
     selected_member_name,
 };
+use super::nullsafe::ReceiverNullability;
 use super::static_calls::{StaticCallParts, resolve_rhs_static_call};
 use super::{resolve_rhs_expression, resolve_var_types, resolved_type_with_lookup};
 
@@ -155,42 +157,54 @@ pub(crate) fn resolve_arg_variable_raw_type(
         return None;
     }
 
-    // ── Property chain: `$this->items`, `$obj->prop` ────────────
-    // When the argument is a property access chain, resolve the base
-    // object's type and look up the property's type hint.  This is
-    // needed for template substitution in calls like
-    // `array_any($this->items, fn($item) => …)` where `$this->items`
-    // is `array<int, PurchaseFileProduct>` after generic substitution.
-    if let Some(arrow_pos) = var_name.find("->") {
-        let base = &var_name[..arrow_pos];
-        let prop = &var_name[arrow_pos + 2..];
-        // Only handle simple single-level property access for now.
-        if !prop.is_empty() && !prop.contains("->") && !prop.contains('(') {
-            let base_classes = ResolvedType::into_arced_classes(
-                crate::type_engine::resolver::resolve_target_classes(
-                    base,
-                    crate::types::AccessKind::Arrow,
-                    rctx,
-                ),
-            );
-            for cls in &base_classes {
-                if let Some(hint) = property_read_type_at(cls, prop, rctx) {
-                    // `(self::VARIANCE_*)[]` names its values only once the
-                    // constants are read, against the class that declares
-                    // them rather than the caller's.
-                    let owner_ctx = crate::type_engine::resolver::ResolutionCtx {
-                        current_class: Some(cls),
-                        bound_scope: None,
-                        ..*rctx
-                    };
-                    return Some(
-                        crate::type_engine::call_resolution::evaluate_constant_operands(
-                            &hint, &owner_ctx,
-                        )
-                        .unwrap_or(hint),
-                    );
+    // ── Property chain: `$this->items`, `$a->b->prop` ───────────
+    // The last link names the property and everything before it is the
+    // object it is read from.  This is needed for template substitution in
+    // calls like `array_any($this->items, fn($item) => …)` where
+    // `$this->items` is `array<int, PurchaseFileProduct>` after generic
+    // substitution.
+    if let Some((base, prop)) = split_last_arrow_raw(var_name)
+        && !prop.contains('(')
+    {
+        let base_classes =
+            ResolvedType::into_arced_classes(crate::type_engine::resolver::resolve_target_classes(
+                base,
+                crate::types::AccessKind::Arrow,
+                rctx,
+            ));
+        let mut hints: Vec<PhpType> = Vec::new();
+        for cls in &base_classes {
+            if let Some(hint) = property_read_type_at(cls, prop, rctx) {
+                // `(self::VARIANCE_*)[]` names its values only once the
+                // constants are read, against the class that declares
+                // them rather than the caller's.
+                let owner_ctx = crate::type_engine::resolver::ResolutionCtx {
+                    current_class: Some(cls),
+                    bound_scope: None,
+                    ..*rctx
+                };
+                let hint = crate::type_engine::call_resolution::evaluate_constant_operands(
+                    &hint, &owner_ctx,
+                )
+                .unwrap_or(hint);
+                if !hints.contains(&hint) {
+                    hints.push(hint);
                 }
             }
+        }
+        if !hints.is_empty() {
+            let read = if hints.len() == 1 {
+                hints.swap_remove(0)
+            } else {
+                PhpType::union(hints)
+            };
+            return Some(
+                if !read.accepts_null() && chain_text_short_circuits(var_name, rctx) {
+                    read.or_null()
+                } else {
+                    read
+                },
+            );
         }
     }
 
@@ -284,6 +298,28 @@ pub(crate) fn resolve_arg_variable_raw_type(
     } else {
         Some(ResolvedType::types_joined(&resolved))
     }
+}
+
+/// Whether a `?->` in the member chain `text` can find `null` on its left,
+/// which makes the whole chain `null`.
+fn chain_text_short_circuits(
+    mut text: &str,
+    rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
+) -> bool {
+    while let Some((base, _)) = split_last_arrow_raw(text) {
+        if text[base.len()..].starts_with('?') {
+            let receiver = crate::type_engine::resolver::resolve_target_classes(
+                base,
+                crate::types::AccessKind::Arrow,
+                rctx,
+            );
+            if ReceiverNullability::of(&receiver) != ReceiverNullability::Never {
+                return true;
+            }
+        }
+        text = base;
+    }
+    false
 }
 
 /// Resolve a call-expression argument (`$obj->method()`, `self::method()`,
