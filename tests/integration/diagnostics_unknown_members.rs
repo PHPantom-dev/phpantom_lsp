@@ -13461,6 +13461,427 @@ function quote($identifier): string {
     assert!(diags.is_empty(), "got: {diags:?}");
 }
 
+/// A `@return` tag is not enforced either, whether the call is of a
+/// function or a method, and however its value reaches the variable.
+#[test]
+fn instanceof_contradicting_docblock_return_narrows_to_checked_class() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @return string */
+function load() { return ''; }
+class Loader {
+    /** @return string */
+    public function load($key) { return ''; }
+    /** @return string */
+    public static function make() { return ''; }
+}
+function test(Loader $loader, bool $flag): void {
+    $a = load();
+    if ($a instanceof DbExpr) { $a->render(); }
+    $b = $loader->load('x');
+    if ($b instanceof DbExpr) { $b->render(); }
+    $c = Loader::make();
+    if ($c instanceof DbExpr) { $c->render(); }
+    $d = $flag ? load() : 'x';
+    if ($d instanceof DbExpr) { $d->render(); }
+    $e = $a;
+    if ($e instanceof DbExpr) { $e->render(); }
+    if (($f = load()) instanceof DbExpr) { $f->render(); }
+    if ($loader->load('y') instanceof DbExpr) { $loader->load('y')->render(); }
+    $g = load();
+    echo $g instanceof DbExpr ? $g->render() : $g;
+    $h = load();
+    $run = function () use ($h) {
+        if ($h instanceof DbExpr) { $h->render(); }
+    };
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// A native return type is enforced, whatever the docblock adds to it.
+#[test]
+fn instanceof_contradicting_native_return_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @return non-empty-string */
+function load(): string { return 'a'; }
+function test(): void {
+    $a = load();
+    if ($a instanceof DbExpr) { $a->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
+/// A property with only a `@var` tag holds whatever was written to it.
+#[test]
+fn instanceof_contradicting_docblock_property_narrows_to_checked_class() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+class Holder {
+    /** @var string */
+    public $d;
+    /** @var string */
+    public static $s;
+    public function test(Holder $other): void {
+        if ($this->d instanceof DbExpr) { $this->d->render(); }
+        if ($other->d instanceof DbExpr) { $other->d->render(); }
+        if (self::$s instanceof DbExpr) { self::$s->render(); }
+        $value = $this->d;
+        if ($value instanceof DbExpr) { $value->render(); }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// PHP checks a typed property on every write.
+#[test]
+fn instanceof_contradicting_native_property_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+class Holder {
+    /** @var non-empty-string */
+    public string $d = 'a';
+    public function test(): void {
+        if ($this->d instanceof DbExpr) { $this->d->render(); }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
+/// A native `array` says nothing about its entries, however they are read.
+#[test]
+fn instanceof_contradicting_docblock_array_entry_narrows_to_checked_class() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+class Holder {
+    /** @var array<string, string> */
+    public array $map = [];
+    /** @param array{a: string, b: string} $c */
+    public function test(array $c): void {
+        if ($c['a'] instanceof DbExpr) { $c['a']->render(); }
+        $entry = $c['b'];
+        if ($entry instanceof DbExpr) { $entry->render(); }
+        if ($this->map['k'] instanceof DbExpr) { $this->map['k']->render(); }
+        ['a' => $taken] = $c;
+        if ($taken instanceof DbExpr) { $taken->render(); }
+        $first = reset($c);
+        if ($first instanceof DbExpr) { $first->render(); }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// Sorting an array or taking an entry off it makes the entries left no
+/// more certain than the docblock that declares them.
+#[test]
+fn instanceof_contradicting_docblock_entry_of_rearranged_array_narrows() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+/** @param list<string> $c */
+function test(array $c): void {
+    sort($c);
+    $first = array_shift($c);
+    if ($first instanceof DbExpr) { $first->render(); }
+    if ($c[0] instanceof DbExpr) { $c[0]->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// A call that asserts a class is a check like any other: it wins over a
+/// docblock, and proves the code after it dead against a native type.
+#[test]
+fn asserting_call_contradicting_docblock_narrows_to_asserted_class() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class Check {
+    /**
+     * @template T of object
+     * @param class-string<T> $expected
+     * @phpstan-assert =T $actual
+     */
+    public static function isA(string $expected, mixed $actual): void {}
+}
+/** @return string[] */
+function rates() { return []; }
+function documented(): void {
+    $rates = rates();
+    Check::isA(DbExpr::class, $rates[0]);
+    $rates[0]->render();
+}
+function native(string $rate): void {
+    Check::isA(DbExpr::class, $rate);
+    $rate->render();
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [22], "got: {diags:?}");
+}
+
+/// A `@var` tag for another variable leaves the property write below it in
+/// place.
+#[test]
+fn var_docblock_for_the_written_value_keeps_the_property_write() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Entity {
+    public function save(): void {}
+}
+class Link {
+    /** @var Entity */
+    protected $entity;
+    public function load(object $loaded): void {
+        if (empty($this->entity)) {
+            /** @var Entity $loaded */
+            $this->entity = $loaded;
+            $this->entity->save();
+        }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// An entry the code itself wrote is known, not documented.
+#[test]
+fn instanceof_contradicting_written_array_entry_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+function test(): void {
+    $c = ['a' => 'x'];
+    $entry = $c['a'];
+    if ($entry instanceof DbExpr) { $entry->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
+/// A type guard finds a docblock wrong the way an `instanceof` does.
+#[test]
+fn type_guard_contradicting_docblock_param_narrows_to_guarded_type() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @param string $s */
+function test($s): void {
+    if (is_object($s)) {
+        $s->render();
+        if ($s instanceof DbExpr) { $s->render(); }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// A native type rules the guard out.
+#[test]
+fn type_guard_contradicting_native_param_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @param non-empty-string $s */
+function test(string $s): void {
+    if (is_object($s)) {
+        $s->render();
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
+/// What a callee leaves in a by-reference argument is not checked against
+/// its parameter's type, native or not.
+#[test]
+fn instanceof_after_by_reference_call_narrows_to_checked_class() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @param string $v */
+function fill(&$v): void {}
+function store(string &$v): void {}
+/** @param string $x */
+function test(&$x): void {
+    fill($x);
+    if ($x instanceof DbExpr) { $x->render(); }
+    $y = 'a';
+    store($y);
+    if ($y instanceof DbExpr) { $y->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// Each half of a `||` contradicts the docblock on its own, so the branch
+/// runs on whichever class was found.
+#[test]
+fn either_instanceof_contradicting_docblock_param_narrows_to_checked_classes() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @param string $s */
+function test($s): void {
+    if ($s instanceof DbExpr || $s instanceof DbRaw) { $s->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// The call decides a conditional return type, so a check of the outcome it
+/// ruled out is dead.
+#[test]
+fn instanceof_contradicting_conditional_return_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+class DbRaw {
+    public function render(): string { return ''; }
+}
+/** @return ($raw is true ? DbExpr : string) */
+function load(bool $raw) { return ''; }
+function test(): void {
+    $r = load(false);
+    if ($r instanceof DbExpr) { $r->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
 /// The same check against a native `string` cannot pass, so the branch is
 /// dead and the parameter is `never` there.
 #[test]

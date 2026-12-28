@@ -312,18 +312,30 @@ pub(crate) fn process_assert_narrowing<'b>(
             asserted_classes,
         } = outcome;
         // An asserted class no alternative of the subject can be an
-        // instance of proves the call never returns.
-        if asserted_classes.iter().any(|asserted| {
+        // instance of proves the call never returns, unless only a docblock
+        // declares the subject: then the assertion found it wrong.
+        let contradicting = asserted_classes.iter().find_map(|asserted| {
             let checked = condition_facts::resolve_narrowing_target(asserted, &var_ctx);
-            checked.len() == asserted.union_members().len()
+            (checked.len() == asserted.union_members().len()
                 && condition_facts::instance_check_rules_out_all(
                     &before,
                     checked.iter().map(|c| &**c),
                     false,
                     ctx.file.class_loader,
-                )
-        }) {
-            mark_exhausted(&var_name, scope);
+                ))
+            .then_some(checked)
+        });
+        if let Some(checked) = contradicting {
+            if native_admits_instance_of(&var_name, checked.iter().map(|c| &**c), false, scope, ctx)
+            {
+                scope.set(
+                    &var_name,
+                    checked.into_iter().map(ResolvedType::from_arc).collect(),
+                );
+                correct_entry_in_shapes(&var_name, scope, ctx);
+            } else {
+                mark_exhausted(&var_name, scope);
+            }
             continue;
         }
         // The assertion proved a class the subject does not nominally
@@ -419,7 +431,38 @@ pub(crate) fn process_assert_narrowing<'b>(
 
         if resolved_types_differ(&results, &before) {
             if results.is_empty() && exhaustible && !before.is_empty() {
-                mark_exhausted(&var_name, scope);
+                // A failed exclusion says only that the docblock is wrong,
+                // while a positive assertion says what the value is instead.
+                let left = (asserts_positively && !excludes)
+                    .then(|| {
+                        native_left_by(&var_name, scope, ctx, |native| {
+                            if let Some((kind, false)) = type_guard {
+                                condition_facts::apply_type_guard_inclusion(
+                                    kind,
+                                    native,
+                                    Some(ctx.file.class_loader),
+                                );
+                            }
+                            for (asserted, _) in &asserted_whole {
+                                narrow_to_assertion(
+                                    &var_name,
+                                    native,
+                                    asserted,
+                                    false,
+                                    ctx,
+                                    &scope_resolver,
+                                );
+                            }
+                        })
+                    })
+                    .flatten();
+                match left {
+                    Some(left) => {
+                        scope.set(&var_name, left);
+                        correct_entry_in_shapes(&var_name, scope, ctx);
+                    }
+                    None => mark_exhausted(&var_name, scope),
+                }
             } else if results.is_empty() {
                 // Narrowing removed all types (e.g. assert($x instanceof
                 // UnresolvableClass)).  Explicitly clear the variable so

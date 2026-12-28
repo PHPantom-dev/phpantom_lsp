@@ -99,6 +99,10 @@ pub(super) fn apply_any_leg_narrowing<'b>(
 /// wrote back in would hand the branch body the very type the guard
 /// removed, so the base's answer stands for that subject instead.
 ///
+/// A base type only a docblock declares rules out no class: the leg's check
+/// is how the code finds the docblock wrong, so `$id instanceof Expr` on a
+/// `@param string $id` is an `Expr` in the leg.
+///
 /// Only the entries the leg rewrote can disagree with the base, so only
 /// those are compared.  An entry in `written` is one the leg assigned after
 /// the base was taken, so its value is the leg's to say:
@@ -115,6 +119,11 @@ pub(crate) fn drop_leg_answers_the_base_rules_out(
             if let (Some(leg_types), Some(base_types)) = (leg_types, base_types)
                 && !written.contains(name)
                 && types_are_disjoint(leg_types, base_types)
+                && !(leg_types.iter().all(|rt| rt.class_info.is_some())
+                    && base
+                        .native_bounds
+                        .get(name)
+                        .is_some_and(|native| native_admits(native, leg_types)))
             {
                 ruled_out.push((*name, base_types.clone()));
             }
@@ -123,6 +132,12 @@ pub(crate) fn drop_leg_answers_the_base_rules_out(
     for (name, base_types) in ruled_out {
         leg.locals.insert(name, base_types);
     }
+}
+
+/// Whether a value PHP guarantees only `native` about could be one of
+/// `types`.
+fn native_admits(native: &PhpType, types: &[ResolvedType]) -> bool {
+    !types_are_disjoint(types, &[ResolvedType::from_type_string(native.clone())])
 }
 
 /// Collect operands of a `&&` chain into a left-to-right list.

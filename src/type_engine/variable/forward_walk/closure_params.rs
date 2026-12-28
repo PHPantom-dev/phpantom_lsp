@@ -117,6 +117,15 @@ pub(crate) fn seed_closure_params(
             scope.set_empty(&pname);
         } else {
             scope.seed(&pname, param_results);
+            // A signature or a tag gives the type; PHP checks the hint.
+            if param.ellipsis.is_none() {
+                let native = param
+                    .hint
+                    .as_ref()
+                    .map(|hint| crate::parser::extract_hint_type(hint))
+                    .map(|written| ctx.written_names().resolve_hint(&written));
+                record_param_native_bound(scope, &pname, native.as_ref());
+            }
         }
     }
 }

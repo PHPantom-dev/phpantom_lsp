@@ -45,7 +45,7 @@ pub(crate) use enrichment::enrich_method_arc_from_ancestor;
 pub(crate) use enrichment::enrich_property_arc_from_ancestor;
 pub(crate) use member_types::{
     method_return_is_conditional, resolve_method_return_type, resolve_property_read_type,
-    resolve_property_type_hint, resolve_static_property_read_type,
+    resolve_property_type_hint, resolve_static_property_read_type, with_read_property,
 };
 pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
 pub(crate) use private_scope::{

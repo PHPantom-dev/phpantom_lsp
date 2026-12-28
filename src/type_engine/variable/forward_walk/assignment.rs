@@ -417,6 +417,7 @@ pub(crate) fn process_assignment_expr<'b>(
         }
 
         let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&expr_types));
+        let native_bound = native_bound_of_value(assignment.rhs, &rhs_types, scope, ctx);
         // `$show = $limit !== null && …` makes `$show` stand for what the
         // expression proves, read off the scope the value was computed in.
         let mut condition_proofs =
@@ -466,6 +467,7 @@ pub(crate) fn process_assignment_expr<'b>(
             scope.set_closure_effects(&lhs_name, effects);
         }
         record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);
+        scope.replace_native_bound(&lhs_name, native_bound);
         link_assigned_object(&lhs_name, assignment.rhs, scope);
         if let Some(held) = held_closure {
             scope.set_held_closure(&lhs_name, held);

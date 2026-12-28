@@ -42,7 +42,9 @@ function threeWayReordered($x): void {
  */
 function differentVariablesStillBail($x, $y): void {
     if ($x instanceof A || is_string($y) || $x instanceof B) {
-        assertType('A|string|int', $x);
+        // mir: A|string|int. PHP does not enforce the `@param`, so `$x` can
+        // still turn out to be a `B`.
+        assertType('A|string|int|B', $x);
         $_ = 1;
     }
 }

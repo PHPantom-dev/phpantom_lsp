@@ -106,11 +106,14 @@ pub(crate) fn apply_type_guard_on_operands(
                     );
                 }
                 if results.is_empty() {
-                    if null_passes {
-                        mark_exhausted_unless_missing(var_name, scope);
-                    } else {
-                        mark_exhausted(var_name, scope);
-                    }
+                    contradicted_by_guard(
+                        var_name,
+                        &[kind],
+                        effective_truthy,
+                        null_passes,
+                        scope,
+                        ctx,
+                    );
                 } else {
                     scope.set(var_name, results);
                 }
@@ -188,13 +191,51 @@ pub(crate) fn apply_gettype_comparand_narrowing(
         condition_facts::apply_type_guard_exclusion(kinds[0], &mut narrowed, loader);
     }
     if narrowed.is_empty() {
-        if held || kinds[0] == condition_facts::TypeGuardKind::Null {
-            mark_exhausted(&key, scope);
-        } else {
-            mark_exhausted_unless_missing(&key, scope);
-        }
+        let null_passes = !held && kinds[0] != condition_facts::TypeGuardKind::Null;
+        contradicted_by_guard(&key, &kinds, held, null_passes, scope, ctx);
     } else {
         scope.set(&key, narrowed);
+    }
+}
+
+/// Write what a type guard leaves of `var_name` when it rules out every
+/// type the variable could hold: it found one of `kinds`, or with `held`
+/// unset, it did not find the one kind there is.
+///
+/// A type only a docblock declares can be wrong, and a guard that held says
+/// what the value is instead.  One that failed says only that the docblock
+/// is wrong, not what the value is, so no type is left to give it.
+fn contradicted_by_guard(
+    var_name: &str,
+    kinds: &[condition_facts::TypeGuardKind],
+    held: bool,
+    null_passes: bool,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if !held {
+        if null_passes {
+            mark_exhausted_unless_missing(var_name, scope);
+        } else {
+            mark_exhausted(var_name, scope);
+        }
+        return;
+    }
+    let loader = Some(ctx.file.class_loader);
+    let left = native_left_by(var_name, scope, ctx, |native| {
+        let whole = std::mem::take(native);
+        for &kind in kinds {
+            let mut part = whole.clone();
+            condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
+            ResolvedType::extend_unique(native, part);
+        }
+    });
+    match left {
+        Some(left) => {
+            scope.set(var_name, left);
+            correct_entry_in_shapes(var_name, scope, ctx);
+        }
+        None => mark_exhausted(var_name, scope),
     }
 }
 

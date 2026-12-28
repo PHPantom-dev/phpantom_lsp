@@ -126,7 +126,9 @@ class AssignVsNarrow
 	public function doFoo(array $a)
 	{
 		if (is_int($a['a'])) {
-			assertType('*NEVER*', $a);
+			// PHPStan: *NEVER*. PHP does not enforce the `@param`, so the
+			// check can hold, and then the entry is what it found.
+			assertType('array{a: int}', $a);
 		}
 	}
 

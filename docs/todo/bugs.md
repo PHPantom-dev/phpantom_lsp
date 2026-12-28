@@ -37,35 +37,50 @@ No outstanding items.
 
 ## Narrowing
 
-### B1205. A check that contradicts a docblock type still gives `never` for calls, properties, and array entries
+### B1230. A truthy value whose docblock allows only `null` or `false` is `never`
 
-**Impact: High · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
-/** @return string */
-function load() { /* … */ }
+/** @return null */
+public function getChild() { /* … */ }
 
-$r = load();
-if ($r instanceof WP_Error) {
-    $r->get_error_message(); // Cannot call method get_error_message() on never
+$child = $this->getChild();
+if ($child) {
+    $child->getItems(); // Cannot call method getItems() on never
 }
 ```
 
-PHP does not enforce a docblock, so the check should win, as it does for a
-`@param` variable and a `foreach` value since `79de0c8b0`. The scope only
-records a native bound (`set_native_bound`) for those. Still `never`:
+PHP does not enforce the `@return`, so the check shows it is wrong, as an
+`instanceof` or `is_*()` check that contradicts a docblock does. Three
+reports in Magento core (`Tree/Dbp.php` 231 and 429, `AbstractSidebar.php`
+156).
 
-- a variable assigned from a function or method with only a `@return`
-- a property with only a `@var` (`$this->d instanceof X`)
-- an entry of a docblock-typed array (`$c['a'] instanceof X`)
-- `is_object($s)` on a `@param string $s`
-- a by-reference parameter passed on to another call before the check
-- `$s instanceof X || $s instanceof Y`, which keeps the docblock type
-  instead (1.1.0 did that too)
+The scope's native bound cannot answer this yet: truthiness and `=== null`
+checks do not narrow it, so it is still `mixed` after they ran, and asking
+it here would bring back paths two such checks prove dead. Those checks
+have to narrow the bound along with the type first.
 
-The rest are regressions since 1.1.0, and there are about 50 "on never"
-reports across Drupal, WordPress, and Magento core. Not all are this bug:
-a conditional `@return` that rules the branch out is right.
+### B1231. A variable set in a `foreach` with a `break` stays `null` after `!empty($t) && is_array($t)`
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+function f($t): void {
+    if (!empty($t) && is_array($t)) {
+        $d = null;
+        foreach ($t as $i) {
+            if ($i) { $d = new DateTime(); break; }
+        }
+        if ($d) { $d->getTimestamp(); } // Cannot call method getTimestamp() on never
+    }
+}
+```
+
+`$d` is `DateTime|null` after the loop. Writing the two checks the other
+way round (`is_array($t) && !empty($t)`), or leaving out either the `if` in
+the loop or `!empty($t)`, gives the right answer. Seen in Magento's
+`Fedex/Model/Carrier.php` 1662.
 
 ## Array types
 

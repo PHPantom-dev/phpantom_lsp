@@ -1280,7 +1280,11 @@ pub(crate) fn build_type_string_only_result(
 ///
 /// That is a type only a docblock declares, which PHP does not check; see
 /// [`ScopeState::native_bounds`].
-fn record_param_native_bound(scope: &mut ScopeState, pname: &str, native: Option<&PhpType>) {
+pub(super) fn record_param_native_bound(
+    scope: &mut ScopeState,
+    pname: &str,
+    native: Option<&PhpType>,
+) {
     let seeded = scope.get(pname);
     if seeded.is_empty() {
         return;

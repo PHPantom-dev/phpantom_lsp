@@ -413,6 +413,7 @@ pub(crate) fn seed_closure_captures(
                 && let Some(types) = outer.locals.get(key)
             {
                 closure_scope.set(key.as_str(), types.clone());
+                closure_scope.copy_native_bound(key.as_str(), outer);
             }
         }
     };
@@ -441,6 +442,7 @@ pub(crate) fn seed_closure_captures(
         let from_outer = outer.get(&var_name);
         if !from_outer.is_empty() {
             closure_scope.set(&var_name, from_outer.to_vec());
+            closure_scope.copy_native_bound(&var_name, outer);
         } else if outer.contains(&var_name) {
             closure_scope.set_empty(&var_name);
         } else if use_var.ampersand.is_some() {

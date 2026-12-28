@@ -41,7 +41,17 @@ pub(crate) fn process_destructuring_assignment<'b>(
     match destructuring_rhs_type(assignment, &var_ctx) {
         Some(ref rhs_type) => {
             let source = destructured_source(assignment.rhs, scope, ctx);
-            bind_destructured_pattern(assignment.lhs, rhs_type, source.as_ref(), scope, ctx);
+            // What an array only a docblock describes holds is no more
+            // certain than the docblock.
+            let documented = native_bound_of_value(assignment.rhs, &[], scope, ctx).is_some();
+            bind_destructured_pattern(
+                assignment.lhs,
+                rhs_type,
+                documented,
+                source.as_ref(),
+                scope,
+                ctx,
+            );
         }
         None => {
             // Taking an element of a variable that does not exist by
@@ -56,6 +66,7 @@ pub(crate) fn process_destructuring_assignment<'b>(
                     bind_destructured_pattern(
                         assignment.lhs,
                         &PhpType::array_shape(Vec::new()),
+                        false,
                         source.as_ref(),
                         scope,
                         ctx,
@@ -175,7 +186,8 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
 /// resolved RHS type.  For each variable in the pattern, extracts the
 /// corresponding type from the RHS type (via shape key or positional
 /// index) and sets it in scope.  For nested array/list sub-patterns,
-/// recurses with the extracted element type.
+/// recurses with the extracted element type.  `documented` says that only a
+/// docblock declares that type (see [`ScopeState::native_bounds`]).
 ///
 /// `source` is the array variable the value is read from and the keys
 /// leading to it there, when a variable holds it: a target taken by
@@ -183,6 +195,7 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
 pub(crate) fn bind_destructured_pattern<'b>(
     lhs: &'b Expression<'b>,
     rhs_type: &PhpType,
+    documented: bool,
     source: Option<&(Atom, Vec<ArrayWriteKey>)>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
@@ -310,6 +323,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 bind_destructured_pattern(
                     value_expr,
                     &PhpType::array_shape(Vec::new()),
+                    false,
                     element_source.as_ref(),
                     scope,
                     ctx,
@@ -318,7 +332,12 @@ pub(crate) fn bind_destructured_pattern<'b>(
             (Expression::Variable(Variable::Direct(dv)), Some(vt)) => {
                 let name = bytes_to_str(dv.name);
                 forget_what_variable_stood_for(name, scope);
-                scope.set(name, ctx.resolved_types_for(vt));
+                let types = ctx.resolved_types_for(vt);
+                if documented {
+                    scope.set_documented(name, types);
+                } else {
+                    scope.set(name, types);
+                }
                 bind_element(name, scope);
                 bound.push((name, shape_key));
             }
@@ -327,7 +346,14 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 super::property_writes::record_property_write(target, types, scope, ctx);
             }
             (Expression::Array(_) | Expression::List(_), Some(vt)) => {
-                bind_destructured_pattern(value_expr, &vt, element_source.as_ref(), scope, ctx);
+                bind_destructured_pattern(
+                    value_expr,
+                    &vt,
+                    documented,
+                    element_source.as_ref(),
+                    scope,
+                    ctx,
+                );
             }
             (Expression::Variable(Variable::Direct(dv)), None) => {
                 let name = bytes_to_str(dv.name);
@@ -838,7 +864,7 @@ pub(crate) fn process_array_push_call<'b>(
     // does not. `array_unshift()` renumbers the integer keys, so it does
     // not keep the entries where they were either.
     if unshift {
-        scope.invalidate_proofs(base_name);
+        scope.invalidate_rearranged_array_proofs(base_name);
         scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
     } else {
         scope.invalidate_whole_value_proofs(base_name);
@@ -926,7 +952,7 @@ pub(crate) fn process_array_cursor_call<'b>(
             .collect(),
     );
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
-    scope.invalidate_proofs(base_name);
+    scope.invalidate_rearranged_array_proofs(base_name);
     scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
     write_offset_back(target.value, base_name, scope, ctx);
     true
@@ -1040,7 +1066,7 @@ pub(crate) fn process_array_sort_call<'b>(
         if let Some(sorted) = sorted {
             set_sorted(scope, sorted);
         }
-        scope.invalidate_proofs(base_name);
+        scope.invalidate_rearranged_array_proofs(base_name);
         scope.forget_array_reads(base_name, rewrite);
         if changed {
             write_offset_back(target.value, base_name, scope, ctx);
@@ -1087,7 +1113,7 @@ pub(crate) fn process_array_sort_call<'b>(
         None => list,
     };
     set_sorted(scope, result);
-    scope.invalidate_proofs(base_name);
+    scope.invalidate_rearranged_array_proofs(base_name);
     scope.forget_array_reads(base_name, rewrite);
     write_offset_back(target.value, base_name, scope, ctx);
     true
@@ -1224,7 +1250,7 @@ pub(crate) fn process_array_splice_call<'b>(
         return false;
     };
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
-    scope.invalidate_proofs(base_name);
+    scope.invalidate_rearranged_array_proofs(base_name);
     scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
     write_offset_back(target, base_name, scope, ctx);
     true

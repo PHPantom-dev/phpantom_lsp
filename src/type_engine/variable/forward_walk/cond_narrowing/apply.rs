@@ -614,6 +614,9 @@ pub(crate) fn condition_arm_narrowing<'b>(
             proofs.subjects_of(holder, &mut subjects);
         }
     }
+    if let Some(proofs) = ctx.scope_proofs {
+        scope.native_bounds = proofs.native_bounds.clone();
+    }
     for subject in &subjects {
         // An enclosing arm's narrowing is what the subject holds here.
         let types = match ctx.match_arm_narrowing.get(subject) {

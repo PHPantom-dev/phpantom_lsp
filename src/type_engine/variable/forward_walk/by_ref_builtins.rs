@@ -657,7 +657,23 @@ pub(super) fn seed_by_ref_parameters<'b>(
     }
 
     for (var_name, rewrite) in &written {
+        // PHP checks a by-reference parameter's type only on the way in, so
+        // what a user callee declares it leaves behind is not enforced.  A
+        // built-in keeps its word, but rewriting a value it was handed says
+        // nothing new about one only a docblock described.
+        let bound = if callee_is_builtin {
+            scope.native_bound(var_name).cloned()
+        } else {
+            Some(PhpType::mixed())
+        };
         forget_overwritten_variable(var_name, *rewrite, scope);
+        if !scope
+            .get(var_name)
+            .iter()
+            .all(|rt| rt.type_string.is_mixed())
+        {
+            scope.replace_native_bound(var_name, bound);
+        }
     }
     for (target, key) in &offsets {
         super::array_assignment::write_offset_back(target, key, scope, ctx);

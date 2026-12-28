@@ -283,12 +283,18 @@ pub(crate) fn try_process_inline_var_override<'b>(
         //
         // When any @var name in the stack of docblocks matches the LHS,
         // return NamedVar so the caller skips the assignment (the @var
-        // type is authoritative).
-        if let Expression::Assignment(assignment) = expr
-            && let Expression::Variable(Variable::Direct(dv)) = assignment.lhs
-        {
-            let lhs_name = bytes_to_str(dv.name);
-            if !declared.iter().any(|n| n == lhs_name) {
+        // type is authoritative).  A property or an array element is no
+        // variable a tag can name, so writing one is always processed.
+        if let Expression::Assignment(assignment) = expr {
+            let overridden = match assignment.lhs {
+                Expression::Variable(Variable::Direct(dv)) => {
+                    let lhs_name = bytes_to_str(dv.name);
+                    declared.iter().any(|n| n == lhs_name)
+                }
+                Expression::Access(_) | Expression::ArrayAccess(_) => false,
+                _ => true,
+            };
+            if !overridden {
                 return VarOverrideResult::None;
             }
         }

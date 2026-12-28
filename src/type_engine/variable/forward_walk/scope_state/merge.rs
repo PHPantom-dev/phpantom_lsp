@@ -279,8 +279,9 @@ impl ScopeState {
         if self.native_bounds.is_empty() && other.native_bounds.is_empty() {
             return;
         }
+        // Nothing widens a bound that allows everything.
         let widened = |bound: &PhpType, types: Option<&Vec<ResolvedType>>| match types {
-            Some(types) if !types.is_empty() => {
+            Some(types) if !types.is_empty() && !bound.is_mixed() => {
                 let mut members = Vec::with_capacity(types.len() + 1);
                 members.push(bound.clone());
                 members.extend(types.iter().map(|rt| rt.type_string.clone()));
@@ -296,6 +297,10 @@ impl ScopeState {
                     (Some(mine), Some(theirs)) if mine == theirs => {
                         return ControlFlow::Continue(());
                     }
+                    // Writing back a bound that is already there would
+                    // cost the two tries the nodes they share.
+                    (Some(mine), _) if mine.is_mixed() => return ControlFlow::Continue(()),
+                    (Some(_), Some(theirs)) if theirs.is_mixed() => theirs.clone(),
                     (Some(mine), Some(theirs)) => {
                         PhpType::union(vec![mine.clone(), theirs.clone()])
                     }

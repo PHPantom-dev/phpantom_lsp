@@ -62,7 +62,7 @@ fn resolve_constant_key_type(key: &str, ctx: &ForwardWalkCtx<'_>) -> Vec<Resolve
 /// Only the trailing segment counts, so `self::$repo->name` (a property
 /// read *through* a static property) is not one: it is a member path whose
 /// base happens to be static, and `resolve_member_key_type` splits it.
-fn split_static_property_key(key: &str) -> Option<(&str, &str)> {
+pub(super) fn split_static_property_key(key: &str) -> Option<(&str, &str)> {
     let pos = key.rfind("::$")?;
     let prop = &key[pos + 3..];
     if prop.is_empty() || prop.contains(|c: char| !(c.is_alphanumeric() || c == '_')) {
@@ -221,7 +221,7 @@ fn resolve_array_key_type(
 /// in `$rows["0"]->name`) has to be resolved the same way the key is. Each
 /// step drops one segment, so the recursion is bounded by the number of
 /// segments in the key.
-fn receiver_types<'s>(
+pub(super) fn receiver_types<'s>(
     obj_var: &str,
     scope: &'s ScopeState,
     ctx: &ForwardWalkCtx<'_>,

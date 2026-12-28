@@ -244,6 +244,29 @@ pub(crate) fn resolve_static_property_read_type(
     resolve_property_type_hint(owner, prop_name, class_loader)
 }
 
+/// Apply `answer` to the declaration a read of the property `prop_name`
+/// from inside `current_class` goes by, along with the class it was found
+/// on.  `None` when no such property is declared.
+pub(crate) fn with_read_property<T>(
+    class: &ClassInfo,
+    member: AccessedMember<'_>,
+    prop_name: &str,
+    current_class: Option<&ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+    answer: impl FnOnce(&crate::types::PropertyInfo, &ClassInfo) -> T,
+) -> Option<T> {
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let private_owner = private_member_owner(class, member, current_class, class_loader, cache)
+        .and_then(|owner| owner.class_info);
+    let owner = private_owner.as_deref().unwrap_or(class);
+    if let Some(property) = read_declaration(owner, prop_name).filter(|p| p.type_hint.is_some()) {
+        return Some(answer(property, owner));
+    }
+    let merged =
+        crate::virtual_members::resolve_class_fully_maybe_cached(owner, class_loader, cache);
+    read_declaration(&merged, prop_name).map(|property| answer(property, &merged))
+}
+
 /// Replace `self`/`static`/`$this` references in a property type with
 /// the owning class's fully qualified name.
 ///

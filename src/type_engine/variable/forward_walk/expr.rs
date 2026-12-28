@@ -605,6 +605,7 @@ impl<'b> ExprWalk<'b> {
                 Expression::Variable(Variable::Direct(dv)) => {
                     let value =
                         resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&self.types));
+                    let native_bound = native_bound_of_value(assignment.rhs, &value, scope, ctx);
                     self.write(expr, scope, ctx);
                     // What was recorded against the old value (a check on
                     // it, a key read through it) no longer holds.
@@ -613,6 +614,7 @@ impl<'b> ExprWalk<'b> {
                     scope.invalidate_proofs(name);
                     scope.detach_bound_elements(name);
                     record_assigned_value(name, assignment.rhs, value.clone(), scope);
+                    scope.replace_native_bound(name, native_bound);
                     self.types.insert(expr, value);
                 }
                 Expression::ArrayAccess(array_access) => {

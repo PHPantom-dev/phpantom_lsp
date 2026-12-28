@@ -212,6 +212,9 @@ pub(crate) struct ScopeProofs<'a> {
     /// [`Locals::maybe_undefined`].  Not a proof a condition reads, so
     /// [`ScopeState::adopt_proofs`] leaves it behind.
     pub maybe_undefined: &'a AtomTrie<()>,
+    /// What PHP guarantees about the values only a docblock types; see
+    /// [`ScopeState::native_bounds`].
+    pub native_bounds: &'a AtomTrie<PhpType>,
     /// Every variable in scope, for the reads that list them
     /// (`get_defined_vars()`) rather than look one up.
     pub locals: &'a Locals,
@@ -361,8 +364,8 @@ pub(crate) struct ScopeState {
     /// [`Self::locals`] only a docblock declares (`mixed` when nothing
     /// does).
     ///
-    /// PHP does not check a `@param` tag or an array's documented element
-    /// type, so a check that contradicts one is how the code guards
+    /// PHP does not check a `@param`, `@return` or `@var` tag or an array's
+    /// documented element type, so a check that contradicts one is how the code guards
     /// against the docblock being wrong, not dead code.  A check that
     /// rules out every alternative the docblock allows only proves the
     /// path unreachable when it rules out this type too.
@@ -577,6 +580,7 @@ impl ScopeState {
             implied_narrowings: &self.implied_narrowings,
             preg_outcomes: &self.preg_outcomes,
             maybe_undefined: self.locals.maybe_undefined(),
+            native_bounds: &self.native_bounds,
             locals: &self.locals,
             without_this: self.without_this,
             bound_scope: self.bound_scope.as_deref(),
@@ -703,7 +707,31 @@ impl ScopeState {
     /// Record that `var_name`'s type is declared only by a docblock, and
     /// that PHP guarantees no more about it than `native`.
     pub fn set_native_bound(&mut self, var_name: &str, native: PhpType) {
-        self.native_bounds.insert(atom(var_name), native);
+        let key = atom(var_name);
+        // The same bound again would only cost this scope the nodes it
+        // shares with the ones it was cloned from.
+        if self.native_bounds.get(&key) != Some(&native) {
+            self.native_bounds.insert(key, native);
+        }
+    }
+
+    /// Record what PHP guarantees about the value just written to
+    /// `var_name`, or that its type is certain, dropping what was recorded
+    /// about the value it held before.
+    pub fn replace_native_bound(&mut self, var_name: &str, native: Option<PhpType>) {
+        match native {
+            Some(native) => self.set_native_bound(var_name, native),
+            None if !self.native_bounds.is_empty() => {
+                self.native_bounds.remove(&atom(var_name));
+            }
+            None => {}
+        }
+    }
+
+    /// Carry over what `from` knows PHP guarantees about `var_name`, whose
+    /// type was just copied from there.
+    pub fn copy_native_bound(&mut self, var_name: &str, from: &ScopeState) {
+        self.replace_native_bound(var_name, from.native_bound(var_name).cloned());
     }
 
     /// Record that `key` is an array offset nothing has shown is there; see

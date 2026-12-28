@@ -29,6 +29,7 @@ mod key_types;
 mod logical_chains;
 mod loose_equality;
 mod member_exists;
+mod native_bounds;
 mod null_identity;
 mod null_narrowing;
 mod overwritten;
@@ -44,7 +45,9 @@ mod subject_comparison;
 mod type_guards;
 
 use assertions::*;
-pub(crate) use assertions::{narrow_to_assertion, write_offset_into_enclosing_shapes};
+pub(crate) use assertions::{
+    correct_entry_in_shapes, narrow_to_assertion, write_offset_into_enclosing_shapes,
+};
 use assigned_sources::*;
 use bool_comparisons::*;
 use coalesce_comparison::*;
@@ -57,6 +60,8 @@ use key_domain::*;
 pub(crate) use key_types::declared_key_type;
 use key_types::*;
 pub(crate) use logical_chains::*;
+use native_bounds::*;
+pub(crate) use native_bounds::{native_admits_instance_of, native_bound_of_value, native_left_by};
 use null_identity::*;
 use overwritten::*;
 use property_checks::*;

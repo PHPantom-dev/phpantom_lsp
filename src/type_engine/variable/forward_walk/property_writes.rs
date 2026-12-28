@@ -33,7 +33,23 @@ pub(crate) fn process_property_assignment(
     }
     let mut rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
     adopt_declared_type_args(assignment.lhs, assignment.rhs, &mut rhs_types, scope, ctx);
+    let native_bound = native_bound_of_value(assignment.rhs, &rhs_types, scope, ctx);
     record_property_write(assignment.lhs, rhs_types, scope, ctx);
+    // The property's own native type is checked on the write, so it bounds
+    // the value however little is known of what was written.
+    if let Some(native) = native_bound
+        && let Some(key) = condition_facts::expr_to_subject_key(assignment.lhs)
+        && scope
+            .get(&key)
+            .iter()
+            .any(|rt| !rt.type_string.is_mixed() && !rt.type_string.is_never())
+    {
+        let bound = written_property_declaration(assignment.lhs, scope, ctx)
+            .and_then(|property| property.native_type_hint.clone())
+            .filter(|declared| native.is_mixed() && !declared.contains_self_ref())
+            .unwrap_or(native);
+        scope.set_native_bound(&key, bound);
+    }
 }
 
 /// Record that the property `target` (`$this->foo`, `$o?->bar`,

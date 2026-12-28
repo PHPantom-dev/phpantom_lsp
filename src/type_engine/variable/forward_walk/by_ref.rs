@@ -964,6 +964,8 @@ fn apply_callable_by_ref_types<'b>(
                 scope.set(name, written);
                 scope.invalidate_proofs(name);
                 scope.forget_array_reads(name, ArrayRewrite::Replaced);
+                let documented = scope.get(name).to_vec();
+                scope.note_documented(name, &documented);
             }
             target @ Expression::ArrayAccess(_) => {
                 let Some(key) = super::array_assignment::by_ref_offset_target(target, scope, ctx)

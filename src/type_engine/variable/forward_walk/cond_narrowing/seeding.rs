@@ -285,7 +285,9 @@ fn seed_synthetic_key(
     {
         let types = super::assignment::resolve_rhs_with_receivers_set(expr, scope, ctx);
         if !types.is_empty() {
+            let bound = native_bound_of_value(expr, &types, scope, ctx);
             scope.set(key, types);
+            scope.replace_native_bound(key, bound);
         }
         return;
     }
@@ -296,7 +298,13 @@ fn seed_synthetic_key(
     if !types.is_empty() && condition_facts::split_trailing_bracket(key).is_some() {
         scope.note_unproven_offset(key);
     }
+    let bound = if types.iter().all(|rt| rt.type_string.is_mixed()) {
+        None
+    } else {
+        declared_key_bound(key, scope, ctx)
+    };
     scope.set(key, types);
+    scope.replace_native_bound(key, bound);
 }
 
 /// Seed property/array-access subject keys that appear as arguments to a
@@ -642,7 +650,9 @@ fn seed_call_subject(expr: &Expression<'_>, scope: &mut ScopeState, ctx: &Forwar
                 super::assignment::resolve_rhs_with_receivers_set(expr, &missing, ctx),
             );
         }
+        let bound = native_bound_of_value(expr, &types, scope, ctx);
         scope.set(&key, types);
+        scope.replace_native_bound(&key, bound);
     } else if condition_facts::is_call_key(&key) {
         seed_synthetic_key(&key, Some(expr), true, scope, ctx);
     }

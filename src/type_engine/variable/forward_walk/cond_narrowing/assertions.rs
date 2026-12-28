@@ -570,6 +570,33 @@ pub(crate) fn write_offset_into_enclosing_shapes(
     }
 }
 
+/// Write what a check found in the entry `key` reads into the shapes that
+/// hold it, where it contradicts what a docblock declares for the entry.
+///
+/// Unlike a refinement, the value found is none the declared entry allows,
+/// so it replaces the entry in every shape rather than ruling shapes out.
+pub(crate) fn correct_entry_in_shapes(key: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+    let mut element = key;
+    while let Some((outer, segment)) = condition_facts::split_trailing_bracket(element) {
+        let Some(literal) = segment
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+        else {
+            return;
+        };
+        seed_synthetic_key_if_needed(outer, scope, ctx);
+        let found = ResolvedType::types_joined(scope.get(element));
+        rewrite_shape_key(outer, literal, scope, |entry| {
+            Some(ShapeEntry {
+                value_type: found.clone(),
+                optional: false,
+                ..entry.clone()
+            })
+        });
+        element = outer;
+    }
+}
+
 /// [`write_offset_narrowing_into_shapes`] for one offset key
 /// (`$x["k"]`), whatever narrowed it.
 ///
@@ -930,8 +957,21 @@ pub(super) fn apply_assertion_to_key(
         write_offset_into_enclosing_shapes(target, scope, ctx);
     } else if exhaustible && should_exclude && null_passes {
         mark_exhausted_unless_missing(target, scope);
-    } else if exhaustible {
+    } else if exhaustible && should_exclude {
         mark_exhausted(target, scope);
+    } else if exhaustible {
+        // An assertion that contradicts a type only a docblock declares
+        // finds the docblock wrong, as a type guard does.
+        let left = native_left_by(target, scope, ctx, |native| {
+            narrow_to_assertion(target, native, asserted_type, false, ctx, scope_resolver);
+        });
+        match left {
+            Some(left) => {
+                scope.set(target, left);
+                correct_entry_in_shapes(target, scope, ctx);
+            }
+            None => mark_exhausted(target, scope),
+        }
     }
 }
 

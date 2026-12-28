@@ -244,6 +244,17 @@ impl ScopeState {
         );
     }
 
+    /// Drop the proofs that sorting, removing from or renumbering the array
+    /// `key` holds invalidates.
+    ///
+    /// The entries left are the ones it had, so a type only a docblock
+    /// declares for them is no more certain than it was.
+    pub fn invalidate_rearranged_array_proofs(&mut self, key: &str) {
+        let bound = self.native_bound(key).cloned();
+        self.invalidate_proofs(key);
+        self.replace_native_bound(key, bound);
+    }
+
     /// Drop the proofs that writing an element into `key` invalidates,
     /// where `key` is the array written into or one of the offsets on the
     /// way down to the element.
