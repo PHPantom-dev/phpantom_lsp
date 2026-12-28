@@ -1137,10 +1137,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
+  <a href="#b1230-property-reads-and-reference-lookups-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1225. Visibility checks in a rebound closure use the class it is written in
+        B1230. Property reads and reference lookups in a rebound closure use the class it is written in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1231-a-private-member-used-only-from-a-closure-bound-to-its-class-is-reported-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1231. A private member used only from a closure bound to its class is reported unused
       </span>
     </span>
   </a>
@@ -1894,10 +1905,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
+  <a href="#b1230-property-reads-and-reference-lookups-in-a-rebound-closure-use-the-class-it-is-written-in" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1225. Visibility checks in a rebound closure use the class it is written in
+        B1230. Property reads and reference lookups in a rebound closure use the class it is written in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1231-a-private-member-used-only-from-a-closure-bound-to-its-class-is-reported-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1231. A private member used only from a closure bound to its class is reported unused
       </span>
     </span>
   </a>
@@ -2116,11 +2138,11 @@ and the arguments as one array.</p>
 <p>The tag describes what <code>__call()</code> returns for code outside the class.
 Merging virtual members keeps only the real method, where a <code>@property</code> tag
 beside a non-public property is kept as an entry of its own.</p>
-<h3 id="b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in">B1225. Visibility checks in a rebound closure use the class it is written in<a class="headerlink" href="#b1225-visibility-checks-in-a-rebound-closure-use-the-class-it-is-written-in" title="Permanent link">&para;</a></h3>
+<h3 id="b1230-property-reads-and-reference-lookups-in-a-rebound-closure-use-the-class-it-is-written-in">B1230. Property reads and reference lookups in a rebound closure use the class it is written in<a class="headerlink" href="#b1230-property-reads-and-reference-lookups-in-a-rebound-closure-use-the-class-it-is-written-in" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">class Bound {</span>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    private int $count = 1;</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    private function hidden(): void {}</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    public function __get(string $name): string { return ''; }</span>
 <a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">}</span>
 <a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>
 <a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">class Host {</span>
@@ -2129,22 +2151,45 @@ beside a non-public property is kept as an entry of its own.</p>
 <a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="x">}</span>
 <a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
 <a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="x">class Provider {</span>
-<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="x">    private int $own = 1;</span>
-<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>
-<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="x">    public function boot(Provider $provider): void {</span>
-<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="x">        Host::bind(function (Bound $other) use ($provider) {</span>
-<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="x">            $other-&gt;hidden();      // reported, but PHP allows it</span>
-<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="x">            echo $other-&gt;count;    // reported, but PHP allows it</span>
-<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="x">            echo $provider-&gt;own;   // not reported, but PHP rejects it</span>
-<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="x">        });</span>
-<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="x">    }</span>
-<a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="x">}</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="x">    public function boot(): void {</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="x">        Host::bind(function (Bound $other) {</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="x">            $other-&gt;count;   // string, should be int</span>
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="x">        });</span>
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="x">    }</span>
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="x">}</span>
 </code></pre></div>
-<p>The closure runs in the scope of <code>Bound</code>. <code>inaccessible_member_message()</code>
-and <code>private_member_owner()</code> take the class around the closure instead,
-and only a receiver written <code>$this</code>, <code>self</code> or <code>static</code> is let through.
-What a call returns already uses the bound class
-(<code>find_closure_scope_types()</code>).</p>
+<p>The closure runs in the scope of <code>Bound</code>, so it reads the property itself
+where code of <code>Provider</code> would go through <code>__get()</code>. Method calls,
+visibility diagnostics, hover and go-to-definition already ask for the
+bound class (<code>private_member_owner_at()</code>, <code>closure_scope_classes()</code>). These
+still take the class around the closure:</p>
+<ul>
+<li><code>resolve_property_read_type()</code> and <code>resolve_static_property_read_type()</code>,
+  and the <code>__set()</code> test in <code>property_write_dispatches_to_magic_set()</code>;</li>
+<li>find references and semantic tokens, which call <code>private_member_scope()</code>
+  directly;</li>
+<li>member completion's visibility filter, the uncaught-exception analysis,
+  and a callable array's method (<code>with_callable_method()</code>).</li>
+</ul>
+<h3 id="b1231-a-private-member-used-only-from-a-closure-bound-to-its-class-is-reported-unused">B1231. A private member used only from a closure bound to its class is reported unused<a class="headerlink" href="#b1231-a-private-member-used-only-from-a-closure-bound-to-its-class-is-reported-unused" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">class Bound {</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">    private function hidden(): void {}   // "Unused method Bound::hidden()"</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">}</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">class Host {</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">    /** @param-closure-this Bound $callback */</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">    public static function bind(callable $callback): void {}</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">}</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="x">Host::bind(function () {</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="x">    $this-&gt;hidden();</span>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="x">});</span>
+</code></pre></div>
+<p><code>unused_private_members</code> reads only the class body, on the grounds that
+nothing else reaches a private member. A closure a call binds to the class
+(<code>@param-closure-this</code>, <code>Closure::call()</code>, <code>Closure::bind()</code>) does, from
+anywhere in the project.</p>
 
 
 
