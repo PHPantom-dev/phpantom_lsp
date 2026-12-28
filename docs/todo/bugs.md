@@ -37,30 +37,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1230. A truthy value whose docblock allows only `null` or `false` is `never`
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @return null */
-public function getChild() { /* … */ }
-
-$child = $this->getChild();
-if ($child) {
-    $child->getItems(); // Cannot call method getItems() on never
-}
-```
-
-PHP does not enforce the `@return`, so the check shows it is wrong, as an
-`instanceof` or `is_*()` check that contradicts a docblock does. Three
-reports in Magento core (`Tree/Dbp.php` 231 and 429, `AbstractSidebar.php`
-156).
-
-The scope's native bound cannot answer this yet: truthiness and `=== null`
-checks do not narrow it, so it is still `mixed` after they ran, and asking
-it here would bring back paths two such checks prove dead. Those checks
-have to narrow the bound along with the type first.
-
 ### B1231. A variable set in a `foreach` with a `break` stays `null` after `!empty($t) && is_array($t)`
 
 **Impact: Medium · Complexity: Medium**

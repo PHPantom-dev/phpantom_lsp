@@ -262,7 +262,7 @@ fn narrow_leaf_truthy_members_read<'b>(
     apply_array_check_narrowing(condition, scope, ctx, false);
 
     // property_exists($var, 'name') / method_exists($var, 'name') narrowing.
-    apply_member_exists_narrowing(condition, scope, false);
+    apply_member_exists_narrowing(condition, scope, ctx, false);
 
     // array_key_exists('k', $arr) narrowing on an optional shape key.
     apply_array_key_exists_narrowing(condition, scope, ctx, false);
@@ -461,7 +461,7 @@ fn apply_condition_narrowing_inverse_single<'b>(
     // Inverse member-existence narrowing: after a guard clause like
     // `if (!property_exists($x, 'name')) { return; }`, the member is
     // known to exist.
-    apply_member_exists_narrowing(condition, scope, true);
+    apply_member_exists_narrowing(condition, scope, ctx, true);
 
     // Inverse `array_key_exists` narrowing: after
     // `if (!array_key_exists('k', $arr)) { return; }` the key is present.

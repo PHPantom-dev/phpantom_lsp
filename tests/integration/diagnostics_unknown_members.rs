@@ -13882,6 +13882,254 @@ function test(): void {
     );
 }
 
+/// A truthiness or `null` check finds a docblock that allows only `null` or
+/// `false` wrong, and leaves what PHP allows.
+#[test]
+fn truthy_check_contradicting_docblock_null_leaves_the_value() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Block {
+    public function getItems(): array { return []; }
+}
+/** @return null */
+function typed(): ?Block { return new Block(); }
+class Tree {
+    /** @var null */
+    public $child;
+    /** @return null */
+    public function getChild() { return null; }
+    /** @return false */
+    public function find() { return false; }
+    /** @param array{a: null} $row */
+    public function test(array $row, bool $flag): void {
+        $a = $this->getChild();
+        if ($a) { $a->getItems(); }
+        $b = $this->getChild();
+        if ($b !== null) { $b->getItems(); }
+        $c = $this->getChild();
+        if (!$c) { return; }
+        $c->getItems();
+        $d = $this->getChild();
+        if (!empty($d)) { $d->getItems(); }
+        $e = $this->getChild();
+        if (!is_null($e)) { $e->getItems(); }
+        $f = $this->getChild();
+        if (isset($f)) { $f->getItems(); }
+        $g = $this->find();
+        if ($g) { $g->getItems(); }
+        $h = $this->find();
+        if ($h !== false) { $h->getItems(); }
+        $i = $this->getChild();
+        if ($i != null) { $i->getItems(); }
+        $j = $this->getChild();
+        if ($j && $j->getItems()) { $j->getItems(); }
+        $k = $this->getChild();
+        if ($flag && $k) { $k->getItems(); }
+        if ($this->child) { $this->child->getItems(); }
+        if ($row['a']) { $row['a']->getItems(); }
+        $l = $this->getChild();
+        echo $l ? $l->getItems() : '';
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// What PHP does enforce still types the value the check finds.
+#[test]
+fn truthy_check_contradicting_docblock_null_leaves_the_native_type() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Block {
+    public function getItems(): array { return []; }
+}
+/** @return null */
+function typed(): ?Block { return new Block(); }
+/** @return null */
+function nothing(): null { return null; }
+function test(): void {
+    $a = typed();
+    if ($a) {
+        $a->getItems();
+        $a->missing();
+    }
+    $b = nothing();
+    if ($b) { $b->getItems(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let found: Vec<(u32, &str)> = diags
+        .iter()
+        .map(|d| (d.range.start.line, message_text(&d.message)))
+        .collect();
+    assert_eq!(found.len(), 2, "got: {found:?}");
+    assert_eq!(found[0].0, 13, "got: {found:?}");
+    assert!(found[0].1.contains("Block"), "got: {found:?}");
+    assert_eq!(found[1].0, 16, "got: {found:?}");
+    assert!(found[1].1.contains("on never"), "got: {found:?}");
+}
+
+/// Two checks no value passes both of prove the path dead whatever the
+/// docblock says.
+#[test]
+fn checks_that_contradict_each_other_leave_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Block {
+    public function getItems(): array { return []; }
+}
+class Tree {
+    /** @return Block|null */
+    public function getChild() { return null; }
+    /** @return Block|false */
+    public function find() { return false; }
+    public function test(): void {
+        $a = $this->getChild();
+        if ($a === null) {
+            if ($a) { $a->getItems(); }
+        }
+        $b = $this->getChild();
+        if (!$b) {
+            if ($b) { $b->getItems(); }
+        }
+        $c = $this->getChild();
+        if (is_null($c)) {
+            if ($c !== null) { $c->getItems(); }
+        }
+        $d = $this->find();
+        if ($d === false) {
+            if ($d) { $d->getItems(); }
+        }
+        $e = $this->getChild();
+        if (!isset($e)) {
+            if ($e) { $e->getItems(); }
+        }
+        $f = $this->getChild();
+        if ($f == null) {
+            if ($f) { $f->getItems(); }
+        }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [13, 17, 21, 25, 29, 33], "got: {diags:?}");
+    assert!(
+        diags
+            .iter()
+            .all(|d| message_text(&d.message).contains("on never")),
+        "got: {diags:?}"
+    );
+}
+
+/// The path that skips a check the docblock says always holds says nothing
+/// about the value, so it does not erase what the check's branch wrote.
+#[test]
+fn filling_a_value_documented_as_null_leaves_what_was_written() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Block {}
+class Tree {
+    /** @var null */
+    private $child;
+    /** @return null */
+    public function getChild() { return null; }
+    /** @param array{a: null} $row */
+    public function test(array $row): void {
+        $a = $this->getChild();
+        if ($a === null) { $a = new Block(); }
+        $a->missing();
+        $b = $this->getChild();
+        if (!$b) { $b = new Block(); }
+        $b->missing();
+        if ($this->child === null) { $this->child = new Block(); }
+        $this->child->missing();
+        if ($row['a'] === null) { $row['a'] = new Block(); }
+        $row['a']->missing();
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [12, 15, 17, 19], "got: {diags:?}");
+    assert!(
+        diags
+            .iter()
+            .all(|d| message_text(&d.message).contains("Block")),
+        "got: {diags:?}"
+    );
+}
+
+/// A proof read back below a join (`hasStatus()` was falsy wherever `$e` is
+/// still a `Denied`) rules a second check of it out as the check itself did.
+#[test]
+fn a_falsy_result_read_back_after_a_join_still_rules_a_check_out() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Failure {
+    public function code(): int { return 1; }
+}
+class Denied extends Failure {
+    /** @return bool */
+    public function hasStatus() { return true; }
+}
+interface Request {}
+function test(Failure $e): void {
+    if ($e instanceof Denied && $e->hasStatus()) { return; }
+    if ($e instanceof Denied && !$e->hasStatus()) { return; }
+    if ($e instanceof Request) { $e->code(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// The paths of a branch join what PHP guarantees, so a check below the
+/// join sees every value either path let through.
+#[test]
+fn checks_after_a_join_see_what_either_path_allowed() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class DbExpr {
+    public function render(): string { return ''; }
+}
+/** @param string $s */
+function test($s): void {
+    if ($s) { echo 'set'; } else { echo 'empty'; }
+    if ($s instanceof DbExpr) { $s->render(); }
+    if ($s) {
+        if ($s instanceof DbExpr) { $s->render(); }
+        if (is_object($s)) { $s->render(); }
+    }
+}
+/** @return null */
+function none() { return null; }
+function loop(): void {
+    $x = none();
+    foreach ([1, 2] as $i) {
+        if ($x === null) { continue; }
+        $x->render();
+    }
+    if ($x) { $x->render(); }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
 /// The same check against a native `string` cannot pass, so the branch is
 /// dead and the parameter is `never` there.
 #[test]

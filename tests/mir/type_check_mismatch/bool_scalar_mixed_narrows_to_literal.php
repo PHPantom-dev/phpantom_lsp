@@ -46,7 +46,8 @@ function mixedEqTrue(mixed $x): void {
 
 function mixedNeqFalse(mixed $x): void {
     if ($x !== false) {
-        assertType('mixed', $x);
+        // mir: mixed. The check rules `false` out of it.
+        assertType('mixed~false', $x);
         $_ = $x;
     } else {
         assertType('false', $x);

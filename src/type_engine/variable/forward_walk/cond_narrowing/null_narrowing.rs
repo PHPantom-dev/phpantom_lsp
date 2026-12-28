@@ -33,7 +33,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     // (`fopen()`, `finfo_open()`, `strpos()`, …) is written to do.
     if let Some(var_name) = extract_non_false_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_false_from_scope(&var_name, scope);
+        strip_false_from_scope(&var_name, scope, ctx);
     }
     // `isset($x)` — truthy branch means $x is not null: strip null.
     // Handles multiple args: `isset($a, $b)` strips null from both.
@@ -63,9 +63,9 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     if let Some((var_name, empty, non_empty)) = extract_empty_value_check(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if non_empty {
-            refine_non_empty_in_scope(&var_name, empty, scope);
+            refine_non_empty_in_scope(&var_name, empty, scope, ctx);
         } else {
-            refine_empty_in_scope(&var_name, empty, scope);
+            refine_empty_in_scope(&var_name, empty, scope, ctx);
         }
     }
     // `count($x) > 0` — the counted subject has entries, which is what a
@@ -75,9 +75,9 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     if let Some((var_name, empty, non_empty, _)) = extract_count_emptiness_check(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if non_empty {
-            refine_non_empty_in_scope(&var_name, empty, scope);
+            refine_non_empty_in_scope(&var_name, empty, scope, ctx);
         } else {
-            refine_empty_in_scope(&var_name, empty, scope);
+            refine_empty_in_scope(&var_name, empty, scope, ctx);
         }
     }
     // `$x === 0` / `$x !== []` and the rest of the strict comparisons
@@ -132,7 +132,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     // then-body, so strip null and false from its type.
     if let Some(var_name) = expr_to_subject(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_falsy_from_scope(&var_name, scope);
+        strip_falsy_from_scope(&var_name, scope, ctx);
     }
 }
 
@@ -193,7 +193,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     // equality case above.
     if let Some(var_name) = extract_false_equality_check_var(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_false_from_scope(&var_name, scope);
+        strip_false_from_scope(&var_name, scope, ctx);
     }
     // When the condition is `$x !== false`, the inverse (else/guard)
     // means $x IS false — narrow to false only.  Failing `$x != false`
@@ -236,9 +236,9 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     if let Some((var_name, empty, non_empty)) = extract_empty_value_check(condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if non_empty {
-            refine_empty_in_scope(&var_name, empty, scope);
+            refine_empty_in_scope(&var_name, empty, scope, ctx);
         } else {
-            refine_non_empty_in_scope(&var_name, empty, scope);
+            refine_non_empty_in_scope(&var_name, empty, scope, ctx);
         }
     }
     // When the condition is `count($x) === 0`, the inverse (else, or the
@@ -251,9 +251,9 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         if non_empty {
-            refine_empty_in_scope(&var_name, empty, scope);
+            refine_empty_in_scope(&var_name, empty, scope, ctx);
         } else {
-            refine_non_empty_in_scope(&var_name, empty, scope);
+            refine_non_empty_in_scope(&var_name, empty, scope, ctx);
         }
     }
     // When the condition is a bare `$x` (truthy check), the inverse means
@@ -337,7 +337,7 @@ pub(crate) fn apply_nullsafe_receiver_narrowing<'b>(
 
     for key in keys {
         seed_synthetic_key_if_needed(&key, scope, ctx);
-        strip_null_from_scope(&key, scope);
+        strip_null_from_scope(&key, scope, ctx);
     }
 }
 
@@ -357,7 +357,7 @@ pub(crate) fn narrow_nullsafe_call_receiver(
     }
     for key in keys {
         seed_synthetic_key_if_needed(&key, scope, ctx);
-        strip_null_from_scope(&key, scope);
+        strip_null_from_scope(&key, scope, ctx);
     }
 }
 
@@ -460,7 +460,7 @@ pub(crate) fn apply_guard_clause_null_narrowing<'b>(
     // `pg_connect()`, …) that returns `T|false`.
     if let Some(var_name) = extract_false_equality_check_var(if_stmt.condition) {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
-        strip_false_from_scope(&var_name, scope);
+        strip_false_from_scope(&var_name, scope, ctx);
     }
     // `if (!isset($x)) { return; }` — after the guard, $x is not null.
     for var_name in extract_not_isset_vars(if_stmt.condition) {
@@ -522,6 +522,6 @@ fn strip_falsy_from_subject(var_name: &str, scope: &mut ScopeState, ctx: &Forwar
         strip_null_from_array_shape_key(base, key, scope);
     }
     seed_synthetic_key_if_needed(var_name, scope, ctx);
-    strip_falsy_from_scope(var_name, scope);
+    strip_falsy_from_scope(var_name, scope, ctx);
     write_offset_into_enclosing_shapes(var_name, scope, ctx);
 }

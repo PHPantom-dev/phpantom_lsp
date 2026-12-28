@@ -476,7 +476,7 @@ fn narrow_to_size(
     if size >= SHAPE_SIZE_LIMIT {
         if equal {
             seed_synthetic_key_if_needed(subject, scope, ctx);
-            refine_non_empty_in_scope(subject, EmptyValue::Array, scope);
+            refine_non_empty_in_scope(subject, EmptyValue::Array, scope, ctx);
         }
         return;
     }

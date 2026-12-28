@@ -408,19 +408,43 @@ pub(crate) fn process_assert_narrowing<'b>(
         // exactly `null` (e.g. after `$obj->prop = null;`) no longer reads
         // as null after the assertion.
         if asserts_not_null {
-            results.retain_mut(|rt| match rt.type_string.non_null_type() {
-                Some(non_null) => {
-                    rt.type_string = non_null;
-                    true
-                }
-                None => {
-                    if let Some(left) = rt.type_string.mixed_without(&PhpType::null()) {
-                        rt.type_string = left;
-                    }
-                    rt.type_string != PhpType::null()
-                }
-            });
+            strip_null_from_types(&mut results);
         }
+        let excludes_null = asserts_not_null
+            || matches!(
+                type_guard,
+                Some((condition_facts::TypeGuardKind::Null, true))
+            )
+            || asserted_whole
+                .iter()
+                .any(|(asserted, exclude)| *exclude && asserted.accepts_null());
+        let native = (asserts_positively || excludes)
+            .then(|| {
+                narrow_native_bound(&var_name, scope, ctx, |native| {
+                    if let Some((kind, exclude)) = type_guard {
+                        let loader = Some(ctx.file.class_loader);
+                        if exclude {
+                            condition_facts::apply_type_guard_exclusion(kind, native, loader);
+                        } else {
+                            condition_facts::apply_type_guard_inclusion(kind, native, loader);
+                        }
+                    }
+                    for (asserted, exclude) in &asserted_whole {
+                        narrow_to_assertion(
+                            &var_name,
+                            native,
+                            asserted,
+                            *exclude,
+                            ctx,
+                            &scope_resolver,
+                        );
+                    }
+                    if asserts_not_null {
+                        strip_null_from_types(native);
+                    }
+                })
+            })
+            .flatten();
         if before.is_empty()
             && !asserts_positively
             && results.len() == 1
@@ -432,36 +456,13 @@ pub(crate) fn process_assert_narrowing<'b>(
         if resolved_types_differ(&results, &before) {
             if results.is_empty() && exhaustible && !before.is_empty() {
                 // A failed exclusion says only that the docblock is wrong,
-                // while a positive assertion says what the value is instead.
-                let left = (asserts_positively && !excludes)
-                    .then(|| {
-                        native_left_by(&var_name, scope, ctx, |native| {
-                            if let Some((kind, false)) = type_guard {
-                                condition_facts::apply_type_guard_inclusion(
-                                    kind,
-                                    native,
-                                    Some(ctx.file.class_loader),
-                                );
-                            }
-                            for (asserted, _) in &asserted_whole {
-                                narrow_to_assertion(
-                                    &var_name,
-                                    native,
-                                    asserted,
-                                    false,
-                                    ctx,
-                                    &scope_resolver,
-                                );
-                            }
-                        })
-                    })
-                    .flatten();
-                match left {
-                    Some(left) => {
-                        scope.set(&var_name, left);
-                        correct_entry_in_shapes(&var_name, scope, ctx);
+                // while a positive assertion, or one that rules out `null`,
+                // says what the value is instead.
+                match native {
+                    Some(native) if excludes_null || asserts_positively && !excludes => {
+                        contradict_docblock(&var_name, native, scope, ctx);
                     }
-                    None => mark_exhausted(&var_name, scope),
+                    _ => mark_exhausted(&var_name, scope),
                 }
             } else if results.is_empty() {
                 // Narrowing removed all types (e.g. assert($x instanceof
@@ -475,6 +476,23 @@ pub(crate) fn process_assert_narrowing<'b>(
             }
         }
     }
+}
+
+/// Remove `null` from every type in `types`, dropping the ones that are
+/// nothing else.
+fn strip_null_from_types(types: &mut Vec<ResolvedType>) {
+    types.retain_mut(|rt| match rt.type_string.non_null_type() {
+        Some(non_null) => {
+            rt.type_string = non_null;
+            true
+        }
+        None => {
+            if let Some(left) = rt.type_string.mixed_without(&PhpType::null()) {
+                rt.type_string = left;
+            }
+            rt.type_string != PhpType::null()
+        }
+    });
 }
 
 /// `@psalm-this-out` / `@phpstan-self-out`: a call to a method carrying

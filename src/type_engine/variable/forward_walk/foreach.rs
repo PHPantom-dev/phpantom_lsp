@@ -118,7 +118,7 @@ fn enter_non_empty_collection(
         return false;
     };
     seed_synthetic_key_if_needed(&collection, scope, ctx);
-    refine_non_empty_in_scope(&collection, EmptyValue::Array, scope);
+    refine_non_empty_in_scope(&collection, EmptyValue::Array, scope, ctx);
     true
 }
 

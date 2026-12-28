@@ -15,6 +15,7 @@ use super::*;
 pub(crate) fn apply_member_exists_narrowing<'b>(
     condition: &'b Expression<'b>,
     scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
     inverted: bool,
 ) {
     let operands = collect_and_chain_operands(condition);
@@ -31,7 +32,7 @@ pub(crate) fn apply_member_exists_narrowing<'b>(
             // an object or a class name. Past an `&&` chain's first operand
             // only the truthy branch knows the call ran.
             if call_ran && is_member_exists_call(operand) {
-                narrow_to_member_check_domain(var_name, scope);
+                narrow_to_member_check_domain(var_name, scope, ctx);
             }
             // Only the direction where the guard is known TRUE adds
             // information — "the member does not exist" removes nothing
@@ -115,7 +116,7 @@ fn is_member_exists_call(expr: &Expression<'_>) -> bool {
 /// `mixed` becomes `object|string`, `scalar` and `array-key` become
 /// `string`, and the alternatives no call could have been handed (`int`,
 /// `null`, an array) drop out.
-fn narrow_to_member_check_domain(var_name: &str, scope: &mut ScopeState) {
+fn narrow_to_member_check_domain(var_name: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     fn domain(ty: &PhpType) -> Option<PhpType> {
         match ty.kind() {
             TypeKind::Union(members) => {
@@ -138,7 +139,7 @@ fn narrow_to_member_check_domain(var_name: &str, scope: &mut ScopeState) {
             _ => Some(ty.clone()),
         }
     }
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
         rt.type_string = domain(&rt.type_string)?;
         Some(rt)
     });

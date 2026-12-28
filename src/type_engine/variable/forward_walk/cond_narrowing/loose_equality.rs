@@ -325,6 +325,15 @@ fn refine_subject(
     if !null_passes {
         scope.prove_offset(var_name);
     }
+    narrow_native_bound(var_name, scope, ctx, |native| {
+        native.retain_mut(|rt| match refine(&rt.type_string) {
+            Some(ty) => {
+                rt.type_string = ty;
+                true
+            }
+            None => false,
+        });
+    });
     let types = scope.get(var_name);
     let mut changed = false;
     let mut narrowed = Vec::with_capacity(types.len());

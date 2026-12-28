@@ -131,6 +131,7 @@ pub(crate) fn drop_leg_answers_the_base_rules_out(
         });
     for (name, base_types) in ruled_out {
         leg.locals.insert(name, base_types);
+        leg.replace_native_bound(&name, base.native_bound(&name).cloned());
     }
 }
 

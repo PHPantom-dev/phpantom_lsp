@@ -153,9 +153,15 @@ fn literal_offset(offset: &str) -> Option<&str> {
 /// [exhausted](mark_exhausted), unless it is an array entry that may be
 /// missing and `refine` keeps the `null` such an entry reads as, or one
 /// that not every array it is read from describes.
+///
+/// `refine` narrows what PHP guarantees about the variable as well. One that
+/// drops `null` or `false` and empties a type only a docblock declares found
+/// the docblock wrong (`if ($child)` on a `@return null`), so the variable
+/// is what PHP allows there.
 pub(super) fn refine_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
     mut refine: impl FnMut(ResolvedType) -> Option<ResolvedType>,
 ) -> bool {
     let types = scope.get(var_name).to_vec();
@@ -163,19 +169,36 @@ pub(super) fn refine_in_scope(
         return true;
     }
 
-    let refined: Vec<ResolvedType> = types
-        .into_iter()
-        .filter_map(|mut rt| {
-            let Some((name, bound)) = rt.type_string.as_template_param() else {
-                return refine(rt);
-            };
-            rt.type_string = bound.clone();
-            let mut left = refine(rt)?;
-            left.type_string = PhpType::narrowed_template(name, left.type_string);
-            Some(left)
-        })
-        .collect();
+    let mut refine_all = |types: Vec<ResolvedType>| -> Vec<ResolvedType> {
+        types
+            .into_iter()
+            .filter_map(|mut rt| {
+                let Some((name, bound)) = rt.type_string.as_template_param() else {
+                    return refine(rt);
+                };
+                rt.type_string = bound.clone();
+                let mut left = refine(rt)?;
+                left.type_string = PhpType::narrowed_template(name, left.type_string);
+                Some(left)
+            })
+            .collect()
+    };
+    let refined = refine_all(types);
+    let native = narrow_native_bound(var_name, scope, ctx, |native| {
+        *native = refine_all(std::mem::take(native));
+    });
     if refined.is_empty() {
+        if let Some(native) = native {
+            let mut drops =
+                |value: PhpType| refine(ResolvedType::from_type_string(value)).is_none();
+            if drops(PhpType::null()) || drops(PhpType::false_()) {
+                contradict_docblock(var_name, native, scope, ctx);
+                if drops(PhpType::null()) {
+                    scope.prove_offset(var_name);
+                }
+                return true;
+            }
+        }
         if refine(ResolvedType::from_type_string(PhpType::null())).is_some()
             || entry_may_be_undescribed(var_name, scope)
         {
@@ -184,13 +207,41 @@ pub(super) fn refine_in_scope(
         mark_exhausted(var_name, scope);
         return false;
     }
-    scope.set(var_name, refined);
+    scope.set_narrowed(var_name, refined);
     if !scope.unproven_offsets.is_empty()
         && refine(ResolvedType::from_type_string(PhpType::null())).is_none()
     {
         scope.prove_offset(var_name);
     }
     true
+}
+
+/// Give `var_name` the types `native`, what PHP allows of a value a check
+/// found its docblock wrong about.
+///
+/// Where PHP allows anything, the check says the docblock is wrong without
+/// saying what the value is, so the entry leaves the type of a path that
+/// does know it alone at a join: `if ($x === null) { $x = new Foo(); }` on a
+/// `@return null` leaves a `Foo`.
+pub(crate) fn contradict_docblock(
+    var_name: &str,
+    native: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let undescribed = describes_nothing(&native);
+    scope.set(var_name, native);
+    correct_entry_in_shapes(var_name, scope, ctx);
+    if undescribed {
+        scope.mark_unresolved(var_name);
+        let mut key = var_name;
+        while let Some((base, offset)) = condition_facts::split_trailing_bracket(key)
+            && literal_offset(offset).is_some()
+        {
+            scope.mark_unresolved(base);
+            key = base;
+        }
+    }
 }
 
 /// Replace everything a variable could hold with `value`, provided one of
@@ -225,6 +276,7 @@ pub(super) fn narrow_to_in_scope(
             var_name,
             vec![ResolvedType::from_type_string(PhpType::union(narrowed))],
         );
+        pin_native_bound(var_name, scope, &value);
     }
 }
 
@@ -244,12 +296,17 @@ fn holds_false(ty: &PhpType) -> bool {
 /// empty literal itself (`''`, `array{}`) drops out of a union. Members
 /// outside the compared domain are left alone: `$x !== ''` on a
 /// `string|array` says nothing about the array half.
-pub(crate) fn refine_non_empty_in_scope(var_name: &str, empty: EmptyValue, scope: &mut ScopeState) {
+pub(crate) fn refine_non_empty_in_scope(
+    var_name: &str,
+    empty: EmptyValue,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     if scope.get(var_name).is_empty() {
         subtract_from_mixed_in_scope(var_name, &empty.value(), scope);
         return;
     }
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
         rt.type_string = refine_non_empty_type(&rt.type_string, empty)?;
         Some(rt)
     });
@@ -264,8 +321,13 @@ pub(crate) fn refine_non_empty_in_scope(var_name: &str, empty: EmptyValue, scope
 /// outside the compared domain are left alone, exactly as the non-empty
 /// side leaves them: `count($x) === 0` on a `Countable|array` says nothing
 /// about the object half.
-pub(crate) fn refine_empty_in_scope(var_name: &str, empty: EmptyValue, scope: &mut ScopeState) {
-    refine_in_scope(var_name, scope, |mut rt| {
+pub(crate) fn refine_empty_in_scope(
+    var_name: &str,
+    empty: EmptyValue,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
         rt.type_string = refine_empty_type(&rt.type_string, empty)?;
         Some(rt)
     });
@@ -372,6 +434,7 @@ fn narrow_unset_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
             var_name,
             vec![ResolvedType::from_type_string(PhpType::null())],
         );
+        pin_native_bound(var_name, scope, &PhpType::null());
         return;
     }
     narrow_to_null_in_scope(var_name, scope);
@@ -421,7 +484,7 @@ pub(crate) fn narrow_to_falsy_in_scope(
         }
         return;
     }
-    narrow_to_falsy_part_in_scope(var_name, scope, |ty| {
+    narrow_to_falsy_part_in_scope(var_name, scope, ctx, |ty| {
         condition_facts::falsy_part(ty, ctx.file.class_loader)
     });
 }
@@ -473,7 +536,7 @@ pub(crate) fn subtract_from_mixed_in_scope(
                 None => rt.clone(),
             })
             .collect();
-        scope.set(var_name, types);
+        scope.set_narrowed(var_name, types);
     }
     false
 }
@@ -487,7 +550,7 @@ pub(crate) fn narrow_to_loosely_null_in_scope(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    narrow_to_falsy_part_in_scope(var_name, scope, |ty| {
+    narrow_to_falsy_part_in_scope(var_name, scope, ctx, |ty| {
         loosely_null_part(ty, ctx.file.class_loader)
     });
 }
@@ -502,12 +565,20 @@ pub(crate) fn strip_loosely_null_from_scope(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    if let Some(null_like) = loosely_null_part(&PhpType::mixed(), ctx.file.class_loader)
-        && subtract_from_mixed_in_scope(var_name, &null_like, scope)
+    let null_like = loosely_null_part(&PhpType::mixed(), ctx.file.class_loader);
+    if let Some(null_like) = &null_like
+        && subtract_from_mixed_in_scope(var_name, null_like, scope)
     {
         return;
     }
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
+        if let Some(left) = null_like
+            .as_ref()
+            .and_then(|null_like| rt.type_string.mixed_without(null_like))
+        {
+            rt.type_string = left;
+            return Some(rt);
+        }
         let kept = loosely_non_null_type(&rt.type_string)?;
         if kept.unwrap_nullable().class_name() != rt.type_string.unwrap_nullable().class_name() {
             rt.class_info = None;
@@ -532,9 +603,10 @@ pub(crate) fn strip_loosely_null_from_subject(
 fn narrow_to_falsy_part_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
     falsy_part: impl Fn(&PhpType) -> Option<PhpType>,
 ) {
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
         let falsy = falsy_part(&rt.type_string)?;
         // An object is truthy, so a falsy `?Customer` is a `null` that
         // no longer names a class.  Leaving the resolved class beside
@@ -552,7 +624,11 @@ fn narrow_to_falsy_part_in_scope(
     });
 }
 
-pub(crate) fn strip_null_from_scope(var_name: &str, scope: &mut ScopeState) {
+pub(crate) fn strip_null_from_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     // Everything being `null` exhausts the variable, which keeps the dead
     // path's end state out of the join instead of letting the impossible
     // `null` receiver there erase what the live paths knew. That is what
@@ -561,7 +637,11 @@ pub(crate) fn strip_null_from_scope(var_name: &str, scope: &mut ScopeState) {
     if subtract_from_mixed_in_scope(var_name, &PhpType::null(), scope) {
         return;
     }
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
+        if let Some(left) = rt.type_string.mixed_without(&PhpType::null()) {
+            rt.type_string = left;
+            return Some(rt);
+        }
         match rt.type_string.non_null_type() {
             Some(non_null) => {
                 rt.type_string = non_null;
@@ -577,7 +657,11 @@ pub(crate) fn strip_null_from_scope(var_name: &str, scope: &mut ScopeState) {
 ///
 /// Used after falsy guard clauses (`if (!$var) { throw; }`) where the
 /// variable is known to be truthy (non-null and non-false) after the guard.
-pub(crate) fn strip_falsy_from_scope(var_name: &str, scope: &mut ScopeState) {
+pub(crate) fn strip_falsy_from_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     // A subject with no known type could have held anything, so what
     // passes is any truthy value.
     if scope.get(var_name).is_empty() {
@@ -589,7 +673,7 @@ pub(crate) fn strip_falsy_from_scope(var_name: &str, scope: &mut ScopeState) {
         }
         return;
     }
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
         rt.type_string = truthy_part(&rt.type_string)?;
         Some(rt)
     });
@@ -638,9 +722,17 @@ fn truthy_without_zero(ty: &PhpType, drops_zero: impl Fn(&PhpType) -> bool) -> O
 /// throw; }`) where only `false` was ruled out — unlike
 /// [`strip_falsy_from_scope`], which also strips `null` for the broader
 /// `!$var`/`empty($var)` idiom that guards against both.
-pub(crate) fn strip_false_from_scope(var_name: &str, scope: &mut ScopeState) {
+pub(crate) fn strip_false_from_scope(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     let is_false = |t: &PhpType| matches!(t.kind(), TypeKind::Named(n) if n == "false");
-    refine_in_scope(var_name, scope, |mut rt| {
+    refine_in_scope(var_name, scope, ctx, |mut rt| {
+        if let Some(left) = rt.type_string.mixed_without(&PhpType::false_()) {
+            rt.type_string = left;
+            return Some(rt);
+        }
         let ty = &rt.type_string;
         if is_false(ty) {
             return None;
@@ -697,7 +789,7 @@ pub(super) fn strip_null_from_array_element(
     seed_synthetic_key_if_needed(base_var, scope, ctx);
     strip_null_from_array_shape_key(base_var, key_name, scope);
     seed_synthetic_key_if_needed(access_key, scope, ctx);
-    strip_null_from_scope(access_key, scope);
+    strip_null_from_scope(access_key, scope, ctx);
 }
 
 /// Strip `null` from whatever a condition proved non-null, whether that
@@ -711,7 +803,7 @@ pub(crate) fn strip_null_from_subject(
         Some((base, key)) => strip_null_from_array_element(var_name, base, key, scope, ctx),
         None => {
             seed_synthetic_key_if_needed(var_name, scope, ctx);
-            strip_null_from_scope(var_name, scope);
+            strip_null_from_scope(var_name, scope, ctx);
         }
     }
     mark_accessed_array_non_empty(var_name, scope, ctx);
@@ -737,11 +829,11 @@ fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState, ctx: &F
     }
     // An offset of `null` reads `null`, so the root is not `null` either.
     seed_synthetic_key_if_needed(root, scope, ctx);
-    strip_null_from_scope(root, scope);
+    strip_null_from_scope(root, scope, ctx);
     mark_array_non_empty(root, scope);
     for level in levels.into_iter().rev() {
         seed_synthetic_key_if_needed(level, scope, ctx);
-        strip_null_from_scope(level, scope);
+        strip_null_from_scope(level, scope, ctx);
         mark_array_non_empty(level, scope);
     }
 }
@@ -811,7 +903,7 @@ pub(super) fn strip_null_from_subject_shape(
         }
         None => {
             seed_synthetic_key_if_needed(var_name, scope, ctx);
-            strip_null_from_scope(var_name, scope);
+            strip_null_from_scope(var_name, scope, ctx);
         }
     }
 }

@@ -279,13 +279,15 @@ impl ScopeState {
         if self.native_bounds.is_empty() && other.native_bounds.is_empty() {
             return;
         }
-        // Nothing widens a bound that allows everything.
+        // Nothing widens a bound that allows everything, unlike one a check
+        // has ruled some values out of.
+        let is_top = |bound: &PhpType| bound.is_mixed() && bound.subtracted_part().is_none();
         let widened = |bound: &PhpType, types: Option<&Vec<ResolvedType>>| match types {
-            Some(types) if !types.is_empty() && !bound.is_mixed() => {
+            Some(types) if !types.is_empty() && !is_top(bound) => {
                 let mut members = Vec::with_capacity(types.len() + 1);
                 members.push(bound.clone());
                 members.extend(types.iter().map(|rt| rt.type_string.clone()));
-                PhpType::union(members)
+                PhpType::union(members).simplified()
             }
             _ => bound.clone(),
         };
@@ -299,10 +301,10 @@ impl ScopeState {
                     }
                     // Writing back a bound that is already there would
                     // cost the two tries the nodes they share.
-                    (Some(mine), _) if mine.is_mixed() => return ControlFlow::Continue(()),
-                    (Some(_), Some(theirs)) if theirs.is_mixed() => theirs.clone(),
+                    (Some(mine), _) if is_top(mine) => return ControlFlow::Continue(()),
+                    (Some(_), Some(theirs)) if is_top(theirs) => theirs.clone(),
                     (Some(mine), Some(theirs)) => {
-                        PhpType::union(vec![mine.clone(), theirs.clone()])
+                        PhpType::union(vec![mine.clone(), theirs.clone()]).simplified()
                     }
                     (Some(mine), None) => widened(mine, other.locals.get(key)),
                     (None, Some(theirs)) => widened(theirs, self.locals.get(key)),
@@ -392,9 +394,11 @@ impl ScopeState {
         // this side has never seen picks the failure up, so that a
         // later join still knows the entry stands for a gap rather
         // than for a value that could be anything.
-        if other_types.is_empty() && other.unresolved.contains_key(name) {
+        let self_lost = self.unresolved.contains_key(name) && self.locals.contains_key(name);
+        let other_lost = other.unresolved.contains_key(name);
+        if other_lost && !(self_lost && !other_types.is_empty()) {
             if !self.locals.contains_key(name) {
-                self.locals.insert(*name, Vec::new());
+                self.locals.insert(*name, other_types.to_vec());
                 self.unresolved.insert(*name, ());
             }
             return;
@@ -404,11 +408,13 @@ impl ScopeState {
         // other path's answer stands for.  An `other_types` that is
         // empty here is a value that could be anything, which is the
         // top of the lattice and so the answer either way.
-        let self_lost =
-            self.unresolved.contains_key(name) && self.locals.get(name).is_some_and(Vec::is_empty);
+        // Two paths that both hold a gap's types join them, and the result
+        // is a gap still.
         if self_lost {
-            self.unresolved.remove(name);
-            self.locals.insert(*name, Vec::new());
+            if !other_lost {
+                self.unresolved.remove(name);
+                self.locals.insert(*name, Vec::new());
+            }
         } else if let Some(existing) = self.locals.get(name)
             && (existing.is_empty() || other_types.is_empty())
         {

@@ -75,7 +75,7 @@ fn narrow_key_existence(
         // `[]` a loop's first pass carries cannot reach this branch,
         // so a read of the key does not see the `null` it would give.
         if present {
-            refine_non_empty_in_scope(base_key, EmptyValue::Array, scope);
+            refine_non_empty_in_scope(base_key, EmptyValue::Array, scope, ctx);
             record_proven_offset(base_key, key_expr, scope, ctx);
         }
         return;
@@ -88,7 +88,7 @@ fn narrow_key_existence(
     mark_array_shape_key_present(base_key, &key_name, scope);
     mark_key_present_on_open_arrays(base_key, &key_name, scope);
     // A generic array the key could not be recorded on is not empty either.
-    refine_non_empty_in_scope(base_key, EmptyValue::Array, scope);
+    refine_non_empty_in_scope(base_key, EmptyValue::Array, scope, ctx);
     // Seed the element key after the shape is refined, so an offset
     // read consulting it sees the present-key type rather than the
     // optional one it would have resolved a moment earlier.

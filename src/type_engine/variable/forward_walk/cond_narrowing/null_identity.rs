@@ -35,7 +35,7 @@ pub(super) fn apply_identity_comparison_null_narrowing<'b>(
         if !scope_value_is_nullable(&key, scope) || expr_accepts_null(comparand, scope, ctx) {
             continue;
         }
-        strip_null_from_scope(&key, scope);
+        strip_null_from_scope(&key, scope, ctx);
     }
 }
 
@@ -107,7 +107,7 @@ pub(super) fn apply_null_order_narrowing<'b>(
             }
         };
         if outcome != holds {
-            strip_null_from_scope(&key, scope);
+            strip_null_from_scope(&key, scope, ctx);
         }
     }
 }
@@ -503,7 +503,7 @@ pub(super) fn apply_non_null_implication_narrowing(
         .collect();
     for implied in proven {
         seed_synthetic_key_if_needed(&implied, scope, ctx);
-        strip_null_from_scope(&implied, scope);
+        strip_null_from_scope(&implied, scope, ctx);
     }
 
     let proven: Vec<(Atom, Vec<ResolvedType>)> = changed
@@ -560,6 +560,12 @@ fn apply_recorded(
 ) {
     seed_synthetic_key_if_needed(&key, scope, ctx);
     if recorded_narrows_current(&types, scope.get(&key), ctx) {
+        // The check that left only falsy values there ruled the others out
+        // of what PHP guarantees too.
+        let held = ResolvedType::types_joined(&types);
+        if held.truthy_type().is_none() {
+            pin_native_bound(&key, scope, &held);
+        }
         scope.set(&key, types);
     } else if let Some(met) = meet_recorded_arrays(&types, scope.get(&key), ctx) {
         scope.set(&key, met);
@@ -852,5 +858,5 @@ pub(super) fn strip_null_by_constant_identity(
     {
         return;
     }
-    strip_null_from_scope(var_name, scope);
+    strip_null_from_scope(var_name, scope, ctx);
 }

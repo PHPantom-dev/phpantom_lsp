@@ -341,6 +341,10 @@ pub(crate) struct ScopeState {
     /// path proved; a value we simply could not compute is a gap in our
     /// own analysis, reported where it happened, and has no business
     /// erasing anything.  See [`ScopeState::merge_branch`].
+    ///
+    /// An entry that does hold a type is flagged where a check found its
+    /// docblock wrong and PHP declares nothing better: the `mixed` it holds
+    /// is as much of a gap.
     pub unresolved: AtomTrie<()>,
 
     /// Scope key → the classes this path has shown the value is *not*.
@@ -372,7 +376,9 @@ pub(crate) struct ScopeState {
     ///
     /// Cleared by every write to the key (see [`Self::invalidate_proofs`]),
     /// and kept through narrowing: narrowing a declared type does not make
-    /// the declaration any more certain.
+    /// the declaration any more certain.  A check that rules values out by
+    /// itself (truthiness, `=== null`, a type guard) rules them out here
+    /// too, so two checks no value passes still prove a path dead.
     pub native_bounds: AtomTrie<PhpType>,
 
     /// The array offsets in [`Self::locals`] that hold what the array
@@ -455,6 +461,14 @@ pub(crate) struct ScopeState {
     /// class.  This tells the two apart, so a member read through `$this`
     /// here has no class to be looked up on.
     pub without_this: bool,
+}
+
+/// Whether `types` leave open what the value is: one of them is a `mixed`,
+/// whatever values it rules out.
+pub(crate) fn describes_nothing(types: &[ResolvedType]) -> bool {
+    types
+        .iter()
+        .any(|rt| rt.type_string.contains_mixed() || rt.type_string.is_named("non-empty-mixed"))
 }
 
 impl ScopeState {
@@ -664,6 +678,28 @@ impl ScopeState {
         self.locals.insert(key, Vec::new());
         self.unresolved.insert(key, ());
         self.propagate_reference_write(key);
+    }
+
+    /// [`Self::set`] for what a check leaves of the types `var_name` held:
+    /// ruling values out of a gap (see [`Self::unresolved`]) leaves a gap,
+    /// until a check says what the value is.  An array flagged for the entry
+    /// it holds stays flagged.
+    pub fn set_narrowed(&mut self, var_name: &str, types: Vec<ResolvedType>) {
+        let gap = !self.unresolved.is_empty()
+            && self.unresolved.contains_key(&atom(var_name))
+            && (describes_nothing(&types) || !describes_nothing(self.get(var_name)));
+        self.set(var_name, types);
+        if gap {
+            self.mark_unresolved(var_name);
+        }
+    }
+
+    /// Flag the types `var_name` holds as a gap; see [`Self::unresolved`].
+    pub fn mark_unresolved(&mut self, var_name: &str) {
+        let key = atom(var_name);
+        if self.locals.contains_key(&key) {
+            self.unresolved.insert(key, ());
+        }
     }
 
     /// Replace whatever was known about a variable with "could be

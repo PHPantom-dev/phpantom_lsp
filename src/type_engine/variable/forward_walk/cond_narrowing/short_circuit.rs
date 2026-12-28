@@ -135,7 +135,7 @@ pub(crate) fn join_short_circuit_world(
     if !scope.unreachable {
         for receiver in chain.receivers.iter().flatten() {
             seed_synthetic_key_if_needed(receiver, scope, ctx);
-            strip_null_from_scope(receiver, scope);
+            strip_null_from_scope(receiver, scope, ctx);
         }
     }
     if world.unreachable {

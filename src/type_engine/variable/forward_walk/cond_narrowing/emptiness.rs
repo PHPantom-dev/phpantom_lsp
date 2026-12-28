@@ -276,7 +276,7 @@ pub(super) fn apply_literal_identity_narrowing(
     if kept.is_empty() {
         mark_exhausted_unless_missing(&var_name, scope);
     } else {
-        scope.set(&var_name, kept);
+        scope.set_narrowed(&var_name, kept);
         write_offset_into_enclosing_shapes(&var_name, scope, ctx);
     }
 }

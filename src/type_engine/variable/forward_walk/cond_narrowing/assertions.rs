@@ -563,7 +563,7 @@ pub(crate) fn write_offset_into_enclosing_shapes(
         // `null` was read from something that is not `null` either.
         let types = scope.get(element);
         if !types.is_empty() && !types.iter().any(|rt| rt.type_string.accepts_null()) {
-            strip_null_from_scope(outer, scope);
+            strip_null_from_scope(outer, scope, ctx);
         }
         write_offset_key_into_shapes(element, scope);
         element = outer;
@@ -948,6 +948,16 @@ pub(super) fn apply_assertion_to_key(
         ctx,
         scope_resolver,
     );
+    let native = narrow_native_bound(target, scope, ctx, |native| {
+        narrow_to_assertion(
+            target,
+            native,
+            asserted_type,
+            should_exclude,
+            ctx,
+            scope_resolver,
+        );
+    });
     let null_passes = should_exclude != asserted_type.accepts_null();
     if !null_passes {
         scope.prove_offset(target);
@@ -955,22 +965,17 @@ pub(super) fn apply_assertion_to_key(
     if !results.is_empty() {
         scope.set(target, results);
         write_offset_into_enclosing_shapes(target, scope, ctx);
-    } else if exhaustible && should_exclude && null_passes {
-        mark_exhausted_unless_missing(target, scope);
-    } else if exhaustible && should_exclude {
-        mark_exhausted(target, scope);
     } else if exhaustible {
-        // An assertion that contradicts a type only a docblock declares
-        // finds the docblock wrong, as a type guard does.
-        let left = native_left_by(target, scope, ctx, |native| {
-            narrow_to_assertion(target, native, asserted_type, false, ctx, scope_resolver);
-        });
-        match left {
-            Some(left) => {
-                scope.set(target, left);
-                correct_entry_in_shapes(target, scope, ctx);
+        match native {
+            // An assertion that contradicts a type only a docblock declares
+            // finds the docblock wrong, as a type guard does.
+            Some(native) if !should_exclude || !null_passes => {
+                contradict_docblock(target, native, scope, ctx);
             }
-            None => mark_exhausted(target, scope),
+            _ if should_exclude && null_passes => {
+                mark_exhausted_unless_missing(target, scope);
+            }
+            _ => mark_exhausted(target, scope),
         }
     }
 }

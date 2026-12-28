@@ -353,6 +353,33 @@ pub(crate) fn native_left_by(
     (!left.is_empty()).then_some(left)
 }
 
+/// Apply a check to what PHP guarantees about `var_name`, beside the type
+/// the check narrows, so a later check that contradicts this one still
+/// proves its path dead.
+///
+/// Returns what [`native_left_by`] says the check leaves.
+pub(crate) fn narrow_native_bound(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    narrow: impl FnOnce(&mut Vec<ResolvedType>),
+) -> Option<Vec<ResolvedType>> {
+    let left = native_left_by(var_name, scope, ctx, narrow)?;
+    scope.set_native_bound(var_name, ResolvedType::types_joined(&left));
+    Some(left)
+}
+
+/// [`narrow_native_bound`] for a check that found `var_name` to be exactly
+/// `value`.
+pub(super) fn pin_native_bound(var_name: &str, scope: &mut ScopeState, value: &PhpType) {
+    if scope
+        .native_bound(var_name)
+        .is_some_and(|native| value.is_subtype_of(native))
+    {
+        scope.set_native_bound(var_name, value.clone());
+    }
+}
+
 /// Whether the value `var_name` holds can be an instance of one of
 /// `classes` once the type a docblock declares for it is set aside.
 ///

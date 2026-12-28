@@ -92,30 +92,14 @@ pub(crate) fn apply_type_guard_on_operands(
                 if !null_passes {
                     scope.prove_offset(var_name);
                 }
-                if effective_truthy {
-                    condition_facts::apply_type_guard_inclusion(
-                        kind,
-                        &mut results,
-                        Some(ctx.file.class_loader),
-                    );
-                } else {
-                    condition_facts::apply_type_guard_exclusion(
-                        kind,
-                        &mut results,
-                        Some(ctx.file.class_loader),
-                    );
-                }
+                narrow_by_guard(&[kind], effective_truthy, &mut results, ctx);
+                let native = narrow_native_bound(var_name, scope, ctx, |native| {
+                    narrow_by_guard(&[kind], effective_truthy, native, ctx);
+                });
                 if results.is_empty() {
-                    contradicted_by_guard(
-                        var_name,
-                        &[kind],
-                        effective_truthy,
-                        null_passes,
-                        scope,
-                        ctx,
-                    );
+                    contradicted_by_guard(var_name, &[kind], effective_truthy, native, scope, ctx);
                 } else {
-                    scope.set(var_name, results);
+                    scope.set_narrowed(var_name, results);
                 }
             }
         }
@@ -178,23 +162,38 @@ pub(crate) fn apply_gettype_comparand_narrowing(
         }
         return;
     }
-    let loader = Some(ctx.file.class_loader);
-    let mut narrowed: Vec<ResolvedType> = Vec::new();
-    if held {
-        for &kind in &kinds {
-            let mut part = current.clone();
-            condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
-            ResolvedType::extend_unique(&mut narrowed, part);
-        }
-    } else {
-        narrowed = current;
-        condition_facts::apply_type_guard_exclusion(kinds[0], &mut narrowed, loader);
-    }
+    let mut narrowed = current;
+    narrow_by_guard(&kinds, held, &mut narrowed, ctx);
+    let native = narrow_native_bound(&key, scope, ctx, |native| {
+        narrow_by_guard(&kinds, held, native, ctx);
+    });
     if narrowed.is_empty() {
-        let null_passes = !held && kinds[0] != condition_facts::TypeGuardKind::Null;
-        contradicted_by_guard(&key, &kinds, held, null_passes, scope, ctx);
+        contradicted_by_guard(&key, &kinds, held, native, scope, ctx);
     } else {
-        scope.set(&key, narrowed);
+        scope.set_narrowed(&key, narrowed);
+    }
+}
+
+/// Narrow `types` to what a type guard leaves: the values of one of `kinds`,
+/// or with `held` unset, everything but the one kind there is.
+fn narrow_by_guard(
+    kinds: &[condition_facts::TypeGuardKind],
+    held: bool,
+    types: &mut Vec<ResolvedType>,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let loader = Some(ctx.file.class_loader);
+    match kinds {
+        [kind] if held => condition_facts::apply_type_guard_inclusion(*kind, types, loader),
+        [kind] => condition_facts::apply_type_guard_exclusion(*kind, types, loader),
+        _ => {
+            let whole = std::mem::take(types);
+            for &kind in kinds {
+                let mut part = whole.clone();
+                condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
+                ResolvedType::extend_unique(types, part);
+            }
+        }
     }
 }
 
@@ -203,39 +202,25 @@ pub(crate) fn apply_gettype_comparand_narrowing(
 /// unset, it did not find the one kind there is.
 ///
 /// A type only a docblock declares can be wrong, and a guard that held says
-/// what the value is instead.  One that failed says only that the docblock
-/// is wrong, not what the value is, so no type is left to give it.
+/// what the value is instead, as `native`, what the guard leaves of what PHP
+/// guarantees.  `!is_null()` says as much as `!== null` does.  Any other
+/// guard that failed says only that the docblock is wrong, not what the
+/// value is, so no type is left to give it.
 fn contradicted_by_guard(
     var_name: &str,
     kinds: &[condition_facts::TypeGuardKind],
     held: bool,
-    null_passes: bool,
+    native: Option<Vec<ResolvedType>>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    if !held {
-        if null_passes {
+    let of_null = kinds == [condition_facts::TypeGuardKind::Null];
+    match native {
+        Some(native) if held || of_null => contradict_docblock(var_name, native, scope, ctx),
+        _ if !held && !of_null => {
             mark_exhausted_unless_missing(var_name, scope);
-        } else {
-            mark_exhausted(var_name, scope);
         }
-        return;
-    }
-    let loader = Some(ctx.file.class_loader);
-    let left = native_left_by(var_name, scope, ctx, |native| {
-        let whole = std::mem::take(native);
-        for &kind in kinds {
-            let mut part = whole.clone();
-            condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
-            ResolvedType::extend_unique(native, part);
-        }
-    });
-    match left {
-        Some(left) => {
-            scope.set(var_name, left);
-            correct_entry_in_shapes(var_name, scope, ctx);
-        }
-        None => mark_exhausted(var_name, scope),
+        _ => mark_exhausted(var_name, scope),
     }
 }
 
@@ -504,7 +489,7 @@ pub(super) fn narrow_string_half_to_class_string(
         }
     }
     if changed {
-        scope.set(var_name, results);
+        scope.set_narrowed(var_name, results);
     }
 }
 

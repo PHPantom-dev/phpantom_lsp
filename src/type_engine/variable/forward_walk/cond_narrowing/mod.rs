@@ -61,7 +61,9 @@ pub(crate) use key_types::declared_key_type;
 use key_types::*;
 pub(crate) use logical_chains::*;
 use native_bounds::*;
-pub(crate) use native_bounds::{native_admits_instance_of, native_bound_of_value, native_left_by};
+pub(crate) use native_bounds::{
+    narrow_native_bound, native_admits_instance_of, native_bound_of_value,
+};
 use null_identity::*;
 use overwritten::*;
 use property_checks::*;
