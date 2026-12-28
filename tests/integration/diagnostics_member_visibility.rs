@@ -1409,6 +1409,38 @@ class Thief {
 }
 
 #[test]
+fn a_closure_bound_with_a_scope_runs_in_that_class() {
+    let php = r#"<?php
+class Vault {
+    private string $pin = '0000';
+}
+
+class Thief {
+    private string $loot = '';
+
+    public function crack(Vault $vault, Thief $other): void {
+        \Closure::bind(function (Vault $v) use ($other) {
+            echo $v->pin;
+            echo $other->loot;
+        }, null, Vault::class);
+        \Closure::bind(function (Vault $v) use ($other) {
+            echo $v->pin;
+            echo $other->loot;
+        }, $vault);
+    }
+}
+"#;
+    assert_eq!(
+        messages(php),
+        [
+            "Cannot access private property Thief::$loot from outside its declaring class",
+            "Cannot access private property Vault::$pin from outside its declaring class",
+        ],
+        "only the closure given a scope leaves the one it is written in"
+    );
+}
+
+#[test]
 fn a_rebound_closure_calls_the_bound_classs_private_method_on_a_subclass() {
     let php = r#"<?php
 class Base {

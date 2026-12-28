@@ -107,15 +107,18 @@ pub(crate) fn find_closure_this_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Res
 
     with_parsed_program(ctx.file.content, "find_closure_this_types", |program, _| {
         match innermost_thisless_body(program, ctx.cursor_offset) {
-            Some(body) => Some(walk_thisless_body_for_closure_this(body, ctx).unwrap_or_default()),
-            None => walk_program_for_closure_this(program, ctx),
+            Some(body) => Some(
+                walk_thisless_body_for_closure_this(body, Bound::This, ctx).unwrap_or_default(),
+            ),
+            None => walk_program_for_closure_this(program, Bound::This, ctx),
         }
     })
 }
 
-/// What a call binds the closure at the cursor to: a `@param-closure-this`
-/// parameter the closure is passed to, or `Closure::call()` invoked on the
-/// closure itself.  `self` and `static` name the classes it binds to.
+/// What a call scopes the closure at the cursor to: a `@param-closure-this`
+/// parameter the closure is passed to, `Closure::call()` invoked on the
+/// closure itself, or the scope `Closure::bind()` and `bindTo()` are given.
+/// `self` and `static` name the classes it is scoped to.
 ///
 /// This is the static-analysis equivalent of `Closure::bindTo()`:
 /// frameworks like Laravel rebind closures so that `$this` inside the
@@ -137,7 +140,7 @@ pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
     with_parsed_program(
         ctx.file.content,
         "find_closure_scope_types",
-        |program, _| walk_program_for_closure_this(program, ctx),
+        |program, _| walk_program_for_closure_this(program, Bound::Scope, ctx),
     )
 }
 
@@ -251,15 +254,27 @@ pub(in crate::type_engine) fn bind_closure_signature_type(
     }
 }
 
+/// What a walk for the call that binds a closure is after.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    /// The object the closure's `$this` is.
+    This,
+    /// The class the closure runs in the scope of.  Every binding but
+    /// `Closure::bind()` and `bindTo()` gives the closure the scope of its
+    /// `$this`; those two take the scope as an argument of its own.
+    Scope,
+}
+
 /// [`find_closure_scope_types`] over an already parsed `program`.
 fn walk_program_for_closure_this(
     program: &Program<'_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     program
         .statements
         .iter()
-        .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx))
+        .find_map(|stmt| walk_stmt_for_closure_this(stmt, wanted, ctx))
 }
 
 /// The body of a function-like that has no `$this`.
@@ -366,14 +381,15 @@ fn innermost_thisless_body<'ast, 'arena>(
 /// the closure at the cursor to.
 fn walk_thisless_body_for_closure_this(
     body: ThislessBody<'_, '_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     match body {
         ThislessBody::Block(block) => block
             .statements
             .iter()
-            .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx)),
-        ThislessBody::Arrow(expression) => walk_expr_for_closure_this(expression, ctx),
+            .find_map(|stmt| walk_stmt_for_closure_this(stmt, wanted, ctx)),
+        ThislessBody::Arrow(expression) => walk_expr_for_closure_this(expression, wanted, ctx),
     }
 }
 
@@ -382,6 +398,7 @@ fn walk_thisless_body_for_closure_this(
 /// `closure_this_type`.
 fn walk_stmt_for_closure_this(
     stmt: &Statement<'_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let sp = stmt.span();
@@ -396,18 +413,20 @@ fn walk_stmt_for_closure_this(
             if ctx.cursor_offset < start || ctx.cursor_offset > end {
                 return None;
             }
-            walk_members_for_closure_this(class.members.iter(), ctx)
+            walk_members_for_closure_this(class.members.iter(), wanted, ctx)
         }
-        Statement::Expression(expr_stmt) => walk_expr_for_closure_this(expr_stmt.expression, ctx),
+        Statement::Expression(expr_stmt) => {
+            walk_expr_for_closure_this(expr_stmt.expression, wanted, ctx)
+        }
         Statement::Return(ret) => ret
             .value
             .as_ref()
-            .and_then(|v| walk_expr_for_closure_this(v, ctx)),
+            .and_then(|v| walk_expr_for_closure_this(v, wanted, ctx)),
         Statement::Function(func) => {
             let bsp = func.body.span();
             if ctx.cursor_offset >= bsp.start.offset && ctx.cursor_offset <= bsp.end.offset {
                 for inner in func.body.statements.iter() {
-                    if let Some(r) = walk_stmt_for_closure_this(inner, ctx) {
+                    if let Some(r) = walk_stmt_for_closure_this(inner, wanted, ctx) {
                         return Some(r);
                     }
                 }
@@ -415,7 +434,7 @@ fn walk_stmt_for_closure_this(
             None
         }
         _ => crate::parser::find_map_nested_statement(stmt, |inner| {
-            walk_stmt_for_closure_this(inner, ctx)
+            walk_stmt_for_closure_this(inner, wanted, ctx)
         }),
     }
 }
@@ -424,6 +443,7 @@ fn walk_stmt_for_closure_this(
 /// does a statement.
 fn walk_members_for_closure_this<'ast, 'arena: 'ast>(
     members: impl IntoIterator<Item = &'ast ClassLikeMember<'arena>>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     members.into_iter().find_map(|member| {
@@ -439,7 +459,7 @@ fn walk_members_for_closure_this<'ast, 'arena: 'ast>(
         }
         body.statements
             .iter()
-            .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx))
+            .find_map(|stmt| walk_stmt_for_closure_this(stmt, wanted, ctx))
     })
 }
 
@@ -447,6 +467,7 @@ fn walk_members_for_closure_this<'ast, 'arena: 'ast>(
 /// contains the cursor and whose parameter has `closure_this_type`.
 fn walk_expr_for_closure_this(
     expr: &Expression<'_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let sp = expr.span();
@@ -455,22 +476,25 @@ fn walk_expr_for_closure_this(
     }
 
     match expr {
-        Expression::Call(call) => walk_call_for_closure_this(call, ctx),
-        Expression::Parenthesized(p) => walk_expr_for_closure_this(p.expression, ctx),
-        Expression::Assignment(a) => walk_expr_for_closure_this(a.lhs, ctx)
-            .or_else(|| walk_expr_for_closure_this(a.rhs, ctx)),
-        Expression::Binary(bin) => walk_expr_for_closure_this(bin.lhs, ctx)
-            .or_else(|| walk_expr_for_closure_this(bin.rhs, ctx)),
-        Expression::Conditional(cond) => walk_expr_for_closure_this(cond.condition, ctx)
-            .or_else(|| cond.then.and_then(|e| walk_expr_for_closure_this(e, ctx)))
-            .or_else(|| walk_expr_for_closure_this(cond.r#else, ctx)),
+        Expression::Call(call) => walk_call_for_closure_this(call, wanted, ctx),
+        Expression::Parenthesized(p) => walk_expr_for_closure_this(p.expression, wanted, ctx),
+        Expression::Assignment(a) => walk_expr_for_closure_this(a.lhs, wanted, ctx)
+            .or_else(|| walk_expr_for_closure_this(a.rhs, wanted, ctx)),
+        Expression::Binary(bin) => walk_expr_for_closure_this(bin.lhs, wanted, ctx)
+            .or_else(|| walk_expr_for_closure_this(bin.rhs, wanted, ctx)),
+        Expression::Conditional(cond) => walk_expr_for_closure_this(cond.condition, wanted, ctx)
+            .or_else(|| {
+                cond.then
+                    .and_then(|e| walk_expr_for_closure_this(e, wanted, ctx))
+            })
+            .or_else(|| walk_expr_for_closure_this(cond.r#else, wanted, ctx)),
         Expression::Array(arr) => {
             for elem in arr.elements.iter() {
                 let found = match elem {
-                    ArrayElement::KeyValue(kv) => walk_expr_for_closure_this(kv.key, ctx)
-                        .or_else(|| walk_expr_for_closure_this(kv.value, ctx)),
-                    ArrayElement::Value(v) => walk_expr_for_closure_this(v.value, ctx),
-                    ArrayElement::Variadic(v) => walk_expr_for_closure_this(v.value, ctx),
+                    ArrayElement::KeyValue(kv) => walk_expr_for_closure_this(kv.key, wanted, ctx)
+                        .or_else(|| walk_expr_for_closure_this(kv.value, wanted, ctx)),
+                    ArrayElement::Value(v) => walk_expr_for_closure_this(v.value, wanted, ctx),
+                    ArrayElement::Variadic(v) => walk_expr_for_closure_this(v.value, wanted, ctx),
                     _ => None,
                 };
                 if found.is_some() {
@@ -482,10 +506,10 @@ fn walk_expr_for_closure_this(
         Expression::LegacyArray(arr) => {
             for elem in arr.elements.iter() {
                 let found = match elem {
-                    ArrayElement::KeyValue(kv) => walk_expr_for_closure_this(kv.key, ctx)
-                        .or_else(|| walk_expr_for_closure_this(kv.value, ctx)),
-                    ArrayElement::Value(v) => walk_expr_for_closure_this(v.value, ctx),
-                    ArrayElement::Variadic(v) => walk_expr_for_closure_this(v.value, ctx),
+                    ArrayElement::KeyValue(kv) => walk_expr_for_closure_this(kv.key, wanted, ctx)
+                        .or_else(|| walk_expr_for_closure_this(kv.value, wanted, ctx)),
+                    ArrayElement::Value(v) => walk_expr_for_closure_this(v.value, wanted, ctx),
+                    ArrayElement::Variadic(v) => walk_expr_for_closure_this(v.value, wanted, ctx),
                     _ => None,
                 };
                 if found.is_some() {
@@ -495,47 +519,47 @@ fn walk_expr_for_closure_this(
             None
         }
         Expression::Match(m) => {
-            if let Some(r) = walk_expr_for_closure_this(m.expression, ctx) {
+            if let Some(r) = walk_expr_for_closure_this(m.expression, wanted, ctx) {
                 return Some(r);
             }
             for arm in m.arms.iter() {
-                if let Some(r) = walk_expr_for_closure_this(arm.expression(), ctx) {
+                if let Some(r) = walk_expr_for_closure_this(arm.expression(), wanted, ctx) {
                     return Some(r);
                 }
             }
             None
         }
         Expression::Access(access) => match access {
-            Access::Property(pa) => walk_expr_for_closure_this(pa.object, ctx),
-            Access::NullSafeProperty(pa) => walk_expr_for_closure_this(pa.object, ctx),
-            Access::StaticProperty(pa) => walk_expr_for_closure_this(pa.class, ctx),
-            Access::ClassConstant(pa) => walk_expr_for_closure_this(pa.class, ctx),
+            Access::Property(pa) => walk_expr_for_closure_this(pa.object, wanted, ctx),
+            Access::NullSafeProperty(pa) => walk_expr_for_closure_this(pa.object, wanted, ctx),
+            Access::StaticProperty(pa) => walk_expr_for_closure_this(pa.class, wanted, ctx),
+            Access::ClassConstant(pa) => walk_expr_for_closure_this(pa.class, wanted, ctx),
         },
         Expression::Instantiation(inst) => {
             if let Some(ref args) = inst.argument_list {
-                walk_args_for_closure_this(&args.arguments, ctx, &|_| None)
+                walk_args_for_closure_this(&args.arguments, wanted, ctx, &|_| None)
             } else {
                 None
             }
         }
         Expression::AnonymousClass(class) => {
-            walk_members_for_closure_this(class.members.iter(), ctx)
+            walk_members_for_closure_this(class.members.iter(), wanted, ctx)
         }
-        Expression::UnaryPrefix(u) => walk_expr_for_closure_this(u.operand, ctx),
-        Expression::UnaryPostfix(u) => walk_expr_for_closure_this(u.operand, ctx),
+        Expression::UnaryPrefix(u) => walk_expr_for_closure_this(u.operand, wanted, ctx),
+        Expression::UnaryPostfix(u) => walk_expr_for_closure_this(u.operand, wanted, ctx),
         Expression::Yield(y) => match y {
             Yield::Value(yv) => yv
                 .value
                 .as_ref()
-                .and_then(|v| walk_expr_for_closure_this(v, ctx)),
-            Yield::Pair(yp) => walk_expr_for_closure_this(yp.key, ctx)
-                .or_else(|| walk_expr_for_closure_this(yp.value, ctx)),
-            Yield::From(yf) => walk_expr_for_closure_this(yf.iterator, ctx),
+                .and_then(|v| walk_expr_for_closure_this(v, wanted, ctx)),
+            Yield::Pair(yp) => walk_expr_for_closure_this(yp.key, wanted, ctx)
+                .or_else(|| walk_expr_for_closure_this(yp.value, wanted, ctx)),
+            Yield::From(yf) => walk_expr_for_closure_this(yf.iterator, wanted, ctx),
         },
-        Expression::Throw(t) => walk_expr_for_closure_this(t.exception, ctx),
-        Expression::Clone(c) => walk_expr_for_closure_this(c.object, ctx),
-        Expression::Pipe(p) => walk_expr_for_closure_this(p.input, ctx)
-            .or_else(|| walk_expr_for_closure_this(p.callable, ctx)),
+        Expression::Throw(t) => walk_expr_for_closure_this(t.exception, wanted, ctx),
+        Expression::Clone(c) => walk_expr_for_closure_this(c.object, wanted, ctx),
+        Expression::Pipe(p) => walk_expr_for_closure_this(p.input, wanted, ctx)
+            .or_else(|| walk_expr_for_closure_this(p.callable, wanted, ctx)),
         // A closure/arrow-function met here is not itself a call
         // argument (assigned to a variable, stored in an array, etc.),
         // so it does not rebind `$this`.  Still descend into its body
@@ -543,7 +567,7 @@ fn walk_expr_for_closure_this(
         // cursor; that nested call may sit under a `@param-closure-this`
         // parameter.
         Expression::Closure(_) | Expression::ArrowFunction(_) => {
-            walk_closure_body_for_closure_this(expr, ctx)
+            walk_closure_body_for_closure_this(expr, wanted, ctx)
         }
         _ => None,
     }
@@ -554,12 +578,18 @@ fn walk_expr_for_closure_this(
 /// `closure_this_type`.
 fn walk_call_for_closure_this(
     call: &Call<'_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
+    if wanted == Bound::Scope
+        && let Some(scope) = closure_bind_scope(call, ctx)
+    {
+        return Some(scope);
+    }
     let (receiver, argument_list) = match call {
-        Call::Function(fc) => (None, &fc.argument_list),
+        Call::Function(fc) => (Some(fc.function), &fc.argument_list),
         Call::Method(mc) => {
-            if let Some(r) = closure_call_this(mc, ctx) {
+            if let Some(r) = closure_call_this(mc, wanted, ctx) {
                 return Some(r);
             }
             (Some(mc.object), &mc.argument_list)
@@ -567,10 +597,11 @@ fn walk_call_for_closure_this(
         Call::NullSafeMethod(mc) => (Some(mc.object), &mc.argument_list),
         Call::StaticMethod(sc) => (Some(sc.class), &sc.argument_list),
     };
-    if let Some(r) = receiver.and_then(|receiver| walk_expr_for_closure_this(receiver, ctx)) {
+    if let Some(r) = receiver.and_then(|receiver| walk_expr_for_closure_this(receiver, wanted, ctx))
+    {
         return Some(r);
     }
-    walk_args_for_closure_this(&argument_list.arguments, ctx, &|arg_idx| {
+    walk_args_for_closure_this(&argument_list.arguments, wanted, ctx, &|arg_idx| {
         closure_this_for_argument(call, arg_idx, ctx)
     })
     // Recurse into arguments that are not closures (e.g. nested calls).
@@ -580,7 +611,7 @@ fn walk_call_for_closure_this(
             .iter()
             .map(|arg| arg.value())
             .filter(|arg_expr| !is_closure_like(arg_expr))
-            .find_map(|arg_expr| walk_expr_for_closure_this(arg_expr, ctx))
+            .find_map(|arg_expr| walk_expr_for_closure_this(arg_expr, wanted, ctx))
     })
 }
 
@@ -638,7 +669,11 @@ pub(crate) fn closure_this_for_argument(
 
 /// `(function () { … })->call($obj)` runs the closure with `$this` bound
 /// to `$obj`.
-fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+fn closure_call_this(
+    mc: &MethodCall<'_>,
+    wanted: Bound,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
     let ClassLikeMemberSelector::Identifier(ident) = &mc.method else {
         return None;
     };
@@ -649,7 +684,7 @@ fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec
     if !cursor_inside_closure_body(closure, ctx) {
         return None;
     }
-    if let Some(nested) = walk_closure_body_for_closure_this(closure, ctx) {
+    if let Some(nested) = walk_closure_body_for_closure_this(closure, wanted, ctx) {
         return Some(nested);
     }
     if cursor_inside_class_within(closure, ctx) {
@@ -658,6 +693,79 @@ fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec
     let new_this = mc.argument_list.arguments.first()?.value();
     let types = resolve_receiver_types(new_this, ctx);
     (!types.is_empty()).then_some(types)
+}
+
+/// The scope `Closure::bind(function () { … }, $obj, Foo::class)` and
+/// `(function () { … })->bindTo($obj, Foo::class)` run the closure literal
+/// they are written with in.
+///
+/// `None` when the call names no scope, or the scope `'static'`: either
+/// keeps the one the closure already has.
+fn closure_bind_scope(call: &Call<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+    fn argument<'a, 'arena>(
+        args: &'a ArgumentList<'arena>,
+        position: usize,
+        name: &[u8],
+    ) -> Option<&'a Expression<'arena>> {
+        args.arguments
+            .iter()
+            .enumerate()
+            .find_map(|(index, argument)| match argument {
+                Argument::Named(named) => (named.name.value == name).then_some(named.value),
+                Argument::Positional(positional) => {
+                    (index == position && positional.ellipsis.is_none()).then_some(positional.value)
+                }
+            })
+    }
+    let is_named = |selector: &ClassLikeMemberSelector<'_>, name: &str| {
+        matches!(selector, ClassLikeMemberSelector::Identifier(ident)
+            if bytes_to_str(ident.value).eq_ignore_ascii_case(name))
+    };
+
+    let (closure, scope) = match call {
+        Call::Method(mc) if is_named(&mc.method, "bindTo") => {
+            (mc.object, argument(&mc.argument_list, 1, b"newScope")?)
+        }
+        Call::StaticMethod(sc)
+            if is_named(&sc.method, "bind")
+                && ctx
+                    .written_names()
+                    .static_receiver_class_name(sc.class)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Closure")) =>
+        {
+            (
+                argument(&sc.argument_list, 0, b"closure")?,
+                argument(&sc.argument_list, 2, b"newScope")?,
+            )
+        }
+        _ => return None,
+    };
+    let closure = crate::parser::unwrap_parens(closure);
+    if !cursor_inside_closure_body(closure, ctx) {
+        return None;
+    }
+    if let Some(nested) = walk_closure_body_for_closure_this(closure, Bound::Scope, ctx) {
+        return Some(nested);
+    }
+    if cursor_inside_class_within(closure, ctx) {
+        return None;
+    }
+    if let Expression::Literal(Literal::String(literal)) = scope
+        && literal.value == Some(b"static".as_slice())
+    {
+        return None;
+    }
+    let classes: Vec<ResolvedType> = resolve_static_receiver_classes(scope, ctx)
+        .iter()
+        .map(|class| {
+            ResolvedType::from_arc(crate::virtual_members::resolve_class_fully_maybe_cached(
+                class,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            ))
+        })
+        .collect();
+    (!classes.is_empty()).then_some(classes)
 }
 
 /// Whether the cursor is inside the body of `expr`, a closure or arrow
@@ -705,6 +813,7 @@ fn is_closure_like(expr: &Expression<'_>) -> bool {
 /// `@param-closure-this` is the one that binds `$this` at the cursor.
 fn walk_args_for_closure_this<F>(
     arguments: &TokenSeparatedSequence<'_, Argument<'_>>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
     lookup_fn: &F,
 ) -> Option<Vec<ResolvedType>>
@@ -719,7 +828,7 @@ where
         }
 
         if cursor_inside_closure_body(arg_expr, ctx) {
-            if let Some(nested) = walk_closure_body_for_closure_this(arg_expr, ctx) {
+            if let Some(nested) = walk_closure_body_for_closure_this(arg_expr, wanted, ctx) {
                 return Some(nested);
             }
             if cursor_inside_class_within(arg_expr, ctx) {
@@ -740,18 +849,21 @@ where
 /// through every closure it meets.
 fn walk_closure_body_for_closure_this(
     arg_expr: &Expression<'_>,
+    wanted: Bound,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     match arg_expr {
         Expression::Closure(closure) => {
             for stmt in closure.body.statements.iter() {
-                if let Some(r) = walk_stmt_for_closure_this(stmt, ctx) {
+                if let Some(r) = walk_stmt_for_closure_this(stmt, wanted, ctx) {
                     return Some(r);
                 }
             }
             None
         }
-        Expression::ArrowFunction(arrow) => walk_expr_for_closure_this(arrow.expression, ctx),
+        Expression::ArrowFunction(arrow) => {
+            walk_expr_for_closure_this(arrow.expression, wanted, ctx)
+        }
         _ => None,
     }
 }

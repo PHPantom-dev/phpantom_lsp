@@ -1,4 +1,7 @@
-use crate::common::{collect_diagnostics_with, create_test_backend, message_text};
+use crate::common::{
+    collect_diagnostics_with, create_psr4_workspace, create_test_backend, message_text,
+    workspace_uri,
+};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -440,4 +443,152 @@ final class A {
 }
 "#;
     assert_eq!(collect(php), Vec::<String>::new());
+}
+
+// ─── Closures bound to the class ────────────────────────────────────────────
+
+#[test]
+fn a_closure_bound_by_the_callee_uses_the_member() {
+    let php = r#"<?php
+class Bound {
+    private const LIMIT = 1;
+    private int $count = 1;
+    private function hidden(): void {}
+    private function other(): void {}
+}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public static function bind(callable $callback): void {}
+}
+Host::bind(function (Bound $bound) {
+    $this->hidden();
+    echo $bound->count, self::LIMIT;
+});
+"#;
+    assert_eq!(collect(php), ["Unused method Bound::other()"]);
+}
+
+#[test]
+fn a_closure_called_or_bound_in_place_uses_the_member() {
+    let php = r#"<?php
+class Bound {
+    private function called(): void {}
+    private function bound(): void {}
+    private function boundTo(): void {}
+    private function named(): void {}
+    private function spelled(): void {}
+    private function byObject(): void {}
+}
+function run(Bound $b): void {
+    (function () { $this->called(); })->call($b);
+    \Closure::bind(function () { $this->bound(); }, $b, Bound::class)();
+    (fn () => $this->boundTo())->bindTo($b, Bound::class)();
+    \Closure::bind(newScope: Bound::class, newThis: null, closure: static fn (Bound $x) => $x->named());
+    \Closure::bind(static fn (Bound $x) => $x->spelled(), null, 'Bound');
+    \Closure::bind(static fn (Bound $x) => $x->byObject(), null, $b);
+}
+"#;
+    assert_eq!(collect(php), Vec::<String>::new());
+}
+
+#[test]
+fn a_closure_in_another_scope_does_not_use_the_member() {
+    let php = r#"<?php
+class Bound {
+    private function lexical(): void {}
+    private function kept(): void {}
+    private function elsewhere(): void {}
+    private function nested(): void {}
+}
+class Other {
+    private function elsewhere(): void {}
+}
+function run(Bound $b, Other $o): void {
+    $f = function (Bound $x) { $x->lexical(); };
+    \Closure::bind(function (Bound $x) { $x->kept(); }, $b, 'static');
+    (function () { $this->elsewhere(); })->call($o);
+    (function () {
+        return new class {
+            public function go(Bound $x): void { $x->nested(); }
+        };
+    })->call($b);
+}
+"#;
+    assert_eq!(
+        collect(php),
+        [
+            "Unused method Bound::lexical()",
+            "Unused method Bound::kept()",
+            "Unused method Bound::elsewhere()",
+            "Unused method Bound::nested()",
+        ]
+    );
+}
+
+#[test]
+fn a_bound_closure_that_only_writes_a_property_does_not_read_it() {
+    let php = r#"<?php
+class Bound {
+    private $note = null;
+}
+function run(Bound $b): void {
+    (function () { $this->note = 'x'; })->call($b);
+}
+"#;
+    assert_eq!(
+        collect(php),
+        ["Property Bound::$note is written but never read"]
+    );
+}
+
+#[test]
+fn a_bound_closure_in_another_file_uses_the_member() {
+    let bound = r#"<?php
+namespace App;
+class Bound {
+    private int $count = 1;
+    private function hidden(): void {}
+    private function other(): void {}
+}
+"#;
+    let (backend, _dir) = create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[
+            ("src/Bound.php", bound),
+            (
+                "src/Host.php",
+                r#"<?php
+namespace App;
+class Host {
+    /** @param-closure-this Bound $callback */
+    public function bind(callable $callback): void {}
+}
+"#,
+            ),
+            (
+                "src/Provider.php",
+                r#"<?php
+namespace App;
+class Provider {
+    private int $other = 1;
+    public function boot(Host $host): void {
+        $host->bind(function () {
+            $this->hidden();
+        });
+    }
+}
+"#,
+            ),
+            (
+                "routes.php",
+                "<?php\n(fn () => $this->count)->call(new App\\Bound());\n",
+            ),
+        ],
+    );
+    let uri = workspace_uri(&backend, "src/Bound.php").to_string();
+    backend.update_ast(&uri, bound);
+    let mut found = Vec::new();
+    backend.collect_slow_diagnostics(&uri, bound, &mut found);
+    let messages: Vec<&str> = found.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages, ["Unused method App\\Bound::other()"]);
 }

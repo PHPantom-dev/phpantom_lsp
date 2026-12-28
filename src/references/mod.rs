@@ -55,6 +55,7 @@ pub(crate) use string_keys::find_string_key_usages;
 use tower_lsp_server::gen_lsp_types::{Location, Position, Range, Uri};
 
 use crate::Backend;
+use crate::atom::Atom;
 use crate::names::resolve_to_fqn;
 use crate::reference_index::ReferenceIndexKey;
 use crate::symbol_map::SymbolMap;
@@ -190,6 +191,52 @@ impl Backend {
     ) -> Vec<(String, Arc<SymbolMap>)> {
         let candidate_uris = self.reference_candidate_uris_for_keys(keys);
         self.user_file_symbol_maps_matching(candidate_uris.as_ref())
+    }
+
+    /// The user files that access a member spelled as one of `names`, with
+    /// their symbol maps as published.
+    ///
+    /// Waits for the workspace index, so that no file is missed.  A backend
+    /// that skips the reference index asks each file it has parsed instead:
+    /// it asks from the middle of a diagnostic pass, and parsing the files
+    /// the run leaves out there would change what other files are judged by.
+    pub(crate) fn user_files_accessing_members(
+        &self,
+        names: &[Atom],
+    ) -> Vec<(String, Arc<SymbolMap>)> {
+        if !self.skip_reference_index {
+            self.ensure_workspace_index_ready_for_request();
+        }
+        let accesses_one = |map: &SymbolMap| {
+            names
+                .iter()
+                .any(|name| map.member_access_indices.contains_key(name))
+        };
+        let keys: Vec<ReferenceIndexKey> = names
+            .iter()
+            .flat_map(|name| {
+                [false, true].map(|is_static| ReferenceIndexKey::Member {
+                    name: name.to_string(),
+                    is_static,
+                })
+            })
+            .collect();
+        if let Some(uris) = self.reference_candidate_uris_for_keys(&keys) {
+            let mut files = self.parsed_user_files(Some(&uris));
+            // A declaration is filed under the same key as an access.
+            files.retain(|(_, map)| accesses_one(map));
+            return files;
+        }
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        self.files
+            .read()
+            .iter()
+            .filter_map(|(uri, state)| {
+                let map = state.symbol_map.as_ref()?;
+                (accesses_one(map) && self.is_user_file_uri(uri, &vendor_prefixes))
+                    .then(|| (uri.clone(), Arc::clone(map)))
+            })
+            .collect()
     }
 
     fn user_file_symbol_maps_matching(

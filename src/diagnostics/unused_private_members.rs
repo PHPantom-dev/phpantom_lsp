@@ -1,7 +1,8 @@
 //! Private members nothing uses.
 //!
-//! A private member is reachable only from its own class body, so the
-//! body alone decides whether anything uses it:
+//! A private member is reachable only from code running in the scope of its
+//! class.  That is the class body, and a closure a call binds to the class,
+//! so those decide whether anything uses it:
 //!
 //! ```php
 //! final class Invoice
@@ -39,6 +40,9 @@
 //! - a trait the class uses runs in the class's scope, so a name its
 //!   source spells uses the member, and a trait that cannot be read
 //!   leaves the class unjudged;
+//! - a closure a call binds to the class (`@param-closure-this`,
+//!   `Closure::call()`, `Closure::bind()`) runs in the class's scope
+//!   wherever in the project it is written, so a member it names is used;
 //! - a member carrying an attribute from outside the global namespace,
 //!   or an annotation-style docblock tag, is left alone, since
 //!   frameworks read and write those by reflection (Doctrine's mapped
@@ -55,6 +59,7 @@
 //! that uses them.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::access::Access;
@@ -82,12 +87,14 @@ use mago_syntax::cst::{ModifierSequenceExt, Trivia};
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::atom::bytes_to_str;
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::{Fqn, find_class_at_offset};
 use crate::names::OwnedResolvedNames;
-use crate::parser::{with_parse_cache, with_parsed_program};
+use crate::parser::{with_parse_cache, with_parse_cache_arc, with_parsed_program};
 use crate::symbol_map::docblock::get_docblock_text_with_offset;
-use crate::symbol_map::{DocblockMemberRef, SymbolKind};
+use crate::symbol_map::{DocblockMemberRef, PropertyUse, SymbolKind, SymbolMap};
+use crate::type_engine::variable::closure_resolution::closure_scope_classes;
+use crate::types::{ClassInfo, FileContext};
 
 use super::class_init_facts::is_this;
 use super::helpers::{FileDiagnosticContext, make_tagged_diagnostic};
@@ -1062,6 +1069,86 @@ fn apply_trait_source(source: &str, body: &mut Body) {
     }
 }
 
+// ── Bound closures ──────────────────────────────────────────────────────────
+
+/// A class body with members its own code leaves unused, and its class.
+type JudgedBody<'a> = (&'a mut Body, &'a Arc<ClassInfo>);
+
+/// Whether the code at `offset` of `map` is written in a closure or arrow
+/// function, the only code a call can bind to another class.
+fn is_written_in_closure(map: &SymbolMap, offset: u32) -> bool {
+    map.body_scopes
+        .iter()
+        .any(|&(start, end)| (start..=end).contains(&offset))
+}
+
+/// Mark the members of `bodies` that a closure in `file` uses while bound to
+/// their class.  Returns whether there was one.
+///
+/// Finding what a closure is bound to resolves the call it is passed to, so
+/// it is asked only of an access that names a member still unused.
+fn mark_uses_in_bound_closures(
+    backend: &Backend,
+    file: &FileContext,
+    content: &str,
+    map: &SymbolMap,
+    names: &[Atom],
+    bodies: &mut [JudgedBody<'_>],
+) -> bool {
+    let mut loaders = None;
+    let mut found = false;
+    for name in names {
+        for &index in map.member_access_indices.get(name).into_iter().flatten() {
+            let span = map.access(index);
+            let SymbolKind::MemberAccess {
+                docblock_ref: DocblockMemberRef::No,
+                is_method_call,
+                is_array_callable,
+                usage,
+                ..
+            } = &span.kind
+            else {
+                continue;
+            };
+            if map.is_implicit_access(index) || !is_written_in_closure(map, span.start) {
+                continue;
+            }
+            let names_it = |member: &Declared| {
+                judge(member, None).is_some()
+                    && match member.kind {
+                        MemberKind::Method => {
+                            (*is_method_call || *is_array_callable)
+                                && member.name.eq_ignore_ascii_case(name)
+                        }
+                        _ => !is_method_call && member.name == name.as_str(),
+                    }
+            };
+            if !bodies
+                .iter()
+                .any(|(body, _)| body.members.iter().any(names_it))
+            {
+                continue;
+            }
+            let loaders = loaders.get_or_insert_with(|| backend.file_loaders(file));
+            let scope = closure_scope_classes(&loaders.resolution_ctx_at(content, span.start));
+            for (body, class) in bodies.iter_mut() {
+                if !scope.iter().any(|bound| bound.fqn() == class.fqn()) {
+                    continue;
+                }
+                for member in body.members.iter_mut().filter(|member| names_it(member)) {
+                    found = true;
+                    match usage {
+                        PropertyUse::Read | PropertyUse::Isset => member.read = true,
+                        PropertyUse::Write | PropertyUse::Unset => member.written = true,
+                        _ => member.mark_all(),
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
 // ── Test metadata ───────────────────────────────────────────────────────────
 
 /// Mark the methods a docblock tells a test runner to call on the class it
@@ -1161,7 +1248,7 @@ impl Backend {
         }
 
         let class_loaders = self.resolved_class_loaders(&ctx.file);
-        let mut found = Vec::new();
+        let mut judged: Vec<JudgedBody<'_>> = Vec::new();
         for body in &mut bodies {
             let Some(class) = ctx
                 .file
@@ -1195,6 +1282,12 @@ impl Backend {
                 }
             }
 
+            judged.push((body, class));
+        }
+        self.apply_bound_closures(ctx, uri, content, &mut judged);
+
+        let mut found = Vec::new();
+        for (body, class) in &judged {
             let owner = (!class.name.starts_with("__anonymous@")).then(|| class.fqn());
             for member in &body.members {
                 if let Some(unused) = judge(member, owner.as_deref()) {
@@ -1203,6 +1296,70 @@ impl Backend {
             }
         }
         found
+    }
+
+    /// Count what the closures bound to the classes of `bodies` do with the
+    /// members nothing else uses, wherever in the project they are written.
+    ///
+    /// The closures of the class's own file are read first, and the rest of
+    /// the project only for what is still unused after that.
+    fn apply_bound_closures(
+        &self,
+        ctx: &FileDiagnosticContext,
+        uri: &str,
+        content: &str,
+        bodies: &mut [JudgedBody<'_>],
+    ) {
+        let unused_names = |bodies: &[JudgedBody<'_>]| -> Vec<Atom> {
+            let mut names: Vec<Atom> = bodies
+                .iter()
+                .flat_map(|(body, _)| &body.members)
+                .filter(|member| judge(member, None).is_some())
+                .map(|member| atom(&member.name))
+                .collect();
+            names.sort_unstable();
+            names.dedup();
+            names
+        };
+
+        let names = unused_names(bodies);
+        if names.is_empty() {
+            return;
+        }
+        mark_uses_in_bound_closures(self, &ctx.file, content, &ctx.symbol_map, &names, bodies);
+
+        let names = unused_names(bodies);
+        if names.is_empty() {
+            return;
+        }
+        for (other_uri, map) in self.user_files_accessing_members(&names) {
+            let in_closure = |name: &Atom| {
+                map.member_access_indices
+                    .get(name)
+                    .into_iter()
+                    .flatten()
+                    .any(|&index| is_written_in_closure(&map, map.access(index).start))
+            };
+            if other_uri == uri || !names.iter().any(in_closure) {
+                continue;
+            }
+            let Some(text) = self.reference_file_content_arc(&other_uri) else {
+                continue;
+            };
+            // The snapshots and chains cached on this thread describe the
+            // file being diagnosed, at offsets that mean something else in
+            // this one.
+            let _isolated = (
+                crate::type_engine::variable::forward_walk::suspend_diagnostic_scope(),
+                crate::type_engine::resolver::with_isolated_chain_cache(),
+            );
+            let _parse_guard = with_parse_cache_arc(Arc::clone(&text));
+            let file = self.file_context(&other_uri);
+            if mark_uses_in_bound_closures(self, &file, &text, &map, &names, bodies) {
+                // Saving that file has to check this one again.
+                crate::type_engine::body_reads::record(&other_uri, 0);
+            }
+        }
     }
 
     /// Collect the diagnostics for the private members a file's classes
