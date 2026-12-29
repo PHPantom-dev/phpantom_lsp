@@ -21,7 +21,7 @@ use mago_syntax::cst::*;
 
 use super::const_eval::{Scope, const_string};
 use crate::atom::bytes_to_str;
-use crate::laravel::symbol_map::extraction::is_laravel_container_expr;
+use crate::laravel::symbol_map::extraction::{container_entry_key, is_bare_helper_call};
 use crate::names::OwnedResolvedNames;
 
 /// A variable a service provider puts into template scope: its name, and
@@ -161,38 +161,8 @@ pub(crate) fn is_view_facade(class: &Expression<'_>) -> bool {
 /// entry a provider resolves (`$this->app['view']`, `$this->app->make('view')`,
 /// `app('view')`) or the `view()` helper called with no arguments.
 pub(crate) fn is_view_factory_expr(expr: &Expression<'_>) -> bool {
-    match expr {
-        Expression::ArrayAccess(access) => {
-            is_laravel_container_expr(access.array) && is_view_key(access.index)
-        }
-        Expression::Call(Call::Function(fc)) => {
-            let Expression::Identifier(ident) = fc.function else {
-                return false;
-            };
-            let name = crate::util::strip_fqn_prefix(bytes_to_str(ident.value()));
-            let mut args = fc.argument_list.arguments.iter();
-            match args.next() {
-                // `app('view')`, and nothing else the helper is handed.
-                Some(first) => name.eq_ignore_ascii_case("app") && is_view_key(first.value()),
-                // `view()` with no name renders nothing; it is the factory.
-                None => name.eq_ignore_ascii_case("view"),
-            }
-        }
-        Expression::Call(Call::Method(mc)) => {
-            let ClassLikeMemberSelector::Identifier(method) = &mc.method else {
-                return false;
-            };
-            method.value.eq_ignore_ascii_case(b"make")
-                && is_laravel_container_expr(mc.object)
-                && mc
-                    .argument_list
-                    .arguments
-                    .iter()
-                    .next()
-                    .is_some_and(|arg| is_view_key(arg.value()))
-        }
-        _ => false,
-    }
+    // `view()` with no name renders nothing; it is the factory.
+    is_bare_helper_call(expr, "view") || container_entry_key(expr).is_some_and(is_view_key)
 }
 
 /// Whether an expression is the literal container key `'view'`.

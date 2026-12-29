@@ -91,7 +91,7 @@ impl MethodReceiver for AstReceiver<'_> {
     }
 
     fn is_config_repository(&self) -> bool {
-        is_config_helper_call(self.object)
+        is_config_repository_expr(self.object)
     }
 
     fn is_container(&self) -> bool {

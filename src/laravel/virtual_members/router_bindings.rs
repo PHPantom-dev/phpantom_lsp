@@ -14,8 +14,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
-use crate::laravel::symbol_map::extraction::{is_laravel_container_expr, matches_laravel_facade};
-use crate::util::strip_fqn_prefix;
+use crate::laravel::symbol_map::extraction::{
+    container_entry_key, is_laravel_container_expr, matches_laravel_facade,
+};
 
 #[derive(Clone)]
 struct Binding<'a> {
@@ -285,38 +286,13 @@ fn is_container_router<'n>(
     expr: &'n Expression<'n>,
     resolve: &impl Fn(&'n Identifier<'n>) -> Option<&'n str>,
 ) -> bool {
-    match expr {
-        Expression::Call(Call::Function(call)) => {
-            matches!(call.function, Expression::Identifier(ident)
-            if ["app", "resolve"].iter().any(|helper| {
-                strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case(helper)
-            })) && call
-                .argument_list
-                .arguments
-                .first()
-                .is_some_and(|arg| is_router_key(arg.value(), resolve))
-        }
-        Expression::Call(Call::Method(call)) => {
-            matches!(&call.method, ClassLikeMemberSelector::Identifier(method)
-                if method.value.eq_ignore_ascii_case(b"make")
-                    || method.value.eq_ignore_ascii_case(b"makeWith"))
-                && is_laravel_container_expr(call.object)
-                && call
-                    .argument_list
-                    .arguments
-                    .first()
-                    .is_some_and(|arg| is_router_key(arg.value(), resolve))
-        }
-        Expression::ArrayAccess(access) => {
-            is_laravel_container_expr(access.array) && is_router_key(access.index, resolve)
-        }
-        Expression::Access(Access::Property(access)) => {
-            matches!(&access.property, ClassLikeMemberSelector::Identifier(property)
-                if property.value.eq_ignore_ascii_case(b"router"))
-                && is_laravel_container_expr(access.object)
-        }
-        _ => false,
+    if let Some(key) = container_entry_key(expr) {
+        return is_router_key(key, resolve);
     }
+    matches!(expr, Expression::Access(Access::Property(access))
+        if matches!(&access.property, ClassLikeMemberSelector::Identifier(property)
+            if property.value.eq_ignore_ascii_case(b"router"))
+            && is_laravel_container_expr(access.object))
 }
 
 /// Whether `key` is a container key the router is bound under: the `router`

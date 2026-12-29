@@ -238,6 +238,41 @@ class Flags {
     );
 }
 
+/// The config repository taken out of the container reads and writes keys
+/// like the one `config()` returns.
+#[tokio::test]
+async fn the_containers_config_repository_reads_and_writes_keys() {
+    let (backend, _dir) =
+        create_psr4_workspace(LARAVEL_APP_COMPOSER, &[("config/app.php", APP_CONFIG)]);
+    backend.initialized(InitializedParams {}).await;
+
+    let content = r#"<?php
+class Settings
+{
+    public function apply($app): void
+    {
+        $this->app['config']->set('app.a', 1);
+        $app->make('config')->set('app.b', 1);
+        app('config')->set(['app.c' => 1]);
+        resolve('config')->get('app.a');
+        $app['config']->get('app.b');
+        app('config')->get('app.c');
+        $app['config']->get('app.missing');
+        $app['cache']->get('app.not_config');
+    }
+}
+"#;
+    assert_eq!(
+        slow_diagnostic_messages(
+            &backend,
+            "file:///settings.php",
+            content,
+            "invalid_laravel_config"
+        ),
+        ["Unknown config key 'app.missing'"],
+    );
+}
+
 #[tokio::test]
 async fn a_library_reads_config_its_host_application_declares() {
     let messages =

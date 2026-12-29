@@ -52,7 +52,7 @@ pub(crate) use views::*;
 
 pub(crate) use config::{config_keys_written_by, is_config_repository_method};
 pub(crate) use connections::{connection_assignment_receiver, laravel_selection_method};
-pub(crate) use container::is_laravel_container_expr;
+pub(crate) use container::{container_entry_key, is_laravel_container_expr};
 pub(crate) use facade_calls::{
     argument_takes_name_keys, argument_takes_name_list, facade_static_call_arg_kind,
     facade_static_call_array_key_kind, helper_function_accepts_name_list,

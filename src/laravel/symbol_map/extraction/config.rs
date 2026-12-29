@@ -1,5 +1,6 @@
 //! Config keys: the `config()` helper, the `Config` facade, and the config
-//! repository the helper returns, which both read keys and write them.
+//! repository the helper or the container returns, which both read keys and
+//! write them.
 
 use super::*;
 
@@ -66,7 +67,7 @@ pub(crate) fn try_emit_laravel_config_helper_spans(
 
 /// The config keys `expr` writes when it is one of the calls a file's write
 /// spans are read from: the array form of the `config()` helper, and `set()`
-/// on the repository `config()` returns or on the `Config` facade.
+/// on the config repository or on the `Config` facade.
 ///
 /// The service-provider scan reads a provider's writes through here rather
 /// than building the provider's whole symbol map, so a key a package
@@ -200,17 +201,28 @@ pub(crate) fn is_config_repository_method(name: &str) -> bool {
     )
 }
 
-/// Returns `true` if `object` is a `config()` (or `\config()`) helper call and
-/// `member_name` is a config-key-accepting method, e.g. `config()->get('app.name')`.
+/// Whether `object` is the config repository as source spells it and
+/// `member_name` one of its methods that take a config key, e.g.
+/// `config()->get('app.name')`.
 pub(crate) fn is_laravel_config_repository_call(
     object: &Expression<'_>,
     member_name: &str,
 ) -> bool {
-    is_config_repository_method(member_name) && is_config_helper_call(object)
+    is_config_repository_method(member_name) && is_config_repository_expr(object)
+}
+
+/// Whether `object` is the config repository: what the `config()` helper
+/// returns, or the container's `config` entry (`$this->app['config']`).
+pub(crate) fn is_config_repository_expr(object: &Expression<'_>) -> bool {
+    is_config_helper_call(object)
+        || container_entry_key(object).is_some_and(|key| {
+            matches!(key, Expression::Literal(Literal::String(literal))
+                if literal.value == Some(b"config"))
+        })
 }
 
 /// Whether `object` is a call to the `config()` (or `\config()`) helper.
-pub(crate) fn is_config_helper_call(object: &Expression<'_>) -> bool {
+fn is_config_helper_call(object: &Expression<'_>) -> bool {
     matches!(object, Expression::Call(Call::Function(func_call))
         if matches!(func_call.function, Expression::Identifier(ident)
             if strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case("config")))
