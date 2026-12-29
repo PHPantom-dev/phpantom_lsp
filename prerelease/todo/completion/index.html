@@ -979,6 +979,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c16-magic-method-stubs-in-enums-and-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C16. Magic method stubs in enums and interfaces
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1509,6 +1520,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c16-magic-method-stubs-in-enums-and-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C16. Magic method stubs in enums and interfaces
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1904,6 +1926,34 @@ cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
 <code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code>,
 <code>date-format.php</code>, <code>pg-result-status.php</code>, <code>bug-15347.php</code>,
 <code>array-shape-key-order.php</code> and <code>rand-swapped-arguments.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
+<hr />
+<h2 id="c16-magic-method-stubs-in-enums-and-interfaces">C16. Magic method stubs in enums and interfaces<a class="headerlink" href="#c16-magic-method-stubs-in-enums-and-interfaces" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">enum Suit implements HasLabel {</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    case Hearts;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    public function __|     // nothing; should offer __call() and __invoke()</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    public function lab|    // nothing; should offer HasLabel::label()</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">interface Formatter {</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    public function __|     // nothing; should offer __invoke(): mixed; and the others</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">}</span>
+</code></pre></div>
+<p>Magic method stubs are only offered in classes and traits.</p>
+<ul>
+<li><strong>Enums</strong> may declare <code>__call</code>, <code>__callStatic</code> and <code>__invoke</code>. Every other
+  method in <code>MAGIC_METHOD_STUBS</code>
+  (<code>src/completion/context/override_completion/mod.rs</code>) is a fatal error
+  there, so the list has to be filtered by the kind of class.</li>
+<li><strong>Interfaces</strong> may declare all of them, but only as public methods, and the
+  stub has to end in <code>;</code> instead of a body. That is the same output an
+  <code>abstract function</code> needs (B1242 in <a href="../bugs/">bugs.md</a>), so fix that first.</li>
+</ul>
+<p>Both entry points in <code>src/completion/handler/member_access.rs</code> filter on the
+kind. <code>try_method_override_completion</code> returns early for enums and interfaces,
+which is also why an enum gets no methods from its interfaces after
+<code>function</code>, although <code>try_class_root_member_completion</code> offers them where no
+modifier has been typed. That one returns only keywords for an interface.</p>
 
 
 
