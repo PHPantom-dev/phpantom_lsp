@@ -945,6 +945,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`fix` and `format` only rewrite the project's own files.** Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An `[indexing] include` entry such as `../shared` is treated as library code, as documented, rather than as part of the project.
 - **`phpantom_lsp init` asks again for an invalid PHP version.** Answering with quotes, such as `"8.3"`, wrote a config file that could not be loaded.
 - **Semantic export treats calling a returned value like calling any other value.** A call such as `$factory->make()()` is exported as a function call with no symbol, instead of as a call of a method named `make()`.
+- **Formatter rules limited to a file extension apply.** php-cs-fixer and phpcbf now see the extension of the file being formatted, so a PHP_CodeSniffer rule with `<include-pattern>*.phtml</include-pattern>` is followed when a `.phtml` file is formatted. Reported by @earthiverse.
 - **The built-in formatter keeps parentheses the code needs.** `-(-$x)` is no longer rewritten to `--$x`, and `(throw $e) ?? $b` keeps its parentheses.
 
 #### Performance and stability

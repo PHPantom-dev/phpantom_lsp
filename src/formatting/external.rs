@@ -58,7 +58,21 @@ impl Tool {
                 "--no-interaction".into(),
                 file_path.into(),
             ],
-            Tool::Phpcbf => vec!["--no-colors".into(), "-q".into(), file_path.into()],
+            Tool::Phpcbf => {
+                let mut arguments: Vec<OsString> = vec!["--no-colors".into(), "-q".into()];
+                // phpcbf skips a file whose extension its configuration
+                // does not list, even one named on the command line, and
+                // reports success.
+                if let Some(extension) = file_path.extension()
+                    && extension != "php"
+                {
+                    let mut argument = OsString::from("--extensions=");
+                    argument.push(extension);
+                    arguments.push(argument);
+                }
+                arguments.push(file_path.into());
+                arguments
+            }
             Tool::BladeFormatter => vec!["--stdin".into()],
         }
     }
@@ -249,7 +263,9 @@ fn execute(
 }
 
 /// Write content to a temporary file in the same directory as `original`
-/// so that tool config discovery (which walks up from the file) works.
+/// so that tool config discovery (which walks up from the file) works,
+/// and with the same extension so that rules a config limits to some
+/// extensions apply as they do to the original.
 ///
 /// Returns a `NamedTempFile` whose destructor automatically removes the
 /// file on drop.  The caller must keep it alive until after reading back
@@ -264,7 +280,7 @@ pub(super) fn write_sibling_temp_file(
 
     let mut temp = tempfile::Builder::new()
         .prefix("phpantom-fmt-")
-        .suffix(".php")
+        .suffix(temp_file_suffix(original))
         .tempfile_in(parent)
         .map_err(|e| format!("Failed to create temp file in {}: {}", parent.display(), e))?;
 
@@ -275,4 +291,19 @@ pub(super) fn write_sibling_temp_file(
         .map_err(|e| format!("Failed to flush temp file: {}", e))?;
 
     Ok(temp)
+}
+
+/// Everything from the first dot of the file name (`.phtml`, `.php.dist`),
+/// not counting the dot that starts a hidden file's name.  A name without
+/// an extension gets `.php`, since phpcbf never reads a file without one.
+fn temp_file_suffix(original: &Path) -> &str {
+    original
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| {
+            let start = name.char_indices().skip(1).find(|&(_, c)| c == '.')?.0;
+            Some(&name[start..])
+        })
+        .filter(|suffix| !suffix.ends_with('.'))
+        .unwrap_or(".php")
 }

@@ -975,6 +975,24 @@ fn write_sibling_temp_file_in_same_dir() {
     // NamedTempFile auto-deletes on drop — no manual remove needed.
 }
 
+#[test]
+fn write_sibling_temp_file_keeps_the_extension() {
+    let dir = tempfile::tempdir().unwrap();
+    for (original, suffix) in [
+        ("details.phtml", ".phtml"),
+        ("config.php.dist", ".php.dist"),
+        (".php-cs-fixer.dist.php", ".dist.php"),
+        ("console", ".php"),
+        (".hidden", ".php"),
+        ("trailing.", ".php"),
+    ] {
+        let temp = write_sibling_temp_file(&dir.path().join(original), "<?php\n").unwrap();
+        let name = temp.path().file_name().unwrap().to_str().unwrap();
+        let (_, extension) = name.split_once('.').unwrap();
+        assert_eq!(format!(".{extension}"), suffix, "for {original}");
+    }
+}
+
 // ── execute_strategy with built-in ──────────────────────────────
 
 #[test]
@@ -1160,6 +1178,46 @@ fn phpcbf_fixes_against_the_phpcs_standard() {
     )
     .unwrap();
     assert_eq!(formatted.as_deref(), Some("--standard=WordPress\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn phpcbf_is_told_to_read_an_extension_it_may_not_list() {
+    use super::ResolvedTool;
+    use super::external::run_external_pipeline;
+
+    let dir = tempfile::tempdir().unwrap();
+    // Rewrites the file it is given (the last argument) with its arguments.
+    let tool_path = write_fake_tool(
+        dir.path(),
+        "fake-phpcbf",
+        "for arg; do file=$arg; done\nprintf '%s\\n' \"$@\" > \"$file\"",
+    );
+    let tools = [ResolvedTool {
+        tool: Tool::Phpcbf,
+        path: tool_path,
+        standard: None,
+    }];
+    let options_for = |name: &str| {
+        let arguments = run_external_pipeline(
+            &tools,
+            "<?php\n",
+            &dir.path().join(name),
+            None,
+            &FormattingConfig::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let mut options: Vec<String> = arguments.lines().map(str::to_string).collect();
+        options.pop();
+        options
+    };
+
+    assert_eq!(
+        options_for("details.phtml"),
+        ["--no-colors", "-q", "--extensions=phtml"]
+    );
+    assert_eq!(options_for("Example.php"), ["--no-colors", "-q"]);
 }
 
 #[cfg(unix)]
