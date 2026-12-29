@@ -1,0 +1,44 @@
+// test: untyped properties assigned from each other each read the classes of both
+// feature: completion
+// expect: send(
+// expect: post(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Courier
+{
+    public function post(): void {}
+}
+
+class Router
+{
+    public $current;
+    public $previous;
+
+    public function swap(): void
+    {
+        $kept = $this->current;
+        $this->current = $this->previous;
+        $this->previous = $kept;
+    }
+
+    public function start(): void
+    {
+        $this->current = $this->mailer();
+        $this->previous = $this->courier();
+    }
+
+    private function mailer(): Mailer { return new Mailer(); }
+
+    private function courier(): Courier { return new Courier(); }
+
+    public function run(): void
+    {
+        $this->current-><>
+    }
+}

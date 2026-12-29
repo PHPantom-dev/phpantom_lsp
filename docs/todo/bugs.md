@@ -77,39 +77,51 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1212. Untyped properties computed from each other make a file take minutes (`analyze` on Moodle does not finish)
+### B1235. An untyped property is checked as if the first thing assigned to it were its declaration
 
-**Impact: High · Complexity: High**
+**Impact: Medium · Complexity: Medium**
 
 ```php
-class T {
-    public $a; public $b; public $c;
-    public function m(array $rows): void {
-        foreach ($rows as $v) {
-            if ($v['k0']) { $this->a = $this->b + $v['w0']; if ($this->a > 0) { $this->b = $this->a; } }
-            if ($v['k1']) { $this->b = $this->c + $v['w1']; if ($this->b > 1) { $this->c = $this->b; } }
-            // … and so on
-        }
-    }
+class Router {
+    public $current;
+    public function start(Mailer $mailer): void { $this->current = $mailer; }
+    public function swap(): void { $this->current = $this->courier(); }
+    private function courier(): Courier { return new Courier(); }
+    public function run(): void { $this->current->post(); }
 }
 ```
 
-With five such properties, 10, 20, and 40 of these lines take 1.4 s, 6.2 s,
-and 29 s of CPU on a debug build. Before `5abd49ba7` ("Loosely declared
-properties typed from what their class assigns") the same files took under
-0.3 s. The loop is not needed. Typed properties and local variables are not
-affected.
+`swap()` reports "Property Router::$current expects Mailer, got Courier" and
+`run()` reports "Method Mailer::post() not found". PHP accepts both: the
+property declares no type.
 
-A read of a property with no declared class walks every method that assigns
-it, up to each assignment (`property_assignments.rs`). Each assigned value
-that reads another such property starts the same walks again, and
-`MAX_PROPERTY_ASSIGNMENT_DEPTH` bounds that nesting without bounding the
-work. The result only ever adds classes, so an assignment whose value cannot
-be an object (arithmetic, concatenation, a comparison, a literal) needs no
-walk, and the assignments of one method could be read in one walk.
+`infer_assigned_property_types` (`src/parser/classes/properties.rs`) reads
+only `new Foo`, a typed parameter, and an array literal at parse time, and
+stores what it finds as the property's `type_hint`. Nothing after that can
+tell the guess from a declaration, so the type-mismatch check enforces it,
+and a read stops at it instead of asking `property_assignments.rs` for every
+class the property is assigned. The guess has to be marked as one, so that
+no check enforces it and a read joins it with what the other methods assign.
+See also T74 in [type-inference.md](type-inference.md).
 
-**Real code:** TCPDF's `tcpdf.php`, which Moodle bundles. `analyze` on
-Moodle finishes every other file and then sits on this one for more than
-ten minutes. Its `closeHTMLTagHandler()` alone went from 1.4 s to 23 s with
-that commit. 1.1.0 (release build) does not finish the whole file within 85 s
-either, so check the whole file after the fix, not only the method.
+### B1236. The result of object arithmetic has a type but no class
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Invoice {
+    public $total;
+    public function sum(GMP $net, GMP $tax): void {
+        $sum = $net + $tax;
+        $sum->nope();        // nothing; Method GMP::nope() not found
+        $this->total = $sum;
+    }
+    public function run(): void { $this->total->nope(); } // the same
+}
+```
+
+`$sum` is typed `GMP` (passing it to an `int` parameter reports "got GMP"),
+but the arithmetic result (`rhs_resolution/arithmetic.rs`) is a bare type
+with no class loaded for it, unlike `$net`. An untyped property assigned one
+gets nothing at all, since `property_assignments.rs` keeps only values that
+have a class.

@@ -140,8 +140,8 @@ pub(crate) use target_cache::isolated_type_engine_caches;
 pub(crate) use target_cache::test_body_inferences;
 pub(crate) use target_cache::{
     TypeEngineCaches, activate_type_engine_caches, body_inference_context,
-    body_inference_in_progress, call_site_param_types, try_infer_body_return_type,
-    try_infer_function_body_return_type,
+    body_inference_in_progress, call_site_param_types, infer_afresh_over, isolated_body_memos,
+    try_infer_body_return_type, try_infer_function_body_return_type,
 };
 pub(crate) use template_binding::{
     TemplateCallee, bind_empty_variadic_templates, bind_template_args, instantiate_class,

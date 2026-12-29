@@ -178,7 +178,12 @@ pub(crate) struct FreshInference {
 
 impl FreshInference {
     pub(crate) fn start(kind: BoundedInference) -> Self {
+        let outer = INFERENCE_DEPTHS.with(std::cell::Cell::get);
         let mut fresh = InferenceDepths::default();
+        // Object calls are only followed outside of one another, which an
+        // inference starting afresh between two of them must not hide.
+        let object_calls = BoundedInference::ObjectCalls as usize;
+        fresh[object_calls] = outer[object_calls];
         fresh[kind as usize] = 1;
         Self {
             depths: INFERENCE_DEPTHS.with(|depths| depths.replace(fresh)),

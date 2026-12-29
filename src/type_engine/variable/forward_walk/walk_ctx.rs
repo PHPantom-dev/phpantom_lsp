@@ -57,6 +57,9 @@ pub(crate) struct WalkFlow {
     /// The methods called on objects other than `$this`, when this walk
     /// reads a body for them.
     pub(super) object_calls: Option<RefCell<Vec<StaticCallee>>>,
+    /// The values the property assignments this walk is for were last seen
+    /// to assign; see [`AssignedValues`].
+    pub(super) assigned_values: Option<AssignedValues>,
     /// The type of the receiver of the last link followed in each
     /// `->method()` chain, by where the chain starts, so that the next link
     /// is typed from it instead of from the start of the chain.
@@ -118,6 +121,43 @@ impl WalkFlow {
         let unsettled = self.unsettled_loop.get();
         self.unsettled_loop.set(outer || unsettled);
         unsettled
+    }
+}
+
+/// What a walk finds a chosen few property assignments to assign, so that
+/// one walk of a body answers for all of them.
+///
+/// Each is known by its value's node in the syntax tree being walked.  A
+/// loop body is walked until its types settle, so the last reading of a
+/// value is the one that counts.
+pub(crate) struct AssignedValues(RefCell<HashMap<*const (), Vec<ResolvedType>>>);
+
+impl AssignedValues {
+    pub(super) fn of<'e>(values: impl Iterator<Item = &'e Expression<'e>>) -> Self {
+        Self(RefCell::new(
+            values
+                .map(|value| (Self::node(value), Vec::new()))
+                .collect(),
+        ))
+    }
+
+    fn node(value: &Expression<'_>) -> *const () {
+        std::ptr::from_ref(value).cast()
+    }
+
+    /// Note that `value` was seen to be `types`, if it is one asked about.
+    pub(super) fn record(&self, value: &Expression<'_>, types: &[ResolvedType]) {
+        if let Some(seen) = self.0.borrow_mut().get_mut(&Self::node(value)) {
+            *seen = types.to_vec();
+        }
+    }
+
+    /// What `value` was last seen to be.
+    pub(super) fn take(&self, value: &Expression<'_>) -> Vec<ResolvedType> {
+        self.0
+            .borrow_mut()
+            .remove(&Self::node(value))
+            .unwrap_or_default()
     }
 }
 

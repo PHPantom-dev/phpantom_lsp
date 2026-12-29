@@ -1,0 +1,30 @@
+// test: an untyped property reads the class that reaches it through a chain of untyped properties
+// feature: completion
+// expect: send(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Kernel
+{
+    public $last;
+    public $fourth;
+    public $third;
+    public $second;
+    public $first;
+
+    public function last(): void { $this->last = $this->fourth; }
+    public function fourth(): void { $this->fourth = $this->third; }
+    public function third(): void { $this->third = $this->second; }
+    public function second(): void { $this->second = $this->first; }
+    public function first(): void { $this->first = new Mailer(); }
+
+    public function run(): void
+    {
+        $this->last-><>
+    }
+}

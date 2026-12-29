@@ -32,6 +32,9 @@ pub(crate) fn process_property_assignment(
         return;
     }
     let mut rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
+    if let Some(values) = &ctx.flow.assigned_values {
+        values.record(assignment.rhs, &rhs_types);
+    }
     adopt_declared_type_args(assignment.lhs, assignment.rhs, &mut rhs_types, scope, ctx);
     let native_bound = native_bound_of_value(assignment.rhs, &rhs_types, scope, ctx);
     record_property_write(assignment.lhs, rhs_types, scope, ctx);

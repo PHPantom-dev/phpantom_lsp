@@ -539,6 +539,13 @@ fn infer_function_body_return_type(
 /// They are activated at the chokepoints every request passes through so
 /// no feature pays for a cold cache the one next to it already warmed.
 pub(crate) struct TypeEngineCaches {
+    _body: BodyMemos,
+    _property_assignments: crate::type_engine::variable::forward_walk::PropertyAssignmentMemoGuard,
+}
+
+/// The memos of [`TypeEngineCaches`] whose answers are shaped by what the
+/// walks around them found a property to be assigned.
+pub(crate) struct BodyMemos {
     _callable_target: CallableTargetCacheGuard,
     _body_infer: BodyInferMemoGuard,
     _out_type: super::out_param::OutTypeMemoGuard,
@@ -547,7 +554,6 @@ pub(crate) struct TypeEngineCaches {
     _closure_return: crate::type_engine::variable::rhs_resolution::ClosureReturnMemoGuard,
     _closure_text: super::closure_returns::ClosureTextMemoGuard,
     _include: crate::type_engine::variable::forward_walk::IncludeMemoGuard,
-    _property_assignments: crate::type_engine::variable::forward_walk::PropertyAssignmentMemoGuard,
     _form_request_rules: crate::laravel::RulesMemoGuard,
 }
 
@@ -572,6 +578,12 @@ pub(crate) fn isolated_type_engine_caches() -> TypeEngineCaches {
     type_engine_caches(MemoScope::Isolated)
 }
 
+/// [`isolated_type_engine_caches`] for all but the memo of what properties
+/// are assigned, whose entries hold for everyone.
+pub(crate) fn isolated_body_memos() -> BodyMemos {
+    body_memos(MemoScope::Isolated)
+}
+
 /// Run `infer` as if nothing were being inferred around it: with memos,
 /// depth budgets and re-entry guards of its own.
 ///
@@ -582,6 +594,15 @@ pub(super) fn infer_afresh<T>(
     infer: impl FnOnce() -> T,
 ) -> T {
     let _caches = isolated_type_engine_caches();
+    infer_afresh_over(kind, infer)
+}
+
+/// [`infer_afresh`] over the memos already active, for an `infer` that
+/// isolates the ones it cannot share itself.
+pub(crate) fn infer_afresh_over<T>(
+    kind: crate::type_engine::BoundedInference,
+    infer: impl FnOnce() -> T,
+) -> T {
     let _depths = crate::type_engine::FreshInference::start(kind);
     let _in_progress = (
         crate::type_engine::SetAside::new(&BODY_INFER_VISITED),
@@ -596,6 +617,14 @@ pub(super) fn infer_afresh<T>(
 
 fn type_engine_caches(scope: MemoScope) -> TypeEngineCaches {
     TypeEngineCaches {
+        _body: body_memos(scope),
+        _property_assignments:
+            crate::type_engine::variable::forward_walk::with_property_assignment_memo(scope),
+    }
+}
+
+fn body_memos(scope: MemoScope) -> BodyMemos {
+    BodyMemos {
         _callable_target: with_callable_target_cache(scope),
         _body_infer: with_body_infer_memo(scope),
         _out_type: super::out_param::with_out_type_memo(scope),
@@ -606,8 +635,6 @@ fn type_engine_caches(scope: MemoScope) -> TypeEngineCaches {
         ),
         _closure_text: super::closure_returns::with_closure_text_memo(scope),
         _include: crate::type_engine::variable::forward_walk::with_include_memo(scope),
-        _property_assignments:
-            crate::type_engine::variable::forward_walk::with_property_assignment_memo(scope),
         _form_request_rules: crate::laravel::with_rules_memo(scope),
     }
 }
