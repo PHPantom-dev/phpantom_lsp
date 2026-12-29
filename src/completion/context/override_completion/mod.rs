@@ -32,9 +32,9 @@ mod position;
 
 pub(super) use position::is_function_or_const_name_position_at_offset;
 pub(crate) use position::{
-    class_body_partial_starts_with_dollar, enclosing_class_at_position,
-    extract_method_name_partial, indent_for_position, is_after_const_keyword,
-    is_after_function_keyword, is_class_body_member_start,
+    DeclaredModifiers, class_body_partial_starts_with_dollar, declared_modifiers,
+    enclosing_class_at_position, extract_method_name_partial, indent_for_position,
+    is_after_const_keyword, is_after_function_keyword, is_class_body_member_start,
     is_member_declaration_name_position_at_offset, is_property_declaration_name_position,
     line_start_position,
 };
@@ -59,8 +59,29 @@ pub(crate) fn collect_overridable_methods(
     partial: &str,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Vec<(MethodInfo, String, bool)> {
-    let mut collector = OverrideCollector::<MethodInfo>::new(class, partial, class_loader);
+    collect_methods(OverrideCollector::new(class, partial, class_loader), class)
+}
 
+/// Collect the methods matching `partial` that `class` inherits, nearest
+/// declaration first, including those [`collect_overridable_methods`] leaves
+/// out: magic, `final`, private and `@method` ones.
+///
+/// [`build_magic_method_completions`] needs them all, since an inherited
+/// declaration decides whether a magic method can be declared and how.
+pub(crate) fn collect_inherited_methods(
+    class: &ClassInfo,
+    partial: &str,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Vec<(MethodInfo, String, bool)> {
+    let mut collector = OverrideCollector::new(class, partial, class_loader);
+    collector.only_overridable = false;
+    collect_methods(collector, class)
+}
+
+fn collect_methods(
+    mut collector: OverrideCollector<'_, MethodInfo>,
+    class: &ClassInfo,
+) -> Vec<(MethodInfo, String, bool)> {
     collector.collect_from_parent_chain(class);
 
     for iface in &class.interfaces {
@@ -104,6 +125,10 @@ trait OverridableMember: Clone + Sized {
     /// own declaration.
     fn is_overridable(&self, from_own_trait: bool) -> bool;
 
+    /// Whether the member is declared `final`, which also rules out
+    /// redeclaring a further ancestor's member of the same name.
+    fn is_final(&self) -> bool;
+
     fn row(&self, declaring: &str, from_own_trait: bool) -> Self::Row;
 }
 
@@ -130,6 +155,10 @@ impl OverridableMember for MethodInfo {
             && (!self.is_final || from_own_trait)
     }
 
+    fn is_final(&self) -> bool {
+        self.is_final
+    }
+
     fn row(&self, declaring: &str, from_own_trait: bool) -> Self::Row {
         (self.clone(), declaring.to_string(), from_own_trait)
     }
@@ -151,6 +180,10 @@ impl OverridableMember for PropertyInfo {
         self.write_visibility() != Visibility::Private && !self.is_virtual
     }
 
+    fn is_final(&self) -> bool {
+        self.set_visibility == Some(Visibility::Private) && self.visibility != Visibility::Private
+    }
+
     fn row(&self, declaring: &str, from_own_trait: bool) -> Self::Row {
         (self.clone(), declaring.to_string(), from_own_trait)
     }
@@ -168,7 +201,11 @@ impl OverridableMember for ConstantInfo {
     }
 
     fn is_overridable(&self, _from_own_trait: bool) -> bool {
-        self.visibility != Visibility::Private && !self.is_enum_case
+        self.visibility != Visibility::Private && !self.is_enum_case && !self.is_final
+    }
+
+    fn is_final(&self) -> bool {
+        self.is_final
     }
 
     fn row(&self, declaring: &str, _from_own_trait: bool) -> Self::Row {
@@ -200,6 +237,8 @@ struct OverrideCollector<'a, M: OverridableMember> {
     /// the editing class uses directly.  Recorded on each row, since
     /// `#[\Override]` on such a member is a compile error.
     from_own_trait: bool,
+    /// Whether members the class cannot redeclare are left out.
+    only_overridable: bool,
 }
 
 impl<'a, M: OverridableMember> OverrideCollector<'a, M> {
@@ -217,6 +256,7 @@ impl<'a, M: OverridableMember> OverrideCollector<'a, M> {
             walk_traits: true,
             walk_interfaces: true,
             from_own_trait: false,
+            only_overridable: true,
         }
     }
 
@@ -266,7 +306,10 @@ impl<'a, M: OverridableMember> OverrideCollector<'a, M> {
     fn push_from_class(&mut self, class: &ClassInfo) {
         let declaring = class.fqn().to_string();
         for member in M::members(class) {
-            if !member.is_overridable(self.from_own_trait) {
+            if self.only_overridable && !member.is_overridable(self.from_own_trait) {
+                if member.is_final() {
+                    self.seen.insert(member.name().to_lowercase());
+                }
                 continue;
             }
             if !self.partial.is_empty()
@@ -422,6 +465,7 @@ pub(crate) fn build_override_completions(
     items
 }
 
+/// A magic method as PHP 8 declares it.
 struct MagicMethodStub {
     name: &'static str,
     params: &'static str,
@@ -534,28 +578,65 @@ const MAGIC_METHOD_STUBS: &[MagicMethodStub] = &[
     },
 ];
 
+impl MagicMethodStub {
+    /// The parameter list and return clause PHP `version` accepts.
+    ///
+    /// Before PHP 8.0 `mixed` names a class, and `__clone()` could not
+    /// declare a return type.
+    fn signature(&self, version: PhpVersion) -> (String, &'static str) {
+        if version >= PhpVersion::new(8, 0) {
+            return (self.params.to_string(), self.return_clause);
+        }
+        let return_clause = if self.return_clause == ": mixed" || self.name == "__clone" {
+            ""
+        } else {
+            self.return_clause
+        };
+        (self.params.replace("mixed ", ""), return_clause)
+    }
+
+    /// Whether PHP accepts the method after `modifiers`, the ones already
+    /// typed in front of `function`.
+    fn fits_modifiers(&self, modifiers: DeclaredModifiers) -> bool {
+        self.is_static == modifiers.is_static
+            && (!modifiers.is_non_public
+                || matches!(self.name, "__construct" | "__destruct" | "__clone"))
+    }
+}
+
 /// Build completion items for PHP's built-in magic methods matching `partial`.
 ///
-/// PHP's magic methods are declared against the language rather than inherited
-/// from an ancestor, so they come from a fixed list rather than
-/// `collect_overridable_methods`. Names the class already declares are skipped.
+/// They are declared against the language rather than inherited, so they come
+/// from a fixed list.  A method in `inherited` (see
+/// [`collect_inherited_methods`]) still decides the signature, because PHP
+/// rejects an override that narrows a parameter: `__get(string $name)` is a
+/// fatal error below a parent's `__get($key)`.
+///
+/// `modifiers` are the ones typed before `function`; they are ignored when
+/// the item inserts the whole declaration.
 pub(crate) fn build_magic_method_completions(
     class: &ClassInfo,
     partial: &str,
-    include_declaration: bool,
-    replace_range: Range,
+    inherited: &[(MethodInfo, String, bool)],
+    modifiers: DeclaredModifiers,
+    opts: &OverrideCompletionOpts<'_>,
 ) -> Vec<CompletionItem> {
-    if !partial.starts_with("__") {
+    // One underscore is enough: a client that asks at the first character
+    // typed filters that answer itself while the rest of the name follows.
+    if !partial.starts_with('_') {
         return Vec::new();
     }
+    let override_edit = override_attribute_edit(
+        opts.php_version,
+        METHOD_OVERRIDE_ATTR_MIN,
+        opts.line_start,
+        opts.indent,
+    );
+
     let mut items = Vec::new();
     for stub in MAGIC_METHOD_STUBS {
-        // `static` comes before `function`, so after `function` a static magic
-        // method cannot be completed into valid syntax.
-        if stub.is_static && !include_declaration {
-            continue;
-        }
         if !starts_with_ignore_ascii_case(stub.name, partial)
+            || (!opts.include_declaration && !stub.fits_modifiers(modifiers))
             || class
                 .methods
                 .iter()
@@ -563,30 +644,63 @@ pub(crate) fn build_magic_method_completions(
         {
             continue;
         }
-        // Escape `$` in parameter types so LSP snippet parsing does not eat them.
-        let params_escaped = stub.params.replace('$', "\\$");
-        let declaration = if include_declaration {
-            let static_kw = if stub.is_static { "static " } else { "" };
-            format!("public {static_kw}function ")
-        } else {
-            String::new()
+
+        let (mut params, mut return_clause) = {
+            let (params, return_clause) = stub.signature(opts.php_version);
+            (params, return_clause.to_string())
         };
+        let mut detail = "magic method".to_string();
+        let mut attribute = None;
+        if let Some((method, declaring, from_own_trait)) = inherited
+            .iter()
+            .find(|(m, ..)| m.name.eq_ignore_ascii_case(stub.name))
+        {
+            if method.is_final && !from_own_trait {
+                continue;
+            }
+            // A private method is not overridden, and a `@method` tag
+            // declares nothing.
+            if method.visibility != Visibility::Private && !method.is_virtual {
+                params = format_params(method, opts.use_map, opts.file_namespace);
+                // Without a native return type to match, the stub's own is
+                // a valid addition; a docblock's might not be.
+                if method.native_return_type.is_some() {
+                    return_clause = format_return_type(method, opts.use_map, opts.file_namespace);
+                }
+                let detail_kind = if *from_own_trait { "trait" } else { "override" };
+                detail = format!("{detail_kind} · {}", short_name(declaring));
+                // PHP does not count a constructor as overriding its parent's.
+                if !from_own_trait && stub.name != "__construct" {
+                    attribute = override_edit.clone();
+                }
+            }
+        }
+
+        let declaration = match (opts.include_declaration, stub.is_static) {
+            (false, _) => "",
+            (true, false) => "public function ",
+            (true, true) => "public static function ",
+        };
+        // Escape `$` so LSP snippet parsing does not read it as a variable.
         let insert_text = format!(
-            "{declaration}{}({params_escaped}){}\n{{\n    $0\n}}",
-            stub.name, stub.return_clause
+            "{declaration}{}({}){}\n{{\n    $0\n}}",
+            stub.name,
+            params.replace('$', "\\$"),
+            return_clause
         );
         items.push(CompletionItem {
-            label: format!("{}({}){}", stub.name, stub.params, stub.return_clause),
+            label: format!("{}({params}){return_clause}", stub.name),
             kind: Some(CompletionItemKind::Method),
-            detail: Some("magic method".to_string()),
+            detail: Some(detail),
             filter_text: Some(stub.name.to_string()),
             sort_text: Some(format!("1_{}", stub.name.to_ascii_lowercase())),
             insert_text: Some(insert_text.clone()),
             insert_text_format: Some(InsertTextFormat::Snippet),
             text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
-                range: replace_range,
+                range: opts.replace_range,
                 new_text: insert_text,
             })),
+            additional_text_edits: attribute.map(|e| vec![e]),
             ..CompletionItem::default()
         });
     }

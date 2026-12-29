@@ -411,6 +411,7 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing)                                            | Low        | Medium      |
 | F71 | [Hover on a parameter at its declaration](todo/lsp-features.md#f71-hover-on-a-parameter-at-its-declaration)                                                                  | Low        | Low         |
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes)                                                     | Low        | Low         |
+| C16 | [Magic method stubs in enums and interfaces](todo/completion.md#c16-magic-method-stubs-in-enums-and-interfaces)                                                              | Low        | Low         |
 | F97 | [Inlay hints show no type after a variable's assignment](todo/lsp-features.md#f97-inlay-hints-show-no-type-after-a-variables-assignment)                                     | Medium     | Low-Medium  |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read)                                                           | Low        | Low-Medium  |
 | S4  | Named argument awareness in active parameter                                                                                                                                 | Low        | Medium      |

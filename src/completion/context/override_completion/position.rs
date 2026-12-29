@@ -50,6 +50,37 @@ pub(crate) fn is_after_function_keyword(content: &str, position: Position) -> bo
     after_keyword(content, position, "function")
 }
 
+/// The modifiers typed before the `function` keyword of a method declaration
+/// that restrict which magic methods can follow it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DeclaredModifiers {
+    pub is_static: bool,
+    /// `protected` or `private`.
+    pub is_non_public: bool,
+}
+
+/// Read the modifiers of the method whose name is being typed at the cursor.
+pub(crate) fn declared_modifiers(content: &str, position: Position) -> DeclaredModifiers {
+    let bytes = content.as_bytes();
+    let cursor = (position_to_offset(content, position) as usize).min(bytes.len());
+    let mut modifiers = DeclaredModifiers::default();
+    // The name itself, then `function`, then the modifiers.
+    let mut start = scan_ident_backward(bytes, cursor);
+    loop {
+        let mut end = start;
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        start = scan_ident_backward(bytes, end);
+        match bytes[start..end].to_ascii_lowercase().as_slice() {
+            b"function" | b"public" | b"final" | b"abstract" => {}
+            b"static" => modifiers.is_static = true,
+            b"protected" | b"private" => modifiers.is_non_public = true,
+            _ => return modifiers,
+        }
+    }
+}
+
 /// Whether the cursor is after the `const` keyword (class constant name).
 pub(crate) fn is_after_const_keyword(content: &str, position: Position) -> bool {
     let bytes = content.as_bytes();

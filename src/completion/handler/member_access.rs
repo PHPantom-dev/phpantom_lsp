@@ -318,11 +318,11 @@ impl Backend {
         use crate::completion::context::override_completion::{
             OverrideCompletionOpts, build_constant_override_completions,
             build_magic_method_completions, build_override_completions,
-            build_property_override_completions, collect_overridable_constants,
-            collect_overridable_methods, collect_overridable_properties,
-            enclosing_class_at_position, extract_method_name_partial, indent_for_position,
-            is_after_const_keyword, is_after_function_keyword,
-            is_property_declaration_name_position, line_start_position,
+            build_property_override_completions, collect_inherited_methods,
+            collect_overridable_constants, collect_overridable_methods,
+            collect_overridable_properties, declared_modifiers, enclosing_class_at_position,
+            extract_method_name_partial, indent_for_position, is_after_const_keyword,
+            is_after_function_keyword, is_property_declaration_name_position, line_start_position,
         };
 
         let class = enclosing_class_at_position(&ctx.classes, content, position)?;
@@ -347,15 +347,19 @@ impl Backend {
         };
 
         if is_after_function_keyword(content, position) {
-            let mut items = build_magic_method_completions(class, &partial, false, range);
-            if class.parent_class.is_some()
-                || !class.interfaces.is_empty()
-                || !class.used_traits.is_empty()
-            {
-                let class_loader = self.resolved_class_loader(ctx);
-                let methods = collect_overridable_methods(class, &partial, &class_loader);
-                items.extend(build_override_completions(&methods, &opts));
+            let class_loader = self.resolved_class_loader(ctx);
+            let mut items = Vec::new();
+            if partial.starts_with('_') {
+                items = build_magic_method_completions(
+                    class,
+                    &partial,
+                    &collect_inherited_methods(class, &partial, &class_loader),
+                    declared_modifiers(content, position),
+                    &opts,
+                );
             }
+            let methods = collect_overridable_methods(class, &partial, &class_loader);
+            items.extend(build_override_completions(&methods, &opts));
             return if items.is_empty() { None } else { Some(items) };
         }
 
@@ -407,10 +411,10 @@ impl Backend {
         ctx: &FileContext,
     ) -> Option<Vec<CompletionItem>> {
         use crate::completion::context::override_completion::{
-            OverrideCompletionOpts, build_constant_override_completions,
+            DeclaredModifiers, OverrideCompletionOpts, build_constant_override_completions,
             build_magic_method_completions, build_override_completions,
             build_property_override_completions, class_body_partial_starts_with_dollar,
-            collect_overridable_constants, collect_overridable_methods,
+            collect_inherited_methods, collect_overridable_constants, collect_overridable_methods,
             collect_overridable_properties, extract_method_name_partial, indent_for_position,
             is_class_body_member_start, line_start_position,
         };
@@ -471,19 +475,9 @@ impl Backend {
             )
         };
 
-        if !dollar_prefixed && matches!(class.kind, ClassLikeKind::Class | ClassLikeKind::Trait) {
-            items.extend(build_magic_method_completions(class, &partial, true, range));
-        }
-
         // Interfaces redeclaring inherited members is unusual — offer
         // keywords only there.
         if matches!(class.kind, ClassLikeKind::Interface) {
-            return Some(items);
-        }
-        if class.parent_class.is_none()
-            && class.interfaces.is_empty()
-            && class.used_traits.is_empty()
-        {
             return Some(items);
         }
 
@@ -500,6 +494,25 @@ impl Backend {
             line_start: line_start_position(content, position),
             include_declaration: true,
         };
+
+        if partial.starts_with('_')
+            && !dollar_prefixed
+            && matches!(class.kind, ClassLikeKind::Class | ClassLikeKind::Trait)
+        {
+            items.extend(build_magic_method_completions(
+                class,
+                &partial,
+                &collect_inherited_methods(class, &partial, &class_loader),
+                DeclaredModifiers::default(),
+                &opts,
+            ));
+        }
+        if class.parent_class.is_none()
+            && class.interfaces.is_empty()
+            && class.used_traits.is_empty()
+        {
+            return Some(items);
+        }
 
         if !dollar_prefixed {
             let methods = collect_overridable_methods(class, &partial, &class_loader);

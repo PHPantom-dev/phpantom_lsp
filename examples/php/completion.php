@@ -4998,13 +4998,16 @@ class MagicMethodCompletionDemo
 {
     public function __get(string $name): mixed { return $name; }
 
-    // Try: type `__` on a line below and trigger completion — __construct,
-    // __toString, __invoke and the other magic methods are offered as stubs,
-    // while __get (already declared above) is left out.
+    // Try: type `__` on the line below. __construct, __toString, __invoke and
+    // the other magic methods are offered as stubs, while __get (already
+    // declared above) is left out.
 
-    // Try: type `__set_` on a line below — only __set_state remains, inserted
-    // as `public static function __set_state(array $properties): object`
-    // without `#[\Override]`.
+    // Try: type `__set_` on the line below. Only __set_state remains, inserted
+    // as `public static function __set_state(array $properties): object`.
+
+    // Try: type `public static function __` on the line below. Only the two
+    // static magic methods, __callStatic and __set_state, are offered.
+
 }
 
 
