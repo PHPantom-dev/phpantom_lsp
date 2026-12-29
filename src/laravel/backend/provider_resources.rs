@@ -5,6 +5,8 @@
 use crate::Backend;
 use crate::class_lookup::Fqn;
 
+use super::modules::is_provider_name;
+
 impl Backend {
     pub(crate) fn build_provider_resources(&self, providers: &super::LaravelProviders) {
         let mut scans = crate::laravel::virtual_members::ProviderScans::default();
@@ -277,8 +279,13 @@ impl Backend {
         let Some((fqn, origin)) = known else {
             // A registered provider whose class could not be resolved when the
             // full scan ran, because the file is written after the list that
-            // names it.  It joins the table the moment it parses.
+            // names it, or one just added to a module.  It joins the table the
+            // moment it parses.
             if self.declares_registered_provider(uri) {
+                // The other scans that follow a provider's imports or its
+                // settings have not seen it either.
+                self.build_laravel_macro_index(providers.get());
+                self.build_laravel_date_class(providers.get());
                 self.build_provider_resources(providers.get());
             }
             return;
@@ -316,7 +323,8 @@ impl Backend {
     /// rebuild would still not reach (its name indexed against another file)
     /// cannot make every keystroke rebuild the whole table.
     fn declares_registered_provider(&self, uri: &str) -> bool {
-        let candidates: Vec<String> = {
+        // Each with whether the full scan saw it registered.
+        let candidates: Vec<(String, bool)> = {
             let scans = self.laravel.provider_scans.read();
             let classes = self.symbols.uri_classes_index.read();
             let Some(classes) = classes.get(uri) else {
@@ -325,13 +333,16 @@ impl Backend {
             classes
                 .iter()
                 .map(|class| class.fqn())
-                .filter(|fqn| scans.is_registered(fqn))
-                .map(|fqn| fqn.to_string())
+                .filter_map(|fqn| {
+                    let registered = scans.is_registered(&fqn);
+                    (registered || is_provider_name(&fqn)).then(|| (fqn.to_string(), registered))
+                })
                 .collect()
         };
-        candidates
-            .iter()
-            .any(|fqn| self.resolve_class_uri(fqn).as_deref() == Some(uri))
+        candidates.iter().any(|(fqn, registered)| {
+            (*registered || self.is_laravel_module_provider(uri, fqn))
+                && self.resolve_class_uri(fqn).as_deref() == Some(uri)
+        })
     }
 
     /// The provider classes `fqn` extends, nearest first.
@@ -357,8 +368,8 @@ impl Backend {
         ancestors
     }
 
-    /// The constants and static-property defaults a provider's own source
-    /// folds `self::` and `static::` against.
+    /// The constants and property defaults a provider's own source folds
+    /// `self::`, `static::` and `$this->` against.
     ///
     /// Merged over the parent chain, because a package commonly declares the
     /// container key on a base provider (`public static $abstract = 'sentry';`)

@@ -10,7 +10,7 @@ use mago_names::resolver::NameResolver;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
-use super::super::const_eval::{ClassContext, Scope};
+use super::super::const_eval::{ClassContext, Scope, const_string};
 use super::bindings::{record_container_call, scan_property_bindings};
 use super::package_tools::record_package_call;
 use super::views::{
@@ -21,16 +21,15 @@ use super::{PathContext, ProviderIdentity, ProviderResource, ProviderResources, 
 use crate::expr_walker::walk_program_expressions;
 use crate::laravel::symbol_map::extraction::{config_keys_written_by, matches_laravel_facade};
 use crate::names::OwnedResolvedNames;
-use crate::parser::extract_string_literal;
 
 /// The provider file a scan is reading, and what its registrations are read
 /// against.
 pub(super) struct ProviderFile<'a, 'arena> {
     pub(super) content: &'a str,
     pub(super) path: &'a Path,
-    /// The provider class's own constants and static property defaults,
-    /// merged over its parent chain, which a key written as
-    /// `static::$abstract` folds through.
+    /// The provider class's own constants and property defaults, merged
+    /// over its parent chain, which a key written as `static::$abstract`
+    /// or `$this->name` folds through.
     pub(super) scope: &'a Scope,
     /// The file's resolved names.  Container bindings name their concrete
     /// by short name (`new HubAdapter()` under a `use` statement), and this
@@ -44,25 +43,26 @@ pub(super) struct ProviderFile<'a, 'arena> {
 
 /// Scan a service provider for the resources it registers.
 ///
-/// `class_context` carries the provider class's own constants and static
-/// property defaults, merged over its parent chain, so a binding key written
-/// as `static::$abstract` folds to the string it holds.  `provider` records
+/// `class_context` carries the provider class's own constants and property
+/// defaults, merged over its parent chain, so a binding key written as
+/// `static::$abstract` folds to the string it holds.  `provider` records
 /// which provider this is, so a key two providers bind ends up with the class
 /// the container would hold.
 pub(crate) fn extract_provider_resources(
     content: &str,
     file_path: &Path,
     workspace_root: &Path,
-    class_context: ClassContext,
+    mut class_context: ClassContext,
     provider: Arc<ProviderIdentity>,
 ) -> ProviderResources {
     let mut resources = ProviderResources::default();
-    let scope = Scope::for_class(class_context);
     let mut registers_routes_inline = false;
 
     let arena = LocalArena::new();
     let file_id = FileId::new(b"input.php");
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
+    class_context.forget_assigned_properties(program);
+    let scope = Scope::for_class(class_context);
     let resolved = OwnedResolvedNames::from_resolved(&NameResolver::new(&arena).resolve(program));
     let file = ProviderFile {
         content,
@@ -188,25 +188,20 @@ fn record_resource_loader(
             None | Some(Expression::Literal(Literal::Null(_)))
                 if method == b"loadtranslationsfrom" =>
             {
-                Some("")
+                Some(String::new())
             }
-            Some(arg) => extract_string_literal(arg, content).map(|(namespace, _, _)| namespace),
+            Some(arg) => resource_namespace(file, arg),
             None => None,
         };
         let path = args
             .first()
             .and_then(|arg| resolve_path_arg(arg.value(), content, &file.paths));
         match (namespace, path) {
-            (Some(namespace), Some(path)) => target.push(ProviderResource {
-                path,
-                namespace: namespace.to_string(),
-            }),
+            (Some(namespace), Some(path)) => target.push(ProviderResource { path, namespace }),
             // The diagnostic that judges config keys needs to know that a
             // namespace exists even when its file cannot be enumerated.
             (Some(namespace), None) if method == b"mergeconfigfrom" && !args.is_empty() => {
-                resources
-                    .unread_config_namespaces
-                    .push(namespace.to_string());
+                resources.unread_config_namespaces.push(namespace);
             }
             (None, _)
                 if method == b"mergeconfigfrom"
@@ -221,9 +216,9 @@ fn record_resource_loader(
     } else if method == b"loadviewsfrom" {
         if args.len() >= 2
             && let Some(path) = resolve_path_arg(args[0].value(), content, &file.paths)
-            && let Some((ns, _, _)) = extract_string_literal(args[1].value(), content)
+            && let Some(namespace) = resource_namespace(file, args[1].value())
         {
-            push_view_dir_registration(resources, path, ns.to_string(), file.paths.workspace_root);
+            push_view_dir_registration(resources, path, namespace, file.paths.workspace_root);
         }
     } else if method == b"loadjsontranslationsfrom" && !args.is_empty() {
         if let Some(path) = resolve_path_arg(args[0].value(), content, &file.paths) {
@@ -238,6 +233,12 @@ fn record_resource_loader(
     {
         resources.route_files.push(path);
     }
+}
+
+/// The namespace a loader registers its resource under, written out or kept
+/// in one of the provider's constants or properties.
+fn resource_namespace(file: &ProviderFile<'_, '_>, arg: &Expression<'_>) -> Option<String> {
+    const_string(arg, file.content, file.scope).filter(|namespace| !namespace.is_empty())
 }
 
 fn is_this_expr(expr: &Expression<'_>) -> bool {

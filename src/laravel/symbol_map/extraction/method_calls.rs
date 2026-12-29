@@ -37,7 +37,8 @@ pub(crate) trait MethodReceiver {
     fn is_route_name_helper(&self) -> bool;
     /// A bare `view()` call: the view factory.
     fn is_view_factory(&self) -> bool;
-    /// A `config()` call: the config repository.
+    /// The config repository: a `config()` call, or the container's `config`
+    /// entry (`$this->app['config']`).
     fn is_config_repository(&self) -> bool;
     /// The service container: `app()`, `$app`, or `$this->app`.
     fn is_container(&self) -> bool;
@@ -91,7 +92,7 @@ impl MethodReceiver for AstReceiver<'_> {
     }
 
     fn is_config_repository(&self) -> bool {
-        is_config_helper_call(self.object)
+        is_config_repository_expr(self.object)
     }
 
     fn is_container(&self) -> bool {

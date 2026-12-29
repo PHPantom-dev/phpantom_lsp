@@ -587,6 +587,17 @@ paths = ["database/schema", "extra/schema.sql"]
 }
 
 #[test]
+fn parses_laravel_module_paths() {
+    assert!(Config::default().laravel.modules.paths.is_empty());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(CONFIG_FILE_NAME);
+    std::fs::write(&path, "[laravel.modules]\npaths = [\"modules/*\"]\n").unwrap();
+    let config = load_config(dir.path()).unwrap();
+    assert_eq!(config.laravel.modules.paths, ["modules/*"]);
+}
+
+#[test]
 fn ide_helper_notice_defaults_on_and_can_be_turned_off() {
     assert!(Config::default().laravel.ide_helper_notice());
 

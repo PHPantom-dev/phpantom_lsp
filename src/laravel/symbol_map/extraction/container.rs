@@ -30,6 +30,42 @@ pub(crate) fn is_laravel_container_expr(object: &Expression<'_>) -> bool {
     }
 }
 
+/// The key `expr` takes an entry out of the container by:
+/// `app('config')`, `resolve('config')`, `$app->make('config')`, or
+/// `$this->app['config']`.
+pub(crate) fn container_entry_key<'e, 'arena>(
+    expr: &'e Expression<'arena>,
+) -> Option<&'e Expression<'arena>> {
+    let arguments = match expr {
+        Expression::ArrayAccess(access) => {
+            return is_laravel_container_expr(access.array).then_some(access.index);
+        }
+        Expression::Call(Call::Function(call)) => {
+            let Expression::Identifier(function) = call.function else {
+                return None;
+            };
+            let name = strip_fqn_prefix(bytes_to_str(function.value()));
+            if !name.eq_ignore_ascii_case("app") && !name.eq_ignore_ascii_case("resolve") {
+                return None;
+            }
+            &call.argument_list.arguments
+        }
+        Expression::Call(Call::Method(call)) => {
+            let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+                return None;
+            };
+            let makes = method.value.eq_ignore_ascii_case(b"make")
+                || method.value.eq_ignore_ascii_case(b"makeWith");
+            if !makes || !is_laravel_container_expr(call.object) {
+                return None;
+            }
+            &call.argument_list.arguments
+        }
+        _ => return None,
+    };
+    arguments.first().map(|argument| argument.value())
+}
+
 /// Where a container method names its binding key, and whether the call
 /// *registers* the key rather than asking for it.
 ///

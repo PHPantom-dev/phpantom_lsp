@@ -25,6 +25,9 @@ pub(crate) struct LaravelWatchedChanges {
     /// middleware, morph map, storage drivers, provider resources) read,
     /// under the URI each is tracked by.
     registry_files: Vec<String>,
+    /// Whether a file named like a service provider, which no registry
+    /// reads, was created or changed in one of the project's modules.
+    module_provider_touched: bool,
 }
 
 impl LaravelWatchedChanges {
@@ -33,6 +36,7 @@ impl LaravelWatchedChanges {
             && !self.schema_full_rebuild
             && self.migration_changes.is_empty()
             && self.registry_files.is_empty()
+            && !self.module_provider_touched
     }
 
     /// Rebuild the whole schema index, as for a change to the settings the
@@ -157,8 +161,8 @@ impl Backend {
     /// and only an edit or a parse refreshes them, so a file changed
     /// outside the editor (a `git pull`) would otherwise keep feeding them
     /// its old registrations until a restart.  Only a file they already
-    /// track is followed, so the whole-workspace report of a refocus reads
-    /// nothing else.
+    /// track is followed, or a provider new to a module, so the
+    /// whole-workspace report of a refocus reads nothing else.
     pub(crate) fn note_watched_laravel_registry_file(
         &self,
         uri: &str,
@@ -171,6 +175,8 @@ impl Backend {
             .find(|spelling| self.laravel_registry_tracks(spelling));
         if let Some(tracked) = tracked {
             batch.registry_files.push(tracked.to_string());
+        } else if self.is_laravel_module_provider_file(path) {
+            batch.module_provider_touched = true;
         }
     }
 
@@ -201,6 +207,9 @@ impl Backend {
     /// Bring the Laravel registries up to date with the files a watched
     /// batch changed on disk, as an edit to each would.
     pub(crate) fn apply_watched_laravel_registry_changes(&self, changes: &LaravelWatchedChanges) {
+        if changes.module_provider_touched && self.has_unread_laravel_module_provider() {
+            self.rebuild_laravel_providers();
+        }
         for uri in &changes.registry_files {
             // Gone again since the event: the deletion event that follows
             // drops what it contributed.

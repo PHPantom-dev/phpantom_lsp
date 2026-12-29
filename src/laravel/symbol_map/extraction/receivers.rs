@@ -28,7 +28,7 @@ pub(crate) fn matches_laravel_facade(class_name: &str, short: &str) -> bool {
 /// Whether `object` is a bare `name()` (or `\name()`) helper call: the
 /// argument-less spelling, which hands back the service the helper wraps
 /// rather than a result built from what it was passed.
-pub(super) fn is_bare_helper_call(object: &Expression<'_>, name: &str) -> bool {
+pub(crate) fn is_bare_helper_call(object: &Expression<'_>, name: &str) -> bool {
     let Expression::Call(Call::Function(func_call)) = object else {
         return false;
     };

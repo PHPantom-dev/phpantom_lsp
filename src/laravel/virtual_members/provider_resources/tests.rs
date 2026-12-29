@@ -324,6 +324,56 @@ fn config_registrations_that_cannot_be_read_are_recorded() {
     assert!(!null.open_config_namespace);
 }
 
+/// A provider that keeps its namespace in a property registers under what
+/// the property is declared with, unless something assigns to it: then the
+/// value depends on which code has run.
+#[test]
+fn a_namespace_held_by_a_property_folds_until_it_is_reassigned() {
+    let scan = |statement: &str| {
+        let mut class = crate::test_fixtures::make_class("ShopServiceProvider");
+        let mut name = crate::test_fixtures::make_property("nameLower", Some("string"));
+        name.source = Some(crate::types::PropertySource::DeclaredDefault {
+            value: "'shop'".into(),
+        });
+        class.properties = vec![Arc::new(name)].into();
+        let content = format!(
+            "<?php\nclass ShopServiceProvider {{\n    public function register(): void {{\n        {statement}\n        $this->mergeConfigFrom(__DIR__.'/config.php', $this->nameLower);\n        $this->mergeConfigFrom(__DIR__.'/tax.php', $this->nameLower.'.tax');\n        $this->loadViewsFrom(__DIR__.'/views', $this->nameLower);\n        $this->loadTranslationsFrom(__DIR__.'/lang', $this->nameLower);\n    }}\n}}\n"
+        );
+        extract_provider_resources(
+            &content,
+            Path::new("/ws/modules/Shop/ShopServiceProvider.php"),
+            Path::new("/ws"),
+            ClassContext::from_class(&class),
+            Default::default(),
+        )
+    };
+    let namespaces = |registered: &[ProviderResource]| -> Vec<String> {
+        registered
+            .iter()
+            .map(|resource| resource.namespace.clone())
+            .collect()
+    };
+
+    let declared = scan("$other->nameLower = 'blog';");
+    assert_eq!(namespaces(&declared.config_files), ["shop", "shop.tax"]);
+    assert_eq!(namespaces(&declared.view_dirs), ["shop"]);
+    assert_eq!(namespaces(&declared.trans_dirs), ["shop"]);
+    assert!(!declared.open_config_namespace);
+
+    for assignment in [
+        "$this->nameLower = strrev('pohs');",
+        "[$other, $this->nameLower] = $this->names();",
+        "['name' => [$this->nameLower]] = $this->names();",
+        "list(, $this->nameLower) = $this->names();",
+    ] {
+        let reassigned = scan(assignment);
+        assert!(reassigned.config_files.is_empty(), "for `{assignment}`");
+        assert!(reassigned.view_dirs.is_empty(), "for `{assignment}`");
+        assert!(reassigned.trans_dirs.is_empty(), "for `{assignment}`");
+        assert!(reassigned.open_config_namespace, "for `{assignment}`");
+    }
+}
+
 /// `hasConfigFile()` takes one name or an array of them; one computed at
 /// runtime leaves the configuration open.
 #[test]

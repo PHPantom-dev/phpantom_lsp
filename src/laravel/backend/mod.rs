@@ -17,6 +17,7 @@ mod events;
 mod gates;
 mod macros;
 mod middleware;
+mod modules;
 mod morph_map;
 mod pivots;
 mod provider_resources;
@@ -109,8 +110,9 @@ impl Backend {
     /// resource, or a binding: those installed vendor packages auto-discover
     /// (via `extra.laravel.providers` in each vendor's `installed.json`),
     /// those the app lists in `bootstrap/providers.php` / `config/app.php`,
-    /// and, for a package that is the project, its own
-    /// `extra.laravel.providers` and the ones its `testbench.yaml` lists.
+    /// for a package that is the project, its own `extra.laravel.providers`
+    /// and the ones its `testbench.yaml` lists, and those of the modules
+    /// `[laravel.modules]` names.
     ///
     /// A provider reached both ways keeps the origin it was first found under:
     /// the container registers it once, at the first point it is named.
@@ -178,6 +180,10 @@ impl Backend {
             for fqn in crate::laravel::virtual_members::parse_testbench_providers(&content) {
                 push(&mut providers, fqn, ProviderOrigin::Application);
             }
+        }
+
+        for fqn in self.laravel_module_providers() {
+            push(&mut providers, fqn, ProviderOrigin::Application);
         }
 
         LaravelProviders { providers }

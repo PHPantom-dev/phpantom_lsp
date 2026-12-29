@@ -164,6 +164,15 @@ fn later_arguments_complete_what_their_position_names() {
         ),
         ("Gate::any(['update', 'emails.", StringKeyKind::GateAbility),
         ("config()->get('emails.", StringKeyKind::Config),
+        ("$this->app['config']->get('emails.", StringKeyKind::Config),
+        ("$app[\"config\"]->set('emails.", StringKeyKind::Config),
+        ("app()['config']->get('emails.", StringKeyKind::Config),
+        ("app('config')->get('emails.", StringKeyKind::Config),
+        ("\\resolve( 'config' )->get('emails.", StringKeyKind::Config),
+        (
+            "$this->app->make('config')->get('emails.",
+            StringKeyKind::Config,
+        ),
     ] {
         let content = format!("<?php\n{call}");
         let ctx =
@@ -176,6 +185,10 @@ fn later_arguments_complete_what_their_position_names() {
         "Route::view('emails.",
         "$this->authorize($user, 'emails.",
         "Config::getMany(['app.name' => 'emails.",
+        "$app['cache']->get('emails.",
+        "$other['config']->get('emails.",
+        "$this->resolve('config')->get('emails.",
+        "$factory->make('config')->get('emails.",
     ] {
         assert!(
             detect_at_end(&format!("<?php\n{call}"), "emails.").is_none(),

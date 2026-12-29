@@ -34,7 +34,9 @@ pub use diagnostics::{DiagnosticsConfig, IgnoreRule};
 pub(crate) use indexing::resolve_include_paths;
 pub use indexing::{ClientIndexingOptions, IndexingConfig, IndexingStrategy};
 pub use inlay_hints::{ClientInlayHintOptions, InlayHintKinds, InlayHintsConfig};
-pub use laravel::{LaravelConfig, LaravelMigrationsConfig, LaravelSchemaConfig};
+pub use laravel::{
+    LaravelConfig, LaravelMigrationsConfig, LaravelModulesConfig, LaravelSchemaConfig,
+};
 pub use stubs::{ClientStubOptions, StubsConfig};
 pub use tools::{FormattingConfig, MagoConfig, PhpStanConfig, PhpcsConfig, PhpmdConfig};
 pub use trust::TrustConfig;
