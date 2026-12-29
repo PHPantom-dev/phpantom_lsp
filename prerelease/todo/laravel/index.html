@@ -1371,10 +1371,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" class="md-nav__link">
+  <a href="#l94-module-layouts-are-not-detected-nor-read-beyond-their-providers" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        L94. Module directories are not read for config, providers and Livewire namespaces
+        L94. Module layouts are not detected, nor read beyond their providers
       </span>
     </span>
   </a>
@@ -2271,10 +2271,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" class="md-nav__link">
+  <a href="#l94-module-layouts-are-not-detected-nor-read-beyond-their-providers" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        L94. Module directories are not read for config, providers and Livewire namespaces
+        L94. Module layouts are not detected, nor read beyond their providers
       </span>
     </span>
   </a>
@@ -3259,32 +3259,26 @@ receiver class in <code>ReceiverClass::targets()</code>
 <p>Larastan types each of these as <code>view-string</code> since <code>3b73cd5a</code>, whose
 <code>tests/Integration/data/view-string-signatures.php</code> lists them.</p>
 <hr />
-<h4 id="l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces">L94. Module directories are not read for config, providers and Livewire namespaces<a class="headerlink" href="#l94-module-directories-are-not-read-for-config-providers-and-livewire-namespaces" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>Modular monoliths (<code>nwidart/laravel-modules</code>, or hand-rolled
-<code>app/Modules/*</code> layouts) keep a service provider, a <code>config/</code> folder,
-views and Livewire components per module, and register the providers at
-run time: nwidart lists them in each module's <code>module.json</code>, other setups
-in a per-module <code>composer.json</code> merged by <code>composer-merge-plugin</code>.
-PHPantom reads the providers <code>bootstrap/providers.php</code> and
-<code>config/app.php</code> list, the root package's own <code>extra.laravel.providers</code>
-(<code>e1ba6655b</code>) and those vendor packages auto-discover. A module's provider
-is none of these, so its <code>mergeConfigFrom()</code>, <code>loadViewsFrom()</code>,
-<code>loadTranslationsFrom()</code>, Blade component namespaces and
-<code>Livewire::component()</code> registrations are never scanned: every
-<code>config('module.key')</code>, <code>view('module::page')</code> and component from a
-module is unknown. <code>Livewire::addNamespace()</code> is not read even from a
-listed provider.</p>
+<h4 id="l94-module-layouts-are-not-detected-nor-read-beyond-their-providers">L94. Module layouts are not detected, nor read beyond their providers<a class="headerlink" href="#l94-module-layouts-are-not-detected-nor-read-beyond-their-providers" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<p><code>[laravel.modules] paths</code> names the module directories of a modular
+monolith, and the <code>*ServiceProvider</code> classes inside them join the provider
+scan. What a module says elsewhere is not read:</p>
+<ul>
+<li><code>nwidart/laravel-modules</code> keeps its modules in <code>Modules/*</code> and lists each
+  one's providers in <code>module.json</code>. The setting could default to that
+  directory when the package is installed.</li>
+<li><code>module_path('Shop', 'resources/views')</code>, the path helper its generated
+  providers register their resources with, is not folded, so those views
+  and translations stay unknown.</li>
+<li>A module's <code>config/*.php</code> counts only when its provider merges it by a
+  path the scan can read. The generated provider merges every file in the
+  folder in a loop.</li>
+<li><code>Livewire::addNamespace()</code> is not read, from a module's provider or a
+  listed one.</li>
+</ul>
 <p>Booting the app or reading the module activator's state is out (see
-the philosophy above). A <code>[laravel.modules]</code> <code>paths</code> setting in
-<code>.phpantom.toml</code> (globs naming module directories, like
-<code>[laravel.migrations]</code>) could feed each directory's providers (from
-<code>module.json</code>, its <code>composer.json</code> <code>extra.laravel.providers</code>, or
-<code>*ServiceProvider.php</code> files) into the provider scan, and its
-<code>config/*.php</code> into the config reader for a module whose provider does
-not merge it. (Module migrations are already found: the migration walk
-takes every <code>database/migrations</code> folder in the workspace.) nwidart's default <code>Modules/*</code> could be the fallback when the
-package is installed. zed-laravel added the same as an opt-in setting in
+the philosophy above). zed-laravel added the same as an opt-in setting in
 <code>e8b3c818</code>, with precedence and containment fixes in <code>4c831276</code>.</p>
 <h4 id="l95-string-action-forms-the-route-index-does-not-yet-read">L95. String action forms the route index does not yet read<a class="headerlink" href="#l95-string-action-forms-the-route-index-does-not-yet-read" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
