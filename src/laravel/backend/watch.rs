@@ -25,8 +25,9 @@ pub(crate) struct LaravelWatchedChanges {
     /// middleware, morph map, storage drivers, provider resources) read,
     /// under the URI each is tracked by.
     registry_files: Vec<String>,
-    /// Whether a service provider appeared in one of the project's modules.
-    module_provider_added: bool,
+    /// Whether a file named like a service provider, which no registry
+    /// reads, was created or changed in one of the project's modules.
+    module_provider_touched: bool,
 }
 
 impl LaravelWatchedChanges {
@@ -35,7 +36,7 @@ impl LaravelWatchedChanges {
             && !self.schema_full_rebuild
             && self.migration_changes.is_empty()
             && self.registry_files.is_empty()
-            && !self.module_provider_added
+            && !self.module_provider_touched
     }
 
     /// Rebuild the whole schema index, as for a change to the settings the
@@ -175,7 +176,7 @@ impl Backend {
         if let Some(tracked) = tracked {
             batch.registry_files.push(tracked.to_string());
         } else if self.is_laravel_module_provider_file(path) {
-            batch.module_provider_added = true;
+            batch.module_provider_touched = true;
         }
     }
 
@@ -206,7 +207,7 @@ impl Backend {
     /// Bring the Laravel registries up to date with the files a watched
     /// batch changed on disk, as an edit to each would.
     pub(crate) fn apply_watched_laravel_registry_changes(&self, changes: &LaravelWatchedChanges) {
-        if changes.module_provider_added {
+        if changes.module_provider_touched && self.has_unread_laravel_module_provider() {
             self.rebuild_laravel_providers();
         }
         for uri in &changes.registry_files {

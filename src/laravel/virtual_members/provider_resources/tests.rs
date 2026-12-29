@@ -360,11 +360,18 @@ fn a_namespace_held_by_a_property_folds_until_it_is_reassigned() {
     assert_eq!(namespaces(&declared.trans_dirs), ["shop"]);
     assert!(!declared.open_config_namespace);
 
-    let reassigned = scan("$this->nameLower = strrev('pohs');");
-    assert!(reassigned.config_files.is_empty());
-    assert!(reassigned.view_dirs.is_empty());
-    assert!(reassigned.trans_dirs.is_empty());
-    assert!(reassigned.open_config_namespace);
+    for assignment in [
+        "$this->nameLower = strrev('pohs');",
+        "[$other, $this->nameLower] = $this->names();",
+        "['name' => [$this->nameLower]] = $this->names();",
+        "list(, $this->nameLower) = $this->names();",
+    ] {
+        let reassigned = scan(assignment);
+        assert!(reassigned.config_files.is_empty(), "for `{assignment}`");
+        assert!(reassigned.view_dirs.is_empty(), "for `{assignment}`");
+        assert!(reassigned.trans_dirs.is_empty(), "for `{assignment}`");
+        assert!(reassigned.open_config_namespace, "for `{assignment}`");
+    }
 }
 
 /// `hasConfigFile()` takes one name or an array of them; one computed at

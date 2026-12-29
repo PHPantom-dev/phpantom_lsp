@@ -121,14 +121,34 @@ impl ClassContext {
             return;
         }
         walk_program_expressions(program, &mut |expr| {
-            if let Expression::Assignment(assignment) = expr
-                && let Expression::Access(Access::Property(access)) = assignment.lhs
-                && let Some(name) = this_property_name(access)
-            {
-                self.instance_defaults.remove(name);
+            if let Expression::Assignment(assignment) = expr {
+                self.forget_target(assignment.lhs);
             }
             ControlFlow::Continue(())
         });
+    }
+
+    /// Forget the properties an assignment to `target` writes, those a
+    /// destructuring lists included.
+    fn forget_target(&mut self, target: &Expression<'_>) {
+        let elements = match target {
+            Expression::Access(Access::Property(access)) => {
+                if let Some(name) = this_property_name(access) {
+                    self.instance_defaults.remove(name);
+                }
+                return;
+            }
+            Expression::Array(array) => &array.elements,
+            Expression::List(list) => &list.elements,
+            _ => return,
+        };
+        for element in elements.iter() {
+            match element {
+                ArrayElement::KeyValue(entry) => self.forget_target(entry.value),
+                ArrayElement::Value(entry) => self.forget_target(entry.value),
+                ArrayElement::Variadic(_) | ArrayElement::Missing(_) => {}
+            }
+        }
     }
 }
 

@@ -282,6 +282,10 @@ impl Backend {
             // names it, or one just added to a module.  It joins the table the
             // moment it parses.
             if self.declares_registered_provider(uri) {
+                // The other scans that follow a provider's imports or its
+                // settings have not seen it either.
+                self.build_laravel_macro_index(providers.get());
+                self.build_laravel_date_class(providers.get());
                 self.build_provider_resources(providers.get());
             }
             return;

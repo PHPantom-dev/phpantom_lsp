@@ -1126,6 +1126,7 @@ impl MethodReceiver for TextReceiver<'_, '_, '_> {
 
     fn is_config_repository(&self) -> bool {
         ends_with_bare_helper_call(self.receiver, "config")
+            || ends_with_container_entry(self.receiver, "config")
     }
 
     fn is_url_generator(&self) -> bool {
@@ -1138,10 +1139,56 @@ impl MethodReceiver for TextReceiver<'_, '_, '_> {
     }
 
     fn is_container(&self) -> bool {
-        ends_with_bare_helper_call(self.receiver, "app")
-            || self.receiver.ends_with("$this->app")
-            || self.receiver.ends_with("$app")
+        ends_with_container(self.receiver)
     }
+}
+
+/// Whether `text` ends with the service container: `app()`, `$app`, or
+/// `$this->app`.
+fn ends_with_container(text: &str) -> bool {
+    ends_with_bare_helper_call(text, "app")
+        || text.ends_with("$this->app")
+        || text.ends_with("$app")
+}
+
+/// Whether `text` ends with the entry `key` taken out of the container:
+/// `$this->app['config']`, `$app->make('config')`, `app('config')`, or
+/// `resolve('config')`.
+fn ends_with_container_entry(text: &str, key: &str) -> bool {
+    let before_key = |text: &str, close: char| {
+        let quoted = text.strip_suffix(close)?.trim_end();
+        let quote = quoted
+            .chars()
+            .next_back()
+            .filter(|c| matches!(c, '\'' | '"'))?;
+        let before = quoted
+            .strip_suffix(quote)?
+            .strip_suffix(key)?
+            .strip_suffix(quote)?;
+        Some(before.trim_end().len())
+    };
+    if let Some(end) = before_key(text, ']') {
+        return text[..end]
+            .strip_suffix('[')
+            .is_some_and(|container| ends_with_container(container.trim_end()));
+    }
+    let Some(before_open) = before_key(text, ')').and_then(|end| text[..end].strip_suffix('('))
+    else {
+        return false;
+    };
+    let before_open = before_open.trim_end();
+    if ends_with_function_name(before_open, "app")
+        || ends_with_function_name(before_open, "resolve")
+    {
+        return true;
+    }
+    let name_start = scan_ident_backward(before_open.as_bytes(), before_open.len());
+    let (before_name, name) = before_open.split_at(name_start);
+    (name.eq_ignore_ascii_case("make") || name.eq_ignore_ascii_case("makeWith"))
+        && before_name
+            .trim_end()
+            .strip_suffix("->")
+            .is_some_and(|container| ends_with_container(container.trim_end()))
 }
 
 /// Whether `text` ends with a call to the function `name` that passes no
@@ -1153,14 +1200,19 @@ fn ends_with_bare_helper_call(text: &str, name: &str) -> bool {
     let Some(before_open) = before_close.trim_end().strip_suffix('(') else {
         return false;
     };
-    let before_open = before_open.trim_end();
-    let name_start = scan_ident_backward(before_open.as_bytes(), before_open.len());
-    if !before_open[name_start..].eq_ignore_ascii_case(name) {
+    ends_with_function_name(before_open.trim_end(), name)
+}
+
+/// Whether `text` ends with the name of the function `name` being called,
+/// `name` or `\name`, rather than a method of that name.
+fn ends_with_function_name(text: &str, name: &str) -> bool {
+    let name_start = scan_ident_backward(text.as_bytes(), text.len());
+    if !text[name_start..].eq_ignore_ascii_case(name) {
         return false;
     }
-    let before_name = before_open[..name_start]
+    let before_name = text[..name_start]
         .strip_suffix('\\')
-        .unwrap_or(&before_open[..name_start])
+        .unwrap_or(&text[..name_start])
         .trim_end();
     !(before_name.ends_with("->")
         || before_name.ends_with("::")

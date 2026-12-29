@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use globset::{GlobBuilder, GlobMatcher};
 
 use crate::Backend;
+use crate::types::ClassLikeKind;
 
 /// Whether a class or file is named the way Laravel's own generators and
 /// every module package name a service provider.
@@ -64,6 +65,27 @@ impl Backend {
     /// The concrete service providers declared inside the project's modules,
     /// ordered by file so that every scan registers them alike.
     pub(super) fn laravel_module_providers(&self) -> Vec<String> {
+        self.laravel_module_provider_files()
+            .into_iter()
+            .map(|(_, fqn)| fqn)
+            .collect()
+    }
+
+    /// Whether a module holds a provider the last scan did not read.
+    ///
+    /// Asked before a rebuild, because the files no scan reads (an abstract
+    /// base, a package installed below a module) are reported along with
+    /// every other file when an editor regains focus.
+    pub(super) fn has_unread_laravel_module_provider(&self) -> bool {
+        let providers = self.laravel_module_provider_files();
+        let scans = self.laravel.provider_scans.read();
+        providers
+            .iter()
+            .any(|(uri, _)| scans.scan_for(uri).is_none())
+    }
+
+    /// The URI and name of each concrete provider inside the modules, by URI.
+    fn laravel_module_provider_files(&self) -> Vec<(String, String)> {
         let Some(modules) = self.laravel_module_directories() else {
             return Vec::new();
         };
@@ -79,11 +101,8 @@ impl Backend {
             .map(|(fqn, uri)| (uri.clone(), fqn.to_string()))
             .collect();
         providers.sort_unstable();
+        providers.retain(|(uri, fqn)| self.is_registrable_provider(uri, fqn));
         providers
-            .into_iter()
-            .filter(|(uri, fqn)| self.is_registrable_provider(uri, fqn))
-            .map(|(_, fqn)| fqn)
-            .collect()
     }
 
     /// Whether `fqn`, declared in the file at `uri`, is a service provider
@@ -109,13 +128,13 @@ impl Backend {
     }
 
     /// Whether an application could register the provider: not the abstract
-    /// base the module's others extend, nor one of a package installed
-    /// below the module, which registers itself.
+    /// base or the trait the module's others are built on, nor one of a
+    /// package installed below the module, which registers itself.
     fn is_registrable_provider(&self, uri: &str, fqn: &str) -> bool {
         crate::util::uri_to_path(uri).is_some_and(|path| !self.is_in_vendor_dir(&path))
             && self
                 .find_or_load_class(fqn)
-                .is_some_and(|class| !class.is_abstract)
+                .is_some_and(|class| class.kind == ClassLikeKind::Class && !class.is_abstract)
     }
 
     /// The directories the project keeps its modules in, or none when the
