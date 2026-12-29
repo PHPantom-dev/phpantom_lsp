@@ -1041,17 +1041,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1241-on-a-class-stringfoo-is-checked-as-if-it-were-a-foo" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1241. <code>-&gt;</code> on a <code>class-string&lt;Foo&gt;</code> is checked as if it were a <code>Foo</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1703,17 +1692,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1241-on-a-class-stringfoo-is-checked-as-if-it-were-a-foo" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1241. <code>-&gt;</code> on a <code>class-string&lt;Foo&gt;</code> is checked as if it were a <code>Foo</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1807,17 +1785,6 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 operand stand for the whole expression. A <code>match</code> that is the receiver itself
 (<code>(match (true) { … })-&gt;onA()</code>) has no subject at all, so its members are
 neither checked nor completed.</p>
-<h3 id="b1241-on-a-class-stringfoo-is-checked-as-if-it-were-a-foo">B1241. <code>-&gt;</code> on a <code>class-string&lt;Foo&gt;</code> is checked as if it were a <code>Foo</code><a class="headerlink" href="#b1241-on-a-class-stringfoo-is-checked-as-if-it-were-a-foo" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param class-string&lt;Foo&gt; $class */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(string $class): void {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    $class-&gt;bar();   // accepted; Cannot call method bar() on class-string&lt;Foo&gt;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $class-&gt;nope();  // Method Foo::nope() not found; the same</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>A variable holding a <code>class-string&lt;Foo&gt;</code> resolves to the class <code>Foo</code> for <code>-&gt;</code>
-as well as for <code>::</code>, so completion offers its members there too. A <code>-&gt;</code> access
-on a string always fails, and a plain <code>class-string</code> is already reported.</p>
 
 
 
