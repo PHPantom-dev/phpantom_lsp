@@ -90,6 +90,18 @@ fn resolve_property_with_hint(
     let type_hint = with_calling_scope_of(ctx, |scope| {
         read_type(owner, prop_name, scope, class_loader)
     });
+    let type_hint = match type_hint {
+        Some(read) if !is_static => Some(
+            crate::type_engine::variable::forward_walk::join_assigned_to_inferred(
+                read,
+                ctx.file.backend,
+                owner,
+                prop_name,
+                class_loader,
+            ),
+        ),
+        hint => hint,
+    };
     let type_hint = match (type_hint, templates) {
         (Some(hint), Some(templates)) if !templates.is_empty() => Some(hint.substitute(templates)),
         (hint, _) => hint,
@@ -437,10 +449,13 @@ fn narrowed_property_read(
     }
     // Look up the declared property type so we can verify the narrowed
     // type is actually narrower.  With no declared type (an untyped
-    // property) the narrowed type is the best we have; one wider than
+    // property, whatever was read off its assignments) the narrowed type is the best we have; one wider than
     // declared falls through to normal property type resolution.
     let declared_type =
         crate::class_lookup::find_class_by_fqn(ctx.file.all_classes, &ctx.current_class.fqn())
+            .filter(|cls| {
+                !crate::inheritance::property_type_is_inferred(cls, prop_name, class_loader)
+            })
             .and_then(|cls| {
                 crate::inheritance::resolve_property_type_hint(cls, prop_name, class_loader)
             });

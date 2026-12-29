@@ -100,13 +100,48 @@ pub(crate) fn resolve_property_type_hint(
             return Some(PhpType::never());
         }
         if let Some(hint) = &p.type_hint {
-            return Some(replace_self_in_property_type(hint.clone(), class));
+            // An ancestor may declare the type this redeclaration leaves
+            // out.
+            let hint = if p.type_is_inferred && class.parent_class.is_some() {
+                let cache = crate::virtual_members::active_resolved_class_cache();
+                let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                    class,
+                    class_loader,
+                    cache,
+                );
+                read_declaration(&merged, prop_name)
+                    .and_then(|p| p.declared_type())
+                    .unwrap_or(hint)
+                    .clone()
+            } else {
+                hint.clone()
+            };
+            return Some(replace_self_in_property_type(hint, class));
         }
     }
     let cache = crate::virtual_members::active_resolved_class_cache();
     let merged =
         crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
     property_type_hint_in(class, &merged, prop_name)
+}
+
+/// Whether the type [`resolve_property_type_hint`] gives for `prop_name` is
+/// only read off what the class assigns to it (see
+/// [`PropertyInfo::type_is_inferred`]).
+pub(crate) fn property_type_is_inferred(
+    class: &ClassInfo,
+    prop_name: &str,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    if let Some(p) = read_declaration(class, prop_name).filter(|p| p.type_hint.is_some())
+        && (!p.type_is_inferred || class.parent_class.is_none())
+    {
+        return p.type_is_inferred;
+    }
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let merged =
+        crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
+    read_declaration(&merged, prop_name).is_some_and(|p| p.type_is_inferred)
 }
 
 /// The declaration a read of `prop_name` on `class` goes by: the first one

@@ -385,6 +385,10 @@ fn type_specificity(hint: &Option<PhpType>) -> u8 {
 /// declarations (e.g. `public string $name`) are ranked higher than
 /// those without any type information, even when docblocks are absent.
 fn property_type_specificity(property: &PropertyInfo) -> u8 {
+    // What the class assigns says less than any declaration does.
+    if property.type_is_inferred {
+        return 0;
+    }
     let effective_score = type_specificity(&property.type_hint);
     if effective_score > 0 {
         return effective_score;

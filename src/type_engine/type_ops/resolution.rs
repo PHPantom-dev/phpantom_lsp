@@ -253,6 +253,7 @@ fn type_hint_to_classes_typed_depth(
                             name: atom(&e.key.clone().unwrap_or_default()),
                             name_offset: 0,
                             type_hint: Some(type_hint),
+                            type_is_inferred: false,
                             native_type_hint: None,
                             accepted_type: None,
                             description: None,

@@ -22,6 +22,12 @@ pub struct PropertyInfo {
     ///
     /// Call `.to_string()` when a display string is needed.
     pub type_hint: Option<PhpType>,
+    /// Whether `type_hint` is only read off what the class assigns to the
+    /// property, which declares no type.
+    ///
+    /// PHP accepts any value there, and other assignments may store
+    /// something else, so no check may hold a value to it.
+    pub type_is_inferred: bool,
     /// The native PHP type hint as a parsed `PhpType` (e.g. `array`, `string`).
     ///
     /// Preserved separately so that hover can show the actual PHP declaration
@@ -236,6 +242,7 @@ impl PropertyInfo {
     pub fn signature_eq(&self, other: &PropertyInfo) -> bool {
         self.name == other.name
             && self.type_hint == other.type_hint
+            && self.type_is_inferred == other.type_is_inferred
             && self.visibility == other.visibility
             && self.set_visibility == other.set_visibility
             && self.is_static == other.is_static
@@ -292,6 +299,13 @@ impl PropertyInfo {
         self.set_visibility.unwrap_or(self.visibility)
     }
 
+    /// The type the property is declared with, by its native hint or its
+    /// docblock.  Unlike `type_hint`, this leaves out a type inferred from
+    /// what the property is assigned.
+    pub fn declared_type(&self) -> Option<&PhpType> {
+        self.type_hint.as_ref().filter(|_| !self.type_is_inferred)
+    }
+
     /// Return the type hint as a string, if present.
     ///
     /// Convenience wrapper around `self.type_hint.as_ref().map(|t| t.to_string())`.
@@ -333,6 +347,7 @@ impl PropertyInfo {
             name,
             name_offset: 0,
             type_hint,
+            type_is_inferred: false,
             native_type_hint: None,
             accepted_type: None,
             description: None,

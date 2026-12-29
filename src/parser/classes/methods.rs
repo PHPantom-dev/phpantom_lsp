@@ -295,6 +295,7 @@ fn push_promoted_properties<'a>(
         // default values (PHP 8.1+: `private $repo = new Repo()`).  Resolve
         // to FQN eagerly so downstream code does not need short-name
         // resolution logic.
+        let type_is_inferred = type_hint.is_none();
         let type_hint = type_hint.or_else(|| {
             let dv = param.default_value.as_ref()?;
             if let Expression::Instantiation(inst) = dv.value
@@ -310,6 +311,7 @@ fn push_promoted_properties<'a>(
             name: prop_name,
             name_offset: param.variable.span.start.offset,
             native_type_hint: saved_native_hint,
+            type_is_inferred: type_is_inferred && type_hint.is_some(),
             type_hint,
             accepted_type: None,
             description: None,

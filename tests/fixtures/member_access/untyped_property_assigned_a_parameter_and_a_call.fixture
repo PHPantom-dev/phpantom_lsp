@@ -1,0 +1,38 @@
+// test: an untyped property reads as the class of a parameter and of a call it is assigned
+// feature: completion
+// expect: send(
+// expect: post(
+---
+<?php
+
+class Mailer
+{
+    public function send(): void {}
+}
+
+class Courier
+{
+    public function post(): void {}
+}
+
+class Router
+{
+    public $current;
+
+    public function start(Mailer $mailer): void
+    {
+        $this->current = $mailer;
+    }
+
+    public function swap(): void
+    {
+        $this->current = $this->courier();
+    }
+
+    private function courier(): Courier { return new Courier(); }
+
+    public function run(): void
+    {
+        $this->current-><>
+    }
+}

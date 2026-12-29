@@ -444,7 +444,7 @@ pub(super) fn drop_properties_redeclared_by_tags(
                     continue;
                 }
                 if let Some((tag_level, tag_type)) = tag_level.get(&prop.name)
-                    && prop.type_hint.as_ref().is_none_or(|declared_type| {
+                    && prop.declared_type().is_none_or(|declared_type| {
                         crate::class_lookup::is_subtype_of_typed(
                             tag_type,
                             declared_type,

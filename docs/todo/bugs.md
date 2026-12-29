@@ -77,33 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1235. An untyped property is checked as if the first thing assigned to it were its declaration
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class Router {
-    public $current;
-    public function start(Mailer $mailer): void { $this->current = $mailer; }
-    public function swap(): void { $this->current = $this->courier(); }
-    private function courier(): Courier { return new Courier(); }
-    public function run(): void { $this->current->post(); }
-}
-```
-
-`swap()` reports "Property Router::$current expects Mailer, got Courier" and
-`run()` reports "Method Mailer::post() not found". PHP accepts both: the
-property declares no type.
-
-`infer_assigned_property_types` (`src/parser/classes/properties.rs`) reads
-only `new Foo`, a typed parameter, and an array literal at parse time, and
-stores what it finds as the property's `type_hint`. Nothing after that can
-tell the guess from a declaration, so the type-mismatch check enforces it,
-and a read stops at it instead of asking `property_assignments.rs` for every
-class the property is assigned. The guess has to be marked as one, so that
-no check enforces it and a read joins it with what the other methods assign.
-See also T74 in [type-inference.md](type-inference.md).
-
 ### B1237. A parenthesized operator used directly as a receiver is not resolved
 
 **Impact: Low · Complexity: Low**

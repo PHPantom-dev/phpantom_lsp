@@ -20848,3 +20848,69 @@ class Invoice {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// An untyped property reads as every class its class assigns it, not only
+/// as the ones the parser can tell without resolving anything, and keeps
+/// what a generic instance binds.
+#[tokio::test]
+async fn untyped_property_reads_as_everything_it_is_assigned() {
+    let backend = create_test_backend();
+    let uri = "file:///untyped_property_union.php";
+    let text = r#"<?php
+class Mailer { public function send(): void {} }
+class Courier { public function post(): void {} }
+class Router {
+    public $current;
+    public $maybe;
+    public function start(Mailer $mailer, ?Mailer $maybe): void {
+        $this->current = $mailer;
+        $this->maybe = $maybe;
+    }
+    public function swap(): void {
+        $this->current = $this->courier();
+        $this->maybe = $this->courier();
+    }
+    private function courier(): Courier { return new Courier(); }
+    public function run(): void {
+        $this->current->post();
+        $this->current->send();
+        $this->current->missing(); // reported
+        $this->maybe?->post();
+        $kept = $this->current;
+        $kept->post();
+        $kept->missing(); // reported
+        $this->current = $this->courier();
+        $this->current->send(); // reported
+    }
+}
+function f(Router $router): void {
+    $router->current->post();
+    $router->current->missing(); // reported
+}
+class Model { public function base(): void {} }
+class User extends Model { public function name(): void {} }
+/** @template T of Model */
+class Box {
+    public $open;
+    /** @param T $item */
+    public function __construct($item) { $this->open = $item; }
+}
+/** @param Box<User> $box */
+function g(Box $box): void {
+    $box->open->name();
+    $box->open->missing(); // reported
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    crate::common::open_php_str(&backend, uri, text).await;
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

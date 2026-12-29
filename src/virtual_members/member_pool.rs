@@ -315,6 +315,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         name,
         name_offset,
         type_hint,
+        type_is_inferred,
         native_type_hint,
         accepted_type,
         description,
@@ -335,6 +336,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
     *name == b.name
         && *name_offset == b.name_offset
         && *type_hint == b.type_hint
+        && *type_is_inferred == b.type_is_inferred
         && *native_type_hint == b.native_type_hint
         && *accepted_type == b.accepted_type
         && *is_static == b.is_static

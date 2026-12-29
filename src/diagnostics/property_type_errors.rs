@@ -318,25 +318,26 @@ pub(crate) fn declared_property_type(
     let find = |class: &ClassInfo| {
         class.properties.iter().find(|p| p.name == name).map(|p| {
             let ty = if docblock_types {
-                p.accepted_type.as_ref().or(p.type_hint.as_ref())
+                p.accepted_type.as_ref().or(p.declared_type())
             } else {
                 p.native_type_hint.as_ref()
             };
-            (p.is_virtual, p.is_static, ty.cloned())
+            (p.is_virtual, p.is_static, p.type_is_inferred, ty.cloned())
         })
     };
     // The receiver itself first: it carries any generic substitutions
     // the subject applied, which the cached merge of its class does not.
     let found = match find(receiver) {
-        Some(found) => found,
+        // An ancestor may declare the type this redeclaration leaves out.
+        Some(found) if !found.2 => found,
         None if receiver.name == "__object_shape" => return None,
-        None => find(&resolve_class_fully_cached(
+        _ => find(&resolve_class_fully_cached(
             receiver,
             class_loader,
             &backend.resolved_class_cache,
         ))?,
     };
-    let (is_virtual, prop_is_static, type_hint) = found;
+    let (is_virtual, prop_is_static, _, type_hint) = found;
     if is_virtual || prop_is_static != is_static {
         return None;
     }

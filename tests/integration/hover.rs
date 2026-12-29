@@ -2326,6 +2326,29 @@ class Config {
     assert!(text.contains("Config"), "should show owner: {}", text);
 }
 
+/// The hover of an untyped property names every class its class assigns to
+/// it, as reading the property gives them.
+#[tokio::test]
+async fn hover_untyped_property_shows_every_class_it_is_assigned() {
+    let backend = create_test_backend();
+    let uri = "file:///untyped_property.php";
+    let content = r#"<?php
+class Mailer {}
+class Courier {}
+class Router {
+    public $current;
+    public function start(Mailer $mailer): void { $this->current = $mailer; }
+    public function swap(): void { $this->current = $this->courier(); }
+    private function courier(): Courier { return new Courier(); }
+    public function run() { return $this->current; }
+}
+"#;
+    crate::common::open_php_str(&backend, uri, content).await;
+    let hover = hover_at(&backend, uri, content, 8, 43).expect("expected hover");
+    let text = hover_text(&hover);
+    assert!(text.contains("Mailer|Courier"), "got: {text}");
+}
+
 #[test]
 fn hover_static_property() {
     let backend = create_test_backend();

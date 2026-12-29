@@ -181,7 +181,7 @@ fn record_property_write_at(
         }
         _ => types,
     };
-    let types = match declaration.as_ref().and_then(|p| p.type_hint.as_ref()) {
+    let types = match declaration.as_ref().and_then(|p| p.declared_type()) {
         Some(declared) => crate::mock_methods::with_declared_mocked_class(
             types,
             declared,

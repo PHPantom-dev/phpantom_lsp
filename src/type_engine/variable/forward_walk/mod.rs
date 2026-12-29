@@ -116,7 +116,7 @@ pub(crate) use loops::*;
 pub(crate) use param_seeding::*;
 pub(crate) use property_assignments::{
     PropertyAssignmentMemoGuard, assigned_classes_of_vague_property, declares_no_class,
-    property_assignments_in_progress, set_property_assignments_aside,
+    join_assigned_to_inferred, property_assignments_in_progress, set_property_assignments_aside,
     with_property_assignment_memo,
 };
 pub(crate) use property_writes::*;

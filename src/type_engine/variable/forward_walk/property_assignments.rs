@@ -1,6 +1,7 @@
 //! The classes a class's own methods assign to one of its properties, for
 //! a property whose declaration names no class (`object`, `mixed`,
-//! `object|bool`, or no type at all).
+//! `object|bool`, or no type at all) or whose type is itself only read off
+//! the assignments the parser can type.
 //!
 //! Each `$this->prop = …` in a method of the class is read just before the
 //! assignment runs, by walking the method to it, so the value is typed the
@@ -120,6 +121,53 @@ pub(crate) fn assigned_classes_of_vague_property(
         }
         _ => Vec::new(),
     }
+}
+
+/// `read`, the type a read of `owner`'s property `prop_name` has going by
+/// the class alone, joined by the classes the methods of `owner` and its
+/// ancestors assign to it when that type is only what the parser could read
+/// off the assignments (see [`crate::types::PropertyInfo::type_is_inferred`]).
+///
+/// A class `read` already names keeps the spelling it has there.
+pub(crate) fn join_assigned_to_inferred(
+    read: PhpType,
+    backend: Option<&Backend>,
+    owner: &ClassInfo,
+    prop_name: &str,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> PhpType {
+    let Some(backend) = backend else {
+        return read;
+    };
+    // One that names no class is joined by the readers of vague properties.
+    if declares_no_class(Some(&read))
+        || !crate::inheritance::property_type_is_inferred(owner, prop_name, class_loader)
+    {
+        return read;
+    }
+    let mut assigned = assigned_property_classes(backend, owner, prop_name, class_loader);
+    if assigned.is_empty() {
+        return read;
+    }
+    let named: Vec<Atom> = read
+        .extract_class_names()
+        .iter()
+        .filter_map(|name| class_loader(Fqn::new(name.trim_start_matches('\\'))))
+        .map(|class| class.fqn())
+        .collect();
+    // A template of the class reads as its bound inside the class; `read`
+    // has what this instance binds it to.
+    let templates: Vec<String> = owner.template_params.iter().map(Atom::to_string).collect();
+    assigned.retain(|rt| {
+        rt.class_info
+            .as_ref()
+            .is_some_and(|class| !named.contains(&class.fqn()))
+            && !rt.type_string.references_any_template_param(&templates)
+    });
+    if assigned.is_empty() {
+        return read;
+    }
+    PhpType::union(vec![read, ResolvedType::types_joined(&assigned)])
 }
 
 /// The classes the methods of `owner` and of its ancestors assign to its

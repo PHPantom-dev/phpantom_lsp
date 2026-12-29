@@ -2964,3 +2964,42 @@ function f(Pen $other): void {
         ],
     );
 }
+
+/// What a class assigns to an untyped property is not a declaration, so
+/// any other value may be written to it, also where the property is a
+/// promoted parameter typed only by its default.  A type an ancestor
+/// declares still holds for a redeclaration without one.
+#[test]
+fn a_type_read_off_the_assignments_is_not_enforced() {
+    let php = r#"<?php
+class Mailer {}
+class Courier {}
+class Router {
+    public $current;
+    public $list;
+    public function __construct(public $kept = new Mailer()) { $this->list = []; }
+    public function start(Mailer $mailer): void { $this->current = $mailer; }
+    public function swap(): void {
+        $this->current = $this->courier();
+        $this->kept = $this->courier();
+        $this->list = 'none';
+    }
+    private function courier(): Courier { return new Courier(); }
+}
+function f(Router $router): void { $router->current = 5; }
+
+class Base {
+    /** @var Mailer */
+    protected $sender;
+}
+class Child extends Base {
+    protected $sender;
+    public function start(): void { $this->sender = new Mailer(); }
+    public function swap(): void { $this->sender = new Courier(); }
+}
+"#;
+    assert_eq!(
+        property_error_messages(&collect(php)),
+        ["Property Child::$sender expects Mailer, got Courier"],
+    );
+}

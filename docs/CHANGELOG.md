@@ -696,6 +696,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Type checking
 
+- **An untyped property accepts any value.** A property with no declared type was held to the first class assigned to it, so assigning another one was reported, and so was calling that one's methods. It now reads as every class its class assigns to it, and nothing written to it is reported.
 - **Arguments are held to the native type as well as the docblock.** With `@param T $animal` on `add(Animal $animal)`, passing anything but an `Animal` is now reported even on a `Pen<object>`, since PHP throws a `TypeError` for it. With `docblock-type-mismatches = false`, passing `null` to a `Type $x = null` parameter is no longer reported, and neither is a sibling class passed to an inherited method's `self` parameter.
 - **An `enum-string<Suit>` is a string.** Passing one, or a `trait-string<…>` or `model-property<…>`, to a `string` parameter is no longer reported.
 - **`class-string<BackedEnum>` is an `enum-string<BackedEnum>`.** Only an enum can implement `BackedEnum`, so passing one where the other is expected is no longer reported. The same goes for an interface that extends `UnitEnum` or `BackedEnum`.

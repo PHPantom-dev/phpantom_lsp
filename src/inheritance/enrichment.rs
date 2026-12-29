@@ -773,16 +773,25 @@ pub(crate) fn enrich_property_arc_from_ancestor(
 /// two in sync); an overwrite with an equal value counts as "no change".
 fn property_enrichment_would_change(existing: &PropertyInfo, ancestor: &PropertyInfo) -> bool {
     // Type hint.
-    if (existing.type_hint.is_none() && ancestor.type_hint.is_some()
-        || lacks_docblock_override(&existing.type_hint, &existing.native_type_hint)
-            && ancestor_has_richer_type(&ancestor.type_hint, &ancestor.native_type_hint))
-        && existing.type_hint != ancestor.type_hint
+    if property_takes_type_from(existing, ancestor)
+        && (existing.type_hint != ancestor.type_hint
+            || existing.type_is_inferred != ancestor.type_is_inferred)
     {
         return true;
     }
 
     // Description.
     existing.description.is_none() && ancestor.description.is_some()
+}
+
+/// Whether a property redeclared as `existing` is typed by `ancestor`, the
+/// declaration it overrides.
+fn property_takes_type_from(existing: &PropertyInfo, ancestor: &PropertyInfo) -> bool {
+    existing.type_hint.is_none() && ancestor.type_hint.is_some()
+        || existing.type_is_inferred && ancestor.declared_type().is_some()
+        || !ancestor.type_is_inferred
+            && lacks_docblock_override(&existing.type_hint, &existing.native_type_hint)
+            && ancestor_has_richer_type(&ancestor.type_hint, &ancestor.native_type_hint)
 }
 
 /// Enrich a child property with docblock information from an ancestor
@@ -795,12 +804,11 @@ pub(crate) fn enrich_property_from_ancestor(existing: &mut PropertyInfo, ancesto
     // ── Type hint ───────────────────────────────────────────────
     // Same logic as method return types: propagate when the child
     // has no type or has only the native hint without a docblock
-    // override, and the ancestor provides a richer type.
-    if existing.type_hint.is_none() && ancestor.type_hint.is_some()
-        || lacks_docblock_override(&existing.type_hint, &existing.native_type_hint)
-            && ancestor_has_richer_type(&ancestor.type_hint, &ancestor.native_type_hint)
-    {
+    // override, and the ancestor provides a richer type.  A type read
+    // off the assignments gives way to one the ancestor declares.
+    if property_takes_type_from(existing, ancestor) {
         existing.type_hint = ancestor.type_hint.clone();
+        existing.type_is_inferred = ancestor.type_is_inferred;
         existing.accepted_type = ancestor.accepted_type.clone();
     }
 

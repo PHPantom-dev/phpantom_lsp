@@ -883,10 +883,18 @@ impl Backend {
             visibility, set_visibility, static_kw, readonly_kw, native_type, property.name
         );
 
-        let var_section = build_var_section(
-            property.type_hint.as_ref(),
-            property.native_type_hint.as_ref(),
-        );
+        // A type read off the assignments is shown with everything else the
+        // class assigns, as a read of the property has it.
+        let type_hint = property.type_hint.clone().map(|read| {
+            crate::type_engine::variable::forward_walk::join_assigned_to_inferred(
+                read,
+                Some(self),
+                owner,
+                &property.name,
+                class_loader,
+            )
+        });
+        let var_section = build_var_section(type_hint.as_ref(), property.native_type_hint.as_ref());
 
         let mut lines = Vec::new();
 
@@ -894,7 +902,7 @@ impl Backend {
         // class, show the template's variance and bound so the user
         // understands the constraint (e.g. "**template-covariant**
         // `TNode` of `AstNode`").
-        if let Some(ref type_hint) = property.type_hint
+        if let Some(ref type_hint) = type_hint
             && let Some(tpl_line) = find_template_info_in_class(type_hint, owner)
         {
             lines.push(tpl_line);

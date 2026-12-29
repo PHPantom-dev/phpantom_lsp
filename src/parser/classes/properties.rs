@@ -199,6 +199,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
             name,
             name_offset: var.span.start.offset,
             type_hint: native_hint.clone(),
+            type_is_inferred: false,
             native_type_hint: native_hint.clone(),
             accepted_type: None,
             description: None,
@@ -238,6 +239,10 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
 /// whose type is known.  Only applies when neither a native type hint nor
 /// a docblock type is present on the property; assignments to the same
 /// property in different methods union their types.
+///
+/// What this finds is marked [`PropertyInfo::type_is_inferred`]: it misses
+/// every value that takes a resolver to type, so a read joins it with what
+/// `forward_walk/property_assignments.rs` finds.
 pub(super) fn infer_assigned_property_types(
     properties: &mut [PropertyInfo],
     methods: &[MethodInfo],
@@ -372,6 +377,7 @@ pub(super) fn infer_assigned_property_types(
             } else {
                 PhpType::union(types)
             });
+            prop.type_is_inferred = true;
         }
     }
 }

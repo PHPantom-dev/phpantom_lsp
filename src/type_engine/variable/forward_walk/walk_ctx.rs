@@ -359,6 +359,15 @@ impl<'a> ForwardWalkCtx<'a> {
             )
         } else {
             crate::inheritance::resolve_property_read_type(class, prop_name, &calling, class_loader)
+                .map(|read| {
+                    super::join_assigned_to_inferred(
+                        read,
+                        self.file.backend,
+                        class,
+                        prop_name,
+                        class_loader,
+                    )
+                })
         }
     }
 

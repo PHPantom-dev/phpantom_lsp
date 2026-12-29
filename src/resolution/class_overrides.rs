@@ -378,8 +378,10 @@ fn unplaced_method(method: &MethodInfo) -> MethodInfo {
 }
 
 fn overlay_property(real: &PropertyInfo, over: &PropertyInfo) -> PropertyInfo {
+    let typed_by = if over.type_hint.is_some() { over } else { real };
     PropertyInfo {
-        type_hint: over.type_hint.clone().or_else(|| real.type_hint.clone()),
+        type_hint: typed_by.type_hint.clone(),
+        type_is_inferred: typed_by.type_is_inferred,
         description: over
             .description
             .clone()

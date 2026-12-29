@@ -215,6 +215,15 @@ pub(crate) fn property_read_type_at(
             ctx.file.class_loader,
         )
     })
+    .map(|read| {
+        crate::type_engine::variable::forward_walk::join_assigned_to_inferred(
+            read,
+            ctx.file.backend,
+            class,
+            prop_name,
+            ctx.file.class_loader,
+        )
+    })
 }
 
 /// [`resolve_static_property_read_type`](crate::inheritance::resolve_static_property_read_type)

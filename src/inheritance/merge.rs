@@ -763,6 +763,7 @@ fn retype_documented_properties(class: &ClassInfo, merged: &mut ClassInfo) {
         };
         let prop = Arc::make_mut(&mut merged.properties.make_mut()[idx]);
         prop.type_hint = Some(hint.clone());
+        prop.type_is_inferred = false;
         prop.accepted_type = None;
     }
 }
