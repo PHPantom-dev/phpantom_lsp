@@ -103,7 +103,9 @@ pub enum SubjectExpr {
     /// The wrapping `CallExpr` (if any) carries the constructor
     /// arguments.
     NewExpr {
-        /// The class name being instantiated.
+        /// The class name being instantiated, or what holds it at runtime:
+        /// a variable (`$class`), or any other expression in parentheses
+        /// (`($job->class())`).  See [`names_class_at_runtime`].
         class_name: String,
     },
     /// A bare name used as a subject: a class before `::`, and a global
@@ -530,6 +532,10 @@ impl SubjectExpr {
                 }
                 SubjectExpr::NewExpr { class_name } if class_name.starts_with('$') => {
                     out.push(class_name.clone());
+                    break;
+                }
+                SubjectExpr::NewExpr { class_name } if class_name.starts_with('(') => {
+                    collect_paths(&class_name[1..class_name.len() - 1], out);
                     break;
                 }
                 // A member named by a variable (`$obj->$name`) reads that
@@ -1107,6 +1113,14 @@ fn callee_leaf(call_body: &str) -> SubjectExpr {
     // ── `new ClassName` ─────────────────────────────────────────
     // An arrow only inside the constructor arguments still keeps this
     // from being read as a `new`.
+    if let Some(end) = call_body
+        .strip_prefix("new ")
+        .and_then(parenthesized_class_end)
+    {
+        return SubjectExpr::NewExpr {
+            class_name: call_body["new ".len()..][..end].to_string(),
+        };
+    }
     if call_body.starts_with("new ")
         && !call_body.contains("->")
         && let Some(class_name) = call_body
@@ -1202,6 +1216,21 @@ fn parenthesized_operator(text: &str) -> Option<&str> {
     crate::type_engine::call_resolution::is_operator_text(inner).then_some(inner)
 }
 
+/// Whether the class a [`SubjectExpr::NewExpr`] names is only known from a
+/// value: `new $class` or `new ($job->class())`.
+pub(crate) fn names_class_at_runtime(class_name: &str) -> bool {
+    class_name.starts_with(['$', '('])
+}
+
+/// The end of the parenthesised class expression `rest`, the text after
+/// `new `, starts with: `($job->class())` in `($job->class())($id)`.
+fn parenthesized_class_end(rest: &str) -> Option<usize> {
+    rest.starts_with('(')
+        .then(|| find_matching_forward(rest, 0, b'(', b')'))
+        .flatten()
+        .map(|close| close + 1)
+}
+
 /// Parse a `new ClassName` or `(new ClassName(…))` expression and extract
 /// the class name.
 pub(crate) fn parse_new_expression_class(s: &str) -> Option<String> {
@@ -1216,9 +1245,11 @@ pub(crate) fn parse_new_expression_class(s: &str) -> Option<String> {
         };
     let rest = inner.trim().strip_prefix("new ")?;
     let rest = rest.trim_start();
-    let end = rest
-        .find(|c: char| c == '(' || c.is_whitespace())
-        .unwrap_or(rest.len());
+    let parenthesized = parenthesized_class_end(rest);
+    let end = parenthesized.unwrap_or_else(|| {
+        rest.find(|c: char| c == '(' || c.is_whitespace())
+            .unwrap_or(rest.len())
+    });
 
     // If there is a `->` chain after the constructor call (e.g.
     // `new Decimal($x)->toFixed(2)`), bail out so that the call
@@ -1251,6 +1282,9 @@ pub(crate) fn parse_new_expression_class(s: &str) -> Option<String> {
     // A leading `\` stays: it marks an explicit global reference, which
     // resolving the bare name inside a namespace would lose.
     let class_name = &rest[..end];
+    if parenthesized.is_some() {
+        return Some(class_name.to_string());
+    }
     // `new $class` names its class through a variable, and `new class`
     // (unprefixed) opens an anonymous class.
     let is_variable = class_name.starts_with('$');

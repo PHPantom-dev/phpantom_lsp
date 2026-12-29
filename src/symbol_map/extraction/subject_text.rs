@@ -595,13 +595,15 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         // It keeps the constructor arguments too, which bind the class's
         // templates.
         Expression::Instantiation(inst) => {
-            let class_name = match inst.class {
-                Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name),
-                Expression::Identifier(ident) => bytes_to_str(ident.value()),
-                class => return expr_to_subject_expr(class),
-            };
+            let class = crate::parser::unwrap_parens(inst.class);
+            if matches!(
+                class,
+                Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
+            ) {
+                return expr_to_subject_expr(class);
+            }
             let built = SubjectExpr::NewExpr {
-                class_name: class_name.to_string(),
+                class_name: built_class_text(class)?,
             };
             let args_text = constructor_args_text(inst);
             Some(if args_text.is_empty() {
@@ -1198,14 +1200,30 @@ fn constructor_args_text(inst: &Instantiation<'_>) -> String {
         .unwrap_or_default()
 }
 
+/// The class operand of a `new`, as [`SubjectExpr::NewExpr`] spells it: a
+/// name or variable as written, and any other expression in parentheses,
+/// since its value names the class (`new ($job->class())`).
+fn built_class_text(class: &Expression<'_>) -> Option<String> {
+    match crate::parser::unwrap_parens(class) {
+        Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name).to_string()),
+        Expression::Identifier(ident) => Some(bytes_to_str(ident.value()).to_string()),
+        class => {
+            let text = expr_to_subject_text(class);
+            match class {
+                _ if text.is_empty() => None,
+                Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) => Some(text),
+                _ => Some(format!("({text})")),
+            }
+        }
+    }
+}
+
 /// `new Foo(args_text)` as an argument, or the `...` placeholder when the
 /// class has no representation.
 fn format_instantiation(inst: &Instantiation<'_>, args_text: &str) -> String {
-    let class_text = expr_to_subject_text(inst.class);
-    if class_text.is_empty() {
-        "...".to_string()
-    } else {
-        format!("new {class_text}({args_text})")
+    match built_class_text(inst.class) {
+        Some(class_text) => format!("new {class_text}({args_text})"),
+        None => "...".to_string(),
     }
 }
 

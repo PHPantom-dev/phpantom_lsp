@@ -1500,8 +1500,8 @@ impl Backend {
         ctx: &ResolutionCtx<'_>,
         mut return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Vec<Arc<ClassInfo>> {
-        // `new $class(…)` builds whatever class the variable names.
-        if class_name.starts_with('$') {
+        // `new $class(…)` builds whatever class the value names.
+        if crate::type_engine::subject_expr::names_class_at_runtime(class_name) {
             let built = crate::type_engine::resolver::resolve_target_classes_expr(
                 &SubjectExpr::NewExpr {
                     class_name: class_name.to_string(),

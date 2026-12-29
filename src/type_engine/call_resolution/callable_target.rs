@@ -885,7 +885,9 @@ impl Backend {
             // ── Constructor: `new ClassName` or `new ClassName()` ────
             // `new $class` builds the class the variable names, the same
             // one `$class::` reaches.
-            SubjectExpr::NewExpr { class_name } if class_name.starts_with('$') => {
+            SubjectExpr::NewExpr { class_name }
+                if crate::type_engine::subject_expr::names_class_at_runtime(class_name) =>
+            {
                 let named = crate::type_engine::resolver::resolve_target_classes_expr(
                     effective,
                     crate::AccessKind::Arrow,

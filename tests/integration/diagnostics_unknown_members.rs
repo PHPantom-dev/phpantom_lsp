@@ -10872,6 +10872,42 @@ fn no_scalar_access_on_static_call_through_possible_class_name() {
     }
 }
 
+/// `new (expr)` builds the class the value names: the receiver is the
+/// instance, not the class name it was built from.
+#[test]
+fn member_access_on_instance_of_a_computed_class() {
+    let backend = create_test_backend();
+    let text = r#"<?php
+class Model { public function on(): static { return $this; } }
+class Job {
+    /** @var class-string<Model> */
+    public string $class = Model::class;
+    /** @return class-string<Model> */
+    public function getClass(): string { return Model::class; }
+}
+function f(Job $job, string $name): void {
+    (new ($job->getClass()))->on();
+    (new ($job->getClass())(1))->on()->on();
+    (new $job->class)->on();
+    (new $job->class(1))->on();
+    (new ($name . 'x'))->on();
+    (new ($job->getClass()))->first();
+    (new ($job->getClass())(1))->second();
+    (new $job->class)->third();
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", text);
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Method Model::first() not found",
+            "Method Model::second() not found",
+            "Method Model::third() not found",
+        ]
+    );
+}
+
 /// A type that may hold an object is left alone.
 #[test]
 fn no_scalar_access_on_callable_object() {

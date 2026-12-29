@@ -699,7 +699,9 @@ fn base_roots_in_variable(expr: &SubjectExpr) -> bool {
             | SubjectExpr::Parent
             | SubjectExpr::Variable(_)
             | SubjectExpr::ClassName(_) => return true,
-            SubjectExpr::NewExpr { class_name } => return class_name.starts_with('$'),
+            SubjectExpr::NewExpr { class_name } => {
+                return crate::type_engine::subject_expr::names_class_at_runtime(class_name);
+            }
             SubjectExpr::PropertyChain { base, .. } | SubjectExpr::ArrayAccess { base, .. } => base,
             _ => return node.is_static_property(),
         };

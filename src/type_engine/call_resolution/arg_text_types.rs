@@ -241,8 +241,8 @@ impl Backend {
             && let Some(class_name) =
                 crate::completion::source::helpers::extract_new_expression_class(trimmed)
         {
-            // `new $class(…)` builds whatever class the variable names.
-            if class_name.starts_with('$') {
+            // `new $class(…)` builds whatever class the value names.
+            if crate::type_engine::subject_expr::names_class_at_runtime(&class_name) {
                 let built = crate::type_engine::resolver::resolve_target_classes_expr(
                     &crate::type_engine::subject_expr::SubjectExpr::NewExpr { class_name },
                     crate::AccessKind::Arrow,

@@ -63,7 +63,7 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static};
 use crate::php_type::{PhpType, TypeKind};
-use crate::type_engine::subject_expr::SubjectExpr;
+use crate::type_engine::subject_expr::{SubjectExpr, names_class_at_runtime};
 use crate::type_engine::variable::closure_resolution::{
     property_read_type_at, static_property_read_type_at,
 };
@@ -353,9 +353,19 @@ fn resolve_target_classes_expr_inner(
             resolve_static_access_subject(class, member, ctx)
         }
 
-        // ── `new $class` builds the class the variable names ────
-        SubjectExpr::NewExpr { class_name } if class_name.starts_with('$') => {
-            let operand = resolve_variable_fallback(class_name, AccessKind::Arrow, ctx);
+        // ── `new $class` and `new (expr)` build the class the value
+        //    names ───────────────────────────────────────────────
+        SubjectExpr::NewExpr { class_name } if names_class_at_runtime(class_name) => {
+            let operand = match class_name
+                .strip_prefix('(')
+                .and_then(|text| text.strip_suffix(')'))
+            {
+                Some(text) => Backend::resolve_arg_text_to_type(text, ctx)
+                    .map(ResolvedType::from_type_string)
+                    .into_iter()
+                    .collect(),
+                None => resolve_variable_fallback(class_name, AccessKind::Arrow, ctx),
+            };
             let owning_class = current_class.map(|cc| cc.fqn());
             crate::type_engine::variable::class_string_resolution::instances_built_by_new(
                 &operand,
