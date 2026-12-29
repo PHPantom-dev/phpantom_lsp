@@ -895,23 +895,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Conditional return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1234-a-non-empty-array-argument-leaves-an-array-condition-open" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1234. A non-empty array argument leaves an <code>array{}</code> condition open
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1563,23 +1546,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Conditional return types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1234-a-non-empty-array-argument-leaves-an-array-condition-open" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1234. A non-empty array argument leaves an <code>array{}</code> condition open
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1781,18 +1747,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1234-a-non-empty-array-argument-leaves-an-array-condition-open">B1234. A non-empty array argument leaves an <code>array{}</code> condition open<a class="headerlink" href="#b1234-a-non-empty-array-argument-leaves-an-array-condition-open" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Repository {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    /** @return ($args is array{} ? int : string) */</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function find(array $args): mixed { return 1; }</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">}</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">(new Repository())-&gt;find([]);         // int</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">(new Repository())-&gt;find(['b', 2]);   // int|string, should be string</span>
-</code></pre></div>
-<p>An array literal with entries can never be the empty array, so the
-condition should select the <code>else</code> branch.</p>
+<p>No outstanding items.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
@@ -1818,16 +1773,16 @@ condition should select the <code>else</code> branch.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish">B1212. Untyped properties computed from each other make a file take minutes (<code>analyze</code> on Moodle does not finish)<a class="headerlink" href="#b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class T {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    public $a; public $b; public $c;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    public function m(array $rows): void {</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">        foreach ($rows as $v) {</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">            if ($v['k0']) { $this-&gt;a = $this-&gt;b + $v['w0']; if ($this-&gt;a &gt; 0) { $this-&gt;b = $this-&gt;a; } }</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">            if ($v['k1']) { $this-&gt;b = $this-&gt;c + $v['w1']; if ($this-&gt;b &gt; 1) { $this-&gt;c = $this-&gt;b; } }</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">            // … and so on</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">        }</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">    }</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class T {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public $a; public $b; public $c;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function m(array $rows): void {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        foreach ($rows as $v) {</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">            if ($v['k0']) { $this-&gt;a = $this-&gt;b + $v['w0']; if ($this-&gt;a &gt; 0) { $this-&gt;b = $this-&gt;a; } }</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">            if ($v['k1']) { $this-&gt;b = $this-&gt;c + $v['w1']; if ($this-&gt;b &gt; 1) { $this-&gt;c = $this-&gt;b; } }</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">            // … and so on</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">        }</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    }</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>With five such properties, 10, 20, and 40 of these lines take 1.4 s, 6.2 s,
 and 29 s of CPU on a debug build. Before <code>5abd49ba7</code> ("Loosely declared
