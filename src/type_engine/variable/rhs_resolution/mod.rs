@@ -61,11 +61,11 @@ use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
 use crate::class_lookup::ResolvedClassLoader;
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
 use crate::type_engine::call_resolution::HandedArg;
-use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::resolver::{FileCtx, VarResolutionCtx};
 
 mod arithmetic;
 mod array_access;
@@ -308,6 +308,39 @@ pub(crate) fn peel_type_transparent<'b>(mut expr: &'b Expression<'b>) -> &'b Exp
     }
 }
 
+/// The value of type `ty` an operator produced, with the class loaded for
+/// each object it can be: `$gmp + 1` is a `GMP`, whose members a later
+/// access has to find.  Nearly every operator produces a scalar, which
+/// names no class to look up.
+///
+/// The object `(object) ['n' => 0]` builds stays a bare type: its shape says
+/// what the properties held when it was built, and reading them off it would
+/// keep answering `0` after a call it was handed to had changed them.
+pub(crate) fn operator_value(
+    ty: PhpType,
+    current_class: &ClassInfo,
+    file: &FileCtx<'_>,
+) -> Vec<ResolvedType> {
+    let holds_shape = |member: &PhpType| {
+        member
+            .intersection_members()
+            .iter()
+            .any(|part| matches!(part.kind(), TypeKind::ObjectShape(_)))
+    };
+    if ty.is_scalar()
+        || ty.union_members().iter().all(|member| member.is_scalar())
+        || ty.union_members().into_iter().any(holds_shape)
+    {
+        return vec![ResolvedType::from_type_string(ty)];
+    }
+    crate::type_engine::type_resolution::resolved_types_for_hint(
+        ty,
+        &current_class.fqn(),
+        file.all_classes,
+        file.class_loader,
+    )
+}
+
 /// Resolve a concatenation, arithmetic, or bitwise operator.
 ///
 /// These are left-associative, so `"a" . "b" . "c"` nests on the left, and
@@ -488,7 +521,7 @@ fn resolve_rhs_expression_inner<'b>(
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
             ) {
-                Some(ty) => vec![ResolvedType::from_type_string(ty)],
+                Some(ty) => operator_value(ty, ctx.current_class, &ctx.file),
                 None => vec![],
             }
         }

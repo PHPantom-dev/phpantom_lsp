@@ -13,9 +13,9 @@ use crate::type_engine::variable::string_func_rules::calls_global_function;
 use crate::types::ResolvedType;
 
 use super::arithmetic::{ArithmeticOpKind, infer_arithmetic_result_type};
-use super::resolve_rhs_expression;
 use super::scalar_fold::Scalar;
 use super::unary_prefix::{CastKind, cast_expression_type};
+use super::{operator_value, resolve_rhs_expression};
 
 /// What `name(...)` returns when it is one of the operator-like builtins,
 /// or `None` for any other call, or one whose arguments are spread, named,
@@ -59,7 +59,7 @@ pub(super) fn conversion_call(
         (Rule::Abs, [operand]) => abs_type(&resolve_rhs_expression(operand, ctx))?,
         _ => return None,
     };
-    Some(vec![ResolvedType::from_type_string(ty)])
+    Some(operator_value(ty, ctx.current_class, &ctx.file))
 }
 
 #[derive(Clone, Copy)]

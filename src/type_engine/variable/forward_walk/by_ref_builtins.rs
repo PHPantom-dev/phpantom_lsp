@@ -885,7 +885,9 @@ pub(super) fn apply_settype<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
-    use crate::type_engine::variable::rhs_resolution::{CastKind, cast_result_type};
+    use crate::type_engine::variable::rhs_resolution::{
+        CastKind, cast_result_type, operator_value,
+    };
     let Expression::Call(Call::Function(call)) = expr else {
         return false;
     };
@@ -946,7 +948,10 @@ pub(super) fn apply_settype<'b>(
             target, converted, scope, ctx, None,
         );
     };
-    scope.set(var_name, vec![ResolvedType::from_type_string(converted)]);
+    scope.set(
+        var_name,
+        operator_value(converted, ctx.current_class, &ctx.file),
+    );
     forget_overwritten_variable(var_name, ArrayRewrite::Replaced, scope);
     true
 }

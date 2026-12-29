@@ -5,16 +5,16 @@ use mago_syntax::cst::Assignment;
 use mago_syntax::cst::assignment::AssignmentOperator;
 
 use crate::php_type::PhpType;
-use crate::type_engine::resolver::VarResolutionCtx;
+use crate::type_engine::resolver::{FileCtx, VarResolutionCtx};
 use crate::type_engine::type_ops::const_fold::BitwiseOp;
-use crate::types::ResolvedType;
+use crate::types::{ClassInfo, ResolvedType};
 
 use super::arithmetic::{
     ArithmeticOpKind, bitwise_result_type, infer_addition_result_type,
     infer_arithmetic_result_type, infer_modulo_result_type,
 };
-use super::resolve_rhs_expression;
 use super::scalar_fold::concat_result;
+use super::{operator_value, resolve_rhs_expression};
 
 /// Resolve an assignment expression used as a value, not just a
 /// statement: `$x = ($y = 1)`, `$x = $a ?? ($y = 1) ?? 1`.
@@ -30,6 +30,8 @@ pub(super) fn resolve_assignment_as_value<'b>(
         &assignment.operator,
         || resolve_rhs_expression(assignment.lhs, ctx),
         || resolve_rhs_expression(assignment.rhs, ctx),
+        ctx.current_class,
+        &ctx.file,
     )
 }
 
@@ -50,6 +52,8 @@ pub(crate) fn assignment_value(
     operator: &AssignmentOperator,
     lhs_types: impl FnOnce() -> Vec<ResolvedType>,
     rhs_types: impl FnOnce() -> Vec<ResolvedType>,
+    current_class: &ClassInfo,
+    file: &FileCtx<'_>,
 ) -> Vec<ResolvedType> {
     match operator {
         AssignmentOperator::Assign(_) => rhs_types(),
@@ -64,7 +68,7 @@ pub(crate) fn assignment_value(
             }
         }
         _ => compound_assignment_result(operator, lhs_types, rhs_types)
-            .map(|ty| vec![ResolvedType::from_type_string(ty)])
+            .map(|ty| operator_value(ty, current_class, file))
             .unwrap_or_default(),
     }
 }

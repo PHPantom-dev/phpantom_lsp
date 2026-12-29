@@ -17,7 +17,7 @@ use super::scope_state::{RefTarget, is_aliasable_key};
 
 use super::super::rhs_resolution::{
     ArithmeticOpKind, assignment_value, coalesce_assign_value, compound_assignment_result,
-    infer_arithmetic_result_type,
+    infer_arithmetic_result_type, operator_value,
 };
 
 /// Identifies which callee parameter a call argument fills.
@@ -1306,7 +1306,10 @@ pub(crate) fn process_compound_assignment<'b>(
     // that use it (`$tokens[$i]`) describes the old one.
     scope.invalidate_dependent_keys(&var_name);
     scope.invalidate_proofs(&var_name);
-    scope.set(&var_name, vec![ResolvedType::from_type_string(result_type)]);
+    scope.set(
+        &var_name,
+        operator_value(result_type, ctx.current_class, &ctx.file),
+    );
 }
 
 /// The value an assignment `expr` yields, read once the walker has already
@@ -1387,7 +1390,7 @@ pub(crate) fn write_back_element_or_member<'b>(
         Expression::ArrayAccess(array_access) => {
             super::array_assignment::process_array_key_write(
                 array_access,
-                vec![ResolvedType::from_type_string(value)],
+                operator_value(value, ctx.current_class, &ctx.file),
                 scope,
                 ctx,
                 key_types,
@@ -1407,7 +1410,7 @@ pub(crate) fn write_back_element_or_member<'b>(
             }
             scope.invalidate_dependent_keys(&key);
             scope.invalidate_proofs(&key);
-            scope.set(&key, vec![ResolvedType::from_type_string(value)]);
+            scope.set(&key, operator_value(value, ctx.current_class, &ctx.file));
             true
         }
         _ => false,
@@ -1564,6 +1567,8 @@ fn resolve_value_in_scope<'b>(
                     nullsafe_receivers_set,
                 )
             },
+            ctx.current_class,
+            &ctx.file,
         );
     }
 
@@ -1612,7 +1617,7 @@ fn resolve_value_in_scope<'b>(
             ctx.resolved_class_cache,
         )
     {
-        return vec![ResolvedType::from_type_string(ty)];
+        return operator_value(ty, ctx.current_class, &ctx.file);
     }
 
     // For all other expressions, delegate to the existing RHS resolver

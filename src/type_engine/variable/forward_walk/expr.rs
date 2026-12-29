@@ -37,6 +37,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::unary::{UnaryPostfixOperator, UnaryPrefixOperator};
 
 use crate::atom::bytes_to_str;
+use crate::type_engine::variable::rhs_resolution::operator_value;
 use crate::types::ResolvedType;
 
 /// The types of sub-expressions recorded where they were evaluated, keyed
@@ -728,7 +729,7 @@ impl<'b> ExprWalk<'b> {
         let stepped = type_after_increment_decrement(&current, step);
         self.write(expr, scope, ctx);
         if stepped != current {
-            scope.set(name, vec![ResolvedType::from_type_string(stepped)]);
+            scope.set(name, operator_value(stepped, ctx.current_class, &ctx.file));
         }
         let value = if prefix {
             scope.get(name).to_vec()
@@ -769,7 +770,7 @@ impl<'b> ExprWalk<'b> {
         let stepped = type_after_increment_decrement(&ResolvedType::types_joined(&old), step);
         self.write(expr, scope, ctx);
         let value = if prefix {
-            vec![ResolvedType::from_type_string(stepped.clone())]
+            operator_value(stepped.clone(), ctx.current_class, &ctx.file)
         } else {
             old
         };

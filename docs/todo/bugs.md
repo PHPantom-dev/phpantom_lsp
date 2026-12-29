@@ -104,24 +104,21 @@ class the property is assigned. The guess has to be marked as one, so that
 no check enforces it and a read joins it with what the other methods assign.
 See also T74 in [type-inference.md](type-inference.md).
 
-### B1236. The result of object arithmetic has a type but no class
+### B1237. A parenthesized operator used directly as a receiver is not resolved
 
 **Impact: Low · Complexity: Low**
 
 ```php
-class Invoice {
-    public $total;
-    public function sum(GMP $net, GMP $tax): void {
-        $sum = $net + $tax;
-        $sum->nope();        // nothing; Method GMP::nope() not found
-        $this->total = $sum;
-    }
-    public function run(): void { $this->total->nope(); } // the same
+function f(GMP $net, Foo $foo): void {
+    ($net * 2)->nope();       // nothing; Method GMP::nope() not found
+    (-$net)->nope();          // the same
+    ((object) $foo)->nope();  // nothing; Method Foo::nope() not found
+    (@$net)->nope();          // nothing; Method GMP::nope() not found
 }
 ```
 
-`$sum` is typed `GMP` (passing it to an `int` parameter reports "got GMP"),
-but the arithmetic result (`rhs_resolution/arithmetic.rs`) is a bare type
-with no class loaded for it, unlike `$net`. An untyped property assigned one
-gets nothing at all, since `property_assignments.rs` keeps only values that
-have a class.
+The same values assigned to a variable first are checked. `expr_to_subject_expr`
+(`src/symbol_map/extraction/subject_text.rs`) has no subject for a binary
+operator other than `??`, nor for a unary prefix operator, so no type is ever
+asked for and hover, completion and navigation on the member get nothing
+either. `@` and `&` only need to lower to their operand, as `clone` does.

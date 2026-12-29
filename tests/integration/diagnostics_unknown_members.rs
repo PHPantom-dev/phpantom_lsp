@@ -20770,3 +20770,81 @@ final class K {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// `GMP` and `BcMath\Number` overload the arithmetic operators, so what an
+/// operator, a compound assignment, a step or `pow()` produces from one is
+/// an object whose members are known, wherever it is stored.
+#[test]
+fn members_of_an_overloaded_operator_result_are_checked() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class GMP { public function local(): void {} }
+class Other { public function real(): void {} }
+class Invoice {
+    public $total;
+    public \GMP $typed;
+    public function sum(\GMP $net, \GMP $tax, ?\GMP $maybe, \BcMath\Number $price, Other $other): void {
+        $sum = $net + $tax;
+        $sum->nope(); // reported
+        $sum->local(); // reported
+        $chain = $tax + 1 + 2 * $tax;
+        $chain->nope(); // reported
+        $nullable = $maybe + 1;
+        $nullable->nope(); // reported
+        $mask = $net | 1;
+        $mask->nope(); // reported
+        $negated = -$net;
+        $negated->nope(); // reported
+        $inverted = ~$net;
+        $inverted->nope(); // reported
+        $power = pow($net, 2);
+        $power->nope(); // reported
+        $either = $net ** $other;
+        $either->real();
+        $either->nope(); // reported
+        $third = $price / 3;
+        $third->add(1);
+        $third->nope(); // reported
+        $running = $net;
+        $running -= 1;
+        $running->nope(); // reported
+        $value = ($net %= 7);
+        $value->nope(); // reported
+        $rows = ['a' => $tax];
+        $rows['a'] += 1;
+        $rows['a']->nope(); // reported
+        $this->typed++;
+        $this->typed->nope(); // reported
+        $cast = (object) $other;
+        $cast->real();
+        $cast->nope(); // reported
+        $this->total = $sum;
+    }
+    public function run(): void {
+        $this->total->nope(); // reported
+    }
+    public function numbers(int $a, int $b): void {
+        $row = (object) ['sum' => $a + $b];
+        echo $row->sum;
+    }
+}
+"#;
+    // What `sum()` assigns to `$total` is read from the open file.
+    backend
+        .open_files()
+        .write()
+        .insert(uri.to_string(), std::sync::Arc::new(text.to_string()));
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

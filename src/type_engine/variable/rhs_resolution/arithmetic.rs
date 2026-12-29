@@ -16,8 +16,8 @@ use crate::type_engine::type_ops::const_fold::{self, BitwiseOp};
 use crate::type_engine::type_ops::int_interval::IntInterval;
 use crate::types::ResolvedType;
 
-use super::resolve_rhs_expression;
 use super::scalar_fold;
+use super::{operator_value, resolve_rhs_expression};
 
 /// The result type of a comparison, logical, or `instanceof` operator, or
 /// `None` for an operator this does not classify.  The operators that
@@ -175,7 +175,7 @@ pub(super) fn combine_with_lhs<'b>(
             None => return vec![],
         },
     };
-    vec![ResolvedType::from_type_string(result)]
+    operator_value(result, ctx.current_class, &ctx.file)
 }
 
 /// Whether an operand's resolved types say no path holds a value there.
