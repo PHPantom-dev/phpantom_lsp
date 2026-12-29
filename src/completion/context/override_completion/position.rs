@@ -51,12 +51,13 @@ pub(crate) fn is_after_function_keyword(content: &str, position: Position) -> bo
 }
 
 /// The modifiers typed before the `function` keyword of a method declaration
-/// that restrict which magic methods can follow it.
+/// that decide which methods can follow it and how they are written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct DeclaredModifiers {
     pub is_static: bool,
     /// `protected` or `private`.
     pub is_non_public: bool,
+    pub is_abstract: bool,
 }
 
 /// Read the modifiers of the method whose name is being typed at the cursor.
@@ -73,7 +74,8 @@ pub(crate) fn declared_modifiers(content: &str, position: Position) -> DeclaredM
         }
         start = scan_ident_backward(bytes, end);
         match bytes[start..end].to_ascii_lowercase().as_slice() {
-            b"function" | b"public" | b"final" | b"abstract" => {}
+            b"function" | b"public" | b"final" => {}
+            b"abstract" => modifiers.is_abstract = true,
             b"static" => modifiers.is_static = true,
             b"protected" | b"private" => modifiers.is_non_public = true,
             _ => return modifiers,

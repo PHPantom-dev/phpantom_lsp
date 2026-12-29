@@ -344,3 +344,51 @@ async fn test_magic_method_stubs_before_php_8() {
         "__toString(): string"
     );
 }
+
+#[tokio::test]
+async fn test_abstract_function_completes_without_a_body() {
+    let text = concat!(
+        "<?php\n",
+        "interface Handler { public function handle(string $job): void; }\n",
+        "trait Hashes { public function hash(): string { return ''; } }\n",
+        "abstract class Base implements Handler {\n",
+        "    abstract protected function hasWork(): bool;\n",
+        "    public function halt(): void {}\n",
+        "    public function __get(string $name): mixed { return null; }\n",
+        "}\n",
+        "abstract class Child extends Base {\n",
+        "    use Hashes;\n",
+        "    abstract public function ha\n",
+        "}\n",
+    );
+    let items = complete_after(text, "abstract public function ha").await;
+    let inserted = |name| find_item(&items, name).insert_text.as_deref();
+    assert_eq!(inserted("handle"), Some("handle(string \\$job): void;"));
+    assert_eq!(inserted("hasWork"), Some("hasWork(): bool;"));
+    assert_eq!(inserted("hash"), Some("hash(): string;"));
+    assert!(
+        !items
+            .iter()
+            .any(|i| i.filter_text.as_deref() == Some("halt")),
+        "PHP rejects making a concrete parent method abstract"
+    );
+
+    let magic = text.replace("public function ha\n", "public function __\n");
+    let items = complete_after(&magic, "abstract public function __").await;
+    assert_eq!(
+        find_item(&items, "__toString").insert_text.as_deref(),
+        Some("__toString(): string;")
+    );
+    assert!(!offered_names(&items).contains(&"__get"));
+
+    // Without `abstract`, the body and the concrete method are back.
+    let concrete = text.replace(
+        "abstract public function ha\n",
+        "final public function ha\n",
+    );
+    let items = complete_after(&concrete, "final public function ha").await;
+    assert_eq!(
+        find_item(&items, "halt").insert_text.as_deref(),
+        Some("halt(): void\n{\n    $0\n}")
+    );
+}

@@ -292,8 +292,8 @@ Magic method stubs are only offered in classes and traits.
   (`src/completion/context/override_completion/mod.rs`) is a fatal error
   there, so the list has to be filtered by the kind of class.
 - **Interfaces** may declare all of them, but only as public methods, and the
-  stub has to end in `;` instead of a body. That is the same output an
-  `abstract function` needs (B1242 in [bugs.md](bugs.md)), so fix that first.
+  stub has to end in `;` instead of a body, as it already does after
+  `abstract function` (`DeclaredModifiers::body_snippet`).
 
 Both entry points in `src/completion/handler/member_access.rs` filter on the
 kind. `try_method_override_completion` returns early for enums and interfaces,

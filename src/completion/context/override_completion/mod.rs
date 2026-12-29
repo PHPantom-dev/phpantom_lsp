@@ -378,8 +378,12 @@ fn visibility_keyword(visibility: Visibility) -> &'static str {
 ///
 /// When `php_version >= 8.3`, each item also inserts `#[\Override]` on the
 /// line above the declaration via `additional_text_edits`.
+///
+/// `modifiers` are the ones typed before `function`, the default when the
+/// item inserts the whole declaration.
 pub(crate) fn build_override_completions(
     methods: &[(MethodInfo, String, bool)],
+    modifiers: DeclaredModifiers,
     opts: &OverrideCompletionOpts<'_>,
 ) -> Vec<CompletionItem> {
     let override_edit = override_attribute_edit(
@@ -391,6 +395,9 @@ pub(crate) fn build_override_completions(
 
     let mut items = Vec::new();
     for (method, declaring, skip_override_attr) in methods {
+        if !modifiers.can_redeclare(method, *skip_override_attr) {
+            continue;
+        }
         // PHPDoc is inherited from parent classes and interfaces, but not
         // from traits, so an override of a trait method restates the
         // docblock-only types above the new declaration.
@@ -423,13 +430,10 @@ pub(crate) fn build_override_completions(
             String::new()
         };
 
-        // Brace lines intentionally have no leading indent.  Clients
-        // re-indent multi-line snippet continuations relative to the
-        // insertion line (`    public function …`), so baking in the
-        // member indent here would double it (`        {`).
         let insert_text = format!(
-            "{declaration}{}({}){}\n{{\n    $0\n}}",
-            method.name, params_escaped, return_escaped
+            "{declaration}{}({params_escaped}){return_escaped}{}",
+            method.name,
+            modifiers.body_snippet()
         );
 
         let sort_prefix = if method.is_abstract { "0" } else { "1" };
@@ -463,6 +467,29 @@ pub(crate) fn build_override_completions(
 
     items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
     items
+}
+
+impl DeclaredModifiers {
+    /// Whether PHP accepts a redeclaration of the inherited `method` after
+    /// these modifiers: a concrete method cannot be made abstract again,
+    /// unless it comes from a trait the class uses directly.
+    fn can_redeclare(self, method: &MethodInfo, from_own_trait: bool) -> bool {
+        !self.is_abstract || method.is_abstract || from_own_trait
+    }
+
+    /// What follows the signature of a method declared with these modifiers.
+    ///
+    /// Brace lines intentionally have no leading indent.  Clients re-indent
+    /// multi-line snippet continuations relative to the insertion line
+    /// (`    public function …`), so baking in the member indent here would
+    /// double it (`        {`).
+    fn body_snippet(self) -> &'static str {
+        if self.is_abstract {
+            ";"
+        } else {
+            "\n{\n    $0\n}"
+        }
+    }
 }
 
 /// A magic method as PHP 8 declares it.
@@ -612,8 +639,8 @@ impl MagicMethodStub {
 /// rejects an override that narrows a parameter: `__get(string $name)` is a
 /// fatal error below a parent's `__get($key)`.
 ///
-/// `modifiers` are the ones typed before `function`; they are ignored when
-/// the item inserts the whole declaration.
+/// `modifiers` are the ones typed before `function`, the default when the
+/// item inserts the whole declaration.
 pub(crate) fn build_magic_method_completions(
     class: &ClassInfo,
     partial: &str,
@@ -661,6 +688,9 @@ pub(crate) fn build_magic_method_completions(
             // A private method is not overridden, and a `@method` tag
             // declares nothing.
             if method.visibility != Visibility::Private && !method.is_virtual {
+                if !modifiers.can_redeclare(method, *from_own_trait) {
+                    continue;
+                }
                 params = format_params(method, opts.use_map, opts.file_namespace);
                 // Without a native return type to match, the stub's own is
                 // a valid addition; a docblock's might not be.
@@ -683,10 +713,10 @@ pub(crate) fn build_magic_method_completions(
         };
         // Escape `$` so LSP snippet parsing does not read it as a variable.
         let insert_text = format!(
-            "{declaration}{}({}){}\n{{\n    $0\n}}",
+            "{declaration}{}({}){return_clause}{}",
             stub.name,
             params.replace('$', "\\$"),
-            return_clause
+            modifiers.body_snippet()
         );
         items.push(CompletionItem {
             label: format!("{}({params}){return_clause}", stub.name),

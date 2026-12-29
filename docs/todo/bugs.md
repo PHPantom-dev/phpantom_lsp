@@ -77,24 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1242. Completing a method name after `abstract function` inserts a body
-
-**Impact: Low · Complexity: Low**
-
-```php
-abstract class Child extends Base {
-    abstract public function han|   // inserts handle() { }; should be handle();
-    abstract public function __to|  // inserts __toString(): string { }; should end in ;
-}
-```
-
-An abstract method with a body is a fatal error. Both
-`build_override_completions` and `build_magic_method_completions`
-(`src/completion/context/override_completion/mod.rs`) always append the
-`{ $0 }` block. `declared_modifiers` (`position.rs`, next to it) already reads
-the modifiers in front of `function` but discards `abstract`, and only the
-magic method builder receives its result.
-
 ### B1243. A function declared inside a method body completes as a class member
 
 **Impact: Low · Complexity: Low**

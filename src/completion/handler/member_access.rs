@@ -348,18 +348,19 @@ impl Backend {
 
         if is_after_function_keyword(content, position) {
             let class_loader = self.resolved_class_loader(ctx);
+            let modifiers = declared_modifiers(content, position);
             let mut items = Vec::new();
             if partial.starts_with('_') {
                 items = build_magic_method_completions(
                     class,
                     &partial,
                     &collect_inherited_methods(class, &partial, &class_loader),
-                    declared_modifiers(content, position),
+                    modifiers,
                     &opts,
                 );
             }
             let methods = collect_overridable_methods(class, &partial, &class_loader);
-            items.extend(build_override_completions(&methods, &opts));
+            items.extend(build_override_completions(&methods, modifiers, &opts));
             return if items.is_empty() { None } else { Some(items) };
         }
 
@@ -516,7 +517,11 @@ impl Backend {
 
         if !dollar_prefixed {
             let methods = collect_overridable_methods(class, &partial, &class_loader);
-            items.extend(build_override_completions(&methods, &opts));
+            items.extend(build_override_completions(
+                &methods,
+                DeclaredModifiers::default(),
+                &opts,
+            ));
         }
 
         // Enums cannot have properties, not even via traits.
