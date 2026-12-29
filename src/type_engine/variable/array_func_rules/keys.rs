@@ -2,7 +2,9 @@
 //! and the functions that answer with them (`array_keys()`,
 //! `array_values()`, `array_key_first()`).
 
-use crate::php_type::{LiteralValue, PhpType, ShapeEntry, TypeKind, canonical_int_key};
+use crate::php_type::{
+    LiteralValue, PhpType, ShapeEntry, TypeKind, canonical_int_key, entries_with_keys,
+};
 
 use super::{ArrayFuncArgs, generic_array_parts};
 
@@ -16,28 +18,12 @@ pub(in crate::type_engine) fn explicit_key_shape_entries(ty: &PhpType) -> Option
     let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return None;
     };
-    let mut next_index: i64 = 0;
     Some(
-        entries
-            .iter()
-            .map(|entry| {
-                let key = match &entry.key {
-                    Some(key) => {
-                        if let Some(n) = canonical_int_key(key) {
-                            next_index = next_index.max(n + 1);
-                        }
-                        key.clone()
-                    }
-                    None => {
-                        let key = next_index.to_string();
-                        next_index += 1;
-                        key
-                    }
-                };
-                ShapeEntry {
-                    key: Some(key),
-                    ..entry.clone()
-                }
+        entries_with_keys(entries)
+            .map(|(key, entry)| ShapeEntry {
+                key: Some(key.into_owned()),
+                value_type: entry.value_type.clone(),
+                optional: entry.optional,
             })
             .collect(),
     )

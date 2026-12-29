@@ -29,22 +29,7 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1234. A non-empty array argument leaves an `array{}` condition open
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Repository {
-    /** @return ($args is array{} ? int : string) */
-    public function find(array $args): mixed { return 1; }
-}
-
-(new Repository())->find([]);         // int
-(new Repository())->find(['b', 2]);   // int|string, should be string
-```
-
-An array literal with entries can never be the empty array, so the
-condition should select the `else` branch.
+No outstanding items.
 
 ## Standard-library return types
 

@@ -1020,6 +1020,53 @@ fn array_shape_condition_optional_and_sealed_keys() {
     );
 }
 
+/// An entry written without a key has the integer key PHP gives it.
+#[test]
+fn array_shape_condition_numbers_positional_entries() {
+    assert_eq!(shape_condition("array{'b', 2}", "array{}"), Some(false));
+    assert_eq!(
+        shape_condition("array{'b', 2}", "array{string, int}"),
+        Some(true)
+    );
+    assert_eq!(
+        shape_condition("array{'b', 2}", "array{0: string, 1: int}"),
+        Some(true)
+    );
+    assert_eq!(
+        shape_condition("array{'b', 2}", "array{int, int}"),
+        Some(false)
+    );
+    assert_eq!(
+        shape_condition("array{'b'}", "array{string, int}"),
+        Some(false)
+    );
+    assert_eq!(
+        shape_condition("array{5: 'a', 6: 'b'}", "array{5: string, string}"),
+        Some(true)
+    );
+}
+
+/// Only an array that promises an entry is never `array{}`.
+#[test]
+fn empty_shape_condition_is_refuted_by_a_non_empty_array() {
+    assert_eq!(shape_condition("array{}", "array{}"), Some(true));
+    assert_eq!(
+        shape_condition("non-empty-array<string, int>", "array{}"),
+        Some(false)
+    );
+    assert_eq!(
+        shape_condition("non-empty-list<int>", "array{}"),
+        Some(false)
+    );
+    assert_eq!(
+        shape_condition("array{a: int, ...}", "array{}"),
+        Some(false)
+    );
+    assert_eq!(shape_condition("array{a?: int}", "array{}"), None);
+    assert_eq!(shape_condition("list<int>", "array{}"), None);
+    assert_eq!(shape_condition("array", "array{}"), None);
+}
+
 /// An array literal argument is judged by the keys it holds, and an omitted
 /// one by its declared default.
 #[test]

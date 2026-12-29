@@ -1,0 +1,22 @@
+// test: an array{} condition is decided by whether the array argument has entries
+// feature: hover
+// expect_hover: $none => $none = int
+// expect_hover: $some => $some = string
+// expect_hover: $keyed => $keyed = string
+// expect_hover: $open => $open = int|string
+---
+<?php
+
+class Repository {
+    /** @return ($args is array{} ? int : string) */
+    public function find(array $args): mixed { return 1; }
+}
+
+/** @param list<int> $ids */
+function test(Repository $repository, array $ids): void {
+    $none = $repository->find([]);
+    $some = $repository->find(['b', 2]);
+    $keyed = $repository->find(['a' => 1]);
+    $open = $repository->find([...$ids]);
+    echo $none, $some, $keyed, $open;<>
+}

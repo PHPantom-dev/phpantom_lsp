@@ -95,6 +95,8 @@ class Named {
 function run(Dynamic $d, Numbers $l, Named $n): void {
     $none = $d->a();
     takesNothing($none);
+    $some = $d->a('b', 2);
+    takesNothing($some);
     $numbers = $l->a(1, 2);
     takesNothing($numbers);
     $strings = $l->a('b', 'c');
@@ -107,7 +109,7 @@ function run(Dynamic $d, Numbers $l, Named $n): void {
 "#;
     assert_eq!(
         argument_types(php),
-        ["int", "int", "string", "int", "string"]
+        ["int", "string", "int", "string", "int", "string"]
     );
 }
 

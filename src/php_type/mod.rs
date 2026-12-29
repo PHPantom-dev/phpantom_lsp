@@ -905,6 +905,30 @@ pub(crate) struct ShapeParts<'a> {
     pub ordered: bool,
 }
 
+/// Shape entries paired with their keys, the positional ones numbered the
+/// way PHP numbers them (one past the largest integer key so far).
+pub(crate) fn entries_with_keys(
+    entries: &[ShapeEntry],
+) -> impl Iterator<Item = (Cow<'_, str>, &ShapeEntry)> {
+    let mut next_index: i64 = 0;
+    entries.iter().map(move |entry| {
+        let key = match entry.key.as_deref() {
+            Some(key) => {
+                if let Some(n) = canonical_int_key(key) {
+                    next_index = next_index.max(n.saturating_add(1));
+                }
+                Cow::Borrowed(key)
+            }
+            None => {
+                let key = next_index.to_string();
+                next_index = next_index.saturating_add(1);
+                Cow::Owned(key)
+            }
+        };
+        (key, entry)
+    })
+}
+
 impl<'a> ShapeParts<'a> {
     /// The listed entries unpacking the shape into a call passes by
     /// position: the integer-keyed ones, whatever their keys.

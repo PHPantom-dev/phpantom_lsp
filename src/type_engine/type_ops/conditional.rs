@@ -31,7 +31,7 @@ use mago_syntax::cst::*;
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{PhpType, TypeKind, entries_with_keys};
 use crate::types::ParameterInfo;
 
 mod arg_form;
@@ -442,6 +442,9 @@ fn shape_condition_result(
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<bool> {
     let cond = condition.shape_parts()?;
+    if cond.entries.is_empty() && cond.tail.is_none() && arg_ty.is_provably_non_empty() {
+        return Some(false);
+    }
     let tail_admits_anything = |tail: Option<(&PhpType, &PhpType)>| {
         tail.is_some_and(|(key, value)| key.is_array_key() && value.is_mixed())
     };
@@ -450,6 +453,8 @@ fn shape_condition_result(
         return (cond.entries.is_empty() && !cond.is_list && tail_admits_anything(cond.tail))
             .then_some(true);
     };
+    let cond_entries: Vec<_> = entries_with_keys(cond.entries).collect();
+    let arg_entries: Vec<_> = entries_with_keys(arg.entries).collect();
     let mut all_hold = true;
     let mut refuted = false;
     let mut note = |result: Option<bool>| match result {
@@ -463,12 +468,8 @@ fn shape_condition_result(
     if cond.is_list && !arg_is_list {
         note(None);
     }
-    for entry in cond.entries {
-        let Some(key) = entry.key.as_deref() else {
-            note(None);
-            continue;
-        };
-        let Some(arg_entry) = arg.entries.iter().find(|e| e.key.as_deref() == Some(key)) else {
+    for (key, entry) in &cond_entries {
+        let Some((_, arg_entry)) = arg_entries.iter().find(|(arg_key, _)| arg_key == key) else {
             // A sealed argument lacks the key outright; an unsealed one may
             // still hold it among the entries its tail allows.
             note(if arg.tail.is_some() {
@@ -490,12 +491,8 @@ fn shape_condition_result(
             (value, _, _) => value,
         });
     }
-    for arg_entry in arg.entries {
-        let Some(key) = arg_entry.key.as_deref() else {
-            note(None);
-            continue;
-        };
-        if cond.entries.iter().any(|e| e.key.as_deref() == Some(key)) {
+    for (key, arg_entry) in &arg_entries {
+        if cond_entries.iter().any(|(cond_key, _)| cond_key == key) {
             continue;
         }
         let allowed = match cond.tail {
