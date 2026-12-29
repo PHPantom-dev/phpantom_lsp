@@ -1042,10 +1042,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" class="md-nav__link">
+  <a href="#b1240-a-match-or-anonymous-class-in-a-receivers-ternary-or-is-left-out" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch
+        B1240. A <code>match</code> or anonymous class in a receiver's ternary or <code>??</code> is left out
       </span>
     </span>
   </a>
@@ -1704,10 +1704,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" class="md-nav__link">
+  <a href="#b1240-a-match-or-anonymous-class-in-a-receivers-ternary-or-is-left-out" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch
+        B1240. A <code>match</code> or anonymous class in a receiver's ternary or <code>??</code> is left out
       </span>
     </span>
   </a>
@@ -1805,21 +1805,20 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 native type names, so <code>resolve_subject_outcome</code> answers <code>Untyped</code> for a
 <code>non-falsy-string</code>, a <code>numeric-string</code> or a <code>non-empty-string</code>. A <code>::</code> access
 on one has to stay unreported, as it may hold a class name.</p>
-<h3 id="b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch">B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch<a class="headerlink" href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<h3 id="b1240-a-match-or-anonymous-class-in-a-receivers-ternary-or-is-left-out">B1240. A <code>match</code> or anonymous class in a receiver's ternary or <code>??</code> is left out<a class="headerlink" href="#b1240-a-match-or-anonymous-class-in-a-receivers-ternary-or-is-left-out" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(bool $c, ?A $a, B $b): void {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    ($c ? new A() : $b)-&gt;onB();  // Method A::onB() not found; should be A|B</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    ($a ?? $b)-&gt;onB();           // the same</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $x = $a ?? $b;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    $x-&gt;onB();                   // checked against both</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    ($c ? $b : match (true) { default =&gt; $a })-&gt;onA(); // Method B::onA() not found; should be A|B</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    ($c ? $b : new class { public function anon(): void {} })-&gt;anon(); // the same</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $x = $c ? $b : match (true) { default =&gt; $a };</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    $x-&gt;onA();                                         // checked against both</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
 </code></pre></div>
-<p><code>lower_either</code> (<code>src/symbol_map/extraction/subject_text.rs</code>) keeps the first
-operand that has a subject, so a member only the other one has is reported as
-missing, and completion does not offer it. The text a call argument carries
-already keeps both operands, and <code>branch_expression_type</code> types it, so
-<code>SubjectExpr::Operator</code> can hold these expressions too. An operand that is a
-plain variable has to keep its narrowing.</p>
+<p>The subject text has no form for a <code>match</code> or an anonymous class, so
+<code>lower_branches</code> (<code>src/symbol_map/extraction/subject_text.rs</code>) lets the other
+operand stand for the whole expression. A <code>match</code> that is the receiver itself
+(<code>(match (true) { … })-&gt;onA()</code>) has no subject at all, so its members are
+neither checked nor completed.</p>
 
 
 
