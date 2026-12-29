@@ -7740,7 +7740,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong><code>~</code> on a value that may be a string or an int.</strong> The result is <code>int|string</code> instead of <code>int</code>.</li>
 <li><strong><code>?parent</code> return types keep <code>null</code>.</strong> A method declared <code>: ?parent</code> or <code>: parent|null</code> returns the parent class or <code>null</code>, instead of always the parent class.</li>
 <li><strong><code>clone</code> never gives <code>null</code>.</strong> <code>clone $x</code> on a <code>?Foo</code> is a <code>Foo</code>, cloning a value of unknown type gives an <code>object</code>, and <code>clone new $this</code> keeps the class.</li>
-<li><strong>Members of <code>GMP</code> and <code>BcMath\Number</code> results.</strong> What an operator or <code>pow()</code> gives for one of these objects now completes, hovers and has its members checked, as in <code>$total = $price * $qty; $total-&gt;round(2)</code>, also when it is stored in a property or array first. The same goes for an object cast with <code>(object)</code>.</li>
+<li><strong>Members of <code>GMP</code> and <code>BcMath\Number</code> results.</strong> What an operator or <code>pow()</code> gives for one of these objects now completes, hovers and has its members checked, as in <code>$total = $price * $qty; $total-&gt;round(2)</code>, also when it is stored in a property or array first, or used directly, as in <code>($price * $qty)-&gt;round(2)</code>. The same goes for an object cast with <code>(object)</code>.</li>
 </ul>
 <h4 id="narrowing-and-control-flow">Narrowing and control flow<a class="headerlink" href="#narrowing-and-control-flow" title="Permanent link">&para;</a></h4>
 <ul>

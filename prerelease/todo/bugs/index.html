@@ -1031,10 +1031,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" class="md-nav__link">
+  <a href="#b1238-member-access-on-a-refined-string-is-not-reported" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1237. A parenthesized operator used directly as a receiver is not resolved
+        B1238. Member access on a refined string is not reported
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch
       </span>
     </span>
   </a>
@@ -1682,10 +1693,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" class="md-nav__link">
+  <a href="#b1238-member-access-on-a-refined-string-is-not-reported" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1237. A parenthesized operator used directly as a receiver is not resolved
+        B1238. Member access on a refined string is not reported
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch
       </span>
     </span>
   </a>
@@ -1771,20 +1793,33 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved">B1237. A parenthesized operator used directly as a receiver is not resolved<a class="headerlink" href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" title="Permanent link">&para;</a></h3>
+<h3 id="b1238-member-access-on-a-refined-string-is-not-reported">B1238. Member access on a refined string is not reported<a class="headerlink" href="#b1238-member-access-on-a-refined-string-is-not-reported" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f(GMP $net, Foo $foo): void {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    ($net * 2)-&gt;nope();       // nothing; Method GMP::nope() not found</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    (-$net)-&gt;nope();          // the same</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    ((object) $foo)-&gt;nope();  // nothing; Method Foo::nope() not found</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    (@$net)-&gt;nope();          // nothing; Method GMP::nope() not found</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f(string $s, bool $b): void {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    $b-&gt;nope();          // Cannot call method nope() on bool</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $c = $s . 'x';</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    $c-&gt;nope();          // nothing; Cannot call method nope() on non-falsy-string</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
 </code></pre></div>
-<p>The same values assigned to a variable first are checked. <code>expr_to_subject_expr</code>
-(<code>src/symbol_map/extraction/subject_text.rs</code>) has no subject for a binary
-operator other than <code>??</code>, nor for a unary prefix operator, so no type is ever
-asked for and hover, completion and navigation on the member get nothing
-either. <code>@</code> and <code>&amp;</code> only need to lower to their operand, as <code>clone</code> does.</p>
+<p><code>PhpType::is_primitive_scalar</code> (<code>src/php_type/predicates.rs</code>) knows only the
+native type names, so <code>resolve_subject_outcome</code> answers <code>Untyped</code> for a
+<code>non-falsy-string</code>, a <code>numeric-string</code> or a <code>non-empty-string</code>. A <code>::</code> access
+on one has to stay unreported, as it may hold a class name.</p>
+<h3 id="b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch">B1239. A ternary or <code>??</code> used directly as a receiver is typed as one branch<a class="headerlink" href="#b1239-a-ternary-or-used-directly-as-a-receiver-is-typed-as-one-branch" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(bool $c, ?A $a, B $b): void {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    ($c ? new A() : $b)-&gt;onB();  // Method A::onB() not found; should be A|B</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    ($a ?? $b)-&gt;onB();           // the same</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    $x = $a ?? $b;</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    $x-&gt;onB();                   // checked against both</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>lower_either</code> (<code>src/symbol_map/extraction/subject_text.rs</code>) keeps the first
+operand that has a subject, so a member only the other one has is reported as
+missing, and completion does not offer it. The text a call argument carries
+already keeps both operands, and <code>branch_expression_type</code> types it, so
+<code>SubjectExpr::Operator</code> can hold these expressions too. An operand that is a
+plain variable has to keep its narrowing.</p>
 
 
 
