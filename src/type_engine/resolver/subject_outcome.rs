@@ -18,24 +18,22 @@ use super::{
     resolve_target_classes_expr,
 };
 
-/// Whether every non-null member of `ty` is the bare `string` type.
+/// Whether a value of `ty` may be a string that names a class.
 ///
 /// `$var::method()` is valid PHP when `$var` holds a class name at
-/// runtime — the string names the class — so a `string`-only subject
-/// accessed via `::` can only be "unverifiable", never a scalar-access
-/// error the way `$var->method()` on a scalar is.  Other scalars
-/// (`int`, `bool`, …) can never be a class name, so they keep reporting
-/// as scalar access.
-fn is_all_string_type(ty: &PhpType) -> bool {
-    match ty.kind() {
-        TypeKind::Named(name) => name.eq_ignore_ascii_case("string"),
-        TypeKind::Nullable(inner) => is_all_string_type(inner),
-        TypeKind::Union(members) => members
-            .iter()
-            .filter(|m| !m.is_null())
-            .all(is_all_string_type),
-        _ => false,
-    }
+/// runtime — the string names the class — so a subject that may be a
+/// string can only be "unverifiable" when accessed via `::`, never a
+/// scalar-access error the way `$var->method()` on a scalar is.  Other
+/// scalars (`int`, `bool`, …) can never be a class name, so they keep
+/// reporting as scalar access, and so does a literal, as one naming a
+/// class has already resolved to that class.
+fn may_name_class(ty: &PhpType) -> bool {
+    ty.union_members().into_iter().any(|member| {
+        (member.is_string_subtype() && !member.is_string_literal())
+            || member.is_named("array-key")
+            || member.is_named("scalar")
+            || matches!(member.kind(), TypeKind::KeyOf(_))
+    })
 }
 
 /// The outcome of resolving a subject for diagnostic purposes.
@@ -205,7 +203,8 @@ fn intersection_of(ty: &PhpType) -> Option<&PhpType> {
 /// used by completion and hover) and classifies the result:
 ///
 ///   - If any entry has `class_info`, return `Resolved`.
-///   - If all entries are primitive scalars, return `Scalar`.
+///   - If no entry can hold an object, return `Scalar`, unless a `::`
+///     access may go through a class name.
 ///   - If a type string refers to an unloadable class, return
 ///     `UnresolvableClass`.
 ///   - If the result is empty, return `Untyped`.
@@ -247,12 +246,11 @@ pub(crate) fn resolve_subject_outcome(
         }
 
         // Pure scalar — member access is a runtime crash, unless this
-        // is a `::` access on a `string`-only subject (see
-        // `is_all_string_type`), which is unverifiable rather than
-        // wrong.
-        if joined.all_members_primitive_scalar() {
+        // is a `::` access on a subject that may be a string (see
+        // `may_name_class`), which is unverifiable rather than wrong.
+        if joined.all_members_never_object() {
             let scalar = joined.non_null_type().unwrap_or_else(|| joined.clone());
-            if access_kind != AccessKind::DoubleColon || !is_all_string_type(&scalar) {
+            if access_kind != AccessKind::DoubleColon || !may_name_class(&scalar) {
                 return SubjectOutcome::Scalar(scalar);
             }
         }
@@ -337,9 +335,9 @@ pub(crate) fn resolve_subject_outcome(
                 .collect();
             if !hints.is_empty() {
                 let parsed = PhpType::union(hints);
-                if parsed.all_members_primitive_scalar() {
+                if parsed.all_members_never_object() {
                     let scalar = parsed.non_null_type().unwrap_or(parsed);
-                    if access_kind != AccessKind::DoubleColon || !is_all_string_type(&scalar) {
+                    if access_kind != AccessKind::DoubleColon || !may_name_class(&scalar) {
                         return SubjectOutcome::Scalar(scalar);
                     }
                     return SubjectOutcome::Untyped;
@@ -375,7 +373,7 @@ fn resolve_call_scalar_return(
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let hint = declared_call_return_type(callee, access_kind, ctx, &|hint| {
-        hint.all_members_primitive_scalar()
+        hint.all_members_never_object()
     })?;
     Some(hint.non_null_type().unwrap_or(hint))
 }

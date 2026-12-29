@@ -746,7 +746,7 @@ fn resolve_call_subject(
         // it as a type-string-only candidate instead of dropping it,
         // so every consumer sees the branch selected at this call
         // site rather than re-reading the callable's broader union.
-        if classes.is_empty() && (h.is_object() || h.all_members_primitive_scalar()) {
+        if classes.is_empty() && (h.is_object() || h.all_members_never_object()) {
             return vec![ResolvedType::from_type_string(h.clone())];
         }
     }

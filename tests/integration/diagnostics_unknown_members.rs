@@ -10789,6 +10789,103 @@ class Test {
     );
 }
 
+/// The PHPDoc refinements of the native scalars and arrays can no more hold
+/// an object than the types they refine.
+#[test]
+fn flags_member_access_on_refined_scalars() {
+    for ty in [
+        "non-empty-string",
+        "non-empty-string|null",
+        "numeric-string",
+        "lowercase-string&non-empty-string",
+        "class-string",
+        "int|non-empty-string",
+        "positive-int",
+        "array-key",
+        "scalar",
+        "list<int>",
+        "non-empty-array<string, int>",
+    ] {
+        let backend = create_test_backend();
+        let text = format!(
+            "<?php\n/** @param {ty} $value */\nfunction f($value): void {{\n    $value->nope();\n}}\n"
+        );
+        let diags = unknown_member_diagnostics(&backend, "file:///test.php", &text);
+        let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+        assert_eq!(messages.len(), 1, "`->` on {ty}, got: {messages:?}");
+        assert!(
+            messages[0].starts_with("Cannot call method nope() on "),
+            "`->` on {ty}, got: {messages:?}"
+        );
+    }
+}
+
+#[test]
+fn flags_member_access_on_inferred_and_returned_refined_strings() {
+    let backend = create_test_backend();
+    let text = r#"<?php
+class Foo {
+    /** @var non-empty-string */
+    public string $name = 'a';
+    /** @return non-empty-string */
+    public function label(): string { return 'a'; }
+}
+function f(string $s, Foo $foo): void {
+    $c = $s . 'x';
+    $c->nope();
+    $foo->name->nope();
+    $foo->label()->nope();
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", text);
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        [
+            "Cannot call method nope() on non-falsy-string",
+            "Cannot call method nope() on non-empty-string",
+            "Cannot call method nope() on non-empty-string",
+        ]
+    );
+}
+
+/// A string may name a class, so `::` on anything that may be one is
+/// unverifiable rather than wrong.
+#[test]
+fn no_scalar_access_on_static_call_through_possible_class_name() {
+    for ty in [
+        "non-empty-string",
+        "non-empty-string|null",
+        "lowercase-string&non-empty-string",
+        "class-string",
+        "'Nope'|non-empty-string",
+        "int|non-empty-string",
+        "array-key",
+        "scalar",
+    ] {
+        let backend = create_test_backend();
+        let text = format!(
+            "<?php\n/** @param {ty} $value */\nfunction f($value): void {{\n    $value::method();\n}}\n"
+        );
+        let diags = unknown_member_diagnostics(&backend, "file:///test.php", &text);
+        assert!(diags.is_empty(), "`::` on {ty}, got: {diags:?}");
+    }
+}
+
+/// A type that may hold an object is left alone.
+#[test]
+fn no_scalar_access_on_callable_object() {
+    let backend = create_test_backend();
+    let text = r#"<?php
+/** @param callable-object $value */
+function f($value): void {
+    $value->nope();
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
 #[test]
 fn flags_scalar_access_on_static_call_through_int_variable() {
     let backend = create_test_backend();

@@ -77,23 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1238. Member access on a refined string is not reported
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f(string $s, bool $b): void {
-    $b->nope();          // Cannot call method nope() on bool
-    $c = $s . 'x';
-    $c->nope();          // nothing; Cannot call method nope() on non-falsy-string
-}
-```
-
-`PhpType::is_primitive_scalar` (`src/php_type/predicates.rs`) knows only the
-native type names, so `resolve_subject_outcome` answers `Untyped` for a
-`non-falsy-string`, a `numeric-string` or a `non-empty-string`. A `::` access
-on one has to stay unreported, as it may hold a class name.
-
 ### B1240. A `match` or anonymous class in a receiver's ternary or `??` is left out
 
 **Impact: Low · Complexity: Medium**

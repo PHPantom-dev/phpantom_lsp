@@ -331,6 +331,33 @@ pub(crate) fn is_primitive_scalar_name(name: &str) -> bool {
     })
 }
 
+/// Whether a type name is a PHPDoc refinement or union of the types in
+/// [`is_primitive_scalar_name`], none of which can hold an object.
+pub(crate) fn is_refined_scalar_name(name: &str) -> bool {
+    with_keyword_lowercase(name, |lower| {
+        matches!(
+            lower,
+            int_refinement!()
+                | string_refinement!()
+                | "int-mask"
+                | "int-mask-of"
+                | "model-property"
+                | "view-string"
+                | "array-key"
+                | "scalar"
+                | "numeric"
+                | "number"
+                | "list"
+                | "non-empty-list"
+                | "non-empty-array"
+                | "associative-array"
+                | "callable-array"
+                | "open-resource"
+                | "closed-resource"
+        )
+    })
+}
+
 /// Returns `true` when `name` is a built-in type keyword (case-sensitive) that
 /// can never be a class name.  Covers PHP scalar/pseudo types and PHPStan
 /// refinement types.

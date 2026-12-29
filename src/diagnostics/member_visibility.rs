@@ -363,7 +363,7 @@ fn write_reaches_property(property: &PropertyInfo, usage: PropertyUse) -> bool {
         PropertyUse::Reference => property
             .type_hint
             .as_ref()
-            .is_some_and(|ty| ty.all_members_primitive_scalar()),
+            .is_some_and(|ty| ty.all_members_never_object()),
         _ => true,
     }
 }

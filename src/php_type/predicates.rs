@@ -1295,23 +1295,40 @@ impl PhpType {
         }
     }
 
-    /// Like [`all_members_scalar`] but uses the narrow
-    /// [`is_primitive_scalar`] check.
+    /// Whether no value of this type is an object, so that `->` on one is
+    /// always a runtime error.
     ///
-    /// Returns `true` only when every non-null member of the type is a
-    /// primitive scalar (int, string, bool, float, array, void, never,
-    /// etc.).  Returns `false` for `mixed`, `object`, `class-string`,
-    /// and other pseudo-types on which member access may be valid.
+    /// Extends [`is_primitive_scalar`](Self::is_primitive_scalar) with the
+    /// PHPDoc refinements of those types (`non-empty-string`, `positive-int`,
+    /// `list<int>`, `class-string<Foo>`).  `mixed`, `object` and
+    /// `callable-object` may hold an object and are not included.
+    fn is_never_object(&self) -> bool {
+        match self.kind() {
+            TypeKind::Named(s) => is_primitive_scalar_name(s) || is_refined_scalar_name(s),
+            TypeKind::Generic(g) => {
+                is_primitive_scalar_name(&g.name) || is_refined_scalar_name(&g.name)
+            }
+            TypeKind::Nullable(inner) => inner.is_never_object(),
+            TypeKind::ClassString(_) | TypeKind::InterfaceString(_) | TypeKind::KeyOf(_) => true,
+            // `lowercase-string&non-empty-string`: each member narrows the
+            // same value.
+            TypeKind::Intersection(members) => members.iter().all(|m| m.is_never_object()),
+            _ => self.is_primitive_scalar(),
+        }
+    }
+
+    /// Whether every non-null member of this type is a scalar, an array or
+    /// another type that never holds an object, refinements included.
     ///
-    /// Checks whether all members are primitive scalar types.
-    pub fn all_members_primitive_scalar(&self) -> bool {
+    /// Returns `false` for `mixed`, `object` and class names, on which
+    /// member access may be valid.
+    pub fn all_members_never_object(&self) -> bool {
         match self.kind() {
             TypeKind::Union(members) => members
                 .iter()
                 .filter(|m| !m.is_null())
-                .all(|m| m.is_primitive_scalar()),
-            TypeKind::Nullable(inner) => inner.is_primitive_scalar(),
-            _ => self.is_primitive_scalar(),
+                .all(|m| m.is_never_object()),
+            _ => self.is_never_object(),
         }
     }
 
