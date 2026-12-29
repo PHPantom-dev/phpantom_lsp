@@ -397,8 +397,7 @@ fn a_class_constant_argument_keeps_its_name_in_the_subject_text() {
     );
 }
 
-/// A receiver is lowered to one branch, but an argument keeps every operand:
-/// it is whichever of them the condition picks.
+/// A branching argument is whichever of its operands the condition picks.
 #[test]
 fn a_branching_argument_keeps_every_operand_in_the_subject_text() {
     for (argument, expected) in [
@@ -409,7 +408,11 @@ fn a_branching_argument_keeps_every_operand_in_the_subject_text() {
         // A return type's colon must not pass for the ternary's.
         ("$f ? fn(): A => $a : null", "$f ? (fn(): A => $a) : null"),
         // A leading `...` would read as an unpacked argument.
-        ("match ($a) { default => $b } ? 1 : 2", "(...) ? 1 : 2"),
+        ("(include $a) ? 1 : 2", "(...) ? 1 : 2"),
+        (
+            "match ($a) { 1, 2 => $b, default => include $c }",
+            "match ($a) { 1, 2 => $b, default => ... }",
+        ),
         ("$a ?? throw new E('x')", "$a ?? throw new E('x')"),
         ("$a ?: exit(1)", "$a ?: exit"),
     ] {

@@ -42,6 +42,7 @@ use super::target_cache::try_infer_body_return_type;
 pub(super) use operands::contains_top_level_pipe;
 pub(in crate::type_engine) use operands::is_branching_text;
 pub(crate) use operands::is_operator_text;
+pub(super) use operands::{condition_narrows_branches, is_match_text};
 
 use crate::laravel::{
     replace_support_carbon_return, resolve_auth_user_at_call, resolve_request_accessor_at_call,

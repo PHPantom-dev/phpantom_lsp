@@ -526,7 +526,7 @@ impl Backend {
     /// The type of the value the operator or cast expression `text` has as
     /// the receiver of a member access.
     ///
-    /// A `??` or a ternary is typed as it is when it is assigned to a
+    /// A `??`, a ternary or a `match` is typed as it is when it is assigned to a
     /// variable first: the condition narrows what the branches read, and a
     /// branch nothing resolves leaves the value `mixed` beside the other.
     pub(in crate::type_engine) fn resolve_operator_receiver(
@@ -661,11 +661,11 @@ pub(super) fn bind_closure_text_type(
 /// resolver types it.
 fn return_text_type(text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
     let text = text.trim();
-    // The condition of a ternary narrows what its branches read, which only
-    // the expression pipeline sees.
-    if super::return_types::split_top_level_ternary(text)
-        .is_some_and(|ternary| ternary.then.is_some() && ternary.condition != "(...)")
-    {
+    // The condition of a ternary or a `match` narrows what its branches
+    // read, which only the expression pipeline sees.
+    let narrowed_ternary = super::return_types::split_top_level_ternary(text)
+        .is_some_and(|ternary| ternary.then.is_some() && ternary.condition != "(...)");
+    if narrowed_ternary || (super::return_types::is_match_text(text) && !has_elided_operand(text)) {
         return None;
     }
     super::return_types::literal_arg_type(text)

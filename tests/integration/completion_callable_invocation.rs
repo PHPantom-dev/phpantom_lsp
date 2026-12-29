@@ -746,6 +746,30 @@ async fn branching_receiver_completes_the_members_of_every_operand() {
         ("ternary", "($flag ? $user : $team)"),
         ("short_ternary", "($user ?: $team)"),
         ("chain", "($user ?? $team)->self()"),
+        (
+            "match",
+            "(match (true) { $flag => $user, default => $team })",
+        ),
+        (
+            "multiline_match",
+            "(match (true) {\n        $flag => $user,\n        default => $team,\n    })",
+        ),
+        (
+            "ternary_match",
+            "($flag ? $user : match (true) { default => $team })",
+        ),
+        (
+            "ternary_anonymous",
+            "($flag ? $user : new class { public function getSize(): int { return 1; } })",
+        ),
+        (
+            "anonymous",
+            "(new class extends User { public function getSize(): int { return 1; } })",
+        ),
+        (
+            "multiline_anonymous",
+            "(new class(1) extends User {\n        public function getSize(): int { return 1; }\n    })",
+        ),
     ] {
         let backend = create_test_backend();
         let uri = Uri::parse(&format!("file:///test/branching_{name}.php")).unwrap();
@@ -758,7 +782,9 @@ async fn branching_receiver_completes_the_members_of_every_operand() {
              {line}\n\
              }}\n"
         );
-        let items = complete_at(&backend, &uri, &src, 4, line.len() as u32).await;
+        let row = 4 + line.matches('\n').count() as u32;
+        let column = line.lines().last().unwrap().len() as u32;
+        let items = complete_at(&backend, &uri, &src, row, column).await;
         let names = method_names(&items);
         assert!(
             names.contains(&"getName") && names.contains(&"getSize"),

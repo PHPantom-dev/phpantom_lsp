@@ -427,8 +427,23 @@ fn resolve_rhs_expression_inner<'b>(
         // left-brace offset so the variable inherits the full
         // ClassInfo (parent class, traits, methods, etc.).
         Expression::AnonymousClass(anon) => {
-            let start = anon.left_brace.start.offset;
-            let name = format!("__anonymous@{}", start);
+            // One in a subject text names the class it stands for.
+            let span = mago_span::HasSpan::span(expr);
+            let name = ctx
+                .file
+                .content
+                .get(span.start.offset as usize..span.end.offset as usize)
+                .and_then(crate::type_engine::subject_expr::anonymous_class_name)
+                .map_or_else(
+                    || {
+                        format!(
+                            "{}{}",
+                            crate::types::ANONYMOUS_CLASS_PREFIX,
+                            anon.left_brace.start.offset
+                        )
+                    },
+                    str::to_string,
+                );
             if let Some(cls) = ctx.file.all_classes.iter().find(|c| c.name == name) {
                 return ResolvedType::from_classes(vec![Arc::clone(cls)]);
             }

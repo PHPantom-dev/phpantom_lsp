@@ -233,6 +233,10 @@ fn extract_new_expression_inside_parens(
         return None;
     }
     let name: String = chars[name_start..k].iter().collect();
+    // An anonymous class is read as the operand it is.
+    if name == "class" {
+        return None;
+    }
 
     // Skip whitespace after the class name.
     while k < inner_end && chars[k] == ' ' {

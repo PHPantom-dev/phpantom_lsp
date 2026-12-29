@@ -21252,3 +21252,91 @@ function f(bool $c, ?A $a, B $b, A|B $either, ?string $class): void {
         assert!(text.contains(message), "{text} / {message}");
     }
 }
+
+/// A `match` or an anonymous class counts as a receiver, on its own and as
+/// an operand of a `??` or a ternary.
+#[test]
+fn members_of_a_match_or_anonymous_class_receiver_are_checked() {
+    let backend = create_test_backend_with_full_stubs();
+    let mut config = backend.config();
+    config.diagnostics.partial_union_members = Some(true);
+    backend.set_config(config);
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class A {
+    public function onA(): A { return $this; }
+    public function both(): A { return $this; }
+}
+class B {
+    public function onB(): B { return $this; }
+    public function both(): B { return $this; }
+}
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same(mixed $value): mixed { return $value; }
+function f(bool $c, ?A $a, B $b, A|B $either, int $n, string $file): void {
+    ($c ? $b : match (true) { default => $a })->onA(); // but not on
+    ($c ? $b : match (true) { default => $a })->both();
+    ($c ? $b : match (true) { default => $a })->nope(); // not found on any of
+    (match (true) { default => $b })->onB();
+    (match (true) { default => $b })->onA(); // B::onA() not found
+    (match ($n) { 1, 2 => new A(), 3 => throw new \Exception(), default => $b })->both()->both();
+    (match ($n) { 1, 2 => new A(), 3 => throw new \Exception(), default => $b })->onB(); // but not on
+    (match (true) { $either instanceof A => $either, default => new A() })->onA();
+    (match (true) { $either instanceof A => new B(), default => $either })->onB();
+    (match ($n) { 1 => new A(), default => include $file })->nope(); // A::nope() not found
+    (match (include $file) { 1 => new A(), default => new A() })->onB(); // A::onB() not found
+    ($c ? $b : include $file)->nope(); // B::nope() not found
+    ($c ? $b : new class { public function anon(): void {} })->anon(); // but not on
+    ($c ? $b : new class { public function onB(): void {} })->onB();
+    (new class { public function anon(): void {} })->anon();
+    (new class { public function anon(): void {} })->nope(); // not found
+    (new class extends A { public function anon(): void {} })->both()->onB(); // A::onB() not found
+    (match ($n) { 1 => $b, default => new class extends B {} })->onB();
+    same(new class extends B {})->onB();
+    same(match (true) { default => $b })->onB();
+    same(match (true) { default => $b })->onA(); // B::onA() not found
+}
+"#;
+    let expected: Vec<(u32, &str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(number, line)| Some((number as u32, line.split_once("; // ")?.1)))
+        .collect();
+    let found = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = found.iter().map(|d| d.range.start.line).collect();
+    let wanted: Vec<u32> = expected.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, wanted, "{found:?}");
+    for (diag, (_, message)) in found.iter().zip(expected) {
+        let text = message_text(&diag.message);
+        assert!(text.contains(message), "{text} / {message}");
+    }
+}
+
+/// A `match` whose conditions are too long to keep still has every arm.
+#[test]
+fn members_of_a_long_match_receiver_are_checked_on_every_arm() {
+    let backend = create_test_backend();
+    let arms: String = (0..40)
+        .map(|i| format!("'some_long_condition_{i}' => new {}(), ", ["A", "B"][i % 2]))
+        .collect();
+    let text = format!(
+        "<?php\nclass A {{ public function both(): void {{}} public function onA(): void {{}} }}\n\
+         class B {{ public function both(): void {{}} }}\n\
+         function f(string $s): void {{\n\
+         (match ($s) {{ {arms} }})->both();\n\
+         (match ($s) {{ {arms} }})->onA();\n\
+         (match ($s) {{ {arms} }})->nope();\n}}\n"
+    );
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", &text);
+    let nope: Vec<_> = diags
+        .iter()
+        .filter(|d| message_text(&d.message).contains("nope"))
+        .collect();
+    assert_eq!(nope.len(), 1, "{diags:?}");
+    assert!(diags.iter().all(|d| d.range.start.line != 4), "{diags:?}");
+}

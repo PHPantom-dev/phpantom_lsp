@@ -4,7 +4,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 use super::*;
-use crate::type_engine::subject_expr::{BracketSegment, SubjectExpr};
+use crate::type_engine::subject_expr::{BracketSegment, SubjectExpr, anonymous_class_text};
 
 // ─── Expression to subject text ─────────────────────────────────────────────
 
@@ -677,14 +677,6 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             })
         }
 
-        // A ternary or a `??` is the value of either operand.
-        Expression::Conditional(cond) => {
-            lower_branches(expr, cond.then.unwrap_or(cond.condition), cond.r#else)
-        }
-        Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
-            lower_branches(expr, binary.lhs, binary.rhs)
-        }
-
         // `@$x` and `&$x` are the operand, and `$n++` is what it held.
         Expression::UnaryPrefix(UnaryPrefix {
             operator: UnaryPrefixOperator::ErrorControl(_) | UnaryPrefixOperator::Reference(_),
@@ -692,9 +684,15 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         })
         | Expression::UnaryPostfix(UnaryPostfix { operand, .. }) => expr_to_subject_expr(operand),
 
-        // Any other operator makes a value of its own, typed from the text
-        // a call argument carries it as.
-        Expression::Binary(_) | Expression::UnaryPrefix(_) => {
+        // Any other operator makes a value of its own, or hands on that of
+        // an operand (`??`, a ternary, a `match`).  Like the object of an
+        // anonymous class, it is typed from the text a call argument
+        // carries it as.
+        Expression::Binary(_)
+        | Expression::UnaryPrefix(_)
+        | Expression::Conditional(_)
+        | Expression::Match(_)
+        | Expression::AnonymousClass(_) => {
             let text = format_arg_expr(expr);
             (text != ELIDED).then_some(SubjectExpr::Operator(text))
         }
@@ -735,22 +733,6 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         }
 
         _ => None,
-    }
-}
-
-/// Lower `expr`, a `??` or a ternary that hands on `left` or `right`, to the
-/// text a call argument carries it as, which has both.  When one of them has
-/// no text, the other stands for the whole expression.
-fn lower_branches<'a>(
-    expr: &'a Expression<'a>,
-    left: &'a Expression<'a>,
-    right: &'a Expression<'a>,
-) -> Option<SubjectExpr> {
-    let has_text = |operand: &Expression<'_>| format_branch(operand) != ELIDED;
-    match (has_text(left), has_text(right)) {
-        (true, true) => Some(SubjectExpr::Operator(format_arg_expr(expr))),
-        (true, false) => expr_to_subject_expr(left),
-        (false, _) => expr_to_subject_expr(right),
     }
 }
 
@@ -901,6 +883,10 @@ const MAX_INLINE_CLOSURE_BODY: usize = 160;
 /// Past it only what the operator alone says of the result is kept.
 const MAX_OPERATOR_TEXT: usize = 160;
 
+/// Longest `match` kept in a subject text once its conditions are left out.
+/// A lookup table of hundreds of arms past it has no text.
+const MAX_MATCH_TEXT: usize = 2048;
+
 /// The placeholder for an expression with no text.
 const ELIDED: &str = "...";
 
@@ -981,6 +967,8 @@ pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
         Expression::Binary(binary) if binary.operator.is_null_coalesce() => format_coalesce(binary),
         Expression::Binary(binary) => format_binary(binary),
         Expression::Conditional(conditional) => format_conditional(conditional),
+        Expression::Match(r#match) => format_match(r#match),
+        Expression::AnonymousClass(anon) => anonymous_class_text(anon.left_brace.start.offset),
         Expression::Construct(Construct::Isset(isset)) => {
             let values: Vec<String> = isset.values.iter().map(|v| format_operand(v)).collect();
             format!("isset({})", values.join(", "))
@@ -1032,7 +1020,7 @@ fn format_leading_operand(expr: &Expression<'_>) -> String {
     }
 }
 
-/// Format an operand a `??` or a ternary may hand on.
+/// Format an operand a `??`, a ternary or a `match` may hand on.
 fn format_branch(expr: &Expression<'_>) -> String {
     match expr {
         // Neither produces a value, which leaves the other operand's.
@@ -1058,6 +1046,57 @@ fn format_conditional(conditional: &Conditional<'_>) -> String {
         condition = ELIDED_LEADING.to_string();
     }
     format!("{condition} ? {} : {otherwise}", format_branch(then))
+}
+
+/// Format a `match` with every arm it has.
+fn format_match(r#match: &Match<'_>) -> String {
+    let values: Vec<String> = r#match
+        .arms
+        .iter()
+        .map(|arm| format_branch(arm.expression()))
+        .collect();
+
+    // The subject and the conditions only narrow the arms.
+    let mut head = format_arg_expr(r#match.expression);
+    let mut conditions = Vec::with_capacity(values.len());
+    let mut conditions_len = head.len();
+    for arm in r#match.arms.iter() {
+        if conditions_len > MAX_OPERATOR_TEXT {
+            break;
+        }
+        let condition = match arm {
+            MatchArm::Expression(arm) => arm
+                .conditions
+                .iter()
+                .map(|condition| format_operand(condition))
+                .collect::<Vec<_>>()
+                .join(", "),
+            MatchArm::Default(_) => "default".to_string(),
+        };
+        conditions_len += condition.len();
+        conditions.push(condition);
+    }
+
+    let arms: Vec<String> = if conditions_len > MAX_OPERATOR_TEXT {
+        head = ELIDED.to_string();
+        let mut seen = std::collections::HashSet::new();
+        values
+            .iter()
+            .filter(|value| seen.insert(value.as_str()))
+            .map(|value| format!("default => {value}"))
+            .collect()
+    } else {
+        conditions
+            .iter()
+            .zip(&values)
+            .map(|(condition, value)| format!("{condition} => {value}"))
+            .collect()
+    };
+    let text = format!("match ({head}) {{ {} }}", arms.join(", "));
+    if text.len() > MAX_MATCH_TEXT {
+        return ELIDED.to_string();
+    }
+    text
 }
 
 /// Format a `??` chain with every operand it has.

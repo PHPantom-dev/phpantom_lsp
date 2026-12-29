@@ -7,7 +7,9 @@
 
 use crate::atom::atom;
 use crate::php_type::PhpType;
-use crate::text_scan::{ScanStep, scan_top_level};
+use crate::text_scan::{
+    ScanStep, find_matching_forward, scan_top_level, split_top_level_arrow, split_top_level_commas,
+};
 use crate::type_engine::type_ops::const_fold::strip_wrapping_parens;
 
 /// The type a cast expression produces, or `None` when the text is not a
@@ -37,17 +39,62 @@ pub(in crate::type_engine::call_resolution) fn resolve_cast_type(text: &str) -> 
 }
 
 /// Whether `text` is an expression an operator or a cast gives the value of,
-/// be it one it makes or an operand it hands on (`??`, a ternary).
+/// be it one it makes or an operand it hands on (`??`, a ternary, a
+/// `match`), or one that stands for the object of an anonymous class.
 pub(crate) fn is_operator_text(text: &str) -> bool {
     loosest_operator_result(text).is_some()
         || resolve_cast_type(text).is_some()
         || is_branching_text(text)
+        || crate::type_engine::subject_expr::anonymous_class_name(text).is_some()
 }
 
-/// Whether `text` is a `??` or a ternary, whose value is that of one of its
-/// operands.
+/// Whether `text` is a `??`, a ternary or a `match`, whose value is that of
+/// one of its operands.
 pub(in crate::type_engine) fn is_branching_text(text: &str) -> bool {
-    split_top_level_ternary(text).is_some() || split_top_level_coalesce(text).is_some()
+    split_top_level_ternary(text).is_some()
+        || split_top_level_coalesce(text).is_some()
+        || is_match_text(text)
+}
+
+/// Whether `text` branches on a condition that narrows what its operands
+/// read: a full ternary or a `match`.
+pub(in crate::type_engine::call_resolution) fn condition_narrows_branches(text: &str) -> bool {
+    split_top_level_ternary(text).is_some_and(|ternary| ternary.then.is_some())
+        || is_match_text(text)
+}
+
+/// Whether `text` is a `match` and nothing else.
+pub(in crate::type_engine::call_resolution) fn is_match_text(text: &str) -> bool {
+    match_body(text).is_some()
+}
+
+/// The arms between the braces of the `match` that `text` is.
+fn match_body(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let keyword = "match".len();
+    if !text.get(..keyword)?.eq_ignore_ascii_case("match") {
+        return None;
+    }
+    let subject = text[keyword..].trim_start();
+    if !subject.starts_with('(') {
+        return None;
+    }
+    let close = find_matching_forward(subject, 0, b'(', b')')?;
+    let body = subject[close + 1..].trim_start();
+    (body.starts_with('{') && find_matching_forward(body, 0, b'{', b'}') == Some(body.len() - 1))
+        .then(|| &body[1..body.len() - 1])
+}
+
+/// The value of each arm of the `match` that `text` is.
+fn match_arm_values(text: &str) -> Option<Vec<&str>> {
+    // The commas between the conditions of one arm split it too, and only
+    // what holds the last of them has the arrow.
+    Some(
+        split_top_level_commas(match_body(text)?)
+            .into_iter()
+            .filter_map(|arm| Some(split_top_level_arrow(arm)?.1.trim()))
+            .collect(),
+    )
 }
 
 /// Split a cast applied to a single operand into its keyword and operand
@@ -62,7 +109,7 @@ pub(in crate::type_engine::call_resolution) fn split_cast(text: &str) -> Option<
         .then(|| (keyword.trim(), operand))
 }
 
-/// What one operand of a `??` or a ternary contributes to the result.
+/// What one operand of a `??`, a ternary or a `match` contributes to the result.
 enum Operand {
     Type(PhpType),
     /// It never hands on a value: `throw`, `exit`, or a value the operator
@@ -70,8 +117,8 @@ enum Operand {
     Nothing,
 }
 
-/// The type of the `??` or ternary (`$a ? $b : $c`, `$a ?: $b`) that `text`
-/// is, with `resolve` typing its operands: the union of the values it can
+/// The type of the `??`, ternary (`$a ? $b : $c`, `$a ?: $b`) or `match` that
+/// `text` is, with `resolve` typing its operands: the union of the values it can
 /// hand on.
 ///
 /// `None` when `text` is no such expression, and `Some(None)` when it is one
@@ -99,14 +146,13 @@ pub(in crate::type_engine) fn branch_expression_type(
     };
     // A ternary binds looser than `??`: `$a ?? $b ?: $c` is
     // `($a ?? $b) ?: $c`.
-    let (left, right) = if let Some(ternary) = split_top_level_ternary(text) {
+    let operands = if let Some(ternary) = split_top_level_ternary(text) {
         let left = match ternary.then {
             Some(then) => operand(then),
             None => kept(ternary.condition, |ty| ty.truthy_type()),
         };
-        (left, operand(ternary.otherwise))
-    } else {
-        let (left, right) = split_top_level_coalesce(text)?;
+        vec![left, operand(ternary.otherwise)]
+    } else if let Some((left, right)) = split_top_level_coalesce(text) {
         let not_null = |ty: PhpType| {
             if ty.is_null() {
                 None
@@ -114,29 +160,35 @@ pub(in crate::type_engine) fn branch_expression_type(
                 Some(ty.non_null_type().unwrap_or(ty))
             }
         };
-        (kept(left, not_null), operand(right))
+        vec![kept(left, not_null), operand(right)]
+    } else {
+        match_arm_values(text)?.into_iter().map(operand).collect()
     };
-    Some(match (left, right) {
-        (Some(Operand::Type(left)), Some(Operand::Type(right))) => {
-            let mut members: Vec<PhpType> = Vec::new();
-            for member in left
-                .union_members()
-                .into_iter()
-                .chain(right.union_members())
-            {
-                if !members.contains(member) {
-                    members.push(member.clone());
-                }
-            }
-            Some(if members.len() == 1 {
-                members.swap_remove(0)
-            } else {
-                PhpType::union(members)
-            })
+    Some(join_operands(operands))
+}
+
+/// The union of what `operands` contribute, or `None` when nothing can type
+/// one of them or none hands on a value.
+fn join_operands(operands: Vec<Option<Operand>>) -> Option<PhpType> {
+    let mut types = Vec::with_capacity(operands.len());
+    for operand in operands {
+        if let Operand::Type(ty) = operand? {
+            types.push(ty);
         }
-        (Some(Operand::Type(ty)), Some(Operand::Nothing))
-        | (Some(Operand::Nothing), Some(Operand::Type(ty))) => Some(ty),
-        _ => None,
+    }
+    if types.len() <= 1 {
+        return types.pop();
+    }
+    let mut members: Vec<PhpType> = Vec::new();
+    for member in types.iter().flat_map(|ty| ty.union_members()) {
+        if !members.contains(member) {
+            members.push(member.clone());
+        }
+    }
+    Some(if members.len() == 1 {
+        members.swap_remove(0)
+    } else {
+        PhpType::union(members)
     })
 }
 
@@ -447,6 +499,12 @@ mod cast_tests {
         assert_eq!(typed("$x ? $s : exit"), known("string"));
         assert_eq!(typed("$x ?? null"), Some(None));
         assert_eq!(typed("$x ? null : $y"), Some(None));
+        assert_eq!(
+            typed("match ($x) { 1, 2 => $s, 3 => throw new E(), default => $n }"),
+            known("string|?int")
+        );
+        assert_eq!(typed("match ($x) { 1 => $s, default => $y }"), Some(None));
+        assert_eq!(typed("match ($x) { 1 => $s }->foo()"), None);
         assert_eq!(typed("$s"), None);
     }
 

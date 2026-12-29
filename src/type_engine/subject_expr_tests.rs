@@ -1513,6 +1513,15 @@ fn parenthesized_operator_round_trips() {
         ("($a ?? $b)", "$a ?? $b"),
         ("($a?->b ? $a : new B($c))", "$a?->b ? $a : new B($c)"),
         ("($a ?: $b)", "$a ?: $b"),
+        ("(new A($c) ?: $b)", "new A($c) ?: $b"),
+        (
+            "(match ($a) { 1, 2 => $b->c, default => $d })",
+            "match ($a) { 1, 2 => $b->c, default => $d }",
+        ),
+        (
+            "(new class {/*__anonymous@12*/})",
+            "new class {/*__anonymous@12*/}",
+        ),
     ] {
         let parsed = SubjectExpr::parse(text);
         assert_eq!(parsed, SubjectExpr::Operator(operation.to_string()));

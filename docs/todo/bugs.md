@@ -77,25 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1240. A `match` or anonymous class in a receiver's ternary or `??` is left out
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function f(bool $c, ?A $a, B $b): void {
-    ($c ? $b : match (true) { default => $a })->onA(); // Method B::onA() not found; should be A|B
-    ($c ? $b : new class { public function anon(): void {} })->anon(); // the same
-    $x = $c ? $b : match (true) { default => $a };
-    $x->onA();                                         // checked against both
-}
-```
-
-The subject text has no form for a `match` or an anonymous class, so
-`lower_branches` (`src/symbol_map/extraction/subject_text.rs`) lets the other
-operand stand for the whole expression. A `match` that is the receiver itself
-(`(match (true) { … })->onA()`) has no subject at all, so its members are
-neither checked nor completed.
-
 ### B1242. Completing a method name after `abstract function` inserts a body
 
 **Impact: Low · Complexity: Low**
@@ -136,3 +117,31 @@ already requires the class body's own brace depth, through
 called as is. The `const` and property branches go through the same entry
 point and need the same check. An anonymous class inside a method must keep
 its completions.
+
+### B1244. A chained call binds its template from a branching argument without the condition's narrowing
+
+**Impact: Low · Complexity: Low**
+
+```php
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same(mixed $value): mixed { return $value; }
+
+function f(A|B $either): void {
+    same($either instanceof A ? $either : new A())->onA(); // onA() exists on A but not on B; should be A
+    $x = same($either instanceof A ? $either : new A());
+    $x->onA();                                             // A
+}
+```
+
+A `match` argument does the same. `text_or_walker`
+(`src/type_engine/call_resolution/template_binding.rs`) asks the walker first
+for an argument whose condition narrows its branches, but a call that is
+itself a receiver has no walker, and `resolve_arg_text_to_type` reads each
+branch without the condition. `resolve_operator_receiver`
+(`closure_returns.rs`, next to it) already narrows from the text alone. It
+answers `mixed` beside the known branches where `resolve_arg_text_to_type`
+answers nothing, which a template must not bind.

@@ -102,7 +102,7 @@ impl Backend {
             let ret = Self::infer_closure_return_type(trimmed, ctx);
             return Some(PhpType::callable_spec("Closure", params, ret));
         }
-        // A `??` or a ternary, checked before anything that reads the text
+        // A `??`, a ternary or a `match`, checked before anything that reads the text
         // as one term, which would take the whole expression for its first
         // or last operand.
         if let Some(ty) = branch_expression_type(
@@ -234,6 +234,15 @@ impl Backend {
         // chains, it answers only a case's `->name` / `->value`.
         if let Some(ty) = resolve_static_access_type(trimmed, ctx) {
             return Some(ty);
+        }
+
+        if let Some(name) = crate::type_engine::subject_expr::anonymous_class_name(trimmed) {
+            return ctx
+                .file
+                .all_classes
+                .iter()
+                .find(|class| class.name == name)
+                .map(|class| PhpType::named(class.fqn()));
         }
 
         // new ClassName(…) → ClassName

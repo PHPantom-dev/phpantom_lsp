@@ -116,8 +116,9 @@ pub enum SubjectExpr {
     /// A closure or arrow-function literal used as a call target, written
     /// the way call arguments carry one (`fn(int $x): User => new User()`).
     Closure(String),
-    /// The value of an operator or cast (`($net * 2)->sign()`), holding the
-    /// expression without the parentheses it is written in.
+    /// The value of an operator, a cast or a `match` (`($net * 2)->sign()`),
+    /// or the object of an anonymous class (see [`anonymous_class_text`]),
+    /// holding the expression without the parentheses it is written in.
     Operator(String),
     /// Array index access: `base['key']` or `base[]`.
     ArrayAccess {
@@ -999,16 +1000,16 @@ fn subject_head_step<'a>(
         return done(leaf, SubjectExpr::NewExpr { class_name });
     }
 
+    // ── `($a * $b)`, `((object) $row)`: an operator's value ─────
+    if let Some(operation) = parenthesized_operator(subject) {
+        return done(leaf, SubjectExpr::Operator(operation.to_string()));
+    }
+
     // ── `(new ClassName(args))`: the call inside the parentheses ─
     if subject.starts_with("(new ")
         && find_matching_forward(subject, 0, b'(', b')') == Some(subject.len() - 1)
     {
         return Some(ChainStep::Subject(&subject[1..subject.len() - 1]));
-    }
-
-    // ── `($a * $b)`, `((object) $row)`: an operator's value ─────
-    if let Some(operation) = parenthesized_operator(subject) {
-        return done(leaf, SubjectExpr::Operator(operation.to_string()));
     }
 
     // ── Inline array literal with index: `[expr][0]` ───────────
@@ -1204,6 +1205,30 @@ pub(crate) fn split_call_subject_raw(subject: &str) -> Option<(&str, &str)> {
     }
     Some((call_body, args_text))
 }
+
+/// The text that stands for the anonymous class whose body opens at `offset`
+/// in the file: PHP that parses as one, naming in a comment the
+/// [`ClassInfo`](crate::types::ClassInfo) the parser made of the real one.
+pub(crate) fn anonymous_class_text(offset: u32) -> String {
+    format!(
+        "{ANONYMOUS_CLASS_OPEN}{}{offset}{ANONYMOUS_CLASS_CLOSE}",
+        crate::types::ANONYMOUS_CLASS_PREFIX
+    )
+}
+
+/// The name of the class `text` stands for, when it is one
+/// [`anonymous_class_text`] wrote.
+pub(crate) fn anonymous_class_name(text: &str) -> Option<&str> {
+    text.strip_prefix(ANONYMOUS_CLASS_OPEN)?
+        .strip_suffix(ANONYMOUS_CLASS_CLOSE)
+        .filter(|name| {
+            name.strip_prefix(crate::types::ANONYMOUS_CLASS_PREFIX)
+                .is_some_and(|offset| offset.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+const ANONYMOUS_CLASS_OPEN: &str = "new class {/*";
+const ANONYMOUS_CLASS_CLOSE: &str = "*/}";
 
 /// The operator or cast expression that `text` is, when one pair of
 /// parentheses wraps all of it.
