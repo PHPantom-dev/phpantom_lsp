@@ -1042,10 +1042,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1244-a-chained-call-binds-its-template-from-a-branching-argument-without-the-conditions-narrowing" class="md-nav__link">
+  <a href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1244. A chained call binds its template from a branching argument without the condition's narrowing
+        B1245. <code>analyze --resolutions</code> takes minutes on code that <code>analyze</code> checks in seconds
       </span>
     </span>
   </a>
@@ -1704,10 +1704,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b1244-a-chained-call-binds-its-template-from-a-branching-argument-without-the-conditions-narrowing" class="md-nav__link">
+  <a href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1244. A chained call binds its template from a branching argument without the condition's narrowing
+        B1245. <code>analyze --resolutions</code> takes minutes on code that <code>analyze</code> checks in seconds
       </span>
     </span>
   </a>
@@ -1811,29 +1811,18 @@ already requires the class body's own brace depth, through
 called as is. The <code>const</code> and property branches go through the same entry
 point and need the same check. An anonymous class inside a method must keep
 its completions.</p>
-<h3 id="b1244-a-chained-call-binds-its-template-from-a-branching-argument-without-the-conditions-narrowing">B1244. A chained call binds its template from a branching argument without the condition's narrowing<a class="headerlink" href="#b1244-a-chained-call-binds-its-template-from-a-branching-argument-without-the-conditions-narrowing" title="Permanent link">&para;</a></h3>
+<h3 id="b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds">B1245. <code>analyze --resolutions</code> takes minutes on code that <code>analyze</code> checks in seconds<a class="headerlink" href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/**</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x"> * @param T $value</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x"> * @return T</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x"> */</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">function same(mixed $value): mixed { return $value; }</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">function f(A|B $either): void {</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">    same($either instanceof A ? $either : new A())-&gt;onA(); // onA() exists on A but not on B; should be A</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">    $x = same($either instanceof A ? $either : new A());</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">    $x-&gt;onA();                                             // A</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">}</span>
-</code></pre></div>
-<p>A <code>match</code> argument does the same. <code>text_or_walker</code>
-(<code>src/type_engine/call_resolution/template_binding.rs</code>) asks the walker first
-for an argument whose condition narrows its branches, but a call that is
-itself a receiver has no walker, and <code>resolve_arg_text_to_type</code> reads each
-branch without the condition. <code>resolve_operator_receiver</code>
-(<code>closure_returns.rs</code>, next to it) already narrows from the text alone. It
-answers <code>mixed</code> beside the known branches where <code>resolve_arg_text_to_type</code>
-answers nothing, which a template must not bind.</p>
+<p>On <code>phpstan-src</code>, <code>analyze</code> finishes in seconds while <code>analyze --resolutions</code>
+runs for minutes. A single file shows it: with a debug build,
+<code>src/Testing/TypeInferenceTestCase.php</code> takes about 5 seconds to analyze and
+35 to dump.</p>
+<p><code>export_document</code> (<code>src/semantic_export/mod.rs</code>) activates the class, chain
+and type-engine caches but never the diagnostic scope cache, so resolving each
+variable receiver likely walks its function again (not profiled). Find
+References fills that cache first, through <code>with_diagnostic_scope_cache</code> and
+<code>build_diagnostic_scopes</code> (<code>src/references/receivers.rs</code>). The dump must stay
+identical on the sample projects.</p>
 
 
 
