@@ -739,6 +739,45 @@ async fn parenthesized_operator_completes_the_members_of_its_value() {
     }
 }
 
+/// The class a bare `->` follows is found by where it is written, past other
+/// anonymous classes and over several lines.
+#[tokio::test]
+async fn anonymous_class_receiver_completes_its_own_members() {
+    for (name, receiver) in [
+        (
+            "nested",
+            "(new class { public function getName(): object { return new class { public function inner(): void {} }; } })",
+        ),
+        (
+            "arguments",
+            "(new class(fn() => 1) extends Team { public function getName(): string { return ''; } })",
+        ),
+        (
+            "multi_line",
+            "(new class {\n    public function getName(): string { return ''; }\n})\n",
+        ),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse(&format!("file:///test/anonymous_{name}.php")).unwrap();
+        let body = format!("{receiver}->");
+        let src = format!(
+            "<?php\n\
+             class Team {{ public function getSize(): int {{ return 1; }} }}\n\
+             $other = new class {{ public function other(): void {{}} }};\n\
+             {body}\n"
+        );
+        let line = 3 + body.matches('\n').count() as u32;
+        let col = body.lines().last().unwrap().len() as u32;
+        let items = complete_at(&backend, &uri, &src, line, col).await;
+        let names = method_names(&items);
+        assert!(names.contains(&"getName"), "{name}: {names:?}");
+        assert!(
+            !names.contains(&"other") && !names.contains(&"inner"),
+            "{name}: {names:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn branching_receiver_completes_the_members_of_every_operand() {
     for (name, receiver) in [
@@ -746,6 +785,7 @@ async fn branching_receiver_completes_the_members_of_every_operand() {
         ("ternary", "($flag ? $user : $team)"),
         ("short_ternary", "($user ?: $team)"),
         ("chain", "($user ?? $team)->self()"),
+        ("in_parentheses", "($either)"),
         (
             "match",
             "(match (true) { $flag => $user, default => $team })",
@@ -778,7 +818,7 @@ async fn branching_receiver_completes_the_members_of_every_operand() {
             "<?php\n\
              class User {{ public function getName(): string {{ return ''; }} public function self(): User {{ return $this; }} }}\n\
              class Team {{ public function getSize(): int {{ return 1; }} public function self(): Team {{ return $this; }} }}\n\
-             function f(bool $flag, ?User $user, Team $team): void {{\n\
+             function f(bool $flag, ?User $user, Team $team, User|Team $either): void {{\n\
              {line}\n\
              }}\n"
         );

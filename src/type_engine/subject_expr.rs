@@ -1227,6 +1227,21 @@ pub(crate) fn anonymous_class_name(text: &str) -> Option<&str> {
         })
 }
 
+/// `text` as it is shown to a user, without the names
+/// [`anonymous_class_text`] put in it.
+pub(crate) fn spell_anonymous_classes(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut spelled = std::borrow::Cow::Borrowed(text);
+    while let Some(open) = spelled.find(ANONYMOUS_CLASS_OPEN)
+        && let Some(len) = spelled[open..].find(ANONYMOUS_CLASS_CLOSE)
+    {
+        let close = open + len + ANONYMOUS_CLASS_CLOSE.len();
+        spelled
+            .to_mut()
+            .replace_range(open..close, "new class { … }");
+    }
+    spelled
+}
+
 const ANONYMOUS_CLASS_OPEN: &str = "new class {/*";
 const ANONYMOUS_CLASS_CLOSE: &str = "*/}";
 

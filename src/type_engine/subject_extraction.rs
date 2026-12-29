@@ -598,8 +598,11 @@ fn extract_call_subject(chars: &[char], paren_end: usize) -> Option<String> {
         if crate::type_engine::call_resolution::is_operator_text(inner) {
             return Some(format!("({inner})"));
         }
-        // What `@` silenced is a subject of its own.
-        if args_text.starts_with('@') && !inner.is_empty() {
+        // What `@` silenced is a subject of its own, and so is a variable.
+        let is_variable = inner
+            .strip_prefix('$')
+            .is_some_and(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'));
+        if (args_text.starts_with('@') || is_variable) && !inner.is_empty() {
             return Some(inner.to_string());
         }
 

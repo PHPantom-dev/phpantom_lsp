@@ -413,7 +413,9 @@ impl UnknownMemberPass<'_> {
                 if !self.report_unresolved {
                     return MemberCheckResult::Ok;
                 }
-                let subject_display = access.subject_text.trim();
+                let subject_display = crate::type_engine::subject_expr::spell_anonymous_classes(
+                    access.subject_text.trim(),
+                );
                 // A `mixed` subject is not a resolution failure:
                 // the type engine answered, and the answer was the
                 // type that admits every value. Saying so points at

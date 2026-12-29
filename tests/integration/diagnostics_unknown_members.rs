@@ -21340,3 +21340,84 @@ fn members_of_a_long_match_receiver_are_checked_on_every_arm() {
     assert_eq!(nope.len(), 1, "{diags:?}");
     assert!(diags.iter().all(|d| d.range.start.line != 4), "{diags:?}");
 }
+
+/// A `match` or an anonymous class used directly as a receiver, or as a
+/// branch or an argument of one, is typed like it is when it is assigned to
+/// a variable first.
+#[test]
+fn a_match_or_anonymous_class_receiver_is_typed_like_an_assigned_one() {
+    let backend = create_test_backend_with_full_stubs();
+    let mut config = backend.config();
+    config.diagnostics.partial_union_members = Some(true);
+    config.diagnostics.unresolved_member_access = Some(true);
+    backend.set_config(config);
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class A {
+    public function onA(): A { return $this; }
+    public function both(): A { return $this; }
+}
+class B {
+    public static function make(): B { return new B(); }
+    public function onB(): B { return $this; }
+    public function both(): B { return $this; }
+}
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same(mixed $value): mixed { return $value; }
+/**
+ * @template T
+ * @param callable(): T $make
+ * @return T
+ */
+function run(callable $make): mixed { return $make(); }
+class Holder {
+    private A|B $either;
+    public function test(): object {
+        (match (true) { $this->either instanceof A => $this->either, default => new A() })->onA();
+        (new class($this) { public function __construct(public Holder $holder) {} })->holder->test();
+        return (new class extends A { })->onA()->nope(); // A::nope() not found
+    }
+}
+function f(bool $c, ?A $a, B $b, A|B $either, int $n, string $name): void {
+    ($c ? $b : match (true) { default => $a })->onA(); // but not on
+    ($c ? $b : new class { public function anon(): void {} })->anon(); // but not on
+    ($a ?? match ($n) { 1, 2 => $b, default => $b })->both()->nope(); // not found on any of
+    (match ($n) { 1, 2 => $a, default => $b })->both();
+    (match ($n) { 1, 2 => $a, default => $b })->nope(); // not found on any of
+    (match ($n) { 1 => $b, default => throw new \Exception() })->onA(); // B::onA() not found
+    (match (true) { $either instanceof A => $either->onA(), default => $either->onB() })->both();
+    (match ($either::class) { A::class => $either, default => new A() })->onA();
+    (match ($n) { 1 => B::class, default => B::class })::make()->nope(); // B::nope() not found
+    (match ($n) { 1 => fn() => $b, default => fn() => $b })()->nope(); // B::nope() not found
+    (match ($n) { default => [$b] })[0]->nope(); // B::nope() not found
+    (new class { public function anon(): void {} })->anon();
+    (new class { public function anon(): void {} })->nope(); // nope() not found on anonymous class
+    (clone new class { public function anon(): void {} })->nope(); // nope() not found on anonymous class
+    same(match ($n) { 1 => $b, default => $b })->nope(); // B::nope() not found
+    same(new class { public function anon(): void {} })->anon();
+    same(new class { public function anon(): void {} })->nope(); // nope() not found on anonymous class
+    run(fn() => match (true) { $either instanceof A => $either, default => new A() })->onA();
+    run(fn() => new class { public function anon(): void {} })->nope(); // nope() not found on anonymous class
+    run(function () { return new class { public function anon(): void {} }; })->nope(); // nope() not found on anonymous class
+    (new class { public $any; })->any->nope(); // the type of (new class { … })->any could not
+}
+"#;
+    let expected: Vec<(u32, &str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(number, line)| Some((number as u32, line.split_once("; // ")?.1)))
+        .collect();
+    let found = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = found.iter().map(|d| d.range.start.line).collect();
+    let wanted: Vec<u32> = expected.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, wanted, "{found:?}");
+    for (diag, (_, message)) in found.iter().zip(expected) {
+        let text = message_text(&diag.message);
+        assert!(text.contains(message), "{text} / {message}");
+    }
+}
