@@ -15392,3 +15392,39 @@ async fn test_completion_vendor_param_wins_over_plain_param_in_either_order() {
         "@phpstan-param should win over an earlier @param, got: {last:?}"
     );
 }
+
+/// A `class-string<Pen>` parameter holds the name of the class: `::` offers
+/// its static members, and `->` has nothing to offer.
+#[tokio::test]
+async fn test_completion_class_string_param_offers_members_only_after_double_colon() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///class_string_param.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Pen {\n",
+        "    public function write(): void {}\n",
+        "    public static function make(): void {}\n",
+        "}\n",
+        "/** @param class-string<Pen> $class */\n",
+        "function arrow(string $class) {\n",
+        "    $class->\n",
+        "}\n",
+        "/** @param class-string<Pen> $class */\n",
+        "function colons(string $class) {\n",
+        "    $class::\n",
+        "}\n",
+    );
+
+    let arrow = crate::common::complete_labels_at(&backend, &uri, text, 7, 12).await;
+    assert!(
+        !arrow
+            .iter()
+            .any(|l| l.starts_with("write") || l.starts_with("make")),
+        "a class name has no instance members, got: {arrow:?}"
+    );
+    let colons = crate::common::complete_labels_at(&backend, &uri, text, 11, 12).await;
+    assert!(
+        colons.iter().any(|l| l.starts_with("make")),
+        "`::` should offer the named class's static members, got: {colons:?}"
+    );
+}

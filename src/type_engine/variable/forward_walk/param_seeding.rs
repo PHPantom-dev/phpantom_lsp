@@ -871,7 +871,7 @@ pub(crate) fn declared_param_type(
         )
     });
 
-    let mut resolved_from_effective = effective_type
+    let resolved_from_effective = effective_type
         .as_ref()
         .map(|ty| {
             crate::type_engine::type_resolution::type_hint_to_classes_typed(
@@ -883,40 +883,18 @@ pub(crate) fn declared_param_type(
         })
         .unwrap_or_default();
 
-    // When the effective type is `class-string<Foo>`, the base
-    // type `class-string` doesn't resolve to a class.  Unwrap the
-    // inner type and resolve it so that `$class::KEY` finds
-    // static members on `Foo`.
-    let mut class_string_inner: Option<PhpType> = None;
-    if resolved_from_effective.is_empty()
-        && let Some(ref eff) = effective_type
-        && let Some(inner) = eff.unwrap_class_string_inner()
-    {
-        let inner_resolved = crate::type_engine::type_resolution::type_hint_to_classes_typed(
-            inner,
-            &ctx.current_class.fqn(),
-            ctx.file.all_classes,
-            ctx.file.class_loader,
-        );
-        if !inner_resolved.is_empty() {
-            resolved_from_effective = inner_resolved;
-            class_string_inner = Some(inner.clone());
-        }
-    }
-
     let mut param_results = if !resolved_from_effective.is_empty() {
-        // Several classes from a `class-string<…>` are read against the
-        // type inside it, which says how they combine (`A|B`, or a trait
-        // and the classes it requires); the wrapper is put back below.
-        let hint = match class_string_inner {
-            Some(ref inner) if resolved_from_effective.len() > 1 => inner.clone(),
-            _ => effective_type.clone().unwrap_or_else(|| {
-                type_for_resolution
-                    .cloned()
-                    .unwrap_or_else(PhpType::untyped)
-            }),
-        };
+        let hint = effective_type.clone().unwrap_or_else(|| {
+            type_for_resolution
+                .cloned()
+                .unwrap_or_else(PhpType::untyped)
+        });
         ResolvedType::from_classes_with_hint(resolved_from_effective, hint)
+    } else if let Some(names) = effective_type
+        .as_ref()
+        .and_then(|eff| class_names_held_by(eff, ctx))
+    {
+        names
     } else if let Some(ref eff) = effective_type
         && (trait_refinement.is_some()
             || unmarked_docblock_type
@@ -962,19 +940,6 @@ pub(crate) fn declared_param_type(
         })
     };
 
-    // Preserve the `class-string<...>` wrapper on the resolved value
-    // type.  When `class-string<A|B>` unwraps to multiple classes, they
-    // were read against the bare inner type above, which would make the
-    // value look like an instance of the class rather than a class-string
-    // naming it.  Re-wrap each member so the value keeps its class-string
-    // type (matching the single-class case, which already carries
-    // `class-string<Foo>`).
-    if class_string_inner.is_some() && param_results.len() > 1 {
-        for rt in &mut param_results {
-            rt.type_string = PhpType::class_string(Some(rt.type_string.clone()));
-        }
-    }
-
     // Inside the body, a `static` parameter holds whatever class the method
     // was called on, at least the one being walked, wherever its docblock
     // was read from.
@@ -1016,10 +981,41 @@ pub(crate) fn declared_param_type(
     }
 }
 
+/// What a `class-string<…>` parameter holds: one class name per class the
+/// type inside resolves to, or `None` for any other type and when nothing
+/// inside it loads.
+///
+/// The value is a string, not an instance of the class it names, so the
+/// entries carry no class: `$class->` has no members, while `$class::` and
+/// `new $class` read the class out of the type.
+fn class_names_held_by(ty: &PhpType, ctx: &ForwardWalkCtx<'_>) -> Option<Vec<ResolvedType>> {
+    let inner = ty.unwrap_class_string_inner()?;
+    let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed(
+        inner,
+        &ctx.current_class.fqn(),
+        ctx.file.all_classes,
+        ctx.file.class_loader,
+    );
+    match classes.len() {
+        0 => None,
+        1 => Some(vec![ResolvedType::from_type_string(ty.clone())]),
+        // Read against the type inside, which says how the classes combine
+        // (`A|B`, or a trait and the classes it requires).
+        _ => {
+            let mut names: Vec<ResolvedType> = Vec::new();
+            for class in ResolvedType::from_classes_with_hint(classes, inner.clone()) {
+                let name = PhpType::class_string(Some(class.type_string));
+                if !names.iter().any(|known| known.type_string == name) {
+                    names.push(ResolvedType::from_type_string(name));
+                }
+            }
+            Some(names)
+        }
+    }
+}
+
 /// Whether a parameter holds an instance of the trait being analysed, which
-/// is what a `self` or `?self` hint inside a trait resolves to. A wrapper
-/// such as `class-string<self>` resolves to the trait too but holds a name,
-/// not an instance, so the declared type itself must name the trait.
+/// is what a `self` or `?self` hint inside a trait resolves to.
 fn is_the_current_trait(param_results: &[ResolvedType], current_class: &ClassInfo) -> bool {
     if current_class.kind != crate::types::ClassLikeKind::Trait {
         return false;

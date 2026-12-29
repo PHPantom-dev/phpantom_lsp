@@ -10975,6 +10975,73 @@ class Test {
     );
 }
 
+/// A `class-string<T>` parameter holds a name, so `->` on it fails whatever
+/// `T` declares, while `::` and `new` go through the class it names.
+#[test]
+fn class_string_parameter_has_no_instance_members() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+class Foo {
+    public int $size = 1;
+    public function bar(): void {}
+    public static function make(): Foo { return new Foo(); }
+}
+class Baz {
+    public function bar(): void {}
+}
+
+/** @param class-string<Foo> $class */
+function one(string $class): void {
+    $class->bar();
+    $class->nope();
+    echo $class->size;
+    $class::make()->bar();
+    (new $class())->bar();
+    $class::missing();
+}
+
+/** @param class-string<Foo|Baz> $class */
+function either(string $class): void {
+    $class->bar();
+    (new $class())->bar();
+}
+
+/**
+ * @template T of Foo
+ * @param class-string<T> $class
+ */
+function bounded(string $class): void {
+    $class->bar();
+    $class::make()->bar();
+}
+
+/** @param class-string<Foo>|Foo $class */
+function nameOrInstance(string|Foo $class): void {
+    $class->bar();
+}
+
+$closure = /** @param class-string<Foo> $class */ function (string $class): void {
+    $class->bar();
+    $class::make()->bar();
+};
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec![
+            "Cannot call method bar() on class-string<Foo>",
+            "Cannot call method nope() on class-string<Foo>",
+            "Cannot access property $size on class-string<Foo>",
+            "Method Foo::missing() not found",
+            "Cannot call method bar() on class-string<Foo>|class-string<Baz>",
+            "Cannot call method bar() on class-string<T>",
+            "Cannot call method bar() on class-string<Foo>",
+        ]
+    );
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Unknown class parameter / return types
 // ═══════════════════════════════════════════════════════════════════════════

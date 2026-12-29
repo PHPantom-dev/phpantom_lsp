@@ -95,19 +95,3 @@ The subject text has no form for a `match` or an anonymous class, so
 operand stand for the whole expression. A `match` that is the receiver itself
 (`(match (true) { … })->onA()`) has no subject at all, so its members are
 neither checked nor completed.
-
-### B1241. `->` on a `class-string<Foo>` is checked as if it were a `Foo`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param class-string<Foo> $class */
-function f(string $class): void {
-    $class->bar();   // accepted; Cannot call method bar() on class-string<Foo>
-    $class->nope();  // Method Foo::nope() not found; the same
-}
-```
-
-A variable holding a `class-string<Foo>` resolves to the class `Foo` for `->`
-as well as for `::`, so completion offers its members there too. A `->` access
-on a string always fails, and a plain `class-string` is already reported.
