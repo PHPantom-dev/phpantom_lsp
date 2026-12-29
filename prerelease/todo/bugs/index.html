@@ -1031,10 +1031,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish" class="md-nav__link">
+  <a href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1212. Untyped properties computed from each other make a file take minutes (<code>analyze</code> on Moodle does not finish)
+        B1235. An untyped property is checked as if the first thing assigned to it were its declaration
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1236-the-result-of-object-arithmetic-has-a-type-but-no-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1236. The result of object arithmetic has a type but no class
       </span>
     </span>
   </a>
@@ -1682,10 +1693,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish" class="md-nav__link">
+  <a href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1212. Untyped properties computed from each other make a file take minutes (<code>analyze</code> on Moodle does not finish)
+        B1235. An untyped property is checked as if the first thing assigned to it were its declaration
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1236-the-result-of-object-arithmetic-has-a-type-but-no-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1236. The result of object arithmetic has a type but no class
       </span>
     </span>
   </a>
@@ -1771,36 +1793,44 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish">B1212. Untyped properties computed from each other make a file take minutes (<code>analyze</code> on Moodle does not finish)<a class="headerlink" href="#b1212-untyped-properties-computed-from-each-other-make-a-file-take-minutes-analyze-on-moodle-does-not-finish" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class T {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public $a; public $b; public $c;</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function m(array $rows): void {</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        foreach ($rows as $v) {</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">            if ($v['k0']) { $this-&gt;a = $this-&gt;b + $v['w0']; if ($this-&gt;a &gt; 0) { $this-&gt;b = $this-&gt;a; } }</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">            if ($v['k1']) { $this-&gt;b = $this-&gt;c + $v['w1']; if ($this-&gt;b &gt; 1) { $this-&gt;c = $this-&gt;b; } }</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">            // … and so on</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">        }</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    }</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
+<h3 id="b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration">B1235. An untyped property is checked as if the first thing assigned to it were its declaration<a class="headerlink" href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Router {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public $current;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function start(Mailer $mailer): void { $this-&gt;current = $mailer; }</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    public function swap(): void { $this-&gt;current = $this-&gt;courier(); }</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    private function courier(): Courier { return new Courier(); }</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    public function run(): void { $this-&gt;current-&gt;post(); }</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
 </code></pre></div>
-<p>With five such properties, 10, 20, and 40 of these lines take 1.4 s, 6.2 s,
-and 29 s of CPU on a debug build. Before <code>5abd49ba7</code> ("Loosely declared
-properties typed from what their class assigns") the same files took under
-0.3 s. The loop is not needed. Typed properties and local variables are not
-affected.</p>
-<p>A read of a property with no declared class walks every method that assigns
-it, up to each assignment (<code>property_assignments.rs</code>). Each assigned value
-that reads another such property starts the same walks again, and
-<code>MAX_PROPERTY_ASSIGNMENT_DEPTH</code> bounds that nesting without bounding the
-work. The result only ever adds classes, so an assignment whose value cannot
-be an object (arithmetic, concatenation, a comparison, a literal) needs no
-walk, and the assignments of one method could be read in one walk.</p>
-<p><strong>Real code:</strong> TCPDF's <code>tcpdf.php</code>, which Moodle bundles. <code>analyze</code> on
-Moodle finishes every other file and then sits on this one for more than
-ten minutes. Its <code>closeHTMLTagHandler()</code> alone went from 1.4 s to 23 s with
-that commit. 1.1.0 (release build) does not finish the whole file within 85 s
-either, so check the whole file after the fix, not only the method.</p>
+<p><code>swap()</code> reports "Property Router::$current expects Mailer, got Courier" and
+<code>run()</code> reports "Method Mailer::post() not found". PHP accepts both: the
+property declares no type.</p>
+<p><code>infer_assigned_property_types</code> (<code>src/parser/classes/properties.rs</code>) reads
+only <code>new Foo</code>, a typed parameter, and an array literal at parse time, and
+stores what it finds as the property's <code>type_hint</code>. Nothing after that can
+tell the guess from a declaration, so the type-mismatch check enforces it,
+and a read stops at it instead of asking <code>property_assignments.rs</code> for every
+class the property is assigned. The guess has to be marked as one, so that
+no check enforces it and a read joins it with what the other methods assign.
+See also T74 in <a href="../type-inference/">type-inference.md</a>.</p>
+<h3 id="b1236-the-result-of-object-arithmetic-has-a-type-but-no-class">B1236. The result of object arithmetic has a type but no class<a class="headerlink" href="#b1236-the-result-of-object-arithmetic-has-a-type-but-no-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Invoice {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    public $total;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    public function sum(GMP $net, GMP $tax): void {</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">        $sum = $net + $tax;</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">        $sum-&gt;nope();        // nothing; Method GMP::nope() not found</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">        $this-&gt;total = $sum;</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    }</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">    public function run(): void { $this-&gt;total-&gt;nope(); } // the same</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>$sum</code> is typed <code>GMP</code> (passing it to an <code>int</code> parameter reports "got GMP"),
+but the arithmetic result (<code>rhs_resolution/arithmetic.rs</code>) is a bare type
+with no class loaded for it, unlike <code>$net</code>. An untyped property assigned one
+gets nothing at all, since <code>property_assignments.rs</code> keeps only values that
+have a class.</p>
 
 
 
