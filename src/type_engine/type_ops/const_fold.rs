@@ -172,8 +172,8 @@ fn truncated_float_literal(text: &str) -> Option<i64> {
 ///
 /// The operands are combined by the same rules the AST resolver applies to
 /// the expression, so the type an argument carries does not depend on which
-/// of the two read it. `None` when `text` has no such operator (`**`
-/// included, which this does not split at) or lacks an operand.
+/// of the two read it. `None` when `text` has no such operator or lacks an
+/// operand.
 pub(crate) fn arithmetic_expression_type(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
     use crate::type_engine::variable::rhs_resolution::{
         ArithmeticOpKind, bitwise_not_result_type, bitwise_result_type, infer_addition_result_type,
@@ -187,7 +187,24 @@ pub(crate) fn arithmetic_expression_type(text: &str, resolve: TextResolver<'_>) 
         return match sign {
             "~" => Some(bitwise_not_result_type(&operand(rest)?)),
             "-" | "+" => Some(signed_numeric_type(&operand(rest)?, sign == "-")),
-            _ => None,
+            // `**` binds tighter than a sign in front of it, and to the
+            // right: `2 ** 3 ** 2` is `2 ** (3 ** 2)`.
+            _ => {
+                let at = scan_top_level(text.as_bytes(), |bytes, i| {
+                    if bytes[i..].starts_with(b"**") {
+                        ScanStep::Stop
+                    } else {
+                        ScanStep::Skip(1)
+                    }
+                })?;
+                let base = operand(&text[..at])?;
+                let exponent = operand(&text[at + 2..])?;
+                Some(infer_arithmetic_result_type(
+                    &base,
+                    &exponent,
+                    ArithmeticOpKind::Exponentiation,
+                ))
+            }
         };
     };
     let lhs = operand(&text[..index])?;
@@ -758,7 +775,13 @@ mod tests {
 
     #[test]
     fn arithmetic_that_may_not_be_an_integer_is_not_one() {
-        for text in ["$flags / 2", "$flags - 1 / 2", "$flags - UNKNOWN_FLAG"] {
+        for text in [
+            "$flags / 2",
+            "$flags - 1 / 2",
+            "$flags - UNKNOWN_FLAG",
+            "$flags ** 2",
+            "-$flags ** 2",
+        ] {
             let ty = arithmetic_expression_type(text, &resolve);
             assert!(
                 ty.is_some_and(|ty| !ty.is_subtype_of(&PhpType::int())),
@@ -766,7 +789,7 @@ mod tests {
             );
         }
         for text in [
-            "$flags ** 2",
+            "$flags ** ",
             "Foo::NS . 1",
             "$flags - ",
             "$flags++",

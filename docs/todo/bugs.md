@@ -77,21 +77,39 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1237. A parenthesized operator used directly as a receiver is not resolved
+### B1238. Member access on a refined string is not reported
 
 **Impact: Low · Complexity: Low**
 
 ```php
-function f(GMP $net, Foo $foo): void {
-    ($net * 2)->nope();       // nothing; Method GMP::nope() not found
-    (-$net)->nope();          // the same
-    ((object) $foo)->nope();  // nothing; Method Foo::nope() not found
-    (@$net)->nope();          // nothing; Method GMP::nope() not found
+function f(string $s, bool $b): void {
+    $b->nope();          // Cannot call method nope() on bool
+    $c = $s . 'x';
+    $c->nope();          // nothing; Cannot call method nope() on non-falsy-string
 }
 ```
 
-The same values assigned to a variable first are checked. `expr_to_subject_expr`
-(`src/symbol_map/extraction/subject_text.rs`) has no subject for a binary
-operator other than `??`, nor for a unary prefix operator, so no type is ever
-asked for and hover, completion and navigation on the member get nothing
-either. `@` and `&` only need to lower to their operand, as `clone` does.
+`PhpType::is_primitive_scalar` (`src/php_type/predicates.rs`) knows only the
+native type names, so `resolve_subject_outcome` answers `Untyped` for a
+`non-falsy-string`, a `numeric-string` or a `non-empty-string`. A `::` access
+on one has to stay unreported, as it may hold a class name.
+
+### B1239. A ternary or `??` used directly as a receiver is typed as one branch
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+function f(bool $c, ?A $a, B $b): void {
+    ($c ? new A() : $b)->onB();  // Method A::onB() not found; should be A|B
+    ($a ?? $b)->onB();           // the same
+    $x = $a ?? $b;
+    $x->onB();                   // checked against both
+}
+```
+
+`lower_either` (`src/symbol_map/extraction/subject_text.rs`) keeps the first
+operand that has a subject, so a member only the other one has is reported as
+missing, and completion does not offer it. The text a call argument carries
+already keeps both operands, and `branch_expression_type` types it, so
+`SubjectExpr::Operator` can hold these expressions too. An operand that is a
+plain variable has to keep its narrowing.

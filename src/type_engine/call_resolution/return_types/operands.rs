@@ -36,6 +36,12 @@ pub(in crate::type_engine::call_resolution) fn resolve_cast_type(text: &str) -> 
     Some(PhpType::named(atom(name)))
 }
 
+/// Whether `text` is an expression whose value an operator or a cast makes,
+/// rather than one of its operands handed on (`??`, a ternary).
+pub(crate) fn is_operator_text(text: &str) -> bool {
+    loosest_operator_result(text).is_some() || resolve_cast_type(text).is_some()
+}
+
 /// Split a cast applied to a single operand into its keyword and operand
 /// (`(object) $row` is `("object", "$row")`), or `None` when the text is
 /// not one.

@@ -114,6 +114,9 @@ pub enum SubjectExpr {
     /// A closure or arrow-function literal used as a call target, written
     /// the way call arguments carry one (`fn(int $x): User => new User()`).
     Closure(String),
+    /// The value of an operator or cast (`($net * 2)->sign()`), holding the
+    /// expression without the parentheses it is written in.
+    Operator(String),
     /// Array index access: `base['key']` or `base[]`.
     ArrayAccess {
         /// The base expression being indexed.
@@ -381,6 +384,11 @@ impl SubjectExpr {
                 SubjectExpr::ClassName(name) => out.push_str(name),
                 SubjectExpr::FunctionCall(name) => out.push_str(name),
                 SubjectExpr::Closure(text) => out.push_str(text),
+                SubjectExpr::Operator(text) => {
+                    out.push('(');
+                    out.push_str(text);
+                    out.push(')');
+                }
                 SubjectExpr::ArrayAccess { base, segments } => {
                     stack.push(Step::Brackets(segments));
                     stack.push(Step::Node(base));
@@ -560,7 +568,7 @@ impl SubjectExpr {
                     }
                     break;
                 }
-                SubjectExpr::Closure(text) => {
+                SubjectExpr::Closure(text) | SubjectExpr::Operator(text) => {
                     collect_paths(text, out);
                     break;
                 }
@@ -644,6 +652,7 @@ fn detach_child(node: &mut SubjectExpr, pending: &mut Vec<SubjectExpr>) {
         | SubjectExpr::ClassName(_)
         | SubjectExpr::FunctionCall(_)
         | SubjectExpr::Closure(_)
+        | SubjectExpr::Operator(_)
         | SubjectExpr::InlineArray { .. } => return,
     };
     if let Some(child) = Rc::get_mut(child) {
@@ -840,7 +849,7 @@ fn subject_step<'a>(
     // parse as `ArrayAccess` with a `CallExpr` base.  This handles
     // patterns like `$c->items()[0]->`, `Collection::all()[0]->`, and
     // `getItems()[0]->`.  The part before the brackets must itself parse
-    // as a call.
+    // as a call, or as an operator in parentheses (`($a + $b)[0]`).
     if subject.ends_with(']')
         && let Some((call_part, segments)) = split_call_array_access(subject)
     {
@@ -848,6 +857,7 @@ fn subject_step<'a>(
         links.push(ChainLink::Index(segments));
         match subject_head_step(call_part, links, leaf) {
             Some(step @ ChainStep::Callee(_)) => return step,
+            Some(step) if matches!(leaf, Some(SubjectExpr::Operator(_))) => return step,
             _ => {
                 links.truncate(mark);
                 *leaf = None;
@@ -990,6 +1000,11 @@ fn subject_head_step<'a>(
         return Some(ChainStep::Subject(&subject[1..subject.len() - 1]));
     }
 
+    // ── `($a * $b)`, `((object) $row)`: an operator's value ─────
+    if let Some(operation) = parenthesized_operator(subject) {
+        return done(leaf, SubjectExpr::Operator(operation.to_string()));
+    }
+
     // ── Inline array literal with index: `[expr][0]` ───────────
     if subject.starts_with('[')
         && subject.contains("][")
@@ -1056,6 +1071,10 @@ fn callee_step<'a>(
         }
         if let Some(callable) = parse_callable_literal(inner) {
             *leaf = Some(callable);
+            return ChainStep::Done;
+        }
+        if let Some(operation) = parenthesized_operator(call_body) {
+            *leaf = Some(SubjectExpr::Operator(operation.to_string()));
             return ChainStep::Done;
         }
         return ChainStep::Subject(inner);
@@ -1170,6 +1189,17 @@ pub(crate) fn split_call_subject_raw(subject: &str) -> Option<(&str, &str)> {
         return None;
     }
     Some((call_body, args_text))
+}
+
+/// The operator or cast expression that `text` is, when one pair of
+/// parentheses wraps all of it.
+fn parenthesized_operator(text: &str) -> Option<&str> {
+    if !text.starts_with('(') || find_matching_forward(text, 0, b'(', b')') != Some(text.len() - 1)
+    {
+        return None;
+    }
+    let inner = text[1..text.len() - 1].trim();
+    crate::type_engine::call_resolution::is_operator_text(inner).then_some(inner)
 }
 
 /// Parse a `new ClassName` or `(new ClassName(…))` expression and extract

@@ -46,13 +46,7 @@ pub(crate) fn unary_prefix_result_type(
         UnaryPrefixOperator::Not(_) => return Some(PhpType::bool()),
         UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::Plus(_) => {
             let negated = matches!(operator, UnaryPrefixOperator::Negation(_));
-            let resolved = resolve_operand();
-            // PHP compiles a sign as a multiplication by `-1` or `1`, which
-            // `GMP` and `BcMath\Number` overload.
-            if let Some(class) = OverloadedNumber::of_operand(&resolved) {
-                return Some(class.to_type());
-            }
-            return Some(signed_numeric_type(&resolved, negated));
+            return Some(signed_numeric_type(&resolve_operand(), negated));
         }
         UnaryPrefixOperator::BitwiseNot(_) => {
             return Some(bitwise_not_result_type(&resolve_operand()));
@@ -325,7 +319,13 @@ fn bool_cast_type(operand: &[ResolvedType], class_loader: &ResolvedClassLoader<'
 /// The type unary `-` (`negated`) or `+` produces: the operand's numeric
 /// type with the sign applied, or `int|float` when the operand is not
 /// known to be numeric.
+///
+/// PHP compiles a sign as a multiplication by `-1` or `1`, which `GMP` and
+/// `BcMath\Number` overload.
 pub(crate) fn signed_numeric_type(operand: &[ResolvedType], negated: bool) -> PhpType {
+    if let Some(class) = OverloadedNumber::of_operand(operand) {
+        return class.to_type();
+    }
     (!operand.is_empty())
         .then(|| ResolvedType::types_joined(operand))
         .and_then(|ty| apply_numeric_sign(&ty, negated))

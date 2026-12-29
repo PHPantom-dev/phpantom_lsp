@@ -402,6 +402,19 @@ fn resolve_target_classes_expr_inner(
             }
         }
 
+        // ── What an operator or a cast produces ─────────────────
+        SubjectExpr::Operator(text) => Backend::resolve_arg_text_to_type(text, ctx)
+            .map(|ty| {
+                let owning_class = current_class.map(|cc| cc.fqn());
+                super::type_resolution::resolved_types_for_hint(
+                    ty,
+                    owning_class.as_ref().map_or("", |fqn| fqn.as_str()),
+                    all_classes,
+                    class_loader,
+                )
+            })
+            .unwrap_or_default(),
+
         // ── Call expression ─────────────────────────────────────
         SubjectExpr::CallExpr { callee, args_text } => {
             resolve_call_subject(callee, args_text, receiver, ctx)

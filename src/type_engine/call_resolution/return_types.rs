@@ -40,6 +40,7 @@ use super::arg_type_resolution::TextArrayFuncArgs;
 use super::target_cache::try_infer_body_return_type;
 
 pub(super) use operands::contains_top_level_pipe;
+pub(crate) use operands::is_operator_text;
 
 use crate::laravel::{
     replace_support_carbon_return, resolve_auth_user_at_call, resolve_request_accessor_at_call,

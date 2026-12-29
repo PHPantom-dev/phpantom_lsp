@@ -707,3 +707,34 @@ async fn test_invoke_callable_typed_property() {
         "Expected getType from ($this->factory)() callable return type, got: {methods:?}"
     );
 }
+
+// ─── Operators and casts in parentheses ─────────────────────────────────────
+
+#[tokio::test]
+async fn parenthesized_operator_completes_the_members_of_its_value() {
+    for (name, receiver) in [
+        ("cast", "((object) $user)"),
+        ("silenced", "(@$user)"),
+        ("silenced_cast", "(@(object) $user)"),
+        ("chain", "((object) $user)->self()"),
+        ("element", "($users + $users)['a']"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse(&format!("file:///test/operator_{name}.php")).unwrap();
+        let line = format!("    {receiver}->");
+        let src = format!(
+            "<?php\n\
+             class User {{\n\
+             public function getName(): string {{ return ''; }}\n\
+             public function self(): User {{ return $this; }}\n\
+             }}\n\
+             /** @param array<string, User> $users */\n\
+             function f(User $user, array $users): void {{\n\
+             {line}\n\
+             }}\n"
+        );
+        let items = complete_at(&backend, &uri, &src, 7, line.len() as u32).await;
+        let names = method_names(&items);
+        assert!(names.contains(&"getName"), "{receiver}: {names:?}");
+    }
+}

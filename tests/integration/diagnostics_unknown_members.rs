@@ -20914,3 +20914,59 @@ function g(Box $box): void {
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// An operator or a cast in parentheses is a receiver like the variable it
+/// could have been assigned to first.
+#[test]
+fn members_of_a_parenthesized_operator_are_checked() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Foo {
+    public Foo $next;
+    public function real(): Foo { return $this; }
+}
+class Invoker { public function __invoke(): Foo { return new Foo(); } }
+/** @param array<string, Foo> $a
+ *  @param array<string, Foo> $b */
+function f(\GMP $net, Foo $foo, int|Foo $either, mixed $any, array $a, array $b, string $s, Invoker $call): void {
+    ($net * 2)->nope(); // reported
+    (-$net)->nope(); // reported
+    (~$net)->nope(); // reported
+    ($net ** 2)->nope(); // reported
+    ($net * 2 + $net)->nope(); // reported
+    ((object) $foo)->nope(); // reported
+    ((object) $foo)->real()->nope(); // reported
+    ((object) $foo)->next->nope(); // reported
+    ((object) $foo)->real()->next->real();
+    (@$net)->nope(); // reported
+    (@$foo)->real();
+    ($a + $b)['k']->real();
+    ($a + $b)['k']->nope(); // reported
+    ((object) $any)->anything;
+    ((object) $any)->anything();
+    ((object) $call)()->real();
+    ((object) $call)()->nope(); // reported
+    $ok = $either instanceof Foo && ((object) $either)->real();
+    $ok = $either instanceof Foo && ((object) $either)->nope(); // reported
+    echo ((object) ['sum' => 1])->sum;
+    ('App\\' . $s)::make();
+    (!$any ?: $foo)->real();
+    (!$any ?: $foo)->nope(); // reported
+    ($any ? (object) $foo : null)->nope(); // reported
+    ('strto' . 'upper')('x');
+}
+"#;
+    let expected: Vec<u32> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// reported"))
+        .map(|(number, _)| number as u32)
+        .collect();
+    let lines: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, expected);
+}

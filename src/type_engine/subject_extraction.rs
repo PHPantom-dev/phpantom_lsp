@@ -587,6 +587,18 @@ fn extract_call_subject(chars: &[char], paren_end: usize) -> Option<String> {
             }
         }
 
+        // ── An operator's value: `($a * $b)`, `((object) $row)` ─
+        let inner: String = chars[open + 1..paren_end - 1].iter().collect();
+        // `@` leaves the value alone.
+        let inner = inner.trim().trim_start_matches('@').trim_start();
+        if crate::type_engine::call_resolution::is_operator_text(inner) {
+            return Some(format!("({inner})"));
+        }
+        // What `@` silenced is a subject of its own.
+        if args_text.starts_with('@') && !inner.is_empty() {
+            return Some(inner.to_string());
+        }
+
         return None;
     }
     let func_name: String = chars[i..open].iter().collect();

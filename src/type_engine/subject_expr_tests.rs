@@ -1502,3 +1502,45 @@ fn static_member_of_a_class_held_in_a_property() {
         }
     );
 }
+
+#[test]
+fn parenthesized_operator_round_trips() {
+    for (text, operation) in [
+        ("($net * 2)", "$net * 2"),
+        ("(-$net)", "-$net"),
+        ("((object) $foo)", "(object) $foo"),
+        ("($a['x'] . 'b')", "$a['x'] . 'b'"),
+    ] {
+        let parsed = SubjectExpr::parse(text);
+        assert_eq!(parsed, SubjectExpr::Operator(operation.to_string()));
+        assert_eq!(parsed.to_subject_text(), text);
+
+        for suffix in ["->foo", "->foo($x)", "['k']", "($x)"] {
+            let link = format!("{text}{suffix}");
+            let parsed = SubjectExpr::parse(&link);
+            assert_eq!(parsed.to_subject_text(), link);
+            let base = match &parsed {
+                SubjectExpr::PropertyChain { base, .. } | SubjectExpr::ArrayAccess { base, .. } => {
+                    base
+                }
+                SubjectExpr::CallExpr { callee, .. } => match callee.as_ref() {
+                    SubjectExpr::MethodCall { base, .. } => base,
+                    _ => callee,
+                },
+                other => panic!("{link}: {other:?}"),
+            };
+            assert_eq!(**base, SubjectExpr::Operator(operation.to_string()));
+        }
+    }
+}
+
+#[test]
+fn a_parenthesized_operand_is_not_an_operator() {
+    for text in ["(new Foo($a . $b))", "($a->b)()", "($a[$i - 1])()"] {
+        let mut node = SubjectExpr::parse(text);
+        while let SubjectExpr::CallExpr { callee, .. } = &node {
+            node = callee.as_ref().clone();
+        }
+        assert!(!matches!(node, SubjectExpr::Operator(_)), "{text}");
+    }
+}

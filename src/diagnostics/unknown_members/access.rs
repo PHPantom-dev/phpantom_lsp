@@ -242,9 +242,11 @@ impl<'a> MemberAccessSite<'a> {
     /// re-resolution.  Every subject rooted at a variable can:
     /// `$this->pair[0] instanceof Sub && !$this->pair[0]->flag()` refines
     /// the second occurrence with no block to key it on, and so does
-    /// `$this instanceof Sub && $this->only()`.
+    /// `$this instanceof Sub && $this->only()`.  An operator in parentheses
+    /// (`((object) $x)->flag()`) follows the variables it reads.
     pub(super) fn is_narrowable_subject(&self) -> bool {
         self.subject_text.starts_with('$')
+            || (self.subject_text.starts_with('(') && self.subject_text.contains('$'))
     }
 
     /// Whether the object the member is looked up on may be an instance of

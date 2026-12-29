@@ -681,20 +681,26 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         // Either way we pick one branch so the type engine has
         // something to resolve rather than an empty string.
         Expression::Conditional(cond) => {
-            let preferred = cond.then.unwrap_or(cond.condition);
-            match expr_to_subject_expr(preferred) {
-                Some(se) if !se.to_subject_text().is_empty() => Some(se),
-                // Fall back to the else branch.
-                _ => expr_to_subject_expr(cond.r#else),
-            }
+            lower_either(cond.then.unwrap_or(cond.condition), cond.r#else)
         }
 
         // Null coalesce `$a ?? $b` — LHS is the preferred non-null value.
         Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
-            match expr_to_subject_expr(binary.lhs) {
-                Some(se) if !se.to_subject_text().is_empty() => Some(se),
-                _ => expr_to_subject_expr(binary.rhs),
-            }
+            lower_either(binary.lhs, binary.rhs)
+        }
+
+        // `@$x` and `&$x` are the operand, and `$n++` is what it held.
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::ErrorControl(_) | UnaryPrefixOperator::Reference(_),
+            operand,
+        })
+        | Expression::UnaryPostfix(UnaryPostfix { operand, .. }) => expr_to_subject_expr(operand),
+
+        // Any other operator makes a value of its own, typed from the text
+        // a call argument carries it as.
+        Expression::Binary(_) | Expression::UnaryPrefix(_) => {
+            let text = format_arg_expr(expr);
+            (text != ELIDED).then_some(SubjectExpr::Operator(text))
         }
 
         Expression::ArrayAccess(access) => {
@@ -733,6 +739,22 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
         }
 
         _ => None,
+    }
+}
+
+/// Lower the operand of a `??` or a ternary that stands for its value:
+/// `preferred`, unless only `other` has a subject.  What an operator makes
+/// is mostly a scalar, so it gives way to `other` too: a member is read off
+/// `!$x ?: $foo` for the sake of `$foo`.
+fn lower_either<'a>(
+    preferred: &'a Expression<'a>,
+    other: &'a Expression<'a>,
+) -> Option<SubjectExpr> {
+    let has_text = |se: &SubjectExpr| !se.to_subject_text().is_empty();
+    let first = expr_to_subject_expr(preferred).filter(has_text);
+    match first {
+        Some(se) if !matches!(se, SubjectExpr::Operator(_)) => Some(se),
+        _ => expr_to_subject_expr(other).filter(has_text).or(first),
     }
 }
 
@@ -1098,7 +1120,7 @@ fn format_binary(binary: &Binary<'_>) -> String {
     // What arithmetic gives depends on its operands, where the other
     // operators name their own result.
     let reads_operands = operator.is_arithmetic() || operator.is_bitwise();
-    if matches!(operator, BinaryOperator::Exponentiation(_)) || (reads_operands && elided) {
+    if reads_operands && elided {
         return ELIDED.to_string();
     }
     text
@@ -1117,6 +1139,14 @@ fn format_unary_prefix(unary: &UnaryPrefix<'_>) -> String {
         | Op::PreDecrement(_)
         | Op::UnsetCast(..)
         | Op::VoidCast(..) => return ELIDED.to_string(),
+        // `**` binds tighter than the operator in front of it, which the
+        // text of a cast would not say.
+        _ if matches!(unary.operand, Expression::Binary(_)) => {
+            match format_arg_expr(unary.operand) {
+                text if text == ELIDED => text,
+                text => format!("({text})"),
+            }
+        }
         _ => format_operand(unary.operand),
     };
     let is_string_cast = matches!(unary.operator, Op::StringCast(..) | Op::BinaryCast(..));

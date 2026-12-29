@@ -169,6 +169,8 @@ pub(super) fn resolve_array_access_subject(
     let ast_type: Option<PhpType> = if let SubjectExpr::ClassName(name) = base {
         // A bare name under a bracket is a global constant.
         Backend::resolve_constant_name_text(name, ctx)
+    } else if let SubjectExpr::Operator(text) = base {
+        Backend::resolve_arg_text_to_type(text, ctx)
     } else if is_bare_variable(&base_var) {
         // When a scope_var_resolver is available (i.e. we are
         // inside the forward walker), read the variable type

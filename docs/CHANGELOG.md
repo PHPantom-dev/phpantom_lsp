@@ -298,7 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`~` on a value that may be a string or an int.** The result is `int|string` instead of `int`.
 - **`?parent` return types keep `null`.** A method declared `: ?parent` or `: parent|null` returns the parent class or `null`, instead of always the parent class.
 - **`clone` never gives `null`.** `clone $x` on a `?Foo` is a `Foo`, cloning a value of unknown type gives an `object`, and `clone new $this` keeps the class.
-- **Members of `GMP` and `BcMath\Number` results.** What an operator or `pow()` gives for one of these objects now completes, hovers and has its members checked, as in `$total = $price * $qty; $total->round(2)`, also when it is stored in a property or array first. The same goes for an object cast with `(object)`.
+- **Members of `GMP` and `BcMath\Number` results.** What an operator or `pow()` gives for one of these objects now completes, hovers and has its members checked, as in `$total = $price * $qty; $total->round(2)`, also when it is stored in a property or array first, or used directly, as in `($price * $qty)->round(2)`. The same goes for an object cast with `(object)`.
 
 #### Narrowing and control flow
 
