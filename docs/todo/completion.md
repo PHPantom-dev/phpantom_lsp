@@ -266,3 +266,37 @@ cases are skipped in `tests/psalm_assertions/function_call.php`,
 `round.php` (and its two PHP 8 variants), `base64_decode.php`,
 `date-format.php`, `pg-result-status.php`, `bug-15347.php`,
 `array-shape-key-order.php` and `rand-swapped-arguments.php`, and in Pun's `coverage/date-format-array-fill/types.php`.
+
+---
+
+## C16. Magic method stubs in enums and interfaces
+
+**Impact: Low · Complexity: Low**
+
+```php
+enum Suit implements HasLabel {
+    case Hearts;
+    public function __|     // nothing; should offer __call() and __invoke()
+    public function lab|    // nothing; should offer HasLabel::label()
+}
+
+interface Formatter {
+    public function __|     // nothing; should offer __invoke(): mixed; and the others
+}
+```
+
+Magic method stubs are only offered in classes and traits.
+
+- **Enums** may declare `__call`, `__callStatic` and `__invoke`. Every other
+  method in `MAGIC_METHOD_STUBS`
+  (`src/completion/context/override_completion/mod.rs`) is a fatal error
+  there, so the list has to be filtered by the kind of class.
+- **Interfaces** may declare all of them, but only as public methods, and the
+  stub has to end in `;` instead of a body. That is the same output an
+  `abstract function` needs (B1242 in [bugs.md](bugs.md)), so fix that first.
+
+Both entry points in `src/completion/handler/member_access.rs` filter on the
+kind. `try_method_override_completion` returns early for enums and interfaces,
+which is also why an enum gets no methods from its interfaces after
+`function`, although `try_class_root_member_completion` offers them where no
+modifier has been typed. That one returns only keywords for an interface.

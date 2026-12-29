@@ -4989,6 +4989,28 @@ class ClassRootCompletionDemo extends Scaffolding\OverridableWidget
 }
 
 
+// ── Magic Method Stub Completion ────────────────────────────────────────────
+// PHP's built-in magic methods are offered when typing `__` in a class or trait
+// body, or `function __` after the `function` keyword, inserting a snippet with
+// the PHP 8 signature and leaving out magic methods already declared.
+
+class MagicMethodCompletionDemo
+{
+    public function __get(string $name): mixed { return $name; }
+
+    // Try: type `__` on the line below. __construct, __toString, __invoke and
+    // the other magic methods are offered as stubs, while __get (already
+    // declared above) is left out.
+
+    // Try: type `__set_` on the line below. Only __set_state remains, inserted
+    // as `public static function __set_state(array $properties): object`.
+
+    // Try: type `public static function __` on the line below. Only the two
+    // static magic methods, __callStatic and __set_state, are offered.
+
+}
+
+
 // ── Property-Level Narrowing ────────────────────────────────────────────────
 
 class PropertyNarrowingDemo

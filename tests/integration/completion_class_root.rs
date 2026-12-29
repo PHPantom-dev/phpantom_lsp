@@ -1155,3 +1155,32 @@ async fn class_root_keeps_readonly_on_a_promoted_property() {
         .expect("promoted property $onSize should be offered");
     assert_eq!(insert_text_of(size), "protected int $onSize;");
 }
+
+#[tokio::test]
+async fn final_members_hide_the_declarations_they_override() {
+    let text = concat!(
+        "<?php\n",
+        "class Base {\n",
+        "    public const LOCKED = 1;\n",
+        "    public const LOOSE = 1;\n",
+        "    public function lock(): void {}\n",
+        "    public function loosen(): void {}\n",
+        "}\n",
+        "class Middle extends Base {\n",
+        "    final public const LOCKED = 2;\n",
+        "    final public function lock(): void {}\n",
+        "}\n",
+        "class Child extends Middle {\n",
+        "    lo\n",
+        "}\n",
+    );
+    let items = completion_items(text, "file:///class_root_final.php", 12, 6).await;
+    let names: Vec<&str> = items
+        .iter()
+        .filter_map(|i| i.filter_text.as_deref())
+        .collect();
+    assert!(names.contains(&"loosen"), "got: {names:?}");
+    assert!(names.contains(&"LOOSE"), "got: {names:?}");
+    assert!(!names.contains(&"lock"), "got: {names:?}");
+    assert!(!names.contains(&"LOCKED"), "got: {names:?}");
+}
