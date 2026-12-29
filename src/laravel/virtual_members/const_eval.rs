@@ -25,11 +25,13 @@
 //! all rather than a partial one.
 
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 
 use mago_syntax::cst::*;
 use regex::Regex;
 
 use crate::atom::bytes_to_str;
+use crate::expr_walker::walk_program_expressions;
 use crate::types::{ClassInfo, PropertySource};
 
 /// The value a PHP expression folds to, as far as it folds without executing
@@ -56,7 +58,7 @@ impl ConstValue {
 }
 
 /// The class that `self::` and `static::` name in the file being scanned,
-/// together with the values its constants and static-property defaults hold.
+/// together with the values its constants and property defaults hold.
 ///
 /// The members are inheritance-merged by the caller, so a service provider
 /// binding under `static::$abstract` folds even when the property is declared
@@ -69,6 +71,9 @@ pub(crate) struct ClassContext {
     /// Constant name (`ABSTRACT`) or static property name including its `$`
     /// (`$abstract`) → the string the member holds.
     members: HashMap<String, String>,
+    /// Instance property name without its `$` → the string it is declared
+    /// with, which `$this->name` folds to.
+    instance_defaults: HashMap<String, String>,
 }
 
 impl ClassContext {
@@ -77,6 +82,7 @@ impl ClassContext {
     /// call) is left out rather than folded from its source text.
     pub(crate) fn from_class(class: &ClassInfo) -> Self {
         let mut members = HashMap::new();
+        let mut instance_defaults = HashMap::new();
 
         for constant in class.constants.iter() {
             if constant.is_enum_case {
@@ -91,17 +97,51 @@ impl ClassContext {
             let Some(PropertySource::DeclaredDefault { value }) = property.source.as_ref() else {
                 continue;
             };
-            if property.is_static
-                && let Some(value) = literal_text(value)
-            {
+            let Some(value) = literal_text(value) else {
+                continue;
+            };
+            if property.is_static {
                 members.insert(format!("${}", property.name), value);
+            } else {
+                instance_defaults.insert(property.name.to_string(), value);
             }
         }
 
         Self {
             short_name: class.name.to_string(),
             members,
+            instance_defaults,
         }
+    }
+
+    /// Forget the default of every instance property `program` assigns to:
+    /// what `$this->name` holds then depends on which code has run.
+    pub(crate) fn forget_assigned_properties(&mut self, program: &Program<'_>) {
+        if self.instance_defaults.is_empty() {
+            return;
+        }
+        walk_program_expressions(program, &mut |expr| {
+            if let Expression::Assignment(assignment) = expr
+                && let Expression::Access(Access::Property(access)) = assignment.lhs
+                && let Some(name) = this_property_name(access)
+            {
+                self.instance_defaults.remove(name);
+            }
+            ControlFlow::Continue(())
+        });
+    }
+}
+
+/// The property `access` reads when it is written `$this->name`.
+fn this_property_name<'a>(access: &PropertyAccess<'a>) -> Option<&'a str> {
+    let Expression::Variable(Variable::Direct(object)) = access.object else {
+        return None;
+    };
+    match &access.property {
+        ClassLikeMemberSelector::Identifier(property) if object.name == b"$this" => {
+            Some(bytes_to_str(property.value))
+        }
+        _ => None,
     }
 }
 
@@ -325,6 +365,11 @@ fn const_value(expr: &Expression<'_>, content: &str, scope: &Scope) -> ConstValu
             }
             _ => ConstValue::Unknown,
         },
+        Expression::Access(Access::Property(access)) => this_property_name(access)
+            .and_then(|name| scope.class.as_ref()?.instance_defaults.get(name))
+            .map_or(ConstValue::Unknown, |value| {
+                ConstValue::Scalar(value.clone())
+            }),
         Expression::Access(Access::ClassConstant(access)) => match &access.constant {
             // `Foo::class` is the class's own name rather than a declared
             // constant, and a binding keyed by one already resolves as written.
