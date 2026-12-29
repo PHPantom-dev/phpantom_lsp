@@ -636,3 +636,66 @@ function f(Node $node): void {
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+// ─── arrays beside a class ──────────────────────────────────────────────────
+
+/// The two sides of each check join back into the declared array, as they do
+/// for an array on its own. Kept apart, every check would double the
+/// alternatives, and this many would never finish.
+#[test]
+fn checks_on_the_keys_of_an_array_beside_a_class_join_back() {
+    let checks: String = (0..40)
+        .map(|i| format!("    if (!empty($p['k{i}'])) {{ echo 1; }}\n"))
+        .collect();
+    for (declared, expected) in [
+        ("Row|array<string, mixed>", "Row|array<string, mixed>"),
+        (
+            "Row|array<string, mixed>|null",
+            "Row|null|array<string, mixed>",
+        ),
+    ] {
+        let php = format!(
+            "<?php\nclass Row {{}}\n/** @param {declared} $p */\nfunction f($p): void {{\n{checks}    $p; // here\n}}\n"
+        );
+        assert_eq!(type_at_marker(&php), expected);
+    }
+}
+
+/// Reading a key of an object could give anything, which says nothing
+/// against the array that the value may be instead.
+#[test]
+fn a_check_on_a_key_keeps_the_array_beside_a_class() {
+    for check in ["isset($p['k'])", "!empty($p['k'])"] {
+        let php = format!(
+            "<?php\nclass Row {{}}\n/** @param Row|array<string, int> $p */\nfunction f($p): void {{\n    if ({check}) {{\n        $p; // here\n    }}\n}}\n"
+        );
+        assert_eq!(
+            type_at_marker(&php),
+            "Row|array{k: int, ...<string, int>}",
+            "{check}"
+        );
+    }
+}
+
+/// No integer is an object, however closely its range is known.
+#[test]
+fn an_asserted_class_rules_out_an_integer_range() {
+    let php = r#"<?php
+class Failure {}
+/** @phpstan-assert-if-true Failure $x */
+function isFailure(mixed $x): bool { return $x instanceof Failure; }
+function count_rows(): int { return 1; }
+function f(bool $c): void {
+    if ($c) {
+        $v = count_rows();
+        if (!$v) { return; }
+    } else {
+        $v = new Failure();
+    }
+    if (isFailure($v)) {
+        $v; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "Failure");
+}

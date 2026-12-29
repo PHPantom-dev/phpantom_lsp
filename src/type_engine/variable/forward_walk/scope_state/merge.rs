@@ -437,6 +437,21 @@ impl ScopeState {
 
         let entry = self.locals.get_or_insert_default(*name);
 
+        // `Foo|array` is one entry, whose array the joins below cannot
+        // reach: they take entries that are nothing but arrays. Where both
+        // paths hold an array, each gets an entry of its own, or every join
+        // would leave both spellings of the whole union behind.
+        let mut other_types = std::borrow::Cow::Borrowed(other_types);
+        if !agreed
+            && (ResolvedType::any_array_beside_other(entry)
+                || ResolvedType::any_array_beside_other(&other_types))
+            && ResolvedType::any_array(entry)
+            && ResolvedType::any_array(&other_types)
+        {
+            ResolvedType::split_arrays_apart(entry);
+            ResolvedType::split_arrays_apart(other_types.to_mut());
+        }
+
         // Merge other_types into entry.  When an incoming entry
         // shares a class name with an existing entry but has a
         // broader type_string (e.g. `?A` vs `A`), widen the

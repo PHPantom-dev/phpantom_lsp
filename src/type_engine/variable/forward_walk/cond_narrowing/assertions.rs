@@ -746,6 +746,10 @@ impl ValueKind {
     /// whether a literal names that class is not something comparing the
     /// two can tell.
     fn of(ty: &PhpType) -> Option<ValueKind> {
+        // `is_object_like()` takes any name it does not know as a class.
+        if ty.is_mixed() || ty.is_named("non-empty-mixed") {
+            return None;
+        }
         if let TypeKind::Intersection(members) = ty.kind() {
             return members
                 .iter()

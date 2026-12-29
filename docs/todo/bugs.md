@@ -128,26 +128,3 @@ Moodle finishes every other file and then sits on this one for more than
 ten minutes. Its `closeHTMLTagHandler()` alone went from 1.4 s to 23 s with
 that commit. 1.1.0 (release build) does not finish the whole file within 85 s
 either, so check the whole file after the fix, not only the method.
-
-### B1229. Each check on another key of an `object|array` doubles the work
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param stdClass|array<string, mixed> $p */
-function insert($p): void {
-    if (!empty($p['k0'])) { echo 1; }
-    if (!empty($p['k1'])) { echo 1; }
-    // … and so on
-}
-```
-
-With 8, 10, and 12 of these checks, `analyze` on a debug build takes 0.7 s,
-7 s, and more than 20 s of CPU. A plain `array<string, mixed>` stays at
-0.1 s, so what grows is the union: the two sides of each `if` look to be
-kept as separate alternatives instead of being joined, as they are for an
-array on its own.
-
-**Real code:** WordPress's `wp_insert_post()`, whose `$postarr` comes from
-`sanitize_post()`. It is fast in a full WordPress checkout, but where
-`WP_Post` cannot be loaded, `post.php` does not finish within six minutes.

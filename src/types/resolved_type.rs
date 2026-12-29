@@ -857,6 +857,60 @@ impl ResolvedType {
         collapsed
     }
 
+    /// Whether any entry holds an array, alone or in a union.
+    pub(crate) fn any_array(entries: &[ResolvedType]) -> bool {
+        entries.iter().any(|rt| match rt.type_string.raw_kind() {
+            TypeKind::Union(members) => members.iter().any(PhpType::is_array_like),
+            _ => rt.type_string.is_array_like(),
+        })
+    }
+
+    /// Whether any entry holds an array beside something else, which
+    /// [`split_arrays_apart`](Self::split_arrays_apart) takes apart.
+    pub(crate) fn any_array_beside_other(entries: &[ResolvedType]) -> bool {
+        entries.iter().any(ResolvedType::holds_array_beside_other)
+    }
+
+    /// Whether this entry is a union of an array and something else. Without
+    /// a class, `null` does not count: the joins of shapes read a nullable
+    /// one as it is.
+    fn holds_array_beside_other(&self) -> bool {
+        matches!(self.type_string.raw_kind(), TypeKind::Union(members)
+        if members.iter().any(PhpType::is_array_like)
+            && members.iter().any(|member| {
+                !member.is_array_like() && (self.class_info.is_some() || !member.is_null())
+            }))
+    }
+
+    /// Give each array an entry holds beside something else an entry of its
+    /// own, after the rest: a union that resolves to exactly one class
+    /// (`Foo|array<int>`), or to none, is a single entry, where one naming
+    /// several classes already has its arrays apart.
+    pub(crate) fn split_arrays_apart(entries: &mut Vec<ResolvedType>) {
+        let mut split = Vec::with_capacity(entries.len() + 1);
+        for mut rt in entries.drain(..) {
+            if !rt.holds_array_beside_other() {
+                split.push(rt);
+                continue;
+            }
+            let (arrays, rest): (Vec<PhpType>, Vec<PhpType>) = rt
+                .type_string
+                .union_members()
+                .into_iter()
+                .cloned()
+                .partition(PhpType::is_array_like);
+            rt.type_string = match <[PhpType; 1]>::try_from(rest) {
+                Ok([only]) => only,
+                Err(rest) => PhpType::union(rest),
+            };
+            Self::push_unique(&mut split, rt);
+            for array in arrays {
+                Self::push_unique(&mut split, ResolvedType::from_type_string(array));
+            }
+        }
+        *entries = split;
+    }
+
     /// Join the array shapes the entries hold the way the shapes of two paths
     /// join (see [`PhpType::join_shape_alternatives`]), in the place of the
     /// first entry holding one.
@@ -1677,8 +1731,8 @@ pub(crate) fn never_an_object(ty: &PhpType) -> bool {
             || member.is_bool()
             || member.is_true()
             || member.is_false()
-            || member.is_int()
-            || member.is_float()
+            || member.is_int_subtype()
+            || member.is_float_subtype()
             || member.is_subtype_of(&PhpType::string())
             || member.is_array_like()
     })
