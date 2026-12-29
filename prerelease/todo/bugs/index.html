@@ -1031,17 +1031,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1235. An untyped property is checked as if the first thing assigned to it were its declaration
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1693,17 +1682,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1235. An untyped property is checked as if the first thing assigned to it were its declaration
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1793,35 +1771,14 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration">B1235. An untyped property is checked as if the first thing assigned to it were its declaration<a class="headerlink" href="#b1235-an-untyped-property-is-checked-as-if-the-first-thing-assigned-to-it-were-its-declaration" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Router {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public $current;</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    public function start(Mailer $mailer): void { $this-&gt;current = $mailer; }</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    public function swap(): void { $this-&gt;current = $this-&gt;courier(); }</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    private function courier(): Courier { return new Courier(); }</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    public function run(): void { $this-&gt;current-&gt;post(); }</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>swap()</code> reports "Property Router::$current expects Mailer, got Courier" and
-<code>run()</code> reports "Method Mailer::post() not found". PHP accepts both: the
-property declares no type.</p>
-<p><code>infer_assigned_property_types</code> (<code>src/parser/classes/properties.rs</code>) reads
-only <code>new Foo</code>, a typed parameter, and an array literal at parse time, and
-stores what it finds as the property's <code>type_hint</code>. Nothing after that can
-tell the guess from a declaration, so the type-mismatch check enforces it,
-and a read stops at it instead of asking <code>property_assignments.rs</code> for every
-class the property is assigned. The guess has to be marked as one, so that
-no check enforces it and a read joins it with what the other methods assign.
-See also T74 in <a href="../type-inference/">type-inference.md</a>.</p>
 <h3 id="b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved">B1237. A parenthesized operator used directly as a receiver is not resolved<a class="headerlink" href="#b1237-a-parenthesized-operator-used-directly-as-a-receiver-is-not-resolved" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(GMP $net, Foo $foo): void {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    ($net * 2)-&gt;nope();       // nothing; Method GMP::nope() not found</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    (-$net)-&gt;nope();          // the same</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    ((object) $foo)-&gt;nope();  // nothing; Method Foo::nope() not found</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    (@$net)-&gt;nope();          // nothing; Method GMP::nope() not found</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f(GMP $net, Foo $foo): void {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    ($net * 2)-&gt;nope();       // nothing; Method GMP::nope() not found</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    (-$net)-&gt;nope();          // the same</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    ((object) $foo)-&gt;nope();  // nothing; Method Foo::nope() not found</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    (@$net)-&gt;nope();          // nothing; Method GMP::nope() not found</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>The same values assigned to a variable first are checked. <code>expr_to_subject_expr</code>
 (<code>src/symbol_map/extraction/subject_text.rs</code>) has no subject for a binary
