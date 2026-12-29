@@ -20970,3 +20970,85 @@ function f(\GMP $net, Foo $foo, int|Foo $either, mixed $any, array $a, array $b,
         .collect();
     assert_eq!(lines, expected);
 }
+
+/// A `??` or a ternary used directly as a receiver is the value of either
+/// operand, each read as the condition narrowed it.
+#[test]
+fn members_of_a_branching_receiver_are_checked_on_every_operand() {
+    let backend = create_test_backend_with_full_stubs();
+    let mut config = backend.config();
+    config.diagnostics.partial_union_members = Some(true);
+    backend.set_config(config);
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class A {
+    public ?A $next;
+    public static function make(): static { return new static(); }
+    public function onA(): A { return $this; }
+    public function both(): A { return $this; }
+}
+class B {
+    public ?B $next;
+    public function onB(): B { return $this; }
+    public function both(): B { return $this; }
+}
+class Holder {
+    public A|B $either;
+    public ?A $maybe;
+    public function test(B $b): void {
+        ($this->either instanceof A ? $this->either : new A())->onA();
+        ($this->maybe ?? $b)->both();
+        ($this->maybe ?? $b)->nope(); // not found on any of
+        if ($this->either instanceof B) {
+            ($b->next ? $this->either : $b)->onB();
+        }
+    }
+}
+function f(bool $c, ?A $a, B $b, A|B $either, ?string $class): void {
+    ($c ? new A() : $b)->onB(); // but not on
+    ($a ?? $b)->onB(); // but not on
+    ($a ?: $b)->onB(); // but not on
+    ($a ?? $b)->both()->onB(); // but not on
+    ($a ?? $b)->both()->both();
+    ($a?->next ?? $b->next ?? $b)->nope(); // not found on any of
+    ($either instanceof A ? $either : new A())->onA();
+    ($either instanceof A ? new B() : $either)->onB();
+    ($either instanceof A ? $either->onA() : $either->onB())->both();
+    ($either instanceof A ? $either : ($c ? new A() : new A()))->onB(); // A::onB() not found
+    ($a !== null ? $a : new A())->onA();
+    ($a ?? throw new \Exception())->onA();
+    ($a ?? throw new \Exception())->onB(); // A::onB() not found
+    ($c ? [$b] : [$a, $b])[0]->both();
+    ($c ? A::class : A::class)::make()->onA();
+    ($c ? A::class : A::class)::nope(); // A::nope() not found
+    ($class ?? A::class)::make();
+    ($c ? $b : match (true) { default => $b })->onB();
+}
+"#;
+    let expected: Vec<(u32, &str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(number, line)| Some((number as u32, line.split_once("; // ")?.1)))
+        .collect();
+    let line_of = |d: &Diagnostic| d.range.start.line;
+    let found = unknown_member_diagnostics(&backend, uri, text);
+    let lines: Vec<u32> = found.iter().map(line_of).collect();
+    let wanted: Vec<u32> = expected.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, wanted, "{found:?}");
+    // Only the members no operand has are errors on their own.
+    let missing: Vec<u32> = expected
+        .iter()
+        .filter(|(_, message)| !message.contains("but not on"))
+        .map(|(line, _)| *line)
+        .collect();
+    let cached: Vec<u32> = unknown_member_diagnostics_with_scope_cache(&backend, uri, text)
+        .iter()
+        .map(line_of)
+        .collect();
+    assert_eq!(cached, missing);
+    for (diag, (_, message)) in found.iter().zip(expected) {
+        let text = message_text(&diag.message);
+        assert!(text.contains(message), "{text} / {message}");
+    }
+}

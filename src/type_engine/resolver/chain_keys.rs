@@ -795,7 +795,7 @@ pub(super) fn subject_scope_key(expr: &SubjectExpr) -> String {
 /// Returns `Some(types)` only when the scope holds a non-empty type for
 /// `key`; the caller then trusts it.  Returns `None` when the key was
 /// never seeded, so the caller falls back to the declared type.
-pub(super) fn lookup_scope_for_subject(
+pub(in crate::type_engine) fn lookup_scope_for_subject(
     key: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {

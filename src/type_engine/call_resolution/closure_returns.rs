@@ -522,6 +522,62 @@ impl Backend {
         )
         .flatten()
     }
+
+    /// The type of the value the operator or cast expression `text` has as
+    /// the receiver of a member access.
+    ///
+    /// A `??` or a ternary is typed as it is when it is assigned to a
+    /// variable first: the condition narrows what the branches read, and a
+    /// branch nothing resolves leaves the value `mixed` beside the other.
+    pub(in crate::type_engine) fn resolve_operator_receiver(
+        text: &str,
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        if !super::return_types::is_branching_text(text) {
+            return Self::resolve_arg_text_to_type(text, ctx);
+        }
+        if has_elided_operand(text) {
+            return super::branch_expression_type(text, &|operand| {
+                Self::resolve_arg_text_to_type(operand, ctx).or_else(|| Some(PhpType::mixed()))
+            })
+            .flatten();
+        }
+
+        // Read before the walk below, which suspends the scope they are
+        // read from.
+        let mut paths = Vec::new();
+        crate::type_engine::scope_paths::collect_paths(text, &mut paths);
+        let mut held: HashMap<String, Vec<ResolvedType>> = HashMap::new();
+        for path in &paths {
+            crate::type_engine::scope_paths::for_each_prefix(path, |prefix| {
+                if !held.contains_key(prefix) {
+                    let types = crate::type_engine::resolver::lookup_scope_for_subject(prefix, ctx)
+                        .unwrap_or_default();
+                    held.insert(prefix.to_string(), types);
+                }
+            });
+        }
+        let resolver = |name: &str| held.get(name).cloned().unwrap_or_default();
+        with_walked_closure(
+            &format!("fn() => {text}"),
+            &[],
+            &HashMap::new(),
+            ctx,
+            |scope, returns, _, fw_ctx| resolve_returns_in_ast(returns, &resolver, &scope, fw_ctx),
+        )
+        .flatten()
+    }
+}
+
+/// Whether `text` has a `...` standing for something the symbol map had no
+/// text for, which does not parse as what was written there.  One in front
+/// of a value unpacks it.
+fn has_elided_operand(text: &str) -> bool {
+    text.match_indices("...").any(|(at, dots)| {
+        !text[at + dots.len()..]
+            .starts_with(|c: char| c.is_alphanumeric() || matches!(c, '$' | '[' | '_' | '\\'))
+            || text[at + dots.len()..].starts_with("[...")
+    })
 }
 
 /// One argument a call hands the callable value it invokes.

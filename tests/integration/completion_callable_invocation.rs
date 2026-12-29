@@ -738,3 +738,31 @@ async fn parenthesized_operator_completes_the_members_of_its_value() {
         assert!(names.contains(&"getName"), "{receiver}: {names:?}");
     }
 }
+
+#[tokio::test]
+async fn branching_receiver_completes_the_members_of_every_operand() {
+    for (name, receiver) in [
+        ("coalesce", "($user ?? $team)"),
+        ("ternary", "($flag ? $user : $team)"),
+        ("short_ternary", "($user ?: $team)"),
+        ("chain", "($user ?? $team)->self()"),
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse(&format!("file:///test/branching_{name}.php")).unwrap();
+        let line = format!("    {receiver}->");
+        let src = format!(
+            "<?php\n\
+             class User {{ public function getName(): string {{ return ''; }} public function self(): User {{ return $this; }} }}\n\
+             class Team {{ public function getSize(): int {{ return 1; }} public function self(): Team {{ return $this; }} }}\n\
+             function f(bool $flag, ?User $user, Team $team): void {{\n\
+             {line}\n\
+             }}\n"
+        );
+        let items = complete_at(&backend, &uri, &src, 4, line.len() as u32).await;
+        let names = method_names(&items);
+        assert!(
+            names.contains(&"getName") && names.contains(&"getSize"),
+            "{receiver}: {names:?}"
+        );
+    }
+}

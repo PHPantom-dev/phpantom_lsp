@@ -104,7 +104,7 @@ pub(crate) fn resolve_subject_type(
             let parent = cls.parent_class.as_ref()?;
             Some(PhpType::named(*parent))
         }
-        _ if is_static && !trimmed.starts_with('$') => {
+        _ if is_static && !trimmed.starts_with(['$', '(']) => {
             let fqn = resolve_to_fqn(trimmed, ctx.use_map, ctx.namespace);
             // PHP class names are case-insensitive, so `WIDGET::$x` may be
             // spelled differently from the `Widget` it names.  The type

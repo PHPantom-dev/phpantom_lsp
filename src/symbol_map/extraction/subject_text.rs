@@ -675,18 +675,12 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             })
         }
 
-        // Ternary `$a ? $b : $c` and short ternary `$a ?: $b`.
-        // For short ternary (`then` is None), the condition is the
-        // preferred branch; for full ternary, use the `then` branch.
-        // Either way we pick one branch so the type engine has
-        // something to resolve rather than an empty string.
+        // A ternary or a `??` is the value of either operand.
         Expression::Conditional(cond) => {
-            lower_either(cond.then.unwrap_or(cond.condition), cond.r#else)
+            lower_branches(expr, cond.then.unwrap_or(cond.condition), cond.r#else)
         }
-
-        // Null coalesce `$a ?? $b` — LHS is the preferred non-null value.
         Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
-            lower_either(binary.lhs, binary.rhs)
+            lower_branches(expr, binary.lhs, binary.rhs)
         }
 
         // `@$x` and `&$x` are the operand, and `$n++` is what it held.
@@ -742,19 +736,19 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
     }
 }
 
-/// Lower the operand of a `??` or a ternary that stands for its value:
-/// `preferred`, unless only `other` has a subject.  What an operator makes
-/// is mostly a scalar, so it gives way to `other` too: a member is read off
-/// `!$x ?: $foo` for the sake of `$foo`.
-fn lower_either<'a>(
-    preferred: &'a Expression<'a>,
-    other: &'a Expression<'a>,
+/// Lower `expr`, a `??` or a ternary that hands on `left` or `right`, to the
+/// text a call argument carries it as, which has both.  When one of them has
+/// no text, the other stands for the whole expression.
+fn lower_branches<'a>(
+    expr: &'a Expression<'a>,
+    left: &'a Expression<'a>,
+    right: &'a Expression<'a>,
 ) -> Option<SubjectExpr> {
-    let has_text = |se: &SubjectExpr| !se.to_subject_text().is_empty();
-    let first = expr_to_subject_expr(preferred).filter(has_text);
-    match first {
-        Some(se) if !matches!(se, SubjectExpr::Operator(_)) => Some(se),
-        _ => expr_to_subject_expr(other).filter(has_text).or(first),
+    let has_text = |operand: &Expression<'_>| format_branch(operand) != ELIDED;
+    match (has_text(left), has_text(right)) {
+        (true, true) => Some(SubjectExpr::Operator(format_arg_expr(expr))),
+        (true, false) => expr_to_subject_expr(left),
+        (false, _) => expr_to_subject_expr(right),
     }
 }
 
@@ -1050,8 +1044,7 @@ fn format_branch(expr: &Expression<'_>) -> String {
     }
 }
 
-/// Format a ternary with every operand it has: as an argument, unlike as a
-/// receiver, it is the value of either branch.
+/// Format a ternary with every operand it has.
 fn format_conditional(conditional: &Conditional<'_>) -> String {
     let mut condition = format_leading_operand(conditional.condition);
     let otherwise = format_branch(conditional.r#else);

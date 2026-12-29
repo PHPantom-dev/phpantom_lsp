@@ -1510,6 +1510,9 @@ fn parenthesized_operator_round_trips() {
         ("(-$net)", "-$net"),
         ("((object) $foo)", "(object) $foo"),
         ("($a['x'] . 'b')", "$a['x'] . 'b'"),
+        ("($a ?? $b)", "$a ?? $b"),
+        ("($a?->b ? $a : new B($c))", "$a?->b ? $a : new B($c)"),
+        ("($a ?: $b)", "$a ?: $b"),
     ] {
         let parsed = SubjectExpr::parse(text);
         assert_eq!(parsed, SubjectExpr::Operator(operation.to_string()));

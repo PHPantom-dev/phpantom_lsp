@@ -830,11 +830,13 @@ impl Backend {
         // checked against that value's signature, never against a method
         // that happens to share the property's name.
         if let Some(value) = invoked_value_text(expr) {
-            let mut target = Self::resolve_invoked_value_callable(
-                &SubjectExpr::parse(value),
-                &rctx,
-                call_args_text,
-            )?;
+            // An operator's value (`($handler ?? $default)(…)`) is only read as
+            // one in its parentheses.
+            let value = match SubjectExpr::parse(expr) {
+                operator @ SubjectExpr::Operator(_) => operator,
+                _ => SubjectExpr::parse(value),
+            };
+            let mut target = Self::resolve_invoked_value_callable(&value, &rctx, call_args_text)?;
             evaluate_constant_operands_in_target(&mut target, &rctx);
             return Some(target);
         }

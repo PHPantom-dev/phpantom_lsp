@@ -1274,6 +1274,32 @@ final class Runner
         );
     }
 
+    /// `($handler ?? $default)()` calls whichever of the two there is.
+    #[test]
+    fn invoked_branching_value_checks_argument_count() {
+        let php = r#"<?php
+final class Handler
+{
+    public function __invoke(int $i): void {}
+}
+function run(bool $c, ?Handler $handler, Handler $default): void
+{
+    ($handler ?? $default)();
+    ($c ? $handler : $default)();
+    ((object) $default)();
+    ($handler ?? $default)(1);
+}
+"#;
+        let diags = collect(php);
+        assert_eq!(diags.len(), 3, "got: {diags:?}");
+        assert!(
+            diags
+                .iter()
+                .all(|d| message_text(&d.message).contains("Expected 1 argument, got 0")),
+            "got: {diags:?}",
+        );
+    }
+
     /// `make('a')()` calls what `make()` returned, so the arguments are
     /// checked against that value's signature when it has one, and never
     /// against the parameters of `make()` itself.

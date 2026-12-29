@@ -94,22 +94,21 @@ native type names, so `resolve_subject_outcome` answers `Untyped` for a
 `non-falsy-string`, a `numeric-string` or a `non-empty-string`. A `::` access
 on one has to stay unreported, as it may hold a class name.
 
-### B1239. A ternary or `??` used directly as a receiver is typed as one branch
+### B1240. A `match` or anonymous class in a receiver's ternary or `??` is left out
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
 function f(bool $c, ?A $a, B $b): void {
-    ($c ? new A() : $b)->onB();  // Method A::onB() not found; should be A|B
-    ($a ?? $b)->onB();           // the same
-    $x = $a ?? $b;
-    $x->onB();                   // checked against both
+    ($c ? $b : match (true) { default => $a })->onA(); // Method B::onA() not found; should be A|B
+    ($c ? $b : new class { public function anon(): void {} })->anon(); // the same
+    $x = $c ? $b : match (true) { default => $a };
+    $x->onA();                                         // checked against both
 }
 ```
 
-`lower_either` (`src/symbol_map/extraction/subject_text.rs`) keeps the first
-operand that has a subject, so a member only the other one has is reported as
-missing, and completion does not offer it. The text a call argument carries
-already keeps both operands, and `branch_expression_type` types it, so
-`SubjectExpr::Operator` can hold these expressions too. An operand that is a
-plain variable has to keep its narrowing.
+The subject text has no form for a `match` or an anonymous class, so
+`lower_branches` (`src/symbol_map/extraction/subject_text.rs`) lets the other
+operand stand for the whole expression. A `match` that is the receiver itself
+(`(match (true) { … })->onA()`) has no subject at all, so its members are
+neither checked nor completed.

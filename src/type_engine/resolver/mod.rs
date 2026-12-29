@@ -70,7 +70,8 @@ use crate::type_engine::variable::closure_resolution::{
 use crate::types::*;
 
 use crate::type_engine::variable::class_string_resolution::classes_named_by_type;
-use chain_keys::{SpineKeys, lookup_chain_cache, lookup_scope_for_subject};
+pub(in crate::type_engine) use chain_keys::lookup_scope_for_subject;
+use chain_keys::{SpineKeys, lookup_chain_cache};
 use context::{CHAIN_CACHE, ChainKey, resolved_to_arcs};
 use variable_subjects::{resolve_this_subject, resolve_variable_fallback};
 
@@ -110,8 +111,8 @@ pub(crate) fn resolve_target_classes_expr(
 }
 
 /// What a member access of `access_kind` reads its member off, given the
-/// types `held` that `expr` holds: before `::`, a property holding a class
-/// name (`self::$cls::make()`) stands for that class.
+/// types `held` that `expr` holds: before `::`, a property or an operator's
+/// value holding a class name (`self::$cls::make()`) stands for that class.
 ///
 /// This is applied to the finished result, as the chain cache and the scope
 /// hold what the property itself is, whichever operator follows it.
@@ -122,7 +123,10 @@ fn read_as_accessed(
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     if access_kind == AccessKind::DoubleColon
-        && (matches!(expr, SubjectExpr::PropertyChain { .. }) || expr.is_static_property())
+        && (matches!(
+            expr,
+            SubjectExpr::PropertyChain { .. } | SubjectExpr::Operator(_)
+        ) || expr.is_static_property())
     {
         let owning_class = ctx.current_class.map(|cc| cc.fqn());
         let named = classes_held_as_names(
@@ -403,7 +407,7 @@ fn resolve_target_classes_expr_inner(
         }
 
         // ── What an operator or a cast produces ─────────────────
-        SubjectExpr::Operator(text) => Backend::resolve_arg_text_to_type(text, ctx)
+        SubjectExpr::Operator(text) => Backend::resolve_operator_receiver(text, ctx)
             .map(|ty| {
                 let owning_class = current_class.map(|cc| cc.fqn());
                 super::type_resolution::resolved_types_for_hint(
